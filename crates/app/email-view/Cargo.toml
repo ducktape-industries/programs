@@ -33,6 +33,9 @@ ownership-contract = { path = "../../system/ownership/contract" }
 serde.workspace = true
 view = { path = "../../sdk/view" }
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 # the programs an address runs on, over the fake node (`tests/mailbox.rs`)
 conversations = { path = "../conversations" }

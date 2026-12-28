@@ -1,0 +1,16 @@
+{
+  "a_network_may_word": {
+    "agents_that_answer_could_not_be_read": "The agents that answer you could not be read: {why}",
+    "all": "All",
+    "no_agent_answers_you_yet": "No agent answers you yet.",
+    "no_answer_came_back_sends": "No answer came back. ↵ sends it again as the same question, so it is never posted twice.",
+    "not_sent_why": "Not sent: {why}",
+    "nothing_matches_text": "Nothing matches “{text}”",
+    "reading_agents_that_answer_you": "Reading the agents that answer you",
+    "recent": "Recent",
+    "searching": "Searching",
+    "sending": "Sending…",
+    "some_of_it_could_not": "Some of it could not be searched."
+  },
+  "no_network_may_word": {}
+}

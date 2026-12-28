@@ -24,8 +24,8 @@ const SHARE: f32 = 0.4;
 /// The rows the list under Desk keeps while what waits is unfolded.
 const LIST_KEEPS: f32 = 3.;
 const TITLE_LINES: usize = 2;
-const CHANGED: Words = Words::new("Show what changed", "바뀐 내용 보기");
-const NOTHING: Words = Words::new("Nothing waits on you now", "답을 기다리는 일이 없습니다");
+const CHANGED: Words = crate::sentences::show_what_changed;
+const NOTHING: Words = crate::sentences::nothing_waits_on_you_now;
 
 /// One thing that waits on the reader, as its program lists it.
 #[derive(Clone, Debug, PartialEq, BorshSerialize, BorshDeserialize)]
@@ -344,12 +344,8 @@ impl Sidebar {
     fn waits_said(&self) -> SharedString {
         match self.waits.count() {
             0 => NOTHING.into(),
-            1 => says!("1 thing waits on you", "내 답을 기다리는 일 1개").into(),
-            many => says!(
-                format!("{many} things wait on you"),
-                format!("내 답을 기다리는 일 {many}개")
-            )
-            .into(),
+            1 => say!(n1_thing_waits_on_you).into(),
+            many => say!(many_things_wait_on_you, many).into(),
         }
     }
 
@@ -407,10 +403,7 @@ impl Sidebar {
     ) -> Stateful<Div> {
         let Waiting { program, row } = waiting;
         let answered = match self.waits.given.get(id) {
-            Some(Given::Answered(said)) => Some(says!(
-                format!("You answered “{said}”"),
-                format!("“{said}”라고 답했습니다")
-            )),
+            Some(Given::Answered(said)) => Some(say!(you_answered_it, it = said)),
             _ => None,
         };
         let who = row.who.map(|who| {
@@ -543,10 +536,7 @@ impl Sidebar {
             });
             let said = press.says.clone();
             design::button("wait-answer", said.clone(), ladder, theme, answers)
-                .named(says!(
-                    format!("Answer “{said}”"),
-                    format!("“{said}”라고 답하기")
-                ))
+                .named(say!(answer_it, it = said))
                 .wraps()
                 .kind(Kind::Primary)
                 .busy(is_out)

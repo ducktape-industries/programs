@@ -1,6 +1,10 @@
 //! The sidebar: Now on top, what waits on the reader and Desk under it, then Workspace or Resources.
 //! What the host, the network or the person does changes only what the sidebar holds; `settle` then
 //! asks for what follows from that and tells the host what moved, before the draw, which only reads.
+
+#[macro_use(as_is, say)]
+extern crate view as _;
+
 mod acts;
 mod apps;
 mod asking;
@@ -347,7 +351,7 @@ impl Longer {
 impl View for Sidebar {
     const NAME: &'static str = "Sidebar";
     const DESCRIPTION: &'static str = "What you opened and what was pushed to you.";
-    const SPEAKS: &'static [Tongue] = &[Tongue::Korean];
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Chain,
@@ -787,3 +791,5 @@ async fn kept_under<T: BorshDeserialize>(store: &Store, prefix: &str) -> BTreeMa
 }
 
 export_view!(Sidebar);
+
+view::sentences!();

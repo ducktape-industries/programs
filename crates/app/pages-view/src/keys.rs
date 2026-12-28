@@ -18,14 +18,11 @@ pub(crate) const SHORTCUTS: &[Shortcut] = &[
     SAVE,
 ];
 const LINK: Shortcut =
-    Shortcut::new("write/link", Words::new("Link", "링크"), &["secondary-k"]).while_typing();
-pub(crate) const COMMENT: Shortcut = Shortcut::new(
-    "comment",
-    Words::new("Comment", "댓글"),
-    &["secondary-shift-m"],
-);
+    Shortcut::new("write/link", crate::sentences::link, &["secondary-k"]).while_typing();
+pub(crate) const COMMENT: Shortcut =
+    Shortcut::new("comment", crate::sentences::comment, &["secondary-shift-m"]);
 const SAVE: Shortcut =
-    Shortcut::new("write/save", Words::new("Save", "저장"), &["secondary-s"]).while_typing();
+    Shortcut::new("write/save", crate::sentences::save, &["secondary-s"]).while_typing();
 const OF_THE_WORDS: [(Shortcut, Act); 6] = [
     (Shortcut::BOLD, Act::Mark(Mark::Strong)),
     (Shortcut::ITALIC, Act::Mark(Mark::Emphasis)),
@@ -191,51 +188,43 @@ pub(crate) fn act(key: &KeyState, menu: MenuKeys) -> Option<Act> {
 type Make = fn() -> Kind;
 
 pub(crate) const KINDS: [(Words, &str, Make); 14] = [
-    (Words::new("Text", "텍스트"), "pilcrow", || {
-        Kind::Paragraph
-    }),
-    (Words::new("Heading 1", "제목 1"), "heading-1", || {
+    (crate::sentences::text, "pilcrow", || Kind::Paragraph),
+    (crate::sentences::heading_1, "heading-1", || {
         Kind::Heading(1)
     }),
-    (Words::new("Heading 2", "제목 2"), "heading-2", || {
+    (crate::sentences::heading_2, "heading-2", || {
         Kind::Heading(2)
     }),
-    (Words::new("Heading 3", "제목 3"), "heading-3", || {
+    (crate::sentences::heading_3, "heading-3", || {
         Kind::Heading(3)
     }),
-    (
-        Words::new("Bulleted list", "글머리 기호 목록"),
-        "list",
-        || Kind::Bullet { indent: 0 },
-    ),
-    (
-        Words::new("Numbered list", "번호 목록"),
-        "list-ordered",
-        || Kind::Numbered {
+    (crate::sentences::bulleted_list, "list", || Kind::Bullet {
+        indent: 0,
+    }),
+    (crate::sentences::numbered_list, "list-ordered", || {
+        Kind::Numbered {
             indent: 0,
             number: 1,
-        },
-    ),
-    (Words::new("To-do", "할 일"), "square-check", || {
-        Kind::Todo { indent: 0 }
+        }
     }),
-    (Words::new("Image", "이미지"), "image", || Kind::Image {
+    (crate::sentences::to_do, "square-check", || Kind::Todo {
+        indent: 0,
+    }),
+    (crate::sentences::image, "image", || Kind::Image {
         url: String::new(),
     }),
-    (Words::new("Toggle", "토글"), "chevron-right", || {
-        Kind::Toggle { open: false }
+    (crate::sentences::toggle, "chevron-right", || Kind::Toggle {
+        open: false,
     }),
-    (Words::new("Quote", "인용"), "quote", || Kind::Quote),
-    (Words::new("Callout", "콜아웃"), "info", || {
+    (crate::sentences::quote, "quote", || Kind::Quote),
+    (crate::sentences::callout, "info", || {
         Kind::Callout("NOTE".into())
     }),
-    (Words::new("Code", "코드"), "code", || Kind::Code {
+    (crate::sentences::code, "code", || Kind::Code {
         lang: String::new(),
     }),
-    (Words::new("Divider", "구분선"), "minus", || {
-        Kind::Divider
-    }),
-    (Words::new("Table", "표"), "table", || Kind::Table {
+    (crate::sentences::divider, "minus", || Kind::Divider),
+    (crate::sentences::table, "table", || Kind::Table {
         aligns: vec!["---".into(); 2],
     }),
 ];

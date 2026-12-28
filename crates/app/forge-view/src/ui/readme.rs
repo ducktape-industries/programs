@@ -41,8 +41,8 @@ pub(crate) fn render(
             .child(empty_state(
                 id("forge-readme-none"),
                 "file-text",
-                words::NO_README,
-                "This ref carries no README at its root. The Code tab has its files.",
+                say!(no_readme),
+                say!(this_ref_carries_no_readme),
                 ladder,
                 theme,
             ))
@@ -83,7 +83,7 @@ fn document(
             &mut forge.fences_of_the_blob(oid, "forge-readme-body", &design::POINTER, theme, cx),
         )
     } else {
-        quiet(words::README_NOT_TEXT, theme)
+        quiet(say!(this_readme_is_not_text), theme)
     };
     div()
         .id(id("forge-readme-page"))

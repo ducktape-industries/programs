@@ -20,10 +20,13 @@ what a Set brings is which colour a view asks for.
 
 ## What it says
 
-Little of what a person reads is said this low: what an account is ("Agent · managed by Ada", "suspended"), and
-what stands where a name is missing ("account 12", "group #4"). `src/words.rs` says each in both languages. So the
-language spoken now (`Tongue::spoken`), `says!` and `particle` are here (`src/tongue.rs`), and the view SDK, which
-gives them on to views, sets it before it calls one. Nothing sets it in a program, which says these in English.
+Little of what a person reads is said this low: what an account is ("Agent · managed by Ada",
+"suspended"), and what stands where a name is missing ("account 12", "group #4"). Each is a sentence
+of the crate's `pack/`, as in every crate that says something. How a sentence is said is the crate
+`sentence`'s (`crates/sdk/sentence`), handed on here as `design::sentence`: `Speech` is a language
+as one view or program speaks it, what a network put over what the crates bring, and `say!` says a
+line in the one spoken now. The view SDK sets it before it calls a view (its README, "The language a
+view speaks"). A program that sets none says these in English.
 `link 3`, for a linked network that gave no name, is kept among the names as part of one, so it is the same to
 everyone.
 

@@ -5,6 +5,7 @@
 //! reads the state or writes.
 use identity_contract::view::Removal;
 use identity_contract::{Category, Kind, Ownership, Party, Standing};
+use view::Words;
 use view::accounts::{Names, Principal};
 use view::methods::Session;
 
@@ -13,121 +14,62 @@ use crate::rings::Step;
 use crate::state::Problem;
 
 pub(crate) struct FormWords {
-    pub(crate) prompt: &'static str,
-    pub(crate) empty: &'static str,
-    pub(crate) verb: &'static str,
-    pub(crate) busy: &'static str,
+    pub(crate) prompt: Words,
+    pub(crate) empty: Words,
+    pub(crate) verb: Words,
+    pub(crate) busy: Words,
 }
 
-pub(crate) const ACCOUNT_NAME: &str = "Account name";
 pub(crate) const CREATE_ACCOUNT: FormWords = FormWords {
-    prompt: "Name the new account",
-    empty: "Enter an account name.",
-    verb: "Create account",
-    busy: "Creating",
+    prompt: crate::sentences::name_new_account,
+    empty: crate::sentences::enter_account_name,
+    verb: crate::sentences::create_account,
+    busy: crate::sentences::creating,
 };
 
-pub(crate) const AGENT_NAME: &str = "Agent name";
 pub(crate) const CREATE_AGENT: FormWords = FormWords {
-    prompt: "Name the new agent",
-    empty: "Enter an agent name.",
-    verb: "Create agent",
-    busy: "Creating",
+    prompt: crate::sentences::name_new_agent,
+    empty: crate::sentences::enter_agent_name,
+    verb: crate::sentences::create_agent,
+    busy: crate::sentences::creating,
 };
 
-pub(crate) const KEY_REQUEST: &str = "Agent key request";
 pub(crate) const ADD_KEY: FormWords = FormWords {
-    prompt: "Paste an agent's key request",
-    empty: "",
-    verb: "Add key",
-    busy: "Adding",
+    prompt: crate::sentences::paste_agents_key_request,
+    empty: Words::as_is(""),
+    verb: crate::sentences::add_key,
+    busy: crate::sentences::adding,
 };
 
 pub(crate) fn rename_field(agent: &str) -> String {
-    format!("Rename {agent}")
+    say!(rename_agent, agent)
 }
 pub(crate) const RENAME: FormWords = FormWords {
-    prompt: "New name",
-    empty: "Enter the agent's new name.",
-    verb: "Save",
-    busy: "Renaming",
+    prompt: crate::sentences::new_name,
+    empty: crate::sentences::enter_agents_new_name,
+    verb: crate::sentences::save,
+    busy: crate::sentences::renaming,
 };
 
 pub(crate) fn person_field(agent: &str) -> String {
-    format!("Add someone {agent} answers")
+    say!(add_someone_agent_answers, agent)
 }
 pub(crate) const ADD_PERSON: FormWords = FormWords {
-    prompt: "Name, account number or program",
-    empty: "Enter a name, an account number or a program.",
-    verb: "Add",
-    busy: "Adding",
+    prompt: crate::sentences::name_account_number_or_program,
+    empty: crate::sentences::enter_name_account_number_or,
+    verb: crate::sentences::add,
+    busy: crate::sentences::adding,
 };
 
-pub(crate) const READING: &str = "Reading your account";
-pub(crate) const NO_ACCOUNT: &str = "No account";
-pub(crate) const NO_KEY: &str = "No host key is selected. Sign in with a key to create an account.";
-pub(crate) const UNREGISTERED: &str = "Unregistered key";
-pub(crate) const NO_ACCOUNT_YET: &str = "no account yet";
-pub(crate) const AGENT_KEY: &str = "a key of an agent";
-pub(crate) const KEYS: &str = "Keys";
-pub(crate) const KEY: &str = "this key";
-pub(crate) const COPY_KEY: &str = "Copy key";
-pub(crate) const COPIED: &str = "Copied";
-pub(crate) const VALIDATOR: &str = "Validator";
-pub(crate) const CREATE_ACCOUNT_TITLE: &str = "Create an account";
-pub(crate) const CREATE_ACCOUNT_WHY: &str =
-    "Your key isn't linked to an account yet. An account gives you a name others see.";
-pub(crate) const AGENTS_HELP: &str =
-    "Agents act as accounts you manage. You answer for what they do.";
-pub(crate) const CREATE_AGENT_TITLE: &str = "Connect an external agent";
-pub(crate) const CONNECT_WHY: &str = "An agent another machine runs with its own key. To have this network run one, create it in Agents.";
-pub(crate) const ADD_A_KEY: &str = "Add a key…";
-pub(crate) const RUN_ON_HARNESS: &str = "Run it on harness…";
-pub(crate) const ADD_KEY_TITLE: &str = "Add a key to an agent";
-pub(crate) const ADD_KEY_WHY: &str = "Paste the key request the agent's device shows.";
-pub(crate) const WHO_IT_ANSWERS: &str = "Who it answers";
-pub(crate) const ANYONE_WARNING: &str = "Anyone on the network can tell this agent what to do.";
-pub(crate) const NOBODY_LISTED: &str =
-    "Add people by name or account number, or a program by its name.";
-pub(crate) const WORKING: &str = "Working";
-pub(crate) const SAVING: &str = "Saving";
-pub(crate) const ADD: &str = "Add";
-pub(crate) const CANCEL: &str = "Cancel";
-pub(crate) const RENAME_AGENT: &str = "Rename";
-pub(crate) const REVOKE: &str = "Revoke";
-pub(crate) const REMOVE: &str = "Remove";
-pub(crate) const AGREE_TO_REMOVE: &str = "Agree to remove";
-pub(crate) const THIS_DEVICE: &str = "This device";
-pub(crate) const ADD_DEVICE: &str = "Add a device…";
-pub(crate) const ADD_DEVICE_FROM_THE_ACCOUNT_MENU: &str = "Add a device from the account menu.";
-pub(crate) const REMOVE_AND_SIGN_OUT: &str = "Remove and sign out";
-pub(crate) const SIGNS_THIS_DEVICE_OUT: &str =
-    "This device signs with this key. Removing it signs this device out of your account.";
-pub(crate) const CHANGE_PHOTO: &str = "Change photo…";
-pub(crate) const OPENING: &str = "Opening";
-pub(crate) const REMOVE_PHOTO: &str = "Remove photo";
-pub(crate) const REMOVING: &str = "Removing";
-pub(crate) const PHOTO_TITLE: &str = "Change photo";
-pub(crate) const PHOTO_HELP: &str = "Drag the picture to place it in the circle.";
-pub(crate) const PHOTO_FRAME: &str = "Move the picture in the circle";
-pub(crate) const ZOOM: &str = "Zoom";
+pub(crate) const READING: Words = crate::sentences::reading_your_account;
+pub(crate) const THIS_DEVICE: Words = crate::sentences::this_device;
 
 pub(crate) fn zoomed(zoom: f32) -> String {
     format!("{:.0}%", zoom * 100.)
 }
 
-pub(crate) const SAVE: &str = "Save";
-pub(crate) const SAVED: &str = "Saved";
-pub(crate) const KEY_ADDED: &str = "Key added";
-pub(crate) const PHOTO_SAVED: &str = "Photo changed";
-pub(crate) const PHOTO_REMOVED: &str = "Photo removed";
-pub(crate) const PHOTO_BY_KEYS: &str = "The arrow keys move the picture.";
-pub(crate) const INVITE_MADE: &str = "Invite made";
-pub(crate) const INVITE_WITHDRAWN: &str = "Invite withdrawn";
-pub(crate) const ACCOUNT_DELETED: &str = "Account deleted";
-
 pub(crate) fn key_actions(key: &str) -> String {
-    format!("Key actions for {key}")
+    say!(key_actions_for_key, key)
 }
 
 pub(crate) fn acts_on(verb: &str, whom: &str) -> String {
@@ -135,48 +77,51 @@ pub(crate) fn acts_on(verb: &str, whom: &str) -> String {
 }
 
 pub(crate) fn renamed(name: &str) -> String {
-    format!("Renamed {name}")
+    say!(renamed_name, name)
 }
 
 pub(crate) fn created(name: &str) -> String {
-    format!("Created {name}")
+    say!(created_name, name)
 }
 
 pub(crate) fn removed(removal: Removal, key: &str) -> String {
     match removal {
-        Removal::Agrees { .. } => format!("Agreed to remove {key}"),
-        Removal::Kept | Removal::Now | Removal::Agreed { .. } => format!("Removed {key}"),
+        Removal::Agrees { .. } => say!(agreed_to_remove_key, key),
+        Removal::Kept | Removal::Now | Removal::Agreed { .. } => say!(removed_key, key),
     }
 }
 
 pub(crate) fn answers_party(party: &Party, names: &Names, answered: bool) -> String {
     let name = party_name(party, names);
     match answered {
-        true => format!("Added {name}"),
-        false => format!("Removed {name}"),
+        true => say!(added_name, name),
+        false => say!(removed_name, name),
     }
 }
 
 pub(crate) fn standing_changed(op: &identity_contract::Op) -> &'static str {
     match op {
-        identity_contract::Op::Suspend { .. } => "Suspended",
-        identity_contract::Op::Resume { .. } => "Active again",
-        identity_contract::Op::Revoke { .. } => "Revoked",
-        _ => SAVED,
+        identity_contract::Op::Suspend { .. } => say!(suspended),
+        identity_contract::Op::Resume { .. } => say!(active_again),
+        identity_contract::Op::Revoke { .. } => say!(revoked),
+        _ => say!(saved),
     }
 }
 
 pub(crate) fn policy_changed(op: &ownership_contract::Op) -> &'static str {
     match op {
-        ownership_contract::Op::Create { .. } => "Policy created",
-        ownership_contract::Op::Retire { .. } => "Policy removed",
-        ownership_contract::Op::Switch { .. } => "Items moved",
-        _ => SAVED,
+        ownership_contract::Op::Create { .. } => say!(policy_created),
+        ownership_contract::Op::Retire { .. } => say!(policy_removed),
+        ownership_contract::Op::Switch { .. } => say!(items_moved),
+        _ => say!(saved),
     }
 }
 
 pub(crate) fn open_in(program: &str) -> String {
-    format!("Open in {}", view::design::program_name(program))
+    say!(
+        open_in_program,
+        program = view::design::program_name(program)
+    )
 }
 
 pub(crate) fn runs_badge(kind: &Kind) -> Option<String> {
@@ -190,34 +135,32 @@ pub(crate) fn runs_badge(kind: &Kind) -> Option<String> {
 }
 
 pub(crate) fn key_for(number: u64, created: bool) -> String {
-    let asks = format!(
-        "On the agent's machine, sign a key request for account {number}, then paste it here."
-    );
+    let asks = say!(on_agents_machine_sign_key, number);
     match created {
-        true => format!("Created account {number}. {asks}"),
+        true => say!(created_account_number_asks, number, asks),
         false => asks,
     }
 }
 
 pub(crate) fn who_answers(agent: &str) -> String {
-    format!("Who {agent} answers")
+    say!(who_agent_answers, agent)
 }
 
 pub(crate) fn account(number: u64) -> String {
-    format!("account {number}")
+    say!(account_number, number)
 }
 
 pub(crate) fn party(party: &Party) -> String {
     match party {
         Party::Account(number) => account(*number),
-        Party::Program(_) => "program".into(),
+        Party::Program(_) => say!(program).into(),
     }
 }
 
 pub(crate) fn listed(party_listed: &Party, agent: u64) -> String {
     let said = party(party_listed);
     match *party_listed == Party::Account(agent) {
-        true => format!("{said}, this agent"),
+        true => say!(party_this_agent, party = said),
         false => said,
     }
 }
@@ -241,26 +184,26 @@ pub(crate) fn account_keys(number: u64, keys: usize) -> String {
 }
 
 pub(crate) fn keys_count(keys: usize) -> String {
-    view::design::plural(keys as u64, "key", "keys")
+    say!(count_of_keys, keys)
 }
 
 pub(crate) fn what(kind: &Kind) -> String {
     match kind {
-        Kind::User => "Person".into(),
+        Kind::User => say!(person).into(),
         Kind::Program {
             category: Category::Agent,
             ..
-        } => "Agent".into(),
+        } => say!(agent).into(),
         Kind::Program {
             category: Category::Resource,
             ..
-        } => "Resource".into(),
+        } => say!(resource).into(),
         Kind::Program {
             category: Category::Other(_),
             ..
-        } => "Account".into(),
-        Kind::System(program) => format!("Program · {program}"),
-        Kind::Foreign { .. } => "Person on a linked network".into(),
+        } => say!(account).into(),
+        Kind::System(program) => say!(program_program, program),
+        Kind::Foreign { .. } => say!(person_on_linked_network).into(),
     }
 }
 
@@ -271,22 +214,17 @@ pub(crate) fn removal(
     match removal {
         Removal::Kept => (None, None),
         Removal::Now if this_device => (
-            Some(REMOVE_AND_SIGN_OUT),
-            Some(SIGNS_THIS_DEVICE_OUT.into()),
+            Some(say!(remove_and_sign_out)),
+            Some(say!(this_device_signs_with_this).into()),
         ),
-        Removal::Now => (Some(REMOVE), None),
+        Removal::Now => (Some(say!(remove)), None),
         Removal::Agrees { agreed, needed } => (
-            Some(AGREE_TO_REMOVE),
-            Some(format!(
-                "{} of {needed} of your devices agreed to remove it",
-                agreed - 1
-            )),
+            Some(say!(agree_to_remove)),
+            Some(say!(agreed_of_needed_of_your, agreed = agreed - 1, needed)),
         ),
         Removal::Agreed { agreed, needed } => (
             None,
-            Some(format!(
-                "This device agreed to remove it · {agreed} of {needed}"
-            )),
+            Some(say!(this_device_agreed_to_remove, agreed, needed)),
         ),
     }
 }
@@ -294,7 +232,7 @@ pub(crate) fn removal(
 pub(crate) fn key_label(label: Option<&str>, index: usize) -> String {
     match label {
         Some(label) => label.to_owned(),
-        None => format!("Device {}", index + 1),
+        None => say!(device_index, index = index + 1),
     }
 }
 
@@ -321,7 +259,7 @@ pub(crate) fn scheme_name(scheme: abi::Scheme) -> &'static str {
 pub(crate) fn key_details(key: &Key) -> String {
     let added = key
         .added_at
-        .map(|at| format!("Added {}", view::design::day(at)));
+        .map(|at| say!(added_at, at = view::design::day(at)));
     let signs = key.scheme.map(|scheme| scheme_name(scheme).to_owned());
     let short = view::design::short_hex(&abi::hex(&key.key));
     added
@@ -342,12 +280,12 @@ pub(crate) fn lone_key_details(key: &Key) -> KeyLine {
     let short = view::design::short_hex(&abi::hex(&key.key));
     let fingerprint = view::design::fingerprint(&key.key);
     KeyLine {
-        read: format!(
-            "Key {}. Fingerprint {}",
-            view::design::spelled(&short),
-            view::design::spelled(&fingerprint)
+        read: say!(
+            key_short_fingerprint_fingerprint,
+            short = view::design::spelled(&short),
+            fingerprint = view::design::spelled(&fingerprint)
         ),
-        drawn: format!("{short} · fingerprint {fingerprint}"),
+        drawn: say!(short_fingerprint_fingerprint, short, fingerprint),
     }
 }
 
@@ -357,24 +295,27 @@ pub(crate) fn signs_with(key: &Key) -> KeyLine {
     match key.scheme.map(scheme_name) {
         Some(scheme) => KeyLine {
             drawn: format!("{scheme} · {short}"),
-            read: format!("{scheme}, key {letters}"),
+            read: say!(scheme_key_letters, scheme, letters),
         },
         None => KeyLine {
             drawn: short,
-            read: format!("Key {letters}"),
+            read: say!(key_letters, letters),
         },
     }
 }
 
 pub(crate) fn added(at: u64) -> String {
-    format!("Added {}", view::design::date(at))
+    say!(added_at, at = view::design::date(at))
 }
 
 pub(crate) fn fingerprint(key: &[u8]) -> KeyLine {
     let fingerprint = view::design::fingerprint(key);
     KeyLine {
-        read: format!("Fingerprint {}", view::design::spelled(&fingerprint)),
-        drawn: format!("Fingerprint {fingerprint}"),
+        read: say!(
+            fingerprint_fingerprint,
+            fingerprint = view::design::spelled(&fingerprint)
+        ),
+        drawn: say!(fingerprint_fingerprint, fingerprint),
     }
 }
 
@@ -385,18 +326,18 @@ pub(crate) fn removal_pending(removal: Removal) -> Option<String> {
         Removal::Kept | Removal::Now => return None,
     };
     let under_way = agreed > 0;
-    under_way.then(|| format!("Removal pending · {agreed} of {needed}"))
+    under_way.then(|| say!(removal_pending_agreed_of_needed, agreed, needed))
 }
 
 pub(crate) fn answers(ownership: &Ownership) -> String {
     match ownership {
-        Ownership::Owner => "only me".into(),
-        Ownership::Anyone => "anyone".into(),
+        Ownership::Owner => say!(only_me_in_text).into(),
+        Ownership::Anyone => say!(anyone_in_text).into(),
         Ownership::Listed(_) => {
             let people = ownership.accounts().count() as u64;
             let programs = ownership.programs().count() as u64;
-            let people_words = view::design::plural(people, "person", "people");
-            let program_words = view::design::plural(programs, "program", "programs");
+            let people_words = say!(people, people);
+            let program_words = say!(programs, programs);
             match (people, programs) {
                 (_, 0) => people_words,
                 (0, _) => program_words,
@@ -408,21 +349,19 @@ pub(crate) fn answers(ownership: &Ownership) -> String {
 
 pub(crate) fn standing(standing: Standing) -> &'static str {
     match standing {
-        Standing::Active => "active",
-        Standing::Suspended => "suspended",
-        Standing::Revoked => "revoked",
+        Standing::Active => say!(active),
+        Standing::Suspended => say!(suspended_in_text),
+        Standing::Revoked => say!(revoked_in_text),
     }
 }
 
 pub(crate) fn problem_text(problem: &Problem, empty: &str) -> String {
     match problem {
         Problem::Empty => empty.to_owned(),
-        Problem::NotAKeyRequest => "That isn’t a key request for one of your agents.".into(),
-        Problem::NoSuchAccount => "No account or program has that name or number.".into(),
-        Problem::SeveralAccounts => {
-            "More than one account has that name. Add it by its number.".into()
-        }
-        Problem::NotAPicture => "That file isn’t a picture this app can open.".into(),
+        Problem::NotAKeyRequest => say!(that_isnt_key_request_for).into(),
+        Problem::NoSuchAccount => say!(no_account_or_program_has).into(),
+        Problem::SeveralAccounts => say!(more_than_one_account_has).into(),
+        Problem::NotAPicture => say!(that_file_isnt_picture_this).into(),
         Problem::Refused(said) => said.clone(),
     }
 }
@@ -436,87 +375,57 @@ pub(crate) fn network(session: &Session) -> Option<&str> {
 }
 
 pub(crate) fn only_by_address(network: Option<&str>) -> String {
-    let network = network.unwrap_or("this network");
-    format!("It works only on a device that already opened {network} by its address.")
+    let network = network.unwrap_or(say!(this_network));
+    say!(it_works_only_on_device, network)
 }
 
 pub(crate) fn made_before_a_server(network: Option<&str>) -> String {
-    let network = network.unwrap_or("this network");
-    format!("It was made before {network} named a server. Make another one now.")
+    let network = network.unwrap_or(say!(this_network));
+    say!(it_was_made_before_network, network)
 }
-
-pub(crate) const YOUR_AGENTS: &str = "Your agents";
-pub(crate) const STANDING: &str = "Standing";
-pub(crate) const STANDING_WHY: &str =
-    "Suspend stops it acting until you resume it. Revoke stops it for good.";
-
-pub(crate) const NOTIFICATIONS: &str = "Notifications";
-pub(crate) const READING_NOTIFICATIONS: &str = "Reading what rings you";
-pub(crate) const WHAT_RINGS: &str = "What rings your phone and raises a banner on your computers. The rest waits for you in the app.";
-pub(crate) const WHAT_STAYS_QUIET: &str =
-    "A room you turned off stays quiet whatever you choose here.";
 
 pub(crate) fn rings(step: Step) -> (&'static str, &'static str) {
     match step {
-        Step::Called => (
-            "Only what calls me",
-            "A tag, a direct message, a call to everyone in a room, or something asked of me",
-        ),
-        Step::Answers => (
-            "Answers too",
-            "Also each answer in a thread, page or task I took part in, tagged or not",
-        ),
+        Step::Called => (say!(only_what_calls_me), say!(tag_direct_message_call_to)),
+        Step::Answers => (say!(answers_too), say!(also_each_answer_in_thread)),
         Step::Everything => (
-            "Everything I listen to",
-            "Also every message in the rooms I set to All, and every @here",
+            say!(everything_i_listen_to),
+            say!(also_every_message_in_rooms),
         ),
     }
 }
 
-pub(crate) const REPORTS: &str = "Reports";
-pub(crate) const BLOCKED_ACCOUNTS: &str = "Blocked accounts";
-pub(crate) const DELETE_ACCOUNT: &str = "Delete account";
-pub(crate) const WHAT_A_DELETE_LEAVES: &str =
-    "Your name and what you posted stay: every node of the network keeps a copy for good.";
-
 pub(crate) fn running(network: &str) -> String {
-    format!("Running {network}")
+    say!(running_network, network)
 }
 
 pub(crate) fn runs(others: usize, new: u64) -> String {
     let with = match others {
-        0 => "You run this network.".to_owned(),
-        1 => "You and 1 other run this network.".to_owned(),
-        others => format!("You and {others} others run this network."),
+        0 => say!(you_run_this_network).to_owned(),
+        others => say!(you_and_others_run, others),
     };
-    match new {
-        0 => format!("{with} No report is new."),
-        1 => format!("{with} 1 report is new."),
-        new => format!("{with} {new} reports are new."),
-    }
+    let reports = match new {
+        0 => say!(no_report_is_new).to_owned(),
+        new => say!(reports_are_new, new),
+    };
+    format!("{with} {reports}")
 }
 
 pub(crate) fn what_deleting_ends(network: &str) -> String {
-    format!("Ends your account on {network} for good, with the agents it manages.")
+    say!(ends_your_account_on_network, network)
 }
 
 pub(crate) fn delete_whom(name: &str) -> String {
-    format!("Delete {name}?")
+    say!(delete_name, name)
 }
 
 pub(crate) fn type_to_confirm(name: &str) -> String {
-    format!("Type {name} to confirm")
+    say!(type_name_to_confirm, name)
 }
 
 pub(crate) fn what_a_delete_takes(agents: usize) -> String {
-    let takes = "This can’t be undone. Your keys stop working on every device";
     match agents {
-        0 => format!("{takes}, and your picture, bio and status are removed."),
-        1 => format!(
-            "{takes}, your picture, bio and status are removed, and the agent you manage ends with you."
-        ),
-        agents => format!(
-            "{takes}, your picture, bio and status are removed, and the {agents} agents you manage end with you."
-        ),
+        0 => say!(delete_takes_no_agent).to_owned(),
+        agents => say!(delete_takes_agents, agents),
     }
 }

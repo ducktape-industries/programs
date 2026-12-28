@@ -19,9 +19,14 @@ pub(super) fn page(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds
     let thing = &view.open.thing;
     match (thing.ready(), thing.failed()) {
         (Some(Some(held)), _) => whole(held, feed, look, cx),
-        (Some(None), _) => empty("thing-gone", words::NO_THING, words::NO_THING_HINT, look),
+        (Some(None), _) => empty(
+            "thing-gone",
+            say!(nothing_is_here),
+            say!(it_is_no_longer_kept),
+            look,
+        ),
         (None, Some(refusal)) => {
-            let why = words::unread(words::THING_UNREAD, &design::sentence(refusal));
+            let why = words::unread(say!(this_did_not_read), &design::sentence(refusal));
             let retry = pressed(cx, |view, cx| view.read_open(cx));
             design::refused("thing", why, look.ladder, look.theme, retry).into_any_element()
         }
@@ -40,7 +45,7 @@ fn whole(held: &Held, feed: &Feed, look: Look, cx: &mut Context<Feeds>) -> AnyEl
     });
     let facts = SAID.into_iter().filter_map(|part| {
         let said = words::part(thing, part, look.year);
-        (!said.is_empty()).then(|| picker::fact(part.said(), said, look))
+        (!said.is_empty()).then(|| picker::fact(words::part_name(part), said, look))
     });
     let words = (!thing.words.is_empty()).then(|| div().child(thing.words.clone()));
     let opens = (!thing.link.is_empty()).then(|| {

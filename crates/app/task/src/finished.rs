@@ -6,14 +6,14 @@ use notifications_contract::{
     Panel, PanelAt, PanelDrawn, PanelFrame, PanelGraph, PanelGroup, PanelInk, PanelMark,
     PanelPiece, PanelRoom, PanelRow, PanelStyle, PanelTone, PanelTongue, PanelWay, PanelsFor,
 };
+use sentence::say;
 
 use crate::TaskRow;
 use crate::panels::{progress, row, shown};
+use crate::sentences::PACK;
 
 const HOUR: u64 = 60 * 60 * 1000;
 const HOURS: usize = 24;
-const TITLE: &str = "Done";
-const TITLE_IN_KOREAN: &str = "끝난 일";
 const LISTED: usize = 5;
 
 /// None on a day nothing was.
@@ -40,13 +40,14 @@ pub(crate) fn panel(ctx: &QueryCtx, of: PanelsFor) -> Result<Option<Panel>, Erro
         })
     });
     let count = finished.len().to_string();
+    let (title, titles) = PanelTongue::each(&PACK, || say!(done));
     Ok(Some(Panel {
         name: "finished".into(),
-        title: TITLE.into(),
+        title,
         room: PanelRoom::Square,
         rows: rows.collect(),
         link: ducklink::path(&ctx.env().program, &[]),
-        titles: Later(PanelTongue::korean(TITLE_IN_KOREAN)),
+        titles: Later(titles),
         about: Later(None),
         progress: Later(Some(progress())),
         drawn: Later(drawn(ctx, &count, &hours, &last)),
@@ -55,16 +56,16 @@ pub(crate) fn panel(ctx: &QueryCtx, of: PanelsFor) -> Result<Option<Panel>, Erro
 }
 
 fn drawn(ctx: &QueryCtx, count: &str, hours: &[u32], last: &[TaskRow]) -> Vec<Open<PanelDrawn>> {
-    let in_korean = PanelTongue::korean(TITLE_IN_KOREAN);
-    let title = PanelPiece::said(TITLE, in_korean, PanelStyle::sized(13).bold().quiet());
+    let (title, also) = PanelTongue::each(&PACK, || say!(done));
+    let title = PanelPiece::said(title, also, PanelStyle::sized(13).bold().quiet());
     let number = |size: u8| PanelPiece::words(count, PanelStyle::sized(size).bold());
     let graph = PanelPiece::Graph {
         values: hours.to_vec(),
         how: PanelGraph::Bars,
         ink: PanelInk::of(PanelTone::Accent),
     };
-    let in_korean = PanelTongue::korean("지난 하루 동안");
-    let day = PanelPiece::said("in the last day", in_korean, PanelStyle::sized(11).quiet());
+    let (day, also) = PanelTongue::each(&PACK, || say!(in_the_last_day));
+    let day = PanelPiece::said(day, also, PanelStyle::sized(11).quiet());
     let whole = vec![title.clone(), number(36), day.clone(), graph.clone()];
     let small = PanelPiece::down(2, whole.clone());
     let listed = |many: usize, lines: u8| -> Vec<PanelPiece> {
@@ -97,8 +98,8 @@ fn drawn(ctx: &QueryCtx, count: &str, hours: &[u32], last: &[TaskRow]) -> Vec<Op
         )
     });
     let line = |style: PanelStyle| {
-        let in_korean = PanelTongue::korean(format!("{count}개 끝남"));
-        PanelPiece::said(format!("{count} done"), in_korean, style)
+        let (said, also) = PanelTongue::each(&PACK, || say!(count_done, count));
+        PanelPiece::said(said, also, style)
     };
     let newest = last.first().map(|task| {
         let two = PanelStyle {

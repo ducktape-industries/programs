@@ -1,0 +1,926 @@
+{
+  "account": [
+    "Account",
+    "계정"
+  ],
+  "account_deleted": [
+    "Account deleted",
+    "계정을 지웠습니다"
+  ],
+  "account_name": [
+    "Account name",
+    "계정 이름"
+  ],
+  "account_number": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "active": [
+    "active",
+    "활동 중"
+  ],
+  "active_again": [
+    "Active again",
+    "다시 활동 중"
+  ],
+  "add": [
+    "Add",
+    "추가"
+  ],
+  "add_computer": [
+    "Add a computer",
+    "컴퓨터 추가"
+  ],
+  "add_device": [
+    "Add a device…",
+    "기기 추가…"
+  ],
+  "add_device_from_account_menu": [
+    "Add a device from the account menu.",
+    "기기는 계정 메뉴에서 추가하세요."
+  ],
+  "add_it_in_nodes": [
+    "Add it in Nodes",
+    "‘노드’에서 추가하기"
+  ],
+  "add_key": [
+    "Add key",
+    "키 추가"
+  ],
+  "add_key_ellipsis": [
+    "Add a key…",
+    "키 추가…"
+  ],
+  "add_key_to_agent": [
+    "Add a key to an agent",
+    "에이전트에 키 추가하기"
+  ],
+  "add_people_by_name_or": [
+    "Add people by name or account number, or a program by its name.",
+    "사람은 이름이나 계정 번호로, 프로그램은 이름으로 추가하세요."
+  ],
+  "add_someone": [
+    "Add someone",
+    "상대 추가"
+  ],
+  "add_someone_agent_answers": [
+    "Add someone {agent} answers",
+    "{agent, particle, 이/가} 답할 상대 추가"
+  ],
+  "add_someone_it_lets_write": [
+    "Add someone it lets write",
+    "쓸 수 있게 할 상대 추가"
+  ],
+  "added_at": [
+    "Added {at}",
+    "{at}에 추가"
+  ],
+  "added_name": [
+    "Added {name}",
+    "{name} 추가됨"
+  ],
+  "adding": [
+    "Adding",
+    "추가하는 중"
+  ],
+  "agent": [
+    "Agent",
+    "에이전트"
+  ],
+  "agent_another_machine_runs_with": [
+    "An agent another machine runs with its own key. To have this network run one, create it in Agents.",
+    "다른 컴퓨터가 자기 키로 돌리는 에이전트입니다. 이 네트워크에서 돌리려면 ‘에이전트’에서 만드세요."
+  ],
+  "agent_key_request": [
+    "Agent key request",
+    "에이전트 키 요청"
+  ],
+  "agent_name": [
+    "Agent name",
+    "에이전트 이름"
+  ],
+  "agents": [
+    "Agents",
+    "에이전트"
+  ],
+  "agents_act_as_accounts_you": [
+    "Agents act as accounts you manage. You answer for what they do.",
+    "에이전트는 내가 관리하는 계정으로 움직입니다. 에이전트가 한 일은 내가 책임집니다."
+  ],
+  "agree_to_remove": [
+    "Agree to remove",
+    "내보내기에 동의"
+  ],
+  "agreed_of_needed_of_your": [
+    "{agreed} of {needed} of your devices agreed to remove it",
+    "내 기기 {needed}대 중 {agreed}대가 빼는 데 동의함"
+  ],
+  "agreed_to_remove_key": [
+    "Agreed to remove {key}",
+    "{key} 빼기에 동의함"
+  ],
+  "also_each_answer_in_thread": [
+    "Also each answer in a thread, page or task I took part in, tagged or not",
+    "내가 참여한 스레드, 페이지, 작업의 답도. 나를 태그하지 않아도 알립니다"
+  ],
+  "also_every_message_in_rooms": [
+    "Also every message in the rooms I set to All, and every @here",
+    "‘모두’로 해 둔 방의 모든 메시지와 모든 @here도"
+  ],
+  "answers_too": [
+    "Answers too",
+    "답도"
+  ],
+  "anyone": [
+    "Anyone",
+    "누구나"
+  ],
+  "anyone_in_text": [
+    "anyone",
+    "누구나"
+  ],
+  "anyone_on_network_can_tell": [
+    "Anyone on the network can tell this agent what to do.",
+    "네트워크의 누구나 이 에이전트에게 일을 시킬 수 있습니다."
+  ],
+  "arrow_keys_move_picture": [
+    "The arrow keys move the picture.",
+    "화살표 키로 사진을 움직입니다."
+  ],
+  "blocked_accounts": [
+    "Blocked accounts",
+    "차단한 계정"
+  ],
+  "blocked_accounts_in_text": [
+    "blocked accounts",
+    "차단한 계정"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "change_photo": [
+    "Change photo",
+    "사진 바꾸기"
+  ],
+  "change_photo_ellipsis": [
+    "Change photo…",
+    "사진 바꾸기…"
+  ],
+  "connect_external_agent": [
+    "Connect an external agent",
+    "외부 에이전트 연결"
+  ],
+  "copied": [
+    "Copied",
+    "복사됨"
+  ],
+  "copy_invite": [
+    "Copy invite",
+    "초대 복사"
+  ],
+  "copy_invite_link": [
+    "Copy invite link",
+    "초대 링크 복사"
+  ],
+  "copy_key": [
+    "Copy key",
+    "키 복사"
+  ],
+  "count_of_keys": [
+    "{keys, plural, one {# key} other {# keys}}",
+    "키 {keys}개"
+  ],
+  "counting_items_on_it": [
+    "Counting the items on it",
+    "여기에 연결된 항목을 세는 중"
+  ],
+  "create_account": [
+    "Create account",
+    "계정 만들기"
+  ],
+  "create_agent": [
+    "Create agent",
+    "에이전트 만들기"
+  ],
+  "create_an_account": [
+    "Create an account",
+    "계정 만들기"
+  ],
+  "create_policy": [
+    "Create policy",
+    "정책 만들기"
+  ],
+  "created_account_number_asks": [
+    "Created account {number}. {asks}",
+    "계정 {number, particle, 을/를} 만들었습니다. {asks}"
+  ],
+  "created_name": [
+    "Created {name}",
+    "{name} 만들어짐"
+  ],
+  "creating": [
+    "Creating",
+    "만드는 중"
+  ],
+  "delete_account": [
+    "Delete account",
+    "계정 지우기"
+  ],
+  "delete_name": [
+    "Delete {name}?",
+    "{name, particle, 을/를} 지울까요?"
+  ],
+  "delete_takes_agents": [
+    "{agents, plural, one {This can’t be undone. Your keys stop working on every device, your picture, bio and status are removed, and the agent you manage ends with you.} other {This can’t be undone. Your keys stop working on every device, your picture, bio and status are removed, and the # agents you manage end with you.}}",
+    "되돌릴 수 없습니다. 모든 기기에서 내 키가 더는 쓰이지 않고, 사진과 소개, 상태가 지워지며, 내가 관리하는 에이전트 {agents}개도 함께 끝납니다."
+  ],
+  "delete_takes_no_agent": [
+    "This can’t be undone. Your keys stop working on every device, and your picture, bio and status are removed.",
+    "되돌릴 수 없습니다. 모든 기기에서 내 키가 더는 쓰이지 않고, 사진과 소개, 상태가 지워집니다."
+  ],
+  "device_came_in_with_it": [
+    "A device came in with it, or it was withdrawn on another device. Make another for the next one.",
+    "이 초대로 기기가 들어왔거나, 다른 기기에서 초대를 취소했습니다. 다음 기기를 위해 새로 만드세요."
+  ],
+  "device_index": [
+    "Device {index}",
+    "기기 {index}"
+  ],
+  "done": [
+    "Done",
+    "완료"
+  ],
+  "drag_picture_to_place_it": [
+    "Drag the picture to place it in the circle.",
+    "사진을 끌어 원 안에 맞추세요."
+  ],
+  "edit": [
+    "Edit",
+    "편집"
+  ],
+  "edit_name": [
+    "Edit {name}",
+    "{name} 편집"
+  ],
+  "ends_your_account_on_network": [
+    "Ends your account on {network} for good, with the agents it manages.",
+    "{network}에서 내 계정과, 내가 관리하는 에이전트를 완전히 끝냅니다."
+  ],
+  "enter_account_name": [
+    "Enter an account name.",
+    "계정 이름을 입력하세요."
+  ],
+  "enter_agent_name": [
+    "Enter an agent name.",
+    "에이전트 이름을 입력하세요."
+  ],
+  "enter_agents_new_name": [
+    "Enter the agent's new name.",
+    "에이전트의 새 이름을 입력하세요."
+  ],
+  "enter_name_account_number_or": [
+    "Enter a name, an account number or a program.",
+    "이름이나 계정 번호, 프로그램을 입력하세요."
+  ],
+  "everything_i_listen_to": [
+    "Everything I listen to",
+    "듣는 것 모두"
+  ],
+  "final_in_text": [
+    "final",
+    "되돌릴 수 없음"
+  ],
+  "fingerprint_fingerprint": [
+    "Fingerprint {fingerprint}",
+    "지문 {fingerprint}"
+  ],
+  "for_someone_new_or_another": [
+    "For someone new, or another phone or computer of yours.",
+    "새로 오는 사람이나, 내 다른 휴대폰이나 컴퓨터를 위한 것입니다."
+  ],
+  "host_held_no_blob_for": [
+    "the host held no blob for the picture",
+    "호스트에 사진의 블롭이 없습니다"
+  ],
+  "host_key": [
+    "Host key",
+    "호스트 키"
+  ],
+  "identity_lists_account_number_as": [
+    "identity lists account {number} as managed, and it is not",
+    "identity가 계정 {number, particle, 을/를} 관리되는 것으로 알려 주지만 그렇지 않습니다"
+  ],
+  "in_use_hint": [
+    "In use · {hint}",
+    "사용 중 · {hint}"
+  ],
+  "inherit": [
+    "Inherit",
+    "물려받기"
+  ],
+  "inherit_scope": [
+    "Inherit · {scope}",
+    "물려받기 · {scope}"
+  ],
+  "invite_as_qr_code": [
+    "The invite as a QR code",
+    "QR 코드로 된 초대"
+  ],
+  "invite_made": [
+    "Invite made",
+    "초대가 만들어졌습니다"
+  ],
+  "invite_person_or_device": [
+    "Invite a person or a device",
+    "사람이나 기기 초대하기"
+  ],
+  "invite_shown": [
+    "invite {shown}",
+    "초대 {shown}"
+  ],
+  "invite_withdrawn": [
+    "Invite withdrawn",
+    "초대를 취소했습니다"
+  ],
+  "invites": [
+    "Invites",
+    "초대"
+  ],
+  "it_was_made_before_network": [
+    "It was made before {network} named a server. Make another one now.",
+    "{network, particle, 이/가} 서버를 정하기 전에 만든 초대입니다. 지금 새로 만드세요."
+  ],
+  "it_works_only_on_device": [
+    "It works only on a device that already opened {network} by its address.",
+    "이미 {network, particle, 을/를} 주소로 연 기기에서만 쓸 수 있습니다."
+  ],
+  "items_moved": [
+    "Items moved",
+    "항목을 옮겼습니다"
+  ],
+  "key_actions_for_key": [
+    "Key actions for {key}",
+    "{key} 키 동작"
+  ],
+  "key_added": [
+    "Key added",
+    "키를 추가했습니다"
+  ],
+  "key_letters": [
+    "Key {letters}",
+    "키 {letters}"
+  ],
+  "key_of_agent": [
+    "a key of an agent",
+    "에이전트의 키"
+  ],
+  "key_short_fingerprint_fingerprint": [
+    "Key {short}. Fingerprint {fingerprint}",
+    "키 {short}. 지문 {fingerprint}"
+  ],
+  "keys": [
+    "Keys",
+    "키"
+  ],
+  "keys_answers_ownership": [
+    "{keys} · answers {ownership}",
+    "{keys} · 답하는 상대: {ownership}"
+  ],
+  "made": [
+    "Made",
+    "만든 초대"
+  ],
+  "make_invite": [
+    "Make invite",
+    "초대 만들기"
+  ],
+  "make_invite_anyway": [
+    "Make an invite anyway",
+    "그래도 초대 만들기"
+  ],
+  "making": [
+    "Making",
+    "만드는 중"
+  ],
+  "more_than_one_account_has": [
+    "More than one account has that name. Add it by its number.",
+    "같은 이름의 계정이 둘 이상입니다. 번호로 추가하세요."
+  ],
+  "move_everything_on_it_to": [
+    "Move everything on it to…",
+    "여기 있는 것을 모두 옮기기…"
+  ],
+  "move_everything_on_name": [
+    "Move everything on {name}",
+    "{name}에 있는 것을 모두 옮기기"
+  ],
+  "move_picture_in_circle": [
+    "Move the picture in the circle",
+    "원 안에서 사진 옮기기"
+  ],
+  "my_agents": [
+    "My agents",
+    "내 에이전트"
+  ],
+  "name": [
+    "Name",
+    "이름"
+  ],
+  "name_account_number_or_program": [
+    "Name, account number or program",
+    "이름, 계정 번호 또는 프로그램"
+  ],
+  "name_built_in": [
+    "{name} (built in)",
+    "{name}(기본 제공)"
+  ],
+  "name_new_account": [
+    "Name the new account",
+    "새 계정의 이름을 정하세요"
+  ],
+  "name_new_agent": [
+    "Name the new agent",
+    "새 에이전트의 이름을 정하세요"
+  ],
+  "name_policy": [
+    "Name the policy.",
+    "정책의 이름을 정하세요."
+  ],
+  "new_items_use": [
+    "New items use",
+    "새 항목에 쓸 정책"
+  ],
+  "new_name": [
+    "New name",
+    "새 이름"
+  ],
+  "new_policy": [
+    "New policy",
+    "새 정책"
+  ],
+  "no_account": [
+    "No account",
+    "계정 없음"
+  ],
+  "no_account_or_program_has": [
+    "No account or program has that name or number.",
+    "그런 이름이나 번호를 가진 계정이나 프로그램이 없습니다."
+  ],
+  "no_account_yet": [
+    "no account yet",
+    "아직 계정 없음"
+  ],
+  "no_host_key_is_selected": [
+    "No host key is selected. Sign in with a key to create an account.",
+    "고른 호스트 키가 없습니다. 키로 로그인해 계정을 만드세요."
+  ],
+  "no_invite_of_yours_stands": [
+    "No invite of yours stands unused.",
+    "쓰이지 않은 내 초대가 없습니다."
+  ],
+  "no_other_invite_of_yours": [
+    "No other invite of yours stands unused.",
+    "쓰이지 않은 내 다른 초대가 없습니다."
+  ],
+  "no_policies_yet_what_you": [
+    "No policies yet: what you own is open to anyone until you make one.",
+    "아직 정책이 없습니다. 하나를 만들 때까지 내 것은 누구나 바꿀 수 있습니다."
+  ],
+  "no_report_is_new": [
+    "No report is new.",
+    "새 신고가 없습니다."
+  ],
+  "notifications": [
+    "Notifications",
+    "알림"
+  ],
+  "on_agents_machine_sign_key": [
+    "On the agent's machine, sign a key request for account {number}, then paste it here.",
+    "에이전트가 있는 컴퓨터에서 계정 {number}의 키 요청에 서명한 뒤 여기에 붙여 넣으세요."
+  ],
+  "on_it_now_items": [
+    "On it now: {items}.",
+    "지금 연결된 것: {items}."
+  ],
+  "once_ducktape_is_on_phone": [
+    "Once Ducktape is on the phone, point its camera at this. Ducktape opens and joins this network at once.",
+    "휴대폰에 Ducktape를 설치한 뒤 카메라로 이것을 비추세요. Ducktape가 열리고 바로 이 네트워크에 들어옵니다."
+  ],
+  "only_me": [
+    "Only me",
+    "나만"
+  ],
+  "only_me_in_text": [
+    "only me",
+    "나만"
+  ],
+  "only_what_calls_me": [
+    "Only what calls me",
+    "나를 부르는 것만"
+  ],
+  "open_in_program": [
+    "Open in {program}",
+    "{program}에서 열기"
+  ],
+  "opening": [
+    "Opening",
+    "여는 중"
+  ],
+  "party_this_agent": [
+    "{party}, this agent",
+    "{party}, 이 에이전트"
+  ],
+  "paste_agents_key_request": [
+    "Paste an agent's key request",
+    "에이전트의 키 요청 붙여 넣기"
+  ],
+  "paste_key_request_agents_device": [
+    "Paste the key request the agent's device shows.",
+    "에이전트의 기기에 보이는 키 요청을 붙여 넣으세요."
+  ],
+  "people": [
+    "{people, plural, one {# person} other {# people}}",
+    "{people}명"
+  ],
+  "person": [
+    "Person",
+    "사람"
+  ],
+  "person_on_linked_network": [
+    "Person on a linked network",
+    "연결된 네트워크의 사람"
+  ],
+  "phone": [
+    "Phone",
+    "휴대폰"
+  ],
+  "photo_changed": [
+    "Photo changed",
+    "사진을 바꿨습니다"
+  ],
+  "photo_removed": [
+    "Photo removed",
+    "사진을 지웠습니다"
+  ],
+  "pick_policy_they_move_to": [
+    "Pick the policy they move to. This one is removed once they have moved.",
+    "옮겨 갈 정책을 고르세요. 다 옮기면 이 정책은 없어집니다."
+  ],
+  "policies": [
+    "Policies",
+    "정책"
+  ],
+  "policy_created": [
+    "Policy created",
+    "정책을 만들었습니다"
+  ],
+  "policy_removed": [
+    "Policy removed",
+    "정책을 없앴습니다"
+  ],
+  "policy_says_who_may_change": [
+    "A policy says who may change what you own: your channels, messages, repositories, changes, reviews, models and agents' conversations. You always may.",
+    "정책은 채널, 메시지, 저장소, 변경, 리뷰, 모델, 에이전트의 대화처럼 내가 가진 것을 누가 바꿀 수 있는지 정합니다. 나는 언제나 바꿀 수 있습니다."
+  ],
+  "program": [
+    "program",
+    "프로그램"
+  ],
+  "program_program": [
+    "Program · {program}",
+    "프로그램 · {program}"
+  ],
+  "programs": [
+    "{programs, plural, one {# program} other {# programs}}",
+    "프로그램 {programs}개"
+  ],
+  "reading_what_rings_you": [
+    "Reading what rings you",
+    "무엇을 알릴지 불러오는 중"
+  ],
+  "reading_your_account": [
+    "Reading your account",
+    "계정 불러오는 중"
+  ],
+  "reading_your_policies": [
+    "Reading your policies",
+    "정책 불러오는 중"
+  ],
+  "removal_pending_agreed_of_needed": [
+    "Removal pending · {agreed} of {needed}",
+    "빼는 중 · {needed}대 중 {agreed}대 동의"
+  ],
+  "remove": [
+    "Remove",
+    "빼기"
+  ],
+  "remove_and_sign_out": [
+    "Remove and sign out",
+    "빼고 로그아웃"
+  ],
+  "remove_name": [
+    "Remove {name}",
+    "{name} 없애기"
+  ],
+  "remove_photo": [
+    "Remove photo",
+    "사진 지우기"
+  ],
+  "removed_it_still_governs_items": [
+    "Removed, it still governs the items on it, nothing new links to it, and your defaults that name it are cleared. To move its items too, use Move everything on it to… instead.",
+    "없앤 뒤에도 여기에 연결된 항목은 계속 이 정책을 따르고, 새로 연결되는 것은 없으며, 이 정책을 쓰던 기본값은 비워집니다. 항목까지 옮기려면 대신 ‘여기 있는 것을 모두 옮기기…’를 쓰세요."
+  ],
+  "removed_its_items_are_on": [
+    "Removed · its items are on {to}",
+    "없앴습니다 · 항목은 {to}에 있습니다"
+  ],
+  "removed_key": [
+    "Removed {key}",
+    "{key} 뺐습니다"
+  ],
+  "removed_name": [
+    "Removed {name}",
+    "{name} 뺐습니다"
+  ],
+  "removing": [
+    "Removing",
+    "빼는 중"
+  ],
+  "rename": [
+    "Rename",
+    "이름 바꾸기"
+  ],
+  "rename_agent": [
+    "Rename {agent}",
+    "{agent} 이름 바꾸기"
+  ],
+  "renamed_name": [
+    "Renamed {name}",
+    "{name} 이름을 바꿨습니다"
+  ],
+  "renaming": [
+    "Renaming",
+    "이름 바꾸는 중"
+  ],
+  "reports": [
+    "Reports",
+    "신고"
+  ],
+  "reports_are_new": [
+    "{new, plural, one {# report is new.} other {# reports are new.}}",
+    "새 신고가 {new}개 있습니다."
+  ],
+  "resource": [
+    "Resource",
+    "자원"
+  ],
+  "resume": [
+    "Resume",
+    "다시 시작"
+  ],
+  "revoke": [
+    "Revoke",
+    "없애기"
+  ],
+  "revoked": [
+    "Revoked",
+    "없앴습니다"
+  ],
+  "revoked_in_text": [
+    "revoked",
+    "없앰"
+  ],
+  "room_you_turned_off_stays": [
+    "A room you turned off stays quiet whatever you choose here.",
+    "끈 방은 여기서 무엇을 골라도 조용합니다."
+  ],
+  "run_it_on_harness": [
+    "Run it on harness…",
+    "harness에서 돌리기…"
+  ],
+  "running_network": [
+    "Running {network}",
+    "{network} 운영"
+  ],
+  "save": [
+    "Save",
+    "저장"
+  ],
+  "saved": [
+    "Saved",
+    "저장됨"
+  ],
+  "saving": [
+    "Saving",
+    "저장 중"
+  ],
+  "scan_with_phone": [
+    "Scan with a phone",
+    "휴대폰으로 스캔하세요"
+  ],
+  "scheme_key_letters": [
+    "{scheme}, key {letters}",
+    "{scheme}, 키 {letters}"
+  ],
+  "send_link_when_phone_is": [
+    "Send the link when the phone is not beside you. A press on it opens Ducktape the same way. Where it can't be pressed, paste it into Ducktape.",
+    "휴대폰이 곁에 없으면 링크를 보내세요. 누르면 똑같이 Ducktape가 열립니다. 누를 수 없는 곳이면 Ducktape에 붙여 넣으세요."
+  ],
+  "server_or_another_computer_agents": [
+    "A server, or another computer agents may use, joins with one line you paste on it.",
+    "서버나 에이전트가 쓸 다른 컴퓨터는, 한 줄을 붙여 넣으면 들어옵니다."
+  ],
+  "sessions_signer_is_not_hexadecimal": [
+    "the session's signer is not hexadecimal",
+    "세션의 서명 키가 16진수가 아닙니다"
+  ],
+  "settings": [
+    "Settings",
+    "설정"
+  ],
+  "short_fingerprint_fingerprint": [
+    "{short} · fingerprint {fingerprint}",
+    "{short} · 지문 {fingerprint}"
+  ],
+  "specific_people": [
+    "Specific people",
+    "정해 둔 상대"
+  ],
+  "standing": [
+    "Standing",
+    "상태"
+  ],
+  "suspend": [
+    "Suspend",
+    "멈추기"
+  ],
+  "suspend_stops_it_acting_until": [
+    "Suspend stops it acting until you resume it. Revoke stops it for good.",
+    "멈추면 다시 시작할 때까지 움직이지 않습니다. 없애면 영영 멈춥니다."
+  ],
+  "suspended": [
+    "Suspended",
+    "멈췄습니다"
+  ],
+  "suspended_in_text": [
+    "suspended",
+    "멈춤"
+  ],
+  "tag_direct_message_call_to": [
+    "A tag, a direct message, a call to everyone in a room, or something asked of me",
+    "태그, 다이렉트 메시지, 방의 모두를 부르는 말, 나에게 묻는 것"
+  ],
+  "team": [
+    "Team",
+    "팀"
+  ],
+  "that_file_isnt_picture_this": [
+    "That file isn’t a picture this app can open.",
+    "이 앱에서 열 수 있는 사진이 아닙니다."
+  ],
+  "that_isnt_key_request_for": [
+    "That isn’t a key request for one of your agents.",
+    "내 에이전트의 키 요청이 아닙니다."
+  ],
+  "there_is_no_account_number": [
+    "There is no account {number}.",
+    "계정 {number, particle, 이/가} 없습니다."
+  ],
+  "these_bring_nobody_in_either": [
+    "These bring nobody in either. Withdraw them, and make new ones once a server is named.",
+    "이 초대들로도 아무도 들어오지 못합니다. 거둬들이고, 서버를 정한 뒤 새로 만드세요."
+  ],
+  "this_device": [
+    "This device",
+    "이 기기"
+  ],
+  "this_device_agreed_to_remove": [
+    "This device agreed to remove it · {agreed} of {needed}",
+    "이 기기는 빼는 데 동의했습니다 · {needed}대 중 {agreed}대"
+  ],
+  "this_device_signs_with_this": [
+    "This device signs with this key. Removing it signs this device out of your account.",
+    "이 기기는 이 키로 서명합니다. 빼면 이 기기는 내 계정에서 로그아웃됩니다."
+  ],
+  "this_invite_brings_nobody_in": [
+    "This invite brings nobody in",
+    "이 초대로는 아무도 들어오지 못합니다"
+  ],
+  "this_invite_is_used_up": [
+    "This invite is used up",
+    "이 초대는 이미 쓰였습니다"
+  ],
+  "this_key": [
+    "this key",
+    "이 키"
+  ],
+  "this_key_belongs_to_name": [
+    "This key belongs to {name}, {note} by its manager.",
+    "이 키는 {name}의 것이며, 관리자가 정한 상태는 ‘{note}’입니다."
+  ],
+  "this_network": [
+    "this network",
+    "이 네트워크"
+  ],
+  "type_name_to_confirm": [
+    "Type {name} to confirm",
+    "확인하려면 {name, particle, 을/를} 입력하세요"
+  ],
+  "unregistered_key": [
+    "Unregistered key",
+    "등록되지 않은 키"
+  ],
+  "unused_invites": [
+    "Unused invites",
+    "쓰이지 않은 초대"
+  ],
+  "unused_invites_in_text": [
+    "unused invites",
+    "쓰이지 않은 초대"
+  ],
+  "validator": [
+    "Validator",
+    "검증인"
+  ],
+  "what_each_new_item_of": [
+    "What each new item of yours links to. A row left on Inherit takes the wider one's.",
+    "내 새 항목마다 연결되는 정책입니다. ‘물려받기’로 둔 줄은 더 넓은 범위의 것을 따릅니다."
+  ],
+  "what_rings_your_phone_and": [
+    "What rings your phone and raises a banner on your computers. The rest waits for you in the app.",
+    "휴대폰을 울리고 컴퓨터에 배너를 띄울 것을 고릅니다. 나머지는 앱에서 기다립니다."
+  ],
+  "who_agent_answers": [
+    "Who {agent} answers",
+    "{agent, particle, 이/가} 답하는 상대"
+  ],
+  "who_it_answers": [
+    "Who it answers",
+    "답하는 상대"
+  ],
+  "who_may_change_items_on": [
+    "Who may change items on it, besides you",
+    "나 말고 여기 있는 항목을 바꿀 수 있는 사람"
+  ],
+  "who_never_changes": [
+    "{who} · never changes",
+    "{who} · 바뀌지 않음"
+  ],
+  "who_removed_its_items_keep": [
+    "{who} · removed, its items keep it",
+    "{who} · 없앴지만 항목은 계속 따름"
+  ],
+  "with_one_line": [
+    "With one line",
+    "한 줄로"
+  ],
+  "withdraw": [
+    "Withdraw",
+    "취소"
+  ],
+  "withdrawing": [
+    "Withdrawing",
+    "취소하는 중"
+  ],
+  "working": [
+    "Working",
+    "처리 중"
+  ],
+  "works_once_for_one_device": [
+    "Works once, for one device. Whoever uses it first comes in, so show it only to the person you invite. Withdraw it if it goes unused.",
+    "기기 하나에 한 번만 쓸 수 있습니다. 먼저 쓰는 사람이 들어오므로 초대할 사람에게만 보여 주세요. 쓰지 않게 되면 취소하세요."
+  ],
+  "you_and_others_run": [
+    "{others, plural, one {You and # other run this network.} other {You and # others run this network.}}",
+    "나와 다른 {others}명이 이 네트워크를 돌립니다."
+  ],
+  "you_have_no_other_policy": [
+    "You have no other policy to move them to. Make one first.",
+    "옮길 다른 정책이 없습니다. 먼저 하나를 만드세요."
+  ],
+  "you_run_this_network": [
+    "You run this network.",
+    "내가 이 네트워크를 돌립니다."
+  ],
+  "your_agents": [
+    "Your agents",
+    "내 에이전트"
+  ],
+  "your_key_isnt_linked_to": [
+    "Your key isn't linked to an account yet. An account gives you a name others see.",
+    "내 키는 아직 계정에 연결되지 않았습니다. 계정을 만들면 다른 사람에게 보이는 이름이 생깁니다."
+  ],
+  "your_name_and_what_you": [
+    "Your name and what you posted stay: every node of the network keeps a copy for good.",
+    "이름과 게시한 것은 남습니다. 네트워크의 모든 노드가 사본을 계속 보관합니다."
+  ],
+  "your_policies": [
+    "Your policies",
+    "내 정책"
+  ],
+  "zoom": [
+    "Zoom",
+    "확대"
+  ]
+}

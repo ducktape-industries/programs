@@ -1,0 +1,18 @@
+{
+  "duck_fell_at_count": [
+    "The duck fell at {count, number}.",
+    "오리가 넘어졌습니다. {count}점."
+  ],
+  "press_to_jump": [
+    "Press to jump",
+    "누르면 점프합니다"
+  ],
+  "small_game": [
+    "A small game played by eye. Press to jump.",
+    "화면을 보며 하는 미니 게임입니다. 누르면 점프합니다."
+  ],
+  "small_game_ended": [
+    "A small game played by eye. {ended} Press to jump.",
+    "화면을 보며 하는 미니 게임입니다. {ended} 누르면 점프합니다."
+  ]
+}

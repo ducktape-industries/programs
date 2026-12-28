@@ -185,7 +185,7 @@ pub(super) fn days(
             div()
                 .flex()
                 .gap(space::XS)
-                .child(words::TODAY)
+                .child(say!(today))
                 .child(
                     design::rolling("explorer-today", grouped(count), ladder.caption)
                         .text_color(theme.foreground),

@@ -1,6 +1,10 @@
 //! Chat: channels, direct messages and search. A room's messages are conversations-view's, drawn in
 //! an embed (`frame.rs`); chat keeps the room list, the room's chrome and its facts: seats, seals,
 //! reads, rules, widgets and notices (`notifier.rs`, run by the host once per network).
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod actions;
 mod channel_meta;
 mod channels_spoken;
@@ -68,10 +72,10 @@ impl View for Chat {
     const ORDER: Option<u32> = Some(1);
     const DESCRIPTION: &'static str =
         "Channels, direct messages, threads, search and the live call of this workspace.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/messages-square.svg";
     const TINT: Tint = Tint::Blue;
     const CREATES: &'static [&'static str] = &["Chat"];
-    const SPEAKS: &'static [Tongue] = &[Tongue::Korean];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,
@@ -134,3 +138,5 @@ export_view!(Chat);
 
 #[cfg(test)]
 mod tests;
+
+view::sentences!();

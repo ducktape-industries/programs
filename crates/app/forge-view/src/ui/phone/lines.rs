@@ -150,7 +150,7 @@ fn diff_of(
         base, head, page, ..
     } = reply
     else {
-        return forge.lines.laid("no diff", Vec::new);
+        return forge.lines.laid(say!(no_diff), Vec::new);
     };
     let read = (page.items.len(), &page.next);
     let what = ("diff", base, head, read, only, notes, has_head);
@@ -536,7 +536,7 @@ fn draw(
         } => file_head(index, (said, path, status), (*additions, *deletions), look)
             .into_any_element(),
         Item::Hunk(text) => hunk_row(index, text, look).into_any_element(),
-        Item::Rest => design::reading("forge-diff-rest", words::READING_THE_REST, &look.theme)
+        Item::Rest => design::reading("forge-diff-rest", say!(reading_rest_of_diff), &look.theme)
             .min_h(look.ladder.row)
             .pl(look.lead)
             .into_any_element(),
@@ -755,14 +755,19 @@ fn comment_card(index: usize, comment: &Published, look: &Look) -> Stateful<Div>
                 .child(comment.author.clone()),
         )
         .child(design::beside(parts::caption(
-            format!("line {line} · {side} · block {}", comment.height),
+            say!(
+                line_line_side_block_height,
+                line,
+                side,
+                height = comment.height
+            ),
             ladder,
             theme,
         )))
         .children(comment.outdated.then(|| {
             parts::badge(
                 id(format!("{}-outdated-{index}", look.key)),
-                words::OUTDATED,
+                say!(outdated),
                 Tint::Warn,
                 ladder,
                 theme,
@@ -788,7 +793,7 @@ fn draft_card(
 ) -> Stateful<Div> {
     let (ladder, theme) = (&look.ladder, &look.theme);
     let (path, new_side, line) = anchor.clone();
-    let said = words::comment_by(words::YOUR_PENDING_COMMENT, new_side, line);
+    let said = words::comment_by(say!(your_pending_comment), new_side, line);
     let edit = editable.then(|| {
         let open = cx.listener(move |forge, _: &ClickEvent, window, cx| {
             forge.open_comment(path.clone(), new_side, line, window, cx)
@@ -809,7 +814,7 @@ fn draft_card(
             design::beside(div())
                 .text_type(ladder.secondary)
                 .font_weight(FontWeight::MEDIUM)
-                .child(words::YOUR_PENDING_COMMENT),
+                .child(say!(your_pending_comment)),
         )
         .children(edit);
     let (outer, inner) = card(format!("{}-draft-{index}", look.key), true, look);
@@ -836,17 +841,17 @@ fn composer_card(forge: &Forge, look: &Look, cx: &mut Context<Forge>) -> Statefu
             div()
                 .text_type(ladder.secondary)
                 .font_weight(FontWeight::MEDIUM)
-                .child(words::YOUR_PENDING_COMMENT),
+                .child(say!(your_pending_comment)),
         )
         .child(parts::badge(
             id("forge-comment-reviewing"),
-            "Reviewing",
+            say!(reviewing),
             Tint::Warn,
             ladder,
             theme,
         ));
-    let field = Textarea::new(id("forge-comment-body"), &open.body, "Comment")
-        .placeholder(words::COMMENT_PROMPT);
+    let field = Textarea::new(id("forge-comment-body"), &open.body, say!(comment))
+        .placeholder(say!(what_should_change_here));
     let field = design::field(field, ladder, theme)
         .when(!error.is_empty(), |field| field.problem(error.clone()));
     let cancel = cx.listener(|forge, _: &ClickEvent, window, cx| forge.discard_comment(window, cx));
@@ -854,11 +859,19 @@ fn composer_card(forge: &Forge, look: &Look, cx: &mut Context<Forge>) -> Statefu
     let buttons = design::wraps(div().flex().gap(BUTTONS_GAP), ladder)
         .justify_end()
         .child(
-            design::button(id("forge-comment-cancel"), "Cancel", ladder, theme, cancel)
-                .small()
-                .kind(Kind::Quiet),
+            design::button(
+                id("forge-comment-cancel"),
+                say!(cancel),
+                ladder,
+                theme,
+                cancel,
+            )
+            .small()
+            .kind(Kind::Quiet),
         )
-        .child(design::button(id("forge-comment-stage"), "Stage", ladder, theme, stage).small());
+        .child(
+            design::button(id("forge-comment-stage"), say!(stage), ladder, theme, stage).small(),
+        );
     outer.child(inner.child(head).child(field).child(buttons))
 }
 

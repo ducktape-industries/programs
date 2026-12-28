@@ -12,6 +12,9 @@ crate-type = ["cdylib"]
 view = { path = "../../sdk/view" }
 serde.workspace = true
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 serde_json.workspace = true
 

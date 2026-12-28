@@ -3,7 +3,6 @@ use super::*;
 
 const START: &str = "apps-update-checked";
 const TICK_CROSSPOND: &str = "apps-tick-ducktape-industries/crosspond";
-const NOTHING_LEFT: &str = "Nothing new is left to start a vote for.";
 
 #[test]
 fn everything_new_goes_to_one_vote_with_what_the_reader_says_of_it() {
@@ -19,7 +18,10 @@ fn everything_new_goes_to_one_vote_with_what_the_reader_says_of_it() {
         press(&mut cx, START);
         let says = "Accounts reaches every network.".to_owned();
         assert_eq!(started(&cx), [(vote(both()), says)]);
-        reads(&cx, &[NOTHING_LEFT, "In a vote", "0 of 1 agreed"]);
+        reads(
+            &cx,
+            &[say!(nothing_new_is_left_to), "In a vote", "0 of 1 agreed"],
+        );
         has_none(&cx, &[START, "apps-says", "apps-tick-identity"]);
 
         agreed(&mut cx, &chain);
@@ -220,7 +222,7 @@ fn a_vote_whose_press_was_spent_starts_by_the_next() {
     press(&mut cx, "apps-update-all");
     cx.host().spends_the_press();
     press(&mut cx, START);
-    reads(&cx, &[PRESS_AGAIN]);
+    reads(&cx, &[say!(everything_is_ready_press_once)]);
     assert!(chain.borrow().asked.is_empty());
     press(&mut cx, START);
     assert_eq!(chain.borrow().asked.len(), 1);

@@ -10,8 +10,6 @@ pub const BOARD: &str = "ducktape-industries/board";
 const AFTER_VALIDATORS: &str = "It goes once Validators has changed.";
 const AFTER_PROGRAMS: &str = "It goes once Programs has changed.";
 const GOES_AFTER: &str = "Chat goes after Validators: the Validators this network runs now does not know the vote for it yet. Start a vote for Chat once Validators has changed.";
-const NEEDS_A_VOICE: &str = "This network cannot send its validators' people a request for this yet, so only one of them can start a vote, on this page.";
-const EACH_VOTES_HERE: &str = "This also casts your vote. This network cannot send its validators' people a request for this yet, so each of them votes on this page, and it happens by itself once enough of them have.";
 
 pub(super) fn ballot(waiting: &valset::Waiting) -> valset::Pending {
     valset::Pending {
@@ -167,7 +165,7 @@ fn one_press_brings_what_can_ask_and_the_rest_goes_by_a_vote_that_is_asked_for()
     let (mut cx, chain) = voting(from_before());
     reads(&cx, &["Not checked"]);
     press(&mut cx, "apps-update-all");
-    reads(&cx, &[AFTER_VALIDATORS, EACH_VOTES_HERE]);
+    reads(&cx, &[AFTER_VALIDATORS, say!(this_also_casts_your_vote)]);
     has_none(&cx, &["apps-says"]);
     press(&mut cx, START);
     let (votes, closing) = sent_last(&cx);
@@ -198,7 +196,7 @@ fn an_app_asked_for_by_itself_waits_for_what_can_ask() {
             "Updates first",
             "Start a vote for 4 apps",
             GOES_AFTER,
-            EACH_VOTES_HERE,
+            say!(this_also_casts_your_vote),
         ],
     );
     press(&mut cx, START);
@@ -214,7 +212,7 @@ fn a_valset_that_can_ask_still_votes_for_a_programs_that_takes_one_change_at_a_t
         ..from_before()
     });
     press(&mut cx, "apps-update-all");
-    reads(&cx, &[AFTER_PROGRAMS, EACH_VOTES_HERE]);
+    reads(&cx, &[AFTER_PROGRAMS, say!(this_also_casts_your_vote)]);
     press(&mut cx, START);
     let (votes, _) = sent_last(&cx);
     let mut first = first_set();
@@ -295,7 +293,7 @@ fn a_reader_who_votes_for_nobody_is_told_who_starts_it() {
         ..from_before()
     });
     press(&mut cx, "apps-update-all");
-    reads(&cx, &[NEEDS_A_VOICE]);
+    reads(&cx, &[say!(this_network_cannot_send_its)]);
     has_none(&cx, &[START]);
 }
 
@@ -315,7 +313,7 @@ fn an_app_of_the_readers_own_that_needs_a_vote_is_added_by_nobody_who_votes_for_
     });
     press(&mut cx, &format!("app-{OWN}"));
     press(&mut cx, "apps-add");
-    reads(&cx, &[NEEDS_A_VOICE]);
+    reads(&cx, &[say!(this_network_cannot_send_its)]);
     assert!(cx.host().requests::<OpBulk>().is_empty());
     assert!(cx.host().requests::<Submit<Valset>>().is_empty());
     assert!(chain.borrow().waiting.is_empty(), "{:?}", cx.texts());
@@ -359,14 +357,13 @@ fn what_is_unticked_is_voted_for_by_nobody_and_the_old_page_goes_by_itself() {
 
 #[test]
 fn where_one_press_sends_one_vote_what_goes_only_together_waits_for_newer_rules() {
-    const RULES_FIRST: &str = "It goes only together with others, and this network's rules are from before one press could send several changes. Its validators begin newer rules under Network settings first.";
     let (mut cx, _chain) = voting(Network {
         protocol: abi::began::FIRST,
         lists_the_old_page: false,
         ..from_before()
     });
     press(&mut cx, "apps-update-all");
-    reads(&cx, &[RULES_FIRST]);
+    reads(&cx, &[say!(it_goes_only_together_with)]);
     has_none(&cx, &[START]);
 
     let (mut cx, chain) = voting(Network {

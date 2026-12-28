@@ -21,5 +21,9 @@ typed-link = { path = "../../lib/typed-link" }
 pulldown-cmark = { workspace = true, optional = true }
 
 # `desktop`'s view test: the document view it opens is serde, as every view is
+
+[build-dependencies]
+sentences = { path = "../sentences" }
+
 [dev-dependencies]
 serde.workspace = true

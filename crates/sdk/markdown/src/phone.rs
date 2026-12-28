@@ -131,7 +131,7 @@ fn block_element(
         Block::Quote(body) => div()
             .id(id(format!("{key}-quote")))
             .role(Role::Blockquote)
-            .aria_label(says!("Quote", "인용"))
+            .aria_label(say!(quote))
             .pl(design::space::LG)
             .border_l_1()
             .border_color(theme.border_strong)

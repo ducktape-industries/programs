@@ -18,7 +18,7 @@ pub(super) fn programs(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
         Loadable::Idle | Loadable::Loading(_) => {
             return rows_to_come(
                 "explorer-programs-loading",
-                words::READING_ROLE,
+                say!(reading_programs_role),
                 theme,
                 ladder,
             );
@@ -28,21 +28,21 @@ pub(super) fn programs(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
         return empty_state(
             "explorer-empty",
             "package",
-            "No programs",
-            words::RUNS_NOTHING,
+            say!(no_programs),
+            say!(programs_role_of_this_network),
             ladder,
             theme,
         )
         .into_any_element();
     }
     let add = view.adds().then(|| {
-        let named = ("Add", "Add a program or a view");
+        let named = (say!(add), say!(add_program_or_view));
         press_named("explorer-add", named, cx, theme, |view, _, cx| {
             view.open_form(Edit::Add, Path::Account, cx)
         })
     });
     let count = caption(
-        plural(network.programs.len() as u64, "program", "programs"),
+        say!(programs_count, programs = network.programs.len()),
         theme,
     );
     let running = running(view, network, cx, theme, ladder);
@@ -53,14 +53,18 @@ pub(super) fn programs(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
         .enumerate()
         .map(|(index, change)| scheduled(view, index, change, cx, theme, ladder))
         .collect();
-    let nothing_scheduled = scheduled
-        .is_empty()
-        .then(|| quiet("explorer-no-changes", words::NOTHING_SCHEDULED, theme));
+    let nothing_scheduled = scheduled.is_empty().then(|| {
+        quiet(
+            "explorer-no-changes",
+            say!(nothing_is_scheduled_against_programs),
+            theme,
+        )
+    });
     div()
         .id("explorer-list")
         .child(heading(
             "explorer-running-header",
-            "Running",
+            say!(running),
             Some(beside([Some(count), add])),
             theme,
         ))
@@ -68,9 +72,9 @@ pub(super) fn programs(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
         .when_some(views, |list, views| {
             list.child(heading(
                 "explorer-views-header",
-                "Views",
+                say!(views),
                 Some(caption(
-                    plural(network.views.len() as u64, "view", "views"),
+                    say!(views_count, views = network.views.len()),
                     theme,
                 )),
                 theme,
@@ -79,7 +83,7 @@ pub(super) fn programs(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
         })
         .child(heading(
             "explorer-scheduled-header",
-            "Scheduled",
+            say!(scheduled),
             None,
             theme,
         ))
@@ -105,7 +109,7 @@ fn running(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let list = rows("explorer-programs-list", "Programs", view);
+    let list = rows("explorer-programs-list", say!(programs), view);
     network
         .programs
         .iter()
@@ -122,11 +126,7 @@ fn running(
                 div()
                     .text_size(design::text::SECONDARY)
                     .text_color(theme.muted)
-                    .child(plural(
-                        entry.params.len() as u64,
-                        "param byte",
-                        "param bytes",
-                    )),
+                    .child(say!(param_bytes, params = entry.params.len())),
             )
             .children(stamp(view, &entry.program, theme))
             .child(mono(short(entry.code.digest())).text_color(theme.muted))
@@ -146,17 +146,21 @@ fn listed(
     if network.views.is_empty() {
         return None;
     }
-    let list = rows("explorer-views-list", "Views", view);
+    let list = rows("explorer-views-list", say!(views), view);
     let list = network.views.iter().fold(list, |list, listed| {
         let route = Route::Program(listed.name.clone());
         let row = row(
             SharedString::from(format!("explorer-view-{}", listed.name)).into(),
             listed.name.clone(),
-            format!("{}, {}", words::VIEW_ONLY, says(network, &listed.name)),
+            format!(
+                "{}, {}",
+                say!(view_only_in_text),
+                says(network, &listed.name)
+            ),
             theme,
         )
         .child(named(network, &listed.name, theme, ladder))
-        .child(muted(words::VIEW_ONLY, theme))
+        .child(muted(say!(view_only_in_text), theme))
         .child(mono(short(listed.view.digest())).text_color(theme.muted))
         .children(presses(view, network, &listed.name, true, cx, theme));
         list.row(route, row)
@@ -167,7 +171,7 @@ fn listed(
 fn says(network: &Network, name: &str) -> String {
     let changed_by = words::changed_by(network.fills_a_role(name));
     match network.is_hook(name) {
-        true => format!("hook, {changed_by}"),
+        true => say!(hook_changed_by, changed_by),
         false => changed_by,
     }
 }
@@ -191,14 +195,14 @@ fn named(network: &Network, name: &str, theme: &Theme, ladder: &Ladder) -> Div {
         .gap(design::space::SM)
         .overflow_hidden()
         .child(mono(name.to_owned()))
-        .children(hook.then(|| chip(format!("explorer-hook-{name}"), "hook", theme, ladder)))
+        .children(hook.then(|| chip(format!("explorer-hook-{name}"), say!(hook), theme, ladder)))
         .child(changers(network, name, theme))
 }
 
 fn changers(network: &Network, name: &str, theme: &Theme) -> AnyElement {
     match network.fills_a_role(name) {
-        true => muted(words::VALIDATORS_VOTE, theme),
-        false => muted(words::ANY_ACCOUNT, theme),
+        true => muted(say!(validators_vote), theme),
+        false => muted(say!(any_account), theme),
     }
 }
 
@@ -215,7 +219,7 @@ pub(super) fn program(
         Loadable::Idle | Loadable::Loading(_) => {
             return page_to_come(
                 "explorer-program-loading",
-                words::READING_ROLE,
+                say!(reading_programs_role),
                 theme,
                 ladder,
             );
@@ -227,7 +231,7 @@ pub(super) fn program(
             "explorer-no-program",
             "search-x",
             words::nothing_called(name),
-            words::NO_PROGRAM_HERE,
+            say!(programs_role_runs_and_lists),
             ladder,
             theme,
         )
@@ -250,7 +254,7 @@ pub(super) fn program(
             abi::shown_name(name).to_owned(),
             theme,
         ))
-        .children(hook.then(|| chip("explorer-program-hook".into(), "hook", theme, ladder)))
+        .children(hook.then(|| chip("explorer-program-hook".into(), say!(hook), theme, ladder)))
         .children(role.map(|role| chip("explorer-program-role".into(), role, theme, ladder)))
         .child(div().flex_1())
         .children(copy_button(
@@ -263,11 +267,7 @@ pub(super) fn program(
         .children(presses(view, network, name, listed, cx, theme));
     let count = manifest.map(|manifest| {
         caption(
-            plural(
-                manifest.capabilities.len() as u64,
-                "capability",
-                "capabilities",
-            ),
+            say!(capabilities, capabilities = manifest.capabilities.len()),
             theme,
         )
     });
@@ -279,7 +279,7 @@ pub(super) fn program(
     };
     let params = entry.map(|entry| {
         if entry.params.is_empty() {
-            muted(words::NO_PARAMS, theme)
+            muted(say!(none_in_text), theme)
         } else {
             mono(bytes_preview(&entry.params)).into_any_element()
         }
@@ -294,7 +294,7 @@ pub(super) fn program(
         line("explorer-program-transactions".into(), theme).child(link(
             view,
             "explorer-program-txs".into(),
-            words::TO_TRANSACTIONS,
+            say!(transactions),
             Route::Transactions(Some(name.to_owned())),
             cx,
             theme,
@@ -310,7 +310,7 @@ pub(super) fn program(
     let nothing_scheduled = scheduled.is_empty().then(|| {
         quiet(
             "explorer-program-no-changes",
-            words::NOTHING_SCHEDULED_FOR_IT,
+            say!(nothing_is_scheduled_for_it),
             theme,
         )
     });
@@ -320,18 +320,18 @@ pub(super) fn program(
         .flex_col()
         .child(title)
         .children(send::form(view, cx, theme, ladder))
-        .child(heading("explorer-about-header", "About", None, theme))
+        .child(heading("explorer-about-header", say!(about), None, theme))
         .child(
             design::section(theme)
                 .gap(design::space::XXS)
-                .child(field("Code", code_field, theme))
-                .children(built.map(|built| field("Built from", built, theme)))
-                .children(params.map(|params| field("Params", params, theme)))
-                .child(field("Changed by", about, theme)),
+                .child(field(say!(code), code_field, theme))
+                .children(built.map(|built| field(say!(built_from), built, theme)))
+                .children(params.map(|params| field(say!(params), params, theme)))
+                .child(field(say!(changed_by), about, theme)),
         )
         .child(heading(
             "explorer-program-scheduled-header",
-            "Scheduled",
+            say!(scheduled),
             None,
             theme,
         ))
@@ -340,7 +340,7 @@ pub(super) fn program(
         .children(transactions)
         .child(heading(
             "explorer-capabilities-header",
-            "Capabilities",
+            say!(capabilities_heading),
             count,
             theme,
         ))
@@ -356,18 +356,18 @@ fn its_code(blob: &Manifested, listed: bool, theme: &Theme) -> Div {
         let width = muted(&words::min_width(manifest.min_width), theme);
         let wire = mono(manifest.wire_id.clone()).text_color(theme.muted);
         [
-            field("Declares", says, theme).into_any_element(),
-            field("Min width", width, theme).into_any_element(),
-            field("Wire", wire, theme).into_any_element(),
+            field(say!(declares), says, theme).into_any_element(),
+            field(say!(min_width), width, theme).into_any_element(),
+            field(say!(wire), wire, theme).into_any_element(),
         ]
     });
     let size = muted(&words::code_size(blob, listed), theme);
     div()
-        .child(heading("explorer-code-header", "Its code", None, theme))
+        .child(heading("explorer-code-header", say!(its_code), None, theme))
         .child(
             design::section(theme)
                 .gap(design::space::XXS)
-                .child(field("Size", size, theme))
+                .child(field(say!(size), size, theme))
                 .children(declares.into_iter().flatten()),
         )
 }
@@ -384,7 +384,7 @@ fn capabilities(
         Declared::Reading => {
             return vec![facts_to_come(
                 "explorer-manifest-loading",
-                words::READING_CODE,
+                say!(reading_code),
                 theme,
                 ladder,
             )];
@@ -417,7 +417,7 @@ fn capabilities(
                     .w(design::widths::LABEL)
                     .flex_shrink_0(),
             )
-            .child(div().flex_1().min_w_0().child(capability.allows().english))
+            .child(div().flex_1().min_w_0().child(capability.allows().said()))
             .into_any_element()
         })
         .collect()
@@ -477,23 +477,23 @@ fn scheduled(
         Some(_) => (theme.accent_foreground, theme.accent_soft),
     };
     let by = match pending.by {
-        Some(number) => format!("by {}", view.name_of(number)),
-        None => words::BY_VOTE.into(),
+        Some(number) => say!(by_number, number = view.name_of(number)),
+        None => say!(by_vote).into(),
     };
     let window = match view.waits(pending) {
-        true => Some(words::WAITS_TO_LAND.to_owned()),
+        true => Some(say!(due_waits_to_land).to_owned()),
         false => pending.by.and(view.status.ready()).map(|status| {
             let blocks = pending.height.saturating_sub(view.tip());
-            format!(
-                "validators can cancel for {} min",
-                decode::minutes(blocks, status.block_time_ms)
+            say!(
+                validators_can_cancel_for_block_time_ms,
+                block_time_ms = decode::minutes(blocks, status.block_time_ms)
             )
         }),
     };
     let program = change.program();
     let cancel = view.cancels(pending).map(|path| {
         let label = path.cancel_word();
-        let named = format!("{label} {} {program}", change.verb());
+        let named = format!("{label}: {}", words::does(change));
         let id = ElementId::Name(format!("explorer-cancel-{index}").into());
         let cancelled = pending.clone();
         let press = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
@@ -508,7 +508,7 @@ fn scheduled(
     line(ElementId::named_usize("explorer-change", index), theme)
         .child(design::badge(
             ElementId::named_usize("explorer-change-verb", index),
-            change.verb(),
+            words::verb(change),
             ladder,
             foreground,
             background,
@@ -527,7 +527,7 @@ fn scheduled(
             div()
                 .text_size(design::text::SECONDARY)
                 .text_color(theme.muted)
-                .child(format!("at {}", pending.height)),
+                .child(say!(at_height, height = pending.height)),
         )
         .children(
             change
@@ -547,13 +547,13 @@ fn access(view: &Explorer, theme: &Theme) -> Div {
     div()
         .child(heading(
             "explorer-access-header",
-            "Access",
+            say!(access),
             Some(notice),
             theme,
         ))
         .child(quiet(
             "explorer-access-rule",
-            words::OPEN_TO_ACCOUNTS,
+            say!(any_account_changes_program_that),
             theme,
         ))
 }

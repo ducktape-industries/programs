@@ -27,8 +27,8 @@ pub(crate) fn page(cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> 
             (_, None) => design::empty_state(
                 "work-empty",
                 "bot",
-                "Nothing in the last day",
-                "What agents are asked and what comes of it shows here.",
+                say!(nothing_in_last_day),
+                say!(what_agents_are_asked_and),
                 &ladder,
                 &theme,
             )
@@ -47,7 +47,7 @@ pub(crate) fn of_agent(cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
         let every = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
             view.usage_tab(crate::usage::Tab::Conversations, cx)
         });
-        let label = "All conversations";
+        let label = say!(all_conversations);
         let every = design::button("agent-conversations", label, &ladder, &theme, every)
             .kind(design::Kind::Quiet);
         let every = view.does_its_work_stand().then_some(every);
@@ -84,11 +84,11 @@ fn conversations(
     let record = view.record();
     let wanted = record.rows();
     if wanted.is_empty() {
-        let words = "What it is asked and what comes of it shows here.";
+        let words = say!(what_it_is_asked_and);
         let nothing = design::empty_state(
             "agent-idle",
             "bot",
-            "Nothing asked yet",
+            say!(nothing_asked_yet),
             words,
             ladder,
             theme,
@@ -101,8 +101,16 @@ fn conversations(
     let ways = wanted.iter();
     let ways = ways.filter_map(|conversation| Way::of_run(view, &record, *conversation));
     let ways: Vec<Way> = ways.collect();
-    const LABEL: &str = "Conversations";
-    let Some(rows) = listed(view, (List::Ways, false), LABEL, ways, cx, theme, ladder) else {
+    const LABEL: Words = crate::sentences::conversations;
+    let Some(rows) = listed(
+        view,
+        (List::Ways, false),
+        LABEL.said(),
+        ways,
+        cx,
+        theme,
+        ladder,
+    ) else {
         return super::placeholders::rows(format!("{NAME}-loading"), theme, ladder)
             .into_any_element();
     };
@@ -110,7 +118,7 @@ fn conversations(
         .id(NAME)
         .flex()
         .flex_col()
-        .child(heading(NAME, LABEL, theme, ladder))
+        .child(heading(NAME, LABEL.said(), theme, ladder))
         .child(rows)
         .into_any_element()
 }
@@ -157,13 +165,13 @@ pub(crate) fn shelf_id(shelf: Shelf) -> &'static str {
 
 fn shelf_label(shelf: Shelf) -> &'static str {
     match shelf {
-        Shelf::Failing => "Stopped on an error",
-        Shelf::Yours => "Waiting on you",
-        Shelf::Held => "Waiting on others",
-        Shelf::Again => "Asking again by itself",
-        Shelf::Working => "Working now",
-        Shelf::Finished => "Finished in the last day",
-        Shelf::Waiting => "Waiting on something else",
+        Shelf::Failing => say!(stopped_on_error),
+        Shelf::Yours => say!(waiting_on_you),
+        Shelf::Held => say!(waiting_on_others),
+        Shelf::Again => say!(asking_again_by_itself),
+        Shelf::Working => say!(working_now),
+        Shelf::Finished => say!(finished_in_last_day),
+        Shelf::Waiting => say!(waiting_on_something_else),
     }
 }
 
@@ -200,8 +208,8 @@ fn shelves(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladd
                 view.work_shelf_more(shelf, cx)
             });
             let words = match is_empty {
-                true => "Show",
-                false => "Show more",
+                true => say!(show),
+                false => say!(show_more),
             };
             let id = format!("{id}-more");
             inset(div(), ladder)
@@ -248,7 +256,7 @@ pub(super) const NOT_TOLD_YET: &str = "\u{a0}";
 
 fn known_as(lead: &Lead, called: Called) -> String {
     match &lead.place {
-        None => format!("Conversation {}", lead.conversation),
+        None => say!(conversation_conversation, conversation = lead.conversation),
         Some(place) => design::capital(&place_label(lead.agent, place, called)),
     }
 }
@@ -291,14 +299,14 @@ pub(crate) fn says(view: &Agents, shelf: Shelf, row: &work::Row) -> String {
         Some(Text::of(answer, &record.labels, called.names).line(called.names))
     });
     let words = match &row.stands {
-        Stands::Working => of_it.unwrap_or_else(|| "Working".to_owned()),
-        Stands::Failing(reason) => format!("Stopped: {reason}"),
-        Stands::Again(reason) => format!("Asking again by itself: {reason}"),
+        Stands::Working => of_it.unwrap_or_else(|| say!(working).to_owned()),
+        Stands::Failing(reason) => say!(stopped_reason, reason),
+        Stands::Again(reason) => say!(asking_again_by_itself_reason, reason),
         Stands::Held(hold) => {
             let held = held_by(hold, lead.agent, called, &view.waits());
-            format!("Waiting {held}")
+            say!(waiting_held, held)
         }
-        Stands::Stopped => "Stopped, and nothing says what it waits on".to_owned(),
+        Stands::Stopped => say!(stopped_and_nothing_says_what).to_owned(),
         Stands::Said(word, _) => match came_of_it {
             Some(said) => format!("{word} · {said}"),
             None => word.clone(),
@@ -320,14 +328,14 @@ pub(super) fn ended(view: &Agents, conversation: u64) -> Option<&'static str> {
     let is_answered = record.answer_since_last_asked(conversation).is_some();
     let is_known = is_answered || !record.is_answer_to_come(conversation);
     is_known.then_some(match is_answered {
-        true => "Answered",
-        false => "At rest",
+        true => say!(answered),
+        false => say!(at_rest),
     })
 }
 
-const TABS: [(Screen, &str, &str); 2] = [
-    (Screen::Work, "Work", "work"),
-    (Screen::Stats, "Stats", "stats"),
+const TABS: [(Screen, Words, &str); 2] = [
+    (Screen::Work, crate::sentences::work, "work"),
+    (Screen::Stats, crate::sentences::stats, "stats"),
 ];
 
 pub(crate) fn tabs(
@@ -338,7 +346,7 @@ pub(crate) fn tabs(
 ) -> impl IntoElement + use<> {
     let active = view.active_screen();
     let at = TABS.iter().position(|(screen, ..)| *screen == active);
-    let bar = design::composite("home-tabs", Role::TabList, "Agents")
+    let bar = design::composite("home-tabs", Role::TabList, say!(agents))
         .orientation(Orientation::Horizontal)
         .active(at.unwrap_or(0), TABS.len())
         .on_move(cx.processor(|view: &mut Agents, index: usize, _, cx| {
@@ -393,7 +401,7 @@ impl Agents {
         let named = about.and_then(|about| title(self, &about));
         let lead = self.subject_lead();
         let known = lead.map(|lead| known_as(&lead, self.called()));
-        named.or(known).unwrap_or_else(|| "Work".to_owned())
+        named.or(known).unwrap_or_else(|| say!(work).to_owned())
     }
 
     pub(crate) fn shows_the_front(&self) -> bool {

@@ -1,0 +1,46 @@
+{
+  "agents_that_answer_could_not_be_read": [
+    "The agents that answer you could not be read: {why}",
+    "나에게 답하는 에이전트를 읽지 못했습니다: {why}"
+  ],
+  "all": [
+    "All",
+    "전체"
+  ],
+  "no_agent_answers_you_yet": [
+    "No agent answers you yet.",
+    "아직 나에게 답하는 에이전트가 없습니다."
+  ],
+  "no_answer_came_back_sends": [
+    "No answer came back. ↵ sends it again as the same question, so it is never posted twice.",
+    "응답이 돌아오지 않았습니다. ↵를 누르면 같은 질문으로 다시 보내므로 두 번 올라가지 않습니다."
+  ],
+  "not_sent_why": [
+    "Not sent: {why}",
+    "보내지 못했습니다: {why}"
+  ],
+  "nothing_matches_text": [
+    "Nothing matches “{text}”",
+    "“{text}” 검색 결과가 없습니다"
+  ],
+  "reading_agents_that_answer_you": [
+    "Reading the agents that answer you",
+    "나에게 답하는 에이전트를 불러오는 중"
+  ],
+  "recent": [
+    "Recent",
+    "최근"
+  ],
+  "searching": [
+    "Searching",
+    "찾는 중"
+  ],
+  "sending": [
+    "Sending…",
+    "보내는 중…"
+  ],
+  "some_of_it_could_not": [
+    "Some of it could not be searched.",
+    "검색하지 못한 곳이 있습니다."
+  ]
+}

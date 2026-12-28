@@ -42,6 +42,9 @@ quickchat-contract = { path = "../quickchat/contract" }
 quickchat-ask = { path = "../../lib/quickchat-ask" }
 harness-contract = { path = "../harness/contract" }
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 newest-view = { path = "../../sdk/newest-view", features = ["testing"] }
 programs = { path = "../../system/programs" }

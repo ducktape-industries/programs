@@ -4,7 +4,7 @@ use view::design::space;
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::decode::{bytes_preview, plural};
+use crate::decode::bytes_preview;
 use crate::program::{Declared, OpenProgram};
 use crate::ui::{built_from, code_id};
 use crate::words;
@@ -38,7 +38,7 @@ pub(super) fn program(view: &Explorer, name: &str, cx: Cx, k: &Look) -> AnyEleme
         (Loadable::Failed(refusal), _) => refused(&design::sentence(refusal), cx, k),
         (Loadable::Idle | Loadable::Loading(_), _) => crate::ui::page_to_come(
             "explorer-program-loading",
-            words::READING_ROLE,
+            say!(reading_programs_role),
             &k.theme,
             &k.ladder,
         ),
@@ -46,7 +46,7 @@ pub(super) fn program(view: &Explorer, name: &str, cx: Cx, k: &Look) -> AnyEleme
             "explorer-no-program",
             "search-x",
             words::nothing_called(name),
-            words::NO_PROGRAM_HERE,
+            say!(programs_role_runs_and_lists),
             k,
         ),
         (Loadable::Ready(network) | Loadable::Reloading(network, _), Some(code)) => {
@@ -69,7 +69,7 @@ fn detail(
     let page = page.as_deref();
     scroller("explorer-page")
         .children(standing(network, name, k))
-        .child(section("explorer-about-header", "About", None, k))
+        .child(section("explorer-about-header", say!(about), None, k))
         .children(about(view, network, name, code, cx, k))
         .children(scheduled(view, network, name, k))
         .children((!listed).then(|| super::send::row(cx, k)))
@@ -98,7 +98,7 @@ fn standing(network: &Network, name: &str, k: &Look) -> Option<Div> {
             .gap(space::SM)
             .px(space::BLOCK)
             .pt(space::MD)
-            .children(hook.then(|| badge("explorer-hook", "hook".into())))
+            .children(hook.then(|| badge("explorer-hook", say!(hook).into())))
             .children(role.map(|role| badge("explorer-role", role.to_owned()))),
     )
 }
@@ -106,20 +106,21 @@ fn standing(network: &Network, name: &str, k: &Look) -> Option<Div> {
 fn capabilities(page: Option<&OpenProgram>, listed: bool, cx: Cx, k: &Look) -> Vec<AnyElement> {
     let count = page.and_then(OpenProgram::manifest).map(|manifest| {
         aside(
-            plural(
-                manifest.capabilities.len() as u64,
-                "capability",
-                "capabilities",
-            ),
+            say!(capabilities, capabilities = manifest.capabilities.len()),
             k,
         )
     });
-    let head = section("explorer-capabilities-header", "Capabilities", count, k);
+    let head = section(
+        "explorer-capabilities-header",
+        say!(capabilities_heading),
+        count,
+        k,
+    );
     let declared = page.map_or(Declared::Reading, |page| page.declared(listed));
     let rows = match declared {
         Declared::Reading => vec![crate::ui::facts_to_come(
             "explorer-manifest-loading",
-            words::READING_CODE,
+            say!(reading_code),
             &k.theme,
             &k.ladder,
         )],
@@ -132,7 +133,7 @@ fn capabilities(page: Option<&OpenProgram>, listed: bool, cx: Cx, k: &Look) -> V
                 key_value(
                     format!("explorer-capability-{}", capability.as_str()),
                     capability.as_str(),
-                    div().child(capability.allows().english),
+                    div().child(capability.allows().said()),
                     k,
                 )
                 .into_any_element()
@@ -153,12 +154,12 @@ fn its_code(blob: &Manifested, listed: bool, k: &Look) -> Div {
         [
             fact(
                 "explorer-field-declares",
-                "Declares",
+                say!(declares),
                 words::declares(manifest),
             ),
             key_value(
                 "explorer-field-wire",
-                "Wire",
+                say!(wire),
                 data(manifest.wire_id.clone()),
                 k,
             ),
@@ -166,10 +167,10 @@ fn its_code(blob: &Manifested, listed: bool, k: &Look) -> Div {
     });
     div()
         .flex_none()
-        .child(section("explorer-code-header", "Its code", None, k))
+        .child(section("explorer-code-header", say!(its_code), None, k))
         .child(fact(
             "explorer-field-size",
-            "Size",
+            say!(size),
             words::code_size(blob, listed),
         ))
         .children(declares.into_iter().flatten())
@@ -192,12 +193,12 @@ fn about(
     let params = view.runs(name).map(|entry| params(&entry.params));
     let changed_by = words::changed_by(network.fills_a_role(name));
     [
-        Some(key_value("explorer-field-code", "Code", code, k)),
-        built.map(|built| key_value("explorer-field-built", "Built from", built, k)),
-        params.map(|params| key_value("explorer-field-params", "Params", params, k)),
+        Some(key_value("explorer-field-code", say!(code), code, k)),
+        built.map(|built| key_value("explorer-field-built", say!(built_from), built, k)),
+        params.map(|params| key_value("explorer-field-params", say!(params), params, k)),
         Some(key_value(
             "explorer-field-changed-by",
-            "Changed by",
+            say!(changed_by),
             div().child(changed_by),
             k,
         )),
@@ -210,14 +211,19 @@ fn about(
 
 fn params(params: &[u8]) -> Div {
     if params.is_empty() {
-        div().child(words::NO_PARAMS)
+        div().child(say!(none_in_text))
     } else {
         data(bytes_preview(params))
     }
 }
 
 fn scheduled(view: &Explorer, network: &Network, name: &str, k: &Look) -> Vec<AnyElement> {
-    let head = section("explorer-program-scheduled-header", "Scheduled", None, k);
+    let head = section(
+        "explorer-program-scheduled-header",
+        say!(scheduled),
+        None,
+        k,
+    );
     let rows: Vec<AnyElement> = network
         .changes
         .iter()
@@ -227,7 +233,7 @@ fn scheduled(view: &Explorer, network: &Network, name: &str, k: &Look) -> Vec<An
     let none = rows.is_empty().then(|| {
         quiet(
             "explorer-program-no-changes",
-            words::NOTHING_SCHEDULED_FOR_IT,
+            say!(nothing_is_scheduled_for_it),
             k,
         )
     });
@@ -238,7 +244,7 @@ fn scheduled(view: &Explorer, network: &Network, name: &str, k: &Look) -> Vec<An
 }
 
 fn transactions(name: &str, cx: Cx, k: &Look) -> Stateful<Div> {
-    let title = words::TO_TRANSACTIONS.to_owned();
+    let title = say!(transactions).to_owned();
     let row = design::row("explorer-program-txs", &k.ladder, &k.theme);
     opens(
         row,

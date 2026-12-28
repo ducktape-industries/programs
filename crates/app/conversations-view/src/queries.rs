@@ -386,10 +386,7 @@ pub(crate) async fn in_timeline(
 pub(crate) const MESSAGE_UNAVAILABLE: &str = "message_unavailable";
 
 pub(crate) fn message_unavailable() -> Error {
-    let why = says!(
-        "The linked message is unavailable.",
-        "연결된 메시지를 볼 수 없습니다."
-    );
+    let why = say!(linked_message_is_unavailable);
     Error::new(MESSAGE_UNAVAILABLE, why)
 }
 

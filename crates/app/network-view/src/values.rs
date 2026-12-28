@@ -52,22 +52,22 @@ pub enum Votable {
 
 fn door(is_open: bool) -> &'static str {
     match is_open {
-        true => "Open to anyone",
-        false => "By invite",
+        true => say!(open_to_anyone),
+        false => say!(by_invite),
     }
 }
 
 fn reading(policy: QueryPolicy) -> &'static str {
     match policy {
-        QueryPolicy::Signed | QueryPolicy::Open => "Anyone",
-        QueryPolicy::Closed => "Only people here",
+        QueryPolicy::Signed | QueryPolicy::Open => say!(anyone),
+        QueryPolicy::Closed => say!(only_people_here),
     }
 }
 
 fn reading_after(proposed: QueryPolicy) -> &'static str {
     match proposed {
-        QueryPolicy::Signed => "Anyone with a key",
-        QueryPolicy::Open => "Anyone, without a key too",
+        QueryPolicy::Signed => say!(anyone_with_key),
+        QueryPolicy::Open => say!(anyone_without_key_too),
         QueryPolicy::Closed => reading(proposed),
     }
 }
@@ -76,28 +76,28 @@ pub fn seconds(millis: u64) -> String {
     let (whole, rest) = (millis / 1000, millis % 1000);
     let decimals = format!("{rest:03}");
     match decimals.trim_end_matches('0') {
-        "" => design::plural(whole, "second", "seconds"),
-        decimals => format!("{whole}.{decimals} seconds"),
+        "" => say!(seconds, whole),
+        decimals => say!(whole_decimals_seconds, whole, decimals),
     }
 }
 
 fn steps(work: u64) -> String {
-    format!("{} million steps", design::grouped(work / MILLION))
+    say!(work_million_steps, work = work / MILLION)
 }
 
 fn megabytes(bytes: u64) -> String {
-    format!("{} MB", design::grouped(bytes / MEGABYTE))
+    say!(bytes_mb, bytes = bytes / MEGABYTE)
 }
 
 fn limits(limits: Option<Limits>) -> String {
     let Some(limits) = limits else {
-        return "None".to_owned();
+        return say!(none).to_owned();
     };
-    format!(
-        "{} and {} a run, {} a block",
-        steps(limits.fuel),
-        megabytes(limits.memory_bytes),
-        steps(limits.block_fuel)
+    say!(
+        fuel_and_memory_bytes_run_block_fuel,
+        fuel = steps(limits.fuel),
+        memory_bytes = megabytes(limits.memory_bytes),
+        block_fuel = steps(limits.block_fuel)
     )
 }
 
@@ -172,7 +172,7 @@ pub fn change(network: &Network, motion: &Motion) -> Option<Change> {
     };
     Some(Change {
         setting,
-        now: stands(network, setting).unwrap_or_else(|| "Not known".to_owned()),
+        now: stands(network, setting).unwrap_or_else(|| say!(not_known).to_owned()),
         proposed,
     })
 }
@@ -235,7 +235,7 @@ fn limit(
     let entered = entered.filter(|entered| *entered >= least);
     entered.ok_or_else(|| Wrong {
         field,
-        why: format!("{name} takes a whole number, {least_shown} or more."),
+        why: say!(name_takes_whole_number_least_shown, name, least_shown),
     })
 }
 
@@ -246,19 +246,19 @@ fn entered_limits(entries: &Entries) -> Result<Limits, Wrong> {
             (RUN_WORK, &entries.run_work),
             MILLION,
             least.fuel,
-            "Work in one run",
+            say!(work_in_one_run),
         )?,
         memory_bytes: limit(
             (RUN_MEMORY, &entries.run_memory),
             MEGABYTE,
             least.memory_bytes,
-            "Memory in one run",
+            say!(memory_in_one_run),
         )?,
         block_fuel: limit(
             (BLOCK_WORK, &entries.block_work),
             MILLION,
             least.block_fuel,
-            "Work in one block",
+            say!(work_in_one_block),
         )?,
     })
 }
@@ -282,13 +282,13 @@ pub fn entered(setting: Setting, entries: &Entries) -> Result<Option<Motion>, Wr
         Setting::MostMembers => {
             let members = number(&entries.members).and_then(|most| u32::try_from(most).ok());
             let members = members.filter(|members| *members > 0);
-            let whole = || wrong(MEMBERS, "Enter a whole number of computers.");
+            let whole = || wrong(MEMBERS, say!(enter_whole_number_of_computers));
             Voted::MemberCap {
                 members: members.ok_or_else(whole)?,
             }
         }
         Setting::BlockTime => {
-            let in_seconds = || wrong(SECONDS, "Enter a time in seconds, like 2 or 0.5.");
+            let in_seconds = || wrong(SECONDS, say!(enter_time_in_seconds_like));
             Voted::BlockTime {
                 millis: millis(&entries.seconds).ok_or_else(in_seconds)?,
             }
@@ -299,7 +299,7 @@ pub fn entered(setting: Setting, entries: &Entries) -> Result<Option<Motion>, Wr
                 (PREPARING_MEMORY, &entries.preparing_memory),
                 MEGABYTE,
                 MEGABYTE,
-                "Memory",
+                say!(memory),
             )?,
         },
         _ => return Ok(None),

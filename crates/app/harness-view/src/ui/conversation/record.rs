@@ -27,10 +27,14 @@ const COLUMN: Rems = rem(32.);
 const FACE: Face = Face::of(20.);
 const GLYPH: Rems = rem(16.);
 const CHIP: Rems = rem(32.);
-const PICKS: [(Pick, &str, &str); 3] = [
-    (Pick::All, "All", "all"),
-    (Pick::Messages, "Asked and answered", "messages"),
-    (Pick::Failed, "Failed", "failed"),
+const PICKS: [(Pick, Words, &str); 3] = [
+    (Pick::All, crate::sentences::all, "all"),
+    (
+        Pick::Messages,
+        crate::sentences::asked_and_answered,
+        "messages",
+    ),
+    (Pick::Failed, crate::sentences::failed, "failed"),
 ];
 
 /// What stands before a row.
@@ -88,12 +92,12 @@ fn spoken(view: &Agents, talk: &Talk, voice: &Voice, said: Text) -> Spoken {
             (its(), place, false)
         }
         Voice::Wrote => (its(), None, false),
-        Voice::Thought => ((Mark::Icon("brain"), "Thinking".to_owned()), None, true),
+        Voice::Thought => ((Mark::Icon("brain"), say!(thinking).to_owned()), None, true),
         Voice::Summed => {
-            let name = "Summed up all that was before".to_owned();
+            let name = say!(summed_up_all_that_was).to_owned();
             ((Mark::Icon("archive"), name), None, true)
         }
-        Voice::Noted => ((Mark::Icon("info"), "Note".to_owned()), None, true),
+        Voice::Noted => ((Mark::Icon("info"), say!(note).to_owned()), None, true),
     };
     Spoken {
         mark,
@@ -308,10 +312,9 @@ impl Line<'_> {
             Mark::Icon(icon) => design::icon(icon, GLYPH).text_color(ink).into_any_element(),
         };
         let small = || div().flex_none().text_type(sizes.small).text_color(ink);
-        const REFUSED: &str = "Refused";
-        let refused = self.is_refused.then(|| small().child(REFUSED));
+        let refused = self.is_refused.then(|| small().child(say!(refused)));
         let time = design::clock(self.time);
-        let state = self.is_refused.then(|| REFUSED.to_owned());
+        let state = self.is_refused.then(|| say!(refused).to_owned());
         let named = [self.named, time.clone()].into_iter().chain(state);
         let (named, words) = (design::heard(named), design::heard([self.words]));
         let head = design::wraps(div().flex(), ladder)
@@ -357,7 +360,7 @@ fn picks(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Div {
     let picked = view.on_page.pick;
     let at = PICKS.iter().position(|(pick, ..)| *pick == picked);
     let at = at.unwrap_or(0);
-    let group = design::composite("record-picks", Role::RadioGroup, "What is shown")
+    let group = design::composite("record-picks", Role::RadioGroup, say!(what_is_shown))
         .orientation(Orientation::Horizontal)
         .wrap()
         .active(at, PICKS.len())
@@ -446,7 +449,7 @@ fn whose(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Vec<Div> {
         let press = chip_press(format!("record-of-{conversation}"), look)
             .role(Role::Button)
             .aria_toggled(is_read.into())
-            .aria_label(format!("Read what {name} did"))
+            .aria_label(say!(read_what_name_did, name))
             .focusable()
             .on_click(open);
         chip(is_read, look).child(face).child(name).child(press)
@@ -465,7 +468,7 @@ fn stretch(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Option<Div> 
         ..
     } = look;
     let (from, to) = (design::clock(stretch.from), design::clock(stretch.to));
-    let said = format!("{from} to {to}, {}", steps(stretch.leg.steps));
+    let said = say!(from_to_to_steps, from, to, steps = steps(stretch.leg.steps));
     let all = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.show_all(cx));
     let show = div()
         .id("record-show-all")
@@ -478,7 +481,7 @@ fn stretch(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Option<Div> 
         .role(Role::Button)
         .focusable()
         .on_click(all)
-        .child("Show all");
+        .child(say!(show_all));
     Some(
         design::wraps(look.inset(div()), ladder)
             .flex_none()
@@ -502,12 +505,12 @@ fn none_of_them(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Option<
     let moments = talk.moments.as_ref()?;
     if is_to_come(moments.rows()) {
         let words = match view.on_page.pick {
-            Pick::Failed => "What failed shows here once that is done. All has every step now.",
+            Pick::Failed => say!(what_failed_shows_here_once),
             _ => {
-                "What was asked and answered shows here once that is done. All has every step now."
+                say!(what_was_asked_and_answered)
             }
         };
-        let title = "Still being read through";
+        let title = say!(still_being_read_through);
         let to_come = design::empty_state("record-to-come", "clock", title, words, ladder, theme);
         return Some(to_come.into_any_element());
     }
@@ -525,11 +528,15 @@ fn none_of_them(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Option<
         return Some(placeholders::lines(id, theme, ladder).into_any_element());
     }
     let (icon, title, words) = match view.on_page.pick {
-        Pick::Failed => ("check", "Nothing failed", "Every step came back well."),
+        Pick::Failed => (
+            "check",
+            say!(nothing_failed),
+            say!(every_step_came_back_well),
+        ),
         _ => (
             "message-square",
-            "Nothing asked or answered",
-            "What the agent says to itself as it works is under All.",
+            say!(nothing_asked_or_answered),
+            say!(what_agent_says_to_itself),
         ),
     };
     let nothing = design::empty_state("record-nothing", icon, title, words, ladder, theme);
@@ -564,7 +571,7 @@ fn row(view: &Agents, at: usize, look: Look, cx: &mut Context<Agents>) -> AnyEle
         let stands = look.inset(div()).py(space::SM);
         return match is_unread {
             true => stands
-                .child(design::quiet("Not read", &look.theme))
+                .child(design::quiet(say!(not_read), &look.theme))
                 .into_any_element(),
             false => stands
                 .child(placeholders::words(id, &look.theme, &look.ladder))

@@ -1,0 +1,15 @@
+{
+  "a_network_may_word": {},
+  "no_network_may_word": {
+    "approve_in_your_app": "Approve it in your ducktape app",
+    "approve_only_the_same_number": "Approve only if the request there shows this same number.",
+    "approved_go_on": "I approved it, go on",
+    "connect": "Connect",
+    "connect_product": "Connect {product}",
+    "did_not_connect": "This did not connect",
+    "goes_on_by_itself": "This page then goes on by itself.",
+    "its_name_here": "Its name here",
+    "several_have_this_name": "Several of your accounts have this name. Choose the one it goes on with.",
+    "start_again_from_the_product": "Start again from the product you are connecting."
+  }
+}

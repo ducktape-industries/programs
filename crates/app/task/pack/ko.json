@@ -1,0 +1,22 @@
+{
+  "agents": [
+    "Agents",
+    "에이전트"
+  ],
+  "count_done": [
+    "{count} done",
+    "{count}개 끝남"
+  ],
+  "done": [
+    "Done",
+    "끝난 일"
+  ],
+  "in_the_last_day": [
+    "in the last day",
+    "지난 하루 동안"
+  ],
+  "my_tasks": [
+    "My tasks",
+    "내 작업"
+  ]
+}

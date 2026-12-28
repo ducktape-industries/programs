@@ -1,0 +1,326 @@
+{
+  "aim_down": [
+    "Aim down",
+    "아래 겨누기"
+  ],
+  "aim_left": [
+    "Aim left",
+    "왼쪽 겨누기"
+  ],
+  "aim_right": [
+    "Aim right",
+    "오른쪽 겨누기"
+  ],
+  "aim_up": [
+    "Aim up",
+    "위 겨누기"
+  ],
+  "arena_heard": [
+    "Pulse Arena, a shooter played by eye. The score and who won are said as they come. Enter for public play or a solo rematch. Escape to leave.",
+    "Pulse Arena, 눈으로 보며 하는 슈팅 게임입니다. 점수와 승자는 나오는 대로 읽어 드립니다. Enter를 누르면 여럿이 하는 경기나 혼자 하는 재경기를 시작합니다. Escape로 나갑니다."
+  ],
+  "arena_heard_with_solo_key": [
+    "Pulse Arena, a shooter played by eye. The score and who won are said as they come. {key} for solo. Enter for public play or a solo rematch. Escape to leave.",
+    "Pulse Arena, 눈으로 보며 하는 슈팅 게임입니다. 점수와 승자는 나오는 대로 읽어 드립니다. 혼자 하려면 {key, particle, 을/를} 누르세요. Enter를 누르면 여럿이 하는 경기나 혼자 하는 재경기를 시작합니다. Escape로 나갑니다."
+  ],
+  "break_and_grab_core": [
+    "Break and grab the core +{points}   /   KO +1",
+    "부수고 코어를 잡으면 +{points}   /   처치 +1"
+  ],
+  "cannot_read_court_update": [
+    "Cannot read the court update.",
+    "경기장 소식을 읽을 수 없습니다."
+  ],
+  "cannot_read_new_court": [
+    "Cannot read the new court.",
+    "새 경기장을 읽을 수 없습니다."
+  ],
+  "charging": [
+    "Charging {remaining}/{all}",
+    "충전 {remaining}/{all}"
+  ],
+  "check_court": [
+    "Check court",
+    "경기장 확인"
+  ],
+  "checking_court": [
+    "Checking the court",
+    "경기장을 확인하는 중"
+  ],
+  "court_could_not_open": [
+    "The court could not open",
+    "경기장을 열 수 없었습니다"
+  ],
+  "court_hold_point_or_key": [
+    "Court. Hold a point or a key that aims to fire. Release after five shots to dash.",
+    "경기장. 한 지점이나 조준하는 키를 누르고 있으면 쏩니다. 다섯 발을 쏜 뒤 놓으면 돌진합니다."
+  ],
+  "court_unavailable": [
+    "Court unavailable",
+    "경기장을 쓸 수 없음"
+  ],
+  "dash_core_2_ko_1": [
+    "{dash} · Core +2 · KO +1 · Esc leave",
+    "{dash} · 코어 +2 · 처치 +1 · Esc 나가기"
+  ],
+  "down": [
+    "Down",
+    "아래"
+  ],
+  "drag_to_aim_and_lift": [
+    "Drag to aim · Lift after {shots} shots to dash",
+    "끌어서 조준 · {shots}발 쏜 뒤 떼면 돌진"
+  ],
+  "enter_public_hold_to_fire": [
+    "Enter public · Hold to fire",
+    "Enter로 함께하기 · 누르고 있으면 발사"
+  ],
+  "first_to_points": [
+    "First to {points}",
+    "먼저 {points}점"
+  ],
+  "game_grew_too_large_to": [
+    "The game grew too large to save",
+    "게임이 너무 커져 저장할 수 없습니다"
+  ],
+  "games_code_cannot_run": [
+    "The game's code cannot run",
+    "게임 코드를 실행할 수 없습니다"
+  ],
+  "grab_core": [
+    "Grab the core",
+    "코어를 잡으세요"
+  ],
+  "guard": [
+    "Guard",
+    "수비수"
+  ],
+  "hold_for_shots": [
+    "Hold for {shots} shots",
+    "누르고 있으면 {shots}발"
+  ],
+  "hold_mouse": [
+    "Hold mouse",
+    "마우스 누르고 있기"
+  ],
+  "hold_mouse_or_keys": [
+    "Hold mouse or {keys}",
+    "마우스나 {keys} 누르고 있기"
+  ],
+  "hunter": [
+    "Hunter",
+    "사냥꾼"
+  ],
+  "it_opens_here_by_itself": [
+    "It opens here by itself. Play solo meanwhile.",
+    "여기서 저절로 열립니다. 그동안 혼자 해 보세요."
+  ],
+  "join_public": [
+    "Join public",
+    "함께하기"
+  ],
+  "joining": [
+    "Joining",
+    "들어가는 중"
+  ],
+  "key_solo": [
+    "{key} solo",
+    "{key} 혼자 하기"
+  ],
+  "keys_move": [
+    "{keys} move",
+    "{keys} 이동"
+  ],
+  "last_round_last": [
+    "Last round: {last}",
+    "지난 판: {last}"
+  ],
+  "leave": [
+    "Leave",
+    "나가기"
+  ],
+  "left": [
+    "Left",
+    "왼쪽"
+  ],
+  "lose_powers_on_death_or": [
+    "Lose powers on death or a core pickup",
+    "쓰러지거나 코어를 잡으면 능력을 잃습니다"
+  ],
+  "move_down": [
+    "Move down",
+    "아래로 가기"
+  ],
+  "move_left": [
+    "Move left",
+    "왼쪽으로 가기"
+  ],
+  "move_or_fire_to_start": [
+    "Move or fire to start",
+    "움직이거나 쏘면 시작합니다"
+  ],
+  "move_right": [
+    "Move right",
+    "오른쪽으로 가기"
+  ],
+  "move_up": [
+    "Move up",
+    "위로 가기"
+  ],
+  "name_won_by_by": [
+    "{name} won by {by}",
+    "{name, particle, 이/가} {by}점 차로 이겼습니다"
+  ],
+  "network_refused_to_save_game": [
+    "The network refused to save the game",
+    "네트워크가 게임 저장을 거부했습니다"
+  ],
+  "offline": [
+    "Offline",
+    "오프라인"
+  ],
+  "open_court": [
+    "Open court",
+    "경기장 열기"
+  ],
+  "open_public_court_for_this": [
+    "Open a public court for this network",
+    "이 네트워크의 공개 경기장을 엽니다"
+  ],
+  "opening_court": [
+    "Opening the court",
+    "경기장을 여는 중"
+  ],
+  "play_again": [
+    "Play again",
+    "다시 하기"
+  ],
+  "play_solo": [
+    "Play solo",
+    "혼자 하기"
+  ],
+  "practice_alone": [
+    "Practice alone",
+    "혼자 연습"
+  ],
+  "public_court_open": [
+    "Public court open",
+    "공개 경기장이 열려 있습니다"
+  ],
+  "rail": [
+    "Rail",
+    "레일"
+  ],
+  "rail_fast_shots_through_walls": [
+    "Rail   Fast shots through walls",
+    "레일   벽을 뚫는 빠른 탄"
+  ],
+  "reconnecting": [
+    "Reconnecting",
+    "다시 연결하는 중"
+  ],
+  "release_after_shots": [
+    "Release after {shots} shots to dash",
+    "{shots}발 쏜 뒤 놓으면 돌진"
+  ],
+  "release_to_dash": [
+    "Release to dash",
+    "놓으면 돌진"
+  ],
+  "release_to_reload": [
+    "Release to reload",
+    "놓으면 재장전"
+  ],
+  "replaying_court_before_play_resumes": [
+    "Replaying the court before play resumes",
+    "경기를 이어 가기 전에 경기장을 다시 재생하는 중"
+  ],
+  "right": [
+    "Right",
+    "오른쪽"
+  ],
+  "runner": [
+    "Runner",
+    "돌격수"
+  ],
+  "score_of_goal": [
+    "{score} of {goal}",
+    "{goal}점 중 {score}점"
+  ],
+  "shoot_core": [
+    "Shoot the core",
+    "코어를 쏘세요"
+  ],
+  "sign_in_to_fly": [
+    "Sign in to fly",
+    "로그인하면 참가할 수 있습니다"
+  ],
+  "stand_alone_in_ring_to": [
+    "Stand alone in a ring to steal it",
+    "고리 안에 혼자 서면 능력을 빼앗습니다"
+  ],
+  "step_on_ring_alone_to": [
+    "Step on a ring alone to steal its power",
+    "고리 위에 혼자 서면 능력을 빼앗습니다"
+  ],
+  "stop": [
+    "Stop",
+    "정지"
+  ],
+  "take_points": [
+    "TAKE +{points}",
+    "잡기 +{points}"
+  ],
+  "this_network_no_longer_holds": [
+    "This network no longer holds the game's code",
+    "이 네트워크에 게임 코드가 더는 없습니다"
+  ],
+  "try_again": [
+    "Try again",
+    "다시 시도"
+  ],
+  "twin": [
+    "Twin",
+    "쌍발"
+  ],
+  "twin_two_parallel_shots": [
+    "Twin   Two parallel shots",
+    "쌍발   나란히 나가는 두 발"
+  ],
+  "up": [
+    "Up",
+    "위"
+  ],
+  "waiting_for_computer_to_host": [
+    "Waiting for a computer to host the court",
+    "경기장을 열어 줄 컴퓨터를 기다리는 중"
+  ],
+  "warp": [
+    "Warp",
+    "워프"
+  ],
+  "warp_double_dash_clear_nearby": [
+    "Warp   Double dash, clear nearby shots",
+    "워프   두 번 돌진, 가까운 탄 제거"
+  ],
+  "you": [
+    "You",
+    "나"
+  ],
+  "you_goal": [
+    "You {goal}",
+    "나 {goal}"
+  ],
+  "you_goal_between_rival": [
+    "You {goal}{between}{rival}",
+    "나 {goal}{between}{rival}"
+  ],
+  "your_cores_and_kos": [
+    "You: {cores} cores × {points} + {kos} KOs",
+    "나: 코어 {cores}개 × {points} + 처치 {kos}"
+  ],
+  "yours_held": [
+    "Yours: {held}",
+    "내 능력: {held}"
+  ]
+}

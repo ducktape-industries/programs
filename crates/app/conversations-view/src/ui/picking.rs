@@ -240,7 +240,7 @@ fn grid(
     let is_offered = !matches!(further, Further::Refused(_));
     let more = design::show_more(
         further,
-        ("chat-attach-more", says!("files", "파일")),
+        ("chat-attach-more", say!(files)),
         ladder,
         theme,
         more,

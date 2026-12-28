@@ -7,7 +7,6 @@ use view::prelude::*;
 
 use crate::Settings;
 use crate::state::Section;
-use crate::words;
 
 /// How much rings, each step holding the one before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,7 +118,7 @@ impl Settings {
                     if let Some(kept) = view.rings.kept.ready_mut() {
                         *kept = step.reasons();
                     }
-                    view.results.say(words::SAVED);
+                    view.results.say(say!(saved));
                 }
                 Some(_) if ended.is_declined() => {}
                 said => view.rings.problem = said,

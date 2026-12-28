@@ -1,0 +1,21 @@
+{
+  "a_network_may_word": {
+    "agents_asleep": "Agents asleep",
+    "all_quiet": "All quiet",
+    "by_asked": "{by} asked",
+    "by_asked_in_room": "{by} asked in {room}",
+    "everyone_is_asleep": "Everyone is asleep",
+    "gather_them": "Gather them",
+    "in_room": "in {room}",
+    "lay_them_out": "Lay them out",
+    "open_who": "Open {who}",
+    "reading_what_everyone_does": "Reading what everyone does",
+    "what_people_and_agents_do": "What people and agents do here shows up as it happens.",
+    "what_who_is_at": "What {who} is at",
+    "who_at_work": "{who}, at work",
+    "work_count_at_once": "{work}: {count} at once",
+    "work_with_no_name_yet": "Work with no name yet",
+    "works_things_at_once": "{works} things at once"
+  },
+  "no_network_may_word": {}
+}

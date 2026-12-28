@@ -2,7 +2,7 @@
 //! what an agent edits rather than build one from the schema.
 use crosspond_contract::Carrying;
 
-use crate::{BlobId, Carried, Delivery, Op, PageRequest, Query, Value};
+use crate::{BlobId, Carried, Delivery, Op, PageRequest, Query, Value, Wording};
 
 pub(crate) fn set() -> Op {
     Op::Set {
@@ -50,6 +50,48 @@ pub(crate) fn carried() -> Op {
 
 pub(crate) fn linked() -> Op {
     Op::Linked { link: Some(1) }
+}
+
+pub(crate) fn say() -> Op {
+    let line = Wording {
+        of: "task-view".into(),
+        name: "rooms".into(),
+        english: "{count, plural, one {# room} other {# rooms}}".into(),
+        line: "{count}部屋".into(),
+    };
+    Op::Say {
+        language: "ja".into(),
+        lines: vec![line],
+    }
+}
+
+pub(crate) fn spoken() -> Query {
+    Query::Spoken {
+        languages: vec!["ja-JP".into(), "en".into()],
+        own: vec!["ko".into()],
+        of: vec!["task-view".into(), "view".into()],
+    }
+}
+
+pub(crate) fn said() -> Query {
+    Query::Said {
+        language: "ja".into(),
+        of: "task-view".into(),
+        page: PageRequest::first(100),
+    }
+}
+
+pub(crate) fn worded() -> Query {
+    Query::Worded {
+        page: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn languages() -> Query {
+    Query::Languages {
+        of: "task-view".into(),
+        name: "all_tasks".into(),
+    }
 }
 
 pub(crate) fn linked_logos() -> Query {

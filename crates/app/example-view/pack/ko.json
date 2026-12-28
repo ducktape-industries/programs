@@ -1,0 +1,30 @@
+{
+  "agent_name": [
+    "Agent name",
+    "에이전트 이름"
+  ],
+  "create": [
+    "Create",
+    "만들기"
+  ],
+  "creating": [
+    "Creating",
+    "만드는 중"
+  ],
+  "name_of_new_agent": [
+    "Name of the new agent",
+    "새 에이전트의 이름"
+  ],
+  "name_one_above": [
+    "Name one above.",
+    "위에 이름을 입력하세요."
+  ],
+  "no_agents_yet": [
+    "No agents yet",
+    "아직 에이전트가 없습니다"
+  ],
+  "reading": [
+    "Reading",
+    "불러오는 중"
+  ]
+}

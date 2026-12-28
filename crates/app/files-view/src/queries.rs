@@ -246,7 +246,7 @@ async fn open_file(host: &Host, ask: Ask) -> Result<Opened, Error> {
 
 async fn file_in_a_zip(host: &Host, ask: Ask, zip: String, holds: BlobId) -> Result<Opened, Error> {
     let link = crate::actions::link(&ask.chain, &ask.path)
-        .ok_or_else(|| malformed("which network this is has not come yet".to_owned()))?;
+        .ok_or_else(|| malformed(say!(which_network_this_is_has).to_owned()))?;
     let first = zips::read(host, &link, 0, PREVIEW).await?;
     let entry = first.as_ref().map(|(_, size)| EntryRow {
         path: ask.path.clone(),

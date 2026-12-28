@@ -64,20 +64,22 @@ impl Render for Quickchats {
                     .into_any_element()
             }
             (true, Some(_)) => self.opened_page(ladder, &theme, cx).into_any_element(),
-            (true, None) => design::page("quickchats", words::LIST, Nav::Child, ladder, &theme)
-                .child(self.rows(ladder, &theme, cx))
-                .child(
-                    div()
-                        .id("quickchat-compose")
-                        .flex_none()
-                        .max_h(relative(0.7))
-                        .overflow_y_scroll()
-                        .p(design::space::BLOCK)
-                        .border_t_1()
-                        .border_color(theme.border)
-                        .child(self.composer(ladder, &theme, cx)),
-                )
-                .into_any_element(),
+            (true, None) => {
+                design::page("quickchats", say!(quickchats), Nav::Child, ladder, &theme)
+                    .child(self.rows(ladder, &theme, cx))
+                    .child(
+                        div()
+                            .id("quickchat-compose")
+                            .flex_none()
+                            .max_h(relative(0.7))
+                            .overflow_y_scroll()
+                            .p(design::space::BLOCK)
+                            .border_t_1()
+                            .border_color(theme.border)
+                            .child(self.composer(ladder, &theme, cx)),
+                    )
+                    .into_any_element()
+            }
         };
         let leaves = touch && self.visits.pops(1) && self.opened.is_some();
         let back = cx.listener(|view: &mut Quickchats, _: &BackEvent, _, cx| view.leave(cx));
@@ -128,10 +130,16 @@ impl Quickchats {
     ) -> Stateful<Div> {
         let open_none =
             cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.open(None, cx));
-        let new = design::button("quickchat-new", words::NEW, ladder, theme, open_none)
-            .small()
-            .enabled(self.nobody().is_none())
-            .selected(self.opened.is_none());
+        let new = design::button(
+            "quickchat-new",
+            say!(new_quickchat),
+            ladder,
+            theme,
+            open_none,
+        )
+        .small()
+        .enabled(self.nobody().is_none())
+        .selected(self.opened.is_none());
         let head = div()
             .flex_none()
             .flex()
@@ -140,7 +148,11 @@ impl Quickchats {
             .gap(design::space::SM)
             .px(design::space::BLOCK)
             .py(design::space::SM)
-            .child(div().font_weight(FontWeight::MEDIUM).child(words::LIST))
+            .child(
+                div()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(say!(quickchats)),
+            )
             .child(new);
         div()
             .id("quickchats")
@@ -156,10 +168,16 @@ impl Quickchats {
     fn rows(&self, ladder: &design::Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
         let rows = match self.listing() {
             Listing::Nobody(nobody) => nobody
-                .screen("quickchat", "message-circle", words::YOURS, ladder, theme)
+                .screen(
+                    "quickchat",
+                    "message-circle",
+                    say!(your_quickchats),
+                    ladder,
+                    theme,
+                )
                 .into_any_element(),
             Listing::Reading => {
-                let rows = design::coming("quickchat-reading", words::READING, ladder, theme);
+                let rows = design::coming("quickchat-reading", say!(reading), ladder, theme);
                 let rows = rows.names(design::Lead::Nothing, design::placeholder::PAGE);
                 rows.build().into_any_element()
             }
@@ -174,15 +192,15 @@ impl Quickchats {
             Listing::Empty => design::empty_state(
                 "no-quickchats",
                 "message-circle",
-                words::NONE_YET,
-                words::NONE_YET_HINT,
+                say!(no_quickchats_yet),
+                say!(write_to_agent_to_start),
                 ladder,
                 theme,
             )
             .into_any_element(),
             Listing::Rows(count) => {
                 let (ladder, theme) = (*ladder, *theme);
-                let list = design::composite("quickchat-rows", Role::ListBox, words::LIST)
+                let list = design::composite("quickchat-rows", Role::ListBox, say!(quickchats))
                     .active(self.walked_to(), count)
                     .track_scroll(&self.scroll)
                     .on_move(cx.processor(|view: &mut Quickchats, index: usize, _, cx| {
@@ -213,7 +231,7 @@ impl Quickchats {
                             }
                             None => {
                                 let id = "reading";
-                                let row = design::coming(id, words::READING, &ladder, &theme);
+                                let row = design::coming(id, say!(reading), &ladder, &theme);
                                 let row = row.names(design::Lead::Nothing, 1);
                                 row.build().into_any_element()
                             }
@@ -251,7 +269,7 @@ impl Quickchats {
         let in_doubt = matches!(self.asking(), Asking::InDoubt { .. });
         let chosen = self.chosen();
         let named = chosen.map(|agent| self.agent_named(agent));
-        let label = named.as_deref().map_or(words::DRAFT.to_owned(), words::ask);
+        let label = named.as_deref().map_or(say!(ask).to_owned(), words::ask);
         let input = design::field_box(Input::new(DRAFT, &self.draft, label.clone()), ladder, theme)
             .placeholder(label)
             .flex_1()
@@ -261,7 +279,7 @@ impl Quickchats {
         let takes_a_press = chosen.is_some() | in_doubt;
         let has_something = in_doubt | !self.draft.is_blank();
         let arrow = design::icon(design::SENDS, ladder.icon);
-        let send = design::icon_button("quickchat-send", arrow, words::SEND, ladder, theme, send)
+        let send = design::icon_button("quickchat-send", arrow, say!(send), ladder, theme, send)
             .filled(design::Woken::sends(takes_a_press & has_something))
             .enabled(takes_a_press)
             .busy(sending)
@@ -273,10 +291,12 @@ impl Quickchats {
             let toggle = cx.listener(|view: &mut Quickchats, _: &ClickEvent, window, cx| {
                 view.toggle_choosing(window, cx)
             });
-            let said = named.clone().unwrap_or_else(|| words::CHOOSE.to_owned());
+            let said = named
+                .clone()
+                .unwrap_or_else(|| say!(choose_agent).to_owned());
             let name = named
                 .as_deref()
-                .map_or(words::CHOOSE.to_owned(), words::chooses);
+                .map_or(say!(choose_agent).to_owned(), words::chooses);
             design::button(AGENT, said, ladder, theme, toggle)
                 .named(name)
                 .selected(self.choosing)
@@ -287,7 +307,7 @@ impl Quickchats {
                 cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.show_agents(cx));
             design::button(
                 "quickchat-agents-open",
-                words::OPEN_AGENTS,
+                say!(open_agents),
                 ladder,
                 theme,
                 open,
@@ -346,14 +366,16 @@ impl Quickchats {
 
     fn composer_line(&self, named: Option<&str>) -> Option<(String, bool)> {
         let asked = match self.asking() {
-            Asking::InDoubt { .. } => Some((words::IN_DOUBT.to_owned(), true)),
+            Asking::InDoubt { .. } => Some((say!(sent_but_no_answer_came).to_owned(), true)),
             Asking::Refused(why) => Some((why.clone(), true)),
             Asking::Idle | Asking::Sending { .. } => None,
         };
-        let nobody = (self.nobody()).map(|nobody| (nobody.before(words::TO_ASK), false));
+        let nobody = (self.nobody()).map(|nobody| (nobody.before(say!(ask_agent)), false));
         let agents = match self.offered.failed() {
             Some(refused) => Some((design::sentence(refused), true)),
-            None if self.offered.is_nobody() => Some((words::NO_AGENTS.to_owned(), false)),
+            None if self.offered.is_nobody() => {
+                Some((say!(no_agent_answers_you_here).to_owned(), false))
+            }
             None => named.map(|name| (words::opens_with(name), false)),
         };
         asked.or(nobody).or(agents)
@@ -369,15 +391,15 @@ impl Quickchats {
         let list = div()
             .id("quickchat-agents")
             .role(Role::Group)
-            .aria_label(words::CHOOSING)
+            .aria_label(say!(agent_new_quickchats_open_with))
             .consumes_keys(["escape"])
             .on_key_down(puts_away)
             .flex()
             .flex_wrap()
             .gap(design::space::XS);
         let finder = self.offered.goes_on().then(|| {
-            let field = Input::new(FINDER, &self.offered.finder, words::FIND);
-            let field = design::field_box(field, ladder, theme).placeholder(words::FIND);
+            let field = Input::new(FINDER, &self.offered.finder, say!(find_agent));
+            let field = design::field_box(field, ladder, theme).placeholder(say!(find_agent));
             div().w_full().child(field)
         });
         let list = list.children(finder);
@@ -386,14 +408,14 @@ impl Quickchats {
         };
         let answering = match self.offered.listed() {
             Listed::Reading => {
-                let reading = design::reading("quickchat-agents-read", words::READING, theme);
+                let reading = design::reading("quickchat-agents-read", say!(reading), theme);
                 return div().child(list.child(reading));
             }
             Listed::Refused(refused) => return says(list, design::sentence(refused)),
             Listed::Agents(agents) => agents,
         };
         if answering.is_empty() {
-            return says(list, words::NOBODY_NAMED.to_owned());
+            return says(list, say!(no_agent_by_that_name).to_owned());
         }
         let buttons: Vec<_> = (answering.into_iter())
             .map(|agent| {
@@ -426,7 +448,7 @@ impl Quickchats {
         let back = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.leave(cx));
         let nav = Nav::back(1, back);
         let Some(shown) = self.shown().cloned() else {
-            return design::page("quickchat-open", words::ONE, nav, ladder, theme)
+            return design::page("quickchat-open", say!(quickchat), nav, ladder, theme)
                 .child(self.unshown_pane(ladder, theme, cx));
         };
         let start = cx.listener(|view: &mut Quickchats, _: &ClickEvent, window, cx| {
@@ -435,7 +457,7 @@ impl Quickchats {
         let rename = design::icon_button(
             TITLE,
             design::icon("pencil", ladder.icon_row),
-            words::RENAME,
+            say!(rename_this_quickchat),
             ladder,
             theme,
             start,
@@ -542,14 +564,14 @@ impl Quickchats {
             Loadable::Ready(None) | Loadable::Reloading(None, _) => design::empty_state(
                 "no-such-quickchat",
                 "message-circle",
-                words::GONE,
-                words::GONE_HINT,
+                say!(no_such_quickchat),
+                say!(this_network_holds_no_quickchat),
                 ladder,
                 theme,
             )
             .into_any_element(),
             _ => {
-                let said = design::coming("quickchat-reading", words::READING, ladder, theme);
+                let said = design::coming("quickchat-reading", say!(reading), ladder, theme);
                 let said = match self.in_a_card {
                     true => said
                         .inset()
@@ -634,15 +656,17 @@ fn name_field(
     theme: &Theme,
     cx: &mut Context<Quickchats>,
 ) -> Stateful<Div> {
-    let input = design::field_box(Input::new(NAME, &rename.name, words::RENAME), ladder, theme)
-        .flex_1()
-        .disabled(rename.is_sent())
-        .on_submit(
-            cx.listener(|view: &mut Quickchats, _: &(), window, cx| view.send_name(window, cx)),
-        );
+    let input = design::field_box(
+        Input::new(NAME, &rename.name, say!(rename_this_quickchat)),
+        ladder,
+        theme,
+    )
+    .flex_1()
+    .disabled(rename.is_sent())
+    .on_submit(cx.listener(|view: &mut Quickchats, _: &(), window, cx| view.send_name(window, cx)));
     let save =
         cx.listener(|view: &mut Quickchats, _: &ClickEvent, window, cx| view.send_name(window, cx));
-    let save = design::button("quickchat-rename-save", words::SAVE, ladder, theme, save)
+    let save = design::button("quickchat-rename-save", say!(save), ladder, theme, save)
         .enabled(!rename.name.is_blank())
         .busy(rename.is_sent());
     let cancel = cx.listener(|view: &mut Quickchats, _: &ClickEvent, window, cx| {
@@ -656,7 +680,7 @@ fn name_field(
     div()
         .id("quickchat-naming")
         .role(Role::Group)
-        .aria_label(words::NAMING)
+        .aria_label(say!(quickchats_name))
         .consumes_keys(["escape"])
         .on_key_down(leaves)
         .flex_1()
@@ -668,7 +692,7 @@ fn name_field(
         .child(design::icon_button(
             "quickchat-rename-cancel",
             design::icon("x", ladder.icon_row),
-            words::CANCEL,
+            say!(cancel),
             ladder,
             theme,
             cancel,

@@ -1,6 +1,5 @@
 //! The words a state reads as: on an app's row, over the list, and when a change comes.
 use view::design::Tone;
-use view::prelude::*;
 
 use super::{On, core};
 use crate::channel::{self, Update};
@@ -8,27 +7,11 @@ use crate::pack::Stands;
 use crate::shelf::Shelf;
 use crate::{Place, old_page};
 
-pub const OFFERS_NOTHING: &str = "The node this app is connected to offers no apps.";
-pub const NOT_ALLOWED: &str = "Not allowed yet";
-pub const NOT_YOURS_TO_FETCH: &str =
-    "Whoever this network tells of its updates has it brought here, or the validators' vote does.";
-const ONCE_READY: &str = "once the network is ready for it";
-pub const UNTIL_THEN: &str = "Until then it runs as it does now.";
-pub const CORE_AND_HALO: &str = "Core and Halo";
-pub const NONE_MATCH: &str = "Nothing here matches";
-
 pub fn joined(words: &[&str]) -> String {
     match words {
         [] => String::new(),
         [one] => (*one).to_owned(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    }
-}
-
-pub fn many(count: usize, one: &str, more: &str) -> String {
-    match count {
-        1 => format!("1 {one}"),
-        count => format!("{} {more}", design::grouped(count as u64)),
+        [rest @ .., last] => say!(rest_and_last, rest = rest.join(", "), last),
     }
 }
 
@@ -36,16 +19,16 @@ pub fn when(on: On, block: u64) -> String {
     let pack = &on.shelf.pack;
     let is_told = pack.is_ahead(block) && pack.unread.is_none();
     match is_told {
-        true => format!("around {}", pack.clock.at(block)),
-        false => ONCE_READY.to_owned(),
+        true => say!(around_block, block = pack.clock.at(block)),
+        false => say!(once_network_is_ready_for).to_owned(),
     }
 }
 
 pub fn title(shelf: Option<&Shelf>, place: &Place) -> String {
     match (place, shelf) {
-        (Place::Core, _) => "Core".to_owned(),
-        (Place::Halo, _) => "Halo".to_owned(),
-        (Place::All, _) => "Everything new".to_owned(),
+        (Place::Core, _) => say!(core).to_owned(),
+        (Place::Halo, _) => say!(halo).to_owned(),
+        (Place::All, _) => say!(everything_new).to_owned(),
         (Place::App(app), Some(shelf)) => shelf.title(app).to_owned(),
         (Place::App(app), None) => app.clone(),
     }
@@ -62,25 +45,25 @@ pub fn searched(shelf: &Shelf, place: &Place) -> String {
 fn arrival_state(update: &Update) -> (&'static str, Tone) {
     use channel::Stands;
     match &update.stands {
-        Stands::Failed(_) => ("Update failed", Tone::Danger),
-        Stands::Fetching => ("Fetching", Tone::Quiet),
-        Stands::Setting | Stands::Lands(_) => ("Updating", Tone::Warning),
+        Stands::Failed(_) => (say!(update_failed), Tone::Danger),
+        Stands::Fetching => (say!(fetching), Tone::Quiet),
+        Stands::Setting | Stands::Lands(_) => (say!(updating), Tone::Warning),
         Stands::Waits
         | Stands::Refused(_)
         | Stands::NotLanded(_)
         | Stands::ReadyToSet
-        | Stands::Review(_) => ("New version", Tone::Warning),
+        | Stands::Review(_) => (say!(new_version), Tone::Warning),
     }
 }
 
 fn packed(stands: Stands, app: &str, goes_back: bool) -> &'static str {
     match (stands, app) {
-        (Stands::Lands(_), _) if goes_back => "Undoing",
-        (Stands::InAVote, _) => "In a vote",
-        (Stands::Lands(_), old_page::ID) => "Removing",
-        (Stands::Lands(_), _) => "Updating",
-        (_, old_page::ID) => "Replaced",
-        _ => "New version",
+        (Stands::Lands(_), _) if goes_back => say!(undoing),
+        (Stands::InAVote, _) => say!(in_vote),
+        (Stands::Lands(_), old_page::ID) => say!(removing),
+        (Stands::Lands(_), _) => say!(updating),
+        (_, old_page::ID) => say!(replaced),
+        _ => say!(new_version),
     }
 }
 
@@ -88,15 +71,15 @@ pub fn state(on: On, app: &str) -> (&'static str, Tone) {
     let (view, shelf) = (on.view, on.shelf);
     let goes_back = shelf.pack.goes_back(app);
     if view.unfit(app).is_some() {
-        return ("Does not fit", Tone::Danger);
+        return (say!(does_not_fit), Tone::Danger);
     }
     if shelf.changes_otherwise(app) {
-        return ("Changing", Tone::Warning);
+        return (say!(changing), Tone::Warning);
     }
     if shelf.pack.did_not_change(app).is_some() {
         return match shelf.runs(app) {
-            true => ("Not updated", Tone::Danger),
-            false => ("Not added", Tone::Danger),
+            true => (say!(not_updated), Tone::Danger),
+            false => (say!(not_added), Tone::Danger),
         };
     }
     if let Some(stands) = shelf.packed(app) {
@@ -106,19 +89,19 @@ pub fn state(on: On, app: &str) -> (&'static str, Tone) {
         return arrival_state(update);
     }
     if shelf.pack.stands(app) == Stands::Unread {
-        return ("Not checked", Tone::Quiet);
+        return (say!(not_checked), Tone::Quiet);
     }
     if !shelf.runs(app) {
         return match shelf.pack.lands_at(app) {
-            Some(_) => ("Adding", Tone::Warning),
-            None => ("Not added", Tone::Quiet),
+            Some(_) => (say!(adding), Tone::Warning),
+            None => (say!(not_added), Tone::Quiet),
         };
     }
     match (view.lacks(app).is_some(), view.needs_a_node(app)) {
-        (true, _) => (NOT_ALLOWED, Tone::Warning),
-        (false, true) => ("Needs a node", Tone::Warning),
-        (false, false) if shelf.is_newest(app) => ("Up to date", Tone::Quiet),
-        (false, false) => ("Running", Tone::Quiet),
+        (true, _) => (say!(not_allowed_yet), Tone::Warning),
+        (false, true) => (say!(needs_node), Tone::Warning),
+        (false, false) if shelf.is_newest(app) => (say!(up_to_date), Tone::Quiet),
+        (false, false) => (say!(running), Tone::Quiet),
     }
 }
 
@@ -136,17 +119,14 @@ pub fn caption(on: On) -> String {
     let waits = apps.iter().filter(|app| !shelf.is_update(app));
     let waits = waits.filter(|app| on.view.lacks(app).is_some()).count();
     let to_add = apps.len() - running;
-    let runs = many(running, "app runs", "apps run");
+    let runs = say!(apps_run, running);
     let runs = match waits {
         0 => runs,
-        waits => format!(
-            "{runs}, {} of them not allowed yet",
-            design::grouped(waits as u64)
-        ),
+        waits => say!(runs_waits_of_them_not, runs, waits),
     };
     let said = [
         Some(runs),
-        (to_add > 0).then(|| format!("{} to add", design::grouped(to_add as u64))),
+        (to_add > 0).then(|| say!(to_add_to_add, to_add)),
     ];
     let said: Vec<String> = said.into_iter().flatten().collect();
     said.join(" · ")

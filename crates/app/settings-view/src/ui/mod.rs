@@ -92,7 +92,7 @@ fn nav(
         .position(|section| *section == shown)
         .unwrap_or_default();
     let picked = sections.clone();
-    let nav = design::composite("settings/nav", Role::TabList, "Settings")
+    let nav = design::composite("settings/nav", Role::TabList, say!(settings))
         .orientation(match is_on_top {
             true => Orientation::Horizontal,
             false => Orientation::Vertical,
@@ -153,16 +153,16 @@ fn invites(
     if view.session.account.is_none() {
         return page.into_any_element();
     }
-    page.child(group("settings/computer/head", ADD_COMPUTER, None, theme))
-        .child(add_computer(cx, theme, ladder))
-        .children(unused_invites(view, cx, theme, ladder))
-        .into_any_element()
+    page.child(group(
+        "settings/computer/head",
+        say!(add_computer),
+        None,
+        theme,
+    ))
+    .child(add_computer(cx, theme, ladder))
+    .children(unused_invites(view, cx, theme, ladder))
+    .into_any_element()
 }
-
-pub(crate) const ADD_COMPUTER: &str = "Add a computer";
-
-const ADD_COMPUTER_ABOUT: &str =
-    "A server, or another computer agents may use, joins with one line you paste on it.";
 
 pub(crate) fn add_computer(
     cx: &mut Context<Settings>,
@@ -172,35 +172,20 @@ pub(crate) fn add_computer(
     let opens = cx.listener(|view: &mut Settings, _: &ClickEvent, _, cx| view.add_computer(cx));
     let button = design::button(
         "settings/computer/add",
-        "Add it in Nodes",
+        say!(add_it_in_nodes),
         ladder,
         theme,
         opens,
     );
     design::setting_row(
         "settings/computer",
-        "With one line",
-        ADD_COMPUTER_ABOUT,
+        say!(with_one_line),
+        say!(server_or_another_computer_agents),
         button.kind(design::Kind::Outline),
         ladder,
         theme,
     )
 }
-
-const DEVICE_INVITE: &str = "For someone new, or another phone or computer of yours.";
-
-const DEVICE_INVITE_SCAN: &str = "Once Ducktape is on the phone, point its camera at this. Ducktape opens and joins this network at once.";
-
-const DEVICE_INVITE_ONCE: &str = "Works once, for one device. Whoever uses it first comes in, so show it only to the person you invite. Withdraw it if it goes unused.";
-
-const DEVICE_INVITE_SEND: &str = "Send the link when the phone is not beside you. A press on it opens Ducktape the same way. Where it can't be pressed, paste it into Ducktape.";
-
-const DEVICE_INVITE_USED: &str = "A device came in with it, or it was withdrawn on another device. Make another for the next one.";
-
-const DEVICE_INVITE_STALE: &str = "This invite brings nobody in";
-
-const DEVICE_INVITES_LEAD_NOBODY: &str =
-    "These bring nobody in either. Withdraw them, and make new ones once a server is named.";
 
 const DEVICE_INVITE_CODE: f32 = 336.;
 const DEVICE_INVITE_WORDS: view::Rems = design::rem(260.);
@@ -225,13 +210,13 @@ pub(crate) fn device_invite(
         .map(|missing| missing.pb(design::space::XL));
     let (title, about, kind) = match view.meeting.leads_nobody() {
         true => (
-            "Make an invite anyway",
+            say!(make_invite_anyway),
             words::only_by_address(network),
             design::Kind::Outline,
         ),
         false => (
-            "Invite a person or a device",
-            DEVICE_INVITE.to_owned(),
+            say!(invite_person_or_device),
+            say!(for_someone_new_or_another).to_owned(),
             design::Kind::Primary,
         ),
     };
@@ -242,15 +227,15 @@ pub(crate) fn device_invite(
         design::button(
             "settings/device-invite/button",
             match device.makes() {
-                true => "Making",
-                false => "Make invite",
+                true => say!(making),
+                false => say!(make_invite),
             },
             ladder,
             theme,
             make,
         )
         .kind(kind)
-        .turns(["Make invite", "Making"])
+        .turns([say!(make_invite), say!(making)])
         .busy(device.makes())
         .enabled((device.out.is_none() & !view.meeting.is_reading()) | device.makes()),
         ladder,
@@ -320,29 +305,29 @@ fn made_invite(
             design::button(
                 COPY_DEVICE_INVITE,
                 match made.code.is_some() {
-                    true => "Copy invite link",
-                    false => "Copy invite",
+                    true => say!(copy_invite_link),
+                    false => say!(copy_invite),
                 },
                 ladder,
                 theme,
                 copy,
             )
             .kind(design::Kind::Outline)
-            .result("Copied", answer),
+            .result(say!(copied), answer),
         )
         .child(
             design::button(
                 "settings/device-invite/withdraw",
                 match device.withdraws(&made.invite.key) {
-                    true => "Withdrawing",
-                    false => "Withdraw",
+                    true => say!(withdrawing),
+                    false => say!(withdraw),
                 },
                 ladder,
                 theme,
                 withdraw,
             )
             .kind(design::Kind::Outline)
-            .turns(["Withdraw", "Withdrawing"])
+            .turns([say!(withdraw), say!(withdrawing)])
             .busy(device.withdraws(&made.invite.key))
             .enabled(device.out.is_none() | device.withdraws(&made.invite.key)),
         );
@@ -350,7 +335,10 @@ fn made_invite(
         design::section_head("settings/device-invite/made-label", title, ladder, theme).px_0()
     };
     let line = |id: &str, text: &str| said(id, text, ladder, theme);
-    let once = line("settings/device-invite/once", DEVICE_INVITE_ONCE);
+    let once = line(
+        "settings/device-invite/once",
+        say!(works_once_for_one_device),
+    );
     let shown = match &made.code {
         Some(code) => div()
             .flex()
@@ -360,22 +348,28 @@ fn made_invite(
             .gap(design::space::LG)
             .child(code.drawn(
                 "settings/device-invite/code",
-                "The invite as a QR code",
+                say!(invite_as_qr_code),
                 px(shared::side(DEVICE_INVITE_CODE, cx)),
             ))
             .child(
                 design::room(column("settings/device-invite/words"), DEVICE_INVITE_WORDS)
-                    .child(title("Scan with a phone"))
-                    .child(line("settings/device-invite/scan", DEVICE_INVITE_SCAN))
+                    .child(title(say!(scan_with_phone)))
+                    .child(line(
+                        "settings/device-invite/scan",
+                        say!(once_ducktape_is_on_phone),
+                    ))
                     .child(once)
                     .child(verbs)
-                    .child(line("settings/device-invite/send", DEVICE_INVITE_SEND)),
+                    .child(line(
+                        "settings/device-invite/send",
+                        say!(send_link_when_phone_is),
+                    )),
             ),
         None => div()
             .flex()
             .flex_col()
             .gap(design::space::SM)
-            .child(title("Made"))
+            .child(title(say!(made)))
             .child(once)
             .child(
                 div()
@@ -408,12 +402,12 @@ fn used_invite(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
         .flex_col()
         .gap(design::space::HAIR)
         .child(
-            design::row_title("This invite is used up", ladder, theme)
+            design::row_title(say!(this_invite_is_used_up), ladder, theme)
                 .id("settings/device-invite/used-label"),
         )
         .child(said(
             "settings/device-invite/used-why",
-            DEVICE_INVITE_USED,
+            say!(device_came_in_with_it),
             ladder,
             theme,
         ));
@@ -431,12 +425,10 @@ fn used_invite(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
 fn stale_invite(network: Option<&str>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let why = words::made_before_a_server(network);
     let name = "settings/device-invite/stale";
-    let stale = meeting_view::ui::warned(name, DEVICE_INVITE_STALE, why, ladder, theme);
+    let stale =
+        meeting_view::ui::warned(name, say!(this_invite_brings_nobody_in), why, ladder, theme);
     design::announced(stale).my(design::space::MD)
 }
-
-const STANDING_NONE: &str = "No invite of yours stands unused.";
-const NO_OTHER_STANDING: &str = "No other invite of yours stands unused.";
 
 fn standing_invites(
     (standing, leads_nobody): (&Paged<Vec<u8>, Settings>, bool),
@@ -449,15 +441,15 @@ fn standing_invites(
         .filter(|key| device.lists(key))
         .map(|key| {
             let shown: String = key.iter().take(6).map(|b| format!("{b:02x}")).collect();
-            let invite = format!("invite {}", design::spelled(&shown));
+            let invite = say!(invite_shown, shown = design::spelled(&shown));
             let withdrawn = key.clone();
             let withdraw = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
                 v.withdraw_device_invite(withdrawn.clone(), cx)
             });
             let id = format!("settings/device-invites/{shown}");
             let verb = match device.withdraws(key) {
-                true => "Withdrawing",
-                false => "Withdraw",
+                true => say!(withdrawing),
+                false => say!(withdraw),
             };
             div()
                 .id(id.clone())
@@ -476,25 +468,25 @@ fn standing_invites(
                     design::button(format!("{id}/withdraw"), verb, ladder, theme, withdraw)
                         .named(words::acts_on(verb, &invite))
                         .kind(design::Kind::Outline)
-                        .turns(["Withdraw", "Withdrawing"])
+                        .turns([say!(withdraw), say!(withdrawing)])
                         .busy(device.withdraws(key))
                         .enabled(device.out.is_none() | device.withdraws(key)),
                 )
         })
         .collect();
     let none = match device.made.is_some() {
-        true => NO_OTHER_STANDING,
-        false => STANDING_NONE,
+        true => say!(no_other_invite_of_yours),
+        false => say!(no_invite_of_yours_stands),
     };
     let none = (rows.is_empty()).then(|| secondary("settings/device-invites/none", none, theme));
     let dead = (leads_nobody & !rows.is_empty()).then(|| {
-        let words = DEVICE_INVITES_LEAD_NOBODY;
+        let words = say!(these_bring_nobody_in_either);
         said("settings/device-invites/lead-nobody", words, ladder, theme)
     });
     let problem = (device.refused(InvitePart::Unused))
         .map(|said| refusal_line("device-invites", said, theme));
     let more = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.more_device_invites(cx));
-    let names = ("settings/device-invites/more", "unused invites");
+    let names = ("settings/device-invites/more", say!(unused_invites_in_text));
     let more = design::show_more(standing.further(), names, ladder, theme, more);
     let more = more.map(|more| more.px_0());
     let stale = standing.stale().map(|why| {
@@ -504,7 +496,7 @@ fn standing_invites(
         let id = "settings/device-invites/kept";
         design::refused(id, design::sentence(why), ladder, theme, again).px_0()
     });
-    let (label, title) = ("settings/device-invites/label", "Unused invites");
+    let (label, title) = ("settings/device-invites/label", say!(unused_invites));
     column("settings/device-invites")
         .py(design::space::MD)
         .child(match ladder.touch {

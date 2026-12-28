@@ -14,8 +14,6 @@ use super::*;
 
 const ASK: &str = "apps-core-ask";
 const FETCH: &str = "apps-core-fetch";
-const MOVING: &str = "Each computer restarts into the new version by itself. The network may pause for a moment meanwhile.";
-const NEWEST: &str = "Every validator runs the newest version.";
 const CANNOT_GO_BACK: &str = "Once the new rules begin, the network cannot go back. A computer still on an older version stops following it until it is updated.";
 const SENT_NOTE: &str = "Validators restart one by one.";
 
@@ -76,12 +74,18 @@ fn one_press_puts_the_newest_version_to_the_vote_and_the_page_follows_each_compu
     has_none(&cx, &[ASK]);
 
     agreed(&mut cx, &chain);
-    reads(&cx, &["0 of 1 updated", MOVING]);
+    reads(
+        &cx,
+        &["0 of 1 updated", say!(each_computer_restarts_into_new)],
+    );
     has_none(&cx, &[ASK]);
     chain.borrow_mut().computers.nodes = vec![runs(Some(NEW_CORE), 2)];
     cx.host().stand::<Valset>().moved();
     cx.run_until_parked();
-    reads(&cx, &["Up to date", NEWEST]);
+    reads(
+        &cx,
+        &["Up to date", say!(every_validator_runs_newest_version)],
+    );
 }
 
 #[test]
@@ -230,7 +234,7 @@ fn a_version_every_computer_runs_offers_no_press_and_one_left_behind_is_counted(
         (one_resident_behind, "1 of 2 updated"),
     ] {
         let cx = network(on(computers));
-        reads(&cx, &[NEWEST, state]);
+        reads(&cx, &[say!(every_validator_runs_newest_version), state]);
         has_none(&cx, &[ASK]);
     }
 }

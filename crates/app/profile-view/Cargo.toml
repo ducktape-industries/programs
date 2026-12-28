@@ -11,14 +11,17 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 # the logo, and its owners' acts on it
 logo-view = { path = "../../sdk/logo-view" }
+profile-contract = { path = "../profile/contract" }
 serde.workspace = true
 view = { path = "../../sdk/view" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
 
 [package.metadata.ducktape]
 ships = true
 rides = "profile"
 
 [dev-dependencies]
-profile-contract = { path = "../profile/contract" }
 ownership = { path = "../../system/ownership" }
 profile = { path = "../profile" }

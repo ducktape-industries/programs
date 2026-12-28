@@ -10,30 +10,25 @@ use view::design::Ladder;
 use view::host::{Error, Page};
 use view::methods::{HostSession, Session};
 use view::prelude::*;
-use view::{Div, Paged, Stateful, particle};
+use view::{Div, Paged, Stateful};
 
 use crate::called::called;
 use crate::kinds::Kind;
 use crate::policy_name;
 use crate::reads::named;
 
-pub(crate) const OWNER: Words = Words::new("Owner", "소유자");
-pub(crate) const POLICY: Words = Words::new("Policy", "정책");
-pub(crate) const CAN_EDIT: Words = Words::new("Can edit", "수정할 수 있는 사람");
-pub(crate) const STATE: Words = Words::new("State", "상태");
-pub(crate) const IN_USE: Words = Words::new("In use", "사용 중");
-pub(crate) const RETIRED: Words = Words::new("Retired", "사용 종료");
-pub(crate) const UNDER: Words = Words::new("Under this policy", "이 정책이 적용되는 항목");
-pub(crate) const NONE_UNDER: Words =
-    Words::new("No items are linked to it", "연결된 항목이 없습니다");
-pub(crate) const NAMED_ELSEWHERE: Words = Words::new(
-    "A program may still name this policy in its own settings, such as an egress route; ownership doesn't list those.",
-    "프로그램이 egress 경로 같은 자체 설정에서 이 정책을 사용 중일 수 있습니다. 이런 설정은 ownership 목록에 표시되지 않습니다.",
-);
-pub(crate) const READING: Words = Words::new("Reading the policy", "정책을 불러오는 중");
-pub(crate) const GONE: Words =
-    Words::new("No policy has this number.", "이 번호의 정책이 없습니다.");
-const ANYONE: Words = Words::new("Anyone", "누구나");
+pub(crate) const OWNER: Words = crate::sentences::owner;
+pub(crate) const POLICY: Words = crate::sentences::policy;
+pub(crate) const CAN_EDIT: Words = crate::sentences::can_edit;
+pub(crate) const STATE: Words = crate::sentences::state;
+pub(crate) const IN_USE: Words = crate::sentences::in_use;
+pub(crate) const RETIRED: Words = crate::sentences::retired;
+pub(crate) const UNDER: Words = crate::sentences::under_this_policy;
+pub(crate) const NONE_UNDER: Words = crate::sentences::no_items_are_linked_to;
+pub(crate) const NAMED_ELSEWHERE: Words = crate::sentences::program_may_still_name_this;
+pub(crate) const READING: Words = crate::sentences::reading_policy;
+pub(crate) const GONE: Words = crate::sentences::no_policy_has_this_number;
+const ANYONE: Words = crate::sentences::anyone;
 
 // Which policy a page shows: one by its number, or whichever governs an item now.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -361,13 +356,7 @@ pub fn render(
             theme,
         ));
     match policy.switched_to {
-        Some(to) => column.child(quiet(
-            says!(
-                format!("Its items follow #{to} now."),
-                format!("이제 이 항목들에는 #{to} 정책이 적용됩니다.")
-            ),
-            theme,
-        )),
+        Some(to) => column.child(quiet(say!(its_items_follow_to_now, to), theme)),
         None => {
             let under = (policy.id, &opened);
             column.children(items(shown, &page, under, (id, chain), ladder, theme))
@@ -500,24 +489,24 @@ fn key_of(party: &Party) -> String {
     }
 }
 
-fn after_each(count: usize) -> impl Iterator<Item = Option<&'static str>> {
+fn after_each(count: usize) -> impl Iterator<Item = Option<String>> {
     (0..count).rev().map(|left| match left {
         0 => None,
-        1 => Some(says!(" and", ",")),
-        _ => Some(","),
+        1 => Some(format!(" {}", say!(and))),
+        _ => Some(",".to_owned()),
     })
 }
 
 fn mention(
     id: String,
     party: &Party,
-    after: Option<&'static str>,
+    after: Option<String>,
     (read, chain): (&Read, &str),
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
     let words = crate::party(party, &read.names);
-    let after = after.map(|after| caption(after.to_owned(), ladder, theme));
+    let after = after.map(|after| caption(after, ladder, theme));
     match party_link(chain, party) {
         Some(href) => design::link(id, words.clone(), href, ladder, theme)
             .aria_label(words)
@@ -550,7 +539,7 @@ fn in_words(
             names.push(from..words.len());
             links.push(link);
         }
-        words.push_str(after.unwrap_or_default());
+        words.push_str(&after.unwrap_or_default());
     }
     InteractiveText::new(id, StyledText::new(words))
         .on_click(names, move |at, _, cx| cx.host().open_link(&links[at]))
@@ -567,10 +556,7 @@ fn state(policy: &Policy, id: &str, chain: &str, ladder: &Ladder, theme: &Theme)
     );
     match (policy.retired, policy.switched_to) {
         (_, Some(to)) => {
-            let replaced = says!(
-                format!("Replaced by #{to}"),
-                format!("{} 대체됨", particle::toward(&format!("#{to}")))
-            );
+            let replaced = say!(replaced_by_to, to);
             let link = match policy_link(chain, to) {
                 Some(href) => design::link(format!("{id}/replaced"), replaced, href, ladder, theme)
                     .into_any_element(),
@@ -600,10 +586,7 @@ pub fn hint(under: &Under, shown: PolicyId) -> String {
     let kept = (under.kind).map_or(under.linked.program.as_str(), |kind| kind.label.said());
     match under.through == shown {
         true => kept.to_owned(),
-        false => says!(
-            format!("{kept} · from #{}", under.through),
-            format!("{kept} · #{}에서 옴", under.through)
-        ),
+        false => say!(kept_from_through, kept, through = under.through),
     }
 }
 
@@ -698,7 +681,7 @@ fn items(
     let id = format!("{id}/more");
     let more = design::show_more(
         paged.further(),
-        (&id, says!("items", "항목")),
+        (&id, say!(items_in_text)),
         ladder,
         theme,
         more,

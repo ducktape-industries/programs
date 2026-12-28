@@ -155,7 +155,7 @@ impl Rows {
 
     fn painted(&self, index: usize) -> Painted {
         if self.is_the_rest(index) {
-            let said = words::READING_THE_REST.into();
+            let said = say!(reading_rest_of_diff).into();
             return Painted::banner(Kind::Rest, said, Vec::new());
         }
         let at = self.files.partition_point(|file| file.first_row <= index);
@@ -281,7 +281,7 @@ struct Head {
 impl Head {
     fn said(&self) -> Vec<String> {
         let who = match self.outdated {
-            true => format!("{}, {}", self.who, words::OUTDATED),
+            true => format!("{}, {}", self.who, say!(outdated)),
             false => self.who.clone(),
         };
         let body = self.body.lines().map(str::to_owned);
@@ -331,7 +331,7 @@ impl Notes {
                 continue;
             }
             let head = Head {
-                who: words::YOUR_PENDING_COMMENT.into(),
+                who: say!(your_pending_comment).into(),
                 outdated: false,
                 body: draft.body.text(),
             };
@@ -530,11 +530,11 @@ pub(crate) fn render(
         return empty_state(
             id(format!("{element_id}-empty")),
             glyph,
-            words::NO_CHANGES,
+            say!(no_changes),
             if *total_files == 0 {
-                words::SAME_TREE
+                say!(these_endpoints_hold_same_tree)
             } else {
-                "No file here matches what is selected."
+                say!(no_file_here_matches_what)
             },
             &ladder,
             theme,
@@ -581,7 +581,7 @@ pub(crate) fn render(
     let (reveal, stepped, walk) = (rows.clone(), rows.clone(), notes.clone());
     let pressed = rows.clone();
     let walkable = if notes.composer.is_some() { 0 } else { lines };
-    let grid = design::composite(id(lines_id(element_id)), Role::Grid, "Diff")
+    let grid = design::composite(id(lines_id(element_id)), Role::Grid, say!(diff))
         .active(at, walkable)
         .cells(cell)
         .on_move(cx.processor(move |forge, index: usize, _, cx| {
@@ -687,7 +687,7 @@ fn file_strip(
     let pressed = shared.clone();
     let (list, items) = crate::ui::components::list(
         STRIP_ID,
-        "Files",
+        say!(files),
         count,
         Some(&forge.strip_scroll),
         forge,
@@ -954,7 +954,7 @@ fn note_row(
             .when(head.outdated, |slice| {
                 slice.child(badge(
                     id(format!("{}-outdated", note.key)),
-                    words::OUTDATED,
+                    say!(outdated),
                     ladder,
                     theme.warning,
                     theme.warning_soft,
@@ -967,13 +967,13 @@ fn note_row(
             let stage = composer.stage.clone();
             slice.child(
                 design::field_box(
-                    Input::new(id("forge-comment-body"), &composer.body, "Line comment"),
+                    Input::new(id("forge-comment-body"), &composer.body, say!(line_comment)),
                     &design::POINTER,
                     theme,
                 )
                 .min_h(ROW_H - px(4.))
                 .flex_1()
-                .placeholder(words::COMMENT_PROMPT)
+                .placeholder(say!(what_should_change_here))
                 .on_submit(move |_: &(), window: &mut Window, app: &mut App| {
                     stage(&(), window, app)
                 }),
@@ -996,7 +996,7 @@ fn note_row(
                 .line_height(BUTTON_LINE)
                 .child(crate::ui::components::button(
                     id("forge-comment-cancel"),
-                    "Cancel",
+                    say!(cancel),
                     ladder,
                     theme,
                     move |_: &ClickEvent, window: &mut Window, app: &mut App| {
@@ -1006,7 +1006,7 @@ fn note_row(
                 .child(
                     crate::ui::components::button(
                         id("forge-comment-save"),
-                        "Stage",
+                        say!(stage),
                         ladder,
                         theme,
                         move |_: &ClickEvent, window: &mut Window, app: &mut App| {
@@ -1073,7 +1073,7 @@ fn gutter(
         .when(active && walked, |button| button.bg(theme.accent_soft))
         .aria_label(said)
         .aria_description(design::heard([
-            words::COMMENT_ON_IT.to_owned(),
+            say!(comment_on_this_line).to_owned(),
             notes.to_owned(),
         ]))
         .child(number.to_string());
@@ -1241,7 +1241,7 @@ mod tests {
         let rows = comment_box("a", commented(&format!("{long}\n\nnext")));
         assert!(rows.len() > 4, "the first line is drawn in several rows");
         let notes = Notes::laid(BTreeMap::from([(2, rows)]));
-        let heard = format!("Rae, {}. {long}. next", words::OUTDATED);
+        let heard = format!("Rae, {}. {long}. next", say!(outdated));
         assert_eq!(design::heard(notes.said_at(2)), heard);
         assert!(notes.said_at(3).is_empty());
     }

@@ -1,0 +1,78 @@
+{
+  "ask_validators": [
+    "Ask the validators",
+    "검증인에게 요청"
+  ],
+  "earlier_invites_bring_nobody": [
+    "Invites made before this still bring nobody in: make new ones after it.",
+    "그 전에 만든 초대로는 여전히 아무도 들어오지 못합니다. 그 뒤에 새로 만드세요."
+  ],
+  "invite_needs_a_server": [
+    "An invite leads a device here through a small server that introduces it to one of {network}'s computers. {network} names no such server, so an invite made now brings nobody in, at home or away.",
+    "초대는 작은 서버를 거쳐 기기를 이리로 데려옵니다. 그 서버가 기기를 {network}의 컴퓨터에 소개합니다. {network}에는 정해 둔 서버가 없어서, 지금 만든 초대로는 집에서도 밖에서도 아무도 들어오지 못합니다."
+  ],
+  "invite_needs_a_server_here": [
+    "An invite leads a device here through a small server that introduces it to one of this network's computers. This network names no such server, so an invite made now brings nobody in, at home or away.",
+    "초대는 작은 서버를 거쳐 기기를 이리로 데려옵니다. 그 서버가 기기를 이 네트워크의 컴퓨터에 소개합니다. 이 네트워크에는 정해 둔 서버가 없어서, 지금 만든 초대로는 집에서도 밖에서도 아무도 들어오지 못합니다."
+  ],
+  "invite_then_leads_through": [
+    "An invite then leads them through {at}.",
+    "그러면 초대가 {at, particle, 을/를} 거쳐 데려옵니다."
+  ],
+  "invite_then_leads_through_shared": [
+    "{count, plural, one {An invite then leads them through {at}, which {networks} uses too.} other {An invite then leads them through {at}, which {networks} use too.}}",
+    "그러면 초대가 {at, particle, 을/를} 거쳐 데려옵니다. {networks}도 쓰는 서버입니다."
+  ],
+  "invites_can_bring_anyone_in": [
+    "New phones and computers can come in with an invite, at home or away.",
+    "새 휴대폰과 컴퓨터가 집에서든 밖에서든 초대로 들어올 수 있습니다."
+  ],
+  "name_server": [
+    "Name a server",
+    "서버 정하기"
+  ],
+  "no_network_linked_to_this": [
+    "No network linked to this one is known to use one. Ask an agent here to put one to the validators, by its address and its key. Anyone can run one on a computer that others can reach from outside.",
+    "이 네트워크와 이어진 네트워크 가운데 서버를 쓰는 곳이 없습니다. 여기 에이전트에게 부탁해 서버의 주소와 키로 검증인에게 요청하세요. 밖에서 연결할 수 있는 컴퓨터라면 누구든 서버를 돌릴 수 있습니다."
+  ],
+  "no_phone_or_computer_can": [
+    "No phone or computer can come in with an invite yet",
+    "아직 초대로는 휴대폰도 컴퓨터도 들어올 수 없습니다"
+  ],
+  "reading_which_server_this_network": [
+    "Reading which server this network could name",
+    "이 네트워크가 정할 수 있는 서버를 불러오는 중"
+  ],
+  "such_server_tells_new_device": [
+    "Such a server tells a new device and a computer of {network} where the other is, so they can connect. It sees their keys and outside addresses, and nothing they say to each other. While it is down, new devices can't find {network}. The same kind of vote takes it off again.",
+    "이런 서버는 새 기기와 {network}의 컴퓨터에 서로의 위치를 알려 주어 연결되게 합니다. 서버는 둘의 키와 외부 주소를 보지만, 둘이 주고받는 말은 보지 못합니다. 서버가 멈춰 있는 동안에는 새 기기가 {network, particle, 을/를} 찾을 수 없습니다. 같은 방식의 투표로 다시 뺄 수 있습니다."
+  ],
+  "this_network_in_text": [
+    "this network",
+    "이 네트워크"
+  ],
+  "use_the_server_of": [
+    "{count, plural, one {Use the server {networks} uses} other {Use the server {networks} use}}",
+    "{networks}의 서버 쓰기"
+  ],
+  "use_the_servers_of": [
+    "{count, plural, one {Use the servers {networks} uses} other {Use the servers {networks} use}}",
+    "{networks}의 서버 쓰기"
+  ],
+  "use_these_servers": [
+    "Use these servers",
+    "이 서버들 쓰기"
+  ],
+  "use_this_server": [
+    "Use this server",
+    "이 서버 쓰기"
+  ],
+  "validators_are_asked_for_server": [
+    "The validators are asked for the server",
+    "검증인에게 서버를 요청했습니다"
+  ],
+  "validators_cant_be_asked_for": [
+    "The validators can't be asked for it from here yet. Update this network in Software first.",
+    "아직 여기서는 검증인에게 요청할 수 없습니다. 먼저 ‘소프트웨어’에서 이 네트워크를 업데이트하세요."
+  ]
+}

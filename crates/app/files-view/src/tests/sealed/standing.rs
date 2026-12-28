@@ -53,7 +53,11 @@ fn a_rename_out_of_a_sealed_folder_says_what_is_sealed_stays_in_it() {
     press(&mut cx, "files/begin/rename");
     cx.simulate_input("files/write/name", "/shared/plan.txt");
     press(&mut cx, "files/write/submit");
-    assert!(cx.has_text(words::SEALED_STAYS), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(what_is_sealed_stays_in)),
+        "{:?}",
+        cx.texts()
+    );
     assert!(!shows(&cx, "is not there any more"), "{:?}", cx.texts());
     assert_eq!(head(&net), stood);
 }
@@ -122,7 +126,11 @@ fn readers_changed_as_the_save_was_sent_keep_what_was_typed() {
     written_in(&mut cx, "plan.txt", "typed");
     let _theirs = ada_reads_it_too(&net);
     network_answers(&net, &mut cx);
-    assert!(shows(&cx, words::SEALED_MOVED_AS_SENT), "{:?}", cx.texts());
+    assert!(
+        shows(&cx, say!(who_may_read_this_folder)),
+        "{:?}",
+        cx.texts()
+    );
     assert!(listed(&net, FOLDER).is_empty());
     press(&mut cx, "files/write/submit");
     assert_eq!(sealed_state(&net, FOLDER).behind, None, "{:?}", cx.texts());

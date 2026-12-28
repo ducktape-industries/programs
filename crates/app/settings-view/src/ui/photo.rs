@@ -37,26 +37,26 @@ pub(crate) fn presses(
         let pressed =
             cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.change_photo(number, cx));
         let label = match reading {
-            true => words::OPENING,
-            false => words::CHANGE_PHOTO,
+            true => say!(opening),
+            false => say!(change_photo_ellipsis),
         };
         design::button("settings/photo/change", label, ladder, theme, pressed)
             .kind(Kind::Outline)
             .small()
-            .turns([words::CHANGE_PHOTO, words::OPENING])
+            .turns([say!(change_photo), say!(opening)])
             .busy(reading || (view.photo_of == Some(number) && view.change_photo.busy()))
     });
     let remove = has_picture.then(|| {
         let pressed =
             cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.remove_photo(number, cx));
         let label = match view.photo_removing(number) {
-            true => words::REMOVING,
-            false => words::REMOVE_PHOTO,
+            true => say!(removing),
+            false => say!(remove_photo),
         };
         design::button("settings/photo/remove", label, ladder, theme, pressed)
             .kind(Kind::Quiet)
             .small()
-            .turns([words::REMOVE_PHOTO, words::REMOVING])
+            .turns([say!(remove_photo), say!(removing)])
             .busy(view.photo_removing(number))
     });
     let refused = view
@@ -94,21 +94,15 @@ pub(crate) fn sheet(
     let cancel = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.cancel_photo(cx));
     let save = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.save_photo(cx));
     let save_label = match saving {
-        true => words::SAVING,
-        false => words::SAVE,
+        true => say!(saving),
+        false => say!(save),
     };
     let verbs = design::form_verbs(
-        design::button(
-            "settings/photo/cancel",
-            words::CANCEL,
-            ladder,
-            theme,
-            cancel,
-        )
-        .kind(Kind::Quiet),
+        design::button("settings/photo/cancel", say!(cancel), ladder, theme, cancel)
+            .kind(Kind::Quiet),
         design::button("settings/photo/save", save_label, ladder, theme, save)
             .kind(Kind::Primary)
-            .turns([words::SAVE, words::SAVING])
+            .turns([say!(save), say!(saving)])
             .busy(saving),
     );
     let body = div()
@@ -123,7 +117,7 @@ pub(crate) fn sheet(
             div()
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
-                .child(words::PHOTO_HELP),
+                .child(say!(drag_picture_to_place_it)),
         )
         .children(refused(
             "settings/photo/save-refused",
@@ -133,11 +127,11 @@ pub(crate) fn sheet(
         ))
         .child(div().w_full().child(verbs));
     let dismissed = cx.listener(|v: &mut Settings, _: &(), _, cx| v.cancel_photo(cx));
-    let sheet = design::sheet(SHEET, words::PHOTO_TITLE, ladder, theme)
+    let sheet = design::sheet(SHEET, say!(change_photo), ladder, theme)
         .on_dismiss(dismissed)
         .child(design::sheet_title(
             "settings/photo/head",
-            words::PHOTO_TITLE,
+            say!(change_photo),
             ladder,
             theme,
         ))
@@ -206,8 +200,8 @@ fn frame(
                 .on_drag(dragged)
                 .cursor(CursorStyle::OpenHand)
                 .role(Role::Group)
-                .aria_label(words::PHOTO_FRAME)
-                .aria_description(words::PHOTO_BY_KEYS)
+                .aria_label(say!(move_picture_in_circle))
+                .aria_description(say!(arrow_keys_move_picture))
                 .focusable()
                 .tab_stop(true)
                 .on_key_down(stepped),
@@ -260,7 +254,7 @@ fn zoom(
     .on_drag(slid)
     .cursor(CursorStyle::ResizeLeftRight)
     .role(Role::Slider)
-    .aria_label(words::ZOOM)
+    .aria_label(say!(zoom))
     .aria_orientation(view::design::Orientation::Horizontal)
     .aria_value(words::zoomed(crop.zoom))
     .aria_numeric_value(f64::from(crop.zoom))

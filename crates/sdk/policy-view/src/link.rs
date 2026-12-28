@@ -68,13 +68,8 @@ pub async fn link(
         name: item.label.kept(),
         write,
     };
-    let fill =
-        bulk_fill(first, &encode(&relink(0)), &encode(&relink(PolicyId::MAX))).map_err(|why| {
-            view::host::malformed(says!(
-                format!("a Relink has no policy slot: {why}"),
-                format!("Relink에 정책을 지정할 필드가 없습니다: {why}")
-            ))
-        })?;
+    let fill = bulk_fill(first, &encode(&relink(0)), &encode(&relink(PolicyId::MAX)))
+        .map_err(|why| view::host::malformed(say!(relink_has_no_policy_slot, why)))?;
     let mut relinked = step::<Ownership>(&relink(0));
     relinked.fills.push(fill);
     Ok(vec![step::<Ownership>(&create), relinked])
@@ -230,10 +225,7 @@ fn access_parties(parties: &[Party]) -> Result<Vec<Listed>, Error> {
     listed.ok_or_else(|| {
         Error::new(
             ::program::code::INVALID_INPUT,
-            says!(
-                "the access role's lists name no group and no vote, so these writers can't be set there too",
-                "access의 쓰기 목록은 그룹이나 투표를 지원하지 않아 같은 쓰기 권한을 설정할 수 없습니다"
-            ),
+            say!(access_roles_lists_name_no),
         )
     })
 }

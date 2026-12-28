@@ -2,6 +2,7 @@ use super::*;
 use harness::{Asking, BoundConversation, Place, WaitFor};
 use store::standings::{On, Stage, Standing};
 use view::faces::Wearer;
+use view::sentence::Speech;
 
 mod at_work;
 mod heard;
@@ -275,8 +276,8 @@ fn line_of(stood: &Stood) -> Line {
 fn what_a_wait_is_on_said_anew_is_no_move_in_any_language_nor_is_the_language() {
     let stands = |stands| line_of(&Stood { stands, since: 500 });
     let waits_on = |hold| stands(Stands::Held(hold));
-    for tongue in [Tongue::English, Tongue::Korean] {
-        tongue.saying(|| {
+    for language in ["en", "ko"] {
+        Speech::brought(language).saying(|| {
             let by_its_path = waits_on(Hold::Words("payments/12".into()));
             let by_its_title = waits_on(Hold::Words("payments #12 · Refunds".into()));
             assert!(by_its_title.stands_as(&by_its_path));
@@ -284,8 +285,8 @@ fn what_a_wait_is_on_said_anew_is_no_move_in_any_language_nor_is_the_language() 
             assert!(!stands(Stands::Stopped).stands_as(&by_its_path));
         });
     }
-    let read_in = |tongue: Tongue| tongue.saying(|| waits_on(Hold::Account(18)));
-    assert!(read_in(Tongue::Korean).stands_as(&read_in(Tongue::English)));
+    let read_in = |language| Speech::brought(language).saying(|| waits_on(Hold::Account(18)));
+    assert!(read_in("ko").stands_as(&read_in("en")));
 }
 
 fn message(channel: &str, from: Option<u64>) -> WaitFor {

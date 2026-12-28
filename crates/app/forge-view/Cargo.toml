@@ -42,6 +42,9 @@ gitcore = { workspace = true }
 serde.workspace = true
 serde_json.workspace = true
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 # a fake forge puts two edits of a body into one as forge does
 both-edits = { path = "../../lib/both-edits" }

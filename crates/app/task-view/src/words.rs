@@ -8,7 +8,6 @@ use view::App;
 use view::accounts::Principal;
 use view::design;
 use view::faces::Faces;
-use view::says;
 
 use crate::Word;
 
@@ -16,7 +15,7 @@ const A_DAY: u64 = 86_400_000;
 
 pub(crate) fn who(faces: &Faces, account: Option<u64>) -> String {
     let named = |number| faces.names().member(&Principal::Account(number));
-    account.map_or_else(|| says!("no one", "미지정").to_owned(), named)
+    account.map_or_else(|| say!(no_one).to_owned(), named)
 }
 
 pub(crate) fn on_one_line(faces: &Faces, written: &str) -> String {
@@ -29,7 +28,7 @@ pub(crate) fn whole(faces: &Faces, written: &str) -> Vec<markdown::Block> {
 
 pub(crate) fn ago(now: u64, then: u64) -> String {
     match now.saturating_sub(then) {
-        0..60_000 => says!("now", "방금").to_owned(),
+        0..60_000 => say!(now).to_owned(),
         _ => design::ago(now, then),
     }
 }
@@ -37,7 +36,7 @@ pub(crate) fn ago(now: u64, then: u64) -> String {
 pub(crate) fn long_ago(now: u64, then: u64) -> String {
     let minutes = now.saturating_sub(then) / 60_000;
     match minutes {
-        0 => says!("just now", "방금 전").to_owned(),
+        0 => say!(just_now).to_owned(),
         _ => design::ago_in_words(now, then),
     }
 }
@@ -53,7 +52,7 @@ fn when(now: u64, time: u64) -> String {
     let clock = design::clock(time);
     match day(now).saturating_sub(day(time)) {
         0 => clock,
-        1 => says!(format!("Yesterday {clock}"), format!("어제 {clock}")),
+        1 => say!(yesterday_clock, clock),
         _ => format!("{} {clock}", design::day(time)),
     }
 }
@@ -171,9 +170,9 @@ mod tests {
     #[test]
     fn a_time_is_said_by_its_age_and_by_the_clock() {
         const NOON: u64 = 1_798_200_000_000 / A_DAY * A_DAY + A_DAY / 2;
-        assert_eq!(ago(NOON, NOON - 59_000), says!("now", "방금"));
+        assert_eq!(ago(NOON, NOON - 59_000), say!(now));
         assert_eq!(ago(NOON, NOON - 120_000), "2m");
-        assert_eq!(long_ago(NOON, NOON - 30_000), says!("just now", "방금 전"));
+        assert_eq!(long_ago(NOON, NOON - 30_000), say!(just_now));
         assert_eq!(long_ago(NOON, NOON - 60_000), "1 minute ago");
         assert_eq!(long_ago(NOON, NOON - 17 * 3_600_000), "17 hours ago");
         assert_eq!(long_ago(NOON, NOON - 3 * A_DAY), "3 days ago");

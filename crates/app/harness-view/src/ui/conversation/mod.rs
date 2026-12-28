@@ -29,7 +29,10 @@ const PAGE: &str = "conversation";
 const PROGRESS: &str = "conversation-progress";
 const TOLD: &str = "conversation-told";
 const WRITE: &str = "conversation-write";
-const TABS: [(Tab, &str); 2] = [(Tab::Progress, "Progress"), (Tab::Record, "Record")];
+const TABS: [(Tab, Words); 2] = [
+    (Tab::Progress, crate::sentences::progress),
+    (Tab::Record, crate::sentences::record),
+];
 
 impl Tab {
     fn key(self) -> &'static str {
@@ -208,16 +211,16 @@ impl Look {
 fn said_in(view: &Agents, record: &State, at: &Resource) -> String {
     let is_a_room = at.program == chat_contract::PROGRAM;
     if !is_a_room {
-        return format!("in {}", design::program_called(&at.program));
+        return say!(in_program, program = design::program_called(&at.program));
     }
     if chat_contract::is_direct(&at.id) {
-        return "in a direct message".to_owned();
+        return say!(in_direct_message).to_owned();
     }
     let named = record.room_name(at).map(str::to_owned);
     let named = named.or_else(|| view.called().room(&at.id));
     match named {
-        Some(name) => format!("in #{}", name.trim_start_matches('#')),
-        None => "in a room".to_owned(),
+        Some(name) => say!(in_name, name = name.trim_start_matches('#')),
+        None => say!(in_room).to_owned(),
     }
 }
 
@@ -285,7 +288,7 @@ fn tabs(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Div {
     let Look { ladder, theme, .. } = look;
     let shown = view.on_page.tab;
     let at = TABS.iter().position(|(tab, _)| *tab == shown);
-    let bar = design::composite("conversation-tabs", Role::TabList, "Conversation")
+    let bar = design::composite("conversation-tabs", Role::TabList, say!(conversation))
         .orientation(Orientation::Horizontal)
         .active(at.unwrap_or(0), TABS.len())
         .on_move(cx.processor(|view: &mut Agents, index: usize, _, cx| {
@@ -312,7 +315,7 @@ fn tabs(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Div {
         let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
             view.enter(Screen::Usage(conversation), cx);
         });
-        let label = "Usage and context";
+        let label = say!(usage_and_context);
         design::button("conversation-usage", label, ladder, theme, open).kind(design::Kind::Quiet)
     });
     let strip = strip.flex_1().min_w_0().border_b_0();
@@ -388,8 +391,8 @@ fn nothing(look: &Look) -> AnyElement {
     design::empty_state(
         "conversation-empty",
         "bot",
-        "Nothing in the last day",
-        "What agents did for this in the last day shows here.",
+        say!(nothing_in_last_day),
+        say!(what_agents_did_for_this),
         &look.ladder,
         &look.theme,
     )
@@ -486,7 +489,7 @@ fn writes_to(view: &Agents) -> Option<(String, String)> {
     let asked = asked.and_then(|at| at.link(&view.chain));
     let link = asked.or_else(|| record.about().cloned())?;
     let name = view.called().name(bearing.row.agent);
-    Some((format!("Write to {name}"), link))
+    Some((say!(write_to_name, name), link))
 }
 
 fn write(cx: &Context<Agents>, look: Look) -> Memo {

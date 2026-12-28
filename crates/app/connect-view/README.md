@@ -25,7 +25,7 @@ The door at an address says who may use it nowhere on this page: that a product 
 
 ## Words
 
-The page is written in English and Korean, as its `View::SPEAKS` says, and is drawn in the one its reader reads (`crates/sdk/view/README.md`, The language a view speaks). `src/words.rs` holds every sentence. What a write was refused with goes to the host's log, and the page says what to press again. It says so where it was pressed, under Allow or under the account that was to be disconnected, whatever the person has opened since. One press is sent at a time, and a Disconnect counts as sent until a block says how it ended.
+The page is drawn in its reader's language (`crates/sdk/view/README.md`, The language a view speaks), and `pack/` holds every sentence. What a write was refused with goes to the host's log, and the page says what to press again. It says so where it was pressed, under Allow or under the account that was to be disconnected, whatever the person has opened since. One press is sent at a time, and a Disconnect counts as sent until a block says how it ended.
 
 Only another account or another network begins the page anew. While no account is told, what is open, typed and on its way waits for the one it is of. The same reader reached through another node keeps all of it too, and only the doors and the reader's computers are read again.
 

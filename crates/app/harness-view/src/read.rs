@@ -270,9 +270,9 @@ pub(crate) async fn doing(host: Host, rooms: Rooms, agent: u64) -> Result<AgentN
     let now = host
         .query(harness_contract::ask::AgentNow { agent })
         .await?;
-    let now = now.read().ok_or_else(|| {
-        view::host::malformed(format!("what agent {agent} does now does not read"))
-    })?;
+    let now = now
+        .read()
+        .ok_or_else(|| view::host::malformed(say!(what_agent_agent_does_now, agent)))?;
     let spoken = now.newest.iter().chain(&now.asking);
     let spoken = spoken.filter_map(|said| Place::of_key(&said.thread.place));
     name_rooms(&host, &rooms, spoken).await?;

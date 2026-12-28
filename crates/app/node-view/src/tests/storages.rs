@@ -411,10 +411,16 @@ fn add(cx: &mut TestAppContext) {
 #[test]
 fn a_network_with_no_storage_says_what_one_is_and_a_voter_adds_it() {
     let (cx, _) = shown(empty());
-    assert!(cx.has_text(words::NO_STORAGES) && cx.has_text(words::A_STORAGE));
+    assert!(
+        cx.has_text(say!(this_network_has_none_every))
+            && cx.has_text(say!(storage_keeps_contents_of_files))
+    );
     assert!(cx.find("nodes-storage-add").is_some());
     let (cx, _) = shown_to(&RESIDENT, empty());
-    assert!(cx.has_text(words::NO_STORAGES) && cx.has_text(words::VOTERS_ADD));
+    assert!(
+        cx.has_text(say!(this_network_has_none_every))
+            && cx.has_text(say!(storage_is_added_by_validators))
+    );
     assert!(cx.find("nodes-storage-add").is_none());
 }
 
@@ -446,7 +452,7 @@ fn storages_that_were_refused_are_read_again_by_a_press() {
     assert!(cx.has_text("The node could not be reached."));
     blobs(&cx, &Rc::new(RefCell::new(empty())));
     click(&mut cx, "nodes-storages-retry");
-    assert!(cx.has_text(words::NO_STORAGES));
+    assert!(cx.has_text(say!(this_network_has_none_every)));
 }
 
 #[test]
@@ -632,7 +638,7 @@ fn the_vote_waits_until_the_node_tried_the_place() {
     });
     let moved = cx.host().stream::<NamedChanges>();
     add(&mut cx);
-    assert!(cx.has_text(words::TRYING) && submitted(&cx).is_empty());
+    assert!(cx.has_text(say!(node_is_trying_it_it)) && submitted(&cx).is_empty());
     let works = |world: &mut World| {
         world.places.get_mut(&node_key()).unwrap().state = Open::of(&State::Works);
     };
@@ -679,19 +685,19 @@ fn empty_place_of(world: World) -> World {
 fn files_that_move_show_how_far_and_one_full_storage_that_it_is_the_only_one() {
     let (cx, _) = shown(listing(1, 6, 6));
     for text in [
-        words::IN_STORAGE,
+        say!(in_storage),
         "6.0 GiB",
-        words::NOT_MOVED,
+        say!(not_moved_yet),
         "4.0 GiB",
-        words::TAKING,
+        say!(taking_files),
         "Has 6.0 GiB, lacks 4.0 GiB",
-        words::WORKS_MEANWHILE,
+        say!(everything_works_as_usual_meanwhile),
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
     assert!(cx.find("nodes-storages-moved").is_some());
     let (cx, _) = shown(listing(1, 10, 10));
-    assert!(cx.has_text(words::FULL) && cx.has_text(&words::only_one("r2")));
+    assert!(cx.has_text(say!(has_every_file)) && cx.has_text(&words::only_one("r2")));
     assert!(cx.find("nodes-storages-moved").is_none());
 }
 
@@ -703,7 +709,7 @@ fn a_storage_is_not_said_to_have_every_file_while_older_ones_are_looked_at() {
         kinds: 1,
     }));
     let (cx, _) = shown(world);
-    assert!(cx.has_text(words::TAKING) && cx.has_text(words::COUNTING));
+    assert!(cx.has_text(say!(taking_files)) && cx.has_text(words::COUNTING.said()));
 }
 
 #[test]
@@ -714,7 +720,7 @@ fn a_stopped_storage_says_why_and_its_owner_puts_it_right() {
         stopped: Some(REFUSED.into()),
     }));
     let (mut cx, _) = shown(world);
-    assert!(cx.has_text(words::STOPPED) && cx.has_text(REFUSED));
+    assert!(cx.has_text(say!(stopped)) && cx.has_text(REFUSED));
     click(&mut cx, "nodes-storage-r2");
     assert!(shows(&cx, "Older files do not open meanwhile."));
     cx.host().handle::<ClipboardWrite>(|_| Ok(()));
@@ -820,13 +826,15 @@ fn a_second_that_still_fills_does_not_stand_in() {
 fn bringing_every_file_back_is_asked_first_and_shows_them_come() {
     let (mut cx, _) = shown(listing(1, 10, 10));
     pick(&mut cx, "nodes-storage-copies", 0);
-    assert!(cx.has_text(words::BRING_BACK_ASKED) && cx.has_text(&words::fetches(10 * GB)));
+    assert!(
+        cx.has_text(say!(keep_every_file_on_validators)) && cx.has_text(&words::fetches(10 * GB))
+    );
     assert!(submitted(&cx).is_empty());
     click(&mut cx, "nodes-storage-yes");
     assert_eq!(voted(&cx), [BlobsOp::Copies { copies: 0 }]);
 
     let (cx, _) = shown(listing(0, 10, 4));
-    assert!(cx.has_text(words::GIVING) && cx.has_text(words::ONLY_IN_STORAGE));
+    assert!(cx.has_text(say!(giving_files_back)) && cx.has_text(say!(only_in_storage)));
 }
 
 #[test]
@@ -853,7 +861,7 @@ fn a_storage_whose_vote_waits_is_shown_gathering_it() {
     blobs(&cx, &world);
     kind(&cx, &world);
     let (cx, _) = sheet_over(cx, &THIS, 3, vec![Open::of(&waiting)]);
-    assert!(cx.has_text(words::GATHERING) && cx.has_text(&words::votes(1, 3)));
+    assert!(cx.has_text(say!(vote_gathering)) && cx.has_text(&words::votes(1, 3)));
 }
 
 #[test]
@@ -875,7 +883,7 @@ fn on_a_phone_each_page_is_its_own_and_back_leaves_one_at_a_time() {
     });
     click(&mut cx, "nodes-network");
     click(&mut cx, "nodes-storage-add");
-    assert!(cx.has_text(words::ADD_STORAGE) && cx.has_text(words::NO_NODE_FOR_IT));
+    assert!(cx.has_text(say!(add_storage)) && cx.has_text(say!(none_of_your_nodes_can)));
     cx.simulate_back();
     cx.run_until_parked();
     assert!(cx.find("nodes-storages").is_some());
@@ -910,7 +918,7 @@ fn the_room_there_is_to_bring_files_back_to_is_what_the_newest_block_found() {
     heads.send(head());
     cx.run_until_parked();
     pick(&mut cx, "nodes-storage-copies", 0);
-    assert!(cx.has_text(words::BRING_BACK_ASKED) && !cx.has_text(&short));
+    assert!(cx.has_text(say!(keep_every_file_on_validators)) && !cx.has_text(&short));
     has_free(&cx, 5 * GB);
     heads.send(head());
     cx.run_until_parked();
@@ -934,8 +942,8 @@ fn a_block_draws_the_storages_again_only_where_it_moved_an_amount() {
 fn another_node_of_the_network_says_its_own_amounts() {
     let (mut cx, world) = shown(listing(1, 10, 10));
     let heads = cx.host().stream::<ChainHeads>();
-    let run_here = format!("run by {}", words::THIS_NODE);
-    assert!(cx.has_text(&words::has(10 * GB, 0)) && !shows(&cx, &run_here));
+    let run_here = "run by this node";
+    assert!(cx.has_text(&words::has(10 * GB, 0)) && !shows(&cx, run_here));
     world.borrow_mut().stowage = listing(1, 3, 0).stowage;
     cx.host().handle::<ChainStatus>(|()| {
         Ok(NodeStatus {
@@ -945,6 +953,6 @@ fn another_node_of_the_network_says_its_own_amounts() {
     });
     heads.send(head());
     cx.run_until_parked();
-    assert!(shows(&cx, &run_here), "{:?}", cx.texts());
+    assert!(shows(&cx, run_here), "{:?}", cx.texts());
     assert!(!cx.has_text(&words::has(10 * GB, 0)));
 }

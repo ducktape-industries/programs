@@ -1,0 +1,26 @@
+{
+  "answers_why": [
+    "Answers {why}",
+    "{why}에게만 답합니다"
+  ],
+  "emoji": [
+    "Emoji",
+    "이모지"
+  ],
+  "its_manager_only": [
+    "its manager only",
+    "관리자"
+  ],
+  "listed_people_only": [
+    "listed people only",
+    "정해진 사람"
+  ],
+  "people": [
+    "People",
+    "사람"
+  ],
+  "rooms": [
+    "Rooms",
+    "방"
+  ]
+}

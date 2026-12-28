@@ -1,6 +1,10 @@
 //! Approval requests as their reader meets them: what waits for the reader, alike requests as one
 //! row, to read one or answer many at once, the answers the reader gave, and one request's card,
 //! whose ops the reader's own app sends. Drawn in another view it is that card alone.
+
+#[macro_use(as_is, say)]
+extern crate view as _;
+
 mod alike;
 mod answering;
 mod batch;
@@ -53,8 +57,8 @@ impl Tab {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Tab::Waiting => words::WAITING,
-            Tab::History => words::HISTORY,
+            Tab::Waiting => say!(waiting),
+            Tab::History => say!(history),
         }
     }
 }
@@ -161,6 +165,7 @@ pub struct Requests {
 impl View for Requests {
     const NAME: &'static str = "Approvals";
     const DESCRIPTION: &'static str = "The requests that wait for you, to approve or decline one by one or many at once, and the answers you gave.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/circle-check.svg";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
@@ -460,7 +465,7 @@ impl Requests {
         let names = self.names();
         let stop = self.answering.stop_of(n);
         let said = match (self.answering.acting_on(n), stop) {
-            (Some(_), _) => Some(Said::polite(words::READING_ANSWER)),
+            (Some(_), _) => Some(Said::polite(say!(sending))),
             (None, Some(stop)) => {
                 let why = words::stopped(names, stop, &shown.asked.asks);
                 Some(Said::alert(why))
@@ -545,3 +550,5 @@ impl Render for Requests {
             .into_any_element()
     }
 }
+
+view::sentences!();

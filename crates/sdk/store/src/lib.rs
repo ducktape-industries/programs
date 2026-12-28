@@ -26,6 +26,8 @@ pub mod standings;
 mod starting;
 mod table;
 
+sentence::sentences!();
+
 pub use budget::{Budget, FUEL_OF_A_PAGE};
 pub use counted::Counted;
 pub use indexed::Indexed;

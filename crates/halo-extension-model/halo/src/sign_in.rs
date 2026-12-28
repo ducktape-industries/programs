@@ -37,7 +37,7 @@ pub(crate) fn keyed(
     let way = catalog::way_held(provider, base, false)
         .ok_or_else(|| format!("{provider} takes no key at {base}"))?;
     let Entry::Key(keyed) = &way.entry else {
-        return Err(format!("{} is a sign-in, not a key", way.name.english));
+        return Err(format!("{} is a sign-in, not a key", way.id));
     };
     let key = key.trim();
     if key.is_empty() {
@@ -59,7 +59,7 @@ pub(crate) fn planned(provider: &str, way: &str) -> Result<(&'static Way, &'stat
         .ok_or_else(|| format!("{provider} offers no way called {way}"))?;
     match &offered.entry {
         Entry::Plan(plan) => Ok((offered, plan)),
-        Entry::Key(_) => Err(format!("{} is a key, not a sign-in", offered.name.english)),
+        Entry::Key(_) => Err(format!("{} is a key, not a sign-in", offered.id)),
     }
 }
 

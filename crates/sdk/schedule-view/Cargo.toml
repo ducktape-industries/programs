@@ -19,6 +19,9 @@ futures.workspace = true
 node-wire.workspace = true
 serde.workspace = true
 
+[build-dependencies]
+sentences = { path = "../sentences" }
+
 [dev-dependencies]
 programs = { path = "../../system/programs" }
 valset = { path = "../../system/valset" }

@@ -1,0 +1,98 @@
+{
+  "grant_only_where_its_owner": [
+    "{grant}, only where its owner also allows it",
+    "{grant}, 소유자도 허용한 곳에서만"
+  ],
+  "it_asks_for_something_this": [
+    "It asks for something this page is too old to name, so it is neither allowed nor run from here.",
+    "이 화면이 오래되어 이름을 모르는 것을 요구합니다. 그래서 여기서는 허용하지도 실행하지도 않습니다."
+  ],
+  "it_can_run_any_command": [
+    "It can run any command on the computer it is on, so it is never opened to everyone from here.",
+    "있는 컴퓨터에서 어떤 명령이든 실행할 수 있으므로, 여기서 모두에게 열지 않습니다."
+  ],
+  "key_this_apps_node": [
+    "{key} · this app's node",
+    "{key} · 이 앱의 노드"
+  ],
+  "no_node_yet_so_this": [
+    "No node yet, so this part of it is not running.",
+    "아직 노드가 없어 이 부분은 돌고 있지 않습니다."
+  ],
+  "on_node": [
+    "On a node",
+    "노드에서"
+  ],
+  "once_title_runs_here_you": [
+    "Once {title} runs here, you choose the node it runs on.",
+    "{title, particle, 이/가} 여기서 돌면 어느 노드에서 돌릴지 고릅니다."
+  ],
+  "only_you_may_use_it": [
+    "Only you may use it there. The validators' vote opens it to everyone on this network.",
+    "거기서는 나만 쓸 수 있습니다. 이 네트워크의 모두에게 여는 일은 검증인의 투표로 합니다."
+  ],
+  "part_of_this_app_runs": [
+    "Part of this app runs on a node, one of the computers that hold this network. There it asks to:",
+    "이 앱의 일부는 이 네트워크를 이루는 컴퓨터인 노드에서 돕니다. 거기서 이 앱이 요구하는 것:"
+  ],
+  "run_it_on_your_node": [
+    "Run it on your node",
+    "내 노드에서 실행"
+  ],
+  "run_there": [
+    "Run there",
+    "거기서 실행"
+  ],
+  "runs_on": [
+    "Runs on",
+    "실행하는 노드"
+  ],
+  "shown_and_more": [
+    "{shown} and more",
+    "{shown} 외 더 있음"
+  ],
+  "shown_and_rest_more": [
+    "{shown} and {rest, number} more",
+    "{shown} 외 {rest, number}개"
+  ],
+  "stop_running_it_on_your": [
+    "Stop running it on your node",
+    "내 노드에서 그만 실행"
+  ],
+  "write_to_target_signed_as": [
+    "Write to {target}, signed as that node",
+    "{target}에 쓰기, 그 노드의 이름으로 서명"
+  ],
+  "you_and_all_your_agents": [
+    "You and all your agents may use it there, and whoever you lend your computers to. The validators' vote opens it to everyone on this network.",
+    "나와 내 모든 에이전트, 그리고 내가 컴퓨터를 빌려준 사람이 거기서 쓸 수 있습니다. 이 네트워크의 모두에게 열려면 검증인의 투표가 필요합니다."
+  ],
+  "you_do_not_allow_it": [
+    "you do not allow it to {barred}. Switch it off and on again to allow that",
+    "허용하지 않은 일입니다: {barred}. 허용하려면 스위치를 껐다가 다시 켜세요"
+  ],
+  "you_own_no_node_here": [
+    "You own no node here. Whoever owns one can run it there.",
+    "여기에 내 노드가 없습니다. 노드가 있는 사람이 그곳에서 실행할 수 있습니다."
+  ],
+  "your_node": [
+    "Your node",
+    "내 노드"
+  ],
+  "your_node_does_not_allow": [
+    "Your node does not allow this app to {refused}. Running it there allows that, for every app on that node.",
+    "내 노드는 이 앱에 이것을 허용하지 않습니다: {refused}. 거기서 실행하면 그 노드의 모든 앱에 허용됩니다."
+  ],
+  "your_node_here": [
+    "Your node · {here}",
+    "내 노드 · {here}"
+  ],
+  "your_nodes_computer_cannot_run": [
+    "Your node's computer cannot run it yet: {whys}. Once that is put right, start your node there again.",
+    "내 노드의 컴퓨터가 아직 실행하지 못합니다: {whys}. 그것을 고친 뒤 그 컴퓨터에서 노드를 다시 시작하세요."
+  ],
+  "your_nodes_computer_does_not": [
+    "Your node's computer does not accept what this app asks for. To run it there, add {lacks} to accepts in that computer's halo-node.toml and start it again.",
+    "내 노드의 컴퓨터가 이 앱이 요구하는 것을 받지 않습니다. 거기서 실행하려면 그 컴퓨터의 halo-node.toml에 있는 accepts에 {lacks, particle, 을/를} 더하고 다시 시작하세요."
+  ]
+}

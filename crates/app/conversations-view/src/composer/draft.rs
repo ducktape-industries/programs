@@ -8,7 +8,7 @@ use conversations_contract::message::{Attachment, Markup, MarkupKind, markup};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
 use view::methods::{Call, HeldEnd, Submitted};
-use view::{ElementId, Modifiers, TextField, Window, says, wire};
+use view::{ElementId, Modifiers, TextField, Window, wire};
 use wire::keyboard::{Key, Named};
 
 /// The id of the editor [`view`](super::view) draws for the draft `key`.
@@ -980,11 +980,7 @@ impl Draft {
 
     fn interrupted(&mut self, send: Send) {
         self.failed(send);
-        self.note = says!(
-            "A send was interrupted; check the conversation before restoring it",
-            "전송이 중단됐습니다. 복원하기 전에 대화를 확인하세요"
-        )
-        .into();
+        self.note = say!(send_was_interrupted_check_conversation).into();
     }
 
     fn retire_uploads(&mut self) {
@@ -998,10 +994,7 @@ impl Draft {
             if file.landed().is_none() && file.failed().is_none() {
                 let cut = match file.voice {
                     Some(_) => crate::words::VOICE_LOST.said(),
-                    None => says!(
-                        "The upload was cut off; remove the file and attach it again",
-                        "업로드가 중단됐습니다. 파일을 빼고 다시 첨부하세요"
-                    ),
+                    None => say!(upload_was_cut_off_remove),
                 };
                 file.fail(cut.into());
             }

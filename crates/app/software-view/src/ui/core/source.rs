@@ -10,18 +10,18 @@ use crate::Software;
 use crate::core::Core;
 use crate::core::goes::{Apart, ByVote};
 
-const CHECK: &str = "ducktape core check";
+const CHECK: &str = as_is!("ducktape core check");
 
 fn says(apart: &Apart) -> &'static str {
     match apart {
         Apart::Unnamed { .. } => {
-            "This vote gives no source for these files that this page can read."
+            say!(this_vote_gives_no_source)
         }
         Apart::Code { .. } => {
-            "This vote names another source for these files than your computer was given."
+            say!(this_vote_names_another_source)
         }
         Apart::Build => {
-            "This vote says these files were built another way than your computer was told."
+            say!(this_vote_says_these_files)
         }
     }
 }
@@ -33,14 +33,20 @@ fn answers(view: &mut Software) -> &mut design::Answers {
 fn named(whose: &str, source: &Source, on: On, cx: &Context<Software>) -> Div {
     let whole = abi::hex(source.commit.digest());
     let commit = design::short_hex(&whole);
-    let heard = format!("commit {}", design::spelled(&commit));
+    let heard = say!(commit_commit, commit = design::spelled(&commit));
     let id = |part: &str| format!("apps-source-{whose}-{part}");
     let copied = |to_copy: design::ValueToCopy| to_copy.copies(&on.view.answers, answers, cx);
     let (repository, address) = (id("repository"), source.repository.clone());
-    let repository =
-        design::value_to_copy(repository, "this repository", address, on.ladder, on.theme).mono();
-    let commit = design::value_to_copy(id("commit"), "this commit", whole, on.ladder, on.theme)
-        .shown(format!("commit {commit}"))
+    let repository = design::value_to_copy(
+        repository,
+        say!(this_repository),
+        address,
+        on.ladder,
+        on.theme,
+    )
+    .mono();
+    let commit = design::value_to_copy(id("commit"), say!(this_commit), whole, on.ladder, on.theme)
+        .shown(say!(commit_commit, commit))
         .heard(heard);
     div().flex().flex_col().child(copied(repository)).child(
         div()
@@ -64,21 +70,24 @@ pub fn another(on: On, core: &Core, vote: &ByVote, cx: &Context<Software>) -> Op
     }
     let ask = vote.another_voter.as_ref().map(|who| {
         let who = who.person();
-        format!(" Ask {who}, who voted for it, before you approve.")
+        say!(ask_who_who_voted_for, who)
     });
-    let words = format!("{}{}", says(&apart), ask.unwrap_or_default());
+    let words = match ask {
+        Some(ask) => format!("{} {ask}", says(&apart)),
+        None => says(&apart).to_string(),
+    };
     let fact = |label: &'static str, says: Div| design::fact(label, says, on.ladder, on.theme);
     let (voted, given) = match &apart {
         Apart::Unnamed { given } => (None, Some(given)),
         Apart::Code { voted, given } => (Some(voted), Some(given)),
         Apart::Build => (None, None),
     };
-    let voted = voted.map(|source| fact("The vote says", named("voted", source, on, cx)));
-    let given = given.map(|source| fact("Your computer", named("given", source, on, cx)));
+    let voted = voted.map(|source| fact(say!(vote_says), named("voted", source, on, cx)));
+    let given = given.map(|source| fact(say!(your_computer), named("given", source, on, cx)));
     let has_a_source_to_check = !matches!(apart, Apart::Unnamed { .. });
     let check = has_a_source_to_check.then(|| {
         let check = copied(on, "apps-core-check", CHECK.to_owned(), cx);
-        fact("To compare, run", check)
+        fact(say!(to_compare_run), check)
     });
     Some(
         group()

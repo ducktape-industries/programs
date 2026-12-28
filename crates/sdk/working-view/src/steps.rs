@@ -8,7 +8,7 @@ use view::{Div, ElementId, Stateful, relative};
 use crate::story::{Did, Step, runs, taken, totals};
 use crate::{Doing, picture};
 
-pub const LOG: Words = Words::new("Open the full log", "전체 기록 열기");
+pub const LOG: Words = crate::sentences::open_full_log;
 const ROWS: usize = 4;
 const MARK: f64 = 16.;
 const CHECK: f64 = 13.;
@@ -147,15 +147,9 @@ pub fn log(id: impl Into<ElementId>, theme: &Theme, ladder: &Ladder) -> Stateful
 /// How many of `steps` were taken and how long it `took` (ms), as the line they fold into says it.
 pub fn said(steps: &[Step], took: Option<u64>) -> String {
     let taken = taken(steps);
-    let steps = says!(
-        design::plural(taken, "step", "steps"),
-        format!("{taken}단계")
-    );
+    let steps = say!(steps, taken);
     match took {
-        Some(took) => says!(
-            format!("{steps} in {}", lasted(took)),
-            format!("{steps}, {}", lasted(took))
-        ),
+        Some(took) => say!(steps_in_took, steps, took = lasted(took)),
         None => steps,
     }
 }
@@ -164,16 +158,10 @@ pub fn said(steps: &[Step], took: Option<u64>) -> String {
 fn lasted(took: u64) -> String {
     let minutes = ((took + MINUTE / 2) / MINUTE).max(1);
     match minutes < HOUR_IN_MINUTES {
-        true => says!(
-            design::plural(minutes, "minute", "minutes"),
-            format!("{minutes}분")
-        ),
+        true => say!(minutes, minutes),
         false => {
             let hours = (minutes + HOUR_IN_MINUTES / 2) / HOUR_IN_MINUTES;
-            says!(
-                design::plural(hours, "hour", "hours"),
-                format!("{hours}시간")
-            )
+            say!(hours, hours)
         }
     }
 }

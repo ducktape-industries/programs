@@ -1,0 +1,338 @@
+{
+  "account": [
+    "Account",
+    "계정"
+  ],
+  "account_agent": [
+    "{account} · Agent",
+    "{account} · 에이전트"
+  ],
+  "account_number": [
+    "Account {number}",
+    "계정 {number}"
+  ],
+  "account_number_in_text": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "account_number_on_network": [
+    "account {number} on {network}",
+    "{network}의 계정 {number}"
+  ],
+  "accounts": [
+    "{count, plural, one {# account} other {# accounts}}",
+    "계정 {count}개"
+  ],
+  "accounts_match": [
+    "{found, plural, one {# account matches} other {# accounts match}}",
+    "맞는 계정 {found}개"
+  ],
+  "accounts_that_match": [
+    "accounts that match",
+    "맞는 계정"
+  ],
+  "active": [
+    "active",
+    "활동 중"
+  ],
+  "added_at": [
+    "added {at}",
+    "{at}에 추가됨"
+  ],
+  "agent": [
+    "Agent",
+    "에이전트"
+  ],
+  "agents": [
+    "Agents",
+    "에이전트"
+  ],
+  "agents_in_text": [
+    "agents",
+    "에이전트"
+  ],
+  "all": [
+    "All",
+    "모두"
+  ],
+  "block_place": [
+    "block {place}",
+    "블록 {place}"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "choose_member": [
+    "Choose a member",
+    "구성원을 고르세요"
+  ],
+  "clear_status": [
+    "Clear status",
+    "상태 지우기"
+  ],
+  "close": [
+    "Close",
+    "닫기"
+  ],
+  "close_filter": [
+    "Close filter",
+    "필터 닫기"
+  ],
+  "count_of_devices": [
+    "{count, plural, one {# device} other {# devices}}",
+    "기기 {count}대"
+  ],
+  "custom_status": [
+    "Custom status",
+    "내 상태"
+  ],
+  "device_index": [
+    "Device {index}",
+    "기기 {index}"
+  ],
+  "devices": [
+    "Devices",
+    "기기"
+  ],
+  "edit_status": [
+    "Edit status",
+    "상태 고치기"
+  ],
+  "explorer": [
+    "Explorer",
+    "탐색기"
+  ],
+  "filter": [
+    "Filter",
+    "필터"
+  ],
+  "filter_by_name_or_number": [
+    "Filter by name or number",
+    "이름이나 번호로 거르기"
+  ],
+  "filter_members": [
+    "Filter members",
+    "구성원 거르기"
+  ],
+  "found_or_more_accounts_match": [
+    "{found} or more accounts match",
+    "맞는 계정 {found}개 이상"
+  ],
+  "group_id": [
+    "Group #{id}",
+    "그룹 #{id}"
+  ],
+  "its_manager_renames_suspends_or": [
+    "Its manager renames, suspends or revokes it, and keeps its keys, in Account → Agents.",
+    "이름을 바꾸거나 멈추거나 없애는 일과 키 관리는 이 에이전트의 관리자가 ‘계정’의 ‘에이전트’에서 합니다."
+  ],
+  "its_manager_renames_suspends_or_revokes": [
+    "Its manager renames, suspends or revokes it in Agents, and changes its photo in Account → Agents.",
+    "이름을 바꾸거나 멈추거나 없애는 일은 이 에이전트의 관리자가 ‘에이전트’에서 하고, 사진은 ‘계정’의 ‘에이전트’에서 바꿉니다."
+  ],
+  "key_short": [
+    "Key {short}",
+    "키 {short}"
+  ],
+  "managed_by": [
+    "Managed by",
+    "관리자"
+  ],
+  "managed_by_in_text": [
+    "managed by",
+    "관리자"
+  ],
+  "managed_by_name": [
+    "managed by {name}",
+    "관리자 {name}"
+  ],
+  "manages": [
+    "Manages",
+    "관리하는 에이전트"
+  ],
+  "members": [
+    "Members",
+    "구성원"
+  ],
+  "members_in_text": [
+    "members",
+    "구성원"
+  ],
+  "more_accounts_match_than_could": [
+    "More accounts match than could be read. Type more of the name.",
+    "맞는 계정이 읽을 수 있는 것보다 많습니다. 이름을 더 입력하세요."
+  ],
+  "newest_first": [
+    "newest first",
+    "최신순"
+  ],
+  "no_account_has_this_name": [
+    "No account has this name or number.",
+    "이름이나 번호가 이것인 계정이 없습니다."
+  ],
+  "no_account_has_this_number": [
+    "No account has this number.",
+    "번호가 이것인 계정이 없습니다."
+  ],
+  "no_account_number": [
+    "No account #{number}",
+    "#{number} 계정이 없습니다"
+  ],
+  "no_accounts": [
+    "No accounts",
+    "계정 없음"
+  ],
+  "no_activity_recorded": [
+    "No activity recorded.",
+    "활동 기록이 없습니다."
+  ],
+  "no_devices": [
+    "No devices",
+    "기기 없음"
+  ],
+  "no_group_have_this_name": [
+    "No {group, lower} have this name or number.",
+    "이름이나 번호가 이것인 {group, particle, 이/가} 없습니다."
+  ],
+  "no_group_on_this_network": [
+    "No {group, lower} on this network yet.",
+    "이 네트워크에는 아직 {group, particle, 이/가} 없습니다."
+  ],
+  "no_one_is_in_this": [
+    "No one is in this group.",
+    "이 그룹에는 아무도 없습니다."
+  ],
+  "no_status_set": [
+    "No status set",
+    "정한 상태 없음"
+  ],
+  "nothing_matches": [
+    "Nothing matches",
+    "맞는 것 없음"
+  ],
+  "nothing_matches_so_far": [
+    "Nothing matches so far",
+    "아직 맞는 것이 없습니다"
+  ],
+  "open_dm": [
+    "Open DM",
+    "DM 열기"
+  ],
+  "open_frame_in_explorer": [
+    "Open {frame} in Explorer",
+    "탐색기에서 {frame} 열기"
+  ],
+  "ownership_holds_no_group_by": [
+    "Ownership holds no group by this number.",
+    "이 번호의 그룹이 없습니다."
+  ],
+  "owns_no_policies": [
+    "Owns no policies.",
+    "가진 정책이 없습니다."
+  ],
+  "people": [
+    "People",
+    "사람"
+  ],
+  "people_and_agents_show_here": [
+    "People and agents show here once they join.",
+    "사람과 에이전트가 들어오면 여기에 보입니다."
+  ],
+  "policies": [
+    "Policies",
+    "정책"
+  ],
+  "policies_in_text": [
+    "policies",
+    "정책"
+  ],
+  "policy_id": [
+    "Policy #{id}",
+    "정책 #{id}"
+  ],
+  "program": [
+    "Program",
+    "프로그램"
+  ],
+  "programs": [
+    "Programs",
+    "프로그램"
+  ],
+  "reading_account": [
+    "Reading the account",
+    "계정 불러오는 중"
+  ],
+  "reading_activity": [
+    "Reading the activity",
+    "활동 불러오는 중"
+  ],
+  "reading_group": [
+    "Reading the group",
+    "그룹 불러오는 중"
+  ],
+  "reading_its_policies": [
+    "Reading its policies",
+    "정책 불러오는 중"
+  ],
+  "reading_roster": [
+    "Reading the roster",
+    "구성원 불러오는 중"
+  ],
+  "reading_status": [
+    "Reading status",
+    "상태 불러오는 중"
+  ],
+  "recent_activity": [
+    "Recent activity",
+    "최근 활동"
+  ],
+  "resident": [
+    "Resident",
+    "상주 노드"
+  ],
+  "resize_member_list": [
+    "Resize the member list",
+    "구성원 목록 크기 바꾸기"
+  ],
+  "retired": [
+    "Retired",
+    "폐기됨"
+  ],
+  "save_status": [
+    "Save status",
+    "상태 저장"
+  ],
+  "set_by_network_authority": [
+    "Set by network authority",
+    "네트워크가 정함"
+  ],
+  "set_by_parties": [
+    "Set by {parties}",
+    "{parties, particle, 이/가} 정함"
+  ],
+  "status_cleared": [
+    "Status cleared",
+    "상태 지움"
+  ],
+  "status_saved": [
+    "Status saved",
+    "상태 저장됨"
+  ],
+  "this_devices_key": [
+    "this device’s key",
+    "이 기기의 키"
+  ],
+  "user": [
+    "User",
+    "사용자"
+  ],
+  "validator": [
+    "Validator",
+    "검증인"
+  ],
+  "you": [
+    "you",
+    "나"
+  ]
+}

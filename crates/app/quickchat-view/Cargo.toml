@@ -23,6 +23,9 @@ files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"
 ducklink = { workspace = true }
 serde.workspace = true
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 quickchat = { path = "../quickchat" }
 conversations = { path = "../conversations" }

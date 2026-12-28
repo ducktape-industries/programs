@@ -1,0 +1,1010 @@
+{
+  "about": [
+    "About",
+    "정보"
+  ],
+  "access": [
+    "Access",
+    "권한"
+  ],
+  "account_in_text": [
+    "account",
+    "계정"
+  ],
+  "account_number": [
+    "Account {number}",
+    "계정 {number}"
+  ],
+  "account_number_account_devices": [
+    "account {number} · {account} · {keys, plural, one {# device} other {# devices}}",
+    "계정 {number} · {account} · 기기 {keys}대"
+  ],
+  "account_number_in_text": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "accounts": [
+    "Accounts",
+    "계정"
+  ],
+  "accounts_tx_recorded": [
+    "{accounts, number} · tx recorded",
+    "{accounts, number}개 · 기록된 트랜잭션"
+  ],
+  "activity": [
+    "Activity",
+    "활동"
+  ],
+  "add": [
+    "Add",
+    "추가"
+  ],
+  "add_program": [
+    "Add a program",
+    "프로그램 추가"
+  ],
+  "add_program_or_view": [
+    "Add a program or a view",
+    "프로그램이나 뷰 추가"
+  ],
+  "all_blocks": [
+    "All blocks",
+    "모든 블록"
+  ],
+  "all_transactions": [
+    "All transactions",
+    "모든 트랜잭션"
+  ],
+  "anchor": [
+    "Anchor",
+    "기준 블록"
+  ],
+  "any_account": [
+    "any account",
+    "모든 계정"
+  ],
+  "any_account_changes_program_that": [
+    "Any account changes a program that fills no role. Only the validators' vote changes a role's program.",
+    "역할이 없는 프로그램은 어느 계정이든 바꿀 수 있습니다. 역할이 있는 프로그램은 검증인 투표로만 바꿀 수 있습니다."
+  ],
+  "at_block": [
+    "At block",
+    "적용할 블록"
+  ],
+  "at_height": [
+    "at {height}",
+    "블록 {height}"
+  ],
+  "block": [
+    "Block",
+    "블록"
+  ],
+  "block_every_seconds": [
+    "Block every {seconds} s",
+    "{seconds}초마다 블록 하나"
+  ],
+  "block_height": [
+    "Block {height, number}",
+    "블록 {height, number}"
+  ],
+  "block_height_has_passed_pick": [
+    "Block {height, number} has passed: pick a later one.",
+    "블록 {height, number}번은 이미 지났습니다. 더 뒤의 블록을 고르세요."
+  ],
+  "block_height_in_text": [
+    "block {height, number}",
+    "블록 {height, number}"
+  ],
+  "block_height_plain": [
+    "Block {height}",
+    "블록 {height}"
+  ],
+  "block_soonest_or_later": [
+    "Block {soonest, number} or later.",
+    "블록 {soonest, number} 이후."
+  ],
+  "block_time": [
+    "Block time",
+    "블록 시간"
+  ],
+  "blocked": [
+    "Blocked",
+    "차단됨"
+  ],
+  "blocks": [
+    "Blocks",
+    "블록"
+  ],
+  "built_from": [
+    "Built from",
+    "빌드한 소스"
+  ],
+  "by_blocks_to_look": [
+    "{by} · {tip, plural, one {# block} other {# blocks}} to look",
+    "{by} · 검토할 블록 {tip}개"
+  ],
+  "by_by": [
+    "by {by}",
+    "{by}"
+  ],
+  "by_name_age": [
+    "by {name}, {age}",
+    "{name}, {age}"
+  ],
+  "by_number": [
+    "by {number}",
+    "{number}"
+  ],
+  "by_vote": [
+    "by vote",
+    "투표"
+  ],
+  "by_your_account": [
+    "by your account",
+    "내 계정으로"
+  ],
+  "bytes": [
+    "{bytes, plural, one {# byte} other {# bytes}}",
+    "{bytes}바이트"
+  ],
+  "bytes_and_preview": [
+    "{bytes} bytes · {preview}",
+    "{bytes}바이트 · {preview}"
+  ],
+  "bytes_in_text": [
+    "bytes",
+    "바이트"
+  ],
+  "bytes_kb": [
+    "{bytes} KB",
+    "{bytes} KB"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "capabilities": [
+    "{capabilities, plural, one {# capability} other {# capabilities}}",
+    "기능 {capabilities}개"
+  ],
+  "capabilities_code_scheduled": [
+    "capabilities, code, scheduled",
+    "기능, 코드, 예약"
+  ],
+  "capabilities_heading": [
+    "Capabilities",
+    "기능"
+  ],
+  "change_pending_at_block_at": [
+    "{change} at block {at}",
+    "블록 {at}에서 {change}"
+  ],
+  "changed_by": [
+    "Changed by",
+    "바꿀 수 있는 쪽"
+  ],
+  "changes_by_account_wait_blocks": [
+    "changes by an account wait {blocks} blocks",
+    "계정이 한 변경은 블록 {blocks}개를 기다립니다"
+  ],
+  "changes_by_account_wait_blocks_and_minutes": [
+    "changes by an account wait {blocks} blocks (about {minutes} min)",
+    "계정이 한 변경은 블록 {blocks}개(약 {minutes}분)를 기다립니다"
+  ],
+  "close": [
+    "Close",
+    "닫기"
+  ],
+  "close_search": [
+    "Close search",
+    "검색 닫기"
+  ],
+  "code": [
+    "Code",
+    "코드"
+  ],
+  "code_code": [
+    "code {code}",
+    "코드 {code}"
+  ],
+  "code_id": [
+    "Code id",
+    "코드 ID"
+  ],
+  "code_id_is_sha256_and": [
+    "A code id is sha256: and 64 hex digits.",
+    "코드 ID는 sha256:과 16진수 64자리입니다."
+  ],
+  "code_in_text": [
+    "code",
+    "코드"
+  ],
+  "commit_in_text": [
+    "commit",
+    "커밋"
+  ],
+  "copy_link": [
+    "Copy link",
+    "링크 복사"
+  ],
+  "declares": [
+    "Declares",
+    "선언"
+  ],
+  "device_index": [
+    "Device {index}",
+    "기기 {index}"
+  ],
+  "devices": [
+    "{account, plural, one {# device} other {# devices}}",
+    "기기 {account}대"
+  ],
+  "devices_heading": [
+    "Devices",
+    "기기"
+  ],
+  "dismiss": [
+    "Dismiss",
+    "닫기"
+  ],
+  "due_waits_to_land": [
+    "due, waits to land",
+    "적용될 차례를 기다리는 중"
+  ],
+  "ed25519_key": [
+    "ed25519 {key}",
+    "ed25519 {key}"
+  ],
+  "epoch": [
+    "Epoch",
+    "에포크"
+  ],
+  "explorer": [
+    "Explorer",
+    "탐색기"
+  ],
+  "from": [
+    "From",
+    "보낸 쪽"
+  ],
+  "hash": [
+    "Hash",
+    "해시"
+  ],
+  "hash_in_text": [
+    "hash",
+    "해시"
+  ],
+  "height": [
+    "Height",
+    "높이"
+  ],
+  "height_is_block_number": [
+    "The height is a block number.",
+    "높이는 블록 번호입니다."
+  ],
+  "hex_digits_or_nothing": [
+    "Hex digits, or nothing.",
+    "16진수로 쓰거나 비워 두세요."
+  ],
+  "history_before_block_from_is": [
+    "History before block {from, number} is not indexed on this node.",
+    "이 노드에는 블록 {from, number} 이전의 기록이 색인되어 있지 않습니다."
+  ],
+  "hook": [
+    "hook",
+    "훅"
+  ],
+  "hook_caption_words": [
+    "hook, {caption_words}",
+    "훅, {caption_words}"
+  ],
+  "hook_changed_by": [
+    "hook, {changed_by}",
+    "훅, {changed_by}"
+  ],
+  "in_block_height": [
+    "In block {height, number}",
+    "블록 {height, number}"
+  ],
+  "it_lands_at_this_block": [
+    "It lands at this block once the validators carry the vote.",
+    "검증인이 투표로 통과시키면 이 블록에 적용됩니다."
+  ],
+  "its_code": [
+    "Its code",
+    "코드"
+  ],
+  "its_code_names_no_commit": [
+    "its code names no commit",
+    "코드에 커밋이 적혀 있지 않음"
+  ],
+  "its_view_asks_nothing_of": [
+    "Its view asks nothing of the host.",
+    "이 뷰는 호스트에 아무것도 요청하지 않습니다."
+  ],
+  "its_view_carries_manifest_this": [
+    "Its view carries a manifest this app cannot read: built for another wire, or asking a capability this app does not have.",
+    "이 앱이 읽을 수 없는 매니페스트가 든 뷰입니다. 다른 버전으로 빌드됐거나 이 앱에 없는 기능을 요청합니다."
+  ],
+  "json_as_network_schema_shows_it": [
+    "JSON as network_schema shows it, or hex, or base64",
+    "network_schema가 보여 주는 형식의 JSON, 16진수, base64"
+  ],
+  "key_in_text": [
+    "key",
+    "키"
+  ],
+  "kind_hook": [
+    "{kind} · hook",
+    "{kind} · 훅"
+  ],
+  "last_blocks": [
+    "the last {blocks, plural, one {# block} other {# blocks}}",
+    "최근 블록 {blocks}개"
+  ],
+  "last_lately_days_today_last": [
+    "The last {lately} days, today last: {join}. The busiest day here: {busiest, number}",
+    "최근 {lately}일, 맨 끝이 오늘: {join}. 가장 많은 날: {busiest, number}"
+  ],
+  "last_used_last_ago": [
+    "last used {last} ago",
+    "{last} 전에 마지막으로 사용"
+  ],
+  "latest_activity": [
+    "Latest activity",
+    "최근 활동"
+  ],
+  "latest_blocks": [
+    "Latest blocks",
+    "최근 블록"
+  ],
+  "latest_transactions": [
+    "Latest transactions",
+    "최근 트랜잭션"
+  ],
+  "link_copied": [
+    "Link copied",
+    "링크를 복사했습니다"
+  ],
+  "megabytes": [
+    "{megabytes} MB",
+    "{megabytes} MB"
+  ],
+  "messages": [
+    "Messages",
+    "메시지"
+  ],
+  "min_width": [
+    "Min width",
+    "최소 너비"
+  ],
+  "n0_bytes": [
+    "0 bytes",
+    "0바이트"
+  ],
+  "name": [
+    "Name",
+    "이름"
+  ],
+  "name_is_no_longer_listed": [
+    "{name} is no longer listed here.",
+    "{name, particle, 은/는} 이제 목록에 없습니다."
+  ],
+  "name_network_runs_it_by": [
+    "The name the network runs it by.",
+    "네트워크에서 실행할 이름입니다."
+  ],
+  "name_no_longer_runs_here": [
+    "{name} no longer runs here.",
+    "{name, particle, 은/는} 이제 여기서 실행되지 않습니다."
+  ],
+  "name_program": [
+    "Name the program.",
+    "프로그램 이름을 입력하세요."
+  ],
+  "new_program": [
+    "a new program",
+    "새 프로그램"
+  ],
+  "next_epoch": [
+    "Next epoch",
+    "다음 에포크"
+  ],
+  "next_in_blocks": [
+    "Next in {blocks, plural, one {# block} other {# blocks}}",
+    "블록 {blocks}개 뒤 다음"
+  ],
+  "next_next": [
+    "Next {next, number}",
+    "다음 {next, number}"
+  ],
+  "no_account_has_this_number": [
+    "No account has this number.",
+    "이 번호의 계정이 없습니다."
+  ],
+  "no_account_number": [
+    "No account #{number}",
+    "계정 #{number} 없음"
+  ],
+  "no_activity_recorded": [
+    "No activity recorded.",
+    "기록된 활동이 없습니다."
+  ],
+  "no_block_height": [
+    "No block {height, number}",
+    "블록 {height, number} 없음"
+  ],
+  "no_block_or_transaction_has": [
+    "No block or transaction has this hash.",
+    "이 해시의 블록이나 트랜잭션이 없습니다."
+  ],
+  "no_block_or_transaction_since": [
+    "No block or transaction since block {from, number} has this hash. {unindexed}",
+    "블록 {from, number} 이후에는 이 해시의 블록이나 트랜잭션이 없습니다. {unindexed}"
+  ],
+  "no_programs": [
+    "No programs",
+    "프로그램 없음"
+  ],
+  "no_transactions_in_blocks": [
+    "No transactions in {blocks}.",
+    "{blocks}에 트랜잭션이 없습니다."
+  ],
+  "no_transactions_in_this_block": [
+    "No transactions in this block.",
+    "이 블록에 트랜잭션이 없습니다."
+  ],
+  "node_does_not_hold_this": [
+    "The node does not hold this code yet.",
+    "노드에 아직 이 코드가 없습니다."
+  ],
+  "none_in_text": [
+    "none",
+    "없음"
+  ],
+  "not_found": [
+    "Not found",
+    "찾을 수 없음"
+  ],
+  "not_read_why": [
+    "not read: {why}",
+    "읽지 못함: {why}"
+  ],
+  "not_used_lately": [
+    "not used lately",
+    "최근 사용 안 함"
+  ],
+  "nothing_called_name": [
+    "Nothing called {name}",
+    "{name, particle, 을/를} 찾을 수 없습니다"
+  ],
+  "nothing_here_is_called_query": [
+    "Nothing here is called “{query}”.",
+    "“{query}”라는 이름은 여기 없습니다."
+  ],
+  "nothing_is_scheduled_against_programs": [
+    "Nothing is scheduled against the programs role.",
+    "programs 역할에 예약된 변경이 없습니다."
+  ],
+  "nothing_is_scheduled_for_it": [
+    "Nothing is scheduled for it.",
+    "예약된 변경이 없습니다."
+  ],
+  "nothing_runs_as_program": [
+    "Nothing runs as {program}.",
+    "{program} 이름으로 실행되는 것이 없습니다."
+  ],
+  "nothing_to_show": [
+    "Nothing to show",
+    "표시할 내용이 없습니다"
+  ],
+  "number_number_kind_devices": [
+    "number {number}, {kind}, {devices}",
+    "번호 {number}, {kind}, {devices}"
+  ],
+  "older_transactions_open_block_or": [
+    "Older transactions: open a block or search a hash.",
+    "더 오래된 트랜잭션은 블록을 열거나 해시로 검색하세요."
+  ],
+  "oldest_to_newest_empty_blocks": [
+    "{oldest, number}–{newest, number} · {empty, number} empty blocks",
+    "{oldest, number}–{newest, number} · 빈 블록 {empty, number}개"
+  ],
+  "op": [
+    "Op",
+    "작업"
+  ],
+  "open_dm": [
+    "Open DM",
+    "DM 열기"
+  ],
+  "operation": [
+    "Operation",
+    "작업"
+  ],
+  "overview": [
+    "Overview",
+    "개요"
+  ],
+  "pages": [
+    "Pages",
+    "페이지"
+  ],
+  "param_bytes": [
+    "{params, plural, one {# param byte} other {# param bytes}}",
+    "매개변수 {params}바이트"
+  ],
+  "params": [
+    "Params",
+    "매개변수"
+  ],
+  "params_are_hex_digits_or": [
+    "Params are hex digits, or nothing.",
+    "매개변수는 16진수로 쓰거나 비워 둡니다."
+  ],
+  "params_changed": [
+    "params changed",
+    "매개변수 변경"
+  ],
+  "params_kept_bytes_as_name": [
+    "Params kept: {params, plural, one {# byte} other {# bytes}}, as {name} runs now.",
+    "매개변수는 {name, particle, 이/가} 지금 쓰는 {params}바이트를 그대로 둡니다."
+  ],
+  "params_unchanged": [
+    "params unchanged",
+    "매개변수 그대로"
+  ],
+  "parent": [
+    "Parent",
+    "이전 블록"
+  ],
+  "parent_hash": [
+    "parent hash",
+    "이전 블록 해시"
+  ],
+  "pixels_px": [
+    "{pixels} px",
+    "{pixels}px"
+  ],
+  "previous": [
+    "Previous",
+    "이전"
+  ],
+  "previous_height": [
+    "Previous {height, number}",
+    "이전 {height, number}"
+  ],
+  "program": [
+    "Program",
+    "프로그램"
+  ],
+  "program_in_text": [
+    "program",
+    "프로그램"
+  ],
+  "program_s_code_carries_no": [
+    "{program}'s code carries no schema, so it takes an op as hex or base64.",
+    "{program} 코드에 스키마가 없어 작업을 16진수나 base64로만 받습니다."
+  ],
+  "program_s_code_didnt_read": [
+    "{program}'s code didn't read: {why}",
+    "{program} 코드를 읽을 수 없습니다: {why}"
+  ],
+  "program_s_schema_doesnt_read": [
+    "{program}'s schema doesn't read, so it takes an op as hex or base64.",
+    "{program} 스키마를 읽을 수 없어 작업을 16진수나 base64로만 받습니다."
+  ],
+  "programs": [
+    "Programs",
+    "프로그램"
+  ],
+  "programs_count": [
+    "{programs, plural, one {# program} other {# programs}}",
+    "프로그램 {programs}개"
+  ],
+  "programs_role_of_this_network": [
+    "The programs role of this network runs nothing yet.",
+    "이 네트워크의 programs 역할이 아직 아무것도 실행하지 않습니다."
+  ],
+  "programs_role_runs_and_lists": [
+    "The programs role runs and lists nothing by this name.",
+    "programs 역할이 실행하거나 목록에 둔 이 이름의 프로그램이 없습니다."
+  ],
+  "programs_used": [
+    "Programs used",
+    "사용한 프로그램"
+  ],
+  "propose": [
+    "Propose",
+    "제안"
+  ],
+  "propose_cancellation": [
+    "Propose cancellation",
+    "취소 제안"
+  ],
+  "propose_removal": [
+    "Propose removal",
+    "제거 제안"
+  ],
+  "propose_removal_name": [
+    "Propose removal · {name}",
+    "제거 제안 · {name}"
+  ],
+  "propose_upgrade": [
+    "Propose upgrade",
+    "업그레이드 제안"
+  ],
+  "propose_upgrade_name": [
+    "Propose upgrade · {name}",
+    "업그레이드 제안 · {name}"
+  ],
+  "proposer": [
+    "Proposer",
+    "제안자"
+  ],
+  "publish": [
+    "Publish",
+    "게시"
+  ],
+  "publish_program": [
+    "Publish {program}",
+    "{program} 게시"
+  ],
+  "reading_account": [
+    "Reading the account",
+    "계정을 불러오는 중"
+  ],
+  "reading_accounts": [
+    "Reading accounts",
+    "계정을 불러오는 중"
+  ],
+  "reading_activity": [
+    "Reading the activity",
+    "활동을 불러오는 중"
+  ],
+  "reading_block": [
+    "Reading the block",
+    "블록을 불러오는 중"
+  ],
+  "reading_chain": [
+    "Reading the chain",
+    "체인을 불러오는 중"
+  ],
+  "reading_code": [
+    "Reading the code",
+    "코드를 불러오는 중"
+  ],
+  "reading_op": [
+    "Reading the op",
+    "작업을 읽는 중"
+  ],
+  "reading_operation": [
+    "Reading the operation",
+    "작업을 불러오는 중"
+  ],
+  "reading_programs_role": [
+    "Reading the programs role",
+    "programs 역할을 불러오는 중"
+  ],
+  "reading_transaction": [
+    "Reading the transaction",
+    "트랜잭션을 불러오는 중"
+  ],
+  "reading_transactions": [
+    "Reading transactions",
+    "트랜잭션을 불러오는 중"
+  ],
+  "recorded": [
+    "recorded",
+    "기록됨"
+  ],
+  "remove": [
+    "Remove",
+    "제거"
+  ],
+  "remove_hook": [
+    "Remove hook",
+    "훅 제거"
+  ],
+  "remove_hook_program": [
+    "Remove hook {program}",
+    "{program} 훅 제거"
+  ],
+  "remove_name": [
+    "Remove {name}",
+    "{name} 제거"
+  ],
+  "remove_view": [
+    "Remove view",
+    "뷰 제거"
+  ],
+  "remove_view_program": [
+    "Remove view {program}",
+    "{program} 뷰 제거"
+  ],
+  "rename": [
+    "Rename",
+    "이름 바꾸기"
+  ],
+  "rename_program": [
+    "Rename {program}",
+    "{program} 이름 바꾸기"
+  ],
+  "running": [
+    "Running",
+    "실행 중"
+  ],
+  "schedule": [
+    "Schedule",
+    "예약"
+  ],
+  "scheduled": [
+    "Scheduled",
+    "예약됨"
+  ],
+  "search": [
+    "Search",
+    "검색"
+  ],
+  "search_by_height_hash_account": [
+    "Search by height, hash, account or program",
+    "높이, 해시, 계정, 프로그램으로 검색"
+  ],
+  "search_chain": [
+    "Search the chain",
+    "체인 검색"
+  ],
+  "send": [
+    "Send",
+    "보내기"
+  ],
+  "send_op": [
+    "Send an op",
+    "작업 보내기"
+  ],
+  "send_op_to_program": [
+    "Send an op to {program}",
+    "{program}에 작업 보내기"
+  ],
+  "sent_title": [
+    "Sent: {title}",
+    "보냄: {title}"
+  ],
+  "sent_to_programs_role_title": [
+    "Sent to the programs role: {title}.",
+    "programs 역할에 보냄: {title}."
+  ],
+  "set": [
+    "Set",
+    "설정"
+  ],
+  "set_hook": [
+    "Set hook",
+    "훅 설정"
+  ],
+  "set_hook_program": [
+    "Set hook {program}",
+    "{program} 훅 설정"
+  ],
+  "set_program": [
+    "Set {program}",
+    "{program} 설정"
+  ],
+  "set_program_to_code_code": [
+    "Set {program} to code {code} at block {at} · {params}",
+    "블록 {at}에서 {program, particle, 을/를} 코드 {code, particle, 으로/로} 설정 · {params}"
+  ],
+  "set_view": [
+    "Set view",
+    "뷰 설정"
+  ],
+  "set_view_program": [
+    "Set view {program}",
+    "{program} 뷰 설정"
+  ],
+  "sha256_and_64_hex_digits": [
+    "sha256: and 64 hex digits, of code the network holds.",
+    "네트워크에 있는 코드의 sha256:과 16진수 64자리."
+  ],
+  "show_older": [
+    "Show older",
+    "이전 항목 보기"
+  ],
+  "size": [
+    "Size",
+    "크기"
+  ],
+  "size_of_code_carried_of": [
+    "{size} of code, {carried} of it the view",
+    "코드 {size}, 그중 뷰 {carried}"
+  ],
+  "status": [
+    "Status",
+    "상태"
+  ],
+  "suggestions": [
+    "{count, plural, one {# suggestion} other {# suggestions}}",
+    "제안 {count}개"
+  ],
+  "suggestions_heading": [
+    "Suggestions",
+    "제안"
+  ],
+  "target_block_height_position": [
+    "{target}, block {height, number} · {position}",
+    "{target}, 블록 {height, number} · {position}"
+  ],
+  "target_block_place": [
+    "{target}, block {place}",
+    "{target}, 블록 {place}"
+  ],
+  "this_app_cannot_read_this": [
+    "This app cannot read this view's manifest.",
+    "이 앱은 이 뷰의 매니페스트를 읽을 수 없습니다."
+  ],
+  "this_isnt_json_why": [
+    "This isn't JSON: {why}.",
+    "JSON이 아닙니다: {why}."
+  ],
+  "this_link_names_nothing_explorer": [
+    "This link names nothing the Explorer shows: {route}",
+    "탐색기가 보여 줄 수 없는 링크입니다: {route}"
+  ],
+  "this_node_doesnt_hold_program": [
+    "This node doesn't hold {program}'s code, so the op can't be read as JSON; send it as hex or base64.",
+    "이 노드에는 {program} 코드가 없어 작업을 JSON으로 읽을 수 없습니다. 16진수나 base64로 보내세요."
+  ],
+  "this_node_keeps_no_finalized": [
+    "This node keeps no finalized block at this height.",
+    "이 노드에는 이 높이의 확정된 블록이 없습니다."
+  ],
+  "this_node_keeps_no_transaction": [
+    "This node keeps no transaction at position {position} of block {height, number}.",
+    "이 노드에는 블록 {height, number}의 {position}번 트랜잭션이 없습니다."
+  ],
+  "this_program_draws_nothing_no": [
+    "This program draws nothing: no view, so nothing is asked of the host.",
+    "뷰가 없어 화면을 그리지 않는 프로그램이라 호스트에 아무것도 요청하지 않습니다."
+  ],
+  "this_reads_as_neither_json": [
+    "This reads as neither JSON, hex nor base64.",
+    "JSON, 16진수, base64 중 어느 것으로도 읽을 수 없습니다."
+  ],
+  "time": [
+    "Time",
+    "시각"
+  ],
+  "time_ago": [
+    "{time} ago",
+    "{time} 전"
+  ],
+  "to_name": [
+    "to {name}",
+    "{name}에"
+  ],
+  "today": [
+    "Today",
+    "오늘"
+  ],
+  "transaction": [
+    "Transaction",
+    "트랜잭션"
+  ],
+  "transaction_not_found": [
+    "Transaction not found",
+    "트랜잭션을 찾을 수 없습니다"
+  ],
+  "transaction_position_of_block_height": [
+    "Transaction {position} of block {height, number}",
+    "블록 {height, number}의 {position}번 트랜잭션"
+  ],
+  "transactions": [
+    "Transactions",
+    "트랜잭션"
+  ],
+  "transactions_after_their_count": [
+    "{count, plural, one {transaction} other {transactions}}",
+    "건"
+  ],
+  "transactions_and_more_in_blocks": [
+    "{read, plural, one {# transaction} other {# transactions}} and more in {blocks}",
+    "{blocks}에서 트랜잭션 {read}개 이상"
+  ],
+  "transactions_day_last_weeks": [
+    "Transactions a day, the last {weeks, plural, one {# week} other {# weeks}}",
+    "하루 트랜잭션, 최근 {weeks}주"
+  ],
+  "transactions_in_blocks": [
+    "{count, plural, one {# transaction} other {# transactions}} in {blocks}",
+    "{blocks}에서 트랜잭션 {count}개"
+  ],
+  "transactions_program": [
+    "Transactions · {program}",
+    "트랜잭션 · {program}"
+  ],
+  "transactions_recorded": [
+    "{transactions, plural, one {# transaction} other {# transactions}} recorded",
+    "기록된 트랜잭션 {transactions}개"
+  ],
+  "transactions_this_year": [
+    "{transactions, number} this year",
+    "올해 {transactions, number}개"
+  ],
+  "transactions_to_program": [
+    "Transactions to {program}",
+    "{program, particle, 으로/로} 보낸 트랜잭션"
+  ],
+  "transactions_tx": [
+    "{transactions, number} tx",
+    "트랜잭션 {transactions, number}개"
+  ],
+  "upgrade": [
+    "Upgrade",
+    "업그레이드"
+  ],
+  "upgrade_name": [
+    "Upgrade {name}",
+    "{name} 업그레이드"
+  ],
+  "validator": [
+    "validator",
+    "검증인"
+  ],
+  "validator_key": [
+    "validator key",
+    "검증인 키"
+  ],
+  "validator_place": [
+    "validator {place}",
+    "검증인 {place}"
+  ],
+  "validators": [
+    "Validators",
+    "검증인"
+  ],
+  "validators_can_cancel_for_block_time_ms": [
+    "validators can cancel for {block_time_ms} min",
+    "검증인이 {block_time_ms}분 동안 취소할 수 있음"
+  ],
+  "validators_get_blocks_to_look": [
+    "The validators get {blocks} blocks to look, and can cancel it by vote until it lands.",
+    "검증인은 블록 {blocks}개 동안 살펴보고, 적용되기 전까지 투표로 취소할 수 있습니다."
+  ],
+  "validators_vote": [
+    "validators' vote",
+    "검증인 투표"
+  ],
+  "view": [
+    "View",
+    "뷰"
+  ],
+  "view_in_text": [
+    "view",
+    "화면"
+  ],
+  "view_only": [
+    "View only",
+    "뷰만 있음"
+  ],
+  "view_only_in_text": [
+    "view only",
+    "뷰만 있음"
+  ],
+  "views": [
+    "Views",
+    "뷰"
+  ],
+  "views_count": [
+    "{views, plural, one {# view} other {# views}}",
+    "뷰 {views}개"
+  ],
+  "what_it_adds": [
+    "What it adds",
+    "추가할 내용"
+  ],
+  "wire": [
+    "Wire",
+    "전송 형식"
+  ]
+}

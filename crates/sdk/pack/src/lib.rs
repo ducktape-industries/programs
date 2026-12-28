@@ -16,7 +16,7 @@ use wasm_encoder::{CustomSection, Encode, Section};
 use wasmparser::{Encoding, Parser, Payload, Validator};
 
 use program::since;
-use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
+use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION, WORDS_SECTION};
 
 pub use found::{Codes, found, granted, said};
 pub use program::schema::diff::delivered as deliveries;
@@ -128,10 +128,10 @@ pub fn strip_section(program: &[u8], name: &str) -> Result<Vec<u8>> {
 pub fn embed_view(program: &[u8], view: &[u8]) -> Result<Vec<u8>> {
     validate(view)?;
     let mut packed = embed_section(program, VIEW_SECTION, view)?;
-    for manifest in [MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION] {
-        packed = match section(view, manifest)? {
-            Some(text) => embed_section(&packed, manifest, &text)?,
-            None => strip_section(&packed, manifest)?,
+    for beside in [MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION, WORDS_SECTION] {
+        packed = match section(view, beside)? {
+            Some(text) => embed_section(&packed, beside, &text)?,
+            None => strip_section(&packed, beside)?,
         };
     }
     Ok(packed)

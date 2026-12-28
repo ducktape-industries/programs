@@ -3,6 +3,7 @@
 //! what stands, so whoever changes a value names none of them.
 use crate::Chat;
 use view::prelude::*;
+use view::sentence;
 
 impl Chat {
     pub(crate) fn settle(&mut self, _: &mut Window, cx: &mut Context<Self>) {
@@ -35,7 +36,7 @@ impl Chat {
         self.frames_stand();
     }
     fn settle_spoken(&mut self, cx: &mut Context<Self>) {
-        let spoken = Tongue::spoken();
+        let spoken = sentence::spoken();
         if std::mem::replace(&mut self.said_in, spoken) == spoken {
             return;
         }

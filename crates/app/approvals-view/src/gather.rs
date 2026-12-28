@@ -44,7 +44,7 @@ pub(crate) fn chosen(
     let clear = cx.listener(|view: &mut Requests, _: &ClickEvent, window, cx| {
         view.clear(window, cx);
     });
-    let clear = design::button("approval-clear", words::CLEAR, ladder, theme, clear)
+    let clear = design::button("approval-clear", say!(clear), ladder, theme, clear)
         .kind(design::Kind::Quiet);
     let page =
         design::page("approval-page", words::selected(count), nav, ladder, theme).trailing(clear);
@@ -166,7 +166,7 @@ pub(crate) fn batch(
             let done = cx.listener(|view: &mut Requests, _: &ClickEvent, window, cx| {
                 view.done(window, cx);
             });
-            let done = design::button("approval-done", words::DONE, ladder, theme, done)
+            let done = design::button("approval-done", say!(done), ladder, theme, done)
                 .kind(design::Kind::Primary);
             ui::verb_row(vec![done.into_any_element()], ladder)
         }
@@ -194,7 +194,7 @@ pub(crate) fn answered(
         Some((given, group))
     });
     let Some((given, group)) = found else {
-        return design::page("approval-page", words::REQUEST, nav, ladder, theme);
+        return design::page("approval-page", say!(request), nav, ladder, theme);
     };
     let (title, _) = words::answers(&given[group.first()].answered, group.members.len());
     let asked: Vec<Asked> = given.iter().map(|given| given.asked.clone()).collect();
@@ -253,8 +253,8 @@ fn written_out(
     let (alone, alike_ones): (Vec<&Group>, Vec<&Group>) =
         groups.iter().partition(|group| group.is_alone());
     let head = match alike_ones.is_empty() {
-        true => words::REQUESTS,
-        false => words::UNLIKE,
+        true => say!(requests),
+        false => say!(unlike_others),
     };
     let head = (!alone.is_empty()).then(|| ui::head("approval-unlike", head, ladder, theme));
     let alone = alone
@@ -269,7 +269,7 @@ fn written_out(
         .gap(space::MD)
         .child(ui::quiet(
             "approval-each",
-            words::EACH_ON_ITS_OWN,
+            say!(each_request_is_signed_on),
             ladder,
             theme,
         ))
@@ -439,30 +439,40 @@ fn mark(each: &Each, steps: &Steps, ladder: &Ladder, theme: &Theme) -> AnyElemen
     let n = each.asked.n;
     if let Some(now) = step_of(each) {
         let (id, word) = match now {
-            Step::Going => ("sending", words::READING_ANSWER),
-            Step::Waits => ("next", words::WAITS_ITS_TURN),
-            Step::Done => ("landed", words::APPROVED),
-            Step::TurnedDown => ("declined", words::DECLINED),
+            Step::Going => ("sending", say!(sending)),
+            Step::Waits => ("next", say!(waits_its_turn)),
+            Step::Done => ("landed", say!(approved_in_text)),
+            Step::TurnedDown => ("declined", say!(declined_in_text)),
         };
         let was = steps.get(&n).and_then(|moved| moved.from);
         return step(format!("approval-{id}-{n}"), word, now, was, ladder, theme)
             .into_any_element();
     }
     let (id, word, glyph, tone) = match each.stands() {
-        Some(Stands::NeedsPress) => ("needs-press", words::NEED_PRESS, "circle", theme.muted),
-        Some(Stands::Unrecorded) => ("unrecorded", words::UNRECORDED, "circle", theme.warning),
-        Some(Stands::Unknown) => ("unknown", words::NOT_KNOWN, "circle", theme.warning),
-        Some(Stands::Refused) => ("refused", words::REFUSED, "circle-x", theme.danger),
+        Some(Stands::NeedsPress) => (
+            "needs-press",
+            say!(waiting_for_your_press),
+            "circle",
+            theme.muted,
+        ),
+        Some(Stands::Unrecorded) => (
+            "unrecorded",
+            say!(ran_not_recorded),
+            "circle",
+            theme.warning,
+        ),
+        Some(Stands::Unknown) => ("unknown", say!(not_known_yet), "circle", theme.warning),
+        Some(Stands::Refused) => ("refused", say!(refused_in_text), "circle-x", theme.danger),
         Some(Stands::NeedsAnother) => (
             "needs-another",
-            words::NEEDS_ANOTHER,
+            say!(needs_someone_else),
             "circle",
             theme.warning,
         ),
         None if each.stood == Stood::Landed => {
-            ("passed-on", words::PASSED_ON, "arrow-right", theme.muted)
+            ("passed-on", say!(passed_on), "arrow-right", theme.muted)
         }
-        None => ("over", words::OVER_ALREADY, "circle", theme.muted),
+        None => ("over", say!(over_already), "circle", theme.muted),
     };
     div()
         .id(format!("approval-{id}-{n}"))
@@ -473,20 +483,32 @@ fn mark(each: &Each, steps: &Steps, ladder: &Ladder, theme: &Theme) -> AnyElemen
         .into_any_element()
 }
 
-const SECTIONS: [(Stands, &str, &str); 5] = [
+const SECTIONS: [(Stands, &str, Words); 5] = [
     (
         Stands::NeedsAnother,
         "approval-needs-another",
-        words::NEEDS_ANOTHERS,
+        crate::sentences::needs_someone_elses_approval_and,
     ),
-    (Stands::Refused, "approval-refused", words::STILL_WAITING),
+    (
+        Stands::Refused,
+        "approval-refused",
+        crate::sentences::refused_and_still_waiting_for,
+    ),
     (
         Stands::NeedsPress,
         "approval-needs-press",
-        words::ONE_PRESS_EACH,
+        crate::sentences::app_asks_you_about_each,
     ),
-    (Stands::Unrecorded, "approval-unrecorded", words::RAN),
-    (Stands::Unknown, "approval-not-known", words::NOT_KNOWN_YET),
+    (
+        Stands::Unrecorded,
+        "approval-unrecorded",
+        crate::sentences::ran_and_not_recorded_as,
+    ),
+    (
+        Stands::Unknown,
+        "approval-not-known",
+        crate::sentences::sent_and_not_known_yet,
+    ),
 ];
 
 fn stood_after(
@@ -518,13 +540,18 @@ fn stood_after(
         .map(|each| landed_one(names, each, steps, ladder, theme))
         .collect();
     if !over.is_empty() {
-        laid = laid.child(ui::quiet("approval-over", words::OVER, ladder, theme));
+        laid = laid.child(ui::quiet(
+            "approval-over",
+            say!(over_before_your_answer_came),
+            ladder,
+            theme,
+        ));
     }
     laid = laid.children(over);
-    for (verb, id, word) in [
-        (Verb::Approve, "approval-approved", words::APPROVED),
-        (Verb::Decline, "approval-declined", words::DECLINED),
-        (Verb::PassOn, "approval-passed-on", words::PASSED_ON),
+    for (verb, id) in [
+        (Verb::Approve, "approval-approved"),
+        (Verb::Decline, "approval-declined"),
+        (Verb::PassOn, "approval-passed-on"),
     ] {
         let landed = |(_, each): &(usize, &Each)| {
             let ours = each.verb == verb;
@@ -534,7 +561,7 @@ fn stood_after(
         if landed.is_empty() {
             continue;
         }
-        let head = words::landed(word, landed.len());
+        let head = words::landed(verb, landed.len());
         laid = laid.child(ui::head(id, head, ladder, theme));
         let places: Vec<usize> = landed.iter().map(|(at, _)| *at).collect();
         for group in &batch.groups {
@@ -651,7 +678,7 @@ fn stopped_one(
         let word = match (verb == each.verb, verb) {
             (_, Verb::PassOn) => words::ask(&needs),
             (true, Verb::Approve) => words::approve_after(stands).to_owned(),
-            (true, Verb::Decline) => words::TRY_AGAIN.to_owned(),
+            (true, Verb::Decline) => say!(try_again).to_owned(),
             (false, verb) => verb.label().to_owned(),
         };
         let id = match verb {

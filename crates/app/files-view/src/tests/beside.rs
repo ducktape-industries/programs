@@ -124,7 +124,7 @@ fn the_path_a_column_copies_is_its_own_and_its_button_alone_says_so() {
     press(&mut cx, "files-path");
     let copied = cx.host().requests::<ClipboardWrite>();
     assert_eq!(copied, ["/home/dev"]);
-    assert_eq!(cx.answers(), [(1, words::COPIED)]);
+    assert_eq!(cx.answers(), [(1, say!(copied))]);
 }
 
 #[test]
@@ -140,7 +140,11 @@ fn a_folder_renamed_or_deleted_takes_the_file_open_beside_it_along() {
     assert!(cx.find("files-file").is_some(), "{:?}", cx.texts());
     assert!(cx.find("files/entry/plan.md").is_some());
     assert!(aloud(cx.root()).contains(&rename("/home/dev/papers")));
-    assert!(!cx.has_text(words::GONE), "{:?}", cx.texts());
+    assert!(
+        !cx.has_text(say!(nothing_is_at_this_path)),
+        "{:?}",
+        cx.texts()
+    );
     press(&mut cx, &removal("/home/dev/papers"));
     press(&mut cx, "files/write/submit");
     assert!(cx.find("files-file").is_none(), "{:?}", cx.texts());
@@ -190,15 +194,23 @@ fn a_list_asks_for_a_pick_only_while_it_has_a_row_to_pick() {
     };
     commit(&net, net.me(), "Make room", vec![empty]);
     let mut cx = beside(&net);
-    assert!(cx.has_text(words::PICK_A_FILE), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(open_file_to_see_it)), "{:?}", cx.texts());
     press(&mut cx, "files/entry/empty");
-    assert!(cx.has_text(words::EMPTY_FOLDER), "{:?}", cx.texts());
-    assert!(!cx.has_text(words::PICK_A_FILE));
+    assert!(cx.has_text(say!(nothing_here_yet)), "{:?}", cx.texts());
+    assert!(!cx.has_text(say!(open_file_to_see_it)));
     press(&mut cx, "files/tab/history");
-    assert!(cx.has_text(words::PICK_A_SNAPSHOT), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(open_snapshot_to_see_what)),
+        "{:?}",
+        cx.texts()
+    );
     let mut cx = desktop_at(&unwritten(), WIDE);
     press(&mut cx, "files/tab/history");
-    assert!(!cx.has_text(words::PICK_A_SNAPSHOT), "{:?}", cx.texts());
+    assert!(
+        !cx.has_text(say!(open_snapshot_to_see_what)),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]

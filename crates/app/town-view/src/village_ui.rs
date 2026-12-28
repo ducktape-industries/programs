@@ -143,7 +143,10 @@ impl Town {
             }
             Some(Err(error)) => {
                 self.fail(
-                    format!("Could not stop before opening control: {error:?}"),
+                    say!(
+                        could_not_stop_before_opening,
+                        error = format_args!("{:?}", error)
+                    ),
                     cx,
                 );
                 return false;

@@ -256,7 +256,7 @@ rots unrun:
 
 | Workflow | When | What |
 |---|---|---|
-| `lint` | each head of a change, whose word stands for its squash, a push to main, and the merge line where that head has none | rustfmt, the license every crate states (`tools/check-licenses.py`), a name of its own for every binary and example (`tools/check-target-names.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`), every word of a crate that speaks two languages in both (`tools/check-tongues.py`), what tells whether a crate is made of the same in two checkouts (`tools/made-of-test.py`), no test that names a hosted network's node, the `Cargo.lock` of `examples` and `fuzz` up to date, clippy over every crate, as its tests build it and as it ships, and, where a change touches what view-wire is made of, its golden samples, so a variant appended with none is red here |
+| `lint` | each head of a change, whose word stands for its squash, a push to main, and the merge line where that head has none | rustfmt, the license every crate states (`tools/check-licenses.py`), a name of its own for every binary and example (`tools/check-target-names.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`), every word of a crate that speaks two languages in both (`tools/check-sentences.py`), what tells whether a crate is made of the same in two checkouts (`tools/made-of-test.py`), no test that names a hosted network's node, the `Cargo.lock` of `examples` and `fuzz` up to date, clippy over every crate, as its tests build it and as it ships, and, where a change touches what view-wire is made of, its golden samples, so a variant appended with none is red here |
 | `gates` | the merge line, once on each change's squash | every crate's tests, each test program as soon as it is built, eight at once, until one fails (the rust toolchain's `beside`), every program's interface as committed and view-wire's samples as the commit it stands on wrote them among them |
 | `vendored` | a push to main, one run at a time, then the newest that waited | the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`) |
 | `reproducible` | a push to main, one run at a time, then the newest that waited | every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`), then every artifact built a second time to the same bytes (`make wasm-reproducible`) |
@@ -391,12 +391,11 @@ It shows two stages, each with the things it makes listed before any is made and
 message, or the rooms alone where there is no team. A client shows each as it comes to be. A stage's caption says what is being done, and once the
 stage has stopped, what the founder has yet to get.
 Everything it says is in the language its founder reads. The node hands over the languages the founder's
-device named (`Answer::OpenedFor`), the procedure picks one it is written in as it starts
-(`words.rs`, by `abi::locale::pick`), and a sentence of its own is said by `port.tongue().say`, which
-takes it in both, so the choice is never made where the sentence is. A refusal or an error that came
-from a program, the node, a provider or a crate the procedure links comes as a plain string: it goes
-through `port.tongue().fault`, which keeps its own words, under a sentence of the procedure's for who
-reads Korean. model words its ways in the same language
+device named (`Answer::OpenedFor`), and the whole procedure runs in the first of them its pack brings
+(`wasm.rs`, `drive.rs`), so a sentence is `say!(..)` and none of them chooses. No network is there to put
+lines yet, so it speaks what `pack/` brings and English otherwise. A refusal or an error that came
+from a program, the node, a provider or a crate the procedure links keeps its own words, under a sentence of
+the procedure's that says what could not be done. model words its ways in the same language
 (`WaysIn`), and the notice that calls chief to greet is worded in it (`starting_team::greeting`).
 `procedure/tests/words.rs` walks every way a founding goes in each language.
 The first room is the one each person who comes later is seated in: the procedure names it to chat

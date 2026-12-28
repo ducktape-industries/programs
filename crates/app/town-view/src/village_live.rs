@@ -123,10 +123,10 @@ impl Town {
         let near = Some(&village.near).filter(|near| near.agent == Some(account));
         let bound = near.and_then(|near| near.bound.ready());
         let places = bound.into_iter().flatten().map(|(id, place)| {
-            let label = format!("Conversation {id} · {place}");
+            let label = say!(conversation_id_place, id, place);
             (label, Talk::Place(place.clone()))
         });
-        let direct = ("Talk".to_owned(), Talk::Direct(account));
+        let direct = (say!(talk).to_owned(), Talk::Direct(account));
         std::iter::once(direct)
             .filter(leads)
             .chain(places)

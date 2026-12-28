@@ -12,8 +12,8 @@ use crate::answering::{Offer, Stands};
 use crate::list::List;
 use crate::read::Pictured;
 
-const FOR_GOOD: Words = Words::new("Can’t be undone", "되돌릴 수 없음");
-const CHANGED: Words = Words::new("Show what changed", "바뀐 내용 보기");
+const FOR_GOOD: Words = crate::sentences::cant_be_undone;
+const CHANGED: Words = crate::sentences::show_what_changed;
 const WIDEST_PICTURE: f32 = 400.;
 const WIDEST_ANSWER: Rems = rem(420.);
 
@@ -87,13 +87,7 @@ fn picture(
         false => 132.,
     };
     let not_shown = {
-        let (said, theme) = (
-            says!(
-                format!("{} can’t be shown here", held.name),
-                format!("여기서는 {} 이미지를 표시할 수 없습니다", held.name)
-            ),
-            *theme,
-        );
+        let (said, theme) = (say!(name_cant_be_shown_here, name = held.name), *theme);
         move || design::quiet(said.clone(), &theme).p(space::SM)
     };
     let drawn = match &held.picture {
@@ -119,10 +113,7 @@ fn picture(
         .border_color(theme.border)
         .role(Role::Button)
         .aria_label(held.name.clone())
-        .aria_description(says!(
-            "Opens where it was asked",
-            "질문이 올라온 곳을 엽니다"
-        ))
+        .aria_description(say!(opens_where_it_was_asked))
         .focusable()
         .on_click(opens)
         .child(drawn);
@@ -153,7 +144,7 @@ fn parts(
         div()
             .id("asks-parts")
             .role(Role::Group)
-            .aria_label(says!("What to answer for", "답할 항목"))
+            .aria_label(say!(what_to_answer_for))
             .flex()
             .flex_col()
             .children(lines)
@@ -258,10 +249,7 @@ fn pressed(offer: &Offer<'_>, is_sent: bool, look: &Look, cx: &mut Context<List>
     let click = cx.listener(move |view: &mut List, _: &ClickEvent, _, cx| gives(view, cx));
     let said = offer.recommended.answer.clone();
     let button = design::button("asks-recommended", said.clone(), ladder, theme, click)
-        .named(says!(
-            format!("Answer “{said}”"),
-            format!("“{said}”라고 답하기")
-        ))
+        .named(say!(answer_with, answer = said))
         .wraps()
         .kind(Kind::Primary)
         .busy(is_sent)
@@ -299,8 +287,8 @@ fn slid(
         .child(format!("“{}”", offer.recommended.answer));
     let gives = gives(offer);
     let slide = Says {
-        slide: says!("Slide to answer", "밀어서 답하기"),
-        done: says!("Answering", "답하는 중"),
+        slide: say!(slide_to_answer),
+        done: say!(answering),
         glyph: "check",
     };
     let track = design::slide_to(
@@ -323,11 +311,8 @@ fn slid(
 fn answered(said: Option<&str>, look: &Look) -> Stateful<Div> {
     let Look { ladder, theme, .. } = look;
     let words = match said {
-        Some(said) => says!(
-            format!("You answered “{said}”"),
-            format!("“{said}”라고 답했습니다")
-        ),
-        None => says!("You answered this already", "이미 답했습니다").to_owned(),
+        Some(said) => say!(you_answered_with, answer = said),
+        None => say!(you_answered_this_already).to_owned(),
     };
     let line = div()
         .id("asks-answered")

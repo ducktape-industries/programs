@@ -1,5 +1,8 @@
 //! Huddle discovery, explicit device checks, private invitations and live rooms.
 
+#[macro_use(say)]
+extern crate view as _;
+
 use identity_contract::Face;
 use serde::{Deserialize, Serialize};
 use view::Paged;
@@ -261,9 +264,10 @@ pub struct Huddle {
 }
 
 impl View for Huddle {
-    const NAME: &'static str = words::HUDDLE;
+    const NAME: &'static str = "Huddle";
     const GROUP: &'static str = "More";
     const DESCRIPTION: &'static str = "Check your camera and microphone, then call people.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/video.svg";
     const TINT: Tint = Tint::Red;
     const SHORTCUTS: &'static [view::Shortcut] = shortcuts::SHORTCUTS;
@@ -324,7 +328,7 @@ impl View for Huddle {
             cx.notify();
         })
         .detach();
-        cx.host().notify::<HostTitle>(words::HUDDLE.into());
+        cx.host().notify::<HostTitle>(say!(huddle).into());
         cx.observe_self(|view, _, cx| cx.set_draws_unseen(view.on_a_call()))
             .detach();
         cx.follow::<HostPlacement>((), |view, placement, cx| match placement {
@@ -755,7 +759,9 @@ impl Huddle {
     fn sharing_stops(&mut self) {
         let was_shared = std::mem::take(&mut self.shared) & self.sharing;
         if was_shared {
-            self.telling.results.say(words::SHARING_STOPPED);
+            self.telling
+                .results
+                .say(say!(you_stopped_sharing_your_screen));
         }
     }
 
@@ -771,7 +777,7 @@ impl Huddle {
         let stopped_from_the_system = state.status == MediaStatus::Gone;
         if refused {
             self.sharing_trouble = Some(match state.detail.is_empty() {
-                true => words::CANNOT_SHARE.into(),
+                true => say!(this_device_cant_share_its).into(),
                 false => state.detail.clone(),
             });
         }
@@ -812,7 +818,7 @@ impl Huddle {
     pub(crate) fn before_joining(&self) -> Option<String> {
         let session = &self.session;
         let nobody = Nobody::of(&session.chain_id, session.account, self.key.as_ref())?;
-        Some(nobody.before(words::TO_JOIN))
+        Some(nobody.before(say!(start_or_join_huddle)))
     }
 
     /// Into the room where the view is: the room's clock starts, the live
@@ -864,7 +870,7 @@ impl Huddle {
         self.menu = None;
         self.no_keep_on_top_line = false;
         self.count_seconds(cx);
-        cx.host().notify::<HostTitle>(words::HUDDLE.into());
+        cx.host().notify::<HostTitle>(say!(huddle).into());
         cx.notify();
     }
 
@@ -1050,7 +1056,7 @@ impl Huddle {
         };
         let still_listing = || Row {
             listing: true,
-            ..row(None, words::LISTING_PEOPLE.into())
+            ..row(None, say!(looking_for_people).into())
         };
         let read = self
             .invitable
@@ -1060,7 +1066,7 @@ impl Huddle {
             return vec![still_listing()];
         };
         let again = |refusal: &view::host::Error| {
-            let again = row(Some(MORE_PEOPLE.into()), design::TRY_AGAIN.into());
+            let again = row(Some(MORE_PEOPLE.into()), say!(try_again).into());
             [row(None, design::sentence(refusal)), again]
         };
         if let Some(refusal) = people.failed() {
@@ -1074,12 +1080,12 @@ impl Huddle {
             .collect();
         match people.further() {
             Further::Ended => {}
-            Further::Offered => rows.push(row(Some(MORE_PEOPLE.into()), words::SHOW_MORE.into())),
+            Further::Offered => rows.push(row(Some(MORE_PEOPLE.into()), say!(show_more).into())),
             Further::Reading => rows.push(still_listing()),
             Further::Refused(refusal) => rows.extend(again(refusal)),
         }
         if rows.is_empty() {
-            rows.push(row(None, words::NO_ONE_TO_INVITE.into()));
+            rows.push(row(None, say!(no_one_else_on_this).into()));
         }
         rows
     }
@@ -1089,7 +1095,7 @@ impl Huddle {
         self.rows_of(kind, Order::DefaultFirst)
             .into_iter()
             .find(|row| row.picked && row.id.is_some())
-            .map_or(words::SYSTEM_DEFAULT.into(), |row| row.name)
+            .map_or(say!(system_default).into(), |row| row.name)
     }
 
     /// The speaker test: the host's chime on the picked speaker, apart
@@ -1241,9 +1247,9 @@ fn holds<D: Listed>(devices: &[D], pick: &Option<String>) -> bool {
 /// asked (and so moves), the host's refusal, or that there is none.
 fn nothing<T>(list: &Loadable<T>) -> (&str, bool) {
     match list {
-        Loadable::Idle | Loadable::Loading(_) => (words::LISTING, true),
+        Loadable::Idle | Loadable::Loading(_) => (say!(looking_for_devices), true),
         Loadable::Failed(error) => (&error.message, false),
-        Loadable::Ready(_) | Loadable::Reloading(..) => (words::NONE_FOUND, false),
+        Loadable::Ready(_) | Loadable::Reloading(..) => (say!(none_found), false),
     }
 }
 
@@ -1285,3 +1291,5 @@ export_view!(Huddle);
 
 #[cfg(test)]
 mod tests;
+
+view::sentences!();

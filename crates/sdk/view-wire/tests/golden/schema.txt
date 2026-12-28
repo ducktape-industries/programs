@@ -62,6 +62,7 @@ host.log None String -> ()
 host.methods None () -> Hosted
 host.navigate None Navigation -> ()
 host.network_mark None Option<[u8; 32]> -> ()
+host.network_words None NetworkWords -> ()
 host.notice_counts None String -> NoticeCounts
 host.pages None () -> HostPages
 host.placement None () -> Placement
@@ -82,6 +83,7 @@ host.title None String -> ()
 host.unfloat None () -> ()
 host.visible None () -> bool
 host.widget None TypeName("WidgetCommand") -> Unit tree
+host.words_wanted None () -> WordsWanted
 invite.create None CreateInvite -> Invite
 invite.device None () -> DeviceInvite
 key.mls None KeysAsk -> Vec<u8>
@@ -212,6 +214,7 @@ slot.showing_from -> slot.showing
 
 # bodies: every definition the methods reach, its fields in order
 () = Primitive(0)
+(String, Option<String>) = Tuple { elements: ["String", "Option<String>"] }
 (String, Option<Vec<u8>>) = Tuple { elements: ["String", "Option<Vec<u8>>"] }
 (String, Vec<u8>) = Tuple { elements: ["String", "Vec<u8>"] }
 (f32, f32) = Tuple { elements: ["f32", "f32"] }
@@ -452,7 +455,10 @@ Navigation = Enum { tag_width: 1, variants: [(0, "Visit", "Navigation__Visit"), 
 Navigation__Back = Struct { fields: Empty }
 Navigation__Replace = Struct { fields: UnnamedFields(["Vec<u8>"]) }
 Navigation__Visit = Struct { fields: UnnamedFields(["Vec<u8>"]) }
+NetworkLine = Struct { fields: NamedFields([("of", "String"), ("name", "String"), ("english", "String"), ("line", "String")]) }
+NetworkSaid = Struct { fields: NamedFields([("language", "String"), ("numbers", "NumbersWritten"), ("lines", "Vec<NetworkLine>")]) }
 NetworkStatus = Struct { fields: NamedFields([("height", "u64"), ("members", "Vec<Peer>")]) }
+NetworkWords = Struct { fields: NamedFields([("languages", "Vec<(String, Option<String>)>"), ("said", "Option<NetworkSaid>")]) }
 NewBlob = Struct { fields: NamedFields([("kind", "String"), ("body", "BlobBody")]) }
 NodeStatus = Struct { fields: NamedFields([("chain_id", "String"), ("time", "u64"), ("block_time_ms", "u64"), ("epoch_length", "u64"), ("height", "u64"), ("tip", "[u8; 32]"), ("root", "[u8; 32]"), ("epoch", "u64"), ("identity", "Vec<u8>"), ("contract", "u32")]) }
 NoticeAnswer = Struct { fields: NamedFields([("key", "String"), ("label", "String"), ("typed", "bool")]) }
@@ -471,6 +477,7 @@ NoticeNews__Received = Struct { fields: Empty }
 NoticeOfChange = Struct { fields: NamedFields([("seq", "u64"), ("fresh", "bool"), ("notice", "Notification"), ("item", "String"), ("title", "String")]) }
 NoticeTold = Struct { fields: NamedFields([("seq", "u64"), ("news", "NoticeNews"), ("notice", "Notification"), ("item", "String"), ("title", "String")]) }
 Notification = Struct { fields: NamedFields([("title", "String"), ("body", "String"), ("tag", "String"), ("link", "String"), ("kind", "NoticeKind"), ("until", "u64"), ("end_link", "String"), ("attention", "bool"), ("retired_answers", "Vec<NoticeAnswer>")]) }
+NumbersWritten = Struct { fields: NamedFields([("plurals", "String"), ("between", "String"), ("zero", "String"), ("last", "u8"), ("others", "u8"), ("least", "u8")]) }
 Offered = Struct { fields: NamedFields([("id", "String"), ("title", "String"), ("summary", "String"), ("roles", "Vec<String>"), ("view", "bool"), ("founded", "bool"), ("required", "bool"), ("needs", "Vec<String>"), ("needed_by", "Vec<String>"), ("code", "String"), ("code_len", "u64"), ("params", "Vec<u8>")]) }
 OpenHeld = Struct { fields: NamedFields([("id", "u64"), ("place", "LinkPlace")]) }
 Option<(f32, f32)> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "(f32, f32)")] }
@@ -486,6 +493,7 @@ Option<LinkedPage> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Som
 Option<Located> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Located")] }
 Option<Manifest> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Manifest")] }
 Option<Manifested> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Manifested")] }
+Option<NetworkSaid> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "NetworkSaid")] }
 Option<PagePicture> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "PagePicture")] }
 Option<ProgramReply> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "ProgramReply")] }
 Option<Receipt> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Receipt")] }
@@ -688,6 +696,7 @@ Value__Op = Struct { fields: NamedFields([("to", "To"), ("op", "Vec<u8>")]) }
 Value__Program = Struct { fields: UnnamedFields(["String"]) }
 Value__Text = Struct { fields: UnnamedFields(["String"]) }
 Value__Time = Struct { fields: UnnamedFields(["u64"]) }
+Vec<(String, Option<String>)> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "(String, Option<String>)" }
 Vec<(u64, u64)> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "(u64, u64)" }
 Vec<ActInput> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ActInput" }
 Vec<ActOffer> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ActOffer" }
@@ -716,6 +725,7 @@ Vec<HostPage> = Sequence { length_width: 4, length_range: 0..=4294967295, elemen
 Vec<ItemOf> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ItemOf" }
 Vec<ListRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ListRow" }
 Vec<Namespace> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Namespace" }
+Vec<NetworkLine> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "NetworkLine" }
 Vec<NewBlob> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "NewBlob" }
 Vec<NoticeAnswer> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "NoticeAnswer" }
 Vec<NoticeCount> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "NoticeCount" }
@@ -794,6 +804,7 @@ VoiceSend = Struct { fields: NamedFields([("call", "u64"), ("event", "String")])
 Watching = Enum { tag_width: 1, variants: [(0, "Waiting", "Watching__Waiting"), (1, "Announce", "Watching__Announce")] }
 Watching__Announce = Struct { fields: UnnamedFields(["LiveAnnounce"]) }
 Watching__Waiting = Struct { fields: Empty }
+WordsWanted = Struct { fields: NamedFields([("languages", "Vec<String>"), ("of", "Vec<String>"), ("language", "String")]) }
 WorkspaceEntry = Struct { fields: NamedFields([("name", "String"), ("allocated_bytes", "Option<u64>")]) }
 [u8; 32] = Sequence { length_width: 0, length_range: 32..=32, elements: "u8" }
 [u8; 4] = Sequence { length_width: 0, length_range: 4..=4, elements: "u8" }

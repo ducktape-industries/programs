@@ -66,7 +66,7 @@ fn title_row(
         .child(design::icon_button(
             "chat-search-back",
             design::icon("arrow-left", ladder.icon),
-            says!("Back", "뒤로"),
+            say!(back),
             ladder,
             theme,
             back,
@@ -76,7 +76,7 @@ fn title_row(
             design::icon_button(
                 "chat-search-clear",
                 design::icon("x", ladder.icon),
-                says!("Clear", "비우기"),
+                say!(clear),
                 ladder,
                 theme,
                 clear,
@@ -101,7 +101,7 @@ fn scope(theme: &Theme, ladder: &Ladder) -> Div {
                 .bg(theme.primary)
                 .text_type(ladder.secondary)
                 .text_color(theme.primary_foreground)
-                .child(says!("All rooms", "모든 방")),
+                .child(say!(all_rooms)),
         )
 }
 
@@ -181,22 +181,11 @@ fn hits(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> 
 
 // Messages and how many, newest first; a row per hit; Show more under them while a page follows.
 fn list(chat: &Chat, hits: &Hits, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> Div {
-    let count = says!(
-        format!("{} · newest first", hits.rows.len()),
-        format!("{} · 최신순", hits.rows.len())
-    );
+    let count = say!(rows_newest_first, rows = hits.rows.len());
     div()
         .flex()
         .flex_col()
-        .child(
-            design::section_head(
-                "chat-search-head",
-                says!("Messages", "메시지"),
-                ladder,
-                theme,
-            )
-            .child(count),
-        )
+        .child(design::section_head("chat-search-head", say!(messages), ladder, theme).child(count))
         .children(
             hits.rows
                 .iter()
@@ -229,11 +218,8 @@ fn hit(
     let room = chat.room_name(&crate::place::of(row));
     let day = design::day(row.time);
     let said = chat.hit_words(row);
-    let named = says!(
-        format!("{author} in {room}, {day}"),
-        format!("{room}, 작성자 {author}, {day}")
-    );
-    let place = says!(format!(" in {room} · {day}"), format!(" · {room} · {day}"));
+    let named = say!(author_in_room_day, author, room, day);
+    let place = say!(in_room_day, room, day);
     let title = div()
         .flex()
         .items_baseline()
@@ -249,7 +235,7 @@ fn hit(
             design::one_line(div(), ladder)
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
-                .child(place),
+                .child(format!(" {place}")),
         );
     let words = div()
         .truncate()

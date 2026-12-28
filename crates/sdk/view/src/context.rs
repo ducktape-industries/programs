@@ -85,8 +85,10 @@ pub(crate) struct AppState {
     pub declares: Cell<Option<&'static [crate::Shortcut]>>,
     pub typing: Cell<bool>,
     pub locale: RefCell<Vec<String>>,
-    pub speaks: Cell<&'static [crate::Tongue]>,
-    pub tongue: Cell<crate::Tongue>,
+    pub pack: Cell<Option<&'static crate::sentence::Pack>>,
+    pub asks_its_network: Cell<bool>,
+    pub speech: RefCell<crate::sentence::Speech>,
+    pub reader: RefCell<Option<Entity<crate::speech::Reader>>>,
     pub animation_frames: RefCell<Vec<(u64, AnimationFrameCallback)>>,
     pub next_animation_frame: Cell<u64>,
     pub event_at: Cell<Option<std::time::Duration>>,
@@ -147,14 +149,6 @@ impl AppState {
             false => phone.min(self.least_width.get().0),
         };
         gpui::Rems(least).to_pixels(self.rem.get())
-    }
-
-    pub fn is_read_in(&self, languages: Vec<String>) {
-        self.tongue
-            .set(crate::tongue::among(&languages, self.speaks.get()));
-        self.tongue.get().speak();
-        self.locale.replace(languages);
-        self.forget_kept();
     }
 
     pub fn is_narrow(&self) -> bool {
@@ -221,8 +215,10 @@ impl App {
                 declares: Cell::default(),
                 typing: Cell::default(),
                 locale: RefCell::default(),
-                speaks: Cell::new(&[]),
-                tongue: Cell::default(),
+                pack: Cell::default(),
+                asks_its_network: Cell::default(),
+                speech: RefCell::default(),
+                reader: RefCell::default(),
                 animation_frames: RefCell::default(),
                 next_animation_frame: Cell::new(0),
                 event_at: Cell::new(None),

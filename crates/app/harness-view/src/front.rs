@@ -92,8 +92,8 @@ impl Person {
         let oldest = oldest.and_then(|since| app.timed(move |now| design::ago(now, since)));
         let oldest = oldest.unwrap_or_default();
         match self.count {
-            1 => format!("1 thing, for {oldest}"),
-            many => format!("{many} things, the oldest for {oldest}"),
+            1 => say!(n1_thing_for_oldest, oldest),
+            many => say!(many_things_oldest_for_oldest, many, oldest),
         }
     }
 
@@ -303,7 +303,10 @@ impl Front {
     pub(crate) fn does(&self, piece: &Piece) -> Does {
         let conversation = piece.conversation;
         let (icon, words) = match piece.again {
-            true => ("refresh-cw".to_owned(), "asking again by itself".to_owned()),
+            true => (
+                "refresh-cw".to_owned(),
+                say!(asking_again_by_itself_in_text).to_owned(),
+            ),
             false => self.at_work.tells(move |work| {
                 let doing = work.doing(conversation);
                 (doing.drawn_as().to_owned(), doing.act())
@@ -311,7 +314,7 @@ impl Front {
         };
         let words = match piece.at_once {
             1 => words,
-            many => format!("{words}, {many} at once"),
+            many => say!(words_many_at_once, words, many),
         };
         Does { icon, words }
     }
@@ -327,7 +330,9 @@ impl Front {
                 continue;
             }
             let title = work.on.as_ref().map(|on| on.words().to_owned());
-            let title = title.unwrap_or_else(|| format!("Conversation {}", work.conversation));
+            let title = title.unwrap_or_else(|| {
+                say!(conversation_conversation, conversation = work.conversation)
+            });
             let piece = Piece {
                 conversation: work.conversation,
                 title,
@@ -551,11 +556,14 @@ impl Agents {
             Some(place) => {
                 let label = place_label(lead.agent, place, names);
                 match is_a_room(&place) {
-                    true => format!("in {label}"),
-                    false => format!("on {label}"),
+                    true => say!(in_label, label),
+                    false => say!(on_label, label),
                 }
             }
-            None => format!("in conversation {}", lead.conversation),
+            None => say!(
+                in_conversation_conversation,
+                conversation = lead.conversation
+            ),
         };
         let icon = match at {
             Some(place) => icon_of(&place.address().resource.program),
@@ -563,11 +571,11 @@ impl Agents {
         };
         let waits = hold.map(|hold| match hold {
             Hold::Account(_) | Hold::Accounts(_) => {
-                format!("{} waits on you", names.name(lead.agent))
+                say!(agent_waits_on_you, agent = names.name(lead.agent))
             }
-            hold => format!(
-                "Waiting {}",
-                held_by(hold, lead.agent, names, &self.waits())
+            hold => say!(
+                waiting_names,
+                names = held_by(hold, lead.agent, names, &self.waits())
             ),
         });
         let said = topic.or(waits);

@@ -1,0 +1,142 @@
+{
+  "allows_artifact": [
+    "shows pages kept on the network, which the app draws",
+    "네트워크에 보관된 페이지를 보여 줍니다. 그리는 것은 앱입니다"
+  ],
+  "allows_blob": [
+    "reads blobs the node holds",
+    "노드가 가진 블롭을 읽습니다"
+  ],
+  "allows_browse": [
+    "asks for web links, which this app opens in your browser instead",
+    "웹 링크를 받겠다고 하지만, 이 앱은 대신 브라우저로 엽니다"
+  ],
+  "allows_camera": [
+    "shows your camera's picture: the app draws it, the view never sees it",
+    "카메라 화면을 보여 줍니다. 그리는 것은 앱이고, 뷰는 보지 못합니다"
+  ],
+  "allows_chain": [
+    "reads the chain: blocks, transactions and what the node tells its readers about itself",
+    "체인을 읽습니다. 블록과 트랜잭션, 그리고 노드가 자신에 대해 알려 주는 것입니다"
+  ],
+  "allows_clipboard": [
+    "reads and writes the clipboard",
+    "클립보드를 읽고 씁니다"
+  ],
+  "allows_clock": [
+    "wakes on a timer",
+    "정해진 간격마다 깨어납니다"
+  ],
+  "allows_code": [
+    "hands the app texts to colour as code, a line at a time",
+    "코드로 색을 입힐 글을 한 줄씩 앱에 건넵니다"
+  ],
+  "allows_file": [
+    "reads the files on this device you pick for it, never where they are, and saves one where you choose",
+    "내가 고른 이 기기의 파일을 읽지만 어디에 있는지는 모르고, 내가 정한 곳에 파일을 저장합니다"
+  ],
+  "allows_host": [
+    "knows the session: who you are, which chain, when it is on screen",
+    "내가 누구인지, 어느 체인인지, 언제 화면에 있는지 압니다"
+  ],
+  "allows_invite": [
+    "mints invites with the node's key",
+    "노드의 키로 초대장을 만듭니다"
+  ],
+  "allows_key": [
+    "signs messages in your name, apart from any operation, when you press; opens and seals its program's encrypted groups with this device's key",
+    "누르면 작업과 별개로 내 이름으로 메시지에 서명하고, 이 기기의 키로 그 프로그램의 암호화된 그룹을 열고 잠급니다"
+  ],
+  "allows_lane": [
+    "asks a node directly over its program's lanes, through your node: nothing it asks or hears lands on the chain",
+    "내 노드를 거쳐 프로그램의 전용 통로로 다른 노드에 바로 묻습니다. 묻고 들은 것은 체인에 남지 않습니다"
+  ],
+  "allows_link": [
+    "opens links in a view or the browser when you press, and hears where the browser came back; reads duck links as you, and what a web page whose address you type or paste says of itself",
+    "누르면 링크를 뷰나 브라우저로 열고, 브라우저가 돌아온 주소를 받습니다. duck 링크의 내용은 나로서 읽고, 내가 적거나 붙여 넣은 웹 주소의 페이지가 스스로를 소개하는 말을 읽습니다"
+  ],
+  "allows_live": [
+    "sends and hears live streams in its program's rooms, as the program grants",
+    "프로그램이 허락하는 만큼, 그 방의 실시간 스트림을 보내고 듣습니다"
+  ],
+  "allows_microphone": [
+    "uses your microphone and speakers: the app records and plays, and the view gets no sound unless another line here says it keeps recordings",
+    "마이크와 스피커를 씁니다. 녹음과 재생은 앱이 하고, 녹음을 가진다는 줄이 여기 따로 없으면 뷰는 소리를 받지 못합니다"
+  ],
+  "allows_notify": [
+    "posts notifications",
+    "알림을 띄웁니다"
+  ],
+  "allows_op": [
+    "sends operations to the chain in your name",
+    "내 이름으로 체인에 작업을 보냅니다"
+  ],
+  "allows_perf": [
+    "sees what every open view costs this device: memory, work, bytes and calls",
+    "열려 있는 뷰마다 이 기기에서 무엇을 쓰는지 봅니다. 메모리와 작업, 바이트, 호출입니다"
+  ],
+  "allows_program": [
+    "asks programs questions and follows what they change",
+    "프로그램에 묻고, 무엇이 바뀌는지 따라갑니다"
+  ],
+  "allows_recipient": [
+    "asks to tell many people their notices at once, as a notification server would: the app on your own device never answers it",
+    "알림 서버처럼 여러 사람에게 저마다의 알림을 한꺼번에 전하겠다고 청합니다. 내 기기의 앱은 이 청을 들어주지 않습니다"
+  ],
+  "allows_recording": [
+    "records your voice when you press to, and keeps the recording to send",
+    "내가 누르면 목소리를 녹음하고, 그 녹음을 보내려고 가집니다"
+  ],
+  "allows_screen": [
+    "shares your screen when you ask it to: the app captures and sends it, the view never sees it",
+    "내가 시키면 화면을 공유합니다. 담고 보내는 것은 앱이고, 뷰는 보지 못합니다"
+  ],
+  "allows_session": [
+    "joins live sessions in its program's rooms: sees what happens there and sends what you do",
+    "프로그램의 방에서 열린 실시간 세션에 들어가, 그곳의 일을 보고 내가 하는 것을 보냅니다"
+  ],
+  "allows_slot": [
+    "fills the sidebar: sees which items your windows show and which notices you got, opens them, and carries the app's language and colours between your devices",
+    "사이드바를 채웁니다. 창에 무엇이 보이는지, 어떤 알림이 왔는지 보고 그것을 열며, 앱의 언어와 색을 내 기기 사이에 옮깁니다"
+  ],
+  "allows_sound": [
+    "plays sound files on your speakers",
+    "스피커로 소리 파일을 재생합니다"
+  ],
+  "allows_spotlight": [
+    "sees what you search for in Spotlight, the rows it finds and the agents you can ask, and orders them; it never sees what you ask, and cannot keep or send any of the rest",
+    "Spotlight에서 찾으려고 친 글자와 찾은 줄, 물어볼 수 있는 에이전트를 보고 순서를 정합니다. 에이전트에게 묻는 말은 보지 못하고, 본 것을 저장하거나 밖으로 보내지도 못합니다"
+  ],
+  "allows_store": [
+    "keeps its own data on this device",
+    "자기 데이터를 이 기기에 보관합니다"
+  ],
+  "allows_text": [
+    "asks the app how big its text draws",
+    "자기 글이 얼마나 크게 그려지는지 앱에 묻습니다"
+  ],
+  "allows_voice": [
+    "makes voice calls with your microphone and speakers: the app records and plays, and the view never hears the call",
+    "마이크와 스피커로 음성 통화를 합니다. 녹음과 재생은 앱이 하고, 뷰는 통화를 듣지 못합니다"
+  ],
+  "allows_web": [
+    "shows web pages",
+    "웹 페이지를 보여 줍니다"
+  ],
+  "bold": [
+    "Bold",
+    "굵게"
+  ],
+  "code": [
+    "Code",
+    "코드"
+  ],
+  "find": [
+    "Find in what is open",
+    "열린 화면에서 찾기"
+  ],
+  "italic": [
+    "Italic",
+    "기울임"
+  ]
+}

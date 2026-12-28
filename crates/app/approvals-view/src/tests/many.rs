@@ -13,7 +13,7 @@ use super::{
     Book, CHIEF, EDDY, ProgramOp, archive, asked, hosting, one, press, ran, rename, shows, sign_in,
     step,
 };
-use crate::{Requests, words};
+use crate::Requests;
 
 const ORTHORY: u64 = super::ORTHORY;
 
@@ -212,14 +212,14 @@ fn a_declined_request_never_wears_the_mark_of_an_approved_one() {
     press(&mut cx, "approval-decline-all");
     for n in [3, 4, 6] {
         let declined = marked(&cx, &format!("approval-declined-{n}"));
-        assert_eq!(declined.as_deref(), Some(words::DECLINED), "{n}");
+        assert_eq!(declined.as_deref(), Some(say!(declined_in_text)), "{n}");
         assert!(!shows(&cx, &format!("approval-landed-{n}")), "{n}");
     }
     let mut cx = wide(&three());
     press(&mut cx, "approval-alike-3");
     press(&mut cx, "approval-approve-all");
     let approved = marked(&cx, "approval-landed-3");
-    assert_eq!(approved.as_deref(), Some(words::APPROVED));
+    assert_eq!(approved.as_deref(), Some(say!(approved_in_text)));
 }
 
 #[test]

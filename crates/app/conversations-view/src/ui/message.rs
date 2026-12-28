@@ -451,9 +451,7 @@ pub fn row(
         .w_full()
         .on_hover(hovers((pane, seq), false, cx))
         .role(view::Role::Row)
-        .when(focused, |row| {
-            row.aria_description(says!("Linked message", "연결된 메시지"))
-        })
+        .when(focused, |row| row.aria_description(say!(linked_message)))
         .aria_label(message.spoken.clone())
         .map(|row| chat.placed(pane, at, row))
         .children(chat.appearance(pane, message, cx))
@@ -770,7 +768,7 @@ fn action_strip(
         action_button(
             format!("chat-message-{id}-thumbs-up"),
             "👍",
-            says!("React with 👍", "👍 반응 남기기"),
+            say!(react_with),
             theme,
             reacts,
             thumbs,
@@ -785,7 +783,7 @@ fn action_strip(
             action_button(
                 format!("chat-message-{id}-react"),
                 design::icon("face-slightly-smiling-plus", design::POINTER.icon_row),
-                says!("Manage reactions", "반응 관리"),
+                say!(manage_reactions),
                 theme,
                 reacts,
                 react,
@@ -822,7 +820,7 @@ fn action_strip(
             action_button(
                 format!("chat-message-{id}-more"),
                 design::icon("ellipsis", design::POINTER.icon_row),
-                says!("More message actions", "메시지 메뉴 더 보기"),
+                say!(more_message_actions),
                 theme,
                 true,
                 more,
@@ -1446,10 +1444,8 @@ fn after_the_name(
         let active = cells.on(&Control::Height(href.clone()));
         let id = format!("chat-message-{}-height", message.id);
         let label = full::block_said(height);
-        let link = design::link(id.clone(), label.clone(), href, ladder, theme).aria_label(says!(
-            format!("Open {label} in Explorer"),
-            format!("Explorer에서 {label} 열기")
-        ));
+        let link = design::link(id.clone(), label.clone(), href, ladder, theme)
+            .aria_label(say!(open_label_in_explorer, label));
         after.push(cell(
             &id,
             true,
@@ -1622,7 +1618,7 @@ fn block_view(
                 .border_color(theme.border)
                 .text_size(design::text::SECONDARY)
                 .text_color(theme.muted)
-                .child(says!("Sources", "출처"))
+                .child(say!(sources))
                 .children(rows)
                 .into_any_element()
         }

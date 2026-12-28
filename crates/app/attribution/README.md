@@ -187,7 +187,7 @@ row's press would; `Opens` opens a link. So a widget with a look of its own need
 new build of an app. A colour is a tone each device has its own for (`PanelTone`) or the program's
 own, one for a light ground and one for a dark. A size with no drawing shows the rows, so give rows
 too: a device older than the drawing has nothing else. A program says its own words in English and
-beside it in what other languages it has them (`PanelTongue`), as it does a panel's title (`titles`),
+beside it in what other languages it has them (`PanelTongue::each`, out of its `pack/`), as it does a panel's title (`titles`),
 since a panel is asked for no language; a time is always a `Time`, since only the device knows its
 reader's zone. There is no scrolling and no typing: what doesn't fit is cut, and `Fits` gives the
 device several to choose from as the reader's text grows.

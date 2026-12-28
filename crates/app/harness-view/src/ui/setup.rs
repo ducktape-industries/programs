@@ -77,7 +77,7 @@ pub(crate) fn editor(
     };
     let save = design::button(
         "setup-save",
-        "Save",
+        say!(save),
         ladder,
         theme,
         pressing(Press::Save, cx),
@@ -86,7 +86,7 @@ pub(crate) fn editor(
     .busy(draft.sending.is_some());
     let cancel = design::button(
         "setup-cancel",
-        "Cancel",
+        say!(cancel),
         ladder,
         theme,
         cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| {
@@ -118,29 +118,35 @@ pub(crate) fn editor(
         .child(number(
             "setup-max-tokens",
             &draft.max_tokens,
-            "Max output tokens",
-            "The most one answer writes.",
+            say!(max_output_tokens),
+            say!(most_one_answer_writes),
             "4096",
             At::MaxTokens,
         ))
         .child(labelled(
-            "Server tools",
+            say!(server_tools),
             div().flex().flex_col().gap(space::XS).children(tools),
             theme,
             ladder,
         ))
-        .child(labelled("Listens to", rooms, theme, ladder))
+        .child(labelled(say!(listens_to), rooms, theme, ladder))
         .child(number(
             "setup-compact-at",
             &draft.compact_at,
-            "Compacts at",
-            "The tokens of context at which its conversations start compacting; empty: when the window fills.",
+            say!(compacts_at),
+            say!(tokens_of_context_at_which),
             "650000",
             At::Compaction,
         ))
-        .children(draft.problem.as_ref().and_then(Problem::told).map(|problem| {
-            refusal("setup-problem", problem, theme).text_type(ladder.secondary)
-        }))
+        .children(
+            draft
+                .problem
+                .as_ref()
+                .and_then(Problem::told)
+                .map(|problem| {
+                    refusal("setup-problem", problem, theme).text_type(ladder.secondary)
+                }),
+        )
         .child(design::form_verbs(cancel, save))
 }
 
@@ -176,7 +182,7 @@ fn rooms(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder
                 found.rooms.more(cx);
             }
         });
-        let more = design::button("setup-rooms-more", "Show more", ladder, theme, press);
+        let more = design::button("setup-rooms-more", say!(show_more), ladder, theme, press);
         div().flex().child(more.small())
     });
     div()
@@ -186,11 +192,12 @@ fn rooms(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder
         .children(listed)
         .child(
             design::field(
-                Input::new("setup-rooms", &draft.rooms, "Find a room").placeholder("a room's name"),
+                Input::new("setup-rooms", &draft.rooms, say!(find_room))
+                    .placeholder(say!(rooms_name)),
                 ladder,
                 theme,
             )
-            .caption("The rooms it hears every message of: a press adds one or drops it."),
+            .caption(say!(rooms_it_hears_every_message)),
         )
         .children(rows)
         .children(more)

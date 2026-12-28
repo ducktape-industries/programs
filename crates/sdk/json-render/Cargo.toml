@@ -19,6 +19,9 @@ regex = "1"
 # the digest a settled op is kept as
 sha2.workspace = true
 
+[build-dependencies]
+sentences = { path = "../sentences" }
+
 [dev-dependencies]
 abi.workspace = true
 identity-contract = { path = "../../system/identity/contract" }

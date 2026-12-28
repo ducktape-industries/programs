@@ -103,4 +103,5 @@ fn main() {
     onboarding(&mut out);
     let dir = std::env::var("OUT_DIR").expect("cargo sets OUT_DIR");
     std::fs::write(Path::new(&dir).join("pack.rs"), out).expect("OUT_DIR takes pack.rs");
+    sentences::build();
 }

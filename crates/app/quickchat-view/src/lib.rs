@@ -1,6 +1,10 @@
 //! Quickchat: the reader's quickchats newest first beside the open one, whose header (its title,
 //! which its opener renames in place, and its agent) sits over its conversation drawn by
 //! conversations-view; the composer that opens a new one; and the notifier that tells the sidebar.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod agent;
 mod card;
 mod kept;
@@ -43,9 +47,7 @@ impl Shown {
     }
 
     fn title(&self) -> &str {
-        self.named
-            .as_deref()
-            .unwrap_or(quickchat_contract::UNTITLED)
+        self.named.as_deref().unwrap_or(say!(new_quickchat))
     }
 }
 
@@ -138,6 +140,7 @@ impl View for Quickchats {
     const NAME: &'static str = "Quickchat";
     const DESCRIPTION: &'static str =
         "A light conversation with an agent, opened at once and named by the agent.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/message-circle.svg";
     const TAKES: &'static [&'static str] = &["ducktape-industries/quickchat/quickchat"];
     const CAPABILITIES: &'static [Capability] = &[
@@ -432,7 +435,7 @@ impl Quickchats {
             Asked::Opened(quickchat) => {
                 self.posted(account, text);
                 if asker_is_here && self.opened.is_none() {
-                    self.results.say(words::SENT);
+                    self.results.say(say!(sent));
                     let question = conversations_contract::parse_message(text);
                     let title = quickchat_contract::Title::of_a_question(&question);
                     let known = Shown {
@@ -616,3 +619,5 @@ async fn read_quickchat(host: Host, opened: Option<u64>) -> Result<Option<Shown>
         .await?;
     Ok(row.map(Shown::of))
 }
+
+view::sentences!();

@@ -16,7 +16,15 @@ use crate::tokens::{DAY, HOUR, Range, Span, Sum, Unit, day_of, priced_by, sums, 
 use crate::walked::List;
 
 const DOLLAR: u64 = 1_000_000;
-const DAY_NAMES: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+const DAY_NAMES: [Words; 7] = [
+    crate::sentences::thu,
+    crate::sentences::fri,
+    crate::sentences::sat,
+    crate::sentences::sun,
+    crate::sentences::mon,
+    crate::sentences::tue,
+    crate::sentences::wed,
+];
 const COLUMN: (f64, f64) = (3., 18.);
 const FACE_OF_A_LITTLE: f64 = 28.;
 const SHARE: Rems = rem(48.);
@@ -41,7 +49,7 @@ pub(crate) fn short(tokens: u64) -> String {
 pub(super) fn dollars(cost: u64) -> String {
     match cost {
         0 => "$0".to_owned(),
-        1..DOLLAR => "under $1".to_owned(),
+        1..DOLLAR => say!(under_one_dollar).to_owned(),
         _ => format!("${}", design::grouped((cost + DOLLAR / 2) / DOLLAR)),
     }
 }
@@ -64,60 +72,101 @@ pub(super) fn amount(much: u64, unit: Unit) -> String {
     }
 }
 
-/// An amount to who hears it: a number of tokens says that it is one.
-fn counted(amount: &str) -> String {
-    match amount.starts_with('$') || amount.starts_with("under $") || amount.ends_with("tokens") {
-        true => amount.to_owned(),
-        false => format!("{amount} tokens"),
-    }
-}
-
 fn percent(part: u64, whole: u64) -> f64 {
     part as f64 * 100. / whole.max(1) as f64
 }
 
 pub(super) fn share(part: u64, whole: u64) -> String {
     match percent(part, whole) {
-        each if each > 0. && each < 1. => "under 1%".to_owned(),
+        each if each > 0. && each < 1. => say!(under_one_percent).to_owned(),
         each => format!("{each:.0}%"),
     }
 }
 
 /// How `now` compares with what it is measured against, as far as it can be told apart from it.
-pub(super) fn against(now: u64, before: u64) -> String {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Against {
+    About,
+    Less(f64),
+    More(f64),
+    Times(f64),
+}
+
+pub(super) fn against(now: u64, before: u64) -> Against {
     let times = now as f64 / before.max(1) as f64;
     match times {
-        _ if (0.95..=1.05).contains(&times) => "About".to_owned(),
-        _ if times < 1. => format!("{:.0}% less than", (1. - times) * 100.),
-        _ if times <= 1.5 => format!("{:.0}% more than", (times - 1.) * 100.),
-        _ => format!("{times:.1} times"),
+        _ if (0.95..=1.05).contains(&times) => Against::About,
+        _ if times < 1. => Against::Less((1. - times) * 100.),
+        _ if times <= 1.5 => Against::More((times - 1.) * 100.),
+        _ => Against::Times(times),
+    }
+}
+
+pub(super) fn against_the_usual(against: Against, was: &str) -> String {
+    match against {
+        Against::About => say!(about_the_usual_was, was),
+        Against::Less(by) => say!(by_less_than_the_usual, by = format_args!("{by:.0}"), was),
+        Against::More(by) => say!(by_more_than_the_usual, by = format_args!("{by:.0}"), was),
+        Against::Times(times) => {
+            say!(times_the_usual_was, times = format_args!("{times:.1}"), was)
+        }
+    }
+}
+
+pub(super) fn against_the_days_before(against: Against, days: &str, was: &str) -> String {
+    match against {
+        Against::About => say!(about_same_as_days_before, days, was),
+        Against::Less(by) => {
+            say!(
+                by_less_than_days_before,
+                by = format_args!("{by:.0}"),
+                days,
+                was
+            )
+        }
+        Against::More(by) => {
+            say!(
+                by_more_than_days_before,
+                by = format_args!("{by:.0}"),
+                days,
+                was
+            )
+        }
+        Against::Times(times) => {
+            say!(
+                times_the_days_before,
+                times = format_args!("{times:.1}"),
+                days,
+                was
+            )
+        }
     }
 }
 
 pub(crate) fn clock_of(hour: u64) -> String {
-    design::clock(hour).replacen(":00", "", 1)
+    design::hour(hour)
 }
 
 fn weekday_or_date(time: u64, range: Range) -> String {
     match range {
-        Range::Day | Range::Week => DAY_NAMES[(day_of(time) % 7) as usize].to_owned(),
+        Range::Day | Range::Week => DAY_NAMES[(day_of(time) % 7) as usize].said().to_owned(),
         Range::Month => design::day_and_month(time),
     }
 }
 
 pub(super) fn day_name(time: u64, range: Range, now: u64) -> String {
     match day_of(time) == day_of(now) {
-        true => "Today".to_owned(),
+        true => say!(today).to_owned(),
         false => weekday_or_date(time, range),
     }
 }
 
 /// When the hours told were, as a sentence ends with it.
 pub(super) fn when(told: Span, range: Range, now: u64) -> String {
-    let clock = format!("at {}", clock_of(told.from));
+    let clock = say!(at_from, from = clock_of(told.from));
     let day = match day_of(told.from) == day_of(now) {
-        true => "today".to_owned(),
-        false => format!("on {}", weekday_or_date(told.from, range)),
+        true => say!(today_in_text).to_owned(),
+        false => say!(on_day, day = weekday_or_date(told.from, range)),
     };
     match (range, told.is_an_hour()) {
         (Range::Day, _) => clock,
@@ -212,6 +261,7 @@ struct Line {
     name: String,
     wearer: Option<view::faces::Wearer>,
     amount: String,
+    aloud: String,
     part: f64,
     share: String,
     is_little: bool,
@@ -225,8 +275,8 @@ fn line_id(agent: u64) -> String {
 
 impl Line {
     fn heard(&self) -> String {
-        let of_all = format!("{} of all", self.share);
-        design::heard([self.name.clone(), counted(&self.amount), of_all])
+        let of_all = say!(share_of_all, share = self.share);
+        design::heard([self.name.clone(), self.aloud.clone(), of_all])
     }
 
     fn drawn(self, at: usize, made: &Rows, look: &Look, cx: &Context<State>) -> Stateful<Div> {
@@ -315,8 +365,16 @@ impl Line {
 /// What of it is told: where every token went to a model no price is set for, how many there were.
 fn told(sum: &Sum, unit: Unit) -> String {
     match unit == Unit::Dollars && sum.has_no_price() {
-        true => format!("{} tokens", short(sum.tokens())),
+        true => say!(sum_tokens, sum = short(sum.tokens())),
         false => amount(sum.much(unit), unit),
+    }
+}
+
+/// The same to who hears it: a number of tokens says that it is one.
+fn told_aloud(sum: &Sum, unit: Unit) -> String {
+    match unit {
+        Unit::Tokens => say!(sum_tokens, sum = short(sum.tokens())),
+        Unit::Dollars => told(sum, unit),
     }
 }
 
@@ -363,7 +421,7 @@ fn piece(piece: &Piece, unit: Unit, is_lit: bool, look: &Look) -> Stateful<Div> 
         true => title,
         false => title.line_clamp(3),
     };
-    let heard = design::heard([piece.title.clone(), counted(&amount)]);
+    let heard = design::heard([piece.title.clone(), told_aloud(&piece.sum, unit)]);
     let amount = worded(sizes.now, theme.muted, amount).flex_none();
     design::pressed_row(design::wraps(row, ladder), ladder)
         .aria_label(heard)
@@ -385,14 +443,14 @@ fn link_of(row: &ModelPrice) -> Option<&String> {
 }
 
 fn none_used(look: &Look) -> Div {
-    let said = worded(look.sizes.now, look.theme.muted, "No tokens were used");
+    let said = worded(look.sizes.now, look.theme.muted, say!(no_tokens_were_used));
     said.px(rem(look.sizes.side))
 }
 
 impl State {
     fn name(&self, agent: u64) -> String {
         let known = self.read.agents.get(&agent);
-        known.map_or_else(|| format!("Agent {agent}"), |(name, _)| name.clone())
+        known.map_or_else(|| say!(agent_agent, agent), |(name, _)| name.clone())
     }
 
     fn pieces_of(&self, agent: u64) -> Option<&Pieces> {
@@ -443,19 +501,19 @@ impl State {
         let each = its.tokens().checked_div(its.calls).unwrap_or_default();
         let failed = (held == used.span).then(|| {
             let asks = used.asks.get(&agent).copied().unwrap_or_default();
-            (design::grouped(asks.failed), "failed")
+            (design::grouped(asks.failed), say!(failed_in_text))
         });
         let requests = match its.calls {
-            1 => "request",
-            _ => "requests",
+            1 => say!(request),
+            _ => say!(requests_in_text),
         };
         let shown = [
             (design::grouped(its.calls), requests),
-            (short(each), "tokens each"),
-            (share(its.usage.cache_read, given), "from cache"),
+            (short(each), say!(tokens_each)),
+            (share(its.usage.cache_read, given), say!(from_cache)),
         ];
         let shown: Vec<_> = shown.into_iter().chain(failed).collect();
-        let named = format!("How {} used its models", self.name(agent));
+        let named = say!(how_agent_used_its_models, agent = self.name(agent));
         let lines = shown
             .iter()
             .map(|(number, said)| format!("{number} {said}"));
@@ -516,7 +574,7 @@ impl State {
         let named: Vec<_> = named.collect();
         let more = (pieces.left > 0).then(|| {
             let press = FIRST_PIECE + pieces.named.len();
-            let said = format!("{} more", design::grouped(pieces.left as u64));
+            let said = say!(count_left_more, left = pieces.left);
             let line = div()
                 .id("stats-pieces-more")
                 .flex()
@@ -587,7 +645,7 @@ impl State {
             let its = of_each.entry(agent).or_default();
             its.push((hour, sum.much(unit)));
         }
-        let head = section_head("agents", "By agent".to_owned(), self.when(), look);
+        let head = section_head("agents", say!(by_agent).to_owned(), self.when(), look);
         let section = div().flex().flex_col().child(head);
         if each.is_empty() {
             return Some(section.child(none_used(look)));
@@ -596,7 +654,7 @@ impl State {
         let ranked = ranked(each, unit);
         let presses = ranked.iter().map(|(agent, _)| self.presses(*agent, cx));
         let presses = presses.collect();
-        let (list, made) = self.walks(List::Usage, "By agent", presses, cx);
+        let (list, made) = self.walks(List::Usage, say!(by_agent), presses, cx);
         let mut rows = Vec::new();
         for (at, (agent, sum)) in ranked.into_iter().enumerate() {
             let known = self.read.agents.get(&agent);
@@ -608,6 +666,7 @@ impl State {
                 name: self.name(agent),
                 wearer: known.map(|(_, wearer)| wearer.clone()),
                 amount: told(&sum, unit),
+                aloud: told_aloud(&sum, unit),
                 part,
                 share: share(sum.much(unit), all),
                 is_little: part < 0.01,
@@ -656,7 +715,7 @@ impl State {
                     false => (theme.foreground, FontWeight::SEMIBOLD),
                 };
                 let named = match model.is_empty() {
-                    true => "A model with no name".to_owned(),
+                    true => say!(model_with_no_name).to_owned(),
                     false => self.model(provider.as_deref(), &model),
                 };
                 let named = design::beside(worded(sizes.title, ink, named));
@@ -666,7 +725,7 @@ impl State {
                     .child(design::one_line(named, ladder).font_weight(FontWeight::MEDIUM))
                     .child(match unit == Unit::Dollars && sum.has_no_price() {
                         true => {
-                            let said = format!("No price set, {}", told(&sum, unit));
+                            let said = say!(no_price_set_unit, unit = told(&sum, unit));
                             worded(sizes.now, ink, said).flex_none()
                         }
                         false => worded(sizes.title, ink, told(&sum, unit))
@@ -694,7 +753,7 @@ impl State {
                     .child(titled)
                     .children(of_all)
             });
-        let head = section_head("models", "By model".to_owned(), self.when(), look);
+        let head = section_head("models", say!(by_model).to_owned(), self.when(), look);
         let rows: Vec<_> = rows.collect();
         let section = div().flex().flex_col().child(head);
         Some(section.children(none).children(rows))
@@ -714,10 +773,10 @@ impl State {
         let hours = self.picked().unwrap_or(used.span);
         let cost = whole(&used.rows, hours, self.prices()).cost;
         let parts = [
-            ("Writing to the cache", cost.cache_write),
-            ("Reading from the cache", cost.cache_read),
-            ("Thinking and writing", cost.output),
-            ("New input", cost.input),
+            (say!(writing_to_cache), cost.cache_write),
+            (say!(reading_from_cache), cost.cache_read),
+            (say!(thinking_and_writing), cost.output),
+            (say!(new_input), cost.input),
         ];
         let all = cost.all();
         let inked = |deep: f32| theme.surface_raised.blend(theme.agent.opacity(deep));
@@ -757,7 +816,7 @@ impl State {
                         .text_right(),
                 )
         });
-        let said = "What the price is for".to_owned();
+        let said = say!(what_price_is_for).to_owned();
         let shown = div()
             .id("stats-paid-for")
             .motion(design::slides())
@@ -780,12 +839,12 @@ impl State {
         let read_at = row.source.trim_start_matches(WEB);
         let read_at = read_at.split('/').next().unwrap_or(read_at).to_owned();
         let model = self.model(Some(&row.provider), &row.model);
-        let words = format!(
-            "{} in, {} out, {} read from the cache, {} written to it",
-            price(row.price.input),
-            price(row.price.output),
-            price(row.price.cache_read),
-            price(row.price.cache_write),
+        let words = say!(
+            input_in_output_out_cache_read,
+            input = price(row.price.input),
+            output = price(row.price.output),
+            cache_read = price(row.price.cache_read),
+            cache_write = price(row.price.cache_write)
         );
         let heard = design::heard([model.clone(), words.clone(), read_at.clone()]);
         let named = worded(sizes.now, theme.foreground, model.clone());
@@ -841,7 +900,7 @@ impl State {
                 worded(
                     sizes.now,
                     theme.foreground,
-                    format!("Prices as of {}", design::day(oldest)),
+                    say!(prices_as_of_oldest, oldest = design::day(oldest)),
                 )
                 .font_weight(FontWeight::MEDIUM),
             )
@@ -852,7 +911,7 @@ impl State {
             .focusable()
             .on_click(press);
         let each = is_open.then(|| {
-            let for_what = worded(sizes.now, theme.muted, "For a million tokens:");
+            let for_what = worded(sizes.now, theme.muted, say!(for_million_tokens));
             let presses = prices.iter().map(|row| {
                 let held = Presses::of(price_id(row));
                 match link_of(row).cloned() {
@@ -865,7 +924,7 @@ impl State {
                 }
             });
             let presses = presses.collect();
-            let (list, made) = self.walks(List::Prices, "Prices", presses, cx);
+            let (list, made) = self.walks(List::Prices, say!(prices), presses, cx);
             let rows = prices.iter().enumerate();
             let rows: Vec<_> = rows
                 .map(|(at, row)| self.charged(at, row, &made, look))
@@ -873,8 +932,7 @@ impl State {
             let list = list.flex().flex_col().children(rows);
             div().flex().flex_col().child(for_what).child(list)
         });
-        let said = "This is what the API would charge at its public prices. \
-                    An account on a subscription isn’t charged this.";
+        let said = say!(this_is_what_api_would);
         Some(
             div()
                 .id("stats-about-the-price")
@@ -926,10 +984,15 @@ mod tests {
 
     #[test]
     fn how_much_more_is_said_as_coarsely_as_it_is_felt() {
-        let said = [100, 80, 130, 187].map(|now| against(now, 100));
+        let said = [100, 80, 130, 187].map(|now| against_the_usual(against(now, 100), "$4"));
         assert_eq!(
             said,
-            ["About", "20% less than", "30% more than", "1.9 times"]
+            [
+                "About the usual $4 a day",
+                "20% less than the usual $4 a day",
+                "30% more than the usual $4 a day",
+                "1.9 times the usual $4 a day",
+            ]
         );
     }
 

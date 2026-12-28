@@ -247,7 +247,7 @@ fn the_composer_asks_the_app_s_quickchat_agent_and_opens_what_it_opened() {
             .map(String::as_str),
         Some("9")
     );
-    assert_eq!(told(&cx), Some(words::SENT));
+    assert_eq!(told(&cx), Some(say!(sent)));
 }
 
 fn asks(cx: &TestAppContext) -> Vec<quickchat::Op> {
@@ -277,7 +277,11 @@ fn doubted(held: &Held) -> TestAppContext {
     cx.simulate_input("quickchat-draft", "hello");
     cx.simulate_submit("quickchat-draft");
     cx.run_until_parked();
-    assert!(cx.has_text(words::IN_DOUBT), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(sent_but_no_answer_came)),
+        "{:?}",
+        cx.texts()
+    );
     cx
 }
 
@@ -384,7 +388,11 @@ fn a_question_in_doubt_an_older_view_left_gives_way_to_the_one_written_since() {
         cx.restore_dressed::<Quickchats>(&left, |view| view.records = Default::default())
             .expect("the view is back");
     });
-    assert!(!older.has_text(words::IN_DOUBT), "{:?}", older.texts());
+    assert!(
+        !older.has_text(say!(sent_but_no_answer_came)),
+        "{:?}",
+        older.texts()
+    );
     for cx in [&older, &routed_beside(&held, "", &listed, &older)] {
         let draft = cx.field_text("quickchat-draft");
         assert_eq!(draft.as_deref(), Some("how much is left?"));
@@ -414,12 +422,20 @@ fn a_question_in_doubt_outlives_its_view_and_is_never_sent_as_another_account() 
     cx.host().stream::<HostSession>().send(session(ORTHORY));
     cx.host().stream::<HostRoute>().send(String::new());
     cx.run_until_parked();
-    assert!(cx.has_text(words::IN_DOUBT), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(sent_but_no_answer_came)),
+        "{:?}",
+        cx.texts()
+    );
     cx.host()
         .handle::<Asked<harness::Harness>>(|_| Ok(harness::Reply::Askable(askable(&[]))));
     cx.host().stream::<HostSession>().send(session(EDDY));
     cx.run_until_parked();
-    assert!(!cx.has_text(words::IN_DOUBT), "{:?}", cx.texts());
+    assert!(
+        !cx.has_text(say!(sent_but_no_answer_came)),
+        "{:?}",
+        cx.texts()
+    );
     cx.simulate_submit("quickchat-draft");
     cx.run_until_parked();
     assert_eq!(asks(&cx), []);
@@ -453,7 +469,11 @@ fn a_question_on_its_way_when_the_app_closed_is_asked_again_only_under_its_own_m
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let cx = doubted(&held);
     let mut cx = routed_beside(&held, "", &[(TECH, "tech")], &cx);
-    assert!(cx.has_text(words::IN_DOUBT), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(sent_but_no_answer_came)),
+        "{:?}",
+        cx.texts()
+    );
     assert_eq!(asks(&cx), []);
     cx.host()
         .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&9u64))));
@@ -642,7 +662,7 @@ fn a_typed_name_finds_an_agent_past_the_first_page_and_it_is_asked() {
     assert!(cx.find("quickchat-agent-100").is_some(), "and the first");
     cx.simulate_input("quickchat-agent-named", "nobody");
     cx.run_until_parked();
-    assert!(cx.has_text(words::NOBODY_NAMED), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(no_agent_by_that_name)), "{:?}", cx.texts());
 }
 
 #[test]
@@ -691,7 +711,11 @@ fn under_a_finger_who_answers_is_said_beside_send_where_no_chip_stands_there() {
 fn with_no_agent_to_ask_or_a_refused_list_nothing_is_sent() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let mut cx = routed_as(&held, "", &[], None);
-    assert!(cx.has_text(words::NO_AGENTS), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(no_agent_answers_you_here)),
+        "{:?}",
+        cx.texts()
+    );
     assert!(cx.find("quickchat-agent").is_none());
     cx.simulate_click("quickchat-agents-open");
     let agents = "duck://example-0a1b2c3d/@ducktape-industries/harness/agents";
@@ -912,7 +936,7 @@ fn in_a_links_card_it_shows_its_conversation_alone_and_nothing_before_the_host_s
             }
             assert!(cx.back_handler().is_none(), "nothing leads back out of it");
             if !is_there {
-                assert!(cx.has_text(words::GONE), "{:?}", cx.texts());
+                assert!(cx.has_text(say!(no_such_quickchat)), "{:?}", cx.texts());
                 continue;
             }
             assert_eq!(cx.texts(), Vec::<String>::new(), "the card says its title");
@@ -1234,7 +1258,7 @@ fn with_no_account_here_the_list_and_the_composer_say_why() {
     cx.host().stream::<HostSession>().send(seated(None));
     cx.host().stream::<HostRoute>().send(String::new());
     cx.run_until_parked();
-    assert!(cx.is_reading(words::READING), "{:?}", cx.texts());
+    assert!(cx.is_reading(say!(reading)), "{:?}", cx.texts());
     let locked = [
         "This device's key is locked",
         "Unlock this device's key to ask an agent",
@@ -1263,11 +1287,7 @@ fn with_no_account_here_the_list_and_the_composer_say_why() {
         for said in says {
             assert!(cx.has_text(said), "{state:?}: {:?}", cx.texts());
         }
-        assert!(
-            !cx.is_reading(words::READING),
-            "{state:?}: {:?}",
-            cx.texts()
-        );
+        assert!(!cx.is_reading(say!(reading)), "{state:?}: {:?}", cx.texts());
         let new = cx.interactivity("quickchat-new");
         assert_eq!(new.aria.disabled, Some(true), "{state:?}: it opens nothing");
     }
@@ -1410,7 +1430,7 @@ fn an_agents_name_and_the_agents_to_ask_refused_once_come_as_their_program_moves
 fn an_unknown_number_says_so() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let cx = routed(&held, "9");
-    assert!(cx.has_text(words::GONE), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(no_such_quickchat)), "{:?}", cx.texts());
 }
 
 fn holds(node: &view::wire::Node, key: &str) -> bool {

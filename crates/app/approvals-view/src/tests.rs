@@ -598,9 +598,9 @@ fn copy_link_copies_the_link_that_opens_the_request_and_its_button_stays() {
     cx.host().handle::<ClipboardWrite>(|_| Ok(()));
     press(&mut cx, "approval-copy");
     assert_eq!(cx.host().requests::<ClipboardWrite>(), [REQUEST_3]);
-    assert_eq!(cx.answers(), [(1, words::COPIED)]);
+    assert_eq!(cx.answers(), [(1, say!(copied))]);
     let named = cx.interactivity("approval-copy").aria.label.as_deref();
-    assert_eq!(named, Some(words::COPY_LINK));
+    assert_eq!(named, Some(say!(copy_link)));
 }
 
 #[test]
@@ -647,7 +647,7 @@ fn a_choice_whose_program_runs_no_more_waits_for_whom_it_asks() {
     let texts = cx.texts();
     assert!(cx.has_text(approvals::DECLINE), "{texts:?}");
     assert!(!cx.has_text(approvals::APPROVE), "{texts:?}");
-    let waits = |text: &String| text.ends_with(words::WAITS_FOR_YOU);
+    let waits = |text: &String| text.ends_with(say!(waits_for_you));
     assert!(texts.iter().any(waits), "{texts:?}");
 }
 
@@ -735,7 +735,11 @@ fn an_op_the_app_asks_about_itself_there_goes_at_the_next_press_with_no_bulk_bef
     cx.host()
         .refuse::<NamedSubmit>(refusal::NEEDS_GESTURE, "needs a press or key");
     press(&mut cx, "approval-verb-0");
-    assert!(cx.has_text(words::NEEDS_PRESS), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(app_asks_you_about_this)),
+        "{:?}",
+        cx.texts()
+    );
     let sent = book.clone();
     cx.host().handle::<NamedSubmit>(move |call| {
         if call.target == approvals::PROGRAM {
@@ -861,7 +865,7 @@ fn what_is_signed_is_on_the_screen_whole_with_the_program_it_runs_on() {
         assert_eq!(last, Some(whole), "{at}");
     }
     let answered: Vec<&str> = cx.answers().into_iter().map(|(_, said)| said).collect();
-    assert_eq!(answered, [words::COPIED; 4]);
+    assert_eq!(answered, [say!(copied); 4]);
     for read_and_no_more in ["approval-copy-3-2", "approval-copy-3-4"] {
         assert!(!shows(&cx, read_and_no_more), "{read_and_no_more}");
     }

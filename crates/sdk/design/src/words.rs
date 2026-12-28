@@ -3,7 +3,7 @@
 use identity_contract::{AccountNumber, Category, Kind, Standing};
 use program::Principal;
 
-use crate::{program_name, says};
+use crate::{program_name, say};
 
 /// The badge beside an account's name: "Agent · managed by Ada", or "Program · valset" for a system account. A user
 /// wears none. `name_of` names the manager.
@@ -14,24 +14,18 @@ pub fn badge(kind: &Kind, name_of: impl FnOnce(AccountNumber) -> Option<String>)
             manager,
             category: Category::Agent,
             ..
-        } => Some(managed(says!("Agent", "에이전트"), name_of(*manager))),
+        } => Some(managed(say!(agent), name_of(*manager))),
         Kind::Program {
             manager,
             category: Category::Resource,
             ..
-        } => Some(managed(says!("Resource", "리소스"), name_of(*manager))),
+        } => Some(managed(say!(resource), name_of(*manager))),
         Kind::Program {
             category: Category::Other(_),
             ..
         } => None,
-        Kind::System(program) => Some(says!(
-            format!("Program · {program}"),
-            format!("프로그램 · {program}")
-        )),
-        Kind::Foreign { link, .. } => Some(says!(
-            format!("Linked network · link {link}"),
-            format!("연결된 네트워크 · 연결 {link}")
-        )),
+        Kind::System(program) => Some(say!(program_program, program)),
+        Kind::Foreign { link, .. } => Some(say!(linked_network_link_link, link)),
     }
 }
 
@@ -43,7 +37,7 @@ pub fn runs(kind: &Kind) -> Option<String> {
             ..
         } => Some(match script {
             Some(script) => program_name(&script.calls).to_owned(),
-            None => says!("external", "외부").into(),
+            None => say!(external).into(),
         }),
         Kind::User | Kind::Program { .. } | Kind::System(_) | Kind::Foreign { .. } => None,
     }
@@ -51,10 +45,7 @@ pub fn runs(kind: &Kind) -> Option<String> {
 
 fn managed(what: &str, manager_once_read: Option<String>) -> String {
     match manager_once_read {
-        Some(manager) => says!(
-            format!("{what} · managed by {manager}"),
-            format!("{what} · 관리자 {manager}")
-        ),
+        Some(manager) => say!(what_managed_by_manager, what, manager),
         None => what.to_owned(),
     }
 }
@@ -65,10 +56,9 @@ pub fn runner_badge(
 ) -> Option<String> {
     use Kind;
     match (runs(kind), kind) {
-        (Some(runs), Kind::Program { manager, .. }) => Some(managed(
-            &says!(format!("Agent · {runs}"), format!("에이전트 · {runs}")),
-            name_of(*manager),
-        )),
+        (Some(runs), Kind::Program { manager, .. }) => {
+            Some(managed(&say!(agent_runs, runs), name_of(*manager)))
+        }
         _ => badge(kind, name_of),
     }
 }
@@ -79,7 +69,7 @@ pub fn note(kind: &Kind) -> Option<&'static str> {
         Kind::Program {
             standing: Standing::Suspended,
             ..
-        } => Some(says!("suspended", "정지됨")),
+        } => Some(say!(suspended)),
         Kind::Program {
             standing: Standing::Revoked,
             ..
@@ -102,7 +92,7 @@ pub fn named(name: &str, kind: &Kind) -> String {
 }
 
 pub fn kind(kind: &Kind, name_of: impl FnOnce(AccountNumber) -> Option<String>) -> String {
-    let what = runner_badge(kind, name_of).unwrap_or_else(|| says!("User", "사용자").into());
+    let what = runner_badge(kind, name_of).unwrap_or_else(|| say!(user).into());
     match note(kind) {
         Some(note) => format!("{what} · {note}"),
         None => what,
@@ -110,19 +100,19 @@ pub fn kind(kind: &Kind, name_of: impl FnOnce(AccountNumber) -> Option<String>) 
 }
 
 pub(crate) fn revoked() -> &'static str {
-    says!("revoked", "폐기됨")
+    say!(revoked)
 }
 
 pub fn unnamed(principal: &Principal) -> String {
     match principal {
-        Principal::Account(number) => says!(format!("account {number}"), format!("계정 {number}")),
-        Principal::Root => says!("system", "시스템").into(),
+        Principal::Account(number) => say!(account_number, number),
+        Principal::Root => say!(system).into(),
     }
 }
 
 pub(crate) fn group(named: Option<&str>, number: u64) -> String {
     match named {
-        Some(name) => says!(format!("{name} (group)"), format!("{name} (그룹)")),
-        None => says!(format!("group #{number}"), format!("그룹 #{number}")),
+        Some(name) => say!(name_group, name),
+        None => say!(group_number, number),
     }
 }

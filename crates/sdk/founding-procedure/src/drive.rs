@@ -8,9 +8,9 @@ use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
 use abi::founding::{Answer, Next, Request, Step};
+use design::sentence::Speech;
 
 use crate::port::Port;
-use crate::words::Tongue;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Stop {
@@ -37,7 +37,6 @@ struct Slot {
 #[derive(Clone, Default)]
 pub struct Driven {
     slot: Rc<RefCell<Slot>>,
-    tongue: Tongue,
 }
 
 struct Exchange {
@@ -68,33 +67,31 @@ impl Port for Driven {
         }
     }
 
-    fn tongue(&self) -> Tongue {
-        self.tongue
-    }
-
     fn show(&self, progress: Vec<Step>) {
         self.slot.borrow_mut().progress = progress;
     }
 }
 
-/// One founding as the node drives it: the procedure it runs and the port it runs over.
+/// One founding as the node drives it: the procedure it runs, the port it runs over and the language it is said in.
 pub struct Running {
     port: Driven,
     procedure: Procedure,
+    speech: Speech,
 }
 
 impl Running {
-    pub fn start<I, P, F>(tongue: Tongue, start: I, procedure: P) -> (Running, Next)
+    pub fn start<I, P, F>(speech: Speech, start: I, procedure: P) -> (Running, Next)
     where
         P: FnOnce(Driven, I) -> F,
         F: Future<Output = Result<(), Stop>> + 'static,
     {
-        let port = Driven {
-            tongue,
-            ..Driven::default()
-        };
+        let port = Driven::default();
         let procedure = Box::pin(procedure(port.clone(), start));
-        let mut running = Running { port, procedure };
+        let mut running = Running {
+            port,
+            procedure,
+            speech,
+        };
         let next = running.poll();
         (running, next)
     }
@@ -105,6 +102,11 @@ impl Running {
     }
 
     fn poll(&mut self) -> Next {
+        let speech = self.speech.clone();
+        speech.saying(|| self.polled())
+    }
+
+    fn polled(&mut self) -> Next {
         let mut context = Context::from_waker(Waker::noop());
         let polled = self.procedure.as_mut().poll(&mut context);
         let mut slot = self.port.slot.borrow_mut();
@@ -114,10 +116,7 @@ impl Running {
             Poll::Ready(Err(Stop::Recover(why))) => Request::Recover(why),
             Poll::Pending => match slot.request.take() {
                 Some(request) => request,
-                None => Request::Failed(self.port.tongue.say(
-                    "The founding waited on nothing it asked for.",
-                    "만드는 일이 묻지도 않은 답을 기다리고 있습니다.",
-                )),
+                None => Request::Failed(say!(waited_on_nothing).to_owned()),
             },
         };
         Next {
@@ -131,7 +130,7 @@ impl Running {
 mod tests {
     use abi::founding::{Answer, Progress, Request, Step};
 
-    use super::{Running, Tongue};
+    use super::{Running, Speech};
     use crate::port::Port;
 
     fn step(title: &str) -> Step {
@@ -146,7 +145,7 @@ mod tests {
 
     #[test]
     fn each_request_waits_for_its_answer_and_the_end_is_done() {
-        let (mut running, first) = Running::start(Tongue::English, (), |port, _| async move {
+        let (mut running, first) = Running::start(Speech::default(), (), |port, _| async move {
             port.show(vec![step("ask")]);
             let answer = port
                 .call(Request::FounderKey {
@@ -176,8 +175,9 @@ mod tests {
 
     #[test]
     fn a_procedure_that_stops_says_why() {
-        let start =
-            |stop: super::Stop| Running::start(Tongue::English, (), |_, ()| async { Err(stop) }).1;
+        let start = |stop: super::Stop| {
+            Running::start(Speech::default(), (), |_, ()| async { Err(stop) }).1
+        };
         let next = start("no".to_owned().into());
         assert_eq!(next.request, Request::Failed("no".into()));
         let next = start(super::Stop::Recover("limit".into()));

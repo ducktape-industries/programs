@@ -41,7 +41,7 @@ impl Conversation {
     /// message goes, so until then it has none.
     pub(crate) fn composer_hint(&self, room: &Room) -> String {
         if !crate::place::threads(&room.id) {
-            return says!("Add a comment", "댓글 쓰기").to_owned();
+            return say!(add_comment).to_owned();
         }
         let is_named_by_its_embedder = self.writes_to.is_some();
         let named = match &self.writes_to {
@@ -49,9 +49,9 @@ impl Conversation {
             None => self.named(&room.id),
         };
         match named {
-            Some(name) => says!(format!("Message {name}"), format!("{name}에 메시지 보내기")),
+            Some(name) => say!(message_name, name),
             None if is_named_by_its_embedder || self.reads_title(&room.id) => String::new(),
-            None => says!("Message", "메시지").to_owned(),
+            None => say!(message).to_owned(),
         }
     }
 

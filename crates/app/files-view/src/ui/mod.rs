@@ -92,9 +92,9 @@ fn coming(view: &Files, k: &Kit) -> Option<Stateful<Div>> {
         return None;
     }
     let reads = match view.pages.top() {
-        Route::Found(_) => words::FINDING,
-        Route::History => words::READING_HISTORY,
-        _ => words::READING_FOLDER,
+        Route::Found(_) => say!(looking_for_it),
+        Route::History => say!(reading_history),
+        _ => say!(reading_folder),
     };
     let once_it_lasts = design::along(0, READ_UNSEEN_MS, [0., 0., 1., 1.]);
     let shown = div()
@@ -141,12 +141,12 @@ fn body(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
             let has_rows = folder.is_some_and(|folder| !folder.shown().is_empty());
             (
                 folder::folder(view, &path, None, true, cx, k),
-                detail(hint(words::PICK_A_FILE, has_rows, k)),
+                detail(hint(say!(open_file_to_see_it), has_rows, k)),
             )
         }
         Route::Found(_) => (
             crate::found::found(view, cx, k),
-            detail(hint(words::PICK_A_FILE, view.draws_hits(), k)),
+            detail(hint(say!(open_file_to_see_it), view.draws_hits(), k)),
         ),
         Route::File(path) => {
             let is_a_hit = asked_in(view.on_screen()).is_some();
@@ -161,7 +161,7 @@ fn body(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
             let has_rows = history.is_some_and(|history| !history.rows().is_empty());
             (
                 history::history(view, None, cx, k),
-                detail(hint(words::PICK_A_SNAPSHOT, has_rows, k)),
+                detail(hint(say!(open_snapshot_to_see_what), has_rows, k)),
             )
         }
         Route::Snapshot(id) => (
@@ -177,7 +177,7 @@ fn body(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
         .child(list_pane(view).pane(scrolled("files-list", list).track_scroll(&view.list_scroll)))
         .child(design::divider(
             "files-list-resize",
-            words::RESIZE_LIST,
+            say!(resize_file_list),
             |view, size| list_pane(view).held(size),
             &k.theme,
             cx,
@@ -214,8 +214,8 @@ fn hint(sentence: &'static str, has_rows: bool, k: &Kit) -> AnyElement {
 
 fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
     let tabs = [
-        ("places", words::PLACES, Route::Places),
-        ("history", words::HISTORY, Route::History),
+        ("places", say!(places), Route::Places),
+        ("history", say!(history), Route::History),
     ];
     let shown = match view.page() {
         Route::History | Route::Snapshot(_) => 1,
@@ -224,7 +224,7 @@ fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
     let routes: Vec<Route> = tabs.iter().map(|(_, _, route)| route.clone()).collect();
     let count = routes.len();
     let moved = routes.clone();
-    let tab_list = design::composite("files-tabs", Role::TabList, words::TABS)
+    let tab_list = design::composite("files-tabs", Role::TabList, say!(pages))
         .orientation(design::Orientation::Horizontal)
         .wrap()
         .active(shown, count)
@@ -309,7 +309,7 @@ const CRUMB_REACHES: view::Rems = design::rem(3.);
 const COPIED_PATH: &str = "files-path";
 
 fn crumbs(view: &Files, path: &str, cx: Cx, k: &Kit) -> Stateful<Div> {
-    let mut folders = vec![(ROOT.to_owned(), words::EVERYTHING.to_owned())];
+    let mut folders = vec![(ROOT.to_owned(), say!(everything).to_owned())];
     let mut at = String::new();
     for segment in path.split('/').filter(|segment| !segment.is_empty()) {
         at = format!("{at}/{segment}");
@@ -362,7 +362,7 @@ fn crumbs(view: &Files, path: &str, cx: Cx, k: &Kit) -> Stateful<Div> {
         .font_family(design::fonts::FAMILY_MONO)
         .text_size(design::text::SECONDARY)
         .role(Role::Navigation)
-        .aria_label(words::PATH)
+        .aria_label(say!(path))
         .children(with_slashes(crumbs, k))
         .children((path != ROOT).then(|| copies_the_path(view, path, cx, k)))
 }
@@ -377,7 +377,7 @@ fn copies_the_path(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     });
     design::icon_button(
         COPIED_PATH,
-        design::done_icon("copy", words::COPIED, answer, k.ladder.icon_row, &k.theme),
+        design::done_icon("copy", say!(copied), answer, k.ladder.icon_row, &k.theme),
         named,
         &k.ladder,
         &k.theme,
@@ -495,7 +495,7 @@ fn actions(view: &Files, path: &str, cx: Cx, k: &Kit) -> Option<Div> {
             .flex()
             .flex_wrap()
             .gap(space::SM)
-            .px(space::BLOCK)
+            .px(design::space::BLOCK)
             .py(space::SM)
             .children(buttons),
     )
@@ -509,7 +509,7 @@ fn action_buttons(view: &Files, path: &str, cx: Cx, k: &Kit) -> Vec<AnyElement> 
             .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.edit_in_pages(&path, cx));
         design::button(
             EDIT_IN_PAGES,
-            words::EDIT_IN_PAGES,
+            say!(edit_in_pages),
             &k.ladder,
             &k.theme,
             edit,
@@ -541,7 +541,7 @@ pub(crate) fn download(
     let saved = path.to_owned();
     let save = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.save(&saved, cx));
     Some(
-        design::button(id, words::DOWNLOAD, &k.ladder, &k.theme, save)
+        design::button(id, say!(download), &k.ladder, &k.theme, save)
             .kind(design::Kind::Outline)
             .busy(view.is_saving(path)),
     )
@@ -566,7 +566,7 @@ pub(crate) fn list_choices(form: &Form, cx: Cx, k: &Kit) -> Stateful<Div> {
     });
     design::segmented(
         "files/write/list",
-        words::WHO_WRITES,
+        say!(who_can_edit_it),
         &k.ladder,
         &k.theme,
         picked,
@@ -580,5 +580,10 @@ pub(crate) fn list_choices(form: &Form, cx: Cx, k: &Kit) -> Stateful<Div> {
 }
 
 pub(crate) fn listed_input(form: &Form) -> Input {
-    Input::new("files/write/listed", &form.listed, words::LISTED).w_full()
+    Input::new(
+        "files/write/listed",
+        &form.listed,
+        say!(names_or_account_numbers_with),
+    )
+    .w_full()
 }

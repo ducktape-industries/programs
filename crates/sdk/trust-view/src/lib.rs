@@ -1,6 +1,10 @@
 //! Reporting a message or an account to whoever runs the network, blocking someone, and
 //! suspending an account: the dialogs and the ops they send, once for every view that offers
 //! them. A view holds one `Trust`, an entity that sends and hears for itself.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod dialog;
 pub mod words;
 
@@ -424,3 +428,5 @@ pub fn quoted(
         )
         .child(div().text_type(ladder.body).child(text.to_owned()))
 }
+
+view::sentences!();

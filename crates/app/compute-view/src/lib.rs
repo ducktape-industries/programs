@@ -1,6 +1,9 @@
 //! Compute: every node's offer of confined runs, the runs each node runs now and the runs no node
 //! claimed yet, each with who asked and what it runs, re-read whenever compute writes.
 
+#[macro_use(say)]
+extern crate view as _;
+
 use serde::{Deserialize, Serialize};
 use view::accounts::Accounts;
 use view::block_clock::BlockClock;
@@ -217,6 +220,7 @@ fn standing(state: compute_contract::State) -> Run {
 impl View for Compute {
     const NAME: &'static str = "Compute";
     const DESCRIPTION: &'static str = "Each node's offer of confined runs, the runs each node runs now and the runs no node claimed yet, with what each runs and who asked.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/cpu.svg";
     const TINT: Tint = Tint::Green;
     const GROUP: &'static str = "Monitor";
@@ -334,9 +338,9 @@ impl Compute {
 
     fn who(&self, account: Option<u64>) -> String {
         let Some(account) = account else {
-            return "no account".to_owned();
+            return say!(no_account).to_owned();
         };
-        let number = format!("account {account}");
+        let number = say!(account_account, account);
         match self.accounts.faces().name(account) {
             Some(name) => format!("{name} · {number}"),
             None => number,
@@ -402,3 +406,5 @@ async fn read_board(host: Host, shown: u64, was: Option<Board>) -> Result<Board,
     board.timed(&BlockClock::read(&host).await?, was.as_ref());
     Ok(board)
 }
+
+view::sentences!();

@@ -58,10 +58,7 @@ pub(crate) fn card(
         .id(format!("{key}-source"))
         .resource(address)
         .role(view::Role::Link)
-        .aria_label(says!(
-            format!("Open the quoted message by {source}"),
-            format!("인용된 메시지 열기: {source}")
-        ))
+        .aria_label(say!(open_quoted_message_by_source, source))
         .focusable()
         .consumes_keys(["enter", "space"])
         .font_weight(FontWeight::MEDIUM)
@@ -121,7 +118,7 @@ impl Conversation {
             self.close_menu();
             self.copy_text(
                 format!("> [{}]({link})", words::QUOTE_MARK),
-                says!("message quote", "메시지 인용"),
+                say!(message_quote),
                 cx,
             );
         }

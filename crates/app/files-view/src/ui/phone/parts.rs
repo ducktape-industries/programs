@@ -140,7 +140,7 @@ pub(super) fn data(text: impl Into<SharedString>, k: &Kit) -> Div {
 
 pub(super) fn path_to_copy(view: &Files, path: &str, cx: Cx, k: &Kit) -> Option<Div> {
     let path = (path != ROOT).then_some(path)?;
-    let copies = design::value_to_copy(COPIED_PATH, "path", path, &k.ladder, &k.theme)
+    let copies = design::value_to_copy(COPIED_PATH, say!(path_in_text), path, &k.ladder, &k.theme)
         .mono()
         .copies(&view.answers, |view: &mut Files| &mut view.answers, cx);
     let row = div()
@@ -176,7 +176,7 @@ fn actions_control(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
         design::icon_button(
             "files/actions",
             design::icon("ellipsis-vertical", k.ladder.icon),
-            words::ACTIONS,
+            say!(actions),
             &k.ladder,
             &k.theme,
             open,

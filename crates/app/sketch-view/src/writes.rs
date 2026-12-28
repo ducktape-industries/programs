@@ -7,13 +7,7 @@ use crate::{
 use sketch_contract::{Action, Area, Field, Op, Point, Receipt, Reversal, Value, ask};
 use view::prelude::*;
 
-pub const NEVER_LANDED: &str = "This change didn't reach the network, so nothing was saved.";
 const ALREADY_DECIDED: u64 = 0;
-pub const CANNOT_UNDO: &str = "This change can't be undone, because someone has since changed the \
-                               same part of the board. Undo again to take back the one before it.";
-pub const CANNOT_REDO: &str =
-    "This change can't be redone, because someone has since changed the same part of the board.";
-pub const NOTHING_EARLIER: &str = "There is nothing earlier of yours to undo on this board.";
 
 async fn known(
     host: Host,
@@ -144,7 +138,11 @@ impl Sketches {
                 }
                 Step::Overlapped { redo } => {
                     ended = true;
-                    let why = if redo { CANNOT_REDO } else { CANNOT_UNDO };
+                    let why = if redo {
+                        say!(this_change_cant_be_redone)
+                    } else {
+                        say!(this_change_cant_be_undone)
+                    };
                     self.reject(place, &key, why);
                 }
             }
@@ -172,7 +170,7 @@ impl Sketches {
                     draft.reverse = Some(Reversal::Specific(n));
                     draft.status = Status::Waiting;
                 }
-                Ok(None) => v.reject(place, &key, NOTHING_EARLIER),
+                Ok(None) => v.reject(place, &key, say!(there_is_nothing_earlier_of)),
                 Err(refused) => v.reject(place, &key, &refused.message),
             }
             v.flush(place, cx);
@@ -216,7 +214,10 @@ impl Sketches {
         cx.land(known, move |v, receipt, cx| match receipt {
             Ok(Some(receipt)) => v.applied(place, &key, receipt, cx),
             Ok(None) => {
-                let never = Error::new(view::methods::refusal::REQUEST_CLOSED, NEVER_LANDED);
+                let never = Error::new(
+                    view::methods::refusal::REQUEST_CLOSED,
+                    say!(this_change_didnt_reach_network),
+                );
                 v.refused(place, &key, never, cx)
             }
             Err(e) => v.refused(place, &key, e, cx),
@@ -311,7 +312,7 @@ impl Sketches {
         if !stale {
             self.reject(place, key, &refusal.message);
         } else if !e.paper.stale(key) {
-            self.reject(place, key, CANNOT_UNDO);
+            self.reject(place, key, say!(this_change_cant_be_undone));
         }
         self.refresh(place, cx);
     }
@@ -324,7 +325,7 @@ impl Sketches {
             self.creating = Creating::Refused(why);
         } else {
             self.creating = Creating::No;
-            self.elsewhere = Some((None, format!("The new board wasn't made: {why}")));
+            self.elsewhere = Some((None, say!(new_board_wasnt_made_why, why)));
         }
     }
     /// Ends a draft and those that depend on it, and says why: every one with words in it is kept to

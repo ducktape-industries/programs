@@ -17,7 +17,7 @@ pub(super) fn transactions(
     let blocks = view.chain.blocks.len() as u64;
     let (of, title) = match &program {
         Some(program) => (TxList::To(program.clone()), words::transactions_to(program)),
-        None => (TxList::Window, "Transactions".into()),
+        None => (TxList::Window, say!(transactions).into()),
     };
     let matching = view.shown_count(&of);
     let reading = view.shown_goes_on(&of);
@@ -31,7 +31,7 @@ pub(super) fn transactions(
         }
     };
     let refused = shown_refused(view, &of, cx, theme, ladder);
-    let list = rows("explorer-transactions-list", "Transactions", view);
+    let list = rows("explorer-transactions-list", say!(transactions), view);
     let list = list.goes_on(reading | !view.chain.complete);
     let rows = (matching > 0).then(|| tx_list(list, of, matching).build(cx));
     let empty = ((matching == 0) & refused.is_none())
@@ -43,8 +43,13 @@ pub(super) fn transactions(
     );
     let older = match view.chain.unlisted_below().filter(|_| view.chain.complete) {
         Some(from) => Some(quiet("explorer-txs-unindexed", unindexed(from), theme)),
-        None => (!view.chain.complete & !reading)
-            .then(|| quiet("explorer-older-txs", words::OLDER_TRANSACTIONS, theme)),
+        None => (!view.chain.complete & !reading).then(|| {
+            quiet(
+                "explorer-older-txs",
+                say!(older_transactions_open_block_or),
+                theme,
+            )
+        }),
     };
     div()
         .id("explorer-transactions")
@@ -75,7 +80,9 @@ pub(super) fn count_read(
             let line = div().id(id).child(counted);
             Some(design::spinner_after(line, theme).into_any_element())
         }
-        (None, true) => Some(design::reading(id, words::READING_TXS, theme).into_any_element()),
+        (None, true) => {
+            Some(design::reading(id, say!(reading_transactions), theme).into_any_element())
+        }
     }
 }
 
@@ -93,7 +100,7 @@ pub(super) fn tx(
             Some(Loadable::Ready(None) | Loadable::Reloading(None, _)) => empty_state(
                 "explorer-no-tx",
                 "search-x",
-                words::NO_TRANSACTION,
+                say!(transaction_not_found),
                 words::no_transaction_at(height, position),
                 ladder,
                 theme,
@@ -108,7 +115,12 @@ pub(super) fn tx(
                 | Loadable::Loading(_)
                 | Loadable::Ready(Some(_))
                 | Loadable::Reloading(Some(_), _),
-            ) => page_to_come("explorer-tx-loading", words::READING_TX, theme, ladder),
+            ) => page_to_come(
+                "explorer-tx-loading",
+                say!(reading_transaction),
+                theme,
+                ladder,
+            ),
         };
     };
     let code = view
@@ -119,7 +131,7 @@ pub(super) fn tx(
         .items_center()
         .gap(design::space::SM)
         .child(program(view, &tx.target, cx, theme))
-        .children(code.map(|code| mono(format!("code {code}")).text_color(theme.muted)));
+        .children(code.map(|code| mono(say!(code_code, code)).text_color(theme.muted)));
     let look = (&design::POINTER, theme);
     let title = clip(&tx.title());
     let copy = copy_button(view, &Route::Tx { height, position }, cx, theme);
@@ -131,14 +143,18 @@ pub(super) fn tx(
                 .items_center()
                 .border_b_1()
                 .border_color(theme.border)
-                .child(div().flex_1().child(titled("Transaction", title, theme)))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(titled(say!(transaction), title, theme)),
+                )
                 .children(copy.map(|copy| div().px(design::space::BLOCK).child(copy))),
         )
         .child(
             design::section(theme)
                 .gap(design::space::XXS)
                 .child(field(
-                    "Block",
+                    say!(block),
                     link(
                         view,
                         "explorer-tx-block".into(),
@@ -149,20 +165,28 @@ pub(super) fn tx(
                     ),
                     theme,
                 ))
-                .children(
-                    tx.receipt.as_ref().map(|run| {
-                        field("Status", status(run, "explorer-tx", theme, ladder), theme)
-                    }),
-                )
+                .children(tx.receipt.as_ref().map(|run| {
+                    field(
+                        say!(status),
+                        status(run, "explorer-tx", theme, ladder),
+                        theme,
+                    )
+                }))
                 .child(field(
-                    "Hash",
-                    hash(view, ("explorer-tx-hash", "hash"), &tx.hash, cx, look),
+                    say!(hash),
+                    hash(
+                        view,
+                        ("explorer-tx-hash", say!(hash_in_text)),
+                        &tx.hash,
+                        cx,
+                        look,
+                    ),
                     theme,
                 ))
-                .child(field("From", from(view, page, tx, cx, theme), theme))
-                .child(field("Program", program, theme))
+                .child(field(say!(from), from(view, page, tx, cx, theme), theme))
+                .child(field(say!(program), program, theme))
                 .child(field(
-                    "Anchor",
+                    say!(anchor),
                     link(
                         view,
                         "explorer-tx-anchor".into(),
@@ -174,7 +198,7 @@ pub(super) fn tx(
                     theme,
                 ))
                 .child(field(
-                    "Time",
+                    say!(time),
                     div()
                         .flex()
                         .gap(design::space::SM)
@@ -256,7 +280,7 @@ fn messages(run: &Receipt, theme: &Theme, ladder: &Ladder) -> Option<impl IntoEl
                     .font_weight(FontWeight::SEMIBOLD)
                     .role(Role::Heading)
                     .aria_level(2)
-                    .child("Messages"),
+                    .child(say!(messages)),
             )
             .child(
                 div()
@@ -301,7 +325,13 @@ fn from(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, theme: &Theme) -> Di
         Holder::Account(number) => number,
         Holder::Coming => return div(),
         Holder::Nobody => {
-            return hash(view, ("explorer-from-key", "key"), &tx.signer, cx, look);
+            return hash(
+                view,
+                ("explorer-from-key", say!(key_in_text)),
+                &tx.signer,
+                cx,
+                look,
+            );
         }
     };
     let face = design::face(view.signer(&tx.signer), design::size::AVATAR, theme);
@@ -334,11 +364,11 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme, ladder: &Ladder
         .font_weight(FontWeight::SEMIBOLD)
         .role(Role::Heading)
         .aria_level(2)
-        .child("Operation");
+        .child(say!(operation));
     let Some(op) = tx.op() else {
         let reading = facts_to_come(
             "explorer-operation-loading",
-            words::READING_OPERATION,
+            say!(reading_operation),
             theme,
             ladder,
         );

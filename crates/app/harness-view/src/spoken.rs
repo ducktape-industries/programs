@@ -259,7 +259,7 @@ impl Given {
                 let said = first_words(&said.line(called.names));
                 format!("{}: {}", called.name(*by), quoted(&said))
             }
-            Given::Privately { by } => format!("{}, in a private conversation", called.name(*by)),
+            Given::Privately { by } => say!(by_in_private_conversation, by = called.name(*by)),
         }
     }
 }

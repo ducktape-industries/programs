@@ -9,7 +9,7 @@ use crate::{Feeds, Route, words};
 
 pub(super) fn beside(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
     let new = pressed(cx, |view, cx| view.go(Route::New, cx));
-    let new = design::button("feeds-new", words::NEW, look.ladder, look.theme, new);
+    let new = design::button("feeds-new", say!(new_feed), look.ladder, look.theme, new);
     let new = new.kind(Kind::Outline);
     let has_an_account = view.account.is_some();
     let foot = div().flex().flex_col().p(design::space::BLOCK).child(new);
@@ -39,7 +39,12 @@ pub(super) fn alone(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyEle
         is_read & feeds.rows().is_empty()
     });
     match has_none {
-        true => empty("feeds-none", words::NONE_YET, words::NONE_YET_HINT, look),
+        true => empty(
+            "feeds-none",
+            say!(nothing_is_followed_yet),
+            say!(paste_address_of_calendar_list),
+            look,
+        ),
         false => rows(view, look, cx),
     }
 }
@@ -50,7 +55,7 @@ pub(super) fn starts_one(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> O
     let new = pressed(cx, |view, cx| view.go(Route::New, cx));
     let plus = design::icon("plus", look.ladder.icon);
     let (ladder, theme) = (look.ladder, look.theme);
-    let new = design::icon_button("feeds-new", plus, words::NEW, ladder, theme, new);
+    let new = design::icon_button("feeds-new", plus, say!(new_feed), ladder, theme, new);
     Some(new.into_any_element())
 }
 
@@ -64,7 +69,7 @@ fn rows(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
         return to_come(look);
     };
     if let Some(refusal) = feeds.failed() {
-        let why = words::unread(words::UNREAD, &design::sentence(refusal));
+        let why = words::unread(say!(feeds_did_not_read), &design::sentence(refusal));
         let retry = pressed(cx, |view, cx| reread(view.feeds.as_mut(), cx));
         return design::refused("feeds", why, look.ladder, look.theme, retry).into_any_element();
     }
@@ -89,12 +94,12 @@ fn rows(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
     }
     let list = Rows {
         id: "feeds-rows",
-        named: words::NAME,
+        named: say!(feeds),
         goes_on: feeds.goes_on(),
         stands: |view| &mut view.stand,
     };
     let more = pressed(cx, |view, cx| more(view.feeds.as_mut(), cx));
-    let names = ("feeds-more", "feeds");
+    let names = ("feeds-more", say!(feeds_in_text));
     let more = design::show_more(feeds.further(), names, look.ladder, look.theme, more);
     div()
         .flex()

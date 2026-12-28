@@ -2,7 +2,6 @@
 //! member picked, and a press that enacts asked first.
 use super::*;
 use crate::voting::said;
-use crate::words::ONLY_VALIDATOR;
 use abi::open::Open;
 use valset::{Motion, Op, Voted, Waiting};
 use view::Ended;
@@ -244,7 +243,11 @@ fn the_only_validator_is_offered_neither_way_out_and_is_told_why() {
     for id in ["nodes-demote", "nodes-remove"] {
         assert!(cx.find(id).is_none(), "{id}: {:?}", cx.texts());
     }
-    assert!(cx.has_text(ONLY_VALIDATOR), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(this_is_only_validator_so)),
+        "{:?}",
+        cx.texts()
+    );
     click(&mut cx, "nodes-row-1");
     assert!(cx.find("nodes-promote").is_some(), "{:?}", cx.texts());
 }
@@ -252,7 +255,7 @@ fn the_only_validator_is_offered_neither_way_out_and_is_told_why() {
 #[test]
 fn what_the_whole_network_agrees_on_is_said_to_be_elsewhere() {
     let mut cx = sheet(&THIS, 2, one_vote_for_the_resident());
-    assert!(cx.has_text(crate::words::WHOLE_NETWORK));
+    assert!(cx.has_text(say!(what_whole_network_agrees_on)));
     for id in ["nodes-door-open", "nodes-door-close"] {
         assert!(cx.find(id).is_none(), "{id}");
     }
@@ -269,12 +272,12 @@ fn a_vote_on_its_way_says_so_until_it_is_answered() {
     click(&mut cx, "nodes-row-3");
     cx.host().never::<Submit<Valset>>();
     click(&mut cx, "nodes-promote");
-    assert!(cx.has_text(crate::words::VOTING));
+    assert!(cx.has_text(say!(sending_your_vote)));
     cx.host()
         .handle::<Submit<Valset>>(|_| Ok(view::testing::applied(abi::encode(&Voted::Enacted))));
     cx.host().answer_held::<Submit<Valset>>();
     cx.run_until_parked();
-    assert!(cx.has_text("Enacted") && !cx.has_text(crate::words::VOTING));
+    assert!(cx.has_text("Enacted") && !cx.has_text(say!(sending_your_vote)));
 }
 
 #[test]
@@ -310,7 +313,7 @@ fn a_vote_of_a_later_kind_costs_no_press() {
     click(&mut cx, "nodes-row-3");
     click(&mut cx, "nodes-promote");
     assert!(
-        cx.has_text(crate::words::ENACTS_NOW),
+        cx.has_text(say!(your_vote_reaches_quorum_this)),
         "the grown row counts"
     );
 }

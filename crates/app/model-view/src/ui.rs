@@ -12,27 +12,6 @@ use crate::login::Shown;
 use crate::words::Told;
 use crate::{MENU, Models, Picked, RowMenu, key, login, registered, words};
 
-const ABOUT: &str = "The model accounts agents run on, in the order calls use them. Agents see the same usage and limits as this page.";
-
-const NAMED: &str =
-    "Everyone on the network sees this name, so leave the login's address out of it.";
-
-const UNNAMED: &str = "Everyone on the network sees this name, so leave the login's address out of it. Left empty, the account shows the key it was added under.";
-
-pub(crate) const SIGN_IN: &str = "Open the sign-in page and sign in, then paste here the code it shows, or the address it ended on.";
-
-pub(crate) const OPENING: &str = "The node is opening the sign-in page. The first time, it fetches the provider's program too, which can take a minute. Cancel ends the wait.";
-
-const ANSWERING: &str = "Waiting for the node that holds this account to answer.";
-
-const NO_NODE: &str = "An account is held by a node that runs Model, and none does yet. A node's owner turns it on in Nodes.";
-
-const HANDED: &str = "Agents hand work to this account. It is never an agent's own model.";
-
-const READING: &str = "Reading the model accounts";
-const READING_NODES: &str = "Reading the nodes that run Model";
-const REMOVES: &str = "Model stops asking this account.";
-
 fn pressing(
     press: Press,
     cx: &mut Context<Models>,
@@ -110,8 +89,8 @@ fn identity(
             view.ask_login(asked.clone(), cx);
         });
         let id = SharedString::from(format!("account-email-{slug}"));
-        design::button(id, "Show email", ladder, theme, press)
-            .named(format!("Show email, {}", words::title(told)))
+        design::button(id, say!(show_email), ladder, theme, press)
+            .named(say!(show_email_told, told = words::title(told)))
             .kind(design::Kind::Quiet)
             .flush()
     });
@@ -123,7 +102,7 @@ fn identity(
             .text_type(ladder.caption);
         match &row.refused {
             Some(why) => line.text_color(theme.danger).child(why.clone()),
-            None => design::spinner_after(line.text_color(theme.muted).child("Sending"), theme),
+            None => design::spinner_after(line.text_color(theme.muted).child(say!(sending)), theme),
         }
     });
     let login = div()
@@ -178,8 +157,8 @@ fn usage(
             view.ask_usage(account.clone(), cx);
         });
         let id = SharedString::from(format!("account-reread-{slug}"));
-        design::button(id, "Read again", ladder, theme, again)
-            .named(format!("Read the usage again, {}", words::title(told)))
+        design::button(id, say!(read_again), ladder, theme, again)
+            .named(say!(read_usage_again_told, told = words::title(told)))
             .kind(design::Kind::Quiet)
             .flush()
     });
@@ -188,7 +167,7 @@ fn usage(
             .id(SharedString::from(format!("account-unread-{slug}")))
             .flex()
             .flex_col()
-            .child("Usage unknown")
+            .child(say!(usage_unknown))
             .child(caption(told.unread.clone(), theme, ladder))
             .child(div().flex().children(again))
     });
@@ -222,8 +201,8 @@ fn sign_in_again(
     let held = &told.account;
     let slug = key(&registered(told));
     let word = match held.kind {
-        model_contract::Kind::Grant => "Sign in again",
-        model_contract::Kind::Key => "Enter a new key",
+        model_contract::Kind::Grant => say!(sign_in_again),
+        model_contract::Kind::Key => say!(enter_new_key),
         model_contract::Kind::None => return None,
     };
     view.puts_back(told).then(|| {
@@ -261,8 +240,8 @@ fn actions(
             view.start_rename(renamed.clone(), cx);
         });
         let id = SharedString::from(format!("account-rename-{slug}"));
-        design::button(id, "Rename", ladder, theme, press)
-            .named(format!("Rename {}", words::title(told)))
+        design::button(id, say!(rename), ladder, theme, press)
+            .named(say!(rename_told, told = words::title(told)))
             .kind(design::Kind::Quiet)
     });
     let offers = !view.acts(told, ladder.touch).is_empty();
@@ -275,7 +254,7 @@ fn actions(
         let button = design::icon_button(
             crate::more(&account),
             glyph,
-            format!("More actions, {}", words::title(told)),
+            say!(more_actions_told, told = words::title(told)),
             ladder,
             theme,
             open,
@@ -326,7 +305,12 @@ fn row(
     let frame = div()
         .id(SharedString::from(format!("account-{slug}")))
         .role(Role::Group)
-        .aria_label(format!("{}, {} of {of}", words::title(told), place + 1))
+        .aria_label(say!(
+            told_place_of_of,
+            told = words::title(told),
+            place = place + 1,
+            of
+        ))
         .border_b_1()
         .border_color(theme.border);
     match ladder.touch {
@@ -385,7 +369,12 @@ fn list(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder)
             return line.into_any_element();
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            let accounts = design::coming("accounts-loading", READING, ladder, theme);
+            let accounts = design::coming(
+                "accounts-loading",
+                say!(reading_model_accounts),
+                ladder,
+                theme,
+            );
             let accounts = match ladder.touch {
                 true => accounts,
                 false => accounts.inset(),
@@ -395,7 +384,7 @@ fn list(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder)
         }
     };
     if held.accounts.is_empty() {
-        let line = caption("No model account yet.", theme, ladder);
+        let line = caption(say!(no_model_account_yet), theme, ladder);
         return message(line.id("accounts-empty"));
     }
     let mut body = div().flex().flex_col();
@@ -408,10 +397,10 @@ fn list(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder)
             ladder,
             theme,
         );
-        let count = design::plural(same.len() as u64, "account", "accounts");
+        let count = say!(accounts, same = same.len());
         body = body.child(head.child(count).when(!ladder.touch, |head| head.px_0()));
         if view.served.is_handed(provider) {
-            let line = caption(HANDED, theme, ladder).pb(space::SM);
+            let line = caption(say!(agents_hand_work_to_this), theme, ladder).pb(space::SM);
             body = body.child(line.when(ladder.touch, |line| line.px(space::BLOCK)));
         }
         for (place, told) in same.iter().enumerate() {
@@ -431,7 +420,7 @@ fn popup(
     let at = menu.at?;
     let told = view.told(&menu.account)?;
     let moved = cx.processor(|view: &mut Models, index: usize, _, cx| view.move_in_menu(index, cx));
-    let mut popup = design::menu(MENU, "Account actions", at, theme)
+    let mut popup = design::menu(MENU, say!(account_actions), at, theme)
         .active(menu.active)
         .on_move(moved);
     for (slug, word, act, danger) in view.acts(told, ladder.touch) {
@@ -453,7 +442,7 @@ fn over(
 ) -> AnyElement {
     let menu = popup(view, cx, theme, ladder);
     let close = cx.listener(|view: &mut Models, _: &(), window, cx| view.close_menu(window, cx));
-    modal_overlay("account-menu-overlay", "Account actions", screen, menu)
+    modal_overlay("account-menu-overlay", say!(account_actions), screen, menu)
         .on_dismiss(close)
         .into_any_element()
 }
@@ -478,7 +467,7 @@ fn menu_sheet(
         rows = rows.child(row.when(danger, |row| row.danger()));
     }
     let dismiss = cx.listener(|view: &mut Models, _: &(), _, cx| view.dismiss(cx));
-    let sheet = design::sheet("account-sheet", "Account actions", ladder, theme);
+    let sheet = design::sheet("account-sheet", say!(account_actions), ladder, theme);
     Some(sheet.on_dismiss(dismiss).child(rows).into_any_element())
 }
 
@@ -506,8 +495,8 @@ fn awaited(view: &Models, draft: &Adding) -> Option<&'static str> {
     let offered = draft.offered(served);
     let runs_its_program = offered.is_some_and(|offered| served.is_handed(&offered.provider));
     Some(match runs_its_program && draft.page(served).is_none() {
-        true => OPENING,
-        false => ANSWERING,
+        true => say!(node_is_opening_sign_in),
+        false => say!(waiting_for_node_that_holds),
     })
 }
 
@@ -606,7 +595,7 @@ fn ways(
     });
     let ways = design::segmented(
         "account-way",
-        "Sign in with",
+        say!(sign_in_with),
         ladder,
         theme,
         at,
@@ -614,7 +603,7 @@ fn ways(
         pick,
     );
     Some(labelled(
-        "Sign in with",
+        say!(sign_in_with),
         ways.into_any_element(),
         theme,
         ladder,
@@ -628,7 +617,7 @@ fn node_choice(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let label = "Node that holds it";
+    let label = say!(node_that_holds_it);
     let placed = view.served.model_nodes.ready()?;
     let chosen = draft.chosen_node(&view.served)?;
     let words = node_words(view, placed, &chosen);
@@ -660,11 +649,16 @@ fn no_node_yet(
             Some(line.into_any_element())
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            let reading = design::reading("account-node-loading", READING_NODES, theme);
+            let reading = design::reading(
+                "account-node-loading",
+                say!(reading_nodes_that_run_model),
+                theme,
+            );
             Some(reading.into_any_element())
         }
         Loadable::Ready(_) | Loadable::Reloading(..) => view.served.runs_nowhere().then(|| {
-            let line = caption(NO_NODE, theme, ladder).id("account-node-none");
+            let line =
+                caption(say!(account_is_held_by_node), theme, ladder).id("account-node-none");
             line.into_any_element()
         }),
     }
@@ -672,7 +666,7 @@ fn no_node_yet(
 
 fn open_nodes(view: &Models, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
     let link = ducklink::mint(&view.chain, halo_contract::PROGRAM, &[])?;
-    let open = design::open_button("account-open-nodes", "Open Nodes", link, ladder, theme);
+    let open = design::open_button("account-open-nodes", say!(open_nodes), link, ladder, theme);
     Some(open.kind(design::Kind::Primary).into_any_element())
 }
 
@@ -742,11 +736,15 @@ fn picker_list(
     let over = picking.over?;
     let (label, placeholder, choices) = match picked {
         Picked::Provider => (
-            "Providers",
-            "Search providers",
+            say!(providers),
+            say!(search_providers),
             provider_choices(view, draft, cx),
         ),
-        Picked::Node => ("Nodes", "Search nodes", node_choices(view, draft, cx)),
+        Picked::Node => (
+            say!(nodes),
+            say!(search_nodes),
+            node_choices(view, draft, cx),
+        ),
     };
     let moved = cx.processor(|view: &mut Models, index: usize, _, cx| {
         view.move_in_picker(index, cx);
@@ -785,14 +783,14 @@ fn adding(
         Some(again) => {
             let named = titled(view, &again.provider, &again.name);
             match offered.is_some_and(|offered| offered.plan) {
-                true => format!("Sign in again: {named}"),
-                false => format!("New key: {named}"),
+                true => say!(sign_in_again_named, named),
+                false => say!(new_key_named, named),
             }
         }
-        None => "Add a model account".to_owned(),
+        None => say!(add_model_account).to_owned(),
     };
     let cancel = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.dismiss(cx));
-    let cancel = design::button("account-cancel", "Cancel", ladder, theme, cancel);
+    let cancel = design::button("account-cancel", say!(cancel), ladder, theme, cancel);
     let cancel = cancel.kind(design::Kind::Quiet);
     let instead = no_node_yet(view, cx, theme, ladder).filter(|_| draft.sign_in.is_none());
     if let Some(instead) = instead {
@@ -812,7 +810,7 @@ fn adding(
         let picker = trigger(
             (view, draft),
             Picked::Provider,
-            "Provider",
+            say!(provider),
             words,
             cx,
             theme,
@@ -821,10 +819,10 @@ fn adding(
         parts.push(picker);
         parts.extend(ways(view, draft, cx, theme, ladder));
         parts.extend(terms);
-        let input = Input::new("account-label", &draft.label, "Name");
+        let input = Input::new("account-label", &draft.label, say!(name));
         let field = design::field(input, ladder, theme)
-            .label("Name")
-            .caption(NAMED)
+            .label(say!(name))
+            .caption(say!(everyone_on_network_sees_this))
             .when_some(
                 missed(form, Needed::Name, &draft.label),
                 design::Field::problem,
@@ -835,9 +833,9 @@ fn adding(
     }
     parts.extend(node_choice(view, draft, cx, theme, ladder));
     if !offered.is_some_and(|offered| offered.plan) {
-        let input = Input::new("account-key", &draft.key, "API key").secure(true);
+        let input = Input::new("account-key", &draft.key, say!(api_key)).secure(true);
         let field = design::field(input, ladder, theme)
-            .label("API key")
+            .label(say!(api_key))
             .when_some(
                 missed(form, Needed::Key, &draft.key),
                 design::Field::problem,
@@ -848,10 +846,10 @@ fn adding(
     let awaited = awaited.map(|words| caption(words, theme, ladder).into_any_element());
     match draft.page(&view.served) {
         Some(opening) => {
-            parts.push(caption(SIGN_IN, theme, ladder).into_any_element());
+            parts.push(caption(say!(open_sign_in_page_and), theme, ladder).into_any_element());
             let open = design::button(
                 "account-open",
-                "Open the sign-in page",
+                say!(open_sign_in_page),
                 ladder,
                 theme,
                 pressing(Press::Open, cx),
@@ -859,22 +857,24 @@ fn adding(
             parts.push(open.kind(design::Kind::Outline).into_any_element());
             let address = opening.url.clone();
             let page = address.split('?').next().unwrap_or_default().to_owned();
-            let what = "the address of the sign-in page";
+            let what = say!(address_of_sign_in_page);
             let address = design::value_to_copy("account-page", what, address, ladder, theme);
             let address = address
                 .shown(page)
                 .copies(&view.answers, |view| &mut view.answers, cx);
             parts.push(address.into_any_element());
-            let input = Input::new("account-pasted", &draft.pasted, "Code");
-            let field = design::field(input, ladder, theme).label("Code").when_some(
-                missed(form, Needed::Code, &draft.pasted),
-                design::Field::problem,
-            );
+            let input = Input::new("account-pasted", &draft.pasted, say!(code));
+            let field = design::field(input, ladder, theme)
+                .label(say!(code))
+                .when_some(
+                    missed(form, Needed::Code, &draft.pasted),
+                    design::Field::problem,
+                );
             parts.push(field.into_any_element());
             parts.extend(problem(view, form, theme));
             parts.extend(awaited);
             let finish = pressing(Press::Finish, cx);
-            let finish = design::button("account-finish", "Finish", ladder, theme, finish);
+            let finish = design::button("account-finish", say!(finish), ladder, theme, finish);
             let finish = finish.kind(design::Kind::Primary).busy(busy);
             parts.push(design::form_verbs(cancel, finish).into_any_element());
         }
@@ -884,9 +884,9 @@ fn adding(
             let add = pressing(Press::Add, cx);
             let goes_on = offered.is_some_and(|offered| offered.plan);
             let word = match (goes_on, &draft.again) {
-                (true, _) => "Continue",
-                (false, None) => "Add",
-                (false, Some(_)) => "Save",
+                (true, _) => say!(continue_),
+                (false, None) => say!(add),
+                (false, Some(_)) => say!(save),
             };
             let add = design::button("account-add", word, ladder, theme, add);
             let add = add.kind(design::Kind::Primary).busy(busy);
@@ -907,22 +907,22 @@ fn renaming(
     let save = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.confirm(cx));
     let cancel = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.dismiss(cx));
     let busy = form.sending.is_some();
-    let cancel = design::button("account-rename-cancel", "Cancel", ladder, theme, cancel);
-    let save = design::button("account-rename-save", "Save", ladder, theme, save);
+    let cancel = design::button("account-rename-cancel", say!(cancel), ladder, theme, cancel);
+    let save = design::button("account-rename-save", say!(save), ladder, theme, save);
     let verbs = design::form_verbs(
         cancel.kind(design::Kind::Quiet),
         save.kind(design::Kind::Primary).busy(busy),
     );
-    let input = Input::new("account-rename-name", name, "Name");
+    let input = Input::new("account-rename-name", name, say!(name));
     let field = design::field(input, ladder, theme)
-        .label("Name")
-        .caption(UNNAMED);
+        .label(say!(name))
+        .caption(say!(everyone_on_network_sees_this_name));
     let mut parts = vec![field.into_any_element()];
     parts.extend(problem(view, form, theme));
     parts.push(verbs.into_any_element());
     let title = match view.told(account) {
-        Some(told) => format!("Rename {}", words::title(told)),
-        None => "Rename the account".to_owned(),
+        Some(told) => say!(rename_told, told = words::title(told)),
+        None => say!(rename_account).to_owned(),
     };
     framed("account-renaming", title, parts, theme, ladder)
 }
@@ -938,18 +938,25 @@ fn removing(
     let confirm = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.confirm(cx));
     let cancel = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.dismiss(cx));
     let busy = form.sending.is_some();
-    let cancel = design::button("account-remove-cancel", "Cancel", ladder, theme, cancel);
-    let confirm = design::button("account-remove-confirm", "Remove", ladder, theme, confirm);
+    let cancel = design::button("account-remove-cancel", say!(cancel), ladder, theme, cancel);
+    let confirm = design::button(
+        "account-remove-confirm",
+        say!(remove),
+        ladder,
+        theme,
+        confirm,
+    );
     let verbs = design::form_verbs(
         cancel.kind(design::Kind::Quiet),
         confirm.kind(design::Kind::Primary).busy(busy),
     );
-    let mut parts = vec![caption(REMOVES, theme, ladder).into_any_element()];
+    let mut parts =
+        vec![caption(say!(model_stops_asking_this_account), theme, ladder).into_any_element()];
     parts.extend(problem(view, form, theme));
     parts.push(verbs.into_any_element());
     let title = match view.told(account) {
-        Some(told) => format!("Remove {}?", words::title(told)),
-        None => format!("Remove {}?", account.name),
+        Some(told) => say!(remove_told, told = words::title(told)),
+        None => say!(remove_name, name = account.name),
     };
     framed("account-removing", title, parts, theme, ladder)
 }
@@ -972,7 +979,7 @@ fn sheet(
         Asks::Remove(account) => removing(view, &form, account, cx, theme, ladder),
     };
     let dismiss = cx.listener(|view: &mut Models, _: &(), _, cx| view.dismiss(cx));
-    let sheet = design::sheet("account-form", "Model account", ladder, theme);
+    let sheet = design::sheet("account-form", say!(model_account), ladder, theme);
     Some(sheet.on_dismiss(dismiss).child(body).into_any_element())
 }
 
@@ -983,7 +990,7 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
         let add = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| {
             view.open_form(Asks::Add(Box::default()), cx);
         });
-        design::button("accounts-add", "Add an account…", ladder, &theme, add)
+        design::button("accounts-add", say!(add_account), ladder, &theme, add)
             .kind(design::Kind::Outline)
     });
     let problem = view.problem.as_ref();
@@ -997,7 +1004,7 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
         let (id, words) = ("accounts-problem", problem.clone());
         design::goes_line(id, words, problem, line, ladder, &theme, dismiss)
     });
-    let about = caption(ABOUT, &theme, ladder);
+    let about = caption(say!(model_accounts_agents_run_on), &theme, ladder);
     let list = list(view, cx, &theme, ladder);
     let page = match ladder.touch {
         true => {
@@ -1019,7 +1026,7 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
                 .pb(space::BLOCK)
                 .child(intro)
                 .child(list);
-            design::page("models-page", "Models", Nav::Child, ladder, &theme)
+            design::page("models-page", say!(models), Nav::Child, ladder, &theme)
                 .children(problem)
                 .child(scroller)
                 .into_any_element()
@@ -1032,7 +1039,7 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
                 .flex()
                 .flex_col()
                 .gap(space::HAIR)
-                .child(design::heading("models-title", "Models", 1, &theme))
+                .child(design::heading("models-title", say!(models), 1, &theme))
                 .child(about);
             let head = div()
                 .flex()

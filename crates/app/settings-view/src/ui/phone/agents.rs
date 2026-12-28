@@ -49,26 +49,26 @@ pub(super) fn pane(
     column("settings/agents")
         .child(quiet(
             "settings/agents/help",
-            words::AGENTS_HELP,
+            say!(agents_act_as_accounts_you),
             ladder,
             theme,
         ))
         .child(
-            design::section_head("settings/agents/list", "Agents", ladder, theme)
+            design::section_head("settings/agents/list", say!(agents), ladder, theme)
                 .child(account.agents.len().to_string()),
         )
         .children(rows)
         .child(design::section_head(
             "settings/agents/add",
-            words::ADD,
+            say!(add),
             ladder,
             theme,
         ))
         .child(add_row(
             "settings/agents/create/open",
             "plus",
-            words::CREATE_AGENT_TITLE,
-            words::CONNECT_WHY,
+            say!(connect_external_agent),
+            say!(agent_another_machine_runs_with),
             create,
             ladder,
             theme,
@@ -111,7 +111,11 @@ fn agent_row(
     let keys = words::account_keys(number, agent.keys);
     let about = match revoked || agent.harnessed().is_some() {
         true => keys,
-        false => format!("{keys} · answers {}", words::answers(&agent.ownership)),
+        false => say!(
+            keys_answers_ownership,
+            keys,
+            ownership = words::answers(&agent.ownership)
+        ),
     };
     let tone = if revoked {
         theme.muted
@@ -182,12 +186,12 @@ pub(super) fn sheet(
         }
         Sheet::CreateAgent => (
             "settings/agents/create/sheet".to_owned(),
-            words::CREATE_AGENT_TITLE.to_owned(),
+            say!(connect_external_agent).to_owned(),
             create_agent(view, cx, ladder, theme),
         ),
         Sheet::AddKey => (
             "settings/agents/key/sheet".to_owned(),
-            words::ADD_KEY_TITLE.to_owned(),
+            say!(add_key_to_agent).to_owned(),
             add_key(view, cx, ladder, theme),
         ),
     };
@@ -267,8 +271,8 @@ fn actions(
         let pressed =
             cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.change_photo(number, cx));
         let label = match view.photo_opening(number) {
-            true => words::OPENING,
-            false => words::CHANGE_PHOTO,
+            true => say!(opening),
+            false => say!(change_photo_ellipsis),
         };
         let id = format!("settings/agents/{number}/photo/change");
         design::sheet_row(id, label, ladder, theme, pressed)
@@ -279,8 +283,8 @@ fn actions(
         let pressed =
             cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.remove_photo(number, cx));
         let label = match view.photo_removing(number) {
-            true => words::REMOVING,
-            false => words::REMOVE_PHOTO,
+            true => say!(removing),
+            false => say!(remove_photo),
         };
         let id = format!("settings/agents/{number}/photo/remove");
         design::sheet_row(id, label, ladder, theme, pressed)
@@ -321,7 +325,7 @@ fn actions(
         .listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.open_key_for(number, true, cx));
     let key = design::sheet_row(
         format!("settings/agents/{number}/key/open"),
-        words::ADD_A_KEY,
+        say!(add_key_ellipsis),
         ladder,
         theme,
         keyed,
@@ -330,7 +334,7 @@ fn actions(
     let unscripted = agent.script().is_none();
     let harness = opens(
         format!("settings/agents/{number}/harness"),
-        words::RUN_ON_HARNESS.to_owned(),
+        say!(run_it_on_harness).to_owned(),
         ducklink::mint(&chain, HARNESS, &["create", agent_id.as_str()])
             .filter(|_| unscripted & view.harness.runs()),
         "bot",
@@ -339,7 +343,7 @@ fn actions(
         .child(
             design::sheet_row(
                 format!("settings/agents/{number}/rename/open"),
-                words::RENAME_AGENT,
+                say!(rename),
                 ladder,
                 theme,
                 rename,
@@ -353,7 +357,7 @@ fn actions(
         .child(
             design::sheet_row(
                 format!("settings/agents/{number}/answers/open"),
-                words::WHO_IT_ANSWERS,
+                say!(who_it_answers),
                 ladder,
                 theme,
                 answers,
@@ -365,13 +369,13 @@ fn actions(
         .child(
             design::sheet_row(
                 format!("settings/agents/{number}/revoke"),
-                [words::REVOKE, words::WORKING][usize::from(revoking)],
+                [say!(revoke), say!(working)][usize::from(revoking)],
                 ladder,
                 theme,
                 revoke,
             )
             .icon("x")
-            .hint("final")
+            .hint(say!(final_in_text))
             .danger()
             .busy(revoking),
         )
@@ -404,7 +408,7 @@ fn standing_row(
         cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.set_standing(op.clone(), cx));
     design::sheet_row(
         format!("settings/agents/{}/{slug}", agent.number),
-        [word, words::WORKING][usize::from(setting)],
+        [word, say!(working)][usize::from(setting)],
         ladder,
         theme,
         press,
@@ -423,8 +427,13 @@ fn rename(
     let number = agent.number;
     let form = view.rename_agent.get(&number)?;
     let label = words::rename_field(&agent.name);
-    let problem = problem_of(form, words::RENAME.empty);
-    let input = name_input(rename_id(number), form, label.clone(), words::RENAME.prompt);
+    let problem = problem_of(form, words::RENAME.empty.said());
+    let input = name_input(
+        rename_id(number),
+        form,
+        label.clone(),
+        words::RENAME.prompt.said(),
+    );
     let save = cx
         .listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.submit_rename_agent(number, cx));
     let cancel = cx
@@ -439,7 +448,7 @@ fn rename(
         )
         .child(verbs(
             &format!("settings/agents/{number}/rename"),
-            [words::RENAME.verb, words::RENAME.busy],
+            [words::RENAME.verb.said(), words::RENAME.busy.said()],
             form.busy(),
             save,
             cancel,
@@ -471,7 +480,7 @@ fn answers_form(
         v.open_sheet(Sheet::Actions(number), cx)
     });
     let saving = match chooses {
-        true => format!(" · {}", words::SAVING),
+        true => format!(" · {}", say!(saving)),
         false => String::new(),
     };
     column(format!("settings/agents/{number}/answering"))
@@ -479,7 +488,7 @@ fn answers_form(
         .p(design::space::BLOCK)
         .pb(design::space::BLOCK)
         .child({
-            let said = format!("{}{saving}", words::WHO_IT_ANSWERS);
+            let said = format!("{}{saving}", say!(who_it_answers));
             let line = note(said, theme.muted, ladder).id("answering-note");
             match chooses {
                 true => design::spinner_after(line, theme),
@@ -488,7 +497,11 @@ fn answers_form(
         })
         .child(ownership_choices(agent, shown, cx, ladder, theme))
         .when(view.whom(agent) == &Ownership::Anyone, |block| {
-            block.child(note(words::ANYONE_WARNING, theme.warning, ladder))
+            block.child(note(
+                say!(anyone_on_network_can_tell),
+                theme.warning,
+                ladder,
+            ))
         })
         .children(refused.map(|why| refusal("answers-refused", why, ladder, theme)))
         .children(people)
@@ -496,7 +509,7 @@ fn answers_form(
             div().flex().child(
                 design::button(
                     format!("settings/agents/{number}/answers/done"),
-                    "Done",
+                    say!(done),
                     ladder,
                     theme,
                     done,
@@ -518,7 +531,7 @@ fn people(
 ) -> Stateful<Div> {
     let adds = answering.adds();
     let form = &answering.form;
-    let problem = problem_of(form, words::ADD_PERSON.empty);
+    let problem = problem_of(form, words::ADD_PERSON.empty.said());
     let number = agent.number;
     let listed = agent.ownership.listed();
     let label = words::person_field(&agent.name);
@@ -526,7 +539,7 @@ fn people(
         format!("settings/agents/{number}/answers/name"),
         form,
         label.clone(),
-        words::ADD_PERSON.prompt,
+        words::ADD_PERSON.prompt.said(),
     );
     let add = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
         v.submit_listed_person(number, cx)
@@ -545,7 +558,7 @@ fn people(
             }),
         )
         .when(listed.is_empty(), |people| {
-            people.child(note(words::NOBODY_LISTED, theme.muted, ladder))
+            people.child(note(say!(add_people_by_name_or), theme.muted, ladder))
         })
         .child(
             design::field(input, ladder, theme)
@@ -556,13 +569,14 @@ fn people(
             div().flex().child(
                 design::button(
                     format!("settings/agents/{number}/answers/add"),
-                    [words::ADD_PERSON.verb, words::ADD_PERSON.busy][usize::from(adds)],
+                    [words::ADD_PERSON.verb.said(), words::ADD_PERSON.busy.said()]
+                        [usize::from(adds)],
                     ladder,
                     theme,
                     add,
                 )
                 .kind(ButtonKind::Outline)
-                .turns([words::ADD_PERSON.verb, words::ADD_PERSON.busy])
+                .turns([words::ADD_PERSON.verb.said(), words::ADD_PERSON.busy.said()])
                 .busy(adds)
                 .enabled(!view.writing() | adds),
             ),
@@ -601,13 +615,13 @@ fn person_row(
         .child(
             design::button(
                 format!("settings/agents/{number}/answers/{id}/remove"),
-                [words::REMOVE, words::REMOVING][usize::from(removes)],
+                [say!(remove), say!(removing)][usize::from(removes)],
                 ladder,
                 theme,
                 remove,
             )
-            .turns([words::REMOVE, words::REMOVING])
-            .named(words::acts_on(words::REMOVE, &name))
+            .turns([say!(remove), say!(removing)])
+            .named(words::acts_on(say!(remove), &name))
             .kind(ButtonKind::Quiet)
             .small()
             .busy(removes)
@@ -622,25 +636,28 @@ fn create_agent(
     theme: &Theme,
 ) -> AnyElement {
     let form = &view.create_agent;
-    let problem = problem_of(form, words::CREATE_AGENT.empty);
+    let problem = problem_of(form, words::CREATE_AGENT.empty.said());
     let input = name_input(
         CREATE_NAME,
         form,
-        words::AGENT_NAME,
-        words::CREATE_AGENT.prompt,
+        say!(agent_name),
+        words::CREATE_AGENT.prompt.said(),
     )
     .on_submit(cx.listener(|v: &mut Settings, _: &(), _, cx| v.submit_create_agent(cx)));
     let create = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.submit_create_agent(cx));
     let cancel = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.close_sheet(cx));
     add_sheet(
         "settings/agents/create",
-        words::CREATE_AGENT_TITLE,
+        say!(connect_external_agent),
         design::field(input, ladder, theme)
-            .label(words::AGENT_NAME)
+            .label(say!(agent_name))
             .when_some(problem, design::Field::problem),
         verbs(
             "settings/agents/create",
-            [words::CREATE_AGENT.verb, words::CREATE_AGENT.busy],
+            [
+                words::CREATE_AGENT.verb.said(),
+                words::CREATE_AGENT.busy.said(),
+            ],
             form.busy(),
             create,
             cancel,
@@ -662,29 +679,29 @@ fn add_key(
     let request = Textarea::new(
         "settings/agents/key/request",
         &form.text,
-        words::KEY_REQUEST,
+        say!(agent_key_request),
     )
-    .placeholder(words::ADD_KEY.prompt)
+    .placeholder(words::ADD_KEY.prompt.said())
     .read_only(form.busy());
     let add = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.submit_agent_key(cx));
     let cancel = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.close_sheet(cx));
     add_sheet(
         "settings/agents/key",
-        words::ADD_KEY_TITLE,
+        say!(add_key_to_agent),
         design::field(request, ladder, theme)
             .mono()
-            .label(words::KEY_REQUEST)
+            .label(say!(agent_key_request))
             .caption(view.key_for.map_or_else(
-                || words::ADD_KEY_WHY.to_owned(),
+                || say!(paste_key_request_agents_device).to_owned(),
                 |(n, made)| words::key_for(n, made),
             ))
             .when_some(
-                problem_of(form, words::ADD_KEY.empty),
+                problem_of(form, words::ADD_KEY.empty.said()),
                 design::Field::problem,
             ),
         verbs(
             "settings/agents/key",
-            [words::ADD_KEY.verb, words::ADD_KEY.busy],
+            [words::ADD_KEY.verb.said(), words::ADD_KEY.busy.said()],
             form.busy(),
             add,
             cancel,
@@ -735,7 +752,7 @@ fn verbs(
     design::form_verbs(
         design::button(
             format!("{base}/cancel"),
-            words::CANCEL,
+            say!(cancel),
             ladder,
             theme,
             cancel,

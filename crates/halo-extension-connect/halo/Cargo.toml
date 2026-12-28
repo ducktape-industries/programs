@@ -7,6 +7,9 @@ license.workspace = true
 # connect's placed code: the HTTP door on lane ducktape-industries/connect/mcp where a node that
 # places connect answers OAuth and MCP for outside agent products.
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }

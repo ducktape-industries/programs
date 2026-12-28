@@ -197,7 +197,11 @@ impl Sketches {
         let whole = areas.reduce(enclose);
         e.selected = standing;
         if !gone.is_empty() {
-            let gone = format!("Deleted since: {} of these {}", gone.len(), named.len());
+            let gone = say!(
+                deleted_since_gone_of_these,
+                gone = gone.len(),
+                named = named.len()
+            );
             e.notice = Some(Notice::Said(gone));
         }
         if e.panel.typing().is_none() {
@@ -211,7 +215,7 @@ impl Sketches {
             return;
         };
         if !(1..=self.editor.number()).contains(&n) {
-            self.editor.notice = Some(Notice::Said("No such change".into()));
+            self.editor.notice = Some(Notice::Said(say!(no_such_change).into()));
             cx.notify();
             return;
         }

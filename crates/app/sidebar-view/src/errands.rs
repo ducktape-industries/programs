@@ -324,22 +324,13 @@ async fn the_qa_room(host: &Host, chat: &str) -> Result<Resource, Error> {
     let mut rooms = rooms.await?.into_iter().filter(is_qa);
     match (rooms.next(), rooms.next()) {
         (Some(room), None) => Ok(room_of(chat, &room.id)),
-        (None, _) => Err(nowhere(says!(
-            "This network has no open #qa channel.",
-            "이 네트워크에 열린 #qa 채널이 없습니다."
-        ))),
-        (Some(_), Some(_)) => Err(nowhere(says!(
-            "This network has more than one open #qa channel.",
-            "이 네트워크에 열린 #qa 채널이 둘 이상입니다."
-        ))),
+        (None, _) => Err(nowhere(say!(this_network_has_no_open))),
+        (Some(_), Some(_)) => Err(nowhere(say!(this_network_has_more_than))),
     }
 }
 
 fn misplaced() -> Error {
-    nowhere(says!(
-        "What this network says of where reports go names no conversation on it.",
-        "이 네트워크가 신고를 받는 곳으로 정한 링크가 이 네트워크의 대화를 가리키지 않습니다."
-    ))
+    nowhere(say!(what_this_network_says_of))
 }
 
 fn nowhere(why: &str) -> Error {

@@ -26,12 +26,12 @@ pub(super) fn render(
     theme: &Theme,
 ) -> AnyElement {
     let new = cx.listener(|forge, _: &ClickEvent, window, cx| forge.start_repo(window, cx));
-    let page = design::page("forge-page-repos", "Forge", nav, ladder, theme)
+    let page = design::page("forge-page-repos", say!(forge), nav, ladder, theme)
         .caption(place(forge))
         .trailing(design::icon_button(
             id("forge-new-repo"),
             design::icon("plus", ladder.icon),
-            words::NEW_REPOSITORY,
+            say!(new_repository),
             ladder,
             theme,
             new,
@@ -70,10 +70,10 @@ fn filter(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Div {
     let input = Input::new(
         id("forge-repos-search"),
         &forge.search,
-        words::FILTER_BY_NAME,
+        say!(filter_by_name),
     )
     .virtual_keyboard(VirtualKeyboard::Search)
-    .placeholder(words::FILTER_BY_NAME);
+    .placeholder(say!(filter_by_name));
     div()
         .px(design::space::BLOCK)
         .pb(design::space::SM)
@@ -169,7 +169,7 @@ fn repositories(
         .filter(|card| card.name.to_lowercase().contains(&needle))
         .collect();
     let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.read_more(&repos_query(), cx));
-    let named = ("forge-repos-more", "repositories");
+    let named = ("forge-repos-more", say!(repositories_in_text));
     let more = design::show_more(cards.further(), named, ladder, theme, press);
     let more = more.map(IntoElement::into_any_element);
     let count = match (shown.len(), cards.goes_on()) {
@@ -186,8 +186,8 @@ fn repositories(
         (true, true) => design::empty_state(
             id("forge-repos-empty"),
             "hammer",
-            words::NO_REPOSITORIES_YET,
-            words::CREATE_ONE,
+            say!(no_repositories_yet),
+            say!(create_one_with_new_repository),
             ladder,
             theme,
         )
@@ -195,8 +195,8 @@ fn repositories(
         (true, false) => design::empty_state(
             id("forge-repos-empty"),
             "search",
-            words::NOTHING_MATCHES,
-            words::NO_REPOSITORY_MATCHES,
+            say!(nothing_matches),
+            say!(no_repository_here_has_this),
             ladder,
             theme,
         )
@@ -209,7 +209,7 @@ fn repositories(
 }
 
 fn section(count: String, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    design::section_head(id("forge-repos-head"), "Repositories", ladder, theme)
+    design::section_head(id("forge-repos-head"), say!(repositories), ladder, theme)
         .children((!count.is_empty()).then_some(count))
         .into_any_element()
 }
@@ -227,7 +227,7 @@ fn repo_list(
         .map(|info| repo_row(info, forge, ladder, theme))
         .collect();
     parts::rows_list(
-        ("forge-repos-list", "Repositories"),
+        ("forge-repos-list", say!(repositories)),
         (rows, goes_on),
         move |forge, index, _, cx| forge.open_repo(names[index].clone(), cx),
         forge,
@@ -246,7 +246,7 @@ fn repo_row(card: &RepoCard, forge: &Forge, ladder: &Ladder, theme: &Theme) -> R
     );
     let about = match &card.head {
         Some(head) => head.about.clone().unwrap_or_else(|| head.summary.clone()),
-        None => words::NO_COMMITS_YET.to_owned(),
+        None => say!(no_commits_yet).to_owned(),
     };
     let checks = card
         .head
@@ -309,14 +309,14 @@ pub(super) fn new_repository(
         .flex_col()
         .child(design::sheet_title(
             id("forge-new-repo-head"),
-            words::NEW_REPOSITORY,
+            say!(new_repository),
             ladder,
             theme,
         ))
         .child(body);
     design::sheet(
         id("forge-new-repo-sheet"),
-        words::NEW_REPOSITORY,
+        say!(new_repository),
         ladder,
         theme,
     )
@@ -339,14 +339,14 @@ fn name_field(
         cx.notify();
     });
     let create = cx.listener(|forge, _: &(), _, cx| forge.create_repo(cx));
-    let input = Input::new(id("forge-new-repo-name"), &form.name, "Name")
-        .placeholder(words::REPOSITORY_NAME)
+    let input = Input::new(id("forge-new-repo-name"), &form.name, say!(name))
+        .placeholder(say!(repository_name))
         .disabled(sending)
         .on_change(typed)
         .on_submit(create);
     design::field(input, ladder, theme)
-        .label("Name")
-        .caption(words::NAME_RULE)
+        .label(say!(name))
+        .caption(say!(letters_digits_dot_dash_underscore))
         .when_some(form.problem(), design::Field::problem)
 }
 
@@ -359,7 +359,7 @@ fn format_choice(form: &NewRepo, cx: &mut Context<Forge>, ladder: &Ladder, theme
     });
     let formats = design::segmented(
         id("forge-new-repo-format"),
-        words::OBJECT_FORMAT,
+        say!(object_format),
         ladder,
         theme,
         Some(usize::from(!form.sha1)),
@@ -379,9 +379,9 @@ fn format_choice(form: &NewRepo, cx: &mut Context<Forge>, ladder: &Ladder, theme
         .flex()
         .flex_col()
         .gap(design::space::XS)
-        .child(line(words::OBJECT_FORMAT))
+        .child(line(say!(object_format)))
         .child(formats)
-        .child(line(words::FORMAT_RULE))
+        .child(line(say!(pick_sha_1_to_push)))
 }
 
 fn new_repository_actions(
@@ -395,12 +395,24 @@ fn new_repository_actions(
     design::wraps(div().flex().gap(design::space::SM), ladder)
         .justify_end()
         .child(
-            design::button(id("forge-new-repo-cancel"), "Cancel", ladder, theme, cancel)
-                .kind(Kind::Quiet),
+            design::button(
+                id("forge-new-repo-cancel"),
+                say!(cancel),
+                ladder,
+                theme,
+                cancel,
+            )
+            .kind(Kind::Quiet),
         )
         .child(
-            design::button(id("forge-new-repo-create"), "Create", ladder, theme, create)
-                .kind(Kind::Primary)
-                .busy(sending),
+            design::button(
+                id("forge-new-repo-create"),
+                say!(create),
+                ladder,
+                theme,
+                create,
+            )
+            .kind(Kind::Primary)
+            .busy(sending),
         )
 }

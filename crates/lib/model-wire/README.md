@@ -211,8 +211,8 @@ or changed by a programs change and a Set, never by an app or node build. `sign_
 lists each provider the model program serves, by its `adapt::Provider`, with its name and its
 ways; each provider's ways are in its adapter module (`anthropic::WAYS`, `codex::WAYS`,
 `google::WAYS`). A way has an id (`claude`, `anthropic-key`, `chatgpt`, `openai-key`,
-`gemini-key`), the name a person reads (`Said`: in each language the catalog
-is written in), the base its account calls, and either a key (`Keyed`: the header the key rides
+`gemini-key`), whose account it is as its provider calls it (`brand`: `Claude`, `OpenAI`), from which the
+model program words the way's name, the base its account calls, and either a key (`Keyed`: the header the key rides
 in and its prefix) or a sign-in plan (`Plan`): the authorize and token URLs, the client id, the
 scopes, the redirect, whether the token request is a form, the extra authorize parameters, and the
 headers and ID-token claims the account keeps. `adapt::Provider::serving` and `Provider::hosts` read

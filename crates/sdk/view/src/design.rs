@@ -137,8 +137,8 @@ pub use disc::disc_button;
 pub use faces::{NAME_TAG_H, face, initialed, name_tag};
 pub(crate) use format::set_utc_offset;
 pub use format::{
-    ago, ago_in_words, clock, date, day, day_and_month, first_day_of_its_year, grouped, initial,
-    local, moment, plural,
+    ago, ago_in_words, clock, date, day, day_and_month, day_of, first_day_of_its_year, grouped,
+    hour, initial, local, moment, plural,
 };
 use frame_to_come::CardsFrame;
 pub use further::{Further, show_earlier, show_more};
@@ -1720,7 +1720,7 @@ fn refusal(
     .child(again)
 }
 
-pub const TRY_AGAIN: Words = Words::new("Try again", "다시 시도");
+pub const TRY_AGAIN: Words = crate::sentences::try_again;
 
 const NOTICE_ACTION: Rems = rem(30.);
 const NOTICE_SLOP: Rems = rem(8.);
@@ -4189,16 +4189,13 @@ pub fn link_card(
     open: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     let said = match card.unfolded {
-        true => says!("Hide it", "접기"),
-        false => says!("Show it here", "여기서 보기"),
+        true => say!(hide_it),
+        false => say!(show_it_here),
     };
     let nothing_to_unfold = matches!(card.shows, LinkShows::Drawn(None));
     let opens_it = match card.label.or(card.caption) {
-        Some(called) => says!(
-            format!("Open {called} separately"),
-            format!("{called} 따로 열기")
-        ),
-        None => says!("Open it separately", "따로 열기").to_owned(),
+        Some(called) => say!(open_called_separately, called),
+        None => say!(open_it_separately).to_owned(),
     };
     let is_named = card.label.is_some();
     let standing = card.standing.filter(|_| is_named);
@@ -4298,7 +4295,7 @@ pub fn link_card(
                 .justify_around()
                 .child(line(placeholder::TITLE))
                 .child(line(placeholder::CAPTION));
-            let reading = says!("Reading its name", "이름을 불러오는 중");
+            let reading = say!(reading_its_name);
             let naming = placeholder::region(format!("{id}-naming"), reading, shapes);
             words.relative().child(naming.absolute().inset_0())
         }

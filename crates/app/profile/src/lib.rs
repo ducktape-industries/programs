@@ -7,11 +7,13 @@ mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
+mod words;
 
 pub use profile_contract::*;
 pub use program::Profile;
 
 pub const ROLE: &str = "profile";
+pub const OWNED: [&str; 1] = [<state::Say as store::Kind>::KIND];
 pub(crate) const LOGO: &str = "logo";
 
 pub fn kinds() -> [(&'static str, Kind); 3] {
@@ -56,8 +58,26 @@ pub fn describe(op: &Op) -> describe::Description {
             "Exchange logos with every linked network".to_owned(),
             vec![],
         ),
+        Op::Say { language, lines } => (
+            format!("What the network's screens say in {language}"),
+            lines.iter().map(worded).collect(),
+        ),
     };
     describe::Description { title, fields }
+}
+
+fn worded(wording: &Wording) -> describe::Field {
+    let Wording {
+        name,
+        english,
+        line,
+        ..
+    } = wording;
+    let says = match line.is_empty() {
+        true => format!("{english}, as the screen itself says it"),
+        false => format!("{english} → {line}"),
+    };
+    describe::field(name, describe::Value::text(says))
 }
 
 fn shown(value: &Value) -> describe::Value {

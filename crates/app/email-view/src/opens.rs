@@ -13,7 +13,6 @@ use view::pictures::read_blob;
 use view::prelude::*;
 
 use crate::keys::Secrets;
-use crate::words;
 
 #[derive(Clone, PartialEq)]
 pub(crate) struct Opens {
@@ -37,7 +36,7 @@ pub(crate) struct Picture {
 }
 
 fn unopened() -> Error {
-    Error::new("unauthorized", words::UNOPENED)
+    Error::new("unauthorized", say!(this_device_cant_open_this_mail))
 }
 
 /// A mail's words as they are written, each address in them a link to itself, its scheme in the small
@@ -134,7 +133,8 @@ impl Opens {
             Way::In => mail::reading::read(&body),
             Way::Out { .. } => abi::decode::<Letter>(&body).ok().map(letter),
         };
-        let read = read.ok_or_else(|| Error::new("invalid_input", words::UNREADABLE))?;
+        let read =
+            read.ok_or_else(|| Error::new("invalid_input", say!(what_came_is_not_written)))?;
         Ok(Opened::of(read))
     }
 }

@@ -82,7 +82,7 @@ fn needing(held: &[HeldNotice]) -> NoticeMenuPart {
     let needing: Vec<_> = rings.chain(waits).collect();
     let more = needing.len().saturating_sub(NEEDING_SHOWN);
     let more = (more > 0).then(|| NoticeMenuRow {
-        words: says!(format!("{more} more…"), format!("{more}개 더…")),
+        words: say!(more_more, more),
         ..NoticeMenuRow::default()
     });
     let rows = needing.into_iter().take(NEEDING_SHOWN);
@@ -91,7 +91,7 @@ fn needing(held: &[HeldNotice]) -> NoticeMenuPart {
         ..row_of(notice, words)
     });
     NoticeMenuPart {
-        title: says!("Needs you", "확인이 필요한 것").to_owned(),
+        title: say!(needs_you).to_owned(),
         rows: rows.chain(more).collect(),
     }
 }
@@ -124,7 +124,7 @@ fn unread(held: &[HeldNotice]) -> NoticeMenuPart {
         }
     });
     NoticeMenuPart {
-        title: says!("Unread", "읽지 않음").to_owned(),
+        title: say!(unread).to_owned(),
         rows: rows.collect(),
     }
 }

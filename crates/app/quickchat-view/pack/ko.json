@@ -1,0 +1,134 @@
+{
+  "account_number": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "agent_new_quickchats_open_with": [
+    "The agent new quickchats open with",
+    "새 퀵챗을 함께 시작할 에이전트"
+  ],
+  "ask": [
+    "Ask…",
+    "묻기…"
+  ],
+  "ask_agent": [
+    "ask an agent",
+    "에이전트에게 물으려면"
+  ],
+  "ask_name": [
+    "Ask {name}…",
+    "{name}에게 묻기…"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "choose_agent": [
+    "Choose an agent",
+    "에이전트 고르기"
+  ],
+  "find_agent": [
+    "Find an agent",
+    "에이전트 찾기"
+  ],
+  "name_choose_agent": [
+    "{name}, Choose an agent",
+    "{name}, 에이전트 고르기"
+  ],
+  "new_quickchat": [
+    "New quickchat",
+    "새 퀵챗"
+  ],
+  "no_agent_answers_you_here": [
+    "No agent answers you here yet. Set one up in Agents.",
+    "아직 여기서 답하는 에이전트가 없습니다. ‘에이전트’에서 만드세요."
+  ],
+  "no_agent_by_that_name": [
+    "No agent by that name",
+    "그런 이름의 에이전트가 없습니다"
+  ],
+  "no_quickchats_yet": [
+    "No quickchats yet",
+    "아직 퀵챗 없음"
+  ],
+  "no_such_quickchat": [
+    "No such quickchat",
+    "그런 퀵챗이 없습니다"
+  ],
+  "open_agents": [
+    "Open Agents",
+    "‘에이전트’ 열기"
+  ],
+  "opens_new_quickchat_with_name": [
+    "Opens a new quickchat with {name}.",
+    "{name, particle, 과/와} 새 퀵챗을 엽니다."
+  ],
+  "quickchat": [
+    "Quickchat",
+    "퀵챗"
+  ],
+  "quickchats": [
+    "Quickchats",
+    "퀵챗"
+  ],
+  "quickchats_name": [
+    "The quickchat’s name",
+    "퀵챗 이름"
+  ],
+  "reading": [
+    "Reading",
+    "불러오는 중"
+  ],
+  "rename_this_quickchat": [
+    "Rename this quickchat",
+    "이 퀵챗 이름 바꾸기"
+  ],
+  "renamed_to_name": [
+    "Renamed to {name}",
+    "이름을 {name, particle, 으로/로} 바꿈"
+  ],
+  "renaming_to_name_why": [
+    "Renaming to “{name}”: {why}",
+    "이름을 “{name}”으로 바꾸지 못했습니다: {why}"
+  ],
+  "save": [
+    "Save",
+    "저장"
+  ],
+  "send": [
+    "Send",
+    "보내기"
+  ],
+  "sent": [
+    "Sent",
+    "보냄"
+  ],
+  "sent_but_no_answer_came": [
+    "Sent, but no answer came back. Send again to check: it won't open a second quickchat.",
+    "보냈지만 답이 오지 않았습니다. 다시 보내 확인하세요. 퀵챗이 하나 더 열리지는 않습니다."
+  ],
+  "this_network_holds_no_quickchat": [
+    "This network holds no quickchat by that number.",
+    "이 네트워크에는 그 번호의 퀵챗이 없습니다."
+  ],
+  "title_rename": [
+    "{title}, Rename this quickchat",
+    "{title}, 이 퀵챗 이름 바꾸기"
+  ],
+  "with_name": [
+    "with {name}",
+    "상대: {name}"
+  ],
+  "write_to_agent_to_start": [
+    "Write to an agent to start one.",
+    "에이전트에게 글을 쓰면 퀵챗이 시작됩니다."
+  ],
+  "your_question_text_was_not": [
+    "Your question “{text}” was not sent: {why}",
+    "질문 “{text}”을 보내지 못했습니다: {why}"
+  ],
+  "your_quickchats": [
+    "your quickchats",
+    "내 퀵챗"
+  ]
+}

@@ -2,6 +2,7 @@ use abi::BlobId;
 use abi::bulk;
 
 use super::*;
+use crate::sentences::PACK;
 
 const CHIEF: u64 = 20;
 const TEAM: u64 = 7;
@@ -192,7 +193,7 @@ fn a_file_first_written_on_a_resume_is_chiefs_to_write_too() {
 fn chief_is_called_in_the_language_its_founder_reads_and_in_english_otherwise() {
     let notice = |languages: &[&str]| {
         let languages: Vec<String> = languages.iter().map(|tag| (*tag).to_owned()).collect();
-        let called = first_greeting(CHIEF, 4, &languages);
+        let called = PACK.speech(&languages).saying(|| first_greeting(CHIEF, 4));
         let conversations_contract::Op::Notify {
             message_id,
             notice,

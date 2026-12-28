@@ -376,8 +376,7 @@ impl Pages {
             self.says_of_the_page(words::NOTHING_TO_PASTE.to_owned());
             return;
         }
-        let nothing = words::NOTHING_TO_PASTE.in_each();
-        (self.open_page.said).take_if(|said| nothing.contains(&said.as_str()));
+        (self.open_page.said).take_if(|said| *said == words::NOTHING_TO_PASTE);
         let names: Vec<&str> = files.iter().map(Held::name).collect();
         let is_words = files.is_empty() | !only_names(&text, &names);
         if is_words {
@@ -501,10 +500,8 @@ impl Pages {
             return Vec::new();
         };
         let hit = |label: Words| {
-            label
-                .in_each()
-                .iter()
-                .any(|said| said.to_lowercase().contains(&query))
+            let is_said = |said: &str| said.to_lowercase().contains(&query);
+            is_said(&label) | label.in_each().any(|(_, said)| is_said(said))
         };
         match menu.kind {
             MenuKind::Blocks | MenuKind::TurnInto => {

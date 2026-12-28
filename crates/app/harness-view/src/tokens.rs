@@ -53,17 +53,17 @@ impl Range {
 
     pub fn label(self) -> &'static str {
         match self {
-            Range::Day => "24 hours",
-            Range::Week => "7 days",
-            Range::Month => "30 days",
+            Range::Day => say!(n24_hours),
+            Range::Week => say!(n7_days),
+            Range::Month => say!(n30_days),
         }
     }
 
     pub fn label_on_a_phone(self) -> &'static str {
         match self {
-            Range::Day => "24h",
-            Range::Week => "7d",
-            Range::Month => "30d",
+            Range::Day => say!(n24_hours_short),
+            Range::Week => say!(n7_days_short),
+            Range::Month => say!(n30_days_short),
         }
     }
 

@@ -2,9 +2,6 @@
 //! in: the checks of one commit of a linked change in one line, a run of posts in one linked place in
 //! another. What is said in the task's own talk is left to the talk.
 use ::task_contract::{Happened, Step, What};
-use view::design::plural;
-use view::particle;
-use view::prelude::*;
 
 use crate::read::status_word;
 use crate::told::{Told, gist};
@@ -55,21 +52,9 @@ impl Entry {
                 },
                 _,
             ) => checks_said(*every, *passed, *failed),
-            (Did::Posts(1), Some(by)) => says!(
-                format!("{by} wrote there"),
-                format!("{} 연결된 곳에 글을 남겼습니다", particle::subject(&by))
-            ),
-            (Did::Posts(times), Some(by)) => says!(
-                format!("{by} wrote there {times} times"),
-                format!(
-                    "{} 연결된 곳에 글을 {times}개 남겼습니다",
-                    particle::subject(&by)
-                )
-            ),
-            (Did::Posts(times), None) => says!(
-                format!("{times} messages there"),
-                format!("연결된 곳에 메시지 {times}개")
-            ),
+            (Did::Posts(1), Some(by)) => say!(by_wrote_there, by),
+            (Did::Posts(times), Some(by)) => say!(by_wrote_there_times_times, by, times),
+            (Did::Posts(times), None) => say!(times_messages_there, times),
         }
     }
 }
@@ -93,164 +78,75 @@ fn verdict_tone(verdict: &str) -> Tone {
 
 pub(crate) fn reviewed(verdict: &str, change: &str) -> String {
     match verdict_tone(verdict) {
-        Tone::Good => says!(
-            format!("approved {change}"),
-            format!("{} 승인했습니다", particle::object(change))
-        ),
-        Tone::Bad => says!(
-            format!("asked for more in {change}"),
-            format!("{change}의 수정을 요청했습니다")
-        ),
-        Tone::Plain => says!(
-            format!("commented on {change}"),
-            format!("{change}에 댓글을 남겼습니다")
-        ),
+        Tone::Good => say!(approved_change, change),
+        Tone::Bad => say!(asked_for_more_in_change, change),
+        Tone::Plain => say!(commented_on_change, change),
     }
 }
 
 fn happened_said(by: &str, happened: &Happened) -> String {
-    let by_them = particle::subject(by);
     match happened {
-        Happened::Opened { .. } => says!(
-            format!("{by} opened a code change"),
-            format!("{by_them} 코드 변경안을 올렸습니다")
-        ),
-        Happened::Pushed { .. } => says!(
-            format!("{by} pushed to the code change"),
-            format!("{by_them} 코드 변경안에 푸시했습니다")
-        ),
+        Happened::Opened { .. } => say!(by_opened_code_change, by),
+        Happened::Pushed { .. } => say!(by_pushed_to_code_change, by),
         Happened::Reviewed { verdict } | Happened::Review { verdict, .. } => {
-            let did = reviewed(verdict, says!("the code change", "코드 변경안"));
-            says!(format!("{by} {did}"), format!("{by_them} {did}"))
+            let did = reviewed(verdict, say!(the_code_change));
+            say!(by_did, by, did)
         }
-        Happened::Merged { .. } => says!(
-            format!("{by} merged the code change"),
-            format!("{by_them} 코드 변경안을 병합했습니다")
-        ),
-        Happened::Closed => says!(
-            format!("{by} closed the code change"),
-            format!("{by_them} 코드 변경안을 닫았습니다")
-        ),
+        Happened::Merged { .. } => say!(by_merged_code_change, by),
+        Happened::Closed => say!(by_closed_code_change, by),
         Happened::Checked { context, state, .. } => {
             let ended = match check_tone(state) {
-                Tone::Good => says!(state.as_str(), "통과"),
-                Tone::Bad => says!(state.as_str(), "실패"),
+                Tone::Good => say!(passed),
+                Tone::Bad => say!(failed),
                 Tone::Plain => state.as_str(),
             };
-            says!(
-                format!("{by} ran {context}: {ended}"),
-                format!("{by_them} {context} 검사를 실행했습니다: {ended}")
-            )
+            say!(by_ran_context_ended, by, context, ended)
         }
-        Happened::Said { .. } => says!(
-            format!("{by} wrote there"),
-            format!("{by_them} 연결된 곳에 글을 남겼습니다")
-        ),
+        Happened::Said { .. } => say!(by_wrote_there, by),
         Happened::Announced { text, .. } => format!("{by} {text}"),
-        Happened::Untold { .. } => says!(
-            format!("{by} could not tell who does it"),
-            format!("{by_them} 담당자에게 알리지 못했습니다")
-        ),
+        Happened::Untold { .. } => say!(by_could_not_tell_who, by),
     }
 }
 
 fn step_said(by: &str, what: &What, who: impl Fn(u64) -> String) -> String {
-    let by_them = particle::subject(by);
     match what {
-        What::Opened(_) => says!(
-            format!("{by} opened the task"),
-            format!("{by_them} 할 일을 만들었습니다")
-        ),
-        What::Now(_) => says!(
-            format!("{by} said where it stands"),
-            format!("{by_them} 진행 상황을 적었습니다")
-        ),
+        What::Opened(_) => say!(by_opened_task, by),
+        What::Now(_) => say!(by_said_where_it_stands, by),
         What::Status(status) => {
             let status = status_word((*status).into());
-            says!(
-                format!("{by} set it to {status}"),
-                format!("{by_them} 상태를 {} 바꿨습니다", particle::toward(status))
-            )
+            say!(by_set_it_to_status, by, status)
         }
-        What::Owner(Some(owner)) => says!(
-            format!("{by} gave it to {}", who(*owner)),
-            format!("{by_them} {}에게 맡겼습니다", who(*owner))
-        ),
-        What::Owner(None) => says!(
-            format!("{by} left it with no one"),
-            format!("{by_them} 담당자 지정을 해제했습니다")
-        ),
-        What::Title(_) => says!(
-            format!("{by} renamed it"),
-            format!("{by_them} 제목을 바꿨습니다")
-        ),
-        What::Linked(_) => says!(
-            format!("{by} linked"),
-            format!("{by_them} 링크를 추가했습니다")
-        ),
-        What::Unlinked(_) => says!(
-            format!("{by} took a link off"),
-            format!("{by_them} 링크를 제거했습니다")
-        ),
-        What::Note(_) => says!(
-            format!("{by} noted"),
-            format!("{by_them} 메모를 남겼습니다")
-        ),
-        What::Brief(_) => says!(
-            format!("{by} wrote the brief"),
-            format!("{by_them} 설명을 작성했습니다")
-        ),
-        What::Kind { kind, .. } if kind.is_empty() => says!(
-            format!("{by} took the name off a link"),
-            format!("{by_them} 링크 이름을 지웠습니다")
-        ),
-        What::Kind { kind, .. } => says!(
-            format!("{by} named a link {kind}"),
-            format!(
-                "{by_them} 링크 이름을 {} 정했습니다",
-                particle::toward(kind)
-            )
-        ),
+        What::Owner(Some(owner)) => say!(by_gave_it_to_owner, by, owner = who(*owner)),
+        What::Owner(None) => say!(by_left_it_with_no, by),
+        What::Title(_) => say!(by_renamed_it, by),
+        What::Linked(_) => say!(by_linked, by),
+        What::Unlinked(_) => say!(by_took_link_off, by),
+        What::Note(_) => say!(by_noted, by),
+        What::Brief(_) => say!(by_wrote_brief, by),
+        What::Kind { kind, .. } if kind.is_empty() => say!(by_took_name_off_link, by),
+        What::Kind { kind, .. } => say!(by_named_link_kind, by, kind),
         What::Happened { happened, .. } => happened_said(by, happened),
         What::Awaits {
             awaited: Some(awaited),
             ..
-        } => says!(
-            format!("{by} began to wait for {}’s answer", who(*awaited)),
-            format!("{by_them} {}의 답을 기다리기 시작했습니다", who(*awaited))
-        ),
-        What::Awaits { awaited: None, .. } => says!(
-            format!("{by} began to wait"),
-            format!("{by_them} 기다리기 시작했습니다")
-        ),
-        What::Unawaited(_) => says!(
-            format!("{by} stopped waiting"),
-            format!("{by_them} 대기를 끝냈습니다")
-        ),
+        } => say!(by_began_to_wait_for, by, awaited = who(*awaited)),
+        What::Awaits { awaited: None, .. } => say!(by_began_to_wait, by),
+        What::Unawaited(_) => say!(by_stopped_waiting, by),
     }
 }
 
 fn checks_said(every: usize, passed: usize, failed: usize) -> String {
-    let checks = says!(
-        plural(every as u64, "check", "checks"),
-        format!("검사 {every}개")
-    );
+    let checks = say!(checks, every);
     match (passed, failed) {
         (passed, 0) if passed == every => {
-            says!(format!("{checks} passed"), format!("{checks} 통과"))
+            say!(checks_passed, checks)
         }
-        (0, 0) => says!(format!("{checks} started"), format!("{checks} 시작")),
-        (passed, 0) => says!(
-            format!("{passed} of {checks} passed so far"),
-            format!("지금까지 {checks} 중 {passed}개 통과")
-        ),
+        (0, 0) => say!(checks_started, checks),
+        (passed, 0) => say!(passed_of_checks_passed_so, passed, checks),
         (_, failed) if failed == every => {
-            says!(format!("{checks} failed"), format!("{checks} 실패"))
+            say!(checks_failed, checks)
         }
-        (_, failed) => says!(
-            format!("{failed} of {checks} failed"),
-            format!("{checks} 중 {failed}개 실패")
-        ),
+        (_, failed) => say!(failed_of_checks_failed, failed, checks),
     }
 }
 

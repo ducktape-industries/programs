@@ -18,24 +18,24 @@ pub(super) fn row(cx: Cx, k: &Look) -> Stateful<Div> {
     let row = design::row("explorer-send-open", &k.ladder, &k.theme);
     design::pressed(row, &k.ladder)
         .role(Role::Button)
-        .aria_label(words::SEND_AN_OP)
+        .aria_label(say!(send_op))
         .focusable()
         .on_click(open)
         .child(
             design::one_line(div(), &k.ladder)
                 .flex_1()
-                .child(words::SEND_AN_OP),
+                .child(say!(send_op)),
         )
 }
 
 pub(super) fn sheet(view: &Explorer, sending: &Sending, cx: Cx, k: &Look) -> AnyElement {
     let title = words::send_to(&sending.program);
     let reread = cx.listener(|view: &mut Explorer, _: &TextChange, _, cx| view.read_op(cx));
-    let input = Input::new("explorer-send-op", &sending.op, words::OP)
-        .placeholder(words::OP_HINT)
+    let input = Input::new("explorer-send-op", &sending.op, say!(op))
+        .placeholder(say!(json_as_network_schema_shows_it))
         .on_change(reread);
     let field = design::field(input, &k.ladder, &k.theme)
-        .label(words::OP)
+        .label(say!(op))
         .mono();
     let problem = sending.problem.as_ref().map(|problem| {
         design::alerted(div().id("explorer-send-problem"))
@@ -51,16 +51,22 @@ pub(super) fn sheet(view: &Explorer, sending: &Sending, cx: Cx, k: &Look) -> Any
             view.copy(link.clone(), COPY_SENT, cx)
         });
         let answer = view.here.answers.of(COPY_SENT, cx);
-        design::button(COPY_SENT, "Copy link", &k.ladder, &k.theme, copy)
+        design::button(COPY_SENT, say!(copy_link), &k.ladder, &k.theme, copy)
             .kind(design::Kind::Outline)
-            .result(words::LINK_COPIED, answer)
+            .result(say!(link_copied), answer)
     });
     let verbs = design::form_verbs(
-        design::button("explorer-send-close", "Close", &k.ladder, &k.theme, close)
-            .kind(design::Kind::Quiet),
+        design::button(
+            "explorer-send-close",
+            say!(close),
+            &k.ladder,
+            &k.theme,
+            close,
+        )
+        .kind(design::Kind::Quiet),
         design::button(
             "explorer-send-submit",
-            words::SEND,
+            say!(send),
             &k.ladder,
             &k.theme,
             send,
@@ -108,7 +114,7 @@ fn said(view: &Explorer, sending: &Sending, cx: Cx, k: &Look) -> Option<AnyEleme
     match &sending.read {
         Read::Empty => None,
         Read::Reading => Some(
-            design::reading("explorer-send-read", words::READING_OP, &k.theme).into_any_element(),
+            design::reading("explorer-send-read", say!(reading_op), &k.theme).into_any_element(),
         ),
         Read::Unread(why) => Some(quiet(why.clone(), k.theme.danger)),
         Read::Op { said, .. } => Some(described(view, said, cx, k)),

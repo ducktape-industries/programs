@@ -548,15 +548,15 @@ unavailable.
 
 ## In the reader's language
 
-The view speaks Korean to whoever reads the app in Korean (view SDK README, "The language a view speaks"). What it
+The view speaks its reader's language (view SDK README, "The language a view speaks"). What it
 keeps of its own making is read again when that changes: `Folded` holds the language its messages were folded in and
 `Proposals` the one its cards were read in. A refusal and a note beside the composer keep the words they came in, since most are
 a program's own words, and go once there was time to read them.
 
 What goes into a post is the same in every language. A quote is written `> [Quoted message](link)`, and that text
 (`words::QUOTE_MARK`) is how a reader's view knows the line for a quote; `words::QUOTED` is only what is drawn in its
-place. An approval's outcome is posted in `Words::as_is`, and the refusal in it is worded by
-`Tongue::English.saying(..)`, whatever language who approved it reads.
+place. An approval's outcome is posted in English, and the refusal in it is worded by
+`sentence::in_english(..)`, whatever language who approved it reads.
 
 ## Who owns what
 

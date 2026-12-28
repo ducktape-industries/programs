@@ -439,7 +439,7 @@ impl Settings {
             Op::AnswerParty {
                 party, answered, ..
             } => words::answers_party(party, self.accounts.names(), *answered),
-            _ => words::SAVED.to_owned(),
+            _ => say!(saved).to_owned(),
         };
         let which: fn(&mut Answering) -> &mut Form = match &asked {
             state::Asked::Adds => |answering| &mut answering.form,
@@ -535,7 +535,7 @@ impl Settings {
             op,
             |v| &mut v.agent_key,
             self.sheet,
-            words::KEY_ADDED,
+            say!(key_added),
             |v, _| v.key_for = None,
             cx,
         );
@@ -606,7 +606,7 @@ impl Settings {
             match made {
                 Ok(made) => {
                     view.device.made = Some(view.made_invite(made, cx));
-                    view.results.say(words::INVITE_MADE);
+                    view.results.say(say!(invite_made));
                 }
                 Err(said) => {
                     view.device.problem = Some(InviteRefused {
@@ -691,7 +691,7 @@ impl Settings {
                 said,
             });
             if is_gone {
-                view.results.say(words::INVITE_WITHDRAWN);
+                view.results.say(say!(invite_withdrawn));
                 view.device.withdrawn = Some(withdrawn.clone());
             }
             let was_made =

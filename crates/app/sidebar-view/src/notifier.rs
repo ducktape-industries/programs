@@ -192,7 +192,7 @@ impl Notifier for SidebarNotices {
         Capability::Blob,
         Capability::Slot,
     ];
-    const SPEAKS: &'static [Tongue] = &[Tongue::Korean];
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
 
     fn new(cx: &mut Context<Self>) -> Self {
         cx.follow::<HostSession>((), |notices, session, cx| match session {

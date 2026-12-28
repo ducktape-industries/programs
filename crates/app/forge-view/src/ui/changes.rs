@@ -118,7 +118,7 @@ fn listed(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder
     let pressed = (query.clone(), shown.clone());
     let (list, items) = crate::ui::components::list(
         LIST,
-        "Changes",
+        say!(changes),
         count,
         Some(&forge.changes_scroll),
         forge,
@@ -262,7 +262,7 @@ fn change_row(
     if asked {
         line = line.child(badge(
             id(format!("forge-change-requested-{n}")),
-            design::capital(words::REVIEW_REQUESTED),
+            design::capital(say!(review_requested)),
             ladder,
             theme.accent_foreground,
             theme.accent_soft,
@@ -282,7 +282,7 @@ fn change_row(
 }
 
 pub(crate) fn change_said(summary: &ChangeSummary, author: &str, asked: bool) -> String {
-    let requested = asked.then_some(words::REVIEW_REQUESTED);
+    let requested = asked.then_some(say!(review_requested));
     let counts = &summary.verdicts;
     let verdicts = (counts.approve + counts.request_changes > 0)
         .then(|| words::verdicts(counts.approve, counts.request_changes));
@@ -328,13 +328,13 @@ fn filters(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladde
     const STATES: [Filter; 3] = [Filter::Open, Filter::Merged, Filter::Closed];
     let states = design::segmented(
         id("forge-filter-states"),
-        "Change state",
+        say!(change_state),
         ladder,
         theme,
         STATES.iter().position(|state| *state == forge.filter),
         STATES.map(|filter| {
             let label = match (filter, forge.open_changes()) {
-                (Filter::Open, Some(count)) => format!("Open {count}"),
+                (Filter::Open, Some(count)) => say!(open_count, count),
                 _ => filter.label().to_owned(),
             };
             (id(format!("forge-filter-{}", filter.slug())), label.into())
@@ -374,13 +374,13 @@ fn filters(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladde
                 Input::new(
                     id("forge-changes-search"),
                     &forge.change_search,
-                    "Search changes",
+                    say!(search_changes),
                 ),
                 &design::POINTER,
                 theme,
             )
             .w(SEARCH_W)
-            .placeholder(words::SEARCH_TITLES),
+            .placeholder(say!(search_titles)),
         ),
     )
     .into_any_element()
@@ -423,7 +423,7 @@ pub(crate) fn form(
             id("forge-change-form-title"),
             match form.edit {
                 Some(n) => words::edit_change(n),
-                None => words::NEW_CHANGE.to_owned(),
+                None => say!(new_change).to_owned(),
             },
             2,
             theme,
@@ -438,7 +438,7 @@ pub(crate) fn form(
             .child(div().flex_1())
             .child(button(
                 id("forge-change-cancel"),
-                "Cancel",
+                say!(cancel),
                 ladder,
                 theme,
                 cancel,
@@ -446,7 +446,11 @@ pub(crate) fn form(
             .child(
                 button(
                     id("forge-change-submit"),
-                    if form.edit.is_some() { "Save" } else { "Open" },
+                    if form.edit.is_some() {
+                        say!(save)
+                    } else {
+                        say!(open)
+                    },
                     ladder,
                     theme,
                     submit,
@@ -467,9 +471,9 @@ fn form_fields(form: &ChangeForm, forge: &Forge, cx: &mut Context<Forge>, theme:
         }
         cx.notify();
     });
-    let title = Input::new(id("forge-change-title"), &form.title, "Change title")
+    let title = Input::new(id("forge-change-title"), &form.title, say!(change_title))
         .w_full()
-        .placeholder(words::TITLE_PROMPT)
+        .placeholder(say!(what_this_change_does))
         .disabled(sending)
         .on_change(title)
         .when(forge.may_write(), |title| {
@@ -486,11 +490,11 @@ fn form_fields(form: &ChangeForm, forge: &Forge, cx: &mut Context<Forge>, theme:
         .child(title)
         .child(
             design::field_box(
-                Textarea::new(id("forge-change-body"), &form.body, "Change body"),
+                Textarea::new(id("forge-change-body"), &form.body, say!(change_body)),
                 &design::POINTER,
                 theme,
             )
-            .placeholder(words::BODY_PROMPT)
+            .placeholder(say!(why_it_changes))
             .disabled(sending)
             .min_h(design::size::CONTROL * 4.)
             .w_full(),
@@ -513,14 +517,14 @@ fn reviewers(
             }
         }
     };
-    let named = ("forge-reviewers", words::REVIEWERS);
+    let named = ("forge-reviewers", say!(reviewers));
     let (row, people) = people_picker(forge, named, &form.reviewers, toggle, cx, theme, ladder);
     let row = row
         .flex()
         .flex_wrap()
         .items_center()
         .gap(design::space::XXS)
-        .child(quiet(words::REVIEWERS, theme))
+        .child(quiet(say!(reviewers), theme))
         .children(people);
     div()
         .id(id("forge-change-reviewers"))
@@ -539,7 +543,7 @@ pub(crate) fn people_picker(
 ) -> (Stateful<Div>, Vec<AnyElement>) {
     let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.show_more_people(cx));
     let (more, further) = (format!("{key}-more"), forge.people.further());
-    let more = design::show_more(further, (&more, "people"), ladder, theme, press);
+    let more = design::show_more(further, (&more, say!(people)), ladder, theme, press);
     let more = more.map(|more| more.px_0().into_any_element());
     let offered = forge.offered();
     let others = chosen.iter().filter(|person| !offered.contains(person));
@@ -560,7 +564,7 @@ pub(crate) fn people_picker(
     if presses.is_empty() {
         let nobody = || match forge.people.is_loading() {
             true => reading("forge-people", words::READING_PEOPLE, theme, ladder),
-            false => quiet(words::NO_MEMBER, theme),
+            false => quiet(say!(no_member_has_this_name), theme),
         };
         return (div().id(key), vec![more.unwrap_or_else(nobody)]);
     }

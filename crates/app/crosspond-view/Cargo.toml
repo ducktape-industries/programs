@@ -13,6 +13,9 @@ view = { path = "../../sdk/view" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
 serde.workspace = true
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [package.metadata.ducktape]
 ships = true
 rides = "crosspond"

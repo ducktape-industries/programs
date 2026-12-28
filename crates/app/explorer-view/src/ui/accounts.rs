@@ -20,7 +20,7 @@ pub(super) fn accounts(
         Ok(listed) => listed,
         Err(Some(refusal)) => return failed(&design::sentence(&refusal), cx, theme, ladder),
         Err(None) => {
-            let reads = words::READING_ACCOUNTS;
+            let reads = say!(reading_accounts);
             return rows_to_come("explorer-accounts-loading", reads, theme, ladder);
         }
     };
@@ -30,7 +30,7 @@ pub(super) fn accounts(
     };
     let reads_on = listed.goes_on() & refused.is_none();
     let count = listed.rows().len() + usize::from(reads_on);
-    let list = rows("explorer-accounts-list", "Accounts", view).goes_on(reads_on);
+    let list = rows("explorer-accounts-list", say!(accounts), view).goes_on(reads_on);
     let list = list.ranged(
         count,
         |view, index| {
@@ -52,11 +52,11 @@ pub(super) fn accounts(
                 Some(account) => account_row(view, &list, account, theme),
                 None => row(
                     "explorer-accounts-more".into(),
-                    words::READING_ACCOUNTS.into(),
+                    say!(reading_accounts).into(),
                     String::new(),
                     theme,
                 )
-                .child(design::reading("reading", words::READING_ACCOUNTS, theme)),
+                .child(design::reading("reading", say!(reading_accounts), theme)),
             };
             range.map(row).collect()
         },
@@ -70,7 +70,7 @@ pub(super) fn accounts(
         .flex()
         .flex_col()
         .child(
-            heading("explorer-accounts-heading", "Accounts", counted, theme)
+            heading("explorer-accounts-heading", say!(accounts), counted, theme)
                 .mr(design::bar_room(ladder.touch)),
         )
         .children(refused)
@@ -88,9 +88,14 @@ fn account_row(
     let sent = list.sent_by(account.number);
     let face = design::face(view.wearer(account), design::size::AVATAR, theme);
     let kind = view.kind_of(account);
-    let devices = plural(account.keys().len() as u64, "device", "devices");
+    let devices = say!(devices, account = account.keys().len());
     let says = [
-        Some(format!("number {}, {kind}, {devices}", account.number)),
+        Some(say!(
+            number_number_kind_devices,
+            number = account.number,
+            kind,
+            devices
+        )),
         sent.map(words::tx_count),
     ];
     let says: Vec<String> = says.into_iter().flatten().collect();
@@ -125,15 +130,15 @@ fn acted(
         Ok(acted) if !page.days.is_to_come() => acted,
         Err(Some(refusal)) => return failed(&design::sentence(&refusal), cx, theme, ladder),
         Ok(_) | Err(None) => {
-            let reads = words::READING_ACTIVITY;
+            let reads = say!(reading_activity);
             return rows_to_come("explorer-activity-loading", reads, theme, ladder);
         }
     };
     let (none, more) = (acted.rows().is_empty(), acted.goes_on());
     if none {
-        return quiet("explorer-no-activity", words::NO_ACTIVITY, theme);
+        return quiet("explorer-no-activity", say!(no_activity_recorded), theme);
     }
-    let list = rows(ACTIVITY, "Activity", view).goes_on(more);
+    let list = rows(ACTIVITY, say!(activity), view).goes_on(more);
     let older = more.then(|| {
         let read =
             |view: &mut Explorer, _: &mut Window, cx: &mut Context<Explorer>| read_older(view, cx);
@@ -142,7 +147,7 @@ fn acted(
             .py(design::space::SM)
             .child(press(
                 "explorer-activity-older",
-                words::SHOW_OLDER,
+                say!(show_older),
                 cx,
                 theme,
                 read,
@@ -182,7 +187,7 @@ pub(super) fn account(
         if !page.is_no_one() {
             return page_to_come(
                 "explorer-account-loading",
-                words::READING_ACCOUNT,
+                say!(reading_account),
                 theme,
                 ladder,
             );
@@ -191,7 +196,7 @@ pub(super) fn account(
             "explorer-no-account",
             "user-x",
             words::no_account(page.number),
-            words::NO_ACCOUNT_HERE,
+            say!(no_account_has_this_number),
             ladder,
             theme,
         )
@@ -213,7 +218,7 @@ pub(super) fn account(
         .border_color(theme.border)
         .child(heading(
             "explorer-activity-heading",
-            "Activity",
+            say!(activity),
             Some(beside_the_name.into_any_element()),
             theme,
         ))
@@ -245,11 +250,11 @@ fn title(
     theme: &Theme,
 ) -> impl IntoElement {
     let name = &account.card.name;
-    let about = format!(
-        "account {} · {} · {}",
-        account.number,
-        view.kind_of(account),
-        plural(account.keys().len() as u64, "device", "devices")
+    let about = say!(
+        account_number_account_devices,
+        number = account.number,
+        account = view.kind_of(account),
+        keys = account.keys().len()
     );
     let face = design::face(view.wearer(account), PAGE_AVATAR, theme);
     div()
@@ -291,7 +296,7 @@ fn title(
 
 pub(super) fn blocked(page: &OpenAccount, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
     let (id, ink, under) = ("explorer-blocked", theme.muted, theme.surface_raised);
-    let badge = || design::badge(id, words::BLOCKED, ladder, ink, under);
+    let badge = || design::badge(id, say!(blocked), ladder, ink, under);
     page.is_blocked().then(badge)
 }
 
@@ -299,7 +304,7 @@ fn open_dm(link: String, theme: &Theme) -> AnyElement {
     let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
     design::button(
         "explorer-open-dm",
-        words::OPEN_DM,
+        say!(open_dm),
         &design::POINTER,
         theme,
         open,
@@ -315,7 +320,7 @@ pub(super) fn key_id(
     cx: &Context<Explorer>,
     look: (&Ladder, &Theme),
 ) -> Div {
-    let named = (format!("explorer-device-key-{index}"), "key");
+    let named = (format!("explorer-device-key-{index}"), say!(key_in_text));
     div()
         .flex()
         .items_center()
@@ -327,7 +332,7 @@ pub(super) fn key_id(
 pub(super) fn last_used(page: &OpenAccount, key: &identity_contract::Key) -> Div {
     match page.last_signed(&key.key) {
         Some(last) => aged(last, words::last_used),
-        None if page.knows_activity() => mono(words::NOT_USED_LATELY),
+        None if page.knows_activity() => mono(say!(not_used_lately)),
         None => div(),
     }
 }
@@ -372,8 +377,8 @@ fn side(
     });
     let devices: Vec<Stateful<Div>> = devices.collect();
     let used = page.programs_used();
-    let used_heading =
-        (!used.is_empty()).then(|| heading("explorer-used-heading", "Programs used", None, theme));
+    let used_heading = (!used.is_empty())
+        .then(|| heading("explorer-used-heading", say!(programs_used), None, theme));
     let programs = used.into_iter().map(|(program, count)| {
         let sent = link(
             view,
@@ -404,7 +409,7 @@ fn side(
         .flex_shrink_0()
         .child(heading(
             "explorer-devices-heading",
-            "Devices",
+            say!(devices_heading),
             Some(caption(grouped(account.keys().len() as u64), theme)),
             theme,
         ))

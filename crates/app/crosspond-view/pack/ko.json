@@ -1,0 +1,378 @@
+{
+  "account_n": [
+    "account {n}",
+    "계정 {n}"
+  ],
+  "account_number": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "any_of_numbers": [
+    "any of {numbers}",
+    "{numbers} 중 하나"
+  ],
+  "bytes_answered": [
+    "{bytes, plural, one {# byte} other {# bytes}} answered",
+    "{bytes}바이트로 답함"
+  ],
+  "close": [
+    "Close",
+    "닫기"
+  ],
+  "close_packet_seq": [
+    "Close packet {seq}",
+    "패킷 {seq} 닫기"
+  ],
+  "closed": [
+    "Closed",
+    "닫힘"
+  ],
+  "closed_with_its_link": [
+    "closed with its link",
+    "연결과 함께 닫힘"
+  ],
+  "crosspond_did_not_read_message": [
+    "Crosspond did not read: {message}",
+    "Crosspond를 읽을 수 없습니다: {message}"
+  ],
+  "days_and_hours": [
+    "{days} d {hours} h",
+    "{days}일 {hours}시간"
+  ],
+  "deadline_at": [
+    "deadline {at}",
+    "기한 {at}"
+  ],
+  "did_not_read_message": [
+    "did not read: {message}",
+    "읽을 수 없음: {message}"
+  ],
+  "done": [
+    "done",
+    "완료"
+  ],
+  "done_refused_there_sentence": [
+    "done, refused there: {sentence}",
+    "완료, 상대 쪽에서 거부함: {sentence}"
+  ],
+  "each_open_port_and_links": [
+    "each open port and the links it takes from",
+    "열린 포트와 각 포트가 받는 연결"
+  ],
+  "each_open_port_and_which": [
+    "each open port and which of {links} it takes from",
+    "열린 포트와 {links} 중 각 포트가 받는 연결"
+  ],
+  "epochs_of_epoch_length_blocks": [
+    "epochs of {epoch_length, number} blocks",
+    "에포크당 블록 {epoch_length, number}개"
+  ],
+  "first_rows_are_shown": [
+    "The first {rows} are shown.",
+    "처음 {rows}개만 표시합니다."
+  ],
+  "header_held": [
+    "Header held",
+    "보관한 헤더"
+  ],
+  "holder": [
+    "Holder",
+    "보유자"
+  ],
+  "hours_and_minutes": [
+    "{hours} h {minutes} min",
+    "{hours}시간 {minutes}분"
+  ],
+  "its_run_has_not_replied": [
+    "its run has not replied",
+    "아직 답이 없음"
+  ],
+  "letters_do_not_get_through": [
+    "Letters do not get through: {refused}",
+    "상대에게 전달되지 않습니다: {refused}"
+  ],
+  "link": [
+    "The link",
+    "연결 정보"
+  ],
+  "link_has_no_row": [
+    "The link has no row.",
+    "연결 정보가 없습니다."
+  ],
+  "link_link": [
+    "link {link}",
+    "연결 {link}"
+  ],
+  "links": [
+    "{read, plural, one {# link} other {# links}}",
+    "연결 {read}개"
+  ],
+  "links_heading": [
+    "Links",
+    "연결"
+  ],
+  "more_links": [
+    "More links",
+    "나머지 연결"
+  ],
+  "more_links_did_not_read": [
+    "More links did not read: {message}",
+    "나머지 연결을 읽을 수 없습니다: {message}"
+  ],
+  "more_more": [
+    "{more} more",
+    "{more}개 더"
+  ],
+  "name_account_from": [
+    "{name} · account {from}",
+    "{name} · 계정 {from}"
+  ],
+  "name_account_number": [
+    "{name} (account {number})",
+    "{name}(계정 {number})"
+  ],
+  "name_to_port_sent_at": [
+    "{name} to {port}, sent at {sent}, account {from}",
+    "{name}, {port} 포트로, {sent}에 보냄, 계정 {from}"
+  ],
+  "network": [
+    "Network",
+    "네트워크"
+  ],
+  "networks_id": [
+    "the network’s id",
+    "네트워크 ID"
+  ],
+  "newest_block_whose_header_link": [
+    "the newest block whose header the link holds",
+    "이 연결이 보관한 헤더 중 가장 새로운 블록"
+  ],
+  "next_in": [
+    "Next in",
+    "다음 수신 번호"
+  ],
+  "next_out": [
+    "Next out",
+    "다음 발신 번호"
+  ],
+  "no_deadline": [
+    "no deadline",
+    "기한 없음"
+  ],
+  "no_link_to_another_network": [
+    "No link to another network.",
+    "다른 네트워크와 연결되어 있지 않습니다."
+  ],
+  "no_receipt_kept": [
+    "No receipt kept.",
+    "보관된 영수증이 없습니다."
+  ],
+  "no_status_kept": [
+    "no status kept",
+    "보관된 상태 없음"
+  ],
+  "none": [
+    "none",
+    "없음"
+  ],
+  "not_read": [
+    "not read",
+    "읽지 못함"
+  ],
+  "nothing_owed": [
+    "nothing owed",
+    "밀린 것 없음"
+  ],
+  "oldest_seq_seq_age": [
+    "oldest seq {seq}{age}",
+    "가장 오래된 번호 {seq}{age}"
+  ],
+  "op": [
+    "Op",
+    "작업"
+  ],
+  "op_bytes_for_port": [
+    "{op} bytes for {port}",
+    "{port} 포트로 보낸 {op}바이트"
+  ],
+  "open": [
+    "Open",
+    "열림"
+  ],
+  "open_link_to_name": [
+    "Open the link to {name}",
+    "{name} 연결 열기"
+  ],
+  "open_packet_seq": [
+    "Open packet {seq}",
+    "패킷 {seq} 열기"
+  ],
+  "over_links": [
+    "over {read, plural, one {# link} other {# links}}",
+    "연결 {read}개 이상"
+  ],
+  "over_read": [
+    "over {read}",
+    "{read}개 이상"
+  ],
+  "over_rows_owed": [
+    "over {rows} owed",
+    "{rows}개 넘게 밀림"
+  ],
+  "over_rows_owed_with_oldest": [
+    "over {rows} owed · {oldest}",
+    "{rows}개 넘게 밀림 · {oldest}"
+  ],
+  "packet_seq": [
+    "Packet {seq}",
+    "패킷 {seq}"
+  ],
+  "packet_seq_left_queue": [
+    "Packet {seq} left the queue.",
+    "패킷 {seq}번은 대기열에서 빠졌습니다."
+  ],
+  "packets_taken_from_from": [
+    "packets taken from {from}",
+    "{from}에서 받은 패킷"
+  ],
+  "pending": [
+    "pending",
+    "대기 중"
+  ],
+  "port": [
+    "Port",
+    "포트"
+  ],
+  "ports": [
+    "Ports",
+    "포트"
+  ],
+  "queue_heading": [
+    "Queue",
+    "대기열"
+  ],
+  "reading_holder": [
+    "Reading the holder",
+    "소유자를 불러오는 중"
+  ],
+  "reading_its_status": [
+    "Reading its status",
+    "상태를 불러오는 중"
+  ],
+  "reading_links": [
+    "Reading the links",
+    "연결을 불러오는 중"
+  ],
+  "reading_what": [
+    "Reading {what, lower}",
+    "{what, particle, 을/를} 불러오는 중"
+  ],
+  "receipts": [
+    "{rows, plural, one {# receipt} other {# receipts}}",
+    "영수증 {rows}개"
+  ],
+  "receipts_heading": [
+    "Receipts",
+    "영수증"
+  ],
+  "receipts_kept": [
+    "{receipts} kept",
+    "{receipts} 보관"
+  ],
+  "refused_in_text": [
+    "refused",
+    "거부됨"
+  ],
+  "refused_reason": [
+    "refused: {reason}",
+    "거부됨: {reason}"
+  ],
+  "rows_owed": [
+    "{rows} owed",
+    "{rows}개 밀림"
+  ],
+  "rows_owed_with_oldest": [
+    "{rows} owed · {oldest}",
+    "{rows}개 밀림 · {oldest}"
+  ],
+  "rows_receipts_kept": [
+    "{rows}+ receipts kept",
+    "영수증 {rows}개 이상 보관"
+  ],
+  "seconds_min": [
+    "{seconds} min",
+    "{seconds}분"
+  ],
+  "seconds_s": [
+    "{seconds} s",
+    "{seconds}초"
+  ],
+  "sender": [
+    "Sender",
+    "보낸 쪽"
+  ],
+  "sent": [
+    "Sent",
+    "보낸 시각"
+  ],
+  "sent_at_sent_account_from": [
+    "sent at {sent} · account {from}",
+    "{sent}에 보냄 · 계정 {from}"
+  ],
+  "sent_sent_ago": [
+    ", sent {sent} ago",
+    ", {sent} 전에 보냄"
+  ],
+  "show_more_links": [
+    "Show more links",
+    "연결 더 보기"
+  ],
+  "show_more_more_packets": [
+    "Show {more} more packets",
+    "패킷 {more}개 더 보기"
+  ],
+  "state_letters_do_not_get": [
+    "{state}, letters do not get through: {refused}, network {letters}",
+    "{state}, 상대에게 전달되지 않음: {refused}, 네트워크 {letters}"
+  ],
+  "state_network_letters": [
+    "{state}, network {letters}",
+    "{state}, 네트워크 {letters}"
+  ],
+  "status": [
+    "Status",
+    "상태"
+  ],
+  "the_queue": [
+    "The queue",
+    "대기열"
+  ],
+  "the_receipts": [
+    "The receipts",
+    "영수증"
+  ],
+  "trusted_epoch": [
+    "Trusted epoch",
+    "신뢰하는 에포크"
+  ],
+  "validators_vote": [
+    "the validators' vote",
+    "검증인 투표"
+  ],
+  "via_via": [
+    ", via {via}",
+    ", {via} 경유"
+  ],
+  "waiting_in_text": [
+    "waiting",
+    "기다리는 중"
+  ],
+  "what_did_not_read_message": [
+    "{what} did not read: {message}",
+    "{what, particle, 을/를} 읽을 수 없습니다: {message}"
+  ],
+  "what_last_attempt_answered": [
+    "What the last attempt answered.",
+    "마지막 시도의 응답입니다."
+  ]
+}

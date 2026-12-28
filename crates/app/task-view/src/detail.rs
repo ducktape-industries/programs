@@ -26,13 +26,7 @@ pub(crate) fn gone(
     }
     div()
         .p(space::BLOCK)
-        .child(design::quiet(
-            says!(
-                format!("No task {id}."),
-                format!("{id}번 할 일이 없습니다.")
-            ),
-            theme,
-        ))
+        .child(design::quiet(say!(no_task_id, id), theme))
         .into_any_element()
 }
 
@@ -62,7 +56,7 @@ fn title(
         })
         .role(Role::Button)
         .aria_label(task.title.clone())
-        .aria_description(says!("Opens the task separately", "할 일을 따로 엽니다"))
+        .aria_description(say!(opens_task_separately))
         .focusable()
         .on_click(apart);
     title.child(said)
@@ -84,11 +78,11 @@ fn details_word(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Sta
         .gap(space::XXS)
         .text_type(sizes.line)
         .text_color(theme.muted)
-        .child(says!("Details", "상세 정보"))
+        .child(say!(details))
         .child(design::chevron(ladder, theme));
     design::pressed(word, ladder)
         .role(Role::Button)
-        .aria_label(says!("Details", "상세 정보"))
+        .aria_label(say!(details))
         .aria_expanded(view.details)
         .focusable()
         .on_click(toggle)
@@ -147,7 +141,7 @@ fn column(
         true => column
             .id("task-whole")
             .role(Role::Group)
-            .aria_label(says!("The task", "할 일"))
+            .aria_label(say!(the_task))
             .overflow_y_scroll()
             .child(head.flex_none())
             .child(flow)
@@ -165,13 +159,12 @@ fn details_beside(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> D
     let shut = design::icon_button(
         "task-details-shut",
         design::icon("x", ladder.icon),
-        says!("Close the details", "상세 정보 닫기"),
+        say!(close_details),
         ladder,
         theme,
         shut,
     );
-    let head = design::page_header("task-details", says!("Details", "상세 정보"), ladder, theme)
-        .action(shut);
+    let head = design::page_header("task-details", say!(details), ladder, theme).action(shut);
     div()
         .h_full()
         .flex()
@@ -185,7 +178,7 @@ fn details_in_place(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) ->
     let back = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_details(cx));
     design::page(
         "task-details",
-        says!("Details", "상세 정보"),
+        say!(details),
         Nav::back(2, back),
         ladder,
         theme,
@@ -236,7 +229,7 @@ fn in_a_window(
         let back = cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| {
             view.step_back(window, cx);
         });
-        let back = design::back_button("task-page", says!("Tasks", "할 일"), back, ladder, theme);
+        let back = design::back_button("task-page", say!(tasks), back, ladder, theme);
         div()
             .flex_none()
             .flex()
@@ -256,7 +249,7 @@ fn in_a_window(
             let panes = Panes::of(view);
             let edge = design::divider(
                 "task-details-resize",
-                says!("Resize the details", "상세 정보 창 크기 조절"),
+                say!(resize_details),
                 |view: &Tasks, size| Panes::of(view).details_held(size),
                 theme,
                 cx,
@@ -305,7 +298,7 @@ pub(crate) fn task_page(
                 }),
             ),
         };
-        let page = design::page("task-page", says!("Task", "할 일"), nav, ladder, theme);
+        let page = design::page("task-page", say!(task), nav, ladder, theme);
         return page.child(gone(view, id, &look, cx)).into_any_element();
     }
     let is_in_place = task.is_some() && view.details_stand(cx) == Details::InPlace;

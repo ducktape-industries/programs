@@ -35,7 +35,7 @@ pub(crate) fn render(
             .child(tree(forge, cx, theme, ladder))
             .child(design::divider(
                 id("forge-files-resize"),
-                "Resize the file tree",
+                say!(resize_file_tree),
                 |forge: &Forge, _| forge.layout.files_held(),
                 theme,
                 cx,
@@ -75,8 +75,8 @@ fn tree(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
             .child(empty_state(
                 id("forge-tree-empty"),
                 "folder-open",
-                words::NOTHING_HERE,
-                words::NO_FILE_KEPT,
+                say!(nothing_here),
+                say!(this_tree_holds_no_file),
                 ladder,
                 theme,
             ))
@@ -101,13 +101,13 @@ fn tree_column(forge: &Forge, theme: &Theme) -> Stateful<Div> {
                     Input::new(
                         id("forge-tree-search"),
                         &forge.tree_search,
-                        "Filter the file tree",
+                        say!(filter_file_tree),
                     ),
                     &design::POINTER,
                     theme,
                 )
                 .w_full()
-                .placeholder(words::FILTER_FILES),
+                .placeholder(say!(filter_files)),
             ),
         )
 }
@@ -178,7 +178,7 @@ fn tree_rows(forge: &Forge, rows: Vec<Row>, cx: &mut Context<Forge>, theme: &The
         .flex_col()
         .pb(space::SM)
         .role(Role::Tree)
-        .aria_label("Files")
+        .aria_label(say!(files))
         .focusable()
         .on_key_down(pressed)
         .child(list)
@@ -221,7 +221,7 @@ fn tree_row(
                 press(&row, window, app);
             };
             let again = id(format!("{key}-retry"));
-            let again = button(again, words::TRY_AGAIN, &design::POINTER, theme, retry)
+            let again = button(again, say!(try_again), &design::POINTER, theme, retry)
                 .named(words::try_again(&dir))
                 .small();
             let why = div()
@@ -259,8 +259,8 @@ fn tree_row(
         .pr(space::SM)
         .role(Role::TreeItem)
         .aria_label(match kind {
-            EntryKind::Gitlink => format!("{}, submodule", entry.name),
-            EntryKind::Symlink => format!("{}, link", entry.name),
+            EntryKind::Gitlink => say!(name_submodule, name = entry.name),
+            EntryKind::Symlink => say!(name_link, name = entry.name),
             _ => entry.name.clone(),
         })
         .aria_level(entry.depth + 1)
@@ -307,12 +307,12 @@ pub(crate) fn absent(
     }
     let open = cx.listener(|forge, _: &ClickEvent, _, cx| forge.open_repos(cx));
     let list = id("forge-absent-list");
-    let list = button(list, words::ALL_REPOSITORIES, ladder, theme, open);
+    let list = button(list, say!(all_repositories), ladder, theme, open);
     let state = empty_state(
         id("forge-absent"),
         "file-question-mark",
         words::no_repository(&forge.repo_name()),
-        words::NAMED_ELSEWHERE,
+        say!(this_networks_forge_has_none),
         ladder,
         theme,
     );
@@ -346,15 +346,15 @@ pub(crate) fn no_commits(
     ladder: &Ladder,
 ) -> AnyElement {
     let command = words::push_to(&forge.repo_link(&forge.repo_name()));
-    let command = design::value_to_copy("forge-push-copy", "command", command, ladder, theme);
+    let command = design::value_to_copy("forge-push-copy", say!(command), command, ladder, theme);
     let command = div()
         .text_type(ladder.secondary)
         .child(copied(command.mono(), forge, cx));
     empty_state(
         id("forge-tree-no-commits"),
         "git-commit-horizontal",
-        words::NO_COMMITS_YET,
-        words::PUSH_TO_BROWSE,
+        say!(no_commits_yet),
+        say!(push_code_to_this_ref),
         ladder,
         theme,
     )
@@ -382,7 +382,7 @@ pub(crate) fn gone(
         id("forge-gone"),
         "git-branch",
         words::ref_gone(&name),
-        words::GONE_DETAIL,
+        say!(same_path_may_be_on),
         ladder,
         theme,
     );
@@ -408,8 +408,8 @@ fn body(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
             .child(empty_state(
                 id("forge-code-empty"),
                 "file-text",
-                "Pick a file",
-                "Open a folder in the tree to see what it holds; press a file to read it here.",
+                say!(pick_file),
+                say!(open_folder_in_tree_to),
                 ladder,
                 theme,
             ))
@@ -459,7 +459,7 @@ fn back_to_the_files(cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) ->
         forge.nav_close_blob(cx);
         forge.turns(Turned::Files, cx);
     });
-    let back = design::back_to(id("forge-files-back"), words::FILES, ladder, theme, back);
+    let back = design::back_to(id("forge-files-back"), say!(files), ladder, theme, back);
     div()
         .flex_none()
         .flex()
@@ -519,7 +519,7 @@ fn blob_content(
         Content::Binary => empty_state(
             id("forge-blob-binary"),
             "file-question-mark",
-            words::BINARY_FILE,
+            say!(binary_file),
             words::not_text(blob.size),
             ladder,
             theme,
@@ -528,7 +528,7 @@ fn blob_content(
         Content::Oversize => empty_state(
             id("forge-blob-oversize"),
             "file-question-mark",
-            words::TOO_LARGE_TO_SHOW,
+            say!(too_large_to_show),
             words::too_large(blob.size),
             ladder,
             theme,
@@ -537,8 +537,8 @@ fn blob_content(
         Content::Gitlink => empty_state(
             id("forge-blob-gitlink"),
             "file-question-mark",
-            "Submodule",
-            words::SUBMODULE_POINTS_AWAY,
+            say!(submodule),
+            say!(this_entry_points_at_another),
             ladder,
             theme,
         )

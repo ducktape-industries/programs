@@ -1,6 +1,10 @@
 //! Files: duckfs (the `files` program) as a file browser: folders, files, the snapshot history,
 //! and the writes a path's guard lets the reader make (`policies.rs`). State `state.rs`,
 //! reads `queries.rs`/`load.rs`/`watch.rs`, writes `write.rs`, words `words.rs`, pages `ui/`.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod actions;
 mod again;
 mod aloud;
@@ -51,6 +55,7 @@ impl View for Files {
     const ORDER: Option<u32> = Some(5);
     const DESCRIPTION: &'static str =
         "The network's files: your home, what is shared, and every snapshot.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/folder.svg";
     const TINT: Tint = Tint::Amber;
     const SHORTCUTS: &'static [view::Shortcut] = keys::SHORTCUTS;
@@ -120,3 +125,5 @@ export_view!(Files);
 
 #[cfg(test)]
 mod tests;
+
+view::sentences!();

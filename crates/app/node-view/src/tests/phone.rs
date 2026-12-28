@@ -71,7 +71,7 @@ fn a_vote_that_enacts_asks_first_and_back_sends_nothing() {
     let mut cx = voter();
     click(&mut cx, "nodes-row-3");
     click(&mut cx, "nodes-promote");
-    assert!(cx.has_text(crate::words::ENACTS_NOW));
+    assert!(cx.has_text(say!(your_vote_reaches_quorum_this)));
     assert!(cx.back_handler().is_some());
     cx.simulate_back();
     cx.run_until_parked();

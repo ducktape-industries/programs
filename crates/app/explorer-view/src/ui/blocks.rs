@@ -4,7 +4,7 @@ use view::design::Ladder;
 
 pub(super) fn blocks(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let held = view.chain.blocks.len() as u64;
-    let list = rows("explorer-blocks-list", "Blocks", view).goes_on(!view.chain.complete);
+    let list = rows("explorer-blocks-list", say!(blocks), view).goes_on(!view.chain.complete);
     let list = block_lines(list, view, view.chain.blocks.len());
     let unlisted = view
         .chain
@@ -20,7 +20,7 @@ pub(super) fn blocks(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) ->
         .child(
             heading(
                 "explorer-blocks-heading",
-                "Blocks",
+                say!(blocks),
                 Some(caption(words::last_blocks(held), theme)),
                 theme,
             )
@@ -55,21 +55,21 @@ pub(super) fn block(
                 | Loadable::Loading(_)
                 | Loadable::Ready(Some(_))
                 | Loadable::Reloading(Some(_), _),
-            ) => page_to_come(
-                "explorer-block-loading",
-                words::READING_BLOCK,
-                theme,
-                ladder,
-            ),
+            ) => page_to_come("explorer-block-loading", say!(reading_block), theme, ladder),
         };
     };
     let look = (&design::POINTER, theme);
     let count = block.txs;
-    let empty =
-        (count == 0).then(|| quiet("explorer-block-empty", words::NO_BLOCK_TRANSACTIONS, theme));
+    let empty = (count == 0).then(|| {
+        quiet(
+            "explorer-block-empty",
+            say!(no_transactions_in_this_block),
+            theme,
+        )
+    });
     let of = TxList::Block { height, count };
     let refused = shown_refused(view, &of, cx, theme, ladder);
-    let list = rows("explorer-block-txs", "Transactions", view);
+    let list = rows("explorer-block-txs", say!(transactions), view);
     let rows = (count > 0).then(|| tx_list(list, of, count).build(cx));
     div()
         .id("explorer-block")
@@ -82,13 +82,19 @@ pub(super) fn block(
             design::section(theme)
                 .gap(design::space::XXS)
                 .child(field(
-                    "Hash",
-                    hash(view, ("explorer-block-hash", "hash"), &block.id, cx, look),
+                    say!(hash),
+                    hash(
+                        view,
+                        ("explorer-block-hash", say!(hash_in_text)),
+                        &block.id,
+                        cx,
+                        look,
+                    ),
                     theme,
                 ))
-                .child(field("Parent", parent(view, &block, cx, theme), theme))
+                .child(field(say!(parent), parent(view, &block, cx, theme), theme))
                 .child(field(
-                    "Time",
+                    say!(time),
                     div()
                         .flex()
                         .gap(design::space::SM)
@@ -97,11 +103,11 @@ pub(super) fn block(
                     theme,
                 ))
                 .children(proposer(view, &block, cx, theme))
-                .child(field("Epoch", mono(grouped(block.epoch)), theme)),
+                .child(field(say!(epoch), mono(grouped(block.epoch)), theme)),
         )
         .child(heading(
             "explorer-block-txs-heading",
-            "Transactions",
+            say!(transactions),
             Some(caption(grouped(count as u64), theme)),
             theme,
         ))
@@ -124,7 +130,7 @@ fn title(view: &Explorer, height: u64, cx: Cx, theme: &Theme) -> impl IntoElemen
         .child(
             div()
                 .flex_1()
-                .child(titled("Block", grouped(height), theme)),
+                .child(titled(say!(block), grouped(height), theme)),
         )
         .child(
             div()
@@ -154,7 +160,7 @@ fn step(
 
 fn parent(view: &Explorer, block: &BlockRow, cx: Cx, theme: &Theme) -> impl IntoElement {
     let (named, look) = ("explorer-parent-hash".to_owned(), (&design::POINTER, theme));
-    let hash = short_hash(view, (named, "parent hash"), &block.parent, cx, look);
+    let hash = short_hash(view, (named, say!(parent_hash)), &block.parent, cx, look);
     let hash = hash.text_color(theme.muted);
     let Some(previous) = block.height.checked_sub(1) else {
         return div().child(hash);
@@ -186,7 +192,7 @@ fn proposer(view: &Explorer, block: &BlockRow, cx: Cx, theme: &Theme) -> Option<
         .ready()
         .and_then(|keys| keys.iter().position(|seated| seated == key));
     Some(field(
-        "Proposer",
+        say!(proposer),
         div()
             .flex()
             .gap(design::space::SM)

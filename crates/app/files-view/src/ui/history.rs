@@ -57,8 +57,8 @@ fn snapshots(
         return design::empty_state(
             "files-no-snapshots",
             "history",
-            words::NO_SNAPSHOTS,
-            words::NO_SNAPSHOTS_DETAIL,
+            say!(no_snapshot_yet),
+            say!(first_commit_to_files_makes),
             &k.ladder,
             &k.theme,
         )
@@ -80,8 +80,7 @@ fn snapshots(
         .flex()
         .flex_col()
         .child(
-            heading("files/snapshots-head", words::HISTORY, None, k)
-                .children(newer(history, cx, k)),
+            heading("files/snapshots-head", say!(history), None, k).children(newer(history, cx, k)),
         )
         .child(list.flex().flex_col().children(rows))
         .children(older)
@@ -97,13 +96,13 @@ pub(super) fn newer(history: &Paged<SnapshotRow, Files>, cx: Cx, k: &Kit) -> Opt
     let press = cx.listener(|view: &mut Files, event: &ClickEvent, window, cx| {
         view.show_newer_snapshots(event, window, cx)
     });
-    let names = ("files-newer", "snapshots");
+    let names = ("files-newer", say!(snapshots_in_text));
     Some(design::show_new(newer, names, &k.ladder, &k.theme, press))
 }
 
 pub(super) fn older(history: &Paged<SnapshotRow, Files>, cx: Cx, k: &Kit) -> Option<Stateful<Div>> {
     let press = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.older_snapshots(cx));
-    let names = ("files-older", "snapshots");
+    let names = ("files-older", say!(snapshots_in_text));
     design::show_more(history.further(), names, &k.ladder, &k.theme, press)
 }
 
@@ -172,7 +171,7 @@ pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement 
     let Some(row) = &snapshot.row else {
         return page
             .child(
-                design::quiet(words::NO_SUCH_SNAPSHOT, &k.theme)
+                design::quiet(say!(files_names_no_such_snapshot), &k.theme)
                     .id("files-no-snapshot")
                     .px(space::BLOCK)
                     .py(space::LG),
@@ -188,15 +187,15 @@ pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement 
     .child(
         design::section(&k.theme)
             .child(line(
-                words::AUTHOR,
+                say!(by),
                 words::author(&row.author, view.accounts.names()),
                 k,
             ))
-            .child(line(words::TIME, date(row.time), k))
-            .child(line(words::BLOCK, data(grouped(row.height)), k))
-            .child(line(words::SNAPSHOT, snapshot_id(view, row.id, cx, k), k)),
+            .child(line(say!(time), date(row.time), k))
+            .child(line(say!(block), data(grouped(row.height)), k))
+            .child(line(say!(snapshot), snapshot_id(view, row.id, cx, k), k)),
     )
-    .child(heading("files/changes-head", words::CHANGES, None, k))
+    .child(heading("files/changes-head", say!(changes), None, k))
     .child(changes(view, row, snapshot, cx, k))
     .into_any_element()
 }
@@ -205,7 +204,7 @@ pub(super) fn snapshot_id(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> Div {
     let hex = abi::hex(id.digest());
     design::value_to_copy(
         "files-snapshot-id",
-        words::SNAPSHOT_ID,
+        say!(snapshot_id),
         hex,
         &k.ladder,
         &k.theme,

@@ -3,7 +3,7 @@
 use files_contract::{DiffEntry, DiffKind, EntryRow, SnapshotRow};
 use view::design::{self, Presses, Rows, Stand};
 use view::prelude::*;
-use view::{Div, Keystroke, Paged, Shortcut, Stateful, Words};
+use view::{Div, Keystroke, Paged, Shortcut, Stateful};
 
 use crate::menu::On;
 use crate::state::{ROOT, Route, name_of, parent_of};
@@ -14,12 +14,8 @@ const SNAPSHOTS: &str = "files-snapshots";
 const CHANGES: &str = "files-changes";
 
 pub(crate) const SHORTCUTS: &[Shortcut] = &[GO_UP];
-const GO_UP: Shortcut = Shortcut::new(
-    "folder/up",
-    Words::new("Go up a folder", "상위 폴더로"),
-    &["backspace"],
-)
-.while_not_typing();
+const GO_UP: Shortcut =
+    Shortcut::new("folder/up", crate::sentences::go_up_folder, &["backspace"]).while_not_typing();
 
 #[derive(Default)]
 pub(crate) struct Keys {
@@ -159,7 +155,7 @@ impl Files {
             cx.notify();
         });
         let stand = &self.keys.snapshots;
-        let list = design::options(SNAPSHOTS, words::HISTORY, stand, held, stands);
+        let list = design::options(SNAPSHOTS, say!(history), stand, held, stands);
         design::partly(list, self.history.as_ref().is_some_and(Paged::goes_on))
     }
 
@@ -184,7 +180,7 @@ impl Files {
             cx.notify();
         });
         let stand = &self.keys.changes;
-        let list = design::options(CHANGES, words::CHANGES, stand, held, stands);
+        let list = design::options(CHANGES, say!(changes), stand, held, stands);
         design::partly(list, goes_on)
     }
 

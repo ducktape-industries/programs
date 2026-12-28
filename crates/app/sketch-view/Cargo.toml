@@ -19,6 +19,9 @@ harness-contract = { path = "../harness/contract" }
 borsh.workspace = true
 serde.workspace = true
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 identity = { path = "../../system/identity" }
 sketch = { path = "../sketch" }

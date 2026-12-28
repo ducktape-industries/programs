@@ -185,7 +185,7 @@ pub(crate) fn policy_rows(
     if let Some(instead) = instead(
         id,
         &read.listed,
-        (words::READING_POLICIES, Lead::Icon),
+        (say!(reading_its_policies), Lead::Icon),
         (policies, Policies::ask),
         ladder,
         theme,
@@ -195,7 +195,7 @@ pub(crate) fn policy_rows(
     if read.listed.rows().is_empty() {
         return (
             "0".to_owned(),
-            vec![quiet("members-no-policies", words::NO_POLICIES, theme)],
+            vec![quiet("members-no-policies", say!(owns_no_policies), theme)],
         );
     }
     let reader = view.me.map(Party::Account);
@@ -204,7 +204,7 @@ pub(crate) fn policy_rows(
         .map(|policy| policy_row(policy, view, reader.as_ref(), cx, ladder, theme))
         .collect();
     rows.extend(more(
-        ("members-policies-more", "policies"),
+        ("members-policies-more", say!(policies_in_text)),
         read.listed.further(),
         policies,
         listed,
@@ -235,7 +235,7 @@ fn policy_row(
     let retired = policy.retired.then(|| {
         design::badge(
             format!("members-policy-{id}-retired"),
-            words::RETIRED,
+            say!(retired),
             ladder,
             theme.muted,
             theme.surface,
@@ -292,7 +292,7 @@ pub(crate) fn policies(
     let (count, rows) = policy_rows(view, policies, cx, ladder, theme);
     section(
         "members-policies",
-        words::POLICIES,
+        say!(policies),
         count,
         rows,
         ladder,
@@ -329,7 +329,7 @@ pub(crate) fn group_page(
             manager(view, &found.manager, cx, ladder, theme)
         }
         Loadable::Ready(None) | Loadable::Reloading(None, _) => {
-            quiet("members-no-group", words::NO_GROUP, theme)
+            quiet("members-no-group", say!(ownership_holds_no_group_by), theme)
         }
         Loadable::Failed(refusal) => {
             let read = OpenGroup::read_group;
@@ -337,7 +337,7 @@ pub(crate) fn group_page(
         }
         Loadable::Idle | Loadable::Loading(_) => {
             let id = "members-group-reading";
-            let manager = design::coming(id, words::READING_GROUP, ladder, theme);
+            let manager = design::coming(id, say!(reading_group), ladder, theme);
             manager.rows(Lead::Face, 1).build().into_any_element()
         }
     };
@@ -347,7 +347,7 @@ pub(crate) fn group_page(
         .child(about)
         .children(section(
             "members-group-members",
-            words::GROUP_MEMBERS,
+            say!(members),
             members_count,
             people,
             ladder,
@@ -355,7 +355,7 @@ pub(crate) fn group_page(
         ))
         .children(section(
             "members-group-policies",
-            words::POLICIES,
+            say!(policies),
             policies_count,
             policies,
             ladder,
@@ -390,7 +390,7 @@ fn manager(
     let row = design::row("members-group-manager", ladder, theme)
         .min_h(ladder.row_tall)
         .child(design::row_words(design::row_title(
-            words::MANAGER,
+            say!(managed_by),
             ladder,
             theme,
         )))
@@ -424,7 +424,7 @@ fn member_rows(
     if let Some(instead) = instead(
         id,
         &read.members,
-        (words::READING_GROUP, Lead::Face),
+        (say!(reading_group), Lead::Face),
         (open, OpenGroup::read_members),
         ladder,
         theme,
@@ -434,7 +434,7 @@ fn member_rows(
     if read.members.rows().is_empty() {
         return (
             "0".to_owned(),
-            vec![quiet("members-group-empty", words::NO_GROUP_MEMBERS, theme)],
+            vec![quiet("members-group-empty", say!(no_one_is_in_this), theme)],
         );
     }
     let names = view.names();
@@ -465,7 +465,7 @@ fn member_rows(
         })
         .collect();
     rows.extend(more(
-        ("members-group-members-more", "members"),
+        ("members-group-members-more", say!(members_in_text)),
         read.members.further(),
         open,
         members,

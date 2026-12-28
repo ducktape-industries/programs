@@ -318,9 +318,9 @@ impl Choice {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Manager => "Only me",
-            Self::Specific => "Specific people",
-            Self::Anyone => "Anyone",
+            Self::Manager => say!(only_me),
+            Self::Specific => say!(specific_people),
+            Self::Anyone => say!(anyone),
         }
     }
     pub(crate) fn slug(self) -> &'static str {
@@ -354,17 +354,20 @@ impl Section {
         view::Place {
             route: self.slug(),
             icon,
-            name: self.label(),
+            name: self.words().english(),
         }
     }
-    pub(crate) const fn label(self) -> &'static str {
+    const fn words(self) -> Words {
         match self {
-            Self::Account => "Account",
-            Self::Notifications => crate::words::NOTIFICATIONS,
-            Self::Agents => "My agents",
-            Self::Policies => "Policies",
-            Self::Invites => "Invites",
+            Self::Account => crate::sentences::account,
+            Self::Notifications => crate::sentences::notifications,
+            Self::Agents => crate::sentences::my_agents,
+            Self::Policies => crate::sentences::policies,
+            Self::Invites => crate::sentences::invites,
         }
+    }
+    pub(crate) fn label(self) -> &'static str {
+        self.words().said()
     }
     pub(crate) fn of_slug(slug: &str) -> Option<Self> {
         [

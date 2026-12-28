@@ -1,0 +1,24 @@
+{
+  "a_network_may_word": {
+    "account_number": "account {number}",
+    "open_approvals": "Open Approvals",
+    "open_nodes": "Open Nodes",
+    "see_vote": "See the vote",
+    "vote_counted_votes_of_needed": "Vote counted, {votes} of {needed}",
+    "vote_passed_change_applied": "Vote passed, change applied",
+    "vote_passed_change_refused_error": "Vote passed, change refused: {error}",
+    "vote_refused_error": "Vote refused: {error}",
+    "vote_sent_change_not_confirmed": "Vote sent, change not confirmed",
+    "votes": "Votes",
+    "votes_of_needed_agreed": "{votes} of {needed} agreed"
+  },
+  "no_network_may_word": {
+    "it_happens_by_itself_once": "It happens by itself once enough validators agree.",
+    "its_owner": "its owner",
+    "nobody_is_asked_for_vote": "Nobody is asked for the vote of {one}: that computer is on no account. Whoever runs it can take its votes on in Nodes.",
+    "nobody_is_asked_for_votes": "Nobody is asked for the votes of {several}: those computers are on no account. Whoever runs one can take its votes on in Nodes.",
+    "only_someone_with_account_here": "Only someone with an account here can start a vote.",
+    "starting_vote_changes_nothing_yet": "Starting a vote changes nothing yet. Each validator's person gets a request in Approvals, and it happens by itself once enough of them approve.",
+    "this_waits_for_your_approval": "This waits for your approval."
+  }
+}

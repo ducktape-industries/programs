@@ -11,7 +11,6 @@ use crate::draft::Draft;
 use crate::opens::{Opened, Opens};
 use crate::read::{self, Held};
 use crate::send;
-use crate::words;
 
 pub(crate) enum Body {
     /// Its parts are on their way.
@@ -72,7 +71,7 @@ fn answer_subject(subject: &str) -> String {
         .is_some_and(|re| re.eq_ignore_ascii_case("re:"));
     match is_an_answer {
         true => subject.to_owned(),
-        false => format!("Re: {subject}"),
+        false => as_is!("Re: {subject}", subject = subject),
     }
 }
 
@@ -341,7 +340,7 @@ impl Talk {
     pub(crate) fn answer(&self, from: &str, draft: &Draft) -> Result<Letter, String> {
         let mail = self.thread().and_then(Held::answered);
         let opened = mail.and_then(|mail| Some((mail, self.opened(mail.id)?)));
-        let (mail, opened) = opened.ok_or(words::NOT_OPENED_YET)?;
+        let (mail, opened) = opened.ok_or(say!(mail_you_are_answering_is))?;
         let answered = Answered::of(mail, opened, from);
         Ok(Letter {
             from: Person {

@@ -26,52 +26,37 @@ const GROUPS: [(Group, &str, Words, &str); 9] = [
     (
         Group::SmileysAndEmotion,
         "smileys",
-        Words::new("Smileys", "표정"),
+        crate::sentences::smileys,
         "😀",
     ),
     (
         Group::PeopleAndBody,
         "people",
-        Words::new("People", "사람"),
+        crate::sentences::people,
         "👋",
     ),
     (
         Group::AnimalsAndNature,
         "nature",
-        Words::new("Nature", "자연"),
+        crate::sentences::nature,
         "🐶",
     ),
-    (
-        Group::FoodAndDrink,
-        "food",
-        Words::new("Food", "음식"),
-        "🍕",
-    ),
+    (Group::FoodAndDrink, "food", crate::sentences::food, "🍕"),
     (
         Group::Activities,
         "activity",
-        Words::new("Activity", "활동"),
+        crate::sentences::activity,
         "⚽",
     ),
     (
         Group::TravelAndPlaces,
         "travel",
-        Words::new("Travel", "여행"),
+        crate::sentences::travel,
         "🚗",
     ),
-    (
-        Group::Objects,
-        "objects",
-        Words::new("Objects", "사물"),
-        "💡",
-    ),
-    (
-        Group::Symbols,
-        "symbols",
-        Words::new("Symbols", "기호"),
-        "✅",
-    ),
-    (Group::Flags, "flags", Words::new("Flags", "깃발"), "🏁"),
+    (Group::Objects, "objects", crate::sentences::objects, "💡"),
+    (Group::Symbols, "symbols", crate::sentences::symbols, "✅"),
+    (Group::Flags, "flags", crate::sentences::flags, "🏁"),
 ];
 
 pub const TONES: [SkinTone; 6] = [

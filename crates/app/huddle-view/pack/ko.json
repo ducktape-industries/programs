@@ -1,0 +1,874 @@
+{
+  "account_number": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "agent_called_by_caller_spoken": [
+    "Agent called by {caller} · {spoken}",
+    "{caller, particle, 이/가} 부른 에이전트 · {spoken}"
+  ],
+  "agent_left_why": [
+    "The agent left: {why}",
+    "에이전트가 나갔습니다: {why}"
+  ],
+  "allow_camera_when_your_phone": [
+    "Allow the camera when your phone asks.",
+    "휴대폰이 물으면 카메라를 허용하세요."
+  ],
+  "allow_it_in_settings_then": [
+    "Allow it in Settings, then try again.",
+    "‘설정’에서 허용한 뒤 다시 시도하세요."
+  ],
+  "another_app_is_using_camera": [
+    "Another app is using the camera",
+    "다른 앱이 카메라를 쓰고 있습니다"
+  ],
+  "another_app_is_using_microphone": [
+    "Another app is using the microphone",
+    "다른 앱이 마이크를 쓰고 있습니다"
+  ],
+  "answer": [
+    "Answer",
+    "받기"
+  ],
+  "answer_caller": [
+    "Answer {caller}",
+    "{caller}의 전화 받기"
+  ],
+  "arrow_keys_move_your_pointer": [
+    "Arrow keys move your pointer, Space draws, Escape takes it away. {looks}",
+    "화살표 키로 포인터를 움직이고, 스페이스로 그리고, Esc로 치웁니다. {looks}"
+  ],
+  "ask_again": [
+    "Ask again",
+    "다시 묻기"
+  ],
+  "ask_again_or_come_back": [
+    "Ask again, or come back later.",
+    "다시 묻거나 나중에 돌아오세요."
+  ],
+  "ask_to_join": [
+    "Ask to join",
+    "참여 요청"
+  ],
+  "back": [
+    "Back",
+    "뒤로"
+  ],
+  "back_to_full_window": [
+    "Back to the full window",
+    "전체 창으로 돌아가기"
+  ],
+  "browse_this_network_without_turning": [
+    "Browse this network without turning on your camera or microphone.",
+    "카메라나 마이크를 켜지 않고 이 네트워크를 둘러봅니다."
+  ],
+  "call_agent": [
+    "Call an agent",
+    "에이전트 부르기"
+  ],
+  "call_cant_be_reached_through": [
+    "The call can't be reached through your node yet. Still trying",
+    "아직 내 노드로 통화에 닿을 수 없습니다. 계속 시도하는 중"
+  ],
+  "call_did_not_go_through": [
+    "The call did not go through: {why}",
+    "전화가 걸리지 않았습니다: {why}"
+  ],
+  "call_ended": [
+    "The call ended.",
+    "통화가 끝났습니다."
+  ],
+  "called_just_you": [
+    "{called} · just you",
+    "{called} · 나만 있음"
+  ],
+  "caller_is_in_call": [
+    "{caller} is in a call",
+    "{caller, particle, 이/가} 통화 중입니다"
+  ],
+  "caller_s_agent_joined": [
+    "{caller}'s agent joined",
+    "{caller}의 에이전트가 들어왔습니다"
+  ],
+  "caller_s_agent_left": [
+    "{caller}'s agent left",
+    "{caller}의 에이전트가 나갔습니다"
+  ],
+  "calling_name": [
+    "Calling {name}",
+    "{name}에게 전화하는 중"
+  ],
+  "camera": [
+    "Camera",
+    "카메라"
+  ],
+  "camera_access_is_off": [
+    "Camera access is off",
+    "카메라가 허용되지 않음"
+  ],
+  "camera_did_not_start": [
+    "The camera did not start",
+    "카메라를 시작하지 못했습니다"
+  ],
+  "camera_off": [
+    "Camera off",
+    "카메라 꺼짐"
+  ],
+  "camera_on": [
+    "Camera on",
+    "카메라 켜짐"
+  ],
+  "camera_stopped": [
+    "The camera stopped",
+    "카메라가 멈췄습니다"
+  ],
+  "camera_went_away": [
+    "The camera went away",
+    "카메라가 사라졌습니다"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "cant_be_heard": [
+    "· can't be heard",
+    "· 들리지 않음"
+  ],
+  "check_devices_for_private_huddle": [
+    "Check devices for a private huddle",
+    "비공개 허들을 위해 기기 확인"
+  ],
+  "check_permissions_or_camera_portal": [
+    "Check the device's permissions (or your desktop's camera portal), then try again.",
+    "기기의 권한이나 데스크톱의 카메라 포털을 확인한 뒤 다시 시도하세요."
+  ],
+  "check_permissions_or_sound_settings": [
+    "Check the device's permissions (or your desktop's sound settings), then try again.",
+    "기기의 권한이나 데스크톱의 소리 설정을 확인한 뒤 다시 시도하세요."
+  ],
+  "check_your_camera_and_microphone": [
+    "Check your camera and microphone",
+    "카메라와 마이크 확인"
+  ],
+  "choose_camera": [
+    "Choose camera",
+    "카메라 고르기"
+  ],
+  "choose_microphone_and_speaker": [
+    "Choose microphone and speaker",
+    "마이크와 스피커 고르기"
+  ],
+  "clock_only_you": [
+    "{clock} · only you",
+    "{clock} · 나만 있음"
+  ],
+  "close": [
+    "Close",
+    "닫기"
+  ],
+  "close_it_browser_tab_zoom": [
+    "Close it (a browser tab, Zoom, OBS), then try again.",
+    "그 앱(브라우저 탭, Zoom, OBS)을 닫은 뒤 다시 시도하세요."
+  ],
+  "close_it_then_try_again": [
+    "Close it, then try again.",
+    "닫은 뒤 다시 시도하세요."
+  ],
+  "connect_to_browse_public_huddles": [
+    "Connect to browse public huddles.",
+    "공개 허들을 보려면 연결하세요."
+  ],
+  "connecting": [
+    "Connecting",
+    "연결하는 중"
+  ],
+  "copy_link": [
+    "Copy link",
+    "링크 복사"
+  ],
+  "couldnt_call_your_agent_why": [
+    "Couldn't call your agent: {why}",
+    "내 에이전트를 부를 수 없습니다: {why}"
+  ],
+  "count_of_public_huddles": [
+    "{count, plural, one {# public huddle} other {# public huddles}}",
+    "공개 허들 {count}개"
+  ],
+  "creator_participants_joined": [
+    "{creator} · {participants} joined",
+    "{creator} · {participants}명 참여"
+  ],
+  "creator_s_huddle": [
+    "{creator}'s huddle",
+    "{creator}의 허들"
+  ],
+  "decline": [
+    "Decline",
+    "거절"
+  ],
+  "decline_caller": [
+    "Decline {caller}",
+    "{caller}의 전화 거절"
+  ],
+  "declined": [
+    "Declined",
+    "거절했습니다"
+  ],
+  "dismiss": [
+    "Dismiss",
+    "닫기"
+  ],
+  "drawing": [
+    "Drawing",
+    "그리는 중"
+  ],
+  "ducktape_is_not_allowed_camera": [
+    "Ducktape is not allowed to use the camera.",
+    "Ducktape가 카메라를 쓸 수 없게 되어 있습니다."
+  ],
+  "ducktape_is_not_allowed_microphone": [
+    "Ducktape is not allowed to use the microphone.",
+    "Ducktape가 마이크를 쓸 수 없게 되어 있습니다."
+  ],
+  "ducktape_is_not_allowed_to_use": [
+    "Ducktape is not allowed to use the camera. Allow it in Settings, then try again.",
+    "Ducktape가 카메라를 쓸 수 없게 되어 있습니다. ‘설정’에서 허용한 뒤 다시 시도하세요."
+  ],
+  "fit_screen": [
+    "Fit the screen",
+    "공유 화면 전체 보기"
+  ],
+  "float_this_window": [
+    "Float this window",
+    "이 창 띄우기"
+  ],
+  "front_camera_only_back_camera": [
+    "Front camera only; the back camera is never mirrored.",
+    "앞쪽 카메라만 반전됩니다. 뒤쪽 카메라는 반전되지 않습니다."
+  ],
+  "hear_how_you_sound_to": [
+    "Hear how you sound to others.",
+    "남에게 내 소리가 어떻게 들리는지 들어 보세요."
+  ],
+  "hear_myself_live": [
+    "Hear myself live",
+    "내 소리 바로 듣기"
+  ],
+  "hear_your_own_microphone_as": [
+    "Hear your own microphone as you speak.",
+    "말하면서 내 마이크 소리를 들어 봅니다."
+  ],
+  "hears_you": [
+    "Hears you",
+    "잘 들림"
+  ],
+  "hold_and_draw_on_name": [
+    "Hold and draw on {name}'s screen",
+    "{name}의 화면을 길게 눌러 그리기"
+  ],
+  "huddle": [
+    "Huddle",
+    "허들"
+  ],
+  "huddles": [
+    "Huddles",
+    "허들"
+  ],
+  "huddles_in_text": [
+    "huddles",
+    "허들"
+  ],
+  "in_this_huddle": [
+    "In this huddle",
+    "이 허들에 있는 사람"
+  ],
+  "in_this_huddle_people": [
+    "In this huddle · {people}",
+    "이 허들에 있는 사람 · {people}"
+  ],
+  "invite": [
+    "Invite",
+    "초대"
+  ],
+  "invite_people": [
+    "Invite people",
+    "사람 초대"
+  ],
+  "it_was_unplugged_or_its": [
+    "It was unplugged or its driver stopped. The last picture is gone; plug it back in and try again.",
+    "뽑혔거나 드라이버가 멈췄습니다. 마지막 화면은 사라졌습니다. 다시 꽂은 뒤 시도하세요."
+  ],
+  "it_was_unplugged_or_its_driver": [
+    "It was unplugged or its driver stopped; plug it back in and try again.",
+    "뽑혔거나 드라이버가 멈췄습니다. 다시 꽂은 뒤 시도하세요."
+  ],
+  "join": [
+    "Join",
+    "참여"
+  ],
+  "join_huddle_in_room": [
+    "Join the huddle in the room",
+    "방의 허들 참여"
+  ],
+  "join_huddle_in_thread": [
+    "Join the huddle in the thread",
+    "스레드의 허들 참여"
+  ],
+  "join_title": [
+    "Join {title}",
+    "{title} 참여"
+  ],
+  "join_without_camera": [
+    "Join without camera",
+    "카메라 없이 참여"
+  ],
+  "join_without_microphone": [
+    "Join without a microphone",
+    "마이크 없이 참여"
+  ],
+  "keep_camera_off": [
+    "Keep the camera off",
+    "카메라 꺼 두기"
+  ],
+  "keep_it_off": [
+    "Keep it off",
+    "꺼 두기"
+  ],
+  "keep_microphone_off": [
+    "Keep the microphone off",
+    "마이크 꺼 두기"
+  ],
+  "keep_on_top": [
+    "Keep on top",
+    "항상 위에 두기"
+  ],
+  "key_does": [
+    "{key} {does}",
+    "{key, particle, 은/는} {does}"
+  ],
+  "leave": [
+    "Leave",
+    "나가기"
+  ],
+  "let_in": [
+    "Let in",
+    "들이기"
+  ],
+  "let_in_name": [
+    "Let in {name}",
+    "{name} 들이기"
+  ],
+  "line_drawn": [
+    "Line drawn",
+    "선을 그렸습니다"
+  ],
+  "link_copied": [
+    "Link copied",
+    "링크 복사됨"
+  ],
+  "looking_for_devices": [
+    "Looking for devices",
+    "기기를 찾는 중"
+  ],
+  "looking_for_people": [
+    "Looking for people",
+    "사람을 찾는 중"
+  ],
+  "looks_closer": [
+    "looks closer",
+    "더 가까이 보기"
+  ],
+  "looks_further": [
+    "looks further",
+    "더 멀리 보기"
+  ],
+  "microphone": [
+    "Microphone",
+    "마이크"
+  ],
+  "microphone_access_is_off": [
+    "Microphone access is off",
+    "마이크가 허용되지 않음"
+  ],
+  "microphone_and_speaker": [
+    "Microphone and speaker",
+    "마이크와 스피커"
+  ],
+  "microphone_did_not_start": [
+    "The microphone did not start",
+    "마이크를 시작하지 못했습니다"
+  ],
+  "microphone_follows_airpods_or_headset": [
+    "The microphone follows: AirPods or a headset bring their own.",
+    "마이크도 따라 바뀝니다. AirPods나 헤드셋은 자기 마이크를 씁니다."
+  ],
+  "microphone_level": [
+    "Microphone level",
+    "마이크 크기"
+  ],
+  "microphone_stopped": [
+    "The microphone stopped",
+    "마이크가 멈췄습니다"
+  ],
+  "microphone_went_away": [
+    "The microphone went away",
+    "마이크가 사라졌습니다"
+  ],
+  "minus": [
+    "Minus",
+    "빼기"
+  ],
+  "mirror_my_picture": [
+    "Mirror my picture",
+    "내 화면 좌우 반전"
+  ],
+  "mirrored": [
+    "· mirrored",
+    "· 좌우 반전"
+  ],
+  "muted": [
+    "Muted",
+    "음소거됨"
+  ],
+  "mutes_you": [
+    "mutes you",
+    "음소거"
+  ],
+  "name_is_sharing_their_screen": [
+    "{name} is sharing their screen",
+    "{name, particle, 이/가} 화면을 공유하는 중입니다"
+  ],
+  "name_joined_people": [
+    "{name} joined, {people}",
+    "{name, particle, 이/가} 들어왔습니다, {people}"
+  ],
+  "name_left_only_you_are": [
+    "{name} left, only you are here",
+    "{name, particle, 이/가} 나가고 나만 남았습니다"
+  ],
+  "name_left_people": [
+    "{name} left, {people}",
+    "{name, particle, 이/가} 나갔습니다, {people}"
+  ],
+  "name_let_in": [
+    "{name} let in",
+    "{name, particle, 을/를} 들였습니다"
+  ],
+  "name_s_screen": [
+    "{name}'s screen",
+    "{name}의 화면"
+  ],
+  "name_stopped_sharing": [
+    "{name} stopped sharing",
+    "{name, particle, 이/가} 화면 공유를 멈췄습니다"
+  ],
+  "name_turned_away": [
+    "{name} turned away",
+    "{name, particle, 을/를} 돌려보냈습니다"
+  ],
+  "names_are_asking_to_join": [
+    "{names} are asking to join",
+    "{names, particle, 이/가} 들어오려고 합니다"
+  ],
+  "needs_headphones_speaker_would_howl": [
+    "Needs headphones: the speaker would howl.",
+    "헤드폰이 필요합니다. 스피커로 들으면 소리가 울립니다."
+  ],
+  "network_didnt_take_it_in": [
+    "the network didn’t take it in time",
+    "네트워크가 제때 받지 못했습니다"
+  ],
+  "no_answer_came_back": [
+    "no answer came back",
+    "답이 오지 않았습니다"
+  ],
+  "no_call_is_on": [
+    "No call is on.",
+    "통화 중이 아닙니다."
+  ],
+  "no_camera_found": [
+    "No camera found",
+    "카메라를 찾을 수 없습니다"
+  ],
+  "no_camera_on_this_device": [
+    "No camera on this device",
+    "이 기기에 카메라가 없습니다"
+  ],
+  "no_camera_or_microphone_in": [
+    "No camera or microphone in this build",
+    "이 빌드에는 카메라와 마이크가 없습니다"
+  ],
+  "no_microphone_found": [
+    "No microphone found",
+    "마이크를 찾을 수 없습니다"
+  ],
+  "no_microphone_on_this_device": [
+    "No microphone on this device",
+    "이 기기에 마이크가 없습니다"
+  ],
+  "no_one_answered": [
+    "No one answered.",
+    "아무도 받지 않았습니다."
+  ],
+  "no_one_else_on_this": [
+    "No one else on this network yet",
+    "아직 이 네트워크에 다른 사람이 없습니다"
+  ],
+  "no_picture_yet": [
+    "· no picture yet",
+    "· 아직 화면 없음"
+  ],
+  "no_public_huddles_right_now": [
+    "No public huddles right now.",
+    "지금은 공개 허들이 없습니다."
+  ],
+  "none_found": [
+    "None found",
+    "찾은 기기 없음"
+  ],
+  "not_connected": [
+    "Not connected",
+    "연결 안 됨"
+  ],
+  "not_now": [
+    "Not now",
+    "나중에"
+  ],
+  "nothing_played_why": [
+    "Nothing played. {why}",
+    "아무 소리도 나지 않았습니다. {why}"
+  ],
+  "only_you_are_here_invite": [
+    "Only you are here. Invite someone, or start a call and share its link.",
+    "나만 있습니다. 사람을 초대하거나, 통화를 시작해 링크를 나누세요."
+  ],
+  "only_you_are_here_invite_someone": [
+    "Only you are here. Invite someone, or copy the link.",
+    "나만 있습니다. 사람을 초대하거나 링크를 복사하세요."
+  ],
+  "open_settings": [
+    "Open Settings",
+    "설정 열기"
+  ],
+  "open_settings_for_camera": [
+    "Open Settings for the camera",
+    "카메라 설정 열기"
+  ],
+  "open_settings_for_microphone": [
+    "Open Settings for the microphone",
+    "마이크 설정 열기"
+  ],
+  "opening_huddle": [
+    "Opening the huddle",
+    "허들 여는 중"
+  ],
+  "people": [
+    "People",
+    "사람"
+  ],
+  "people_in_call_see_you": [
+    "The people in the call see you asking.",
+    "통화 중인 사람들에게 내 요청이 보입니다."
+  ],
+  "people_in_huddle": [
+    "{people} in the huddle",
+    "허들에 {people}명"
+  ],
+  "people_more_in_huddle": [
+    "{people} more in the huddle",
+    "허들에 {people}명 더"
+  ],
+  "phone_call_or_another_app": [
+    "A phone call or another app took it over. When that is done, try again.",
+    "전화나 다른 앱이 가져갔습니다. 끝나면 다시 시도하세요."
+  ],
+  "picture": [
+    "Picture",
+    "화면"
+  ],
+  "picture_lost": [
+    "· picture lost",
+    "· 화면 끊김"
+  ],
+  "play_sound_through": [
+    "Play sound through",
+    "소리가 나올 곳"
+  ],
+  "playing": [
+    "Playing",
+    "재생 중"
+  ],
+  "playing_it_back": [
+    "Playing it back",
+    "재생하는 중"
+  ],
+  "plug_one_in_then_try": [
+    "Plug one in, then try again.",
+    "하나를 꽂은 뒤 다시 시도하세요."
+  ],
+  "plus": [
+    "Plus",
+    "더하기"
+  ],
+  "point_at_name_s_screen": [
+    "Point at {name}'s screen",
+    "{name}의 화면 가리키기"
+  ],
+  "private_invitations": [
+    "Private invitations",
+    "비공개 초대"
+  ],
+  "public_huddles": [
+    "Public huddles",
+    "공개 허들"
+  ],
+  "quiet": [
+    "Quiet",
+    "조용함"
+  ],
+  "reading_public_huddles": [
+    "Reading public huddles",
+    "공개 허들 불러오는 중"
+  ],
+  "reconnecting": [
+    "Reconnecting",
+    "다시 연결하는 중"
+  ],
+  "record_and_play_back": [
+    "Record {seconds} s and play back",
+    "{seconds}초 녹음해 다시 듣기"
+  ],
+  "recording": [
+    "Recording",
+    "녹음 중"
+  ],
+  "recording_say_something": [
+    "Recording… say something",
+    "녹음 중… 말해 보세요"
+  ],
+  "rest_and_last": [
+    "{rest} and {last}",
+    "{rest}, {last}"
+  ],
+  "return_to_caller_s_huddle": [
+    "Return to {caller}'s huddle",
+    "{caller}의 허들로 돌아가기"
+  ],
+  "share_screen": [
+    "Share screen",
+    "화면 공유"
+  ],
+  "show_more": [
+    "Show more",
+    "더 보기"
+  ],
+  "show_on_lock_screen": [
+    "Show on the lock screen",
+    "잠금 화면에 보이기"
+  ],
+  "shows_it_whole": [
+    "shows it whole",
+    "전체 보기"
+  ],
+  "someone": [
+    "Someone",
+    "누군가"
+  ],
+  "sound": [
+    "Sound",
+    "소리"
+  ],
+  "speaker": [
+    "Speaker",
+    "스피커"
+  ],
+  "speaking": [
+    "Speaking",
+    "말하는 중"
+  ],
+  "start_call": [
+    "Start a call",
+    "통화 시작"
+  ],
+  "start_huddle_in_room": [
+    "Start a huddle in the room",
+    "방에서 허들 시작"
+  ],
+  "start_huddle_in_thread": [
+    "Start a huddle in the thread",
+    "스레드에서 허들 시작"
+  ],
+  "start_or_join_huddle": [
+    "start or join a huddle",
+    "허들을 시작하거나 참여하려면"
+  ],
+  "start_private_huddle": [
+    "Start a private huddle",
+    "비공개 허들 시작"
+  ],
+  "start_public_huddle": [
+    "Start a public huddle",
+    "공개 허들 시작"
+  ],
+  "stop": [
+    "Stop",
+    "멈추기"
+  ],
+  "stop_playback": [
+    "Stop playback",
+    "재생 멈추기"
+  ],
+  "switch_to_back_camera": [
+    "Switch to the back camera",
+    "뒤쪽 카메라로 바꾸기"
+  ],
+  "switch_to_front_camera": [
+    "Switch to the front camera",
+    "앞쪽 카메라로 바꾸기"
+  ],
+  "system_default": [
+    "System default",
+    "시스템 기본값"
+  ],
+  "take_off_lock_screen": [
+    "Take off the lock screen",
+    "잠금 화면에서 치우기"
+  ],
+  "test": [
+    "Test",
+    "시험"
+  ],
+  "test_failed_why": [
+    "Test failed: {why}.",
+    "시험 실패: {why}."
+  ],
+  "there_is_no_such_call": [
+    "There is no such call.",
+    "그런 통화가 없습니다."
+  ],
+  "this_app_cant_show_picture": [
+    "· this app can't show the picture",
+    "· 이 앱에서 보일 수 없는 화면"
+  ],
+  "this_copy_of_ducktape_was": [
+    "This copy of Ducktape was built without camera and microphone support, so a huddle has nothing to carry. Install a full build.",
+    "이 Ducktape는 카메라와 마이크 없이 빌드되어 허들로 전할 것이 없습니다. 전체 빌드를 설치하세요."
+  ],
+  "this_device_cant_share_its": [
+    "This device can't share its screen yet",
+    "이 기기에서는 아직 화면을 공유할 수 없습니다"
+  ],
+  "title_by_creator": [
+    "{title} by {creator}",
+    "{creator}의 {title}"
+  ],
+  "transcript": [
+    "Transcript",
+    "받아쓴 내용"
+  ],
+  "try_again": [
+    "Try again",
+    "다시 시도"
+  ],
+  "try_again_with_camera": [
+    "Try again with the camera",
+    "카메라 다시 시도"
+  ],
+  "try_again_with_microphone": [
+    "Try again with the microphone",
+    "마이크 다시 시도"
+  ],
+  "turn_away": [
+    "Turn away",
+    "돌려보내기"
+  ],
+  "turn_away_name": [
+    "Turn away {name}",
+    "{name} 돌려보내기"
+  ],
+  "turns_your_camera_on_and": [
+    "turns your camera on and off",
+    "카메라 켜고 끄기"
+  ],
+  "unmute_to_test_your_microphone": [
+    "Unmute to test your microphone.",
+    "마이크를 시험하려면 음소거를 푸세요."
+  ],
+  "unmuted": [
+    "Unmuted",
+    "음소거 해제됨"
+  ],
+  "waiting_for_camera": [
+    "Waiting for the camera",
+    "카메라를 기다리는 중"
+  ],
+  "waiting_for_someone_to_let": [
+    "Waiting for someone to let you in",
+    "누군가 들여보내 주기를 기다리는 중"
+  ],
+  "wayland_no_keep_on_top": [
+    "Wayland: no keep-on-top here.",
+    "Wayland에서는 항상 위에 둘 수 없습니다."
+  ],
+  "wear_headphones_through_speakers_your": [
+    "Wear headphones: through speakers your voice loops back into the microphone and howls.",
+    "헤드폰을 쓰세요. 스피커로 들으면 내 목소리가 다시 마이크로 들어가 울립니다."
+  ],
+  "you": [
+    "You",
+    "나"
+  ],
+  "you_are_no_longer_in": [
+    "You are no longer in the call.",
+    "이제 통화 중이 아닙니다."
+  ],
+  "you_cant_hear_names": [
+    "You can't hear {names}",
+    "{names}의 소리가 들리지 않습니다"
+  ],
+  "you_stopped_sharing_your_screen": [
+    "You stopped sharing your screen",
+    "화면 공유를 멈췄습니다"
+  ],
+  "you_were_not_asked_in": [
+    "You were not asked in. Ask to join, and someone in the call can let you in.",
+    "초대받지 않은 통화입니다. 참여를 요청하면 통화 중인 사람이 들여보내 줄 수 있습니다."
+  ],
+  "you_were_not_let_in": [
+    "You were not let in.",
+    "들어가지 못했습니다."
+  ],
+  "your_active_huddles": [
+    "Your active huddles",
+    "참여 중인 허들"
+  ],
+  "your_camera_is_off": [
+    "Your camera is off",
+    "내 카메라가 꺼져 있습니다"
+  ],
+  "your_system_refused_camera": [
+    "Your system refused this app the camera.",
+    "시스템이 이 앱의 카메라 사용을 거절했습니다."
+  ],
+  "your_system_refused_microphone": [
+    "Your system refused this app the microphone.",
+    "시스템이 이 앱의 마이크 사용을 거절했습니다."
+  ],
+  "youre_sharing_your_screen": [
+    "You're sharing your screen",
+    "내 화면을 공유하는 중입니다"
+  ],
+  "zoom_in_on_shared_screen": [
+    "Zoom in on a shared screen",
+    "공유 화면 확대"
+  ],
+  "zoom_out": [
+    "Zoom out",
+    "공유 화면 축소"
+  ],
+  "zoom_times": [
+    "Zoom {times}%",
+    "{times}% 확대"
+  ]
+}

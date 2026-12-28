@@ -6,7 +6,6 @@ use view::{px, relative, wire};
 
 use super::*;
 use crate::state::PREVIEW;
-use crate::words;
 
 const WIDE: f32 = 1440.;
 const INDEX: &str = "<p>the site</p>";
@@ -144,7 +143,7 @@ fn a_long_page_s_code_is_read_whole_drawn_a_part_at_a_time_and_copied_whole() {
         press(&mut cx, "files-copy-code");
         let copied = cx.host().requests::<ClipboardWrite>();
         assert!(copied == [page.as_str()], "touch: {touch}");
-        assert_eq!(cx.answers(), [(1, words::COPIED)]);
+        assert_eq!(cx.answers(), [(1, say!(copied))]);
         press(&mut cx, "files-preview");
         assert!(cx.find("files-html").is_some(), "touch: {touch}");
     }

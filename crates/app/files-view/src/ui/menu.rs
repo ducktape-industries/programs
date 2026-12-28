@@ -18,14 +18,14 @@ pub(super) fn over(view: &Files, screen: impl IntoElement, cx: Cx, k: &Kit) -> A
         _ => None,
     };
     let close = cx.listener(|view: &mut Files, _: &(), window, cx| view.close_menu(window, cx));
-    modal_overlay("files-menu-overlay", words::ACTIONS, screen, menu)
+    modal_overlay("files-menu-overlay", say!(actions), screen, menu)
         .on_dismiss(close)
         .into_any_element()
 }
 
 fn popup(view: &Files, menu: &Menu, cx: Cx, k: &Kit) -> Option<design::Menu> {
     let at = menu.at?;
-    let popup = design::menu(MENU, words::ACTIONS, at, &k.theme)
+    let popup = design::menu(MENU, say!(actions), at, &k.theme)
         .active(menu.active)
         .on_move(
             cx.processor(|view: &mut Files, index: usize, _, cx| view.move_in_menu(index, cx)),

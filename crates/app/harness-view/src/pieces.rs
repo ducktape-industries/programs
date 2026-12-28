@@ -197,7 +197,10 @@ async fn spoken_with(host: &Host, agent: u64, place: &Place) -> Option<String> {
     let (one, two) = between(place)?;
     let other = if one == agent { two } else { one };
     let names = view::accounts::named(host, [other]).await.ok()?;
-    Some(format!("DM · {}", names.member(&Principal::Account(other))))
+    Some(say!(
+        dm_other,
+        other = names.member(&Principal::Account(other))
+    ))
 }
 
 /// A room by its name or whom it is with, a thing by its own title, and what is neither by what it
@@ -225,7 +228,7 @@ async fn title(
     let thread = gathered.lead;
     let topic = host.query(harness_contract::ask::Topic { thread }).await;
     let topic = topic.ok().flatten().filter(is_said);
-    topic.unwrap_or_else(|| format!("Conversation {thread}"))
+    topic.unwrap_or_else(|| say!(conversation_thread, thread))
 }
 
 async fn piece(

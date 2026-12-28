@@ -1,0 +1,66 @@
+{
+  "agents_asleep": [
+    "Agents asleep",
+    "잠든 에이전트"
+  ],
+  "all_quiet": [
+    "All quiet",
+    "모두 조용합니다"
+  ],
+  "by_asked": [
+    "{by} asked",
+    "{by}의 요청"
+  ],
+  "by_asked_in_room": [
+    "{by} asked in {room}",
+    "{room}에서 {by}의 요청"
+  ],
+  "everyone_is_asleep": [
+    "Everyone is asleep",
+    "모두 잠들었습니다"
+  ],
+  "gather_them": [
+    "Gather them",
+    "모으기"
+  ],
+  "in_room": [
+    "in {room}",
+    "{room}에서"
+  ],
+  "lay_them_out": [
+    "Lay them out",
+    "펼치기"
+  ],
+  "open_who": [
+    "Open {who}",
+    "{who} 열기"
+  ],
+  "reading_what_everyone_does": [
+    "Reading what everyone does",
+    "모두가 하는 일을 불러오는 중"
+  ],
+  "what_people_and_agents_do": [
+    "What people and agents do here shows up as it happens.",
+    "여기서 사람과 에이전트가 하는 일이 일어나는 대로 보입니다."
+  ],
+  "what_who_is_at": [
+    "What {who} is at",
+    "{who, particle, 이/가} 하고 있는 일"
+  ],
+  "who_at_work": [
+    "{who}, at work",
+    "일하는 중인 {who}"
+  ],
+  "work_count_at_once": [
+    "{work}: {count} at once",
+    "{work}: 한 번에 {count}개"
+  ],
+  "work_with_no_name_yet": [
+    "Work with no name yet",
+    "아직 이름 없는 일"
+  ],
+  "works_things_at_once": [
+    "{works} things at once",
+    "한 번에 {works}가지 일"
+  ]
+}

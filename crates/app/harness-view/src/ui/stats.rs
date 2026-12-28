@@ -8,7 +8,10 @@ use working_view::day::{Column, Day, day};
 use working_view::lists::{Look, is_wide};
 
 use super::front::{BESIDE_THE_WORDS, look};
-use super::tokens::{against, amount, clock_of, day_name, dollars, short, when, worded};
+use super::tokens::{
+    against, against_the_days_before, against_the_usual, amount, clock_of, day_name, dollars,
+    short, when, worded,
+};
 use crate::Agents;
 use crate::stats::{State, Stopped, Wants};
 use crate::tokens::{HOUR, Range, Span, Unit, Used, Usual, days, of_day, sums, whole};
@@ -69,7 +72,7 @@ impl State {
         let entity = cx.entity().downgrade();
         let ranges = design::segmented(
             "stats-range",
-            "How far back",
+            say!(how_far_back),
             ladder,
             theme,
             picked,
@@ -81,7 +84,7 @@ impl State {
         );
         let priced = match self.has_a_price() {
             Some(true) => self.price_switch(look, cx),
-            Some(false) => worded(sizes.now, theme.muted, "No price set")
+            Some(false) => worded(sizes.now, theme.muted, say!(no_price_set))
                 .id("stats-no-price")
                 .flex()
                 .items_center()
@@ -114,7 +117,7 @@ impl State {
             true => theme.foreground,
             false => theme.muted,
         };
-        let said = "Estimated price";
+        let said = say!(estimated_price);
         let turns =
             cx.listener(|stats: &mut State, _: &ClickEvent, _, cx| stats.turns_the_price(cx));
         design::switch("stats-priced", said, is_on, true, ladder, theme, turns)
@@ -132,10 +135,10 @@ impl State {
         let unit = self.unit();
         let sum = whole(&used.rows, used.span, self.prices());
         let (big, beside) = match unit {
-            Unit::Tokens => (short(sum.tokens()), "tokens".to_owned()),
+            Unit::Tokens => (short(sum.tokens()), say!(tokens_in_text).to_owned()),
             Unit::Dollars => {
                 let counted = short(sum.tokens() - sum.unpriced);
-                (dollars(sum.cost.all()), format!("for {counted} tokens"))
+                (dollars(sum.cost.all()), say!(for_counted_tokens, counted))
             }
         };
         let size = match sizes.touch {
@@ -155,19 +158,17 @@ impl State {
         let usual = self.usual().map(|usual| match usual {
             Usual::FirstUsed(hour) => {
                 let began = design::day(hour);
-                format!("The {days} before can’t be compared: use began on {began}.")
+                say!(days_before_cant_be_compared, days, began)
             }
             Usual::Was(usual, by) => {
                 let was = match by == unit {
                     true => amount(usual, by),
-                    false => format!("{} tokens", short(usual)),
+                    false => say!(usual_tokens, usual = short(usual)),
                 };
-                match (used.range, against(sum.much(by), usual)) {
-                    (Range::Day, often) => format!("{often} the usual {was} a day"),
-                    (_, often) if often == "About" => {
-                        format!("About the same as the {days} before, {was}")
-                    }
-                    (_, often) => format!("{often} the {days} before, {was}"),
+                let against = against(sum.much(by), usual);
+                match used.range {
+                    Range::Day => against_the_usual(against, &was),
+                    Range::Week | Range::Month => against_the_days_before(against, days, &was),
                 }
             }
         });
@@ -178,7 +179,7 @@ impl State {
                 .min_h(sizes.now.line_h())
         });
         let falls_short = (!used.complete).then(|| {
-            let said = "The oldest hours are still being added up and count short.";
+            let said = say!(oldest_hours_are_still_being);
             worded(sizes.now, theme.muted, said)
         });
         div()
@@ -198,7 +199,7 @@ impl State {
             let clock = clock_of(hour);
             Column {
                 much,
-                said: format!("{} at {clock}", amount(much, unit)),
+                said: say!(unit_at_clock, unit = amount(much, unit), clock),
                 name: clock,
                 amount: None,
             }
@@ -208,7 +209,7 @@ impl State {
         let told = picked.and_then(|told| used.span.hours().position(|hour| told.holds(hour)));
         let shown = Day {
             id: "stats-hour",
-            named: "What was used in the last 24 hours",
+            named: say!(what_was_used_in_last_24_hours),
             columns: &columns,
             told,
             hand: &self.columns,
@@ -237,11 +238,11 @@ impl State {
         let told = picked.and_then(|told| days.iter().position(|day| day.holds(told.from)));
         let (named, apart) = match (used.range, look.sizes.touch) {
             (Range::Month, _) => (
-                "What was used in the last 30 days",
+                say!(what_was_used_in_last_30_days),
                 apart_where_thirty_fill_a_row(look),
             ),
-            (_, true) => ("What was used in the last 7 days", 5.),
-            (_, false) => ("What was used in the last 7 days", 8.),
+            (_, true) => (say!(what_was_used_in_last_7_days), 5.),
+            (_, false) => (say!(what_was_used_in_last_7_days), 8.),
         };
         let shown = Day {
             id: "stats-day",
@@ -297,7 +298,9 @@ impl State {
                 div().child(said.font_weight(FontWeight::MEDIUM))
             }
             None => {
-                let clocks = ["12 AM", "6 AM", "12 PM", "6 PM"].into_iter().zip(CLOCKS);
+                let clocks = [say!(n12_am), say!(n6_am), say!(n12_pm), say!(n6_pm)]
+                    .into_iter()
+                    .zip(CLOCKS);
                 let clocks = clocks.step_by(if is_narrow { 2 } else { 1 });
                 div().relative().children(clocks.map(|(clock, at)| {
                     worded(sizes.small, theme.muted, clock)
@@ -349,7 +352,7 @@ impl State {
                 stats.hand_on_the_map(at, *hand, cx);
             });
             let id = format!("stats-map-{at}");
-            let named = format!("The hours of {name}");
+            let named = say!(hours_of_name, name);
             let (told, is_told) = told;
             let tall = match sizes.touch {
                 true => rem(22.),
@@ -361,7 +364,7 @@ impl State {
             for (hour, cell) in cells.iter().enumerate() {
                 let stands = div().h(tall);
                 let (said, stands) = match cell {
-                    None => ("Not yet".to_owned(), stands),
+                    None => (say!(not_yet).to_owned(), stands),
                     Some(cell) => {
                         let deep = f32::from(cell.deep) / 100.;
                         let ink = theme.surface_raised.blend(theme.agent.opacity(deep));
@@ -436,11 +439,11 @@ impl State {
         };
         let wants =
             |wants: Wants| cx.listener(move |_: &mut State, _: &ClickEvent, _, cx| cx.emit(wants));
-        let count = format!("{} stopped", stopped.len());
+        let count = say!(stopped_stopped, stopped = stopped.len());
         let count = worded(sizes.title, theme.danger, count).font_weight(FontWeight::SEMIBOLD);
         let opens = || design::chevron(ladder, theme).flex_none();
         if self.read.beside_work {
-            let why = design::beside(worded(sizes.now, theme.muted, "Work says why"));
+            let why = design::beside(worded(sizes.now, theme.muted, say!(work_says_why)));
             let line = row("stats-stopped".to_owned())
                 .role(Role::Button)
                 .focusable()
@@ -453,7 +456,7 @@ impl State {
             Presses::of(row_id(stopped)).press(opens)
         });
         let presses = presses.collect();
-        let (list, made) = self.walks(List::Failing, "Stopped", presses, cx);
+        let (list, made) = self.walks(List::Failing, say!(stopped), presses, cx);
         let rows = stopped.iter().enumerate().map(|(at, stopped)| {
             let title = worded(sizes.now, theme.foreground, stopped.title.clone());
             let why = worded(sizes.small, theme.muted, stopped.why.clone());
@@ -487,26 +490,19 @@ impl State {
         let (made, failed) = used.asks.values().fold((0, 0), |(made, failed), asks| {
             (made + asks.made, failed + asks.failed)
         });
-        let over = format!("in the last {}", used.range.label());
+        let over = say!(in_last_range, range = used.range.label());
         let asked = match (made, failed) {
-            (0, _) => format!("No model was asked anything {over}."),
-            (1, 0) => format!("The one request to a model {over} was answered."),
-            (_, 0) => format!(
-                "All {} requests to a model {over} were answered.",
-                design::grouped(made)
-            ),
-            _ => format!(
-                "{} of {} to a model {over} failed.",
-                design::grouped(failed),
-                design::plural(made, "request", "requests")
-            ),
+            (0, _) => say!(no_model_was_asked_anything, over),
+            (1, 0) => say!(one_request_to_model_over, over),
+            (_, 0) => say!(all_made_requests_to_model, made, over),
+            _ => say!(failed_of_requests_to_model, failed, made, over),
         };
         let (mark, said) = match stopped.is_empty() {
             true => {
                 let mark = design::icon("check", rem(18.)).text_color(theme.success);
                 (
                     Some(div().flex_none().child(mark)),
-                    format!("Nothing is stopped. {asked}"),
+                    say!(nothing_is_stopped_asked, asked),
                 )
             }
             false => (None, asked),
@@ -607,7 +603,7 @@ impl Render for State {
         let (look, _) = look_across(ladder, theme, cx);
         let is_headed = !ladder.touch && !self.read.beside_work;
         let heading = is_headed.then(|| {
-            let heading = design::heading("stats-title", "Stats", 1, &theme);
+            let heading = design::heading("stats-title", say!(stats), 1, &theme);
             div().px(rem(look.sizes.side)).child(heading)
         });
         let beside = match ladder.touch {

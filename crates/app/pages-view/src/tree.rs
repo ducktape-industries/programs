@@ -390,10 +390,7 @@ impl Carries for Pages {
             found.next()?.parent
         });
         match parent {
-            Some(parent) => says!(
-                format!("{at}, in {}", self.called(&parent)),
-                format!("{} 안에서 {at}", self.called(&parent))
-            ),
+            Some(parent) => say!(at_in_parent, at, parent = self.called(&parent)),
             None => at,
         }
     }

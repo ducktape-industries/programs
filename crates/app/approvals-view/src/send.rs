@@ -23,7 +23,7 @@ impl Verb {
         match self {
             Verb::Approve => approvals_contract::APPROVE,
             Verb::Decline => approvals_contract::DECLINE,
-            Verb::PassOn => words::PASS_ON,
+            Verb::PassOn => say!(pass_on),
         }
     }
 }
@@ -92,7 +92,7 @@ impl Stop {
 
     pub(crate) fn refused(refused: &Error) -> Stop {
         if refused.code == refusal::NEEDS_GESTURE {
-            return Stop::at(Stands::NeedsPress, words::NEEDS_PRESS);
+            return Stop::at(Stands::NeedsPress, say!(app_asks_you_about_this));
         }
         let asks = Ending::of(&refused.message);
         let stands = match asks {
@@ -145,7 +145,7 @@ pub(crate) async fn answer(host: &Host, signing: &Signing, verb: Verb) -> Sent {
     match verb {
         Verb::PassOn => pass_on(host, signing).await,
         Verb::Decline if signing.has_run() => {
-            Err(signing.stays_as_read(Stop::at(Stands::Unrecorded, words::ALREADY_RAN)))
+            Err(signing.stays_as_read(Stop::at(Stands::Unrecorded, say!(its_op_already_ran_so))))
         }
         Verb::Approve | Verb::Decline => offered(host, signing, verb.label()).await,
     }
@@ -159,7 +159,7 @@ async fn offered(host: &Host, signing: &Signing, label: &str) -> Sent {
     let unread = |refused| signing.stays(Stop::at(Stands::Refused, design::sentence(&refused)));
     let offered = offered.map_err(unread)?;
     let Some(action) = offered.iter().find(|action| action.label == label) else {
-        let gone = signing.stays(Stop::at(Stands::Refused, words::WAITS_NO_MORE));
+        let gone = signing.stays(Stop::at(Stands::Refused, say!(it_no_longer_waits_for)));
         return unless_over(host, signing, gone).await;
     };
     sends(host, signing, action).await
@@ -174,7 +174,7 @@ async fn pass_on(host: &Host, signing: &Signing) -> Sent {
         to: to.clone(),
     };
     let passes_on = LinkAction {
-        label: words::PASS_ON.to_owned(),
+        label: say!(pass_on).to_owned(),
         sends: vec![LinkOp {
             program: approvals_contract::PROGRAM.to_owned(),
             op: abi::encode(&op),
@@ -370,12 +370,12 @@ fn stood(ended: Ended) -> Result<(), Stop> {
             let why = design::ended(&ended).unwrap_or_default();
             Err(Stop::at(Stands::Refused, why))
         }
-        Ended::Unknown => Err(Stop::at(Stands::Unknown, words::IN_DOUBT)),
+        Ended::Unknown => Err(Stop::at(Stands::Unknown, say!(sent_but_whether_it_applied))),
     }
 }
 
 fn refused_at(step: u32, refusal: &Error) -> Stop {
-    let named = format!("step {step}: ");
+    let named = as_is!("step {step}: ", step = step);
     let message = &refusal.message;
     let own = message.strip_prefix(&named).unwrap_or(message);
     Stop {

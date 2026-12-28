@@ -1,6 +1,10 @@
 //! Feeds: the services outside this network that are followed from here, what came of each, and the
 //! way to follow another: an address pasted, read once by a computer of the network, and each part
 //! of what it lists said to be right on real things.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod act;
 mod agent;
 mod check;
@@ -131,9 +135,10 @@ pub struct Feeds {
 }
 
 impl View for Feeds {
-    const NAME: &'static str = words::NAME;
+    const NAME: &'static str = "Feeds";
     const DESCRIPTION: &'static str = "The calendars, lists and services outside this network that are followed from here: what is new \
          at each, which rooms hear of it, and a way to follow another by its address.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/rss.svg";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
@@ -295,7 +300,7 @@ impl Feeds {
     /// What the page open is about, by name.
     fn called(&self) -> String {
         let feed = self.open.feed().map(|feed| feed.name.clone());
-        feed.unwrap_or_else(|| words::NEW.to_owned())
+        feed.unwrap_or_else(|| say!(new_feed).to_owned())
     }
 
     pub(crate) fn is_busy(&self) -> bool {
@@ -340,3 +345,5 @@ impl Render for Feeds {
         ui::render(self, window, cx)
     }
 }
+
+view::sentences!();

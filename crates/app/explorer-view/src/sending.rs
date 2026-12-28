@@ -137,7 +137,7 @@ pub(crate) fn spelled(text: &str) -> Result<Spelled, String> {
     }
     base64(text)
         .map(Spelled::Bytes)
-        .ok_or_else(|| words::NOT_AN_OP.to_owned())
+        .ok_or_else(|| say!(this_reads_as_neither_json).to_owned())
 }
 
 fn base64(text: &str) -> Option<Vec<u8>> {

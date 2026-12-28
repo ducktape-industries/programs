@@ -1,7 +1,6 @@
 //! Where what is read already stands while the rest is on its way, and as what was pressed is read.
 use super::sections::{serve_storage, traffic_page};
 use super::*;
-use crate::words::{self, NOT_VOTING};
 use blobs_contract::Contract as Blobs;
 use view::testing::laid::{Place, laid};
 
@@ -72,8 +71,11 @@ fn the_members_come_once_the_status_and_the_votes_are_answered() {
         cx.host().answer_held::<Tells<tells::Network>>();
         cx.run_until_parked();
         assert!(cx.find("nodes-row-0").is_none(), "{:?}", cx.texts());
-        assert!(cx.is_reading(words::READING_MEMBERS));
-        assert!(!cx.has_text(NOT_VOTING), "nobody knows yet whose votes");
+        assert!(cx.is_reading(say!(reading_members)));
+        assert!(
+            !cx.has_text(say!(node_this_app_is_connected)),
+            "nobody knows yet whose votes"
+        );
         cx.host().handle::<ChainStatus>(|()| Ok(status()));
         cx.host().answer_held::<ChainStatus>();
         cx.run_until_parked();
@@ -117,7 +119,11 @@ fn a_status_that_is_refused_leaves_no_line_that_says_it_is_read() {
     cx.host().refuse::<ChainStatus>("unavailable", "not yet");
     cx.open::<Nodes>();
     cx.run_until_parked();
-    assert!(!cx.is_reading(words::READING_STATUS), "{:?}", cx.texts());
+    assert!(
+        !cx.is_reading(say!(reading_node_status)),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]
@@ -149,7 +155,7 @@ fn the_votes_on_a_member_wait_to_hear_whose_it_is() {
     serve_identity(&cx, Vec::new(), Vec::new());
     cx.host().answer_held::<Query<identity::Identity>>();
     cx.run_until_parked();
-    assert!(cx.has_text(words::NOBODY_ASKED) & cx.find("nodes-demote").is_some());
+    assert!(cx.has_text(say!(nobody_is_asked_for_its)) & cx.find("nodes-demote").is_some());
 }
 
 #[test]

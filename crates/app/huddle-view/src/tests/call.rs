@@ -759,7 +759,7 @@ fn the_people_to_invite_who_did_not_come_say_why_and_are_asked_for_again() {
     line.cx.host().never::<Ask<identity::Identity>>();
     line.cx.simulate_click("huddle-invite");
     line.cx.run_until_parked();
-    assert!(line.cx.is_reading(crate::words::LISTING_PEOPLE));
+    assert!(line.cx.is_reading(say!(looking_for_people)));
     line.cx
         .host()
         .refuse::<Ask<identity::Identity>>("unavailable", "no node answered");
@@ -1228,7 +1228,7 @@ fn a_first_way_in_is_connecting_and_says_when_there_is_none_yet() {
     assert!(line.cx.has_text("Connecting"), "{:?}", line.cx.texts());
     line.tell(&key, gone("live_unavailable"));
     assert!(
-        line.cx.has_text(crate::words::NO_WAY_IN),
+        line.cx.has_text(say!(call_cant_be_reached_through)),
         "{:?}",
         line.cx.texts()
     );
@@ -1287,21 +1287,21 @@ fn a_tile_says_what_of_a_person_does_not_reach_you_and_shows_their_face() {
     line.announce(&tracks, huddle::camera_track(ADA), ADA, true);
     assert_eq!(line.pieces().pictures, ["cam/2"]);
     assert!(
-        line.cx.has_text(crate::words::NO_PICTURE_YET),
+        line.cx.has_text(say!(no_picture_yet)),
         "{:?}",
         line.cx.texts()
     );
     line.tell("huddle-picture-2", up());
-    assert!(!line.cx.has_text(crate::words::NO_PICTURE_YET));
+    assert!(!line.cx.has_text(say!(no_picture_yet)));
     line.tell("huddle-picture-2", gone("publisher_gone"));
     assert!(
-        line.cx.has_text(crate::words::PICTURE_LOST),
+        line.cx.has_text(say!(picture_lost)),
         "{:?}",
         line.cx.texts()
     );
     line.tell("huddle-voice-2", gone("publisher_gone"));
     assert!(
-        line.cx.has_text(crate::words::VOICE_LOST),
+        line.cx.has_text(say!(cant_be_heard)),
         "{:?}",
         line.cx.texts()
     );
@@ -2948,7 +2948,7 @@ fn a_call_started_in_doubt_goes_on_as_the_block_that_carried_it_says() {
     let refused = Outcome::Rejected(view::host::Error::new("wrong_state", "too many calls"));
     let applied = Outcome::Applied { output: Vec::new() };
     let said = crate::words::call_trouble("too many calls");
-    let unread = crate::words::call_trouble(crate::words::NO_BLOCK);
+    let unread = crate::words::call_trouble(say!(network_didnt_take_it_in));
     for (found, note) in [
         (Some(carried(applied)), None),
         (Some(carried(refused)), Some(said)),

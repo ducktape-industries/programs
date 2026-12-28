@@ -123,7 +123,7 @@ impl Draft {
         if part != Part::Title {
             from.push(From {
                 path: String::new(),
-                said: words::IT_HAS_NONE.to_owned(),
+                said: say!(it_has_none).to_owned(),
             });
         }
         from

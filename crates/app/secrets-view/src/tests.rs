@@ -218,7 +218,11 @@ fn an_ask_opened_from_its_notice_offers_no_verb_and_points_to_approvals() {
         "{:?}",
         cx.texts()
     );
-    assert!(cx.has_text(words::ANSWER_IN_APPROVALS), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(approve_or_decline_it_in)),
+        "{:?}",
+        cx.texts()
+    );
     assert!(!cx.has_text("Allow once"), "{:?}", cx.texts());
     assert!(cx.host().requests::<Submit<secrets::Secrets>>().is_empty());
 }
@@ -270,13 +274,21 @@ fn on_a_phone_back_from_a_notices_ask_is_the_phones_and_the_list_is_named_beside
 fn on_a_desktop_a_notices_ask_stands_beside_the_list() {
     let cx = routed("ask/7");
     assert!(cx.find("secret-github").is_some(), "{:?}", cx.texts());
-    assert!(cx.has_text(words::ANSWER_IN_APPROVALS), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(approve_or_decline_it_in)),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]
 fn an_ask_that_is_gone_says_so() {
     let cx = routed("ask/8");
-    assert!(cx.has_text(words::NO_ASK), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(this_ask_is_answered_or)),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]
@@ -284,7 +296,7 @@ fn an_ask_for_a_secret_with_no_value_takes_one_there_sealed_to_the_vault() {
     let mut cx = opened(hosting(valueless(None)), "ask/7");
     let asks = "account 17 asks for github on a device";
     assert!(cx.has_text(asks), "{:?}", cx.texts());
-    assert!(cx.has_text(words::NO_VALUE), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(no_value_in_vault)), "{:?}", cx.texts());
     cx.simulate_input("secret-value", "ghp_token");
     cx.simulate_click("secret-put");
     cx.run_until_parked();
@@ -361,7 +373,7 @@ fn the_last_accounts_secrets_are_gone_before_the_next_ones_are_read() {
     cx.host().never::<Asked<secrets::Secrets>>();
     seat(&mut cx, CHIEF);
     assert!(!cx.has_text("github"), "{:?}", cx.texts());
-    assert!(cx.is_reading(words::READING));
+    assert!(cx.is_reading(say!(reading)));
 }
 
 #[test]
@@ -385,7 +397,11 @@ fn a_typed_value_waits_for_its_account_to_be_told_again() {
     press(&mut cx, "secret-put-new");
     cx.simulate_input("secret-value", "ghp_token");
     told(&mut cx, None);
-    assert!(cx.has_text(words::SIGNED_OUT), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(sign_in_to_keep_secrets)),
+        "{:?}",
+        cx.texts()
+    );
     assert!(cx.find("secret-detail").is_none());
     seat(&mut cx, ORTHORY);
     press(&mut cx, "secret-put");
@@ -450,7 +466,7 @@ fn a_list_that_is_refused_and_a_secret_that_is_gone_say_so() {
         query => answer(query),
     };
     let mut cx = opened(hosting(refused), "");
-    let said = words::unread(words::UNREAD, "not yours to read");
+    let said = words::unread(say!(your_secrets_did_not_read), "not yours to read");
     assert!(cx.has_text(&said), "{:?}", cx.texts());
     cx.host().handle::<Asked<secrets::Secrets>>(answer);
     press(&mut cx, "secrets-retry");
@@ -460,7 +476,7 @@ fn a_list_that_is_refused_and_a_secret_that_is_gone_say_so() {
         query => answer(query),
     };
     let cx = opened(hosting(gone), "secret/15/github");
-    assert!(cx.has_text(words::NO_SECRET), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(you_have_no_secret_of)), "{:?}", cx.texts());
 }
 
 #[test]
@@ -469,7 +485,7 @@ fn a_device_whose_key_store_refuses_still_shows_the_secrets() {
     cx.host().refuse::<StoreSecretGet>("unavailable", "locked");
     let cx = opened(cx, "secret/15/github");
     assert!(cx.has_text("The github token"), "{:?}", cx.texts());
-    let said = words::unread(words::HERE_UNREAD, "locked");
+    let said = words::unread(say!(what_this_device_asked_for), "locked");
     assert!(cx.has_text(&said), "{:?}", cx.texts());
     assert!(cx.find("secret-ask-here").is_none());
 }
@@ -488,7 +504,7 @@ fn secrets_past_the_first_page_are_read_when_asked_for() {
     };
     let mut cx = opened(hosting(paged), "");
     assert!(cx.find("secret-github").is_none());
-    assert!(cx.has_text(words::PICK), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(pick_secret)), "{:?}", cx.texts());
     press(&mut cx, "secrets-more");
     assert!(cx.find("secret-aws").is_some());
     assert!(cx.find("secret-github").is_some());
@@ -499,21 +515,21 @@ fn secrets_past_the_first_page_are_read_when_asked_for() {
 fn with_none_open_the_pane_says_there_are_none_only_of_an_empty_list() {
     let cx = routed("");
     assert!(cx.find("secret-aws").is_some());
-    assert!(cx.has_text(words::PICK), "{:?}", cx.texts());
-    assert!(!cx.has_text(words::NONE_YET), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(pick_secret)), "{:?}", cx.texts());
+    assert!(!cx.has_text(say!(no_secrets_yet)), "{:?}", cx.texts());
 
     let none = |query: Query| match query {
         Query::Refs { .. } => Ok(Reply::Refs(page(Vec::new()))),
         query => answer(query),
     };
     let mut cx = opened(hosting(none), "");
-    assert!(cx.has_text(words::NONE_YET), "{:?}", cx.texts());
-    assert!(!cx.has_text(words::PICK), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(no_secrets_yet)), "{:?}", cx.texts());
+    assert!(!cx.has_text(say!(pick_secret)), "{:?}", cx.texts());
     let hints = |cx: &TestAppContext| {
         let texts = cx.texts();
         texts
             .iter()
-            .filter(|text| *text == words::NONE_YET_HINT)
+            .filter(|text| *text == say!(make_one_then_put_its))
             .count()
     };
     assert_eq!(hints(&cx), 1, "said once beside the list: {:?}", cx.texts());
@@ -526,8 +542,8 @@ fn with_none_open_the_pane_says_there_are_none_only_of_an_empty_list() {
 fn each_field_of_a_new_secret_says_what_goes_in_it() {
     let mut cx = routed("");
     press(&mut cx, "secret-new");
-    cx.simulate_input(words::NEW_NAME, "npm");
-    cx.simulate_input(words::NEW_LABEL, "publishes the package");
+    cx.simulate_input(say!(name_like_github), "npm");
+    cx.simulate_input(say!(what_it_is_in_few), "publishes the package");
     assert_eq!(cx.field_text("secret-new-name").as_deref(), Some("npm"));
     let label = cx.field_text("secret-new-label");
     assert_eq!(label.as_deref(), Some("publishes the package"));
@@ -557,7 +573,11 @@ fn an_ask_of_this_device_past_the_first_page_is_not_offered_again() {
     cx.host()
         .handle::<StoreSecretGet>(move |_| Ok(Some(abi::encode(&device))));
     let cx = opened(cx, "secret/15/github");
-    assert!(cx.has_text(words::ASKED_HERE), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(waiting_for_your_approval_on)),
+        "{:?}",
+        cx.texts()
+    );
     assert!(cx.find("secret-ask-here").is_none());
 }
 
@@ -609,7 +629,7 @@ fn the_list_is_one_tab_stop_and_enter_opens_the_secret_the_arrows_are_at() {
         "secrets-rows",
         "the next one is an arrow away"
     );
-    let opened = format!("github. {}", words::KEPT);
+    let opened = format!("github. {}", say!(kept_by_vault));
     assert_eq!(
         heard(&cx, "secrets-opened-told"),
         Some((Role::Status, opened))
@@ -725,21 +745,21 @@ fn a_value_on_this_device_is_hidden_from_a_reader_until_shown_and_its_copy_is_to
     cx.host().handle::<ClipboardWrite>(|_| Ok(()));
     let mut cx = opened(cx, "secret/15/github");
     let named = |cx: &TestAppContext| cx.interactivity("here-value").aria.label.clone();
-    assert_eq!(named(&cx).as_deref(), Some(words::MASKED));
+    assert_eq!(named(&cx).as_deref(), Some(say!(value_not_shown)));
     let place = "secret-did-told-github";
     by_key(&mut cx, "here-7-copy");
     assert_eq!(cx.host().requests::<ClipboardWrite>(), ["ghp_token"]);
-    assert_eq!(cx.answers(), [(1, words::COPIED)]);
+    assert_eq!(cx.answers(), [(1, say!(copied))]);
     assert_eq!(focused(&cx), "here-7-copy");
     by_key(&mut cx, "here-7-show");
     assert_eq!(
         heard(&cx, place),
-        Some((Role::Status, words::SHOWN.to_owned()))
+        Some((Role::Status, say!(value_is_shown).to_owned()))
     );
     assert_eq!(named(&cx).as_deref(), Some("ghp_token"));
-    assert!(cx.has_text(words::HIDE), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(hide)), "{:?}", cx.texts());
     by_key(&mut cx, "here-7-show");
-    assert_eq!(named(&cx).as_deref(), Some(words::MASKED));
+    assert_eq!(named(&cx).as_deref(), Some(say!(value_not_shown)));
 }
 
 #[test]
@@ -772,9 +792,13 @@ fn a_secret_no_value_was_put_in_offers_no_way_to_get_one_and_says_nothing_was_lo
         query => valueless(None)(query),
     };
     let cx = opened(hosting(nothing_asked), "secret/15/github");
-    assert!(cx.has_text(words::NO_VALUE), "{:?}", cx.texts());
-    assert!(cx.has_text(words::PUT_FIRST), "{:?}", cx.texts());
-    assert!(cx.has_text(words::VALUE_FIRST), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(no_value_in_vault)), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(put_a_value)), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(put_its_value_in_first)),
+        "{:?}",
+        cx.texts()
+    );
     assert!(cx.find("secret-ask-here").is_none(), "{:?}", cx.texts());
     assert_eq!(heard(&cx, "secrets-refused-told"), None);
 }
@@ -798,13 +822,13 @@ fn a_secret_is_drawn_once_with_where_its_value_stands() {
             false => Some(answer(query)),
         });
     let mut cx = opened(cx, "secret/15/github");
-    assert!(cx.is_reading(words::READING), "{:?}", cx.texts());
+    assert!(cx.is_reading(say!(reading)), "{:?}", cx.texts());
     assert!(cx.find("secret-put-new").is_none(), "{:?}", cx.texts());
     cx.host().handle::<Asked<secrets::Secrets>>(answer);
     cx.host().answer_held::<Asked<secrets::Secrets>>();
     cx.run_until_parked();
-    assert!(cx.has_text(words::KEPT), "{:?}", cx.texts());
-    assert!(cx.has_text(words::PUT_NEW), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(kept_by_vault)), "{:?}", cx.texts());
+    assert!(cx.has_text(words::PUT_NEW.said()), "{:?}", cx.texts());
 }
 
 #[test]

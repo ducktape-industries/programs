@@ -22,13 +22,13 @@ struct Part {
 
 fn kind_words(kind: ContextKind) -> &'static str {
     match kind {
-        ContextKind::Summary => "summary",
-        ContextKind::Post => "messages heard",
-        ContextKind::Light => "light messages",
-        ContextKind::Reply => "replies",
-        ContextKind::Thinking => "thinking",
-        ContextKind::Call => "tool calls",
-        ContextKind::Result => "tool results",
+        ContextKind::Summary => say!(summary_in_text),
+        ContextKind::Post => say!(messages_heard_in_text),
+        ContextKind::Light => say!(light_messages),
+        ContextKind::Reply => say!(replies),
+        ContextKind::Thinking => say!(thinking_in_text),
+        ContextKind::Call => say!(tool_calls),
+        ContextKind::Result => say!(tool_results_in_text),
     }
 }
 
@@ -49,12 +49,12 @@ fn parts(report: &ContextReport) -> Vec<Part> {
         kinds: Vec::new(),
     };
     let mut parts = vec![
-        part("start", "System prompt and tools", report.start),
-        part("summary", "Summary", 0),
-        part("heard", "Messages heard", 0),
-        part("turns", "Its own turns", 0),
-        part("results", "Tool results", 0),
-        part("other", "Not accounted for", report.other),
+        part("start", say!(system_prompt_and_tools), report.start),
+        part("summary", say!(summary), 0),
+        part("heard", say!(messages_heard), 0),
+        part("turns", say!(its_own_turns), 0),
+        part("results", say!(tool_results), 0),
+        part("other", say!(not_accounted_for), report.other),
     ];
     for share in &report.kinds {
         let part = &mut parts[part_of(share.kind)];
@@ -162,7 +162,7 @@ fn tool_row(
         .child(flow().child(tool.tool.clone()))
         .child(flow().text_color(theme.muted).child(format!(
             "{} · {} · {}",
-            design::plural(tool.frames, "frame", "frames"),
+            say!(frames, frames = tool.frames),
             short(tool.tokens),
             percent(tool.tokens, total)
         )))
@@ -186,7 +186,7 @@ fn frame_row(
         None => kind_words(frame.kind).to_owned(),
     };
     let used = format!("{} · {}", short(frame.tokens), percent(frame.tokens, total));
-    let heard = design::heard([format!("Frame {seq}"), what.clone(), used.clone()]);
+    let heard = design::heard([say!(frame_seq, seq), what.clone(), used.clone()]);
     let row = breakdown(ladder)
         .id(frame_id(frame))
         .min_h(ladder.hit)
@@ -224,7 +224,7 @@ fn largest(
         Presses::of(frame_id(frame)).press(open)
     });
     let presses = presses.collect();
-    let (list, made) = view.walks(List::Frames, "Largest frames", presses, cx);
+    let (list, made) = view.walks(List::Frames, say!(largest_frames), presses, cx);
     let rows = frames.iter().enumerate();
     let rows: Vec<_> = rows
         .map(|(at, frame)| frame_row(at, frame, &made, total, ladder, theme))
@@ -262,9 +262,12 @@ fn filled(
             return block
                 .child(part_head(
                     "context-head",
-                    design::row_title("Context now", ladder, theme),
+                    design::row_title(say!(context_now), ladder, theme),
                 ))
-                .child(design::quiet("Harness holds no such conversation.", theme));
+                .child(design::quiet(
+                    say!(harness_holds_no_such_conversation),
+                    theme,
+                ));
         }
         None => {
             let shape = placeholders::words;
@@ -272,7 +275,7 @@ fn filled(
             return block
                 .child(part_head(
                     "context-head",
-                    design::row_title("Context now", ladder, theme),
+                    design::row_title(say!(context_now), ladder, theme),
                 ))
                 .children(said);
         }
@@ -285,16 +288,17 @@ fn filled(
             legend = legend.child(part_row(layer, part, total, ladder, theme));
         }
     }
-    let mut summary = format!(
-        "{} since frame {}",
-        design::plural(report.calls, "model call", "model calls"),
-        report.from
+    let mut summary = say!(
+        model_calls_since_frame_from,
+        calls = report.calls,
+        from = report.from
     );
     if report.unsent > 0 {
-        summary.push_str(&format!(
-            "; about {} arrived after the last one",
-            short(report.unsent)
-        ));
+        summary = say!(
+            summary_and_arrived_after,
+            summary,
+            unsent = short(report.unsent)
+        );
     }
     let mut tools = div().flex().flex_col().gap(space::XS);
     let shared = report.tools.iter().filter(|tool| tool.tokens > 0);
@@ -310,7 +314,7 @@ fn filled(
                 .gap(space::XS)
                 .child(head(
                     "context-head",
-                    format!("Context now · {}", short(total)),
+                    say!(context_now_total, total = short(total)),
                     ladder,
                 ))
                 .child(note(summary, ladder, theme)),
@@ -319,17 +323,13 @@ fn filled(
         .child(legend)
         .when(!report.tools.is_empty(), |block| {
             block
-                .child(head("context-tools-head", "By tool", ladder))
+                .child(head("context-tools-head", say!(by_tool), ladder))
                 .child(tools)
         })
         .when_some(largest, |block, largest| {
             block
-                .child(head("context-frames-head", "Largest frames", ladder))
+                .child(head("context-frames-head", say!(largest_frames), ladder))
                 .child(largest)
         })
-        .child(note(
-            "Each call's prompt grew by the turn before it and what arrived since; the frames share that growth by size, up to harness's own measure of the context. The system prompt, the summary and what arrived after the last call are estimated from it.",
-            ladder,
-            theme,
-        ))
+        .child(note(say!(each_calls_prompt_grew_by), ladder, theme))
 }

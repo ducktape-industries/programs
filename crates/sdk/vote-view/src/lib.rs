@@ -1,5 +1,9 @@
 //! A role vote's final tally, and what the program that counts the votes says became of the op it
 //! passed. And the votes that are open, how a page shows one, and who each validator is (README).
+
+#[macro_use(as_is, say)]
+extern crate view as _;
+
 use serde::{Deserialize, Serialize};
 use valset_contract::protocol::Upgrade;
 use valset_contract::{Motion, Op, Query, Reply, Voted};
@@ -68,11 +72,11 @@ pub enum RoleVote {
 impl RoleVote {
     pub fn message(&self) -> String {
         match self {
-            Self::Counted { votes, needed } => format!("Vote counted, {votes} of {needed}"),
-            Self::Applied => "Vote passed, change applied".into(),
-            Self::ChangeRefused(error) => format!("Vote passed, change refused: {error}"),
-            Self::VoteRefused(error) => format!("Vote refused: {error}"),
-            Self::Unknown => "Vote sent, change not confirmed".into(),
+            Self::Counted { votes, needed } => say!(vote_counted_votes_of_needed, votes, needed),
+            Self::Applied => say!(vote_passed_change_applied).into(),
+            Self::ChangeRefused(error) => say!(vote_passed_change_refused_error, error),
+            Self::VoteRefused(error) => say!(vote_refused_error, error),
+            Self::Unknown => say!(vote_sent_change_not_confirmed).into(),
         }
     }
 }
@@ -285,8 +289,13 @@ fn became(outcome: valset_contract::Outcome) -> RoleVote {
 /// for what that computer runs (`Motion::UpgradeVouched`).
 pub fn command(change: &Upgrade) -> String {
     let (was, becomes) = (change.previous, change.next);
-    format!(
+    as_is!(
         "ducktape vote protocol upgrade --previous-version {} --previous-from {} --next-version {} --next-from {}",
-        was.version, was.from, becomes.version, becomes.from
+        was.version,
+        was.from,
+        becomes.version,
+        becomes.from
     )
 }
+
+view::sentences!();

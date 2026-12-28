@@ -34,17 +34,17 @@ pub(crate) const PLACES: &[view::Place] = &[
     view::Place {
         route: "desk",
         icon: "icons/panels-top-left.svg",
-        name: "Desk",
+        name: as_is!("Desk"),
     },
     view::Place {
         route: "workspace",
         icon: "icons/folders.svg",
-        name: "Workspace",
+        name: as_is!("Workspace"),
     },
     view::Place {
         route: "resources",
         icon: "icons/layout-grid.svg",
-        name: "Resources",
+        name: as_is!("Resources"),
     },
 ];
 
@@ -305,22 +305,16 @@ impl Sidebar {
                 (true, true) => design::empty_state(
                     "desk-empty",
                     "panels-top-left",
-                    says!("Nothing on Desk yet", "데스크가 아직 비어 있습니다"),
-                    says!(
-                        "What you open in an app and what you are told of stays here.",
-                        "앱에서 열어 봤거나 알림을 받은 항목이 여기에 남습니다."
-                    ),
+                    say!(nothing_on_desk_yet),
+                    say!(what_you_open_in_app),
                     ladder,
                     theme,
                 ),
                 (true, false) => design::empty_state(
                     "desk-empty",
                     "bell",
-                    says!("Nothing unread", "모두 읽었습니다"),
-                    says!(
-                        "What is new shows here until you read it.",
-                        "새 항목은 읽을 때까지 여기에 표시됩니다."
-                    ),
+                    say!(nothing_unread),
+                    say!(what_is_new_shows_here),
                     ladder,
                     theme,
                 ),
@@ -666,7 +660,7 @@ impl Sidebar {
     }
 
     fn desk_tabs(&self, theme: &Theme, ladder: &Ladder, cx: &mut Context<Self>) -> Stateful<Div> {
-        const TABS: [Words; 2] = [Words::new("All", "전체"), Words::new("Unread", "읽지 않음")];
+        const TABS: [Words; 2] = [crate::sentences::all, crate::sentences::unread];
         let at = usize::from(self.phone.unread_alone);
         let bar = design::composite("desk-tabs", Role::TabList, words::DESK)
             .orientation(Orientation::Horizontal)

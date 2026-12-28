@@ -17,7 +17,7 @@ use view::prelude::*;
 
 use crate::finding::Asked;
 use crate::state::{ROOT, Route, Sheet};
-use crate::ui::{COPIED_PATH, EDIT_IN_PAGES, to_come};
+use crate::ui::{COPIED_PATH, to_come};
 use crate::{Cx, Files, Kit, words};
 
 pub(crate) mod file;

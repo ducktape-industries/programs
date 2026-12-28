@@ -87,7 +87,7 @@ fn each_read(data: &[Map<String, Value>], value: &str) -> String {
     let read = |point: &Map<String, Value>| {
         let words = field_of(point, value);
         let words = match words.is_empty() {
-            true => "nothing".to_owned(),
+            true => say!(nothing).to_owned(),
             false => words,
         };
         format!("{} {words}", field_of(point, "label"))
@@ -98,10 +98,10 @@ fn each_read(data: &[Map<String, Value>], value: &str) -> String {
 
 fn order_read(is_number: bool, is_reversed: bool) -> &'static str {
     match (is_number, is_reversed) {
-        (true, false) => "greatest first",
-        (true, true) => "least first",
-        (false, false) => "A to Z",
-        (false, true) => "Z to A",
+        (true, false) => say!(greatest_first),
+        (true, true) => say!(least_first),
+        (false, false) => say!(a_to_z),
+        (false, true) => say!(z_to_a),
     }
 }
 
@@ -224,8 +224,8 @@ impl Draw<'_> {
         let fill = self.theme.border_strong;
         let comes = !self.spec.complete;
         let says = match comes {
-            true => "A chart to come",
-            false => "No data yet",
+            true => say!(chart_to_come),
+            false => say!(no_data_yet),
         };
         let bar = || div().flex_none().bg(fill);
         let (row, thick) = self.lying();
@@ -824,14 +824,14 @@ impl Draw<'_> {
                 filled.reduce(|most, cell| if cell.1 > most.1 { cell } else { most })?;
             let (row, column) = (named(rows, row), named(columns, column));
             let value = expr::to_text(&expr::figure(*value));
-            Some(format!("{row} most at {column}, {value}"))
+            Some(say!(row_most_at_column_value, row, column, value))
         });
         let told = match busiest {
             Some((says_it, _)) => std::iter::once(says_it)
                 .chain(deepest)
                 .collect::<Vec<_>>()
                 .join(". "),
-            None => "nothing in any cell".to_owned(),
+            None => say!(nothing_in_any_cell).to_owned(),
         };
         let every = match columns.len() <= MOST_COLUMN_NAMES {
             true => 1,
@@ -962,9 +962,10 @@ impl Draw<'_> {
             let is_number = figures[column].is_some();
             let turns = is_by & !is_reversed;
             let next = json!({ "column": column, "reversed": turns });
-            let says = Effect::Say(format!(
-                "Ordered by {name}, {}",
-                order_read(is_number, turns)
+            let says = Effect::Say(say!(
+                ordered_by_name_turns,
+                name,
+                turns = order_read(is_number, turns)
             ));
             let stands = is_by.then(|| order_read(is_number, is_reversed));
             let effects = vec![Effect::Local(id.to_owned(), next), says];
@@ -990,7 +991,7 @@ impl Draw<'_> {
                 &self.ladder,
             )
             .role(Role::Button)
-            .aria_label(format!("Order by {name}"))
+            .aria_label(say!(order_by_name, name))
             .when_some(stands, |head, stands| head.aria_description(stands))
             .focusable()
             .on_click(self.click(effects, Vec::new(), scope))
@@ -1098,7 +1099,7 @@ impl Draw<'_> {
         element: &Element,
         props: &Map<String, Value>,
     ) -> AnyElement {
-        let said = format!("{} needs a newer version of this screen", element.kind);
+        let said = say!(kind_needs_newer_version_of, kind = element.kind);
         let words = ["title", "label", "text", "value"].map(|name| text(props, name));
         let points = records(props, "data");
         let points = points.iter().map(|point| {

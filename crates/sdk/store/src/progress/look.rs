@@ -2,12 +2,14 @@
 //! and on a widget that shows it alone. A program sends this look as its own or one it draws itself, and a
 //! device draws it for a program that sends none.
 use abi::open::Open;
+use sentence::say;
 
 use super::{Progress, StageMark, Tone, cut};
 use crate::drawn::{
     PanelAt, PanelColor, PanelDrawn, PanelFrame, PanelGroup, PanelInk, PanelPiece, PanelStyle,
     PanelTime, PanelTone, PanelTongue, PanelWay,
 };
+use crate::sentences::PACK;
 
 /// The most bytes of a line and of a stage's name on a card: more than one line of it shows.
 const LINE: usize = 120;
@@ -150,12 +152,8 @@ impl Shown<'_> {
                 ink: self.ink,
                 ..style
             };
-            let korean = PanelTongue::korean(format!("{name}님이 다 끝냈습니다"));
-            return Some(PanelPiece::said(
-                format!("{name} finished it"),
-                korean,
-                style,
-            ));
+            let (said, also) = PanelTongue::each(&PACK, || say!(name_finished_it, name));
+            return Some(PanelPiece::said(said, also, style));
         }
         let said = match over {
             Some(over) if self.progress.line.is_empty() => over.word.as_str(),
@@ -173,7 +171,10 @@ impl Shown<'_> {
             };
             return Some(match over.tone {
                 Tone::Good => PanelPiece::words("✓", done),
-                _ => PanelPiece::said("Over", PanelTongue::korean("끝"), style),
+                _ => {
+                    let (said, also) = PanelTongue::each(&PACK, || say!(over));
+                    PanelPiece::said(said, also, style)
+                }
             });
         }
         if let Some(at) = self.progress.running {

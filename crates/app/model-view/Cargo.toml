@@ -29,6 +29,9 @@ ducklink = { workspace = true }
 borsh.workspace = true
 serde.workspace = true
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 model = { path = "../../halo-extension-model/chain" }
 identity = { path = "../../system/identity" }

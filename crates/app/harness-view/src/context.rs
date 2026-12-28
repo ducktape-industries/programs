@@ -88,10 +88,10 @@ impl Agents {
                     view.keys
                         .owe(crate::walked::Turned::To("payload-close".into()));
                 }
-                Ok(None) => view.notice = Some(format!("Harness holds no frame {seq} of it.")),
+                Ok(None) => view.notice = Some(say!(harness_holds_no_frame_seq, seq)),
                 Err(refusal) => {
                     let why = design::sentence(&refusal);
-                    view.notice = Some(format!("Couldn’t open frame {seq}: {why}"));
+                    view.notice = Some(say!(couldnt_open_frame_seq_why, seq, why));
                 }
             }
             cx.notify();

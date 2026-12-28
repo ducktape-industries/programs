@@ -11,17 +11,13 @@ use super::model_pick::{Asked, Ids, Named, Picked, parts};
 use super::{back, opens_models};
 use crate::Agents;
 use crate::read::Roster;
-use crate::team::{State, TITLE};
+use crate::team::State;
 
 const TO_BE_MADE: Being = Being::Agent {
     standing: Standing::Active,
 };
 
-const NOBODY: &str = "Harness runs no agent on this network. A manager creates one here; people then talk to it in chat.";
-const STARTS_WITH: &str =
-    "They all start with the settings below. Change each one later in its own Setup.";
-const USES_COMPUTERS: &str = "They work for anyone who writes to them, and may use your computers for whatever all your agents may, the ones you add later too. Nodes shows what that is. They can also restart the node on any computer of yours. If that computer alone runs the network, the network stops for those few seconds.";
-const NO_MODEL: &str = "An agent thinks with a model account, and this network has none ready yet. Add one in Models, then set up the team here.";
+const NO_MODEL: Words = crate::sentences::agent_thinks_with_model_account;
 
 fn members() -> Vec<&'static str> {
     let members = ONBOARDING.members.iter();
@@ -29,10 +25,7 @@ fn members() -> Vec<&'static str> {
 }
 
 fn offered_words() -> String {
-    format!(
-        "Set up the team a network starts with: {}. Or make one agent of your own. People talk to them in chat.",
-        members().join(", ")
-    )
+    say!(set_up_team_network_starts, members = members().join(", "))
 }
 
 pub(super) fn empty(
@@ -43,25 +36,33 @@ pub(super) fn empty(
     ladder: &Ladder,
 ) -> AnyElement {
     let words = match (view.me, roster.model_ready) {
-        (None, _) => NOBODY.to_owned(),
+        (None, _) => say!(harness_runs_no_agent_on).to_owned(),
         (Some(_), true) => offered_words(),
         (Some(_), false) => NO_MODEL.to_owned(),
     };
-    let shown = design::empty_state("agents-empty", "bot", "No agents yet", words, ladder, theme);
+    let shown = design::empty_state(
+        "agents-empty",
+        "bot",
+        say!(no_agents_yet),
+        words,
+        ladder,
+        theme,
+    );
     if view.me.is_none() {
         return shown.into_any_element();
     }
     let first = match roster.model_ready {
         true => {
             let start = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.start_team(cx));
-            let button = design::button("agents-empty-team", TITLE, ladder, theme, start);
+            let button =
+                design::button("agents-empty-team", say!(set_up_team), ladder, theme, start);
             Some(sized(button.kind(design::Kind::Primary), ladder))
         }
         false => opens_models("agents-empty-models".to_owned(), &view.chain, theme, ladder)
             .map(|models| sized(models.kind(design::Kind::Primary), ladder)),
     };
     let create = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.start_create(cx));
-    let words = "Create an agent…";
+    let words = say!(create_agent_ellipsis);
     let create = design::button("agents-empty-create", words, ladder, theme, create);
     let create = sized(create.kind(design::Kind::Outline), ladder);
     shown
@@ -103,25 +104,23 @@ pub(super) fn render(
                 .flex()
                 .child(back("team-back", view.parent_name(), cx, theme, ladder)),
         )
-        .child(design::heading("team-title", TITLE, 1, theme))
+        .child(design::heading("team-title", say!(set_up_team), 1, theme))
         .child(body(view, cx, theme, ladder).max_w(px(560.)))
         .into_any_element()
 }
 
 pub(super) fn body(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> Div {
     let names = members();
-    let lead = names.first().copied().unwrap_or("the team");
-    let intro = format!(
-        "{}, each with an account of its own. {lead} manages the accounts.",
-        design::plural(names.len() as u64, "agent", "agents")
-    );
+    let lead = names.first().copied().unwrap_or(say!(team));
+    let intro = say!(agents_each_with_account_of, names = names.len(), lead);
     let rooms: Vec<String> = starting_team::rooms()
         .map(|room| format!("#{room}"))
         .collect();
-    let work = format!(
-        "They work in {}, which open if they are not here yet. {lead} writes to you first, in #{}.",
-        rooms.join(" and "),
-        ONBOARDING.room
+    let work = say!(
+        they_work_in_rooms_which,
+        rooms = rooms.join(" and "),
+        lead,
+        room = ONBOARDING.room
     );
     let (provider, model) = (view.team_provider(), view.team_model());
     let asked = Asked {
@@ -139,8 +138,8 @@ pub(super) fn body(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladde
     };
     let answers = parts(view, &asked, set, cx, theme, ladder);
     let sending = view.team.sending.is_some();
-    let set_up = cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| {
-        view.set_up_team(window.locale(), cx);
+    let set_up = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
+        view.set_up_team(cx);
     });
     let cancel = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.back(cx));
     div()
@@ -168,7 +167,7 @@ pub(super) fn body(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladde
                         .child(words(member.about, theme, ladder)),
                 )
         }))
-        .child(words(STARTS_WITH, theme, ladder))
+        .child(words(say!(they_all_start_with_settings), theme, ladder))
         .children(answers.map(|part| {
             div()
                 .flex()
@@ -178,7 +177,7 @@ pub(super) fn body(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladde
                 .child(part.held)
         }))
         .child(words(work, theme, ladder))
-        .child(words(USES_COMPUTERS, theme, ladder))
+        .child(words(say!(they_work_for_anyone_who), theme, ladder))
         .children(view.team.problem.clone().map(|problem| {
             super::refusal("team-problem", problem, theme).text_type(ladder.secondary)
         }))
@@ -189,12 +188,12 @@ pub(super) fn body(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladde
                 .child(
                     design::button("team-set-up", view.team.verb(), ladder, theme, set_up)
                         .kind(design::Kind::Primary)
-                        .turns(State::VERBS)
+                        .turns(State::verbs())
                         .busy(sending)
                         .enabled(model.is_some()),
                 )
                 .child(
-                    design::button("team-cancel", "Cancel", ladder, theme, cancel)
+                    design::button("team-cancel", say!(cancel), ladder, theme, cancel)
                         .kind(design::Kind::Outline),
                 ),
         )

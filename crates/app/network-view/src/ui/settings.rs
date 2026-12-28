@@ -8,16 +8,14 @@ use crate::network::Network;
 use crate::setting::{GROUPS, Setting};
 use crate::{Operations, Place, values};
 
-const NOT_KNOWN: &str = "Not known";
-const IN_A_VOTE: &str = "In a vote";
-const READING: &str = "Reading";
+const READING: Words = crate::sentences::reading;
 
 type Value = fn(&Network, Setting) -> Option<String>;
 
 fn stands(on: On, setting: Setting, value: Value) -> State {
     let view = on.view;
     if let Some((_, at)) = values::coming(on.network, setting) {
-        return State::marked(format!("Changes at {}", on.network.clock.at(at)));
+        return State::marked(say!(changes_at_at, at = on.network.clock.at(at)));
     }
     match setting {
         Setting::Following => {
@@ -33,18 +31,20 @@ fn stands(on: On, setting: Setting, value: Value) -> State {
             let logo = view.logo.as_ref();
             let is_added = logo.and_then(|logo| logo.read(logo_view::Logo::is_added));
             match is_added {
-                Some(true) => State::plain("Added"),
-                Some(false) => State::plain("None"),
+                Some(true) => State::plain(say!(added)),
+                Some(false) => State::plain(say!(none)),
                 None => State::to_come(READING),
             }
         }
-        setting => State::plain(value(on.network, setting).unwrap_or_else(|| NOT_KNOWN.to_owned())),
+        setting => {
+            State::plain(value(on.network, setting).unwrap_or_else(|| say!(not_known).to_owned()))
+        }
     }
 }
 
 fn state(on: On, setting: Setting) -> State {
     match vote::open_for(on, setting).next() {
-        Some(_) => State::marked(IN_A_VOTE),
+        Some(_) => State::marked(say!(in_vote)),
         None => stands(on, setting, values::in_short),
     }
 }
@@ -64,7 +64,7 @@ pub fn side(on: On, chosen: Option<&Place>, cx: &mut Context<Operations>) -> Sta
     let groups = GROUPS.into_iter().map(|(name, settings)| {
         let listed = listed.iter().filter(|each| settings.contains(each));
         let rows: Vec<Row> = listed.map(|setting| row(on, *setting)).collect();
-        (Some(name), rows)
+        (Some(name.said()), rows)
     });
     let groups = groups.filter(|(_, rows)| !rows.is_empty()).collect();
     list::side(on, chosen, groups, cx)

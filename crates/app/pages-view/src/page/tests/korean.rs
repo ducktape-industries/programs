@@ -42,7 +42,13 @@ fn an_edit_that_never_landed_is_said_in_the_language_read_now() {
     leaves_in_doubt(&mut cx);
     heads.send(block(UNTIL + 1));
     cx.run_until_parked();
-    let [english, korean] = words::NEVER_LANDED.in_each();
+    let said: Vec<&str> = words::NEVER_LANDED
+        .in_each()
+        .map(|(_, said)| said)
+        .collect();
+    let [english, korean] = said[..] else {
+        panic!("{said:?}");
+    };
     assert!(cx.has_text(english), "{:?}", cx.texts());
     read_in(&mut cx, "ko-KR");
     assert!(cx.has_text(korean), "{:?}", cx.texts());

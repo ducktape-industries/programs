@@ -75,7 +75,7 @@ pub(crate) fn row(
     let validator = key.validator.then(|| {
         design::badge(
             format!("settings/key/{hex}/validator"),
-            words::VALIDATOR,
+            say!(validator),
             ladder,
             theme.success,
             theme.success_soft,
@@ -96,7 +96,7 @@ pub(crate) fn row(
         false => {
             let details = words::lone_key_details(key);
             let whole = format!("settings/key/{hex}/copy");
-            let whole = design::value_to_copy(whole, words::KEY, hex.clone(), ladder, theme)
+            let whole = design::value_to_copy(whole, say!(this_key), hex.clone(), ladder, theme)
                 .shown(details.drawn)
                 .heard(details.read);
             div()
@@ -178,14 +178,14 @@ pub(crate) fn sheet(
             cx,
         )
     });
-    let copy = design::sheet_row(COPY, words::COPY_KEY, ladder, theme, copy)
+    let copy = design::sheet_row(COPY, say!(copy_key), ladder, theme, copy)
         .icon("copy")
-        .done(words::COPIED, view.answers.of(COPY, cx));
+        .done(say!(copied), view.answers.of(COPY, cx));
     let removed = key.key.clone();
     let pressed = cx
         .listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.remove_key(removed.clone(), cx));
     let remove = verb.map(|verb| {
-        let label = if busy { words::WORKING } else { verb };
+        let label = if busy { say!(working) } else { verb };
         design::sheet_row(
             format!("settings/key/{hex}/remove"),
             label,
@@ -213,7 +213,7 @@ pub(crate) fn sheet(
         .children(refused)
         .child(design::sheet_row(
             format!("{SHEET}/cancel"),
-            words::CANCEL,
+            say!(cancel),
             ladder,
             theme,
             cancel,

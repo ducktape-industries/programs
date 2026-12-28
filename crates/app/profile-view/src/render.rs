@@ -2,8 +2,6 @@
 use super::*;
 use view::design::{Nav, space};
 
-const TITLE: &str = "Network logo";
-
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
@@ -23,17 +21,28 @@ impl Render for Editor {
             .bg(theme.background)
             .text_color(theme.foreground);
         if ladder.touch {
-            return design::page("profile-page", TITLE, Nav::Child, &ladder, &theme)
-                .caption(name)
-                .child(body.children(self.logo.clone()))
-                .into_any_element();
+            return design::page(
+                "profile-page",
+                say!(network_logo),
+                Nav::Child,
+                &ladder,
+                &theme,
+            )
+            .caption(name)
+            .child(body.children(self.logo.clone()))
+            .into_any_element();
         }
         let head = div()
             .flex()
             .flex_col()
             .gap(space::XXS)
             .child(design::quiet(name, &theme))
-            .child(design::heading("profile-title", TITLE, 1, &theme));
+            .child(design::heading(
+                "profile-title",
+                say!(network_logo),
+                1,
+                &theme,
+            ));
         body.child(head)
             .children(self.logo.clone())
             .into_any_element()

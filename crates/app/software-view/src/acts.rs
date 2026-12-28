@@ -216,7 +216,7 @@ impl Software {
         let core = self.core_goes().filter(|_| is_about_all);
         let core = core.map(Core::what_it_brings);
         let core = core.filter(|note| !note.is_empty());
-        let core = core.map(|note| format!("Core: {note}"));
+        let core = core.map(|note| say!(core_note, note));
         let notes = checked.apps.iter().filter_map(|app| {
             let note = shelf.released(app).map(|update| update.note.trim())?;
             (!note.is_empty()).then(|| format!("{}: {note}", shelf.title(app)))
@@ -240,14 +240,14 @@ impl Software {
         let prepares = async move {
             let pack = read_again(&host, &reader, pack).await?;
             if !pack.still_judged(&checked) {
-                return Ok(Prepared::refused(CHANGED));
+                return Ok(Prepared::refused(CHANGED.said()));
             }
             let mut update = asking::update(&host, &pack, &checked).await?;
             let mut brings = Vec::new();
             if let Some(shown) = core {
                 let now = core::read(host, reader).await?;
                 if now.update() != shown.update() {
-                    return Ok(Prepared::refused(CHANGED));
+                    return Ok(Prepared::refused(CHANGED.said()));
                 }
                 (update.core, brings) = (now.update(), now.brings());
             }
@@ -269,7 +269,7 @@ impl Software {
             let goes = |core: &Core| core.asks().map(|vote| vote.goes.clone());
             let is_as_shown = goes(&now) == goes(&shown);
             let ask = now.ask().filter(|_| is_as_shown);
-            Ok(ask.map_or_else(|| Prepared::refused(CHANGED), Prepared::Asks))
+            Ok(ask.map_or_else(|| Prepared::refused(CHANGED.said()), Prepared::Asks))
         };
         self.ask(Busy::AskingForTheCore, prepares, cx);
     }
@@ -294,10 +294,7 @@ impl Software {
                 op: abi::encode(op),
                 with: Vec::new(),
             });
-            let says = format!(
-                "This takes back a change to {} that is still to come.",
-                pack.title(&app)
-            );
+            let says = say!(this_takes_back_change_to, app = pack.title(&app));
             let motion = motion_of(parts.collect());
             let ask = motion.map(|motion| Prepared::Asks(Ask::of(motion, says)));
             Ok(ask.unwrap_or(Prepared::Ends(Went::Through)))
@@ -331,7 +328,7 @@ impl Software {
         };
         let title = self.shelf.as_ref().map(|shelf| shelf.title(&app));
         let title = title.unwrap_or(&app);
-        let says = format!("{title} runs already, and needs this to do its work.");
+        let says = say!(title_runs_already_and_needs, title);
         let update = Update {
             powers: [(app, row.votes())].into(),
             ..Update::default()
@@ -373,19 +370,19 @@ impl Software {
     fn sent(&self, act: Busy, place: &Place, is_a_vote: bool) -> String {
         let title = ui::title(self.shelf.as_ref(), place);
         let does = match act {
-            Busy::Checking => format!("check {title}"),
-            Busy::Fetching => format!("bring {title} here"),
-            Busy::Updating | Busy::AskingForTheCore => format!("update {title}"),
-            Busy::Stopping => format!("stop fetching {title}"),
-            Busy::TakingBack => format!("take back {title}"),
-            Busy::Undoing => format!("undo the last update of {title}"),
-            Busy::Allowing => format!("allow {title} on a node"),
-            Busy::Adding => format!("add {title}"),
-            Busy::Hosting => format!("where {title} runs"),
+            Busy::Checking => say!(check_title, title),
+            Busy::Fetching => say!(bring_title_here, title),
+            Busy::Updating | Busy::AskingForTheCore => say!(update_title, title),
+            Busy::Stopping => say!(stop_fetching_title, title),
+            Busy::TakingBack => say!(take_back_title, title),
+            Busy::Undoing => say!(undo_last_update_of_title, title),
+            Busy::Allowing => say!(allow_title_on_node, title),
+            Busy::Adding => say!(add_title, title),
+            Busy::Hosting => say!(where_title_runs, title),
         };
         match is_a_vote {
-            true => format!("Vote started: {does}"),
-            false => format!("Sent: {does}"),
+            true => say!(vote_started_does, does),
+            false => say!(sent_does, does),
         }
     }
 

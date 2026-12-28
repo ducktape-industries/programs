@@ -50,7 +50,7 @@ pub(crate) fn tabs(
         .iter()
         .position(|tab| showing.as_deref() == Some(&tab.path[..]))
         .unwrap_or_default();
-    let list = design::composite(id("forge-editor-tabs"), Role::TabList, "Open files")
+    let list = design::composite(id("forge-editor-tabs"), Role::TabList, say!(open_files))
         .orientation(design::Orientation::Horizontal)
         .wrap()
         .active(at, open.len())
@@ -88,7 +88,7 @@ pub(crate) fn tabs(
         .font_weight(view::FontWeight::NORMAL)
         .when(!tab.pinned, |label| label.italic())
         .when(edited, |label| {
-            label.aria_label(design::heard([name.clone(), "edited".to_owned()]))
+            label.aria_label(design::heard([name.clone(), say!(edited).to_owned()]))
         });
         let cell = div()
             .id(id(format!("forge-editor-file-{index}")))
@@ -114,7 +114,7 @@ pub(crate) fn tabs(
                 design::icon_button(
                     id(format!("forge-editor-tab-close-{index}")),
                     design::icon("x", design::text::SECONDARY),
-                    format!("Close {name}"),
+                    say!(close_name, name),
                     ladder,
                     theme,
                     close,
@@ -143,7 +143,7 @@ pub(crate) fn toolbar(
     let back = cx.listener(|forge, _: &ClickEvent, _, cx| forge.step_trail(true, cx));
     let forward = cx.listener(|forge, _: &ClickEvent, _, cx| forge.step_trail(false, cx));
     let named = path_text(path);
-    let named = design::value_to_copy("forge-blob-path", "path", named, ladder, theme);
+    let named = design::value_to_copy("forge-blob-path", say!(path), named, ladder, theme);
     let bar = div()
         .id(id("forge-blob-header"))
         .flex()
@@ -158,7 +158,7 @@ pub(crate) fn toolbar(
             design::icon_button(
                 id("forge-editor-back"),
                 design::icon("arrow-left", design::text::BODY),
-                "Back",
+                say!(back),
                 ladder,
                 theme,
                 back,
@@ -169,7 +169,7 @@ pub(crate) fn toolbar(
             design::icon_button(
                 id("forge-editor-forward"),
                 design::icon("arrow-right", design::text::BODY),
-                "Forward",
+                say!(forward),
                 ladder,
                 theme,
                 forward,
@@ -196,16 +196,22 @@ pub(crate) fn toolbar(
         });
         let commit = cx.listener(|forge, _: &ClickEvent, _, cx| forge.open_commit_form(cx));
         return bar
-            .child(quiet("Editing", theme))
+            .child(quiet(say!(editing), theme))
             .child(
-                button(id("forge-edit-cancel"), "Cancel", ladder, theme, cancel)
+                button(id("forge-edit-cancel"), say!(cancel), ladder, theme, cancel)
                     .kind(Kind::Quiet)
                     .small(),
             )
             .child(
-                button(id("forge-edit-commit"), "Commit…", ladder, theme, commit)
-                    .kind(Kind::Primary)
-                    .small(),
+                button(
+                    id("forge-edit-commit"),
+                    say!(commit_ellipsis),
+                    ladder,
+                    theme,
+                    commit,
+                )
+                .kind(Kind::Primary)
+                .small(),
             );
     }
     if let Some(rev) = edited_on {
@@ -213,10 +219,10 @@ pub(crate) fn toolbar(
             forge.cancel_edit(cx);
             forge.turns(Turned::Code, cx);
         });
-        return bar.child(quiet(format!("Edited on {rev}"), theme)).child(
+        return bar.child(quiet(say!(edited_on_rev, rev), theme)).child(
             button(
                 id("forge-edit-cancel"),
-                "Discard edit",
+                say!(discard_edit),
                 ladder,
                 theme,
                 cancel,
@@ -238,7 +244,7 @@ pub(crate) fn toolbar(
         .child(design::icon_button(
             id("forge-editor-find"),
             design::icon("search", design::text::BODY),
-            "Find in file",
+            say!(find_in_file),
             ladder,
             theme,
             find,
@@ -247,7 +253,7 @@ pub(crate) fn toolbar(
             design::icon_button(
                 id("forge-editor-outline"),
                 design::icon("list-tree", design::text::BODY),
-                "Outline",
+                say!(outline),
                 ladder,
                 theme,
                 outline,
@@ -261,7 +267,7 @@ pub(crate) fn toolbar(
         return bar;
     }
     bar.child(
-        button(id("forge-editor-edit"), "Edit", ladder, theme, edit)
+        button(id("forge-editor-edit"), say!(edit), ladder, theme, edit)
             .kind(Kind::Outline)
             .small(),
     )
@@ -310,7 +316,7 @@ pub(crate) fn find_bar(
     let close = cx.listener(move |forge, _: &ClickEvent, _, cx| closes(forge, cx));
     let said = match (count, field.is_blank()) {
         (_, true) => String::new(),
-        (0, false) => words::NO_RESULTS.to_owned(),
+        (0, false) => say!(no_results).to_owned(),
         (count, false) => words::found_at(at, count),
     };
     div()
@@ -327,8 +333,8 @@ pub(crate) fn find_bar(
         .child(
             div().w(px(280.)).child(
                 design::field(
-                    view::Input::new(id("forge-find-field"), field, "Find in file")
-                        .placeholder("Find in file")
+                    view::Input::new(id("forge-find-field"), field, say!(find_in_file))
+                        .placeholder(say!(find_in_file))
                         .claims([claimed(Named::Escape)])
                         .on_key(escape)
                         .on_submit(next),
@@ -349,7 +355,7 @@ pub(crate) fn find_bar(
             design::icon_button(
                 id("forge-find-previous"),
                 design::icon("chevron-up", design::text::BODY),
-                "Previous match",
+                say!(previous_match),
                 ladder,
                 theme,
                 up,
@@ -360,7 +366,7 @@ pub(crate) fn find_bar(
             design::icon_button(
                 id("forge-find-next"),
                 design::icon("chevron-down", design::text::BODY),
-                "Next match",
+                say!(next_match),
                 ladder,
                 theme,
                 down,
@@ -371,7 +377,7 @@ pub(crate) fn find_bar(
         .child(design::icon_button(
             id("forge-find-close"),
             design::icon("x", design::text::BODY),
-            "Close find",
+            say!(close_find),
             ladder,
             theme,
             close,
@@ -653,20 +659,20 @@ fn known(name: &str, found: &Found) -> Known {
         presses: None,
     };
     match found {
-        Found::Asking => unsaid(format!("Looking up {name}")),
-        Found::Failed(why) => unsaid(format!("Could not look {name} up: {why}")),
+        Found::Asking => unsaid(say!(looking_up_name, name)),
+        Found::Failed(why) => unsaid(say!(could_not_look_name_up, name, why)),
         Found::Defined(found) => match found.as_slice() {
-            [] => unsaid("No definition in this repository".to_owned()),
+            [] => unsaid(say!(no_definition_in_this_repository).to_owned()),
             [first, more @ ..] => Known {
                 signature: first.signature.clone(),
                 doc: first.doc.clone(),
                 stands: match more.len() {
                     0 => format!("{}:{}", path_text(&first.path), first.line),
-                    more => format!("{} definitions", more + 1),
+                    more => say!(more_definitions, more = more + 1),
                 },
                 presses: Some(match more.is_empty() {
-                    true => "Click to open",
-                    false => "Click to choose",
+                    true => say!(click_to_open),
+                    false => say!(click_to_choose),
                 }),
             },
         },
@@ -689,7 +695,7 @@ pub(crate) fn tells(forge: &Forge, lines: &[String]) -> Option<design::Said> {
     let wanted = editor.find.as_ref().filter(|field| !field.is_blank())?;
     let matches = found(lines, &wanted.text());
     let said = match matches.len() {
-        0 => words::NO_RESULTS.to_owned(),
+        0 => say!(no_results).to_owned(),
         count => {
             let line = matches[editor.found_at % count].0;
             let text = words::code_line(line as u64 + 1, &lines[line]);
@@ -786,7 +792,7 @@ pub(crate) fn choices(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> 
     let menu = design::composite(
         id(DEFINITIONS),
         Role::Menu,
-        format!("Definitions of {}", choices.name),
+        say!(definitions_of_name, name = choices.name),
     )
     .active(active, targets.len())
     .on_move(moves())
@@ -820,10 +826,10 @@ pub(crate) fn choices(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> 
                 .py(space::XXS)
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted)
-                .child(format!(
-                    "{} definitions of {}",
-                    choices.definitions.len(),
-                    choices.name
+                .child(say!(
+                    definitions_definitions_of_name,
+                    definitions = choices.definitions.len(),
+                    name = choices.name
                 )),
         )
         .children(rows);
@@ -903,7 +909,7 @@ pub(crate) fn outline(
         .iter()
         .map(|item| item.keyword_line as usize)
         .collect();
-    let list = design::composite(id(OUTLINE), Role::ListBox, "Outline")
+    let list = design::composite(id(OUTLINE), Role::ListBox, say!(outline))
         .active(on.min(items.len().saturating_sub(1)), items.len())
         .on_move(cx.processor(|forge, index: usize, _, cx| {
             forge.on_page.list_cursor = Some((OUTLINE, index, 0));
@@ -950,7 +956,7 @@ pub(crate) fn outline(
                 })
                 .aria_label(design::heard([
                     format!("{} {}", item.kind.keyword(), item.name),
-                    format!("line {}", item.keyword_line),
+                    say!(line_keyword_line, keyword_line = item.keyword_line),
                 ]))
                 .child(
                     div()
@@ -969,7 +975,7 @@ pub(crate) fn outline(
     let body = match rows.is_empty() {
         true => div()
             .px(space::SM)
-            .child(quiet("No items in this file", theme))
+            .child(quiet(say!(no_items_in_this_file), theme))
             .into_any_element(),
         false => list
             .build()
@@ -1014,7 +1020,7 @@ pub(crate) fn edit_area(field: &TextField, name: &str, theme: &Theme) -> AnyElem
         .flex()
         .p(space::SM)
         .child(
-            view::Textarea::new(id("forge-edit-text"), field, "The file's text")
+            view::Textarea::new(id("forge-edit-text"), field, say!(files_text))
                 .language(name)
                 .size_full()
                 .font_family(design::fonts::FAMILY_MONO)
@@ -1037,7 +1043,7 @@ pub(crate) fn commit_sheet(
         .rev
         .as_deref()
         .map(ref_label)
-        .unwrap_or_else(|| "the head".to_owned());
+        .unwrap_or_else(|| say!(head).to_owned());
     let picked = match form.destination {
         Destination::NewBranch => 0,
         Destination::Browsed => 1,
@@ -1058,30 +1064,27 @@ pub(crate) fn commit_sheet(
         _ => None,
     };
     let verb = match form.destination {
-        Destination::NewBranch => "Commit and open change",
-        Destination::Browsed => "Commit",
+        Destination::NewBranch => say!(commit_and_open_change),
+        Destination::Browsed => say!(commit),
     };
     let destination = match form.destination {
         Destination::NewBranch => design::field(
-            view::Input::new(id("forge-commit-branch"), &form.branch, "Branch name"),
+            view::Input::new(id("forge-commit-branch"), &form.branch, say!(branch_name)),
             ladder,
             theme,
         )
-        .label("Branch")
+        .label(say!(branch))
         .mono()
-        .caption(format!("A change from it into {browsed} opens for review."))
+        .caption(say!(change_from_it_into_browsed, browsed))
         .into_any_element(),
-        Destination::Browsed => quiet(
-            format!("The commit becomes the new head of {browsed}."),
-            theme,
-        ),
+        Destination::Browsed => quiet(say!(commit_becomes_new_head_of, browsed), theme),
     };
     Some(
-        design::sheet("forge-commit", "Commit changes", ladder, theme)
+        design::sheet("forge-commit", say!(commit_changes), ladder, theme)
             .on_dismiss(dismiss)
             .child(design::sheet_title(
                 id("forge-commit-head"),
-                "Commit changes",
+                say!(commit_changes),
                 ladder,
                 theme,
             ))
@@ -1103,24 +1106,27 @@ pub(crate) fn commit_sheet(
                             view::Input::new(
                                 id("forge-commit-message"),
                                 &form.message,
-                                "Commit message",
+                                say!(commit_message),
                             ),
                             ladder,
                             theme,
                         )
-                        .label("Message"),
+                        .label(say!(message)),
                     )
                     .child(design::segmented(
                         id("forge-commit-to"),
-                        "Where the commit goes",
+                        say!(where_commit_goes),
                         ladder,
                         theme,
                         Some(picked),
                         [
-                            (id("forge-commit-to-branch"), "New branch and change".into()),
+                            (
+                                id("forge-commit-to-branch"),
+                                say!(new_branch_and_change).into(),
+                            ),
                             (
                                 id("forge-commit-to-head"),
-                                format!("Commit to {browsed}").into(),
+                                say!(commit_to_browsed, browsed).into(),
                             ),
                         ],
                         move |at, window, app| pick(&at, window, app),
@@ -1136,8 +1142,14 @@ pub(crate) fn commit_sheet(
                             .child(said)
                     }))
                     .child(design::form_verbs(
-                        button(id("forge-commit-cancel"), "Cancel", ladder, theme, cancel)
-                            .kind(Kind::Quiet),
+                        button(
+                            id("forge-commit-cancel"),
+                            say!(cancel),
+                            ladder,
+                            theme,
+                            cancel,
+                        )
+                        .kind(Kind::Quiet),
                         button(id("forge-commit-go"), verb, ladder, theme, commit)
                             .kind(Kind::Primary)
                             .busy(working),

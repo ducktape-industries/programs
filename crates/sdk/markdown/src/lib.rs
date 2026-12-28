@@ -1,6 +1,10 @@
 //! Markdown as a document every view draws the same way: [`Block`]s of rich [`Text`] and both
 //! designs' drawing ([`desktop`], [`phone`]), a pressed link handed to the caller's [`OnLink`].
 //! [`parse`] (feature `parse`) reads markdown text into blocks.
+
+#[macro_use(say)]
+extern crate view as _;
+
 pub mod desktop;
 pub mod labels;
 pub mod links;
@@ -44,11 +48,7 @@ impl Marker {
             Marker::Sign(sign) => sign.clone().into_any_element(),
             Marker::Task { done } => view::design::tick(*done, theme)
                 .role(Role::Image)
-                .aria_label(if *done {
-                    says!("Done", "완료")
-                } else {
-                    says!("Not done", "미완료")
-                })
+                .aria_label(if *done { say!(done) } else { say!(not_done) })
                 .into_any_element(),
         }
     }
@@ -161,8 +161,8 @@ fn cell(row: &[Text], c: usize) -> &Text {
 
 fn code_said(lang: &str) -> String {
     match lang.trim() {
-        "" => says!("Code", "코드").to_owned(),
-        lang => says!(format!("Code, {lang}"), format!("코드, {lang}")),
+        "" => say!(code).to_owned(),
+        lang => say!(code_lang, lang),
     }
 }
 
@@ -191,3 +191,5 @@ mod tests {
         assert_eq!(trimmed.runs, vec![(0..5, bold)]);
     }
 }
+
+view::sentences!();

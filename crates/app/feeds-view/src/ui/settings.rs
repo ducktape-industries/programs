@@ -19,7 +19,10 @@ pub(super) fn page(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds
         return parts::page_to_come(look);
     };
     if view.account.is_none() {
-        let (title, hint) = (words::SIGNED_OUT, words::SIGNED_OUT_HINT);
+        let (title, hint) = (
+            say!(sign_in_to_follow_something),
+            say!(what_is_followed_here_says),
+        );
         return super::empty("feeds-signed-out", title, hint, look);
     }
     let up = pressed(cx, |view, cx| view.step_back(cx));
@@ -32,7 +35,7 @@ pub(super) fn page(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds
     let address = is_read.then(|| address(view, changing, look, cx));
     column(look)
         .children(up)
-        .children(title("settings-title", words::SETTINGS, look))
+        .children(title("settings-title", say!(settings), look))
         .children(refused(view, look))
         .child(name(view, feed, changing, look, cx))
         .children(reads)
@@ -53,12 +56,12 @@ fn name(
     let typed = typed.trim();
     let is_another = !typed.is_empty() & (typed != feed.name);
     let submit = cx.listener(|view: &mut Feeds, _: &(), _, cx| view.rename(cx));
-    let name = Input::new(NAME, &changing.name, words::CALLED)
+    let name = Input::new(NAME, &changing.name, say!(name))
         .required(true)
         .on_submit(submit);
-    let name = design::field(name, look.ladder, look.theme).label(words::CALLED);
+    let name = design::field(name, look.ladder, look.theme).label(say!(name));
     let save = pressed(cx, |view, cx| view.rename(cx));
-    let save = design::button("feed-rename", words::SAVE, look.ladder, look.theme, save)
+    let save = design::button("feed-rename", say!(save), look.ladder, look.theme, save)
         .kind(Kind::Outline)
         .busy(view.is_busy());
     div()
@@ -77,7 +80,7 @@ fn tells(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> Option<impl IntoE
         let stop = pressed(cx, move |view, cx| view.tell(id.clone(), false, cx));
         let stop = design::button(
             SharedString::from(format!("feed-untell-{}", room.id)),
-            words::STOP_TELLING,
+            say!(stop),
             look.ladder,
             look.theme,
             stop,
@@ -99,8 +102,8 @@ fn tells(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> Option<impl IntoE
                 .child(stop),
         );
     }
-    let nothing = Shown::Nothing(words::TELL_A_ROOM);
-    let another = line(view, What::Tells, words::TELLS, (nothing, 0), look, cx);
+    let nothing = Shown::Nothing(say!(tell_room));
+    let another = line(view, What::Tells, say!(tells), (nothing, 0), look, cx);
     let column = div().flex().flex_col();
     Some(column.child(another).children(told))
 }
@@ -116,14 +119,14 @@ fn address(
     let typed = typed.trim();
     let is_another = !typed.is_empty() & (Some(typed) != held);
     let submit = cx.listener(|view: &mut Feeds, _: &(), _, cx| view.change_address(cx));
-    let address = Input::new(ADDRESS, &changing.address, words::ADDRESS_NAMED)
+    let address = Input::new(ADDRESS, &changing.address, say!(address))
         .required(true)
         .on_submit(submit);
-    let address = design::field(address, look.ladder, look.theme).label(words::ADDRESS_NAMED);
+    let address = design::field(address, look.ladder, look.theme).label(say!(address));
     let read = pressed(cx, |view, cx| view.change_address(cx));
     let read = design::button(
         "feed-reads-it",
-        words::READ_IT,
+        say!(read_it),
         look.ladder,
         look.theme,
         read,
@@ -143,18 +146,18 @@ fn address(
 fn stop(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> impl IntoElement + use<> {
     let (ladder, theme) = (look.ladder, look.theme);
     let part = div().flex().flex_col().gap(design::space::XS);
-    let part = part.child(head("feed-stop-head", words::STOP, look));
-    let part = part.child(design::quiet(words::STOP_TAKES, theme));
+    let part = part.child(head("feed-stop-head", say!(stop_following), look));
+    let part = part.child(design::quiet(say!(what_came_of_it_goes), theme));
     if !view.open.is_leaving {
         let ask = pressed(cx, |view, cx| view.asks_to_leave(true, cx));
-        let ask = design::button("feed-stop", words::STOP, ladder, theme, ask);
+        let ask = design::button("feed-stop", say!(stop_following), ladder, theme, ask);
         return part.child(verbs(look).child(ask.kind(Kind::Outline)));
     }
     let stop = pressed(cx, |view, cx| view.unfollow(cx));
-    let stop = design::button("feed-stop-yes", words::STOP, ladder, theme, stop)
+    let stop = design::button("feed-stop-yes", say!(stop_following), ladder, theme, stop)
         .kind(Kind::Danger)
         .busy(view.is_busy());
     let keep = pressed(cx, |view, cx| view.asks_to_leave(false, cx));
-    let keep = design::button("feed-stop-no", words::KEEP, ladder, theme, keep);
+    let keep = design::button("feed-stop-no", say!(keep_following), ladder, theme, keep);
     part.child(verbs(look).child(stop).child(keep.kind(Kind::Quiet)))
 }

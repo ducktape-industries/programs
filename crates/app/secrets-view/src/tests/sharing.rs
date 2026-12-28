@@ -95,11 +95,26 @@ fn has(cx: &TestAppContext, texts: &[&str]) {
 fn a_person_found_by_name_may_open_a_secret_until_a_question_answered_takes_them_off() {
     let readers = Readers::default();
     let mut cx = owned(&readers);
-    has(&cx, &[words::WHO, words::ONLY_YOU, words::HOW]);
+    has(
+        &cx,
+        &[
+            say!(who_can_open_it),
+            say!(only_you),
+            say!(they_find_it_on_this),
+        ],
+    );
     open_the_people(&mut cx);
     cx.simulate_input("secret-let-in-search", "ke");
     cx.run_until_parked();
-    has(&cx, &["Kevin", "keeper", words::AGENT, words::AFAR]);
+    has(
+        &cx,
+        &[
+            "Kevin",
+            "keeper",
+            say!(agent_with_a_key_of_its_own),
+            say!(another_network_has_no_device),
+        ],
+    );
     assert!(
         cx.find("secret-let-in-15").is_none(),
         "its owner may already"
@@ -112,7 +127,7 @@ fn a_person_found_by_name_may_open_a_secret_until_a_question_answered_takes_them
     };
     assert_eq!(sent(&cx), [offer]);
     assert!(cx.find("reader-66").is_some(), "{:?}", cx.texts());
-    assert!(!cx.has_text(words::ONLY_YOU), "{:?}", cx.texts());
+    assert!(!cx.has_text(say!(only_you)), "{:?}", cx.texts());
     open_the_people(&mut cx);
     assert!(cx.find("secret-let-in-66").is_none(), "Kevin may already");
     cx.simulate_field_key("secret-let-in-search", "escape");
@@ -134,7 +149,7 @@ fn a_person_found_by_name_may_open_a_secret_until_a_question_answered_takes_them
         accounts: vec![KEVIN],
     };
     assert_eq!(sent(&cx).last(), Some(&withdraw));
-    has(&cx, &[words::ONLY_YOU]);
+    has(&cx, &[say!(only_you)]);
     assert!(cx.find("reader-off").is_none());
 }
 
@@ -190,7 +205,14 @@ fn an_enter_lets_in_only_whom_the_text_typed_was_answered_with() {
 fn a_reader_with_no_device_here_says_so_beside_their_name() {
     let readers = Readers::new(RefCell::new(vec![KEEPER, AFAR]));
     let cx = owned(&readers);
-    has(&cx, &["keeper", words::AGENT_READS, words::AFAR_READS]);
+    has(
+        &cx,
+        &[
+            "keeper",
+            say!(agent_opens_with_a_key_of_its_own),
+            say!(from_another_network_it_has),
+        ],
+    );
 }
 
 #[test]
@@ -251,11 +273,14 @@ fn readers_that_do_not_read_say_so_and_never_only_you() {
         query => answer(query),
     };
     let mut cx = opened(hosting(refused), "secret/15/github");
-    has(&cx, &[&words::unread(words::WHO_UNREAD, "no answer")]);
-    assert!(!cx.has_text(words::ONLY_YOU), "{:?}", cx.texts());
+    has(
+        &cx,
+        &[&words::unread(say!(who_can_open_it_did), "no answer")],
+    );
+    assert!(!cx.has_text(say!(only_you)), "{:?}", cx.texts());
     cx.host().handle::<Asked<secrets::Secrets>>(answer);
     press(&mut cx, "readers-retry");
-    has(&cx, &[words::ONLY_YOU]);
+    has(&cx, &[say!(only_you)]);
 }
 
 #[test]
@@ -285,7 +310,7 @@ fn a_permission_made_earlier_is_a_reader_too_and_is_taken_off_like_one() {
             )))
         });
     let mut cx = opened(cx, "secret/15/github");
-    has(&cx, &["release team", words::POLICY_READS]);
+    has(&cx, &["release team", say!(permission_you_made_earlier)]);
     press(&mut cx, "reader-66-off");
     has(&cx, &[&words::take_off_said("Kevin", Some("release team"))]);
     press(&mut cx, "reader-keep");
@@ -360,10 +385,14 @@ fn whoever_was_let_in_finds_the_secret_and_opens_it_on_their_device() {
     let mut cx = shared_with_kevin(&state, &Rc::new(Cell::new(true)));
     has(
         &cx,
-        &[words::SHARED, "From orthory. The github token", words::PICK],
+        &[
+            words::SHARED.said(),
+            "From orthory. The github token",
+            say!(pick_secret),
+        ],
     );
     press(&mut cx, "shared-15-github");
-    has(&cx, &["From orthory", words::HERE]);
+    has(&cx, &["From orthory", say!(on_this_device)]);
     assert!(cx.find("secret-let-in").is_none(), "its owner alone picks");
     assert!(
         cx.find("secret-put-new").is_none(),
@@ -389,7 +418,7 @@ fn whoever_was_let_in_finds_the_secret_and_opens_it_on_their_device() {
         &["No value in the vault yet. It comes here once orthory puts one in."],
     );
     moves(&mut cx, &state, AskState::Admitted);
-    has(&cx, &[words::COMING_HERE]);
+    has(&cx, &[say!(waiting_for_vault_it_comes)]);
     let seeds = Seeds::of(&[5u8; Seeds::DRAWN]);
     let sealed = delivery::seal(recipient, &seeds, b"ghp_token").unwrap();
     moves(&mut cx, &state, AskState::Answered { sealed });
@@ -424,7 +453,7 @@ fn a_picked_readers_ask_for_a_missing_value_asks_its_owner_for_the_value_alone()
     named(&cx);
     let cx = opened(cx, "secret/15/github");
     has(&cx, &[&words::gets_it("Kevin")]);
-    for said in [words::ANSWER_IN_APPROVALS, words::NO_VALUE] {
+    for said in [say!(approve_or_decline_it_in), say!(no_value_in_vault)] {
         assert!(!cx.has_text(said), "{said}: {:?}", cx.texts());
     }
     assert!(
@@ -486,11 +515,14 @@ fn what_others_share_that_does_not_read_says_so_beside_ones_own() {
     let mut cx = opened(hosting(refused), "");
     has(
         &cx,
-        &["github", &words::unread(words::SHARED_UNREAD, "no answer")],
+        &[
+            "github",
+            &words::unread(say!(what_others_share_with_you), "no answer"),
+        ],
     );
     cx.host().handle::<Asked<secrets::Secrets>>(answer);
     press(&mut cx, "shared-retry");
-    assert!(!cx.has_text(words::SHARED), "{:?}", cx.texts());
+    assert!(!cx.has_text(words::SHARED.said()), "{:?}", cx.texts());
 }
 
 #[test]
@@ -504,9 +536,9 @@ fn whoever_has_none_of_their_own_is_told_so_once_what_others_share_was_read_too(
         query => none_of_their_own(query),
     };
     let mut cx = opened(hosting(refused), "");
-    assert!(!cx.has_text(words::NONE_YET), "{:?}", cx.texts());
+    assert!(!cx.has_text(say!(no_secrets_yet)), "{:?}", cx.texts());
     cx.host()
         .handle::<Asked<secrets::Secrets>>(none_of_their_own);
     press(&mut cx, "shared-retry");
-    has(&cx, &[words::NONE_YET]);
+    has(&cx, &[say!(no_secrets_yet)]);
 }

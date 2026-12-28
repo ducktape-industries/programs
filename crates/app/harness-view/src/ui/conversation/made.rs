@@ -95,12 +95,13 @@ impl Made {
         });
         let cards: Vec<_> = cards.collect();
         let too = (self.too > 0).then(|| {
-            let label = format!("Show {} more", self.too);
+            let label = say!(show_too_more, too = self.too);
             let every = toggler(MADE.to_owned(), cx);
             let more = design::button("conversation-made-more", label, ladder, theme, every);
             div().flex().child(more.kind(design::Kind::Quiet))
         });
-        let head = (!self.is_of_an_answer).then(|| look.section("conversation-made-head", "Made"));
+        let head =
+            (!self.is_of_an_answer).then(|| look.section("conversation-made-head", say!(made)));
         look.inset(div().id(MADE))
             .pt(match self.is_of_an_answer {
                 true => space::LG,

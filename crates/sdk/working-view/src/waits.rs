@@ -90,11 +90,8 @@ impl Waits {
 
     pub(crate) fn time_of(&self, block: u64) -> String {
         match &self.clock {
-            Some(clock) => says!(
-                format!("about {}", clock.at(block)),
-                format!("{}쯤", clock.at(block))
-            ),
-            None => says!("a set time", "정해진 시각").to_owned(),
+            Some(clock) => say!(about_block, block = clock.at(block)),
+            None => say!(set_time).to_owned(),
         }
     }
 

@@ -325,7 +325,7 @@ fn a_route_names_the_page_it_opens() {
 #[test]
 fn a_pasted_address_is_read_and_waits_on_its_own_page() {
     let (mut cx, world) = opened(World::default(), "");
-    says(&cx, words::NONE_YET);
+    says(&cx, say!(nothing_is_followed_yet));
     press(&mut cx, "feeds-new");
     assert!(cx.interactivity("feeds-read-it").on_click.is_none());
     cx.simulate_input("feeds-address", " meetup.com/hackland-makerspace ");
@@ -349,7 +349,7 @@ fn a_pasted_address_is_read_and_waits_on_its_own_page() {
         world.feeds[0].feed.state = State::Asked;
         world.sample = Some(a_sample());
     });
-    says(&cx, words::IS_IT_RIGHT);
+    says(&cx, say!(is_each_part_right));
     says(&cx, "The first of 10 that came");
     says(&cx, "Thu 7 Jan 2027, 18:00");
 }
@@ -357,7 +357,7 @@ fn a_pasted_address_is_read_and_waits_on_its_own_page() {
 #[test]
 fn each_part_is_said_right_on_real_things_and_a_wrong_one_is_read_from_another_field() {
     let (mut cx, _) = opened(asked_of(a_sample()), "3");
-    says(&cx, words::IT_HAS_NONE);
+    says(&cx, say!(it_has_none));
     press(&mut cx, "feeds-after");
     says(&cx, "The second of 10 that came");
     says(&cx, "Thu 14 Jan 2027, 18:00");
@@ -419,7 +419,7 @@ fn when_a_thing_was_made_is_asked_about_only_where_the_recipe_reads_it() {
 #[test]
 fn a_room_is_found_by_its_name_and_no_room_at_all_may_be_told() {
     let (mut cx, _) = opened(asked_of(a_sample()), "3");
-    says(&cx, words::NO_ROOM);
+    says(&cx, say!(no_room));
     open_list(&mut cx, "feeds-tells");
     cx.simulate_input("feeds-tells-search", "sh");
     cx.run_until_parked();
@@ -450,7 +450,7 @@ fn a_feed_never_followed_is_let_go_by_cancel() {
     world.borrow_mut().feeds.clear();
     press(&mut cx, "feeds-cancel");
     assert_eq!(sent(&cx), [Op::Unfollow { feed: 3 }]);
-    assert!(!cx.has_text(words::IS_IT_RIGHT), "{:?}", cx.texts());
+    assert!(!cx.has_text(say!(is_each_part_right)), "{:?}", cx.texts());
 }
 
 #[test]
@@ -539,7 +539,7 @@ fn a_stopped_feed_says_why_and_offers_what_helps() {
         "docs.google.com says there is nothing at this address any more. What came before is \
          still here.",
     );
-    press(&mut cx, words::READ_NOW);
+    press(&mut cx, say!(read_now));
     assert_eq!(sent(&cx), [Op::Look { feed: 3 }]);
     moved(&mut cx, &world, |world| {
         world.feeds[0].feed.state = stopped(Why::PartGone {
@@ -548,7 +548,7 @@ fn a_stopped_feed_says_why_and_offers_what_helps() {
         });
     });
     assert!(cx.find("feed-read").is_none(), "{:?}", cx.texts());
-    press(&mut cx, words::CHECK_PARTS);
+    press(&mut cx, say!(check_parts));
     let again = Op::Again {
         feed: 3,
         address: None,
@@ -625,11 +625,15 @@ fn an_unknown_service_is_shown_by_an_agent_that_is_asked() {
     let said = format!("{blocks:?}");
     assert!(said.contains(MEETUP), "{said}");
     assert!(said.contains("feeds/3"), "{said}");
-    says(&cx, words::ASKED_IT);
+    says(&cx, say!(agent_was_asked_it_goes));
     assert!(cx.find("feeds-ask-agent").is_none(), "asked once");
     cx.host().runs(&[]);
     cx.run_until_parked();
-    assert!(!cx.has_text(words::ASKED_IT), "{:?}", cx.texts());
+    assert!(
+        !cx.has_text(say!(agent_was_asked_it_goes)),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]

@@ -192,9 +192,9 @@ pub fn list(key: &str) -> ElementId {
 
 fn offers(choices: &[MentionChoice]) -> &'static str {
     match choices.first().map(|choice| choice.sigil) {
-        Some('#') => says!("Rooms", "방"),
-        Some(':') => says!("Emoji", "이모지"),
-        _ => says!("People", "사람"),
+        Some('#') => say!(rooms),
+        Some(':') => say!(emoji),
+        _ => say!(people),
     }
 }
 

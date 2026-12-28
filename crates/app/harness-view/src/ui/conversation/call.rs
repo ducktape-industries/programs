@@ -125,8 +125,8 @@ impl Made {
         let took = shown.took.as_deref().map(|took| {
             let table = Table {
                 key: format!("{id}-sent"),
-                label: "Sent",
-                opens: "Open what was sent",
+                label: say!(sent),
+                opens: say!(open_what_was_sent),
                 text: took,
                 is_refused: false,
             };
@@ -137,9 +137,8 @@ impl Made {
             .as_ref()
             .map(|back| came_back(id, call, back, look, cx));
         let in_parts = shown.in_parts.map(|size| {
-            let size = design::plural(size, "byte", "bytes");
-            let words =
-                format!("{size}, more than the agent reads at once: it reads this in parts");
+            let size = say!(bytes, size);
+            let words = say!(size_more_than_agent_reads, size);
             quiet(&words, look)
         });
         let meta = copy_chip(
@@ -191,32 +190,32 @@ fn came_back(
             let id = format!("{id}-back-loading");
             return placeholders::words(id, &look.theme, &look.ladder).into_any_element();
         }
-        Back::StillRuns => return quiet("Has not come back yet", look).into_any_element(),
-        Back::Voided => return quiet("Taken back before it ran", look).into_any_element(),
+        Back::StillRuns => return quiet(say!(has_not_come_back_yet), look).into_any_element(),
+        Back::Voided => return quiet(say!(taken_back_before_it_ran), look).into_any_element(),
         Back::ToCome => {
-            let words = "What came back is still being read through";
+            let words = say!(what_came_back_is_still);
             return quiet(words, look).into_any_element();
         }
-        Back::Well => return quiet("Came back well", look).into_any_element(),
+        Back::Well => return quiet(say!(came_back_well), look).into_any_element(),
         Back::Answered(text) => (text, false),
         Back::Refused(text) => (text, true),
     };
     if text.is_empty() {
         let words = match is_refused {
-            true => "Refused, and harness kept no more of it",
-            false => "Came back with nothing",
+            true => say!(refused_and_harness_kept_no),
+            false => say!(came_back_with_nothing),
         };
         return quiet(words, look).into_any_element();
     }
     let table = Table {
         key: format!("{id}-back"),
         label: match is_refused {
-            true => "Refused",
-            false => "Came back",
+            true => say!(refused),
+            false => say!(came_back),
         },
         opens: match call.why {
-            Some(_) => "Open why it was refused",
-            None => "Open what came back",
+            Some(_) => say!(open_why_it_was_refused),
+            None => say!(open_what_came_back),
         },
         text,
         is_refused,
@@ -266,7 +265,7 @@ impl Table<'_> {
         let rows: Vec<Div> = rows.collect();
         let more = fields.len().saturating_sub(FIELDS);
         let more = (more > 0).then(|| {
-            let more = design::plural(more as u64, "more field", "more fields");
+            let more = say!(more_fields, more);
             quiet(&more, look)
         });
         mono(div(), look)

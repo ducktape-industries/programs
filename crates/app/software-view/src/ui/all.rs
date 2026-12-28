@@ -9,18 +9,11 @@ use super::core::bringing;
 use super::detail::{self, Named};
 use super::list::counted;
 use super::update::{allows, notes};
-use super::words::{CORE_AND_HALO, joined, many, news};
+use super::words::{joined, news};
 use super::{On, group, heading, under_way, vote, went};
 use crate::core::Core;
 use crate::pack::{Checked, Stands};
 use crate::{Busy, Place, Software};
-
-const ONE_VOTE: &str = "One vote for everything ticked. Once it passes the network updates in the right order by itself.";
-const NEW_RULES: &str =
-    "New network rules. They cannot be undone, so they are a vote of their own, under Core.";
-const NOTHING_LEFT: &str = "Nothing new is left to start a vote for.";
-const SAYS: &str = "What it brings";
-const SAYS_HINT: &str = "Whoever approves reads this. Left empty, each release speaks for itself.";
 
 enum Tick {
     In,
@@ -46,7 +39,7 @@ fn ticked(on: On, place: &Place) -> Tick {
 
 fn goes_after(on: On, first: &str) -> Tick {
     let first = on.shelf.title(first);
-    Tick::Stays(format!("It goes once {first} has changed."))
+    Tick::Stays(say!(it_goes_once_first_has, first))
 }
 
 fn tick(on: On, checked: Option<&Checked>, app: &str) -> Tick {
@@ -72,7 +65,7 @@ fn app(on: On, checked: Option<&Checked>, id: &str) -> Item {
     let note = note.filter(|note| !note.is_empty());
     let says = match on.shelf.runs(id) {
         true => note.unwrap_or_else(|| on.shelf.summary(id)),
-        false => "Added new".to_owned(),
+        false => say!(added_new).to_owned(),
     };
     Item {
         place: Place::App(id.to_owned()),
@@ -89,9 +82,9 @@ fn items(on: On, core: Option<&Core>, checked: Option<&Checked>) -> Vec<Item> {
         let brings = core.what_it_brings();
         Item {
             place: Place::Core,
-            title: CORE_AND_HALO.to_owned(),
+            title: say!(core_and_halo).to_owned(),
             says: match brings.is_empty() {
-                true => "The node and what runs the apps' work on it".to_owned(),
+                true => say!(node_and_what_runs_apps).to_owned(),
                 false => brings,
             },
             tick: first.map_or_else(|| ticked(on, &Place::Core), |first| goes_after(on, first)),
@@ -124,7 +117,7 @@ fn row(on: On, item: Item, cx: &mut Context<Software>) -> Stateful<Div> {
     };
     let says = match tick {
         Tick::Stays(why) => why,
-        Tick::Needed => format!("{says} · something ticked needs it"),
+        Tick::Needed => say!(says_something_ticked_needs_it, says),
         Tick::In | Tick::Out => says,
     };
     let key = place.app().unwrap_or("core").to_owned();
@@ -150,12 +143,12 @@ fn who_decides(on: On, core: Option<&Core>) -> String {
     let nodes = core.into_iter().flat_map(|core| &core.standing.nodes);
     let validators: Vec<_> = nodes.filter(|node| node.validates).collect();
     match validators.as_slice() {
-        [] => many(needed as usize, "validator", "validators"),
+        [] => say!(needed_validators, needed),
         [one] => one.who.person().to_owned(),
-        several => format!(
-            "{} of the {} validators",
-            design::grouped(needed),
-            design::grouped(several.len() as u64)
+        several => say!(
+            needed_of_several_validators,
+            needed,
+            several = several.len()
         ),
     }
 }
@@ -176,11 +169,9 @@ fn not_in_it(on: On, core: Option<&Core>) -> Vec<String> {
     let settings = titles(settings);
     let on_the_way = titles(on_the_way);
     let says = [
-        has_new_rules.then(|| NEW_RULES.to_owned()),
-        on_the_way.map(|titles| format!("Not here yet: {titles}.")),
-        settings.map(|titles| {
-            format!("{titles}, whose own settings change too: whoever holds the name does that.")
-        }),
+        has_new_rules.then(|| say!(new_network_rules_they_cannot).to_owned()),
+        on_the_way.map(|titles| say!(not_here_yet_titles, titles)),
+        settings.map(|titles| say!(titles_whose_own_settings_change, titles)),
     ];
     says.into_iter().flatten().collect()
 }
@@ -217,10 +208,10 @@ impl<'a> Told<'a> {
         }
         let older = (!self.others.is_empty()).then(|| {
             let named = joined(&self.others);
-            let words = format!("It brings another version of {named} than the one offered now.");
+            let words = say!(it_brings_another_version_of, named);
             design::quiet(words, on.theme)
         });
-        vote::open(on, "In a vote", self.vote, needed).children(older)
+        vote::open(on, say!(in_vote), self.vote, needed).children(older)
     }
 }
 
@@ -235,7 +226,7 @@ fn votes<'a>(on: On<'a>, core: Option<&'a Core>) -> Vec<Told<'a>> {
     let offered = core.and_then(Core::vote).into_iter().chain(apps);
     let offered = offered.map(|vote| Told::new(vote, None));
     let cores = core.into_iter().flat_map(Core::other_votes);
-    let cores = cores.map(|vote| (vote, CORE_AND_HALO));
+    let cores = cores.map(|vote| (vote, say!(core_and_halo)));
     let others = rows.iter().copied();
     let others = others.filter_map(|id| Some((pack.other_vote(id)?, shelf.title(id))));
     let others = cores.chain(others);
@@ -257,13 +248,16 @@ fn votes<'a>(on: On<'a>, core: Option<&'a Core>) -> Vec<Told<'a>> {
 
 fn says(on: On, cx: &mut Context<Software>) -> Div {
     let changed = cx.listener(|_: &mut Software, _: &view::wire::TextChange, _, cx| cx.notify());
-    let input = Input::new("apps-says", &on.view.says, SAYS)
-        .placeholder("In a sentence")
+    let input = Input::new("apps-says", &on.view.says, say!(what_it_brings))
+        .placeholder(say!(in_sentence))
         .on_change(changed);
     group()
-        .child(heading(SAYS, on))
+        .child(heading(say!(what_it_brings), on))
         .child(design::field(input, on.ladder, on.theme).into_element())
-        .child(design::quiet(SAYS_HINT, on.theme))
+        .child(design::quiet(
+            say!(whoever_approves_reads_this_left),
+            on.theme,
+        ))
 }
 
 fn starts(on: On, checked: &Checked, cx: &mut Context<Software>) -> Div {
@@ -273,7 +267,7 @@ fn starts(on: On, checked: &Checked, cx: &mut Context<Software>) -> Div {
     let start = goes.then(|| {
         vote::start(
             on,
-            ("apps-update-checked", "Start the vote"),
+            ("apps-update-checked", say!(start_the_vote)),
             Kind::Primary,
             Busy::Updating,
             Software::update,
@@ -292,17 +286,17 @@ pub fn pane(on: On, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {
     let checked = on.view.checked_for(&Place::All);
     let title = super::title(Some(on.shelf), &Place::All);
     let news = match news(on) {
-        0 => "Nothing new".to_owned(),
-        news => many(news, "new version", "new versions"),
+        0 => say!(nothing_new).to_owned(),
+        news => say!(news_new_versions, news),
     };
     let items = items(on, core, checked);
     let is_empty = items.is_empty();
     let about = match is_empty {
-        true => NOTHING_LEFT,
-        false => ONE_VOTE,
+        true => say!(nothing_new_is_left_to),
+        false => say!(one_vote_for_everything_ticked),
     };
     let rows: Vec<Stateful<Div>> = items.into_iter().map(|item| row(on, item, cx)).collect();
-    let listed = (!is_empty).then(|| counted(on, "What changes", rows.len()).aria_level(3));
+    let listed = (!is_empty).then(|| counted(on, say!(what_changes), rows.len()).aria_level(3));
     let top = design::section(on.theme)
         .child(detail::head(on, by, title, (news, Tone::Quiet), None))
         .child(design::quiet(about, on.theme));
@@ -317,13 +311,13 @@ pub fn pane(on: On, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {
         return page;
     }
     let decides = who_decides(on, core);
-    let decides = design::fact("Who decides", decides, on.ladder, on.theme);
+    let decides = design::fact(say!(who_decides), decides, on.ladder, on.theme);
     let not_in_it = not_in_it(on, core);
     let not_in_it = (!not_in_it.is_empty()).then(|| {
         let lines = not_in_it.into_iter();
         let lines = lines.map(|line| design::quiet(line, on.theme));
         design::section(on.theme)
-            .child(heading("Not in it", on))
+            .child(heading(say!(not_in_it), on))
             .children(lines)
     });
     let asks = checked.and_then(|checked| on.shelf.pack.asks_with(checked));
@@ -333,7 +327,7 @@ pub fn pane(on: On, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {
         None => match on.view.busy == Some(Busy::Checking) {
             true => {
                 let checking =
-                    design::under_way("apps-checking", "Checking that it fits", on.theme);
+                    design::under_way("apps-checking", say!(checking_that_it_fits), on.theme);
                 group()
                     .child(checking)
                     .children(under_way(on, Busy::Checking))
@@ -352,7 +346,7 @@ pub fn pane(on: On, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {
 /// The check was refused, or what runs changed under it.
 fn again(on: On, cx: &mut Context<Software>) -> Div {
     let pressed = cx.listener(|view: &mut Software, _: &ClickEvent, _, cx| view.check_all(cx));
-    let id = ("apps-check-all", "Check that it fits".to_owned());
+    let id = ("apps-check-all", say!(check_that_it_fits).to_owned());
     let check = super::verb(on, id, Kind::Primary, Busy::Checking, pressed);
     group()
         .child(check)

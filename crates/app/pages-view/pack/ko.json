@@ -1,0 +1,718 @@
+{
+  "add_block": [
+    "Add a block",
+    "블록 추가"
+  ],
+  "add_column": [
+    "Add column",
+    "열 추가"
+  ],
+  "add_row": [
+    "Add row",
+    "행 추가"
+  ],
+  "added": [
+    "Added",
+    "추가됨"
+  ],
+  "added_then_removed": [
+    "Added, then removed",
+    "추가 후 지워짐"
+  ],
+  "also_here_names": [
+    "Also here: {names}",
+    "함께 보는 사람: {names}"
+  ],
+  "are_none_page_shows_png_jpeg": [
+    "{are_none}. A page shows PNG, JPEG, GIF, WebP and BMP.",
+    "{are_none}. PNG, JPEG, GIF, WebP, BMP 이미지만 표시할 수 있습니다."
+  ],
+  "at_in_parent": [
+    "{at}, in {parent}",
+    "{parent} 안에서 {at}"
+  ],
+  "back": [
+    "Back",
+    "뒤로"
+  ],
+  "blocks": [
+    "Blocks",
+    "블록"
+  ],
+  "bold": [
+    "Bold",
+    "굵게"
+  ],
+  "bring_back": [
+    "Bring back",
+    "되살리기"
+  ],
+  "bring_back_title": [
+    "Bring back {title}",
+    "{title} 되살리기"
+  ],
+  "bulleted_list": [
+    "Bulleted list",
+    "글머리 기호 목록"
+  ],
+  "callout": [
+    "Callout",
+    "콜아웃"
+  ],
+  "callout_kind": [
+    "Callout, {kind}",
+    "콜아웃, {kind}"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "change_link": [
+    "Change link",
+    "링크 바꾸기"
+  ],
+  "changes_since": [
+    "Changes since",
+    "이후 변경 사항"
+  ],
+  "changes_since_n": [
+    "Changes since {n}",
+    "{n} 이후 변경 사항"
+  ],
+  "choose_picture": [
+    "Choose a picture",
+    "이미지 선택"
+  ],
+  "clear_search": [
+    "Clear search",
+    "검색어 지우기"
+  ],
+  "clipboard_gave_no_text_or": [
+    "The clipboard gave no text or picture to paste",
+    "클립보드에 붙여넣을 텍스트나 이미지가 없습니다"
+  ],
+  "close": [
+    "Close",
+    "닫기"
+  ],
+  "code": [
+    "Code",
+    "코드"
+  ],
+  "comment": [
+    "Comment",
+    "댓글"
+  ],
+  "comments": [
+    "Comments",
+    "댓글"
+  ],
+  "contents": [
+    "Contents",
+    "목차"
+  ],
+  "copied": [
+    "Copied",
+    "복사했습니다"
+  ],
+  "copy_as_markdown": [
+    "Copy as markdown",
+    "마크다운으로 복사"
+  ],
+  "copy_code": [
+    "Copy code",
+    "코드 복사"
+  ],
+  "copy_link_address": [
+    "Copy link address",
+    "링크 주소 복사"
+  ],
+  "customer_inbox": [
+    "Customer inbox",
+    "고객 문의함"
+  ],
+  "delete_column": [
+    "Delete column",
+    "열 지우기"
+  ],
+  "delete_page": [
+    "Delete page",
+    "페이지 지우기"
+  ],
+  "delete_row": [
+    "Delete row",
+    "행 지우기"
+  ],
+  "delete_this_page_you_can": [
+    "Delete this page? You can bring it back later from Deleted pages. The pages under it are not deleted.",
+    "이 페이지를 지울까요? 지운 뒤에도 ‘지운 페이지’에서 되살릴 수 있습니다. 하위 페이지는 지워지지 않습니다."
+  ],
+  "deleted_day_clock": [
+    "Deleted {day}, {clock}",
+    "{day} {clock}에 지움"
+  ],
+  "deleted_pages": [
+    "Deleted pages",
+    "지운 페이지"
+  ],
+  "deleted_pages_in_text": [
+    "deleted pages",
+    "지운 페이지"
+  ],
+  "deleting": [
+    "Deleting",
+    "지우는 중"
+  ],
+  "discussion": [
+    "Discussion",
+    "토론"
+  ],
+  "divider": [
+    "Divider",
+    "구분선"
+  ],
+  "drag_from_here_to_choose": [
+    "Drag from here to choose blocks",
+    "여기서 드래그해 블록 선택"
+  ],
+  "edited": [
+    "Edited",
+    "수정됨"
+  ],
+  "edits": [
+    "edits",
+    "수정 기록"
+  ],
+  "embed": [
+    "Embed",
+    "임베드"
+  ],
+  "empty_line": [
+    "Empty line",
+    "빈 줄"
+  ],
+  "every_are_not_pictures_page": [
+    "{every} are not pictures a page shows",
+    "{every, particle, 은/는} 페이지에서 지원하지 않는 파일 형식입니다"
+  ],
+  "find_in_page": [
+    "Find in page",
+    "페이지에서 찾기"
+  ],
+  "freeze_as_v_n": [
+    "Freeze as v{n}",
+    "버전 저장: v{n}"
+  ],
+  "head_of_column_column": [
+    "Head of column {column}",
+    "{column}열 머리글"
+  ],
+  "head_row_row": [
+    "{head}, row {row}",
+    "{head}, {row}행"
+  ],
+  "heading_1": [
+    "Heading 1",
+    "제목 1"
+  ],
+  "heading_2": [
+    "Heading 2",
+    "제목 2"
+  ],
+  "heading_3": [
+    "Heading 3",
+    "제목 3"
+  ],
+  "heading_level": [
+    "Heading {level}",
+    "제목 {level}"
+  ],
+  "hide_where_i_am_from": [
+    "Hide where I am from others",
+    "내가 보는 부분 숨기기"
+  ],
+  "history": [
+    "History",
+    "기록"
+  ],
+  "image": [
+    "Image",
+    "이미지"
+  ],
+  "in_your_own_words": [
+    "In your own words",
+    "요청 내용 직접 쓰기"
+  ],
+  "it_was_deleted_or_its": [
+    "It was deleted, or its link is wrong.",
+    "페이지가 지워졌거나 링크가 잘못됐습니다."
+  ],
+  "italic": [
+    "Italic",
+    "기울임"
+  ],
+  "keep_this_page_as_board": [
+    "Keep this page as the board for our next release: what is left to do, who has it and what is stuck, as lists that read the network live where they can, then a checklist I can tick and a draft of the release notes. Keep it current as work lands. Ask me here which release it is.",
+    "다음 릴리스 준비 상황을 이 페이지에 정리해 주세요. 어떤 릴리스인지는 여기서 저한테 먼저 물어봐 주세요. 어떤 일이 남았고 누가 맡았는지, 어디서 막혔는지 목록으로 보여 주세요. 가능한 항목은 네트워크에서 실시간으로 불러와 주세요. 그 아래에는 제가 직접 완료 표시를 할 수 있는 체크리스트와 릴리스 노트 초안을 넣어 주세요. 작업이 반영될 때마다 페이지도 업데이트해 주세요."
+  ],
+  "keep_this_page_as_my": [
+    "Keep this page as my morning board. At the top, what waits on me and what was finished for me, as lists that read the network live, so they are right whenever I open the page. Under them, the few things that need me today, which you write again each morning. Ask me here what to watch if you can't tell.",
+    "매일 아침 이 페이지에서 오늘 할 일을 한눈에 보고 싶어요. 맨 위에는 제 차례가 된 일과 저를 위해 마무리해 준 일을 목록으로 나눠 보여 주세요. 언제 열어도 최신 내용이 보이도록 두 목록은 네트워크에서 실시간으로 불러와 주세요. 그 아래에는 오늘 제가 꼭 챙길 일만 몇 가지 골라 매일 아침 새로 써 주세요. 뭘 살펴봐야 할지 모르겠으면 여기서 저한테 물어봐 주세요."
+  ],
+  "keep_this_page_as_notes": [
+    "Keep this page as notes on one subject: what we know with its sources, what is still open, and what changed since the last time you looked, newest first. Ask me here what to look into.",
+    "한 가지 주제를 계속 살펴보면서 이 페이지에 조사한 내용을 정리해 주세요. 어떤 주제인지는 여기서 저한테 먼저 물어봐 주세요. 지금까지 알아낸 내용과 그 출처, 아직 답을 못 찾은 질문, 지난번에 확인한 뒤로 달라진 점을 적어 주세요. 새 내용이 맨 위에 오게 해 주세요."
+  ],
+  "keep_this_page_as_our": [
+    "Keep this page as our customer inbox: what customers ask and report, each with who said it, where, and what became of it, the unanswered ones first. Ask me here where our customers write to us.",
+    "이 페이지를 우리 팀의 고객 문의함으로 쓰고 싶어요. 고객들이 어디로 연락하는지 여기서 저한테 먼저 물어봐 주세요. 고객 문의와 제보를 여기에 계속 모아 주세요. 누가 어디서 어떤 내용을 보냈고 어떻게 처리됐는지 한 건씩 적어 주세요. 아직 답하지 않은 건 맨 위에 보여 주세요."
+  ],
+  "keep_this_page_as_our_weekly": [
+    "Keep this page as our weekly review. Each week, add a section at the top: what we finished, what slipped and why, what we learned and what comes next. Ask me here which day suits us and whose work it covers.",
+    "이 페이지에 우리 팀의 주간 회고를 쌓아 가고 싶어요. 어느 요일이 좋을지, 누구의 일을 다룰지 여기서 저한테 먼저 물어봐 주세요. 매주 페이지 맨 위에 새 섹션을 만들어 이번 주에 끝낸 일, 미뤄진 일과 그 이유, 배운 점, 다음에 할 일을 적어 주세요."
+  ],
+  "last_edit_never_reached_network": [
+    "The last edit never reached the network",
+    "마지막 수정 내용이 네트워크에 전달되지 않았습니다"
+  ],
+  "link": [
+    "Link",
+    "링크"
+  ],
+  "link_address": [
+    "Link address",
+    "링크 주소"
+  ],
+  "many_chosen": [
+    "{many} chosen",
+    "{many} 선택됨"
+  ],
+  "markdown": [
+    "Markdown",
+    "마크다운"
+  ],
+  "mine": [
+    "Mine",
+    "내 페이지"
+  ],
+  "more_actions": [
+    "More actions",
+    "메뉴 더 보기"
+  ],
+  "morning_board": [
+    "Morning board",
+    "아침 브리핑"
+  ],
+  "moved_to_top": [
+    "Moved to the top",
+    "맨 위로 옮겼습니다"
+  ],
+  "moved_under_above": [
+    "Moved under {above}",
+    "{above} 아래로 옮겼습니다"
+  ],
+  "n1_block": [
+    "1 block",
+    "블록 1개"
+  ],
+  "n1_comment": [
+    "1 comment",
+    "댓글 1개"
+  ],
+  "n_blocks": [
+    "{n} blocks",
+    "블록 {n}개"
+  ],
+  "n_comments": [
+    "{n} comments",
+    "댓글 {n}개"
+  ],
+  "name_commented": [
+    "{name} commented",
+    "{name, particle, 이/가} 댓글을 남겼습니다"
+  ],
+  "name_commented_on_block_opening": [
+    "{name} commented on {block}: {opening}",
+    "{name, particle, 이/가} {block}에 댓글을 남겼습니다: {opening}"
+  ],
+  "name_did_not_go_up": [
+    "{name} did not go up: {why}.",
+    "{name} 파일을 업로드하지 못했습니다. {why}."
+  ],
+  "name_did_not_go_up_to": [
+    "{name} did not go up to {title}: {why}.",
+    "{title}에 {name} 파일을 업로드하지 못했습니다. {why}."
+  ],
+  "name_is_editing_in_this": [
+    "{name} is editing in this section",
+    "{name, particle, 이/가} 이 섹션에서 편집 중입니다"
+  ],
+  "name_is_editing_this_block": [
+    "{name} is editing this block",
+    "{name, particle, 이/가} 이 블록을 편집 중입니다"
+  ],
+  "name_is_going_up": [
+    "{name} is going up",
+    "{name} 업로드 중"
+  ],
+  "name_is_not_picture_page": [
+    "{name} is not a picture a page shows",
+    "{name, particle, 은/는} 페이지에서 지원하지 않는 파일 형식입니다"
+  ],
+  "name_is_reading_here": [
+    "{name} is reading here",
+    "{name, particle, 이/가} 이 부분을 읽고 있습니다"
+  ],
+  "named_go_to_it_in_page": [
+    "{named}: go to it in the page",
+    "{named}: 페이지에서 보기"
+  ],
+  "new": [
+    "New",
+    "새 변경 사항"
+  ],
+  "new_page": [
+    "New page",
+    "새 페이지"
+  ],
+  "new_page_in_place": [
+    "New page in {place}",
+    "{place}에 새 페이지"
+  ],
+  "no_edits_yet": [
+    "No edits yet",
+    "아직 수정 기록이 없습니다"
+  ],
+  "no_pages_here_yet": [
+    "No pages here yet",
+    "아직 페이지가 없습니다"
+  ],
+  "no_pages_match": [
+    "No pages match",
+    "일치하는 페이지가 없습니다"
+  ],
+  "no_picture_here_yet": [
+    "No picture here yet",
+    "아직 이미지가 없습니다"
+  ],
+  "nothing_has_changed_since_version": [
+    "Nothing has changed since {version}",
+    "{version} 이후 변경 사항이 없습니다"
+  ],
+  "nothing_is_written_here_yet": [
+    "Nothing is written here yet",
+    "아직 작성된 내용이 없습니다"
+  ],
+  "nothing_matches": [
+    "Nothing matches",
+    "일치하는 항목이 없습니다"
+  ],
+  "nothing_on_page_yet_1": [
+    "Nothing on the page yet. 1 comment on its blocks: open a block's count to read it.",
+    "페이지 전체에 달린 댓글은 아직 없습니다. 블록에 댓글이 1개 있습니다. 해당 블록의 댓글 수를 눌러 읽어 보세요."
+  ],
+  "nothing_on_page_yet_n": [
+    "Nothing on the page yet. {n} comments on its blocks: open a block's count to read them.",
+    "페이지 전체에 달린 댓글은 아직 없습니다. 블록에 달린 댓글은 모두 {n}개입니다. 각 블록의 댓글 수를 눌러 읽어 보세요."
+  ],
+  "nothing_still_on_page_has": [
+    "Nothing still on the page has changed since {version}",
+    "페이지에 남아 있는 내용은 {version} 이후 바뀌지 않았습니다"
+  ],
+  "numbered_list": [
+    "Numbered list",
+    "번호 목록"
+  ],
+  "numbered_list_number": [
+    "Numbered list, {number}",
+    "번호 목록, {number}"
+  ],
+  "only_person_whose_page_this": [
+    "Only the person whose page this is can put a picture in it.",
+    "이 페이지의 소유자만 이미지를 넣을 수 있습니다."
+  ],
+  "open": [
+    "Open",
+    "열기"
+  ],
+  "open_name": [
+    "Open {name}",
+    "{name} 열기"
+  ],
+  "or_ask_agent_to_write": [
+    "Or ask {agent} to write it",
+    "{agent}에게 페이지 작성을 요청해 보세요"
+  ],
+  "page": [
+    "Page",
+    "페이지"
+  ],
+  "page_actions": [
+    "Page actions",
+    "페이지 메뉴"
+  ],
+  "page_was_left_before_names": [
+    "The page was left before {names} could go in.",
+    "페이지를 벗어나 다음 이미지를 넣지 못했습니다: {names}"
+  ],
+  "pages": [
+    "Pages",
+    "페이지"
+  ],
+  "pages_to_link": [
+    "Pages to link",
+    "연결할 페이지"
+  ],
+  "pages_under_title": [
+    "Pages under {title}",
+    "{title}의 하위 페이지"
+  ],
+  "people": [
+    "People",
+    "사람"
+  ],
+  "pictures_cant_go_in_this": [
+    "Pictures can't go in this page yet. Only you can open it, but everyone on the network could open the picture.",
+    "이 페이지에는 아직 이미지를 넣을 수 없습니다. 페이지는 나만 열 수 있지만, 이미지를 넣으면 같은 네트워크에 있는 누구나 그 이미지를 열 수 있기 때문입니다."
+  ],
+  "quote": [
+    "Quote",
+    "인용"
+  ],
+  "reading_page": [
+    "Reading the page",
+    "페이지를 불러오는 중"
+  ],
+  "reading_pages": [
+    "Reading the pages",
+    "페이지 목록을 불러오는 중"
+  ],
+  "reading_what_changed_since_n": [
+    "Reading what changed since {n}",
+    "{n} 이후 변경 사항을 불러오는 중"
+  ],
+  "release_prep": [
+    "Release prep",
+    "릴리스 준비"
+  ],
+  "remove_link": [
+    "Remove link",
+    "링크 해제"
+  ],
+  "removed": [
+    "Removed",
+    "지워짐"
+  ],
+  "research_notes": [
+    "Research notes",
+    "조사 노트"
+  ],
+  "resize_column": [
+    "Resize the column",
+    "열 너비 조절"
+  ],
+  "resize_comments": [
+    "Resize the comments",
+    "댓글 영역 높이 조절"
+  ],
+  "resize_side_panel": [
+    "Resize the side panel",
+    "옆 패널 크기 조절"
+  ],
+  "results": [
+    "results",
+    "검색 결과"
+  ],
+  "row_row_column_column": [
+    "Row {row}, column {column}",
+    "{row}행 {column}열"
+  ],
+  "save": [
+    "Save",
+    "저장"
+  ],
+  "saved": [
+    "Saved",
+    "저장됨"
+  ],
+  "saving": [
+    "Saving",
+    "저장 중"
+  ],
+  "says_on_block": [
+    "{says} on {block}",
+    "{block}의 {says}"
+  ],
+  "scroll_table_sideways": [
+    "Scroll the table sideways",
+    "표를 옆으로 스크롤"
+  ],
+  "search_pages": [
+    "Search pages",
+    "페이지 검색"
+  ],
+  "searching": [
+    "Searching",
+    "찾는 중"
+  ],
+  "shared": [
+    "Shared",
+    "공유 페이지"
+  ],
+  "show_more_pages": [
+    "Show more pages",
+    "페이지 더 보기"
+  ],
+  "show_others_where_i_am": [
+    "Show others where I am",
+    "내가 보는 부분 표시하기"
+  ],
+  "slide_to_delete": [
+    "Slide to delete",
+    "밀어서 지우기"
+  ],
+  "some_changed_since_version": [
+    "{some} changed since {version}",
+    "{version} 이후 {some} 변경됨"
+  ],
+  "someone_changed_same_words_before": [
+    "Someone changed the same words before it was known whether yours were saved, so look first",
+    "내 수정 내용이 저장됐는지 확인하기 전에 다른 사람이 같은 부분을 고쳤습니다. 먼저 변경 사항을 확인하세요"
+  ],
+  "strikethrough": [
+    "Strikethrough",
+    "취소선"
+  ],
+  "sub_page": [
+    "Sub-page",
+    "하위 페이지"
+  ],
+  "table": [
+    "Table",
+    "표"
+  ],
+  "table_cell": [
+    "Table cell",
+    "표 셀"
+  ],
+  "table_row": [
+    "Table row",
+    "표 행"
+  ],
+  "table_row_of_rows": [
+    "Table, row {row} of {rows}",
+    "표, {rows}행 중 {row}행"
+  ],
+  "text": [
+    "Text",
+    "텍스트"
+  ],
+  "this_comment_is_not_in": [
+    "This comment is not in Discussion",
+    "토론에 없는 댓글입니다"
+  ],
+  "this_page_no_longer_exists": [
+    "This page no longer exists",
+    "페이지를 찾을 수 없습니다"
+  ],
+  "this_picture_cant_be_shown": [
+    "This picture can't be shown here",
+    "여기서는 이미지를 표시할 수 없습니다"
+  ],
+  "title": [
+    "Title",
+    "제목"
+  ],
+  "title_is_back": [
+    "“{title}” is back",
+    "‘{title}’ 페이지를 되살렸습니다"
+  ],
+  "title_was_deleted": [
+    "“{title}” was deleted",
+    "‘{title}’ 페이지를 지웠습니다"
+  ],
+  "title_was_not_saved_why": [
+    "{title} was not saved: {why}. Open it to find what you wrote and save it again.",
+    "{title, particle, 이/가} 저장되지 않았습니다: {why}. 페이지를 열어 작성한 내용을 찾은 뒤 다시 저장하세요."
+  ],
+  "to_do": [
+    "To-do",
+    "할 일"
+  ],
+  "toggle": [
+    "Toggle",
+    "토글"
+  ],
+  "try_again": [
+    "Try again",
+    "다시 시도"
+  ],
+  "try_again_to_read_place": [
+    "Try again to read {place}",
+    "{place} 다시 불러오기"
+  ],
+  "turn_into": [
+    "Turn into",
+    "블록 종류 바꾸기"
+  ],
+  "type_for_blocks_for_people": [
+    "Type / for blocks, @ for people, [[ for pages",
+    "/ 블록 추가 · @ 사람 멘션 · [[ 페이지 연결"
+  ],
+  "undo": [
+    "Undo",
+    "실행 취소"
+  ],
+  "undo_delete": [
+    "Undo delete",
+    "지우기 취소"
+  ],
+  "untitled": [
+    "Untitled",
+    "제목 없음"
+  ],
+  "upload_stopped_before_network_held": [
+    "The upload stopped before the network held the picture",
+    "네트워크에 이미지가 저장되기 전에 업로드가 중단됐습니다"
+  ],
+  "view": [
+    "View",
+    "보기"
+  ],
+  "view_n": [
+    "View {n}",
+    "{n} 보기"
+  ],
+  "weekly_review": [
+    "Weekly review",
+    "주간 회고"
+  ],
+  "what_this_version_is_name": [
+    "What this version is, @name to tell someone",
+    "버전 설명 입력 · @이름으로 멘션"
+  ],
+  "who_blocks_show_what_changed": [
+    "{who}, {blocks}: show what changed",
+    "{who}, {blocks}: 변경 사항 보기"
+  ],
+  "wide_page": [
+    "Wide page",
+    "페이지 넓게 보기"
+  ],
+  "write_agent_and_what_you": [
+    "Write @{agent} and what you want on this page.",
+    "@{agent} 뒤에 이 페이지에 담을 내용을 적으세요."
+  ],
+  "write_at_end_of_page": [
+    "Write at the end of the page",
+    "페이지 끝에 쓰기"
+  ],
+  "written_by_author_changed_by": [
+    "Written by {author} · changed by {changer}",
+    "{author} 작성 · {changer} 수정"
+  ],
+  "written_by_name": [
+    "Written by {name}",
+    "{name} 작성"
+  ]
+}

@@ -265,7 +265,7 @@ pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let title = match (view.no_support(), &view.door) {
         (false, None) => view.way_in_drawn(),
-        _ => words::HUDDLE.to_owned(),
+        _ => say!(huddle).to_owned(),
     };
     let screen = match (view.no_support(), view.screen, &view.door) {
         (_, Screen::Entry, _) => entry::screen(view, cx, &design::POINTER, &theme),
@@ -375,7 +375,7 @@ fn preview(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<D
     if off {
         preview = preview.child(
             look::middle(look::face(px(72.), theme))
-                .child(design::quiet(words::CAMERA_IS_OFF, theme)),
+                .child(design::quiet(say!(your_camera_is_off), theme)),
         );
     }
     let mirrored = !view.unmirrored;
@@ -470,7 +470,7 @@ fn mic_toggle(view: &Huddle, danger: Hsla, cx: &mut Context<Huddle>) -> Stateful
     glass_toggle(
         "huddle-mic",
         MIC,
-        words::MICROPHONE,
+        say!(microphone),
         view.is_off(Device::Microphone),
         danger,
         cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_mute(cx)),
@@ -481,7 +481,7 @@ fn camera_toggle(view: &Huddle, danger: Hsla, cx: &mut Context<Huddle>) -> State
     glass_toggle(
         "huddle-camera",
         VIDEO,
-        words::CAMERA,
+        say!(camera),
         view.is_off(Device::Camera),
         danger,
         cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_camera(cx)),
@@ -505,7 +505,7 @@ fn mirror_toggle(mirrored: bool, enabled: bool, cx: &mut Context<Huddle>) -> Sta
             false => toggle.bg(glass()).text_color(white()),
         })
         .role(Role::Button)
-        .aria_label(words::MIRROR)
+        .aria_label(say!(mirror_my_picture))
         .aria_toggled(mirrored.into())
         .child(design::icon(MIRROR, design::rem(14.)));
     match enabled {
@@ -546,22 +546,26 @@ fn chip(view: &Huddle, off: bool, theme: &Theme) -> Div {
             false => chip.bg(glass()).text_color(white()),
         })
         .child(match opening {
-            true => words::OPENING_CAMERA,
-            false => words::YOU,
+            true => say!(waiting_for_camera),
+            false => say!(you),
         })
         .when(opening, |chip| {
             let lit = match off {
                 true => theme.foreground,
                 false => white(),
             };
-            chip.child(design::spinner_toned("opening", words::OPENING_CAMERA, lit))
+            chip.child(design::spinner_toned(
+                "opening",
+                say!(waiting_for_camera),
+                lit,
+            ))
         })
         .when(mirrored && !opening, |chip| {
             chip.child(
                 div()
                     .font_family(design::fonts::FAMILY_MONO)
                     .opacity(0.7)
-                    .child(words::MIRRORED),
+                    .child(words::MIRRORED.said()),
             )
         })
 }
@@ -722,7 +726,7 @@ fn meter(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> AnyElement {
         .w_full()
         .bg(theme.surface_raised)
         .role(Role::Meter)
-        .aria_label(words::MICROPHONE_LEVEL)
+        .aria_label(say!(microphone_level))
         .aria_value(words::level(view.speaking()))
         .when(view.mic_placed(), |meter| {
             meter.child(
@@ -769,14 +773,14 @@ fn mic_trouble(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Statef
 /// over a recording's playback.
 fn speaker_test(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> impl IntoElement {
     let label = match view.chiming {
-        true => words::PLAYING,
-        false => words::TEST,
+        true => say!(playing),
+        false => say!(test),
     };
     let chime = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.chime(cx));
     let test = design::button("huddle-speaker-test", label, &design::POINTER, theme, chime)
         .kind(design::Kind::Outline)
         .enabled(view.can_test())
-        .turns([words::TEST, words::PLAYING])
+        .turns([say!(test), say!(playing)])
         .busy(view.chiming);
     div()
         .flex()
@@ -816,7 +820,7 @@ fn record(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
             .flex()
             .text_size(design::text::CAPTION)
             .text_color(theme.muted)
-            .child(words::RECORDING)
+            .child(format!("{} \u{b7}\u{a0}", say!(recording_say_something)))
             .child(
                 div()
                     .font_family(design::fonts::FAMILY_MONO)
@@ -826,7 +830,7 @@ fn record(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
         (Playback::Playing, true) => design::dots_after(
             div()
                 .id("huddle-playback-line")
-                .child(caption(words::PLAYING_BACK, theme)),
+                .child(caption(say!(playing_it_back), theme)),
             theme,
         )
         .into_any_element(),
@@ -865,11 +869,11 @@ fn monitor(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
                     div()
                         .text_size(design::text::SECONDARY)
                         .font_weight(FontWeight::MEDIUM)
-                        .child(words::HEAR_MYSELF),
+                        .child(say!(hear_myself_live)),
                 )
                 .child(design::switch(
                     "huddle-monitor",
-                    words::HEAR_MYSELF,
+                    say!(hear_myself_live),
                     view.monitor,
                     view.mic_live(),
                     // the desktop's sizes: a phone gets a tree of its own
@@ -889,10 +893,12 @@ fn monitor(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
                 .text_size(design::text::CAPTION)
                 .text_color(theme.warning)
                 .child(design::icon(HEADPHONES, design::rem(13.)).mt(px(1.)))
-                .child(div().flex_1().min_w(px(0.)).child(
-                    "Wear headphones: through speakers your voice loops back into the \
-                     microphone and howls.",
-                )),
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .child(say!(wear_headphones_through_speakers_your)),
+                ),
         )
 }
 
@@ -1039,7 +1045,7 @@ fn actions(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Them
         .when(view.settings_page(device).is_some(), |row| {
             let open = design::button(
                 id("settings"),
-                words::OPEN_SETTINGS,
+                say!(open_settings),
                 pointer,
                 theme,
                 open_settings,
@@ -1048,7 +1054,7 @@ fn actions(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Them
             row.child(open.kind(design::Kind::Outline))
         })
         .child(
-            design::button(id("retry"), words::TRY_AGAIN, pointer, theme, try_again)
+            design::button(id("retry"), say!(try_again), pointer, theme, try_again)
                 .named(words::try_again(device))
                 .kind(design::Kind::Outline),
         )
@@ -1071,7 +1077,7 @@ fn actions(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Them
 fn kept_off(device: Device, cx: &mut Context<Huddle>, theme: &Theme) -> impl IntoElement {
     let id = format!("{}-off", look::fixes_id(device));
     let keep_off = keeps_off(device, cx);
-    design::button(id, words::KEEP_OFF, &design::POINTER, theme, keep_off)
+    design::button(id, say!(keep_it_off), &design::POINTER, theme, keep_off)
         .named(words::keep_off(device))
         .kind(design::Kind::Quiet)
 }
@@ -1097,7 +1103,7 @@ fn room(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div>
         .flex()
         .flex_col()
         .role(Role::Group)
-        .aria_label(words::HUDDLE)
+        .aria_label(say!(huddle))
         .aria_description(words::room_keys(MICROPHONE.said(cx), CAMERA.said(cx)))
         .focusable()
         .focus_visible(|style| style)
@@ -1318,7 +1324,7 @@ fn tile(
         .relative()
         .overflow_hidden()
         .role(Role::Group)
-        .aria_label(words::YOU)
+        .aria_label(say!(you))
         .bg(look::picture_ground(view, theme))
         .when(shown == Shown::Alone, |tile| tile.size_full());
     if view.camera_placed() {
@@ -1353,7 +1359,7 @@ fn tile(
                         .bg(theme.danger)
                         .text_color(theme.ink_on(theme.danger))
                         .role(Role::Image)
-                        .aria_label(words::MUTED)
+                        .aria_label(say!(muted))
                         .child(design::icon(MIC_OFF, design::rem(10.))),
                 )
             });
@@ -1410,7 +1416,7 @@ fn mark(view: &Huddle, speaking: bool) -> Option<Stateful<Div>> {
                 .id("huddle-mark-muted")
                 .flex()
                 .role(Role::Image)
-                .aria_label(words::MUTED)
+                .aria_label(say!(muted))
                 .child(design::icon(MIC_OFF, design::rem(12.)).text_color(muted_mark())),
         ),
         (false, true) => Some(speaking_mark(white())),
@@ -1424,7 +1430,7 @@ fn speaking_mark(color: Hsla) -> Stateful<Div> {
         .id("huddle-mark-speaking")
         .flex()
         .role(Role::Image)
-        .aria_label(words::SPEAKING)
+        .aria_label(say!(speaking))
         .child(design::icon(SPEAKING, design::rem(12.)).text_color(color))
 }
 
@@ -1441,13 +1447,13 @@ fn room_chip(view: &Huddle, speaking: bool) -> Div {
         .text_color(white())
         .text_size(design::text::CAPTION)
         .children(mark(view, speaking))
-        .child(words::YOU)
+        .child(say!(you))
         .when(view.camera_placed() && !view.unmirrored, |chip| {
             chip.child(
                 div()
                     .font_family(design::fonts::FAMILY_MONO)
                     .opacity(0.7)
-                    .child(words::MIRRORED),
+                    .child(words::MIRRORED.said()),
             )
         })
 }
@@ -1611,8 +1617,8 @@ fn leave_button(worded: bool, cx: &mut Context<Huddle>, theme: &Theme) -> Statef
             cx.listener(|view: &mut Huddle, _: &ClickEvent, window, cx| leave(view, window, cx)),
         )
         .child(design::icon(LEAVE, design::rem(14.)))
-        .when(worded, |button| button.child(words::LEAVE))
-        .when(!worded, |button| button.aria_label(words::LEAVE))
+        .when(worded, |button| button.child(say!(leave)))
+        .when(!worded, |button| button.aria_label(say!(leave)))
 }
 
 fn share_toggle(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> impl IntoElement {
@@ -1621,7 +1627,7 @@ fn share_toggle(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> impl 
     design::icon_button(
         "huddle-share",
         glyph,
-        words::SHARE,
+        say!(share_screen),
         &design::POINTER,
         theme,
         toggle,
@@ -1646,9 +1652,9 @@ fn pin_back(
         small(
             ("huddle-pin", design::struck_icon(PIN, !on_top, SMALL_GLYPH)),
             if floating {
-                "Keep on top"
+                say!(keep_on_top)
             } else {
-                "Float this window"
+                say!(float_this_window)
             },
             glassy,
             false,
@@ -1660,7 +1666,7 @@ fn pin_back(
     let back = back_shown.then(|| {
         small(
             ("huddle-back", design::icon(BACK, SMALL_GLYPH)),
-            "Back to the full window",
+            say!(back_to_full_window),
             glassy,
             false,
             theme,
@@ -1729,7 +1735,7 @@ fn float_strip(
 ) -> Stateful<Div> {
     let theme_ = *theme;
     let (name, mark, missing) = match main {
-        None => (words::YOU.to_owned(), mark(view, view.speaking()), None),
+        None => (say!(you).to_owned(), mark(view, view.speaking()), None),
         Some(who) => {
             let call = view.call.as_ref();
             let voice = call.and_then(|call| Some(&call.people.get(&who)?.voice));
@@ -1768,7 +1774,7 @@ fn float_strip(
         .child(
             small(
                 ("huddle-mic", design::struck_icon(MIC, mic_off, SMALL_GLYPH)),
-                words::MICROPHONE,
+                say!(microphone),
                 true,
                 mic_off,
                 &theme_,
@@ -1783,7 +1789,7 @@ fn float_strip(
                     "huddle-camera",
                     design::struck_icon(VIDEO, camera_off, SMALL_GLYPH),
                 ),
-                words::CAMERA,
+                say!(camera),
                 true,
                 camera_off,
                 &theme_,
@@ -1795,7 +1801,7 @@ fn float_strip(
         .children(view.screen_hosted.then(|| {
             small(
                 ("huddle-share", sharing::mark(view, SMALL_GLYPH)),
-                words::SHARE,
+                say!(share_screen),
                 true,
                 view.sharing,
                 &theme_,
@@ -1805,7 +1811,7 @@ fn float_strip(
         }))
         .child(small(
             ("huddle-leave", design::icon(LEAVE, SMALL_GLYPH)),
-            words::LEAVE,
+            say!(leave),
             true,
             true,
             &theme_,
@@ -1846,7 +1852,7 @@ fn said_over_the_strip(view: &Huddle, cx: &mut Context<Huddle>) -> Option<Div> {
     lines.extend(no_call.then(|| {
         let line = glass_line("huddle-no-call");
         line.child(design::icon(NOTE, LINE_GLYPH))
-            .child(words::NO_CALL)
+            .child(say!(no_call_is_on))
     }));
     lines.extend(view.no_keep_on_top_line.then(|| no_keep_on_top_line(cx)));
     (!lines.is_empty()).then(|| {
@@ -1916,7 +1922,7 @@ fn trouble_line(view: &Huddle, device: Device, cx: &mut Context<Huddle>) -> Stat
                         view.retry(device, cx)
                     }),
                 )
-                .child(words::TRY_AGAIN),
+                .child(say!(try_again)),
         )
         .child(line_close(off, words::keep_off(device)).on_click(keeps_off(device, cx)))
 }
@@ -1944,7 +1950,7 @@ fn retry(device: Device, cx: &mut Context<Huddle>, theme: &Theme) -> impl IntoEl
     };
     let try_again =
         cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| view.retry(device, cx));
-    design::button(id, words::TRY_AGAIN, &design::POINTER, theme, try_again)
+    design::button(id, say!(try_again), &design::POINTER, theme, try_again)
         .named(words::try_again(device))
         .kind(design::Kind::Quiet)
 }
@@ -1960,10 +1966,10 @@ fn no_keep_on_top_line(cx: &mut Context<Huddle>) -> Stateful<Div> {
                 .flex_1()
                 .min_w(px(0.))
                 .truncate()
-                .child("Wayland: no keep-on-top here."),
+                .child(say!(wayland_no_keep_on_top)),
         )
         .child(
-            line_close("huddle-no-keep-on-top-close", "Close").on_click(cx.listener(
+            line_close("huddle-no-keep-on-top-close", say!(close)).on_click(cx.listener(
                 |view: &mut Huddle, _: &ClickEvent, _, cx| {
                     view.no_keep_on_top_line = false;
                     cx.notify();
@@ -1982,19 +1988,19 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
     let (id, name, shortcut, which, caret_id, caret_name) = match device {
         Device::Microphone => (
             "huddle-mic",
-            words::MICROPHONE,
+            say!(microphone),
             MICROPHONE,
             Which::Sound,
             "huddle-mic-menu",
-            "Choose microphone and speaker",
+            say!(choose_microphone_and_speaker),
         ),
         Device::Camera => (
             "huddle-camera",
-            words::CAMERA,
+            say!(camera),
             CAMERA,
             Which::Kind(Kind::Camera),
             "huddle-camera-menu",
-            "Choose camera",
+            say!(choose_camera),
         ),
     };
     let glyph = match device {
@@ -2372,8 +2378,8 @@ fn unsupported(theme: &Theme) -> Stateful<Div> {
             design::empty_state(
                 "huddle-unsupported",
                 VIDEO_OFF,
-                words::UNSUPPORTED,
-                words::UNSUPPORTED_DETAIL,
+                say!(no_camera_or_microphone_in),
+                say!(this_copy_of_ducktape_was),
                 &design::POINTER,
                 theme,
             )

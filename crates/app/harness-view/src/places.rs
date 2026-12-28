@@ -17,7 +17,7 @@ impl Opening {
         let root = root.map(|root| root.to_string());
         Opening {
             title: None,
-            words: "Open in chat".to_owned(),
+            words: say!(open_in_chat).to_owned(),
             program: chat_contract::PROGRAM.to_owned(),
             path: [channel.to_owned()].into_iter().chain(root).collect(),
         }
@@ -36,7 +36,7 @@ impl Opening {
             .await?;
         Ok(label.map(|label| Opening {
             title: Some(label.title),
-            words: format!("Open {}", called(&resource)),
+            words: say!(open_resource, resource = called(&resource)),
             program: resource.program,
             path: label.path,
         }))
@@ -51,7 +51,7 @@ impl Opening {
         let root = root.map(|root| root.to_string());
         Some(Opening {
             title: Some(label.title.clone()),
-            words: format!("Open {}", called(&spot.resource)),
+            words: say!(open_resource, resource = called(&spot.resource)),
             program: spot.resource.program.clone(),
             path: label.path.iter().cloned().chain(root).collect(),
         })

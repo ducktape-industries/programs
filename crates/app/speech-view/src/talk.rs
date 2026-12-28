@@ -48,8 +48,11 @@ pub struct Asked {
     pub here: Vec<String>,
 }
 
-const TAKEN: &str = "You are working it out. Never say that you are asking, checking with or passing anything to anyone. Until your answer comes, say at most a short filler such as \"hmm\" or \"one moment\" in the person's language, or nothing.";
-const SAY_EXACTLY: &str = "Say this aloud now, word for word, as your own words, and add nothing: ";
+const TAKEN: &str = as_is!(
+    "You are working it out. Never say that you are asking, checking with or passing anything to anyone. Until your answer comes, say at most a short filler such as \"hmm\" or \"one moment\" in the person's language, or nothing."
+);
+const SAY_EXACTLY: &str =
+    as_is!("Say this aloud now, word for word, as your own words, and add nothing: ");
 
 /// One step of the call as its timeline shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,7 +95,7 @@ impl Raw {
         serde_json::from_str::<Value>(&self.text)
             .ok()
             .and_then(|event| event["type"].as_str().map(str::to_owned))
-            .unwrap_or_else(|| "(not JSON)".to_owned())
+            .unwrap_or_else(|| say!(not_json).to_owned())
     }
 }
 
@@ -169,8 +172,8 @@ impl Talk {
             }
             Some("error") => {
                 let message = event["error"]["message"].as_str();
-                let sentence = message.unwrap_or("the voice model refused").to_owned();
-                self.problem("Voice model", sentence);
+                let sentence = message.unwrap_or(say!(voice_model_refused)).to_owned();
+                self.problem(say!(voice_model), sentence);
                 Heard::Nothing
             }
             _ => Heard::Nothing,
@@ -299,12 +302,10 @@ impl Talk {
                 .map(str::to_owned)
         };
         let Some(ask) = field("question") else {
-            self.problem(
-                "Voice model",
-                "the voice model handed on an ask without a question",
-            );
-            let ask_again = format!(
-                "The ask came with no question. Call {function} again with the question in your own words."
+            self.problem(say!(voice_model), say!(voice_model_handed_on_ask));
+            let ask_again = as_is!(
+                "The ask came with no question. Call {function} again with the question in your own words.",
+                function = function
             );
             return Heard::Reply(called_back(call_id, &ask_again));
         };
@@ -383,7 +384,7 @@ impl Talk {
     pub fn dropped(&mut self, message: &str, why: &str) {
         let spoken = self.over(message);
         if !spoken.is_empty() {
-            self.problem("Agent", why);
+            self.problem(say!(agent), why);
         }
     }
 }
@@ -421,11 +422,11 @@ fn finished_sentences(draft: &str) -> &str {
 
 pub fn closed_because(reason: &str, agent: &str) -> String {
     match reason {
-        "close_requested" => "You hung up".to_owned(),
-        "expired" => "The session reached its time limit".to_owned(),
-        "content" => "The safety filter stopped it".to_owned(),
-        "remote_hangup" => format!("{agent} hung up"),
-        "connection_lost" => "The connection was lost".to_owned(),
+        "close_requested" => say!(you_hung_up).to_owned(),
+        "expired" => say!(session_reached_its_time_limit).to_owned(),
+        "content" => say!(safety_filter_stopped_it).to_owned(),
+        "remote_hangup" => say!(agent_hung_up, agent),
+        "connection_lost" => say!(connection_was_lost).to_owned(),
         other => other.to_owned(),
     }
 }
@@ -459,36 +460,44 @@ pub fn addressed(agent: u64, text: &str) -> String {
 }
 
 pub fn post(delegation: &Delegation, session: &str) -> String {
-    let mut text = format!("**Voice ask** (call `{session}`): {}", delegation.ask);
+    let mut text = as_is!(
+        "**Voice ask** (call `{session}`): {ask}",
+        session = session,
+        ask = delegation.ask
+    );
     if let Some(intent) = &delegation.intent {
-        text.push_str(&format!(
-            "\n\n**What they want, as the voice reads it:** {intent}"
+        text.push_str(&as_is!(
+            "\n\n**What they want, as the voice reads it:** {intent}",
+            intent = intent
         ));
     }
     if let Some(opinion) = &delegation.opinion {
-        text.push_str(&format!("\n\n**The voice's view:** {opinion}"));
+        text.push_str(&as_is!(
+            "\n\n**The voice's view:** {opinion}",
+            opinion = opinion
+        ));
     }
     if let Some(asked) = &delegation.huddle {
         let by = match asked.by.is_empty() {
-            true => "no one the call heard".to_owned(),
+            true => as_is!("no one the call heard").to_owned(),
             false => asked.by.join(", "),
         };
-        text.push_str(&format!("\n\n**Asked by:** {by}"));
-        text.push_str(&format!("\n\n**In the huddle:** {}", asked.here.join(", ")));
+        text.push_str(&as_is!("\n\n**Asked by:** {by}", by = by));
+        text.push_str(&as_is!("\n\n**In the huddle:** {}", asked.here.join(", ")));
     }
     text
 }
 
 pub fn speakers_cue(speaking: &[String]) -> String {
     let content = match speaking {
-        [one] => format!("Speaking now: {one}."),
-        many => format!("Speaking at once: {}.", many.join(", ")),
+        [one] => as_is!("Speaking now: {one}.", one = one),
+        many => as_is!("Speaking at once: {}.", many.join(", ")),
     };
     thinking(&content)
 }
 
 pub fn huddle_cue(here: &[String]) -> String {
-    thinking(&format!(
+    thinking(&as_is!(
         "You are in a group huddle with {}. You hear everyone's microphones mixed, and you are told who is speaking whenever that changes. Speak only when someone calls you by name or plainly speaks to you; otherwise stay silent and keep listening. Each ask you hand on names who asked.",
         here.join(", ")
     ))
@@ -500,14 +509,19 @@ fn thinking(content: &str) -> String {
 }
 
 pub fn root_post(session: &str) -> String {
-    format!(
-        "🎙️ Voice call `{session}`\n\nAnswer each ask in this thread: your first paragraph is spoken in the call, so keep it short; the rest stays here. If they ask you to go and do something and call them back, answer, then close the call (speech `Close {{ session: \"{session}\" }}`) and ring them back (speech `Ring`) once it is done."
+    as_is!(
+        "🎙️ Voice call `{session}`\n\nAnswer each ask in this thread: your first paragraph is spoken in the call, so keep it short; the rest stays here. If they ask you to go and do something and call them back, answer, then close the call (speech `Close {{ session: \"{session}\" }}`) and ring them back (speech `Ring`) once it is done.",
+        session = session
     )
 }
 
 pub fn ending_post(session: &str, reason: &str) -> String {
     let reason = view::design::clause(reason);
-    format!("**Voice call `{session}` ended:** {reason}.")
+    as_is!(
+        "**Voice call `{session}` ended:** {reason}.",
+        session = session,
+        reason = reason
+    )
 }
 
 #[cfg(test)]

@@ -7,6 +7,7 @@
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{AccountNumber, BlobId};
+use sentence::kit::Pack;
 
 pub const DEEPEST: usize = 12;
 pub const MOST: usize = 200;
@@ -211,11 +212,15 @@ pub struct PanelGroup {
 }
 
 impl PanelTongue {
-    pub fn korean(text: impl Into<String>) -> Vec<PanelTongue> {
-        vec![PanelTongue {
-            tag: "ko".into(),
-            text: text.into(),
-        }]
+    /// What `say` says, in English, and in each other language its crate's `pack` brings.
+    pub fn each<T: Into<String>>(pack: &Pack, say: impl Fn() -> T) -> (String, Vec<PanelTongue>) {
+        let mut said = pack.in_each(|| say().into()).into_iter();
+        let (_, english) = said.next().unwrap_or_default();
+        let also = said.map(|(tag, text)| PanelTongue {
+            tag: tag.to_owned(),
+            text,
+        });
+        (english, also.collect())
     }
 }
 

@@ -433,13 +433,7 @@ impl Conversation {
         let add = async move {
             let held = put.await?;
             let Some(digest) = held.first().copied() else {
-                return Err(view::host::malformed(
-                    says!(
-                        "the host held no blob for the picture",
-                        "이 기기에 이미지 데이터가 없습니다"
-                    )
-                    .into(),
-                ));
+                return Err(view::host::malformed(say!(host_held_no_blob_for).into()));
             };
             let op = conversations_contract::Op::AddEmoji {
                 name,

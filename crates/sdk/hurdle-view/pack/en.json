@@ -1,0 +1,9 @@
+{
+  "a_network_may_word": {
+    "duck_fell_at_count": "The duck fell at {count, number}.",
+    "press_to_jump": "Press to jump",
+    "small_game": "A small game played by eye. Press to jump.",
+    "small_game_ended": "A small game played by eye. {ended} Press to jump."
+  },
+  "no_network_may_word": {}
+}

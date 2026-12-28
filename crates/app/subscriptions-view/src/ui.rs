@@ -20,8 +20,6 @@ use crate::walk::{Walk, row_id, walks};
 use crate::{Line, Now};
 use measures::Measures;
 
-const READING: &str = "Reading what everyone does";
-
 #[derive(Clone, Copy)]
 struct Look {
     theme: Theme,
@@ -156,8 +154,8 @@ impl Now {
             return design::empty_scene(
                 "now-quiet",
                 scene_view::by_a_fire(),
-                "All quiet",
-                "What people and agents do here shows up as it happens.",
+                say!(all_quiet),
+                say!(what_people_and_agents_do),
                 ladder,
                 theme,
             )
@@ -403,7 +401,12 @@ fn rule(look: &Look) -> Stateful<Div> {
 }
 
 fn to_come(look: &Look) -> AnyElement {
-    let lines = design::coming("now-reading", READING, &look.ladder, &look.theme);
+    let lines = design::coming(
+        "now-reading",
+        say!(reading_what_everyone_does),
+        &look.ladder,
+        &look.theme,
+    );
     let lines = lines.rows(design::Lead::Face, design::placeholder::PAGE);
     lines.build().into_any_element()
 }
@@ -425,7 +428,8 @@ fn rest_of(
     (lines.goes_on()).then(|| {
         sensor(
             format!("now-rest-{after}"),
-            design::reading("now-rest-reading", READING, theme).p(space::BLOCK),
+            design::reading("now-rest-reading", say!(reading_what_everyone_does), theme)
+                .p(space::BLOCK),
         )
         .on_bounds(near)
         .into_any_element()

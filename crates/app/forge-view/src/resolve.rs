@@ -112,10 +112,12 @@ pub(crate) fn imports(text: &str) -> Vec<Import> {
                 so_far
             }
             None => {
-                let lead = ["use ", "pub use ", "pub(crate) use ", "pub(super) use "]
+                let leads = ["", "pub ", "pub(crate) ", "pub(super) "];
+                let uses = leads
                     .iter()
-                    .find_map(|lead| trimmed.strip_prefix(lead));
-                match lead {
+                    .filter_map(|lead| trimmed.strip_prefix(lead))
+                    .find_map(|statement| statement.strip_prefix("use "));
+                match uses {
                     Some(body) => body.to_owned(),
                     None => continue,
                 }

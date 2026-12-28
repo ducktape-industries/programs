@@ -28,6 +28,10 @@ futures.workspace = true
 view = { path = "../view" }
 
 # The test that holds `KINDS` to the kinds each program's owned tables claim.
+
+[build-dependencies]
+sentences = { path = "../sentences" }
+
 [dev-dependencies]
 ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
@@ -37,3 +41,4 @@ forge = { path = "../../app/forge" }
 harness = { path = "../../app/harness" }
 egress = { path = "../../app/egress" }
 files = { path = "../../app/files" }
+profile = { path = "../../app/profile" }

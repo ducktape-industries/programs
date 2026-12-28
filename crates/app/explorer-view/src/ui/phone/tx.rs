@@ -27,12 +27,12 @@ pub(super) fn tx(view: &Explorer, height: u64, position: u32, cx: Cx, k: &Look) 
     let page = view.tx_page(place).map(Entity::get);
     let page = page.as_deref();
     let Some((opened, tx)) = page.and_then(|page| Some((page, page.tx()?))) else {
-        return over("explorer-tx", "Transaction", view, cx, k)
+        return over("explorer-tx", say!(transaction), view, cx, k)
             .child(missing(page, place, cx, k))
             .into_any_element();
     };
     let copy = copy_link(view, &Route::Tx { height, position }, cx, k);
-    let page = over("explorer-tx", "Transaction", view, cx, k).caption(format!(
+    let page = over("explorer-tx", say!(transaction), view, cx, k).caption(format!(
         "{} · {}",
         abi::shown_name(&tx.target),
         clip(&title_of(tx))
@@ -46,10 +46,10 @@ pub(super) fn tx(view: &Explorer, height: u64, position: u32, cx: Cx, k: &Look) 
 }
 
 pub(super) fn by_hash(note: &Note, cx: Cx, k: &Look) -> AnyElement {
-    let heading = words::NO_TRANSACTION;
+    let heading = say!(transaction_not_found);
     gone(
         "explorer-tx-unfound",
-        "Transaction",
+        say!(transaction),
         "search-x",
         heading,
         note,
@@ -63,7 +63,7 @@ fn missing(page: Option<&OpenTx>, place: TxPlace, cx: Cx, k: &Look) -> AnyElemen
         Some(Loadable::Ready(None) | Loadable::Reloading(None, _)) => empty(
             "explorer-no-tx",
             "search-x",
-            words::NO_TRANSACTION,
+            say!(transaction_not_found),
             words::no_transaction_at(place.height, place.position),
             k,
         ),
@@ -76,7 +76,7 @@ fn missing(page: Option<&OpenTx>, place: TxPlace, cx: Cx, k: &Look) -> AnyElemen
             | Loadable::Reloading(Some(_), _),
         ) => crate::ui::page_to_come(
             "explorer-tx-loading",
-            words::READING_TX,
+            say!(reading_transaction),
             &k.theme,
             &k.ladder,
         ),
@@ -101,20 +101,20 @@ fn found(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> AnyEle
     let status = tx.receipt.as_ref().map(|run| {
         key_value(
             "explorer-field-status",
-            "Status",
+            say!(status),
             status(run, "explorer-tx", k),
             k,
         )
     });
     scroller("explorer-page")
-        .child(key_value("explorer-field-block", "Block", block, k))
+        .child(key_value("explorer-field-block", say!(block), block, k))
         .children(status)
         .child(key_value(
             "explorer-field-hash",
-            "Hash",
+            say!(hash),
             hash(
                 view,
-                ("tx-hash", "hash"),
+                ("tx-hash", say!(hash_in_text)),
                 &tx.hash,
                 cx,
                 (&k.ladder, &k.theme),
@@ -123,20 +123,20 @@ fn found(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> AnyEle
         ))
         .child(key_value(
             "explorer-field-from",
-            "From",
+            say!(from),
             from(view, page, tx, cx, k),
             k,
         ))
         .child(key_value(
             "explorer-field-program",
-            "Program",
+            say!(program),
             program(view, tx, cx, k),
             k,
         ))
-        .child(key_value("explorer-field-anchor", "Anchor", anchor, k))
+        .child(key_value("explorer-field-anchor", say!(anchor), anchor, k))
         .child(key_value(
             "explorer-field-time",
-            "Time",
+            say!(time),
             time_and_age(tx.time, k),
             k,
         ))
@@ -148,7 +148,7 @@ fn found(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> AnyEle
 fn program(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Div {
     let runs = view.runs(&tx.target);
     let code = runs.map(|entry| {
-        data(format!("code {}", short(entry.code.digest()))).text_color(k.theme.muted)
+        data(say!(code_code, code = short(entry.code.digest()))).text_color(k.theme.muted)
     });
     let shown = abi::shown_name(&tx.target).to_owned();
     let named = match runs {
@@ -199,7 +199,12 @@ fn messages(tx: &TxRow, k: &Look) -> Option<Div> {
     nested(&run.nested, 0, "explorer-run", k, &mut lines);
     Some(
         div()
-            .child(section("explorer-messages-heading", "Messages", None, k))
+            .child(section(
+                "explorer-messages-heading",
+                say!(messages),
+                None,
+                k,
+            ))
             .child(
                 div()
                     .id("explorer-messages")
@@ -271,14 +276,17 @@ fn from(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> Div {
 }
 
 fn operation(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Option<Div> {
-    let part = div()
-        .flex_none()
-        .child(section("explorer-operation-heading", "Operation", None, k));
+    let part = div().flex_none().child(section(
+        "explorer-operation-heading",
+        say!(operation),
+        None,
+        k,
+    ));
     let Some(op) = tx.op() else {
         let id = "explorer-operation-loading";
         return Some(part.child(crate::ui::facts_to_come(
             id,
-            words::READING_OPERATION,
+            say!(reading_operation),
             &k.theme,
             &k.ladder,
         )));

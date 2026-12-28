@@ -81,7 +81,7 @@ pub(crate) fn output(ended: Ended, doubted: &str) -> Result<Vec<u8>, Undone> {
     let said = design::ended(&ended).unwrap_or_default();
     match ended {
         Ended::Applied(output) => Ok(output),
-        Ended::Unknown => Err(format!("{said}{doubted}").into()),
+        Ended::Unknown => Err(format!("{said} {doubted}").trim_end().to_owned().into()),
         Ended::Refused(_) | Ended::Unsent(_) | Ended::Lost => Err(said.into()),
     }
 }

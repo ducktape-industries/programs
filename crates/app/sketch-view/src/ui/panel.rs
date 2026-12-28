@@ -5,36 +5,36 @@ use crate::drawing::{dash_glyph, fill_glyph};
 use design::{PickerList, fonts};
 use sketch_contract::{Dash, Field, Font, Object, Shade};
 
-const INKS: [(Color, &str); 12] = [
-    (Color::Ink, "Black"),
-    (Color::Gray, "Grey"),
-    (Color::Purple, "Violet"),
-    (Color::Red, "Red"),
-    (Color::Green, "Green"),
-    (Color::Ochre, "Yellow"),
-    (Color::LightViolet, "Light violet"),
-    (Color::Blue, "Blue"),
-    (Color::LightBlue, "Light blue"),
-    (Color::Orange, "Orange"),
-    (Color::LightGreen, "Light green"),
-    (Color::LightRed, "Light red"),
+const INKS: [(Color, Words); 12] = [
+    (Color::Ink, crate::sentences::black),
+    (Color::Gray, crate::sentences::grey),
+    (Color::Purple, crate::sentences::violet),
+    (Color::Red, crate::sentences::red),
+    (Color::Green, crate::sentences::green),
+    (Color::Ochre, crate::sentences::yellow),
+    (Color::LightViolet, crate::sentences::light_violet),
+    (Color::Blue, crate::sentences::blue),
+    (Color::LightBlue, crate::sentences::light_blue),
+    (Color::Orange, crate::sentences::orange),
+    (Color::LightGreen, crate::sentences::light_green),
+    (Color::LightRed, crate::sentences::light_red),
 ];
-const FILLS: [(Option<Shade>, &str); 4] = [
-    (None, "No fill"),
-    (Some(Shade::Semi), "Semi fill"),
-    (Some(Shade::Solid), "Solid fill"),
-    (Some(Shade::Pattern), "Pattern fill"),
+const FILLS: [(Option<Shade>, Words); 4] = [
+    (None, crate::sentences::no_fill),
+    (Some(Shade::Semi), crate::sentences::semi_fill),
+    (Some(Shade::Solid), crate::sentences::solid_fill),
+    (Some(Shade::Pattern), crate::sentences::pattern_fill),
 ];
-const DASHES: [(Dash, &str); 4] = [
-    (Dash::Draw, "Draw"),
-    (Dash::Dashed, "Dashed"),
-    (Dash::Dotted, "Dotted"),
-    (Dash::Solid, "Solid"),
+const DASHES: [(Dash, Words); 4] = [
+    (Dash::Draw, crate::sentences::draw),
+    (Dash::Dashed, crate::sentences::dashed),
+    (Dash::Dotted, crate::sentences::dotted),
+    (Dash::Solid, crate::sentences::solid),
 ];
 const SIZES: [&str; 4] = ["S", "M", "L", "XL"];
-const FONTS: [(Font, &str, &str); 2] = [
-    (Font::Sans, "Sans", fonts::FAMILY_UI),
-    (Font::Mono, "Mono", fonts::FAMILY_MONO),
+const FONTS: [(Font, Words, &str); 2] = [
+    (Font::Sans, crate::sentences::sans, fonts::FAMILY_UI),
+    (Font::Mono, crate::sentences::mono, fonts::FAMILY_MONO),
 ];
 
 impl Sketches {
@@ -80,7 +80,7 @@ impl Sketches {
                 line = line.child(k.press(
                     format!("color-{c:?}"),
                     dot,
-                    name,
+                    name.said(),
                     Press::Choice(c == color),
                     cx,
                     move |v, cx| v.style(vec![Value::Color(c)], cx),
@@ -112,9 +112,9 @@ impl Sketches {
                     Some(s) => vec![Value::Fill(Some(color)), Value::Shade(s)],
                 };
                 fills = fills.child(k.press(
-                    format!("fill-{name}"),
+                    format!("fill-{}", name.english()),
                     fill_glyph(&k.t, pen, choice),
-                    name,
+                    name.said(),
                     Press::Choice(choice == shade),
                     cx,
                     move |v, cx| v.style(values.clone(), cx),
@@ -130,9 +130,9 @@ impl Sketches {
             let mut dashes = row().gap(space::XXS);
             for (choice, name) in DASHES {
                 dashes = dashes.child(k.press(
-                    format!("dash-{name}"),
+                    format!("dash-{}", name.english()),
                     dash_glyph(k.t.foreground, choice),
-                    name,
+                    name.said(),
                     Press::Choice(choice == dash),
                     cx,
                     move |v, cx| v.style(vec![Value::Dash(choice)], cx),
@@ -150,7 +150,7 @@ impl Sketches {
             sizes = sizes.child(k.press(
                 format!("size-{name}"),
                 div().font_weight(k.t.strong).child(*name),
-                &format!("Size {name}"),
+                &say!(size_name, name),
                 Press::Choice(n == step),
                 cx,
                 move |v, cx| v.style(vec![Value::Weight(n), Value::Size(n)], cx),
@@ -165,9 +165,9 @@ impl Sketches {
             let mut faces = row().gap(space::XXS);
             for (choice, name, family) in FONTS {
                 faces = faces.child(k.press(
-                    format!("font-{name}"),
-                    div().font_family(family).child("Aa"),
-                    name,
+                    format!("font-{}", name.english()),
+                    div().font_family(family).child(say!(aa)),
+                    name.said(),
                     Press::Choice(choice == font),
                     cx,
                     move |v, cx| v.style(vec![Value::Font(choice)], cx),
@@ -180,13 +180,13 @@ impl Sketches {
     pub(super) fn panel(&self, k: &Kit, cx: Cx) -> AnyElement {
         let e = &self.editor;
         let name = match e.panel {
-            Panel::Ask => "Ask an agent",
-            Panel::Style => "Styles",
-            Panel::History(_) => "Changes",
-            Panel::More => "More",
-            Panel::Objects => "Find an object",
-            Panel::Ends if e.hand.join.is_some() => "Connect to",
-            Panel::Ends => "Connect from",
+            Panel::Ask => say!(ask_agent),
+            Panel::Style => say!(styles),
+            Panel::History(_) => say!(changes),
+            Panel::More => say!(more),
+            Panel::Objects => say!(find_object),
+            Panel::Ends if e.hand.join.is_some() => say!(connect_to),
+            Panel::Ends => say!(connect_from),
             Panel::Text(_) | Panel::None => "",
         };
         let close = cx.listener(|v: &mut Self, _: &ClickEvent, w, cx| {
@@ -209,7 +209,7 @@ impl Sketches {
             .child(design::icon_button(
                 "dismiss",
                 design::icon("x", k.l.icon),
-                "Close",
+                say!(close),
                 &k.l,
                 &k.t,
                 close,
@@ -283,7 +283,7 @@ impl Sketches {
         let list = match self.editor.panel {
             Panel::Objects => list
                 .on_key_down(adds)
-                .aria_description("Enter chooses one, Shift and Enter one more"),
+                .aria_description(say!(enter_chooses_one_shift_and)),
             _ => list,
         };
         let (kit, count) = (*k, ids.len());
@@ -320,31 +320,31 @@ impl Sketches {
         let single = e.selected.len() == 1;
         let fits = k.compact & !has & !scene.objects.is_empty();
         let zooms = match fits {
-            true => "Zoom to fit",
-            false => "Zoom to selection",
+            true => say!(zoom_to_fit),
+            false => say!(zoom_to_selection),
         };
         let mut pane = column();
         if k.compact {
             pane = pane.child(k.tools(e, true, cx));
         }
         pane = pane
-            .child(k.button("history", "Changes", true, cx, |v, cx| v.history(cx)))
+            .child(k.button("history", say!(changes), true, cx, |v, cx| v.history(cx)))
             .child(k.switch(
                 "lock",
-                &shortcuts::KEEP.tip("Release tool after drawing", cx),
+                &shortcuts::KEEP.tip(say!(release_tool_after_drawing), cx),
                 !e.hand.locked,
                 cx,
                 |v, _| v.editor.hand.locked = !v.editor.hand.locked,
             ))
             .child(
-                k.switch("multi", "Select multiple", e.hand.multi, cx, |v, _| {
+                k.switch("multi", say!(select_multiple), e.hand.multi, cx, |v, _| {
                     v.editor.hand.multi = !v.editor.hand.multi;
                     v.editor.select_tool(Tool::Select);
                 }),
             )
             .child(k.button(
                 "find",
-                "Find an object",
+                say!(find_object),
                 !scene.objects.is_empty(),
                 cx,
                 |v, _| v.editor.panel = Panel::Objects,
@@ -355,14 +355,18 @@ impl Sketches {
                 e.panel = Panel::None;
             }))
             .child(k.copies(has, self.answers.of(COPY, cx), cx))
-            .child(k.button("paste", "Paste", e.copy.is_some(), cx, |v, cx| {
-                v.paste(cx);
-                v.close();
-            }));
+            .child(
+                k.button("paste", say!(paste), e.copy.is_some(), cx, |v, cx| {
+                    v.paste(cx);
+                    v.close();
+                }),
+            );
         if let Some(&id) = e.selected.first().filter(|_| single) {
-            pane = pane.child(k.button("edit-name", "Edit text", true, cx, move |v, cx| {
-                v.label(Label::Object(id), cx)
-            }));
+            pane = pane.child(
+                k.button("edit-name", say!(edit_text), true, cx, move |v, cx| {
+                    v.label(Label::Object(id), cx)
+                }),
+            );
         }
         if !has {
             return pane;
@@ -382,22 +386,30 @@ impl Sketches {
         pane = pane.child(
             row()
                 .gap(space::XXS)
-                .child(k.button("front", "Bring to front", true, cx, move |v, cx| {
-                    v.style(vec![Value::Layer(front)], cx)
-                }))
-                .child(k.button("back", "Send to back", true, cx, move |v, cx| {
-                    v.style(vec![Value::Layer(back)], cx)
-                })),
+                .child(
+                    k.button("front", say!(bring_to_front), true, cx, move |v, cx| {
+                        v.style(vec![Value::Layer(front)], cx)
+                    }),
+                )
+                .child(
+                    k.button("back", say!(send_to_back), true, cx, move |v, cx| {
+                        v.style(vec![Value::Layer(back)], cx)
+                    }),
+                ),
         );
         if !single {
             pane = pane
                 .child(
                     row()
                         .gap(space::XXS)
-                        .child(k.button("left", "Align left", true, cx, |v, cx| v.align(true, cx)))
-                        .child(k.button("top", "Align top", true, cx, |v, cx| v.align(false, cx))),
+                        .child(k.button("left", say!(align_left), true, cx, |v, cx| {
+                            v.align(true, cx)
+                        }))
+                        .child(
+                            k.button("top", say!(align_top), true, cx, |v, cx| v.align(false, cx)),
+                        ),
                 )
-                .child(k.button("group", "Group", true, cx, |v, cx| {
+                .child(k.button("group", say!(group), true, cx, |v, cx| {
                     let id = v.session.request();
                     v.style(vec![Value::Group(Some(id))], cx)
                 }));
@@ -406,7 +418,7 @@ impl Sketches {
             .iter()
             .any(|id| scene.objects.get(id).and_then(|o| o.group()).is_some())
         {
-            pane = pane.child(k.button("ungroup", "Ungroup", true, cx, |v, cx| {
+            pane = pane.child(k.button("ungroup", say!(ungroup), true, cx, |v, cx| {
                 v.style(vec![Value::Group(None)], cx)
             }));
         }
@@ -416,7 +428,7 @@ impl Sketches {
         let q = &self.editor.question;
         let mut body = column().child(div().text_color(k.t.agent).child(q.subject.clone()));
         if !q.basis.waiting.is_empty() {
-            let line = div().id("saving-selection").child("Saving selection");
+            let line = div().id("saving-selection").child(say!(saving_selection));
             body = body.child(design::spinner_after(line, &k.t));
         }
         if let Some(error) = &q.fault {
@@ -426,24 +438,25 @@ impl Sketches {
             body = body.child(q.note.text().to_owned());
         } else {
             body = body.child(design::field(
-                Textarea::new("question", &q.note, "Request").placeholder("What should change?"),
+                Textarea::new("question", &q.note, say!(request))
+                    .placeholder(say!(what_should_change)),
                 &k.l,
                 &k.t,
             ));
         }
         if q.loading.is_some() {
-            let finding = design::reading("finding-agents", "Finding agents", &k.t);
+            let finding = design::reading("finding-agents", say!(finding_agents), &k.t);
             body = body.child(finding.h(k.l.control));
         }
         body = body.children(self.agent(k, cx));
         let (label, waits) = if q.asking.sending() {
-            ("Sending", true)
+            (say!(sending), true)
         } else if q.asking.question().is_some() {
-            ("Check conversation", false)
+            (say!(check_conversation), false)
         } else if q.queued {
-            ("Waiting for selection", true)
+            (say!(waiting_for_selection), true)
         } else {
-            ("Send", false)
+            (say!(send), false)
         };
         let send = k.button("send", label, q.can_send(), cx, Self::queue_question);
         match waits {
@@ -462,7 +475,7 @@ impl Sketches {
         }
         let opens = cx.listener(|v: &mut Sketches, _: &(), _, cx| v.toggle_agents(cx));
         let opens = move |w: &mut Window, app: &mut App| opens(&(), w, app);
-        let control = design::picker(AGENT, "Agent", agent.name.clone(), &k.l, &k.t, opens)
+        let control = design::picker(AGENT, say!(agent), agent.name.clone(), &k.l, &k.t, opens)
             .open(q.choosing.is_some());
         let waits = q.choosing.as_ref().is_some_and(|open| open.over.is_none());
         let placed = cx.listener(|v: &mut Sketches, over: &Bounds<Pixels>, w, cx| {
@@ -489,12 +502,19 @@ impl Sketches {
             v.editor.question.choosing = None;
             cx.notify();
         });
-        let list =
-            design::picker_list(AGENT, "Agents", over, &open.typed, &open.scroll, &k.l, &k.t)
-                .placeholder("Find an agent")
-                .active(open.active)
-                .on_move(moved)
-                .on_dismiss(move |w, app| closed(&(), w, app));
+        let list = design::picker_list(
+            AGENT,
+            say!(agents),
+            over,
+            &open.typed,
+            &open.scroll,
+            &k.l,
+            &k.t,
+        )
+        .placeholder(say!(find_agent))
+        .active(open.active)
+        .on_move(moved)
+        .on_dismiss(move |w, app| closed(&(), w, app));
         let list = match q.goes_on {
             false => list,
             true => {
@@ -527,14 +547,19 @@ impl Sketches {
         let mut pane = column();
         if self.editor.number() > history.through {
             pane = pane.child(
-                k.button("refresh", "Show newer changes", true, cx, |v, cx| {
+                k.button("refresh", say!(show_newer_changes), true, cx, |v, cx| {
                     v.history(cx)
                 }),
             );
         }
         if !changes.rows().is_empty() {
             let numbers: Vec<u64> = changes.rows().iter().map(|row| row.number).collect();
-            let list = k.walked(("changes", "Changes"), &self.walks.changes, &numbers, cx);
+            let list = k.walked(
+                ("changes", say!(changes)),
+                &self.walks.changes,
+                &numbers,
+                cx,
+            );
             let (list, made) = design::partly(list, changes.goes_on());
             let lines = changes.rows().iter().enumerate().map(|(at, row)| {
                 let n = row.number;
@@ -547,10 +572,10 @@ impl Sketches {
             pane = pane.child(list.flex().flex_col().children(lines));
         }
         if history.through == 0 {
-            pane = pane.child("No changes yet");
+            pane = pane.child(say!(no_changes_yet));
         }
         if let Some(refused) = changes.failed().or(changes.stale()) {
-            let again = k.button("retry-changes", "Retry", true, cx, |v, cx| {
+            let again = k.button("retry-changes", say!(retry), true, cx, |v, cx| {
                 if let Some(history) = v.editor.panel.history() {
                     history.changes.reread(cx);
                 }
@@ -559,7 +584,7 @@ impl Sketches {
         }
         let more = k.more(
             changes.further(),
-            ("more-changes", "changes"),
+            ("more-changes", say!(changes_in_text)),
             cx,
             |v, cx| {
                 if let Some(history) = v.editor.panel.history() {

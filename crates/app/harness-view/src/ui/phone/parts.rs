@@ -67,7 +67,7 @@ pub(super) fn actions(
     design::icon_button(
         id,
         design::icon("ellipsis-vertical", ladder.icon),
-        "Actions",
+        say!(actions),
         ladder,
         theme,
         open,

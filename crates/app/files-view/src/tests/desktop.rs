@@ -60,8 +60,8 @@ fn the_places_name_the_readers_home_shared_and_the_newest_snapshots() {
     let net = seeded();
     let cx = desktop(&net);
     assert!(cx.has_text("/home/dev"), "{:?}", cx.texts());
-    assert!(cx.has_text(words::SHARED));
-    assert!(cx.has_text(words::EVERYTHING));
+    assert!(cx.has_text(say!(shared)));
+    assert!(cx.has_text(say!(everything)));
     assert!(place_of(&cx, "Say more") < place_of(&cx, "Start my notes"));
 }
 
@@ -191,7 +191,7 @@ fn the_path_of_a_folder_and_of_a_file_is_copied_from_its_crumbs() {
     open_home(&mut cx);
     cx.simulate_click("files-path");
     cx.run_until_parked();
-    assert_eq!(cx.answers(), [(1, words::COPIED)]);
+    assert_eq!(cx.answers(), [(1, say!(copied))]);
     cx.simulate_click("files/entry/notes.txt");
     cx.run_until_parked();
     cx.simulate_click("files-path");
@@ -311,7 +311,7 @@ fn a_folder_shows_its_folders_first_and_goes_on_past_its_first_page() {
     net.device(&[("notes.txt", b"again")]);
     begin(&mut cx, "upload");
     assert!(
-        shows(&cx, words::REPLACES),
+        shows(&cx, say!(replaces_file_there)),
         "a name past what is listed: {:?}",
         cx.texts()
     );
@@ -467,7 +467,11 @@ fn the_first_snapshot_says_everything_in_it_is_new() {
     cx.run_until_parked();
     cx.simulate_click("files/snapshot/1");
     cx.run_until_parked();
-    assert!(cx.has_text(words::FIRST_SNAPSHOT), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(first_snapshot_everything_in_it)),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]
@@ -557,7 +561,7 @@ fn the_owner_guards_a_path_of_their_own_and_its_row_says_who_can_edit() {
     let mut cx = desktop(&net);
     open_notes(&mut cx);
     assert!(cx.has_text(&policy_view::item::WHO), "{:?}", cx.texts());
-    assert!(cx.has_text(words::ANYONE_WRITES));
+    assert!(cx.has_text(say!(anyone)));
     cx.simulate_click("files/guard");
     cx.run_until_parked();
     assert_eq!(
@@ -591,12 +595,16 @@ fn a_new_text_file_picked_only_mine_is_committed_with_its_list() {
     cx.simulate_click("files/place/shared");
     cx.run_until_parked();
     begin(&mut cx, "new-file");
-    assert!(cx.has_text(words::AS_ITS_FOLDER_NOTE), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(whoever_can_edit_its_folder)),
+        "{:?}",
+        cx.texts()
+    );
     cx.simulate_input("files/write/name", "mine.txt");
     cx.simulate_input("files/write/text", "keep out");
     cx.simulate_click("files/write/list/me");
     cx.run_until_parked();
-    assert!(!cx.has_text(words::AS_ITS_FOLDER_NOTE));
+    assert!(!cx.has_text(say!(whoever_can_edit_its_folder)));
     commit_form(&mut cx);
     assert!(cx.find("files/write").is_none(), "the form closes");
     let bulks = cx.host().requests::<methods::OpBulk>();
@@ -644,7 +652,7 @@ fn a_new_folder_listed_for_accounts_and_programs_is_made_with_its_list() {
     cx.simulate_click("files/write/list/listed");
     cx.run_until_parked();
     commit_form(&mut cx);
-    assert!(cx.has_text(words::LIST_SOMEONE), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(type_who_can_edit_it)), "{:?}", cx.texts());
     cx.simulate_input("files/write/listed", "zoe");
     commit_form(&mut cx);
     let nobody = words::nobody_named("zoe");
@@ -763,7 +771,7 @@ fn delete_waits_for_confirmation_and_removes_only_the_chosen_path() {
     let mut cx = desktop(&net);
     let sent = sends(&cx, &net, |_, _| None);
     open_notes(&mut cx);
-    assert!(cx.has_text(words::DELETE));
+    assert!(cx.has_text(say!(delete)));
     begin(&mut cx, "remove");
     assert!(cx.has_text("Delete notes.txt"));
     assert!(sent.ops.borrow().is_empty());
@@ -805,7 +813,7 @@ fn a_name_files_would_refuse_is_said_on_its_field() {
     begin(&mut cx, "new-folder");
     cx.simulate_input("files/write/name", "a/b");
     commit_form(&mut cx);
-    assert!(cx.has_text(words::ONE_NAME), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(name_has_no_rename_it)), "{:?}", cx.texts());
     assert!(cx.find("files/write").is_some(), "the form stays open");
     assert_eq!(focused(&cx), Some("files/write/name"));
 }
@@ -820,7 +828,7 @@ fn the_arrow_keys_on_the_tabs_open_the_history() {
     assert!(cx.has_text("Say more"), "{:?}", cx.texts());
     cx.simulate_key_down("files-tabs", "left");
     cx.run_until_parked();
-    assert!(cx.has_text(words::EVERYTHING));
+    assert!(cx.has_text(say!(everything)));
 }
 
 #[test]
@@ -832,7 +840,7 @@ fn a_history_row_opens_its_snapshot() {
     cx.simulate_click("files/snapshot/1");
     cx.run_until_parked();
     assert!(cx.has_text("Start my notes"), "{:?}", cx.texts());
-    assert!(cx.has_text(words::FIRST_SNAPSHOT));
+    assert!(cx.has_text(say!(first_snapshot_everything_in_it)));
 }
 
 #[test]
@@ -1066,7 +1074,7 @@ fn a_wide_pane_keeps_the_tabs_and_lists_a_folder_in_columns() {
     assert!(cx.find("files-side").is_none());
     cx.simulate_click("files/place/home");
     cx.run_until_parked();
-    assert!(cx.has_text(words::KIND), "a wide folder lists in columns");
+    assert!(cx.has_text(say!(kind)), "a wide folder lists in columns");
     assert!(
         cx.has_text(words::kind(&file(), Preview::Text)),
         "{:?}",
@@ -1116,7 +1124,7 @@ fn split_a_file_opens_beside_its_folder_and_a_folder_there_takes_its_place() {
     let mut cx = desktop_at(&net, 1440.);
     cx.simulate_click("files/place/home");
     cx.run_until_parked();
-    assert!(cx.has_text(words::PICK_A_FILE));
+    assert!(cx.has_text(say!(open_file_to_see_it)));
     cx.simulate_click("files/entry/notes.txt");
     cx.run_until_parked();
     assert!(cx.find("files-list").is_some() && cx.find("files-detail").is_some());
@@ -1126,7 +1134,7 @@ fn split_a_file_opens_beside_its_folder_and_a_folder_there_takes_its_place() {
     cx.run_until_parked();
     assert!(cx.has_text("plan.md"), "{:?}", cx.texts());
     assert!(
-        cx.has_text(words::PICK_A_FILE),
+        cx.has_text(say!(open_file_to_see_it)),
         "the folder took the file's place"
     );
 }
@@ -1139,7 +1147,11 @@ fn split_a_snapshot_opens_beside_the_history() {
     cx.run_until_parked();
     cx.simulate_click("files/snapshot/1");
     cx.run_until_parked();
-    assert!(cx.has_text(words::FIRST_SNAPSHOT), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(first_snapshot_everything_in_it)),
+        "{:?}",
+        cx.texts()
+    );
     assert!(
         cx.has_text("Say more"),
         "the history stays listed beside it"
@@ -1499,7 +1511,7 @@ fn files_dropped_on_a_folder_open_its_upload_and_are_committed_there() {
     assert_eq!(submit_says(&cx).as_deref(), Some("Upload"));
     assert!(cx.has_text("dot.png"), "{:?}", cx.texts());
     assert!(
-        shows(&cx, words::REPLACES),
+        shows(&cx, say!(replaces_file_there)),
         "it says what it would write over: {:?}",
         cx.texts()
     );
@@ -1649,7 +1661,10 @@ fn a_file_past_32_mib_goes_up_in_chunks_as_any_other_does() {
     net.device(&[("huge.iso", &huge), ("notes.txt", b"new")]);
     let sends = sends(&cx, &net, |_, _| None);
     begin(&mut cx, "upload");
-    assert!(shows(&cx, words::REPLACES), "notes.txt is there already");
+    assert!(
+        shows(&cx, say!(replaces_file_there)),
+        "notes.txt is there already"
+    );
     commit_form(&mut cx);
     let chunks: Vec<usize> = sends.puts.borrow().iter().map(Vec::len).collect();
     assert_eq!(chunks, [33, 1], "a chunk per CHUNK_SIZE, nothing left out");
@@ -1694,7 +1709,7 @@ fn a_pick_with_nothing_to_send_offers_no_commit() {
         "{:?}",
         cx.texts()
     );
-    assert!(cx.has_text(words::NOTHING_TO_UPLOAD));
+    assert!(cx.has_text(say!(none_of_these_files_can)));
     assert_eq!(
         cx.interactivity("files/write/submit").aria.disabled,
         Some(true)
@@ -1801,7 +1816,7 @@ fn a_right_press_on_a_file_opens_its_menu_at_the_pointer() {
         "{:?}",
         cx.texts()
     );
-    assert!(cx.has_text(words::OPEN) && cx.has_text(words::COPY_LINK));
+    assert!(cx.has_text(say!(open)) && cx.has_text(say!(copy_link)));
     assert_eq!(cx.interactivity(MENU).role, Some(Role::Menu));
     assert_eq!(focused(&cx), Some(MENU), "the menu takes the keys");
 }
@@ -1855,7 +1870,7 @@ fn copy_link_puts_the_rows_link_on_the_clipboard_and_says_so() {
         *copied.borrow(),
         ["duck://live-0a1b2c3d/@ducktape-industries/files/home/dev/notes.txt"]
     );
-    assert_eq!(cx.answers(), [(1, words::LINK_COPIED)]);
+    assert_eq!(cx.answers(), [(1, say!(link_copied))]);
     assert_eq!(menu(&cx), None);
     stands_on(&cx, "files/entry/notes.txt");
 }
@@ -1871,7 +1886,7 @@ fn a_refused_copy_says_why_over_the_list_until_it_is_put_away() {
     cx.simulate_click("files/menu/copy-link");
     cx.run_until_parked();
     assert!(shows(&cx, "the clipboard is locked"), "{:?}", cx.texts());
-    assert!(!cx.has_text(words::LINK_COPIED));
+    assert!(!cx.has_text(say!(link_copied)));
     assert!(cx.lies_over_content("files-note"));
     cx.simulate_click("files-note-dismiss");
     cx.run_until_parked();
@@ -2360,7 +2375,11 @@ fn a_link_opened_into_files_opens_what_is_at_its_path() {
     assert_eq!(steps(&cx).last(), Some(&stands));
     routes.send("home/dev/gone.txt".into());
     cx.run_until_parked();
-    assert!(cx.has_text(words::GONE), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(nothing_is_at_this_path)),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]
@@ -2730,7 +2749,11 @@ fn a_video_the_host_cannot_play_says_so_in_place_of_its_screen() {
     let mut cx = video_page();
     cx.simulate_media_state("files-video-poster", told(view::MediaStatus::Unsupported));
     cx.run_until_parked();
-    assert!(cx.has_text(words::VIDEO_UNSUPPORTED), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(this_device_doesnt_play_videos)),
+        "{:?}",
+        cx.texts()
+    );
     assert!(cx.find("files-video-poster").is_none());
     assert!(cx.find("files-video-screen").is_none());
 }
@@ -2742,11 +2765,11 @@ fn a_video_that_failed_plays_again_on_a_press() {
     cx.run_until_parked();
     cx.simulate_media_state("files-video", told(view::MediaStatus::Busy));
     cx.run_until_parked();
-    assert!(cx.has_text(words::VIDEO_FAILED), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(video_didnt_play)), "{:?}", cx.texts());
     assert!(cx.find("files-video").is_none());
     cx.simulate_click("files-video-again");
     cx.run_until_parked();
-    assert!(!cx.has_text(words::VIDEO_FAILED), "{:?}", cx.texts());
+    assert!(!cx.has_text(say!(video_didnt_play)), "{:?}", cx.texts());
     assert!(
         matches!(
             cx.find("files-video"),
@@ -2908,11 +2931,11 @@ fn a_pane_is_titled_by_the_name_the_sidebar_gives_what_it_shows() {
     let last = |cx: &TestAppContext| cx.host().requests::<HostTitle>().pop();
     let routes = cx.host().stream::<HostRoute>();
     for (path, title) in [
-        ("home/dev", words::HOME),
+        ("home/dev", say!(home)),
         ("home/dev/docs", "docs"),
         ("home/dev/docs/plan.md", "plan.md"),
         ("shared", words::place(Place::Shared).0),
-        ("home/dev", words::HOME),
+        ("home/dev", say!(home)),
     ] {
         routes.send(path.to_owned());
         cx.run_until_parked();

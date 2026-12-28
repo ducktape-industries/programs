@@ -3,6 +3,7 @@ use chat_contract::Principal;
 use conversations_contract::MsgRow;
 use view::accounts::Names;
 use view::prelude::*;
+use view::sentence;
 
 use crate::composer::Target;
 use crate::copy_picture::Holder;
@@ -334,7 +335,7 @@ impl Conversation {
             restarts: (self.room.as_ref()).map_or_else(Vec::new, |room| room.restarts.clone()),
             unfolded: self.unfolded(pane),
         };
-        let (zone, tongue) = (zone(), Tongue::spoken());
+        let (zone, spoken) = (zone(), sentence::spoken());
         let rooms = &self.rooms_shown;
         let stored = &self.stored;
         let stamps = self.row_stamps(pane);
@@ -361,7 +362,7 @@ impl Conversation {
                 && folded.lay == lay
                 && folded.around == around
                 && folded.zone == zone
-                && folded.tongue == tongue
+                && folded.spoken == spoken
                 && folded.today == self.today
                 && folded.locks == locks
                 && folded.names == *names
@@ -396,7 +397,7 @@ impl Conversation {
         // change folds only the rows it moved, however many the room holds
         let before = drawn.folded.as_ref().filter(|folded| {
             folded.names == *names
-                && folded.tongue == tongue
+                && folded.spoken == spoken
                 && Rc::ptr_eq(&folded.rooms, rooms)
                 && folded.stored == *stored
         });
@@ -491,7 +492,7 @@ impl Conversation {
             lay,
             around,
             zone,
-            tongue,
+            spoken,
             today: self.today,
             locks,
             messages: messages.clone(),
@@ -705,10 +706,7 @@ impl Conversation {
         if lines.is_empty() {
             return;
         }
-        let label = says!(
-            design::plural(lines.len() as u64, "message", "messages"),
-            format!("메시지 {}개", lines.len())
-        );
+        let label = say!(count_of_messages, count = lines.len());
         self.copy_text(lines.join("\n"), &label, cx);
     }
 

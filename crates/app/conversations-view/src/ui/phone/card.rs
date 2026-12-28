@@ -35,7 +35,7 @@ pub(super) fn sheet(
         });
         design::sheet_row(
             SEND_MESSAGE,
-            says!("Send message", "메시지 보내기"),
+            say!(send_message),
             ladder,
             theme,
             Box::new(send),
@@ -49,7 +49,7 @@ pub(super) fn sheet(
     });
     let profile = design::sheet_row(
         OPEN_PROFILE,
-        says!("Open profile", "프로필 열기"),
+        say!(open_profile),
         ladder,
         theme,
         Box::new(open),
@@ -64,15 +64,10 @@ pub(super) fn sheet(
         .children(send)
         .child(profile);
     Some(
-        design::sheet(
-            "chat-card-sheet",
-            says!("Author card", "작성자 카드"),
-            ladder,
-            theme,
-        )
-        .on_dismiss(close)
-        .child(body)
-        .into_any_element(),
+        design::sheet("chat-card-sheet", say!(author_card), ladder, theme)
+            .on_dismiss(close)
+            .child(body)
+            .into_any_element(),
     )
 }
 

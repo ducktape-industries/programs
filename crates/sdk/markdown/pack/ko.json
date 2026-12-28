@@ -1,0 +1,22 @@
+{
+  "code": [
+    "Code",
+    "코드"
+  ],
+  "code_lang": [
+    "Code, {lang}",
+    "코드, {lang}"
+  ],
+  "done": [
+    "Done",
+    "완료"
+  ],
+  "not_done": [
+    "Not done",
+    "미완료"
+  ],
+  "quote": [
+    "Quote",
+    "인용"
+  ]
+}

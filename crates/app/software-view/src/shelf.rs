@@ -167,10 +167,10 @@ impl Shelf {
         let released = self.released(id).map(|update| &update.code);
         let offered = pack.offer(id).map(|offer| &offer.code);
         let codes = [
-            ("live code", live),
-            ("code before", before),
-            ("new code", released),
-            ("new code", offered),
+            (say!(live_code_in_text), live),
+            (say!(code_before_in_text), before),
+            (say!(new_code_in_text), released),
+            (say!(new_code_in_text), offered),
         ];
         let codes = codes.into_iter();
         let codes = codes.filter_map(|(which, code)| Some((which, code?.as_str())));

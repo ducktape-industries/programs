@@ -718,19 +718,13 @@ impl Sidebar {
         let drawn_under = self.drawn_under();
         self.held_lines(&Holder::Top, 0, &drawn_under, &mut lines);
         if self.reader.account.is_some() {
-            lines.push((
-                0,
-                Line::Head("direct", Words::new("Direct Messages", "다이렉트 메시지")),
-            ));
+            lines.push((0, Line::Head("direct", crate::sentences::direct_messages)));
             self.held_lines(&Holder::Direct, 0, &drawn_under, &mut lines);
         }
         if self.unfiles() {
             lines.push((
                 0,
-                Line::Head(
-                    "ungrouped",
-                    Words::new("Move to Ungrouped", "분류 없음으로 옮기기"),
-                ),
+                Line::Head("ungrouped", crate::sentences::move_to_ungrouped),
             ));
         }
         lines
@@ -1109,16 +1103,8 @@ fn refusal(sent: &Result<Submitted, Error>) -> Option<&Error> {
 fn refused_words(sent: &Result<Submitted, Error>) -> Option<String> {
     let said = view::design::failure(sent)?;
     Some(match refusal(sent).map(|refusal| refusal.code.as_str()) {
-        Some(code::NOT_FOUND) => says!(
-            "That didn’t go through: that folder was deleted.",
-            "폴더가 지워져 반영되지 않았습니다."
-        )
-        .into(),
-        Some(code::STALE) => says!(
-            "That didn’t go through: where you put it has just changed. Put it there again.",
-            "옮기려던 자리가 방금 바뀌어 반영되지 않았습니다. 그 자리로 다시 옮겨 주세요."
-        )
-        .into(),
+        Some(code::NOT_FOUND) => say!(that_didnt_go_through_that).into(),
+        Some(code::STALE) => say!(that_didnt_go_through_where).into(),
         _ => said,
     })
 }

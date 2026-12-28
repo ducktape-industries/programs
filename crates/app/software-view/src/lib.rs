@@ -1,6 +1,10 @@
 //! Software: what this network runs, from the node itself to each app, beside the newest version of
 //! each, and the vote that brings what is new. Anyone sees it and starts a vote; only the validators'
 //! approval changes anything (README).
+
+#[macro_use(as_is, say)]
+extern crate view as _;
+
 use std::collections::BTreeSet;
 
 use hosting_view::{Door, Hosted, Press, Row};
@@ -46,9 +50,8 @@ use place::{Group, Place};
 use releaser::Checksums;
 use senders::Senders;
 use shelf::{Catalog, Offering, Parts, Plan, Roster, Shelf};
-use ui::NONE_MATCH;
 
-const CHANGED: &str = "What this network runs or is offered has changed since this page read it, so nothing was sent. Press again.";
+const CHANGED: Words = crate::sentences::what_this_network_runs_or;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Filter {
@@ -143,6 +146,7 @@ pub struct Software {
 impl View for Software {
     const NAME: &'static str = "Software";
     const DESCRIPTION: &'static str = "What this network runs, the node and its apps, beside the newest version of each: starting the vote that updates them, adding an app, taking a change back before it lands, and undoing the last one.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/package.svg";
     const TINT: Tint = Tint::Green;
     const GROUP: &'static str = "Monitor";
@@ -480,6 +484,11 @@ impl Software {
         Some(unfit)
     }
 
+    fn needs_rules(&self, app: &str) -> bool {
+        let checked = self.checked.as_ref();
+        checked.is_some_and(|checked| checked.needs_rules.contains(app))
+    }
+
     fn needs_a_node(&self, app: &str) -> bool {
         let nodes = self.nodes.ready();
         nodes.is_some_and(|nodes| nodes.on_no_node.iter().any(|name| name == app))
@@ -551,9 +560,9 @@ impl Software {
         }
         let found: usize = self.listed(shelf).iter().map(|(_, apps)| apps.len()).sum();
         let words = match found {
-            0 => NONE_MATCH.to_owned(),
-            1 => "1 row matches".to_owned(),
-            found => format!("{} rows match", design::grouped(found as u64)),
+            0 => say!(nothing_here_matches).to_owned(),
+            1 => say!(n1_row_matches).to_owned(),
+            found => say!(found_rows_match, found),
         };
         Some(design::Said::polite(words))
     }
@@ -649,3 +658,5 @@ impl Software {
 }
 
 export_view!(Software);
+
+view::sentences!();

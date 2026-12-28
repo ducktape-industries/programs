@@ -2,6 +2,7 @@
 //! why}` (with `role`, sent as the validators' vote for that role), read by its program's schema and
 //! told in its own words. Approve sends it as the reader, Decline declines; each answers in the thread.
 use std::collections::BTreeMap;
+use view::sentence;
 
 use borsh_json::Interface;
 use chat_contract::Principal;
@@ -113,7 +114,7 @@ struct Answered {
 #[derive(Default)]
 pub(crate) struct Proposals {
     read: BTreeMap<FileKey, Read>,
-    read_in: Tongue,
+    read_in: sentence::Spoken,
     answering: BTreeMap<(String, u64), Answering>,
 }
 
@@ -260,8 +261,8 @@ impl Conversation {
             .filter_map(|row| proposed(&row.blocks))
             .map(|file| (file.path.clone(), file.snapshot))
             .collect();
-        let tongue = Tongue::spoken();
-        let is_worded = std::mem::replace(&mut self.proposals.read_in, tongue) == tongue;
+        let spoken = sentence::spoken();
+        let is_worded = std::mem::replace(&mut self.proposals.read_in, spoken) == spoken;
         let read = &mut self.proposals.read;
         read.retain(|key, _| is_worded && held.contains(key));
     }

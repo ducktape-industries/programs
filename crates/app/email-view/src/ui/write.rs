@@ -76,12 +76,18 @@ fn text_and_send(
         .disabled(is_out);
     let text = design::field_box(text, ladder, theme).w_full().min_h(tall);
     let attach = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| view.attach_files(cx));
-    let attach = icon_button("email-attach", "paperclip", words::ATTACH, look, attach)
-        .enabled(!is_out)
-        .busy(is_attaching);
+    let attach = icon_button(
+        "email-attach",
+        "paperclip",
+        say!(attach_files),
+        look,
+        attach,
+    )
+    .enabled(!is_out)
+    .busy(is_attaching);
     let send = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| view.send(cx));
     let says_nothing = draft.text.is_blank() && draft.files.is_empty();
-    let send = design::button("email-send", words::SEND, ladder, theme, send)
+    let send = design::button("email-send", say!(send), ladder, theme, send)
         .kind(design::Kind::Primary)
         .enabled(!says_nothing & !is_attaching)
         .busy(is_out);
@@ -134,11 +140,11 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
     };
     let Look { ladder, theme, .. } = look;
     let is_out = draft.out.is_some();
-    let to = Input::new("email-to", &draft.to, words::TO)
+    let to = Input::new("email-to", &draft.to, say!(to))
         .placeholder(words::TO_HINT)
         .disabled(is_out);
-    let subject = Input::new("email-subject", &draft.subject, words::SUBJECT).disabled(is_out);
-    let head = (!look.alone).then(|| design::heading("email-new-mail", words::NEW_MAIL, 1, theme));
+    let subject = Input::new("email-subject", &draft.subject, say!(subject)).disabled(is_out);
+    let head = (!look.alone).then(|| design::heading("email-new-mail", say!(new_mail), 1, theme));
     let from = design::quiet(words::from_whom(&at.address), theme);
     div()
         .id("email-write")
@@ -150,12 +156,12 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         .p(design::space::BLOCK)
         .children(head)
         .child(from)
-        .child(design::field(to, ladder, theme).label(words::TO))
-        .child(design::field(subject, ladder, theme).label(words::SUBJECT))
+        .child(design::field(to, ladder, theme).label(say!(to)))
+        .child(design::field(subject, ladder, theme).label(say!(subject)))
         .child(text_and_send(
             draft,
             None,
-            (words::TEXT.to_owned(), LETTER_TALL),
+            (say!(what_to_say).to_owned(), LETTER_TALL),
             look,
             cx,
         ))

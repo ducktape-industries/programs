@@ -61,8 +61,8 @@ impl Look {
 
     pub(crate) fn record(self) -> &'static str {
         match self {
-            Look::Log | Look::Work => "Work",
-            Look::Activity => "Activity",
+            Look::Log | Look::Work => say!(work),
+            Look::Activity => say!(activity),
         }
     }
 }

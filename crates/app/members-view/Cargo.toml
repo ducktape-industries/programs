@@ -32,6 +32,10 @@ trust-view = { path = "../../sdk/trust-view" }
 ducklink = { workspace = true }
 
 # Typed fake-host tests use the program contracts.
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 identity = { path = "../../system/identity" }
 activity = { path = "../activity" }

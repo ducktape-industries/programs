@@ -171,7 +171,7 @@ impl Runs {
                 Some(submit) => submit(op, window, app),
                 None => change(&self.surface, app, |surface| {
                     surface.offer_again(&op);
-                    surface.tell("This view sends no ops.");
+                    surface.tell(say!(this_view_sends_no_ops));
                 }),
             }
         }
@@ -254,33 +254,39 @@ fn length(spoken: &str) -> Option<gpui::Length> {
     Some(px(pixels.trim().parse::<f32>().ok()?).into())
 }
 
-const SPANS_ITS_COLUMN: [&str; 21] = [
-    "Card",
-    "Stack",
-    "Grid",
-    "Tabs",
-    "Accordion",
-    "Collapsible",
-    "Dialog",
-    "Drawer",
-    "Carousel",
-    "Table",
-    "Alert",
-    "Progress",
-    "Input",
-    "Textarea",
-    "Select",
-    "Radio",
-    "Slider",
-    "BarGraph",
-    "DonutGraph",
-    "LineGraph",
-    "HeatMap",
-];
+fn spans_its_column(kind: &str) -> bool {
+    matches!(
+        kind,
+        "Card"
+            | "Stack"
+            | "Grid"
+            | "Tabs"
+            | "Accordion"
+            | "Collapsible"
+            | "Dialog"
+            | "Drawer"
+            | "Carousel"
+            | "Table"
+            | "Alert"
+            | "Progress"
+            | "Input"
+            | "Textarea"
+            | "Select"
+            | "Radio"
+            | "Slider"
+            | "BarGraph"
+            | "DonutGraph"
+            | "LineGraph"
+            | "HeatMap"
+    )
+}
 
-const NARROWS_TO_ITS_ROW: [&str; 7] = [
-    "Text", "Heading", "Metric", "Spinner", "Tooltip", "Checkbox", "Switch",
-];
+fn narrows_to_its_row(kind: &str) -> bool {
+    matches!(
+        kind,
+        "Text" | "Heading" | "Metric" | "Spinner" | "Tooltip" | "Checkbox" | "Switch"
+    )
+}
 
 const MOST_STARS: f64 = 10.;
 
@@ -708,7 +714,7 @@ impl Draw<'_> {
         match kind {
             "Separator" => text(props, "orientation").as_deref() != Some("vertical"),
             "Skeleton" => text(props, "width").as_deref().and_then(length).is_none(),
-            _ => SPANS_ITS_COLUMN.contains(&kind),
+            _ => spans_its_column(kind),
         }
     }
 
@@ -720,7 +726,7 @@ impl Draw<'_> {
         in_row: bool,
     ) -> AnyElement {
         let takes_the_room_left = in_row & Self::fills_its_parent(&element.kind, props);
-        let narrows_to_its_row = in_row & NARROWS_TO_ITS_ROW.contains(&element.kind.as_str());
+        let narrows_to_its_row = in_row & narrows_to_its_row(&element.kind);
         match (takes_the_room_left, narrows_to_its_row) {
             (true, _) => cell_taking_the_room_left(format!("{id}-room"))
                 .child(drawn)
@@ -877,7 +883,7 @@ impl Draw<'_> {
                 self.act(vec![effect], Self::on(element, "change"), scope)
             })
             .collect();
-        let named = text(props, "label").unwrap_or_else(|| "Tabs".to_owned());
+        let named = text(props, "label").unwrap_or_else(|| say!(tabs).to_owned());
         let bar = design::composite(format!("{id}-list"), Role::TabList, named)
             .orientation(design::Orientation::Horizontal)
             .wrap()
@@ -1050,7 +1056,7 @@ impl Draw<'_> {
         let shut = design::icon_button(
             self.in_its_place(&format!("{id}-close")),
             design::icon("x", self.ladder.icon),
-            "Close",
+            say!(close),
             &self.ladder,
             &self.theme,
             close,
@@ -1096,7 +1102,7 @@ impl Draw<'_> {
             .gap(space::SM)
             .overflow_x_scroll()
             .role(Role::Group)
-            .aria_label("Cards side by side")
+            .aria_label(say!(cards_side_by_side))
             .children(cards)
             .into_any_element()
     }
@@ -1269,7 +1275,7 @@ impl Draw<'_> {
         let height = number(props, "height").unwrap_or(60.0) as f32;
         let alt = text(props, "alt").unwrap_or_default();
         let (shown, read) = match alt.is_empty() {
-            true => ("img".to_owned(), "Picture".to_owned()),
+            true => ("img".to_owned(), say!(picture).to_owned()),
             false => (alt.clone(), alt),
         };
         div()
@@ -1325,15 +1331,20 @@ impl Draw<'_> {
     fn tone(&self, word: Option<&str>) -> (Hsla, Hsla, &'static str, &'static str) {
         let theme = self.theme;
         match word {
-            Some("success") => (theme.success, theme.success_soft, "circle-check", "Success"),
+            Some("success") => (
+                theme.success,
+                theme.success_soft,
+                "circle-check",
+                say!(success),
+            ),
             Some("warning") => (
                 theme.warning,
                 theme.warning_soft,
                 "triangle-alert",
-                "Warning",
+                say!(warning),
             ),
-            Some("error") => (theme.danger, theme.danger_soft, "circle-alert", "Error"),
-            _ => (theme.accent, theme.accent_soft, "info", "Note"),
+            Some("error") => (theme.danger, theme.danger_soft, "circle-alert", say!(error)),
+            _ => (theme.accent, theme.accent_soft, "info", say!(note)),
         }
     }
 
@@ -1405,7 +1416,7 @@ impl Draw<'_> {
             .flex_col()
             .gap(space::XXS)
             .role(Role::ProgressIndicator)
-            .aria_label(label.clone().unwrap_or_else(|| "Progress".to_owned()))
+            .aria_label(label.clone().unwrap_or_else(|| say!(progress).to_owned()))
             .aria_numeric_value(value)
             .aria_min_numeric_value(0.)
             .aria_max_numeric_value(max)
@@ -1441,7 +1452,7 @@ impl Draw<'_> {
             _ => self.ladder.icon,
         };
         let label = text(props, "label");
-        let said = label.clone().unwrap_or_else(|| "Loading".to_owned());
+        let said = label.clone().unwrap_or_else(|| say!(loading).to_owned());
         let circle = design::spinner_sized(format!("{id}-circle"), said, size, self.theme.muted);
         let label_cell = cell_taking_the_room_left(format!("{id}-label"));
         div()
@@ -1853,7 +1864,7 @@ impl Draw<'_> {
             .id(format!("{id}-group"))
             .flex()
             .role(Role::RadioGroup)
-            .aria_label(text(props, "label").unwrap_or_else(|| "Choices".to_owned()))
+            .aria_label(text(props, "label").unwrap_or_else(|| say!(choices).to_owned()))
             .children(rows);
         let group = match horizontal {
             true => group.flex_row().flex_wrap().items_center().gap(space::MD),
@@ -1882,7 +1893,7 @@ impl Draw<'_> {
         let value = expr::number(&self.current(id, element, props, "value", scope))
             .unwrap_or(min)
             .clamp(min, max);
-        let label = text(props, "label").unwrap_or_else(|| "Value".to_owned());
+        let label = text(props, "label").unwrap_or_else(|| say!(value).to_owned());
         let next = |delta: f64| {
             let next = expr::figure((value + delta).clamp(min, max));
             let says = Effect::Say(format!("{label} {}", expr::to_text(&next)));
@@ -1902,7 +1913,7 @@ impl Draw<'_> {
         let less = design::icon_button(
             format!("{id}-less"),
             design::icon("minus", self.ladder.icon),
-            format!("Less, {label}"),
+            say!(less_label, label),
             &self.ladder,
             &self.theme,
             moved(-step),
@@ -1911,7 +1922,7 @@ impl Draw<'_> {
         let more = design::icon_button(
             format!("{id}-more"),
             design::icon("plus", self.ladder.icon),
-            format!("More, {label}"),
+            say!(more_label, label),
             &self.ladder,
             &self.theme,
             moved(step),
@@ -2001,7 +2012,7 @@ impl Draw<'_> {
         };
         design::button(
             format!("{id}-reject"),
-            "Reject",
+            say!(reject),
             &self.ladder,
             &self.theme,
             reject,
@@ -2014,10 +2025,10 @@ impl Draw<'_> {
     fn settled(&self, id: &str, settled: Settled) -> AnyElement {
         let theme = self.theme;
         let (words, foreground, background) = match settled {
-            Settled::Sending => ("Sending…", theme.foreground, theme.surface_raised),
-            Settled::Approved => ("Approved", theme.success, theme.success_soft),
-            Settled::Cancelled => ("Cancelled", theme.foreground, theme.surface_raised),
-            Settled::InDoubt => ("Not confirmed", theme.warning, theme.warning_soft),
+            Settled::Sending => (say!(sending), theme.foreground, theme.surface_raised),
+            Settled::Approved => (say!(approved), theme.success, theme.success_soft),
+            Settled::Cancelled => (say!(cancelled), theme.foreground, theme.surface_raised),
+            Settled::InDoubt => (say!(not_confirmed), theme.warning, theme.warning_soft),
         };
         let badge = design::badge(
             id.to_owned(),
@@ -2200,7 +2211,7 @@ impl Draw<'_> {
             .flex_wrap()
             .gap(space::XXS)
             .role(Role::Group)
-            .aria_label(text(props, "label").unwrap_or_else(|| "Choices".to_owned()))
+            .aria_label(text(props, "label").unwrap_or_else(|| say!(choices).to_owned()))
             .children(buttons)
             .into_any_element()
     }
@@ -2238,7 +2249,7 @@ impl Draw<'_> {
         });
         design::segmented(
             id.to_owned(),
-            "Choices",
+            say!(choices),
             &self.ladder,
             &self.theme,
             picked,
@@ -2265,7 +2276,7 @@ impl Draw<'_> {
             .clamp(1.0, total as f64) as i64;
         let go = |to: i64| {
             let effect = Self::write(id, element, "page", scope, json!(to));
-            let says = Effect::Say(format!("Page {to} of {total}"));
+            let says = Effect::Say(say!(page_to_of_total, to, total));
             self.click(vec![effect, says], Self::on(element, "change"), scope)
         };
         let mut pages: Vec<Option<i64>> = Vec::new();
@@ -2286,7 +2297,7 @@ impl Draw<'_> {
         let back = design::icon_button(
             format!("{id}-back"),
             design::icon("chevron-left", self.ladder.icon),
-            "Previous page",
+            say!(previous_page),
             &self.ladder,
             &self.theme,
             go(page - 1),
@@ -2295,7 +2306,7 @@ impl Draw<'_> {
         let next = design::icon_button(
             format!("{id}-next"),
             design::icon("chevron-right", self.ladder.icon),
-            "Next page",
+            say!(next_page),
             &self.ladder,
             &self.theme,
             go(page + 1),
@@ -2312,7 +2323,7 @@ impl Draw<'_> {
                     &self.theme,
                     go(number),
                 )
-                .named(format!("Page {number}"))
+                .named(say!(page_number, number))
                 .kind(Kind::Quiet)
                 .small()
                 .selected(number == page)
@@ -2331,7 +2342,7 @@ impl Draw<'_> {
             .items_center()
             .gap(space::XXS)
             .role(Role::Navigation)
-            .aria_label("Pages")
+            .aria_label(say!(pages))
             .child(back)
             .children(numbers)
             .child(next)
@@ -2354,11 +2365,15 @@ impl Draw<'_> {
         );
         let change = text(props, "change").map(|change| {
             let (ink, arrow, read) = match text(props, "changeType").as_deref() {
-                Some("positive") => (self.theme.success, Some("arrow-up"), format!("up {change}")),
+                Some("positive") => (
+                    self.theme.success,
+                    Some("arrow-up"),
+                    say!(up_change, change),
+                ),
                 Some("negative") => (
                     self.theme.danger,
                     Some("arrow-down"),
-                    format!("down {change}"),
+                    say!(down_change, change),
                 ),
                 _ => (self.theme.muted, None, change.clone()),
             };
@@ -2463,7 +2478,7 @@ impl Draw<'_> {
                     let press = self.click(vec![effect], Self::on(element, "change"), scope);
                     let star = star
                         .role(Role::Button)
-                        .aria_label(format!("{place} of {max}"))
+                        .aria_label(say!(place_of_max, place, max))
                         .aria_toggled((place as f64 == value).into())
                         .focusable()
                         .on_click(press)
@@ -2474,7 +2489,11 @@ impl Draw<'_> {
             }
         });
         let label = text(props, "label");
-        let stands = format!("{} of {max}", expr::to_text(&expr::figure(value)));
+        let stands = say!(
+            value_of_max,
+            value = expr::to_text(&expr::figure(value)),
+            max
+        );
         let read = match &label {
             Some(label) => format!("{label}: {stands}"),
             None => stands,
@@ -2521,7 +2540,7 @@ impl Draw<'_> {
         let verbs = design::form_verbs(
             design::button(
                 self.in_its_place(&format!("{id}-cancel")),
-                "Cancel",
+                say!(cancel),
                 &self.ladder,
                 &self.theme,
                 cancel,
@@ -2537,7 +2556,7 @@ impl Draw<'_> {
             .kind(Kind::Primary),
         );
         let as_whom =
-            (pending.sends.as_ref()).map(|op| format!("Sends this op to {} as you.", op.program));
+            (pending.sends.as_ref()).map(|op| say!(sends_this_op_to_program, program = op.program));
         let message = Some(pending.message).filter(|message| !message.is_empty());
         let about = [message.clone(), as_whom.clone()].into_iter().flatten();
         let about: Vec<String> = about.collect();
@@ -2558,7 +2577,7 @@ impl Draw<'_> {
                 .bg(self.theme.code)
                 .overflow_x_scroll()
                 .role(Role::Group)
-                .aria_label("What is sent")
+                .aria_label(say!(what_is_sent))
                 .font_family(design::fonts::FAMILY_MONO)
                 .text_type(self.ladder.code)
                 .text_color(self.theme.foreground)

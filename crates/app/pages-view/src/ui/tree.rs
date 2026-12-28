@@ -140,7 +140,7 @@ pub(crate) fn hits(view: &Pages, id: String, mine: bool, cx: Cx, k: &Kit) -> Any
         .map(|found| hit_row(view, found, cx, k))
         .collect();
     let more = format!("{id}-more");
-    let names = (more.as_str(), says!("results", "검색 결과"));
+    let names = (more.as_str(), say!(results));
     let more = design::show_more(hits.further(), names, &k.ladder, &theme, reads_on);
     div()
         .id(ElementId::Name(id.into()))

@@ -6,7 +6,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::row::Status;
-use crate::{Nodes, Pick, Screen, motions, words};
+use crate::{Nodes, Pick, Screen, motions};
 
 mod computers;
 mod lending;
@@ -80,7 +80,7 @@ pub(crate) fn render(
             let close = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.back(cx));
             let page = design::page(
                 "nodes-here",
-                words::HERE,
+                say!(this_node),
                 Nav::back(1, close),
                 ladder,
                 &theme,
@@ -125,14 +125,14 @@ fn outcome_here(view: &Nodes) -> bool {
 }
 
 fn root(view: &Nodes, ladder: &Ladder, theme: &Theme) -> design::Page {
-    design::page("nodes-page", words::NODES, Nav::Child, ladder, theme).caption(state(view))
+    design::page("nodes-page", say!(nodes), Nav::Child, ladder, theme).caption(state(view))
 }
 
 fn state(view: &Nodes) -> String {
     let tip = view.tip();
     let Some(nodes) = view.nodes.ready() else {
         return tip.status.ready().map_or(String::new(), |status| {
-            format!("block {}", design::grouped(status.height))
+            say!(block_height, height = status.height)
         });
     };
     let validators: Vec<_> = nodes.iter().filter(|node| node.validator).collect();
@@ -143,21 +143,17 @@ fn state(view: &Nodes) -> String {
     let residents = (nodes.len() - validators.len()) as u64;
     let mut parts = Vec::new();
     if tip.heard().is_some() {
-        parts.push(format!(
-            "{} of {} validators in sync",
-            design::grouped(synced),
-            design::grouped(validators.len() as u64)
+        parts.push(say!(
+            synced_of_validators_validators_in,
+            synced,
+            validators = validators.len()
         ));
     } else {
-        parts.push(design::plural(
-            validators.len() as u64,
-            "validator",
-            "validators",
-        ));
+        parts.push(say!(count_of_validators, validators = validators.len()));
     }
-    parts.push(design::plural(residents, "resident", "residents"));
+    parts.push(say!(count_of_residents, residents));
     if let Some(status) = tip.status.ready() {
-        parts.push(format!("block {}", design::grouped(status.height)));
+        parts.push(say!(block_height, height = status.height));
     }
     parts.join(" · ")
 }
@@ -201,7 +197,7 @@ fn pane(
     };
     if view.reads_the_members() {
         let id = "nodes-pane-loading";
-        let pane = design::coming(id, words::READING_MEMBERS, ladder, theme);
+        let pane = design::coming(id, say!(reading_members), ladder, theme);
         let pane = pane.head(design::Lead::Icon).facts(4);
         return pane
             .rows(design::Lead::Nothing, design::placeholder::ROWS)
@@ -219,7 +215,7 @@ fn pane(
         Some(member) => peer::render(member, ladder, theme, cx).into_any_element(),
         None => design::section(theme)
             .id("nodes-gone")
-            .child(design::quiet(words::NOT_A_MEMBER, theme))
+            .child(design::quiet(say!(this_key_is_no_longer), theme))
             .into_any_element(),
     }
 }
@@ -230,7 +226,7 @@ fn title(view: &Nodes, pick: &Pick) -> String {
             .tip()
             .status
             .ready()
-            .map_or(words::NETWORK.to_owned(), |status| status.chain_id.clone()),
+            .map_or(say!(network).to_owned(), |status| status.chain_id.clone()),
         Pick::Adding => computers::adding_title(view).to_owned(),
         Pick::Computer(key) => match view.owned() {
             Some(read) => read.name(key),
@@ -242,11 +238,11 @@ fn title(view: &Nodes, pick: &Pick) -> String {
 
 fn subtitle(view: &Nodes, pick: &Pick) -> String {
     match pick {
-        Pick::Network => words::NETWORK.to_owned(),
+        Pick::Network => say!(network).to_owned(),
         Pick::Adding => String::new(),
         Pick::Computer(key) => match view.owned().and_then(|read| read.computers.asks(key)) {
-            Some(_) => words::ASKS_TO_BE_YOURS.to_owned(),
-            None => words::YOUR_COMPUTER.to_owned(),
+            Some(_) => say!(asks_to_be_yours).to_owned(),
+            None => say!(your_computer).to_owned(),
         },
         Pick::Member(key) => {
             let node = view
@@ -254,10 +250,10 @@ fn subtitle(view: &Nodes, pick: &Pick) -> String {
                 .ready()
                 .and_then(|nodes| nodes.iter().find(|node| node.key == *key));
             match node {
-                Some(node) if view.tip().is_this(node) => words::THIS_NODE.to_owned(),
-                Some(node) if node.validator => words::VALIDATOR.to_owned(),
-                Some(_) => words::RESIDENT.to_owned(),
-                None => words::NOT_A_MEMBER.to_owned(),
+                Some(node) if view.tip().is_this(node) => say!(this_node_in_text).to_owned(),
+                Some(node) if node.validator => say!(validator).to_owned(),
+                Some(_) => say!(resident).to_owned(),
+                None => say!(this_key_is_no_longer).to_owned(),
             }
         }
     }

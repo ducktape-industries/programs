@@ -139,7 +139,7 @@ async fn titles(
         .await?;
     let mut titles: BTreeMap<_, _> = items.into_iter().map(|item| (item, None)).collect();
     titles.extend(told.into_iter().map(|(quickchat, title)| {
-        let title = title.unwrap_or_else(|| quickchat_contract::UNTITLED.to_owned());
+        let title = title.unwrap_or_else(|| say!(new_quickchat).to_owned());
         (quickchat.to_string(), Some(title))
     }));
     Ok(titles)

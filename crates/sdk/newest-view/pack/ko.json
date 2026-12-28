@@ -1,0 +1,90 @@
+{
+  "act_title": [
+    "{act} {title}",
+    "{act}: {title}"
+  ],
+  "adopted": [
+    "Adopted",
+    "채택"
+  ],
+  "asked_for": [
+    "Asked for",
+    "요청"
+  ],
+  "changed": [
+    "Changed",
+    "변경"
+  ],
+  "checked": [
+    "Checked",
+    "검사"
+  ],
+  "closed": [
+    "Closed",
+    "닫기"
+  ],
+  "could_not_finish": [
+    "Could not finish",
+    "끝내지 못함"
+  ],
+  "dispatched": [
+    "Dispatched",
+    "실행"
+  ],
+  "edited": [
+    "Edited",
+    "수정"
+  ],
+  "ended": [
+    "Ended",
+    "종료"
+  ],
+  "merged": [
+    "Merged",
+    "병합"
+  ],
+  "moved": [
+    "Moved",
+    "이동"
+  ],
+  "opened": [
+    "Opened",
+    "열기"
+  ],
+  "posted": [
+    "Posted",
+    "올림"
+  ],
+  "pushed": [
+    "Pushed",
+    "푸시"
+  ],
+  "reviewed": [
+    "Reviewed",
+    "검토"
+  ],
+  "scheduled": [
+    "Scheduled",
+    "예약"
+  ],
+  "started": [
+    "Started",
+    "시작"
+  ],
+  "took_back": [
+    "Took back",
+    "취소"
+  ],
+  "under_way": [
+    "Under way",
+    "진행 중"
+  ],
+  "user_created": [
+    "User-created",
+    "가입"
+  ],
+  "waiting": [
+    "Waiting",
+    "기다리는 중"
+  ]
+}

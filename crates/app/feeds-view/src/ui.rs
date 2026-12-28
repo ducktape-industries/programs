@@ -53,7 +53,7 @@ pub(crate) fn render(view: &Feeds, window: &mut Window, cx: &mut Context<Feeds>)
     div()
         .id("feeds")
         .role(Role::Group)
-        .aria_label(words::NAME)
+        .aria_label(say!(feeds))
         .relative()
         .size_full()
         .flex()
@@ -92,16 +92,16 @@ fn page_alone(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
     let nav = match (view.route, view.visits.landed_on(depth)) {
         (Route::List, _) => design::Nav::Child,
         (_, false) => design::Nav::back(depth, back),
-        (Route::New | Route::Feed(_), true) => design::Nav::landed(depth, back, words::NAME, under),
+        (Route::New | Route::Feed(_), true) => design::Nav::landed(depth, back, say!(feeds), under),
         (Route::Settings(_) | Route::Thing(..), true) => {
             design::Nav::landed(depth, back, name(view), under)
         }
     };
     let title = match view.route {
-        Route::List => words::NAME.to_owned(),
-        Route::New => words::NEW.to_owned(),
-        Route::Settings(_) => words::SETTINGS.to_owned(),
-        Route::Feed(_) if view.open.draft.is_some() => words::IS_IT_RIGHT.to_owned(),
+        Route::List => say!(feeds).to_owned(),
+        Route::New => say!(new_feed).to_owned(),
+        Route::Settings(_) => say!(settings).to_owned(),
+        Route::Feed(_) if view.open.draft.is_some() => say!(is_each_part_right).to_owned(),
         Route::Feed(_) | Route::Thing(..) => name(view),
     };
     let body = match view.route {
@@ -131,9 +131,9 @@ fn page_alone(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
 fn name(view: &Feeds) -> String {
     let feed = view.open.feed();
     match feed {
-        Some(_) if view.open.is_new() => words::NEW.to_owned(),
+        Some(_) if view.open.is_new() => say!(new_feed).to_owned(),
         Some(feed) => feed.name.clone(),
-        None => words::NAME.to_owned(),
+        None => say!(feeds).to_owned(),
     }
 }
 
@@ -144,8 +144,18 @@ fn nothing_open(view: &Feeds, look: Look) -> AnyElement {
         is_read & feeds.rows().is_empty()
     });
     match has_none {
-        true => empty("feeds-none", words::NONE_YET, words::NONE_YET_HINT, look),
-        false => empty("feeds-pick", words::PICK, words::PICK_HINT, look),
+        true => empty(
+            "feeds-none",
+            say!(nothing_is_followed_yet),
+            say!(paste_address_of_calendar_list),
+            look,
+        ),
+        false => empty(
+            "feeds-pick",
+            say!(pick_feed),
+            say!(what_came_of_it_shows),
+            look,
+        ),
     }
 }
 
@@ -165,9 +175,14 @@ fn opened(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
             Route::Thing(..) => thing::page(view, &card.feed, look, cx),
             Route::List | Route::New | Route::Feed(_) => feed::page(view, card, look, cx),
         },
-        (Some(None), _) => empty("feed-gone", words::NO_FEED, words::NO_FEED_HINT, look),
+        (Some(None), _) => empty(
+            "feed-gone",
+            say!(no_feed_is_here),
+            say!(it_is_followed_no_more),
+            look,
+        ),
         (None, Some(refusal)) => {
-            let why = words::unread(words::FEED_UNREAD, &design::sentence(refusal));
+            let why = words::unread(say!(this_feed_did_not_read), &design::sentence(refusal));
             let retry = cx.listener(|view: &mut Feeds, _: &ClickEvent, _, cx| {
                 view.read_open(cx);
             });

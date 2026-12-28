@@ -1,0 +1,12 @@
+{
+  "a_network_may_word": {
+    "agent_name": "Agent name",
+    "create": "Create",
+    "creating": "Creating",
+    "name_of_new_agent": "Name of the new agent",
+    "name_one_above": "Name one above.",
+    "no_agents_yet": "No agents yet",
+    "reading": "Reading"
+  },
+  "no_network_may_word": {}
+}

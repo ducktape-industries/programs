@@ -38,23 +38,17 @@ impl Field {
 
     fn named(self) -> &'static str {
         match self {
-            Field::Title => says!("Title", "제목"),
-            Field::Brief => says!(
-                "What it is for, and what is done when it is done",
-                "할 일의 목적과 완료 기준"
-            ),
-            Field::Link => says!(
-                "A link to a page, a file, a code change or a message",
-                "페이지·파일·변경안·메시지 링크"
-            ),
+            Field::Title => say!(title),
+            Field::Brief => say!(what_it_is_for_and),
+            Field::Link => say!(link_to_page_file_code),
         }
     }
 
     fn does(self) -> &'static str {
         match self {
-            Field::Title => says!("Rename", "제목 바꾸기"),
-            Field::Brief => says!("Save", "저장"),
-            Field::Link => says!("Add", "추가"),
+            Field::Title => say!(rename),
+            Field::Brief => say!(save),
+            Field::Link => say!(add),
         }
     }
 }
@@ -288,13 +282,7 @@ pub(crate) fn field(
         }
     };
     let send = design::button(format!("{id}-save"), field.does(), ladder, theme, send);
-    let cancel = design::button(
-        format!("{id}-cancel"),
-        says!("Cancel", "취소"),
-        ladder,
-        theme,
-        cancel,
-    );
+    let cancel = design::button(format!("{id}-cancel"), say!(cancel), ladder, theme, cancel);
     let refused = typing.refused().cloned().map(|said| {
         div()
             .id(format!("{id}-refused"))

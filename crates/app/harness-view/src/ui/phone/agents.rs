@@ -29,7 +29,7 @@ pub(super) fn page(
         tabs(view, cx, theme, ladder).into_any_element(),
         listed(cx, theme, ladder).into_any_element(),
     ];
-    let names = (PAGE, "Agents");
+    let names = (PAGE, say!(agents));
     super::first(names, "agents-list", body, view, cx, theme, ladder)
 }
 
@@ -40,7 +40,7 @@ pub(super) fn team(
     ladder: &Ladder,
 ) -> AnyElement {
     let body = crate::ui::team::body(view, cx, theme, ladder).p(design::space::BLOCK);
-    let names = ("team-page", crate::team::TITLE);
+    let names = ("team-page", say!(set_up_team));
     let body = vec![body.into_any_element()];
     super::first(names, "team-scroll", body, view, cx, theme, ladder)
 }
@@ -55,7 +55,7 @@ pub(super) fn stats(
         tabs(view, cx, theme, ladder).into_any_element(),
         crate::ui::stats::page(view),
     ];
-    let names = ("agents-stats-page", "Agents");
+    let names = ("agents-stats-page", say!(agents));
     super::first(names, "agents-stats-list", body, view, cx, theme, ladder)
 }
 
@@ -69,15 +69,15 @@ pub(super) fn work(
         tabs(view, cx, theme, ladder).into_any_element(),
         crate::ui::work::page(cx, theme, ladder).into_any_element(),
     ];
-    let names = ("agents-work-page", "Agents");
+    let names = ("agents-work-page", say!(agents));
     super::first(names, "agents-work-list", body, view, cx, theme, ladder)
 }
 
-type HomeTab = (Screen, &'static str, &'static str);
+type HomeTab = (Screen, Words, &'static str);
 
-const WORK: HomeTab = (Screen::Work, "Work", "work");
-const AGENTS: HomeTab = (Screen::List, "Agents", "agents");
-const STATS: HomeTab = (Screen::Stats, "Stats", "stats");
+const WORK: HomeTab = (Screen::Work, crate::sentences::work, "work");
+const AGENTS: HomeTab = (Screen::List, crate::sentences::agents, "agents");
+const STATS: HomeTab = (Screen::Stats, crate::sentences::stats, "stats");
 
 fn home_tabs(look: Look) -> &'static [HomeTab] {
     match look {
@@ -97,7 +97,7 @@ fn tabs(
         .iter()
         .position(|(screen, ..)| *screen == view.screen)
         .unwrap_or(0);
-    let bar = design::composite("agents-tabs", Role::TabList, "Agents")
+    let bar = design::composite("agents-tabs", Role::TabList, say!(agents))
         .orientation(Orientation::Horizontal)
         .active(at, shown.len())
         .on_move(cx.processor(move |view: &mut Agents, index: usize, _, cx| {
@@ -167,13 +167,19 @@ fn rows(
     if !mine.is_empty() {
         let count = mine.len();
         list = list
-            .child(section("agents-mine", "My agents", count, theme, ladder))
-            .child(laid(List::Mine, "My agents", mine, 0, cx));
+            .child(section(
+                "agents-mine",
+                say!(my_agents),
+                count,
+                theme,
+                ladder,
+            ))
+            .child(laid(List::Mine, say!(my_agents), mine, 0, cx));
     }
     if !others.is_empty() {
         let label = match mine.is_empty() {
-            true => "Agents",
-            false => "Other agents",
+            true => say!(agents),
+            false => say!(other_agents),
         };
         list = list
             .child(section("agents-others", label, others.len(), theme, ladder))
@@ -185,7 +191,7 @@ fn rows(
         let head = fold(
             REVOKED.to_owned(),
             open,
-            "Revoked",
+            say!(revoked),
             count,
             cx,
             theme,
@@ -194,17 +200,14 @@ fn rows(
         .px(design::space::BLOCK);
         list = list.child(folded_head(head, REVOKED));
         if open {
-            list = list.child(laid(List::Revoked, "Revoked", revoked, standing, cx));
+            list = list.child(laid(List::Revoked, say!(revoked), revoked, standing, cx));
         }
     }
     list.children(more(view, cx, theme, ladder))
         .child(
-            design::quiet(
-                "To talk to an agent, mention it or send it a DM in Chat.",
-                theme,
-            )
-            .text_type(ladder.secondary)
-            .p(design::space::BLOCK),
+            design::quiet(say!(to_talk_to_agent_mention_it), theme)
+                .text_type(ladder.secondary)
+                .p(design::space::BLOCK),
         )
         .into_any_element()
 }
@@ -291,14 +294,19 @@ fn more(
 ) -> Option<impl IntoElement + use<>> {
     view.me?;
     let create = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.start_create(cx));
-    let title = design::row_title("Create an agent", ladder, theme);
-    let intro = design::row_caption(crate::create::CREATE_INTRO.to_owned(), ladder, theme);
+    let title = design::row_title(say!(create_an_agent), ladder, theme);
+    let intro = design::row_caption(say!(new_agent_account_managed_by).to_owned(), ladder, theme);
     let words = design::row_words(title).child(intro);
     Some(
         div()
             .flex()
             .flex_col()
-            .child(design::section_head("agents-more", "More", ladder, theme))
+            .child(design::section_head(
+                "agents-more",
+                say!(more),
+                ladder,
+                theme,
+            ))
             .child(opening_row(
                 "agents-create",
                 glyph("plus", theme, ladder),

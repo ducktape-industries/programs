@@ -114,7 +114,7 @@ fn request_page(
     let request = body("approval-picked")
         .p(space::BLOCK)
         .child(showing(view, ladder, theme, cx));
-    design::page("approval-page", words::REQUEST, nav, ladder, theme).child(request)
+    design::page("approval-page", say!(request), nav, ladder, theme).child(request)
 }
 
 fn back(view: &Requests, docked: bool, cx: &Context<Requests>) -> Nav {
@@ -133,19 +133,19 @@ fn back(view: &Requests, docked: bool, cx: &Context<Requests>) -> Nav {
 }
 
 fn nothing_picked(view: &Requests, nav: Nav, ladder: &Ladder, theme: &Theme) -> Page {
-    let page = design::page("approval-page", words::REQUEST, nav, ladder, theme);
+    let page = design::page("approval-page", say!(request), nav, ladder, theme);
     let tab = view.tab;
     let lists = view.listed();
     let lists = lists.filter(|lists| lists.walked_in(tab).is_some());
     let hint = lists.map(|lists| match lists.takes_ticks(tab) {
-        true => words::PICK_OR_TICK,
-        false => words::PICK_ONE,
+        true => say!(pick_request_to_read_it_or),
+        false => say!(pick_request_to_read_it),
     });
     page.when_some(hint, |page, hint| {
         page.child(design::empty_state(
             "approval-none-picked",
             "circle-check",
-            words::PICK,
+            say!(nothing_picked),
             hint,
             ladder,
             theme,
@@ -158,7 +158,7 @@ pub(crate) fn body(id: &'static str) -> Stateful<Div> {
 }
 
 fn reading(ladder: &Ladder, theme: &Theme) -> AnyElement {
-    design::coming("approvals-reading", words::READING, ladder, theme)
+    design::coming("approvals-reading", say!(reading), ladder, theme)
         .inset()
         .head(design::Lead::Nothing)
         .facts(3)
@@ -202,8 +202,8 @@ fn as_it_was_read(
         Loadable::Ready(_) | Loadable::Reloading(..) => design::empty_state(
             "no-such-approval",
             "circle-check",
-            words::GONE,
-            words::GONE_HINT,
+            say!(no_such_approval),
+            say!(this_network_holds_no_approval),
             ladder,
             theme,
         )
@@ -487,8 +487,8 @@ fn copy_link(
     let answer = view.copied.of(COPY, cx);
     design::icon_button(
         COPY,
-        design::done_icon("link", words::COPIED, answer, ladder.icon, theme),
-        words::COPY_LINK,
+        design::done_icon("link", say!(copied), answer, ladder.icon, theme),
+        say!(copy_link),
         ladder,
         theme,
         copy,
@@ -502,7 +502,7 @@ fn standing(names: &Names, shown: &Shown, reader: Option<u64>) -> String {
     let passes = passes.map(|by| format!(" · {}", words::passed_on_by(&called(names, *by))));
     let passes: String = passes.collect();
     let waits = match (shown.waits, shown.waits_on.as_slice()) {
-        (true, _) => Some(words::WAITS_FOR_YOU.to_owned()),
+        (true, _) => Some(say!(waits_for_you).to_owned()),
         (false, []) => None,
         (false, on) => {
             let on: Vec<String> = on.iter().map(|account| called(names, *account)).collect();
@@ -690,7 +690,7 @@ pub(crate) fn one_op(
 
 pub(crate) fn vote_badge(said: &Said, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
     said.vote()?;
-    Some(tag(VOTE, words::YOUR_VOTE, ladder, theme))
+    Some(tag(VOTE, say!(your_vote), ladder, theme))
 }
 
 pub(crate) fn tag(
@@ -744,11 +744,11 @@ fn facts(
                 fact(id, &own.label, drawn, own.is_to_copy())
             });
             let rest = told.in_full.iter();
-            own.chain(rest.map(|rest| in_full(words::IN_FULL, rest)))
+            own.chain(rest.map(|rest| in_full(say!(in_full), rest)))
                 .collect()
         }
         Said::Unread(raw) => (Some(&raw.payload).filter(|payload| !payload.is_empty()))
-            .map(|payload| in_full(words::PAYLOAD, payload))
+            .map(|payload| in_full(say!(its_bytes), payload))
             .into_iter()
             .collect(),
     };

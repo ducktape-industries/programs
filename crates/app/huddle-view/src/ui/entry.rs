@@ -31,7 +31,7 @@ pub(super) fn screen(
         .child(public(view, cx, ladder, theme))
         .children(invitations(view, cx, ladder, theme));
     match ladder.touch {
-        true => design::page("huddle-entry", HUDDLES, Nav::Child, ladder, theme)
+        true => design::page("huddle-entry", say!(huddles), Nav::Child, ladder, theme)
             .child(body)
             .into_any_element(),
         false => div()
@@ -41,7 +41,7 @@ pub(super) fn screen(
             .flex_col()
             .child(design::page_header(
                 "huddle-entry-head",
-                HUDDLES,
+                say!(huddles),
                 ladder,
                 theme,
             ))
@@ -53,11 +53,11 @@ pub(super) fn screen(
 /// On the way into a call by its link, under the header the check or the door it leads to has:
 /// the huddles to browse are not what was asked for.
 fn arriving(cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let line = design::under_way("huddle-arriving-line", words::ARRIVING, theme)
+    let line = design::under_way("huddle-arriving-line", say!(opening_huddle), theme)
         .p(design::space::BLOCK)
         .motion(once_it_is_a_wait());
     match ladder.touch {
-        true => design::page("huddle-arriving", words::HUDDLE, nav(cx), ladder, theme)
+        true => design::page("huddle-arriving", say!(huddle), nav(cx), ladder, theme)
             .child(line)
             .into_any_element(),
         false => div()
@@ -65,7 +65,7 @@ fn arriving(cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> AnyElem
             .size_full()
             .flex()
             .flex_col()
-            .child(header(words::HUDDLE, cx, theme))
+            .child(header(say!(huddle), cx, theme))
             .child(line)
             .into_any_element(),
     }
@@ -109,7 +109,7 @@ fn start(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
         .child(
             design::button(
                 "huddle-create-public",
-                words::START_PUBLIC,
+                say!(start_public_huddle),
                 ladder,
                 theme,
                 open,
@@ -119,7 +119,7 @@ fn start(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
         )
         .child(design::button(
             "huddle-check-private",
-            "Check devices for a private huddle",
+            say!(check_devices_for_private_huddle),
             ladder,
             theme,
             check,
@@ -132,7 +132,7 @@ fn start(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
     });
     design::section(theme)
         .child(said(
-            "Browse this network without turning on your camera or microphone.",
+            say!(browse_this_network_without_turning),
             ladder,
             theme,
         ))
@@ -146,7 +146,12 @@ fn active(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Them
     if calls.is_empty() {
         return None;
     }
-    let head = design::section_head("huddle-active-head", "Your active huddles", ladder, theme);
+    let head = design::section_head(
+        "huddle-active-head",
+        say!(your_active_huddles),
+        ladder,
+        theme,
+    );
     let rows = calls.into_iter().map(|listed| {
         let id = listed.id.clone();
         let caller = listed.call.caller;
@@ -171,7 +176,7 @@ fn active(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Them
 }
 
 fn public(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> Div {
-    let head = design::section_head("huddle-public-head", "Public huddles", ladder, theme);
+    let head = design::section_head("huddle-public-head", say!(public_huddles), ladder, theme);
     let rows: Vec<_> = (view.entry.rooms.iter().flat_map(Paged::rows))
         .filter(|room| !view.entry.leaving.contains(&room.id))
         .map(|room| room_row(view, room, cx, ladder, theme))
@@ -193,7 +198,11 @@ fn room_row(
     let id = room.id.clone();
     let creator = view.name(room.creator);
     let title = (room.title.clone()).unwrap_or_else(|| words::room_title(None, &creator));
-    let caption = format!("{creator} · {} joined", room.participants);
+    let caption = say!(
+        creator_participants_joined,
+        creator,
+        participants = room.participants
+    );
     let touch = ladder.touch;
     let held = Held::Public(room.clone());
     let join = cx.listener(move |view: &mut Huddle, _: &ClickEvent, window, cx| {
@@ -212,7 +221,7 @@ fn room_row(
             .child(design::row_caption(caption, ladder, theme)),
         )
         .child(
-            design::button(id, words::JOIN, ladder, theme, join)
+            design::button(id, say!(join), ladder, theme, join)
                 .named(name)
                 .enabled(view.session.account.is_some()),
         )
@@ -229,12 +238,12 @@ fn standing(
     let comes_after_a_leave = view.session.connected & rooms.is_none();
     let is_on_its_way = comes_after_a_leave | reading(rooms);
     if is_on_its_way {
-        let rooms = design::coming(id, words::READING_ROOMS, ladder, theme);
+        let rooms = design::coming(id, say!(reading_public_huddles), ladder, theme);
         let rooms = rooms.rows(design::Lead::Nothing, design::placeholder::PAGE);
         return Some(rooms.build());
     }
     let line = match rooms {
-        None => "Connect to browse public huddles.",
+        None => say!(connect_to_browse_public_huddles),
         Some(rooms) if matches!(rooms.further(), Further::Refused(_)) => return None,
         Some(rooms) => match rooms.failed().or(rooms.refused()) {
             Some(refusal) => {
@@ -243,7 +252,7 @@ fn standing(
                 let why = design::sentence(refusal);
                 return Some(design::refused("huddle-public", why, ladder, theme, again));
             }
-            None if rooms.count() == 0 => words::NO_ROOMS,
+            None if rooms.count() == 0 => say!(no_public_huddles_right_now),
             None => return None,
         },
     };
@@ -261,7 +270,7 @@ fn more(
     let further = view.entry.rooms.as_ref()?.further();
     design::show_more(
         further,
-        ("huddle-public-more", "huddles"),
+        ("huddle-public-more", say!(huddles_in_text)),
         ladder,
         theme,
         next,
@@ -279,7 +288,12 @@ fn invitations(
     theme: &Theme,
 ) -> Option<Div> {
     let rings = view.rings();
-    let head = design::section_head("huddle-rings-head", "Private invitations", ladder, theme);
+    let head = design::section_head(
+        "huddle-rings-head",
+        say!(private_invitations),
+        ladder,
+        theme,
+    );
     let rows: Vec<_> = (rings.into_iter())
         .map(|listed| invitation(view, listed, cx, ladder, theme))
         .collect();
@@ -325,7 +339,7 @@ fn invitation(
                 .child(
                     design::button(
                         format!("huddle-decline-{id}"),
-                        words::DECLINE,
+                        say!(decline),
                         ladder,
                         theme,
                         decline,
@@ -335,7 +349,7 @@ fn invitation(
                 .child(
                     design::button(
                         format!("huddle-answer-{id}"),
-                        words::ANSWER,
+                        say!(answer),
                         ladder,
                         theme,
                         answer,
@@ -358,7 +372,8 @@ pub(super) fn header(
     cx: &mut Context<Huddle>,
     theme: &Theme,
 ) -> PageHeader {
-    design::page_header("huddle-head", title, &design::POINTER, theme).back_to(HUDDLES, leave(cx))
+    design::page_header("huddle-head", title, &design::POINTER, theme)
+        .back_to(say!(huddles), leave(cx))
 }
 
 pub(super) fn nav(cx: &mut Context<Huddle>) -> Nav {
@@ -368,8 +383,6 @@ pub(super) fn nav(cx: &mut Context<Huddle>) -> Nav {
 fn leave(cx: &mut Context<Huddle>) -> impl Fn(&ClickEvent, &mut Window, &mut App) + use<> {
     cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.leave_room(cx))
 }
-
-const HUDDLES: &str = "Huddles";
 
 /// How long an arrival takes before it is said to be one.
 const WAIT_MS: u32 = 400;

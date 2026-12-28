@@ -10,7 +10,6 @@ use view::methods::Submit;
 use view::prelude::*;
 
 use crate::statement;
-
 /// The reader's computers, those that ask to be, the accounts the reader lends each of them to, and
 /// what else runs on computers.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -413,7 +412,7 @@ fn not_allowed(kept_back: &[Capability]) -> Option<String> {
     let barred: Vec<String> = barred.map(|grant| asks_to(*grant).to_lowercase()).collect();
     (!barred.is_empty()).then(|| {
         let barred = barred.join(", ");
-        format!("you do not allow it to {barred}. Switch it off and on again to allow that")
+        say!(you_do_not_allow_it, barred)
     })
 }
 

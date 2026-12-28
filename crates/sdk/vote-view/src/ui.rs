@@ -6,12 +6,12 @@ use view::{Div, FontWeight, Stateful};
 
 use crate::open::Vote;
 
-pub const STARTING: &str = "Starting a vote changes nothing yet. Each validator's person gets a request in Approvals, and it happens by itself once enough of them approve.";
-pub const NEEDS_AN_ACCOUNT: &str = "Only someone with an account here can start a vote.";
-pub const YOURS: &str = "This waits for your approval.";
-const OTHERS: &str = "It happens by itself once enough validators agree.";
 /// Before a computer's key in hex, the path of its own page in Nodes, which rides the halo program.
 pub const COMPUTER: &str = "node";
+
+pub const YOURS: Words = crate::sentences::this_waits_for_your_approval;
+pub const STARTING: Words = crate::sentences::starting_vote_changes_nothing_yet;
+pub const NEEDS_AN_ACCOUNT: Words = crate::sentences::only_someone_with_account_here;
 
 /// Whom a page is drawn for, on which network, and how.
 #[derive(Clone, Copy)]
@@ -49,7 +49,7 @@ pub fn starts(press: impl IntoElement, shown: Shown) -> Div {
 
 pub fn agreed(votes: usize, needed: u64) -> String {
     let (votes, needed) = (design::grouped(votes as u64), design::grouped(needed));
-    format!("{votes} of {needed} agreed")
+    say!(votes_of_needed_agreed, votes, needed)
 }
 
 /// Where the reader answers a vote that waits for them.
@@ -67,7 +67,7 @@ pub fn approves(vote: &Vote, shown: Shown) -> Option<Div> {
     let path: Vec<&str> = request.iter().map(String::as_str).collect();
     let link = ducklink::mint(chain, approvals_contract::PROGRAM, &path)?;
     let id = ElementId::Name(format!("vote-approve-{}", vote.id).into());
-    let open = design::open_button(id, "Open Approvals", link, ladder, theme);
+    let open = design::open_button(id, say!(open_approvals), link, ladder, theme);
     Some(div().child(open.kind(Kind::Primary)))
 }
 
@@ -77,13 +77,8 @@ fn whom_nobody_asks(unasked: &[Vec<u8>]) -> Option<String> {
     let named: Vec<String> = named.collect();
     Some(match named.as_slice() {
         [] => return None,
-        [one] => format!(
-            "Nobody is asked for the vote of {one}: that computer is on no account. Whoever runs it can take its votes on in Nodes."
-        ),
-        several => format!(
-            "Nobody is asked for the votes of {}: those computers are on no account. Whoever runs one can take its votes on in Nodes.",
-            several.join(", ")
-        ),
+        [one] => say!(nobody_is_asked_for_vote, one),
+        several => say!(nobody_is_asked_for_votes, several = several.join(", ")),
     })
 }
 
@@ -102,7 +97,7 @@ pub fn unasked(vote: &Vote, shown: Shown) -> Option<Div> {
     };
     let opens = link.map(|link| {
         let id = ElementId::Name(format!("vote-unasked-{}", vote.id).into());
-        let open = design::open_button(id, "Open Nodes", link, ladder, theme);
+        let open = design::open_button(id, say!(open_nodes), link, ladder, theme);
         div().flex().child(open.kind(Kind::Outline))
     });
     Some(group().child(design::quiet(words, theme)).children(opens))
@@ -111,7 +106,7 @@ pub fn unasked(vote: &Vote, shown: Shown) -> Option<Div> {
 /// The way to the `page` that shows `vote` whole.
 pub fn sees(vote: &Vote, page: String, shown: Shown) -> Div {
     let id = ElementId::Name(format!("vote-see-{}", vote.id).into());
-    let open = design::open_button(id, "See the vote", page, shown.ladder, shown.theme);
+    let open = design::open_button(id, say!(see_vote), page, shown.ladder, shown.theme);
     div().flex().child(open.kind(Kind::Outline))
 }
 
@@ -131,8 +126,8 @@ pub fn open(
 pub fn stands(vote: &Vote, needed: u64, page: Option<String>, shown: Shown) -> Div {
     let Shown { ladder, theme, .. } = shown;
     let words = match vote.waits_on(shown.reader) {
-        true => YOURS,
-        false => OTHERS,
+        true => say!(this_waits_for_your_approval),
+        false => say!(it_happens_by_itself_once),
     };
     let sees = page.map(|page| sees(vote, page, shown));
     let verbs = div()
@@ -143,7 +138,7 @@ pub fn stands(vote: &Vote, needed: u64, page: Option<String>, shown: Shown) -> D
         .children(sees);
     let agreed = agreed(vote.voters.len(), needed);
     group()
-        .child(design::fact("Votes", agreed, ladder, theme))
+        .child(design::fact(say!(votes), agreed, ladder, theme))
         .child(design::quiet(words, theme))
         .child(verbs)
         .children(unasked(vote, shown))

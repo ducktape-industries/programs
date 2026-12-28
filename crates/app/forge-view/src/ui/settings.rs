@@ -51,11 +51,11 @@ pub(crate) fn render(
         .max_w(ROWS_W)
         .flex()
         .flex_col()
-        .child(group("forge-settings-title", "Refs", theme))
+        .child(group("forge-settings-title", say!(refs), theme))
         .child(design::setting_row(
             id("forge-settings-heads"),
-            words::DEFAULT_HEAD,
-            words::DEFAULT_HEAD_RULE,
+            say!(default_head),
+            say!(what_clone_checks_out_and),
             heads(forge, &asked, cx, theme),
             ladder,
             theme,
@@ -63,19 +63,19 @@ pub(crate) fn render(
         .children(flags(forge, &asked, cx, theme, ladder))
         .child(
             div().flex().justify_end().py(design::space::LG).child(
-                button(id("forge-settings-save"), "Save", ladder, theme, save)
+                button(id("forge-settings-save"), say!(save), ladder, theme, save)
                     .kind(design::Kind::Primary)
                     .enabled(forge.may_configure()),
             ),
         )
-        .child(group("forge-settings-access-title", "Access", theme))
+        .child(group("forge-settings-access-title", say!(access), theme))
         .children(crate::policies::repo_row(forge, ladder, theme))
         .children(crate::policies::settings_row(forge, ladder, theme))
         .child(access_row(
             "owner",
             forge.principal_name(&repo.repo.owner),
             forge.faces().by(&repo.repo.owner),
-            "Owner",
+            say!(owner),
             None,
             theme,
         ))
@@ -99,7 +99,7 @@ fn group(key: &str, title: &str, theme: &Theme) -> Stateful<Div> {
 }
 
 fn heads(forge: &Forge, asked: &Settings, cx: &mut Context<Forge>, theme: &Theme) -> AnyElement {
-    let picks = (Menu::Head, words::DEFAULT_HEAD);
+    let picks = (Menu::Head, say!(default_head));
     dropdown(picks, ref_label(&asked.head), forge, cx, theme)
 }
 
@@ -120,11 +120,11 @@ fn flags(
     [
         design::setting_row(
             id("forge-settings-force-row"),
-            words::ALLOW_FORCE_PUSHES,
-            words::ALLOW_FORCE_PUSHES_RULE,
+            say!(allow_force_pushes),
+            say!(let_writers_rewrite_branchs_history),
             design::switch(
                 id("forge-settings-force"),
-                words::ALLOW_FORCE_PUSHES,
+                say!(allow_force_pushes),
                 asked.allow_force,
                 configures,
                 ladder,
@@ -136,11 +136,11 @@ fn flags(
         ),
         design::setting_row(
             id("forge-settings-delete-row"),
-            words::ALLOW_REF_DELETION,
-            words::ALLOW_REF_DELETION_RULE,
+            say!(allow_ref_deletion),
+            say!(let_writers_delete_branches_and),
             design::switch(
                 id("forge-settings-delete"),
-                words::ALLOW_REF_DELETION,
+                say!(allow_ref_deletion),
                 asked.allow_delete,
                 configures,
                 ladder,
@@ -210,7 +210,7 @@ fn grant_field(
                         window.focus(id("forge-settings-grant"));
                     }
                 };
-            let named = ("forge-grant-pick", words::MEMBERS);
+            let named = ("forge-grant-pick", say!(members));
             Some(people_picker(forge, named, &[], fill, cx, theme, ladder))
         }
         false => None,
@@ -224,21 +224,27 @@ fn grant_field(
                 Input::new(
                     id("forge-settings-grant-input"),
                     &form.grant,
-                    words::GRANT_WRITE_ACCESS,
+                    say!(grant_write_access),
                 ),
                 &design::POINTER,
                 theme,
             )
             .w(GRANT_W)
-            .placeholder(words::SEARCH_MEMBERS)
+            .placeholder(say!(search_members))
             .when(forge.may_grant(), |input| {
                 input.on_submit(cx.listener(|forge, _: &(), _, cx| forge.grant(cx)))
             })
         }))
         .child(
-            button(id("forge-settings-grant"), "Grant", ladder, theme, grant)
-                .kind(design::Kind::Outline)
-                .enabled(forge.may_grant()),
+            button(
+                id("forge-settings-grant"),
+                say!(grant),
+                ladder,
+                theme,
+                grant,
+            )
+            .kind(design::Kind::Outline)
+            .enabled(forge.may_grant()),
         );
     div()
         .id(id("forge-settings-access"))
@@ -246,8 +252,8 @@ fn grant_field(
         .flex_col()
         .child(design::setting_row(
             id("forge-settings-grant-row"),
-            words::GRANT_WRITE_ACCESS,
-            words::PICK_A_WRITER,
+            say!(grant_write_access),
+            say!(pick_member_they_can_push),
             control,
             ladder,
             theme,
@@ -317,12 +323,12 @@ fn writer_rows(
                         .focusable()
                         .on_click(revoke)
                 })
-                .child("Revoke");
+                .child(say!(revoke));
             access_row(
                 &key.key(),
                 forge.writer_name(key),
                 forge.writer_face(key),
-                words::CAN_WRITE,
+                say!(can_write),
                 Some(action.into_any_element()),
                 theme,
             )

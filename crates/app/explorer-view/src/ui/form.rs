@@ -86,18 +86,18 @@ fn program_or_view(form: &Form, cx: Cx, (ladder, theme): Look<'_>) -> AnyElement
         cx.processor(|view: &mut Explorer, index: usize, _, cx| view.add_view(index == 1, cx));
     design::segmented(
         "explorer-form-kind",
-        "What it adds",
+        say!(what_it_adds),
         ladder,
         theme,
         Some(usize::from(form.view)),
         [
             (
                 ElementId::from("explorer-form-program"),
-                SharedString::from("Program"),
+                SharedString::from(say!(program)),
             ),
             (
                 ElementId::from("explorer-form-view"),
-                SharedString::from("View"),
+                SharedString::from(say!(view)),
             ),
         ],
         pick,
@@ -109,7 +109,7 @@ fn buttons(view: &Explorer, form: &Form, cx: Cx, (ladder, theme): Look<'_>) -> D
     let send = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.submit_form(cx));
     let close = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.close_form(cx));
     design::form_verbs(
-        design::button("explorer-form-close", "Close", ladder, theme, close)
+        design::button("explorer-form-close", say!(close), ladder, theme, close)
             .kind(design::Kind::Quiet),
         design::button("explorer-form-submit", form.verb(), ladder, theme, send)
             .kind(design::Kind::Primary)

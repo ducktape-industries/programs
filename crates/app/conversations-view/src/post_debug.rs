@@ -46,43 +46,22 @@ impl Conversation {
         if let Some(turn) = &facts.turn {
             parts.push(turn.model.clone());
             if let Some(level) = post.thinking {
-                parts.push(says!(
-                    format!("Effort {}", level.word()),
-                    format!("추론 수준: {}", level.word())
-                ));
+                parts.push(say!(effort_level, level = level.word()));
             }
             let input = turn
                 .usage
                 .input
                 .saturating_add(turn.usage.cache_read)
                 .saturating_add(turn.usage.cache_write);
-            parts.push(says!(
-                format!(
-                    "In {} / Out {}",
-                    design::grouped(input),
-                    design::grouped(turn.usage.output)
-                ),
-                format!(
-                    "입력 {} / 출력 {}",
-                    design::grouped(input),
-                    design::grouped(turn.usage.output)
-                )
-            ));
-            parts.push(says!(
-                format!("Cached {}", design::grouped(turn.usage.cache_read)),
-                format!("캐시 {}", design::grouped(turn.usage.cache_read))
-            ));
+            parts.push(say!(in_input_out_output, input, output = turn.usage.output));
+            parts.push(say!(cached_cache_read, cache_read = turn.usage.cache_read));
             let percent = match (turn.context, turn.window) {
                 (harness_contract::Context::Measured(tokens), Some(window)) => {
                     tokens.saturating_mul(100).checked_div(window)
                 }
                 _ => None,
             };
-            parts.extend(
-                percent.map(|percent| {
-                    says!(format!("Context {percent}%"), format!("문맥 {percent}%"))
-                }),
-            );
+            parts.extend(percent.map(|percent| say!(context_percent, percent)));
         }
         Some(parts.join(" · "))
     }

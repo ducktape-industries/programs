@@ -29,7 +29,7 @@ impl Conversation {
         Some(Item {
             program: conversations_contract::PROGRAM.to_owned(),
             key: conversations_contract::owned_key(&row.message_id),
-            label: Label::Words(Words::new("this message", "이 메시지")),
+            label: Label::Words(crate::sentences::this_message_in_text),
         })
     }
 

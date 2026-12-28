@@ -9,10 +9,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use crate::prelude::*;
 use crate::{host, store, wire};
 
-const OLDER_HOST: Words = Words::new(
-    "This app is older than this view. Update the app to see everything.",
-    "앱이 이 화면보다 오래됐습니다. 모두 보려면 앱을 업데이트하세요.",
-);
+const OLDER_HOST: Words = crate::sentences::this_app_is_older_than;
 const CLOSED_FOR: &str = "view-sdk/older-host-closed-for";
 
 /// Where the line is.

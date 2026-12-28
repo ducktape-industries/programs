@@ -104,10 +104,10 @@ fn told(said: impl Into<String>, ink: Ink, aside: impl Into<Aside>) -> Told {
 fn waits(view: &Agents, agent: u64, hold: &Hold, since: impl Into<Aside>) -> Told {
     let is_theirs = view.me.is_some_and(|me| hold.is_on(me));
     if is_theirs {
-        return told("Waits for your answer", Ink::Warning, since);
+        return told(say!(waits_for_your_answer), Ink::Warning, since);
     }
     let held = held_by(hold, agent, view.called(), &view.waits());
-    told(format!("Waits {held}"), Ink::Muted, since)
+    told(say!(waits_held, held), Ink::Muted, since)
 }
 
 fn on_a_line(view: &Agents, record: &State, words: &Words) -> String {
@@ -146,15 +146,15 @@ impl Way {
         let (Told { said, ink, aside }, why) = match &row.stands {
             Stands::Working => {
                 let act = record.doing(lead.conversation).act();
-                (told("Working now", Ink::Agent, act), None)
+                (told(say!(working_now), Ink::Agent, act), None)
             }
-            Stands::Failing(why) => (told("Stopped on an error", Ink::Danger, ago), Some(why)),
+            Stands::Failing(why) => (told(say!(stopped_on_error), Ink::Danger, ago), Some(why)),
             Stands::Again(why) => {
-                let again = told("Asking its model again", Ink::Muted, "by itself");
+                let again = told(say!(asking_its_model_again), Ink::Muted, say!(by_itself));
                 (again, Some(why))
             }
             Stands::Held(hold) => (waits(view, lead.agent, hold, ago), None),
-            Stands::Stopped => (told("At rest", Ink::Muted, ago), None),
+            Stands::Stopped => (told(say!(at_rest), Ink::Muted, ago), None),
             Stands::Said(word, tone) => (told(word.clone(), Ink::of(*tone), ago), None),
             Stands::Answered => {
                 let ended = super::work::ended(view, lead.conversation);
@@ -186,35 +186,39 @@ impl Way {
         let bearing = record.bears(conversation)?;
         let row = &bearing.row;
         let link = bearing.link.as_deref();
-        let at = |time: u64| when(record.now, time, "yesterday");
+        let at = |time: u64| when(record.now, time, say!(yesterday_in_text));
         let how = record.how(conversation);
         let is_failing = matches!(how, How::Stopped | How::AsksAgain);
         let why = bearing.failed.as_ref().filter(|_| is_failing);
         let why = why.map(|failed| first_line(&failed.text));
         let Told { said, ink, aside } = match how {
-            How::Works => told("Working now", Ink::Agent, record.doing(conversation).act()),
+            How::Works => told(
+                say!(working_now),
+                Ink::Agent,
+                record.doing(conversation).act(),
+            ),
             How::Stopped => {
                 let failed = bearing.failed.as_ref();
-                let since = failed.map(|failed| format!("at {}", at(failed.time)));
+                let since = failed.map(|failed| say!(at_time, time = at(failed.time)));
                 let since = since.unwrap_or_default();
-                told("Stopped on an error", Ink::Danger, since)
+                told(say!(stopped_on_error), Ink::Danger, since)
             }
-            How::AsksAgain => told("Asking its model again", Ink::Muted, "by itself"),
+            How::AsksAgain => told(say!(asking_its_model_again), Ink::Muted, say!(by_itself)),
             How::Waits(hold, since) => {
-                waits(view, row.agent, &hold, format!("since {}", at(since)))
+                waits(view, row.agent, &hold, say!(since_since, since = at(since)))
             }
             How::Answered(answered) => {
                 let took = lasted(answered.took);
-                let aside = format!("{}, after {took}", at(answered.at));
-                told("Answered", Ink::Plain, aside)
+                let aside = say!(at_after_took, at = at(answered.at), took);
+                told(say!(answered), Ink::Plain, aside)
             }
             How::Rests => {
                 let last = moved_at(row.last_time).map(at);
                 match row.closed {
-                    true => told("Closed", Ink::Muted, last.unwrap_or_default()),
+                    true => told(say!(closed), Ink::Muted, last.unwrap_or_default()),
                     false => {
-                        let since = last.map(|last| format!("since {last}"));
-                        told("At rest", Ink::Muted, since.unwrap_or_default())
+                        let since = last.map(|last| say!(since_last, last));
+                        told(say!(at_rest), Ink::Muted, since.unwrap_or_default())
                     }
                 }
             }
@@ -242,28 +246,28 @@ impl Way {
     pub(super) fn of_session(view: &Agents, record: &State, session: &Session) -> Way {
         let link = record.thing_of(session.id).map(String::as_str);
         let standing = link.and_then(|link| record.standings.answer(link));
-        let at = |time: u64| when(record.now, time, "yesterday");
+        let at = |time: u64| when(record.now, time, say!(yesterday_in_text));
         let stage = standing.map(|standing| (&standing.stage, standing.since));
         let ago = Aside::from(session.moved);
         let failing = session.failing.as_ref();
         let Told { said, ink, aside } = match (failing, stage) {
-            _ if session.closed => told("Closed", Ink::Muted, ago),
+            _ if session.closed => told(say!(closed), Ink::Muted, ago),
             _ if record.is_at_work(session.id) => {
                 let act = record.doing(session.id).act();
-                told("Working now", Ink::Agent, act)
+                told(say!(working_now), Ink::Agent, act)
             }
             (Some(failing), _) => {
-                let last = format!("last at {}", at(failing.time));
-                told("Failing", Ink::Danger, last)
+                let last = say!(last_at_time, time = at(failing.time));
+                told(say!(failing), Ink::Danger, last)
             }
             (None, Some((Stage::Waiting { on }, since))) => {
-                let since = format!("since {}", at(since));
+                let since = say!(since_since, since = at(since));
                 waits(view, session.agent, &Hold::by(on), since)
             }
             (None, Some((Stage::Over { word, tone }, _))) => {
                 told(word.clone(), Ink::of(*tone), ago)
             }
-            (None, _) => told("At rest", Ink::Muted, ago),
+            (None, _) => told(say!(at_rest), Ink::Muted, ago),
         };
         let named = link.and_then(|link| record.labels.label(link));
         let place = harness_contract::Place::of_key(&session.place);

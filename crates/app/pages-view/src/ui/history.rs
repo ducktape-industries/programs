@@ -93,7 +93,7 @@ fn drawn(view: &Pages, row: Row, next: Option<Row>, cx: Cx, k: &Kit) -> AnyEleme
         Row::More => {
             let more = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.more_runs(cx));
             let further = view.open_page.history.further();
-            let names = ("pages-history-more", says!("edits", "수정 기록"));
+            let names = ("pages-history-more", say!(edits));
             let row = design::show_more(further, names, &k.ladder, &theme, more);
             let row = row.map(|row| row.px_0().into_any_element());
             ("pages-history-rows-more".to_owned(), row)
@@ -217,7 +217,7 @@ fn version_row(view: &Pages, version: &Version, cx: Cx, k: &Kit) -> AnyElement {
                 .child(
                     design::button(
                         ElementId::Name(format!("pages-version-{n}-view").into()),
-                        says!("View", "보기"),
+                        say!(view),
                         &k.ladder,
                         &theme,
                         shows,
@@ -229,7 +229,7 @@ fn version_row(view: &Pages, version: &Version, cx: Cx, k: &Kit) -> AnyElement {
                 .child(
                     design::button(
                         ElementId::Name(format!("pages-version-{n}-since").into()),
-                        says!("Changes since", "이후 변경 사항"),
+                        say!(changes_since),
                         &k.ladder,
                         &theme,
                         compare,

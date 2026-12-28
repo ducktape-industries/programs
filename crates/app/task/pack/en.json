@@ -1,0 +1,10 @@
+{
+  "a_network_may_word": {},
+  "no_network_may_word": {
+    "agents": "Agents",
+    "count_done": "{count} done",
+    "done": "Done",
+    "in_the_last_day": "in the last day",
+    "my_tasks": "My tasks"
+  }
+}

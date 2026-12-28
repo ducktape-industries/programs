@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::hosted::{self, said};
-use crate::pages::{Naming, Waiting, Words, choosing, naming, stopped, waiting};
+use crate::pages::{Naming, Waiting, choosing, language, naming, stopped, waiting};
 use crate::wire::{Answer, Asked, encoded, field};
 
 type Served = Result<Answer, Answer>;
@@ -217,7 +217,7 @@ fn authorizable(
 }
 
 pub(crate) async fn form(ctx: &Ctx, door: &Asked) -> Served {
-    let words = Words::of(door);
+    let language = language(door);
     let asked = &door.query;
     let get = |name: &str| field(asked, name).unwrap_or_default();
     let base = door.base();
@@ -231,10 +231,10 @@ pub(crate) async fn form(ctx: &Ctx, door: &Asked) -> Served {
         resource,
         &base,
     )
-    .map_err(|why| stopped(words, &why))?;
+    .map_err(|why| stopped(language, &why))?;
     let known = known(ctx, get("client_id"), get("redirect_uri"))
         .await
-        .map_err(|why| stopped(words, &why))?;
+        .map_err(|why| stopped(language, &why))?;
     let page = hosted::random(ctx).await.map_err(server_error)?;
     let carried = [
         ("client_id", get("client_id")),
@@ -249,7 +249,7 @@ pub(crate) async fn form(ctx: &Ctx, door: &Asked) -> Served {
         host: &known.host,
         carried: &carried,
     };
-    Ok(naming(words, &base, &shown))
+    Ok(naming(language, &base, &shown))
 }
 
 pub(crate) fn own_page(door: &Asked) -> Result<(), String> {
@@ -302,8 +302,8 @@ async fn named(ctx: &Ctx, user: u64, form: &[(String, String)]) -> Result<Meant,
 }
 
 pub(crate) async fn asked(ctx: &Ctx, door: &Asked) -> Served {
-    let words = Words::of(door);
-    let wrong = |why: String| stopped(words, &why);
+    let language = language(door);
+    let wrong = |why: String| stopped(language, &why);
     own_page(door).map_err(wrong)?;
     let form = door.form();
     let get = |name: &str| field(&form, name).unwrap_or_default().trim();
@@ -333,7 +333,7 @@ pub(crate) async fn asked(ctx: &Ctx, door: &Asked) -> Served {
                 host: &known.host,
                 carried: &carried,
             };
-            return Ok(choosing(words, &base, &shown, get("name"), &accounts));
+            return Ok(choosing(language, &base, &shown, get("name"), &accounts));
         }
     };
     let kept = hosted::page_secret(ctx).await.map_err(server_error)?;
@@ -358,12 +358,12 @@ pub(crate) async fn asked(ctx: &Ctx, door: &Asked) -> Served {
         client: get("client_id"),
         redirect_uri: get("redirect_uri"),
     };
-    Ok(waiting(words, &base, &asked, &confirm))
+    Ok(waiting(language, &base, &asked, &confirm))
 }
 
 async fn row(ctx: &Ctx, door: &Asked) -> Result<(u64, Option<Box<RequestRow>>), Answer> {
-    let words = Words::of(door);
-    let unnamed = || stopped(words, "this link names no connection request");
+    let language = language(door);
+    let unnamed = || stopped(language, "this link names no connection request");
     let request = field(&door.query, "request").unwrap_or_default();
     let id: u64 = request.parse().map_err(|_| unnamed())?;
     let asked = Query::Request { id };
@@ -381,14 +381,14 @@ pub(crate) async fn told(ctx: &Ctx, door: &Asked) -> Served {
 }
 
 pub(crate) async fn resumed(ctx: &Ctx, door: &Asked) -> Served {
-    let words = Words::of(door);
+    let language = language(door);
     let asked = &door.query;
     let get = |name: &str| field(asked, name).unwrap_or_default();
     let (request, row) = row(ctx, door).await?;
     if row.is_none() {
         known(ctx, get("client_id"), get("redirect_uri"))
             .await
-            .map_err(|why| stopped(words, &why))?;
+            .map_err(|why| stopped(language, &why))?;
     }
     let asked = Waiting {
         request,
@@ -397,11 +397,11 @@ pub(crate) async fn resumed(ctx: &Ctx, door: &Asked) -> Served {
         client: get("client_id"),
         redirect_uri: get("redirect_uri"),
     };
-    Ok(standing(words, &door.base(), row.as_deref(), &asked))
+    Ok(standing(language, &door.base(), row.as_deref(), &asked))
 }
 
 pub(crate) fn standing(
-    words: &Words,
+    language: &str,
     base: &str,
     row: Option<&RequestRow>,
     asked: &Waiting,
@@ -421,7 +421,7 @@ pub(crate) fn standing(
                 redirect_uri: &row.redirect_uri,
                 ..*asked
             };
-            waiting(words, base, &asked, &row.confirm)
+            waiting(language, base, &asked, &row.confirm)
         }
         RequestState::Closed => denied(&row.redirect_uri),
         RequestState::Approved { .. } => {

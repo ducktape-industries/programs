@@ -12,14 +12,8 @@ use view::prelude::*;
 use crate::resources::Line;
 use crate::{Longer, Node, Sidebar, fits, shape};
 
-const UNLISTED: Words = Words::new(
-    "This program keeps no list now.",
-    "현재 이 프로그램에 목록이 없습니다.",
-);
-const GONE: Words = Words::new(
-    "Its list went away. It comes back when its program does.",
-    "목록이 사라졌습니다. 프로그램이 돌아오면 목록도 돌아옵니다.",
-);
+const UNLISTED: Words = crate::sentences::this_program_keeps_no_list;
+const GONE: Words = crate::sentences::its_list_went_away_it;
 
 /// A program, and the path of one of its folders or none for the top of its list.
 pub(crate) type Level = (String, Option<String>);

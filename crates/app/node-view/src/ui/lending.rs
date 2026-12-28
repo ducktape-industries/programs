@@ -3,14 +3,21 @@ use view::Div;
 use view::design::{Ladder, PickerList};
 use view::prelude::*;
 
+use crate::Nodes;
 use crate::whom::LEND;
-use crate::{Nodes, words};
 
 pub(super) fn picks(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
     let toggled = cx.listener(|view: &mut Nodes, _: &(), _, cx| view.toggle_lending(cx));
     let toggled = move |window: &mut Window, app: &mut App| toggled(&(), window, app);
-    let control = design::picker(LEND, words::LEND, words::LEND, ladder, theme, toggled)
-        .open(view.owned.picking.is_some());
+    let control = design::picker(
+        LEND,
+        say!(let_in_someone_elses_agents),
+        say!(let_in_someone_elses_agents),
+        ladder,
+        theme,
+        toggled,
+    )
+    .open(view.owned.picking.is_some());
     let list = list(view, ladder, theme, cx);
     design::picker_with(control, list).children(anchor(view, cx))
 }
@@ -47,14 +54,14 @@ fn list(
     });
     let mut list = design::picker_list(
         LEND,
-        words::LEND,
+        say!(let_in_someone_elses_agents),
         open.over?,
         &open.search,
         &open.scroll,
         ladder,
         theme,
     )
-    .placeholder(words::FIND_WHOM)
+    .placeholder(say!(search_by_name))
     .active(open.active)
     .sought(people.is_of(&open.typed()), move |window, app| {
         entered(&(), window, app);

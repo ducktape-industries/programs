@@ -6,41 +6,21 @@ use view::design;
 use view::methods::Manifested;
 use view::wire::manifest::Manifest;
 
-use crate::decode::{ago, grouped, plural, scheme, short, size};
+use crate::decode::{ago, grouped, scheme, short, size};
 use crate::state::blob_kind;
 use crate::suggest::Kind;
 use crate::{Network, Note};
 
-pub(crate) const READING_CHAIN: &str = "Reading the chain";
-pub(crate) const READING_BLOCK: &str = "Reading the block";
-pub(crate) const READING_TXS: &str = "Reading transactions";
-pub(crate) const READING_TX: &str = "Reading the transaction";
-pub(crate) const READING_OPERATION: &str = "Reading the operation";
-pub(crate) const READING_ACCOUNTS: &str = "Reading accounts";
-pub(crate) const READING_ACCOUNT: &str = "Reading the account";
-pub(crate) const READING_ACTIVITY: &str = "Reading the activity";
-pub(crate) const READING_ROLE: &str = "Reading the programs role";
-pub(crate) const READING_CODE: &str = "Reading the code";
-
-pub(crate) const SEARCH: &str = "Search the chain";
-pub(crate) const SEARCH_HINT: &str = "Search by height, hash, account or program";
-pub(crate) const SUGGESTIONS: &str = "Suggestions";
-
 pub(crate) fn suggested(kind: Kind) -> &'static str {
     match kind {
-        Kind::Account => "account",
-        Kind::Program => "program",
-        Kind::View => "view",
+        Kind::Account => say!(account_in_text),
+        Kind::Program => say!(program_in_text),
+        Kind::View => say!(view_in_text),
     }
 }
 
 pub(crate) const NO_VALUE: &str = "—";
-pub(crate) const BLOCK_TIME: &str = "Block time";
-pub(crate) const NEXT_EPOCH: &str = "Next epoch";
-pub(crate) const RECORDED: &str = "recorded";
 pub(crate) const NO_COUNT: &str = "–";
-pub(crate) const VIEW_ONLY: &str = "view only";
-pub(crate) const NO_PARAMS: &str = "none";
 
 pub(crate) fn built_from(source: &::programs_contract::Provenance) -> String {
     use ::programs_contract::Provenance;
@@ -49,39 +29,19 @@ pub(crate) fn built_from(source: &::programs_contract::Provenance) -> String {
             let commit = source.commit.get(..7).unwrap_or(&source.commit);
             format!("{}@{commit}", source.repo)
         }
-        Provenance::Unstamped => "its code names no commit".into(),
-        Provenance::Unread(why) => format!("not read: {why}"),
+        Provenance::Unstamped => say!(its_code_names_no_commit).into(),
+        Provenance::Unread(why) => say!(not_read_why, why),
     }
 }
 
-pub(crate) const ALL_BLOCKS: &str = "All blocks";
-pub(crate) const ALL_TRANSACTIONS: &str = "All transactions";
-
-const NO_BLOCK_HERE: &str = "This node keeps no finalized block at this height.";
-pub(crate) const NO_BLOCK_TRANSACTIONS: &str = "No transactions in this block.";
-pub(crate) const NO_TRANSACTION: &str = "Transaction not found";
-pub(crate) const BLOCKED: &str = "Blocked";
-pub(crate) const NO_ACCOUNT_HERE: &str = "No account has this number.";
-pub(crate) const NO_ACTIVITY: &str = "No activity recorded.";
-/// The press under an account's newest activity that reads the page past it.
-pub(crate) const SHOW_OLDER: &str = "Show older";
 // Under the transactions while the window does not reach the chain's start: where older ones are.
-pub(crate) const OLDER_TRANSACTIONS: &str = "Older transactions: open a block or search a hash.";
-pub(crate) const NO_PROGRAM_HERE: &str = "The programs role runs and lists nothing by this name.";
-pub(crate) const RUNS_NOTHING: &str = "The programs role of this network runs nothing yet.";
-pub(crate) const NOTHING_SCHEDULED: &str = "Nothing is scheduled against the programs role.";
-pub(crate) const NOTHING_SCHEDULED_FOR_IT: &str = "Nothing is scheduled for it.";
-pub(crate) const OPEN_TO_ACCOUNTS: &str = "Any account changes a program that fills no role. Only the validators' vote changes a role's program.";
-pub(crate) const VALIDATORS_VOTE: &str = "validators' vote";
-pub(crate) const ANY_ACCOUNT: &str = "any account";
-pub(crate) const BY_VOTE: &str = "by vote";
-pub(crate) const WAITS_TO_LAND: &str = "due, waits to land";
-pub(crate) const ADD: &str = "Add";
-pub(crate) const OPEN_DM: &str = "Open DM";
-pub(crate) const LINK_COPIED: &str = "Link copied";
 
 pub(crate) fn entry_kind(listed: bool) -> &'static str {
-    if listed { "View only" } else { "Program" }
+    if listed {
+        say!(view_only)
+    } else {
+        say!(program)
+    }
 }
 
 pub(crate) fn declares(manifest: &Manifest) -> String {
@@ -94,111 +54,104 @@ pub(crate) fn declares(manifest: &Manifest) -> String {
 pub(crate) fn signed_by(name: &str, age: String) -> String {
     match name {
         "" => age,
-        name => format!("by {name}, {age}"),
+        name => say!(by_name_age, name, age),
     }
 }
 
 pub(crate) fn code_size(blob: &Manifested, listed: bool) -> String {
     match &blob.view {
-        Some(carried) if !listed => format!(
-            "{} of code, {} of it the view",
-            size(blob.size),
-            size(carried.size)
+        Some(carried) if !listed => say!(
+            size_of_code_carried_of,
+            size = size(blob.size),
+            carried = size(carried.size)
         ),
         _ => size(blob.size),
     }
 }
 
 pub(crate) fn block(height: u64) -> String {
-    format!("Block {}", grouped(height))
+    say!(block_height, height)
 }
 
 pub(crate) fn empty_run(oldest: u64, newest: u64) -> String {
-    format!(
-        "{}–{} · {} empty blocks",
-        grouped(oldest),
-        grouped(newest),
-        grouped(newest - oldest + 1)
+    say!(
+        oldest_to_newest_empty_blocks,
+        oldest,
+        newest,
+        empty = newest - oldest + 1
     )
 }
 
 pub(crate) fn tx_count(transactions: u64) -> String {
-    format!("{} tx", grouped(transactions))
+    say!(transactions_tx, transactions)
 }
 
 pub(crate) fn age(now: u64, time: u64) -> String {
-    format!("{} ago", ago(now, time))
+    say!(time_ago, time = ago(now, time))
 }
 
 pub(crate) fn min_width(pixels: u32) -> String {
-    format!("{pixels} px")
+    say!(pixels_px, pixels)
 }
 
 pub(crate) fn step_back(previous: Option<u64>) -> String {
     match previous {
-        Some(height) => format!("Previous {}", grouped(height)),
-        None => "Previous".to_owned(),
+        Some(height) => say!(previous_height, height),
+        None => say!(previous).to_owned(),
     }
 }
 
 pub(crate) fn step_on(next: u64) -> String {
-    format!("Next {}", grouped(next))
+    say!(next_next, next)
 }
 
 pub(crate) fn recorded(transactions: u64) -> String {
-    format!(
-        "{} recorded",
-        plural(transactions, "transaction", "transactions")
-    )
+    say!(transactions_recorded, transactions)
 }
 
-pub(crate) const TODAY: &str = "Today";
-
-pub(crate) fn transactions(count: u64) -> &'static str {
-    match count {
-        1 => "transaction",
-        _ => "transactions",
-    }
+pub(crate) fn transactions(count: u64) -> String {
+    say!(transactions_after_their_count, count)
 }
 
 pub(crate) fn this_year(transactions: u64) -> String {
-    format!("{} this year", grouped(transactions))
+    say!(transactions_this_year, transactions)
 }
 
 pub(crate) fn days_shown(weeks: u64) -> String {
-    format!(
-        "Transactions a day, the last {}",
-        plural(weeks, "week", "weeks")
-    )
+    say!(transactions_day_last_weeks, weeks)
 }
 
 pub(crate) fn days_told(lately: &[u64], busiest: u64) -> String {
     let lately: Vec<String> = lately.iter().map(|count| grouped(*count)).collect();
-    format!(
-        "The last {} days, today last: {}. The busiest day here: {}",
-        lately.len(),
-        lately.join(", "),
-        grouped(busiest)
+    say!(
+        last_lately_days_today_last,
+        lately = lately.len(),
+        join = lately.join(", "),
+        busiest
     )
 }
 
 pub(crate) fn tx_recorded(accounts: u64) -> String {
-    format!("{} · tx recorded", grouped(accounts))
+    say!(accounts_tx_recorded, accounts)
 }
 
 pub(crate) fn account_wait(minutes: Option<u64>) -> String {
     match minutes {
         Some(minutes) => {
-            format!("changes by an account wait {NOTICE} blocks (about {minutes} min)")
+            say!(
+                changes_by_account_wait_blocks_and_minutes,
+                blocks = NOTICE,
+                minutes
+            )
         }
-        None => format!("changes by an account wait {NOTICE} blocks"),
+        None => say!(changes_by_account_wait_blocks, blocks = NOTICE),
     }
 }
 
 pub(crate) fn changed_by(fills_a_role: bool) -> String {
     match fills_a_role {
-        true => design::capital(VALIDATORS_VOTE),
-        false => design::capital(ANY_ACCOUNT),
+        true => design::capital(say!(validators_vote)),
+        false => design::capital(say!(any_account)),
     }
 }
 
@@ -206,13 +159,40 @@ pub(crate) fn code_words(code: &abi::BlobId) -> String {
     format!("{}:{}", blob_kind(code), short(code.digest()))
 }
 
+pub(crate) fn verb(change: &Change) -> &'static str {
+    match change {
+        Change::Set(_) => say!(set),
+        Change::Remove(_) => say!(remove),
+        Change::SetView(_) => say!(set_view),
+        Change::RemoveView(_) => say!(remove_view),
+        Change::SetHook(_) => say!(set_hook),
+        Change::RemoveHook(_) => say!(remove_hook),
+        Change::Publish { .. } => say!(publish),
+        Change::Rename { .. } => say!(rename),
+    }
+}
+
+pub(crate) fn does(change: &Change) -> String {
+    let program = change.program();
+    match change {
+        Change::Set(_) => say!(set_program, program),
+        Change::Remove(_) => say!(remove_name, name = program),
+        Change::SetView(_) => say!(set_view_program, program),
+        Change::RemoveView(_) => say!(remove_view_program, program),
+        Change::SetHook(_) => say!(set_hook_program, program),
+        Change::RemoveHook(_) => say!(remove_hook_program, program),
+        Change::Publish { .. } => say!(publish_program, program),
+        Change::Rename { .. } => say!(rename_program, program),
+    }
+}
+
 pub(crate) fn scheduled_words(pending: &Pending, network: &Network) -> String {
     let at = grouped(pending.height);
     let Change::Set(entry) = &pending.change else {
-        return format!(
-            "{} {} at block {at}",
-            pending.change.verb(),
-            pending.change.program()
+        return say!(
+            change_pending_at_block_at,
+            change = does(&pending.change),
+            at
         );
     };
     let now = network
@@ -220,14 +200,16 @@ pub(crate) fn scheduled_words(pending: &Pending, network: &Network) -> String {
         .iter()
         .find(|running| running.program == entry.program);
     let params = match now {
-        None => "a new program",
-        Some(now) if now.params == entry.params => "params unchanged",
-        Some(_) => "params changed",
+        None => say!(new_program),
+        Some(now) if now.params == entry.params => say!(params_unchanged),
+        Some(_) => say!(params_changed),
     };
-    format!(
-        "Set {} to code {} at block {at} · {params}",
-        entry.program,
-        code_words(&entry.code)
+    say!(
+        set_program_to_code_code,
+        program = entry.program,
+        code = code_words(&entry.code),
+        at,
+        params
     )
 }
 
@@ -236,87 +218,81 @@ pub(crate) fn absent_block(height: u64, unlisted_below: Option<u64>) -> (String,
     match unlisted_below.filter(|from| height < *from) {
         Some(from) => (block(height), unindexed(from)),
         None => (
-            format!("No block {}", grouped(height)),
-            NO_BLOCK_HERE.to_owned(),
+            say!(no_block_height, height),
+            say!(this_node_keeps_no_finalized).to_owned(),
         ),
     }
 }
 
 pub(crate) fn no_transaction_at(height: u64, position: u32) -> String {
-    format!(
-        "This node keeps no transaction at position {position} of block {}.",
-        grouped(height)
-    )
+    say!(this_node_keeps_no_transaction, position, height)
 }
 
 pub(crate) fn no_account(number: u64) -> String {
-    format!("No account #{number}")
+    say!(no_account_number, number)
 }
 
 pub(crate) fn nothing_called(name: &str) -> String {
-    format!("Nothing called {name}")
+    say!(nothing_called_name, name)
 }
 
 pub(crate) fn in_block(height: u64) -> String {
-    format!("In block {}", grouped(height))
+    say!(in_block_height, height)
 }
 
 pub(crate) fn device(index: usize) -> String {
-    format!("Device {}", index + 1)
+    say!(device_index, index = index + 1)
 }
 
 pub(crate) fn transactions_to(program: &str) -> String {
     let program = abi::shown_name(program);
-    format!("Transactions · {program}")
+    say!(transactions_program, program)
 }
 
 pub(crate) fn block_every(block_time_ms: u64) -> String {
-    format!("Block every {:.1} s", block_time_ms as f64 / 1000.)
-}
-
-pub(crate) fn next_in(blocks: u64) -> String {
-    format!("Next in {}", plural(blocks, "block", "blocks"))
-}
-
-pub(crate) fn last_blocks(blocks: u64) -> String {
-    format!("the last {}", plural(blocks, "block", "blocks"))
-}
-
-pub(crate) fn transactions_in(count: u64, blocks: u64) -> String {
-    format!(
-        "{} in {}",
-        plural(count, "transaction", "transactions"),
-        last_blocks(blocks)
+    say!(
+        block_every_seconds,
+        seconds = format_args!("{:.1}", block_time_ms as f64 / 1000.)
     )
 }
 
-pub(crate) fn no_transactions_in(blocks: u64) -> String {
-    format!("No transactions in {}.", last_blocks(blocks))
+pub(crate) fn next_in(blocks: u64) -> String {
+    say!(next_in_blocks, blocks)
 }
 
-pub(crate) const TO_TRANSACTIONS: &str = "Transactions";
+pub(crate) fn last_blocks(blocks: u64) -> String {
+    say!(last_blocks, blocks)
+}
+
+pub(crate) fn transactions_in(count: u64, blocks: u64) -> String {
+    say!(transactions_in_blocks, count, blocks = last_blocks(blocks))
+}
+
+pub(crate) fn no_transactions_in(blocks: u64) -> String {
+    say!(no_transactions_in_blocks, blocks = last_blocks(blocks))
+}
 
 pub(crate) fn transactions_read(read: u64, ended: bool, blocks: u64) -> Option<String> {
     match (ended, read) {
         (true, _) => Some(transactions_in(read, blocks)),
         (false, 0) => None,
-        (false, _) => Some(format!(
-            "{} and more in {}",
-            plural(read, "transaction", "transactions"),
-            last_blocks(blocks)
+        (false, _) => Some(say!(
+            transactions_and_more_in_blocks,
+            read,
+            blocks = last_blocks(blocks)
         )),
     }
 }
 
 pub(crate) fn validator(place: Option<usize>) -> String {
     match place {
-        Some(place) => format!("validator {}", place + 1),
-        None => "validator".into(),
+        Some(place) => say!(validator_place, place = place + 1),
+        None => say!(validator).into(),
     }
 }
 
 pub(crate) fn validator_key(key: &[u8]) -> String {
-    format!("ed25519 {}", short(key))
+    say!(ed25519_key, key = short(key))
 }
 
 pub(crate) fn key_line(
@@ -342,76 +318,62 @@ pub(crate) fn key_line(
     )
 }
 
-pub(crate) const NOT_USED_LATELY: &str = "not used lately";
-
 pub(crate) fn last_used(now: u64, last: u64) -> String {
-    format!("last used {} ago", ago(now, last))
+    say!(last_used_last_ago, last = ago(now, last))
 }
 
 pub(crate) fn unindexed(from: u64) -> String {
-    format!(
-        "History before block {} is not indexed on this node.",
-        grouped(from)
-    )
+    say!(history_before_block_from_is, from)
 }
 
 pub(crate) fn note(note: &Note) -> String {
     match note {
-        Note::NotFound(query) => format!("Nothing here is called “{query}”."),
+        Note::NotFound(query) => say!(nothing_here_is_called_query, query),
         Note::NoSuchHash { listed_from, .. } => {
             let since = listed_from.filter(|from| *from > 0);
             match since {
-                Some(from) => format!(
-                    "No block or transaction since block {} has this hash. {}",
-                    grouped(from),
-                    unindexed(from)
+                Some(from) => say!(
+                    no_block_or_transaction_since,
+                    from,
+                    unindexed = unindexed(from)
                 ),
-                None => "No block or transaction has this hash.".into(),
+                None => say!(no_block_or_transaction_has).into(),
             }
         }
-        Note::Unlinked(route) => format!("This link names nothing the Explorer shows: {route}"),
+        Note::Unlinked(route) => say!(this_link_names_nothing_explorer, route),
         Note::Sent(words) | Note::Refused(words) => words.clone(),
     }
 }
 
-pub(crate) const SEND_AN_OP: &str = "Send an op";
-pub(crate) const SEND: &str = "Send";
-pub(crate) const OP: &str = "Op";
-pub(crate) const OP_HINT: &str = "JSON as network_schema shows it, or hex, or base64";
-pub(crate) const READING_OP: &str = "Reading the op";
-pub(crate) const NOT_AN_OP: &str = "This reads as neither JSON, hex nor base64.";
-
 pub(crate) fn send_to(program: &str) -> String {
     let program = abi::shown_name(program);
-    format!("Send an op to {program}")
+    say!(send_op_to_program, program)
 }
 
 pub(crate) fn not_json(why: &str) -> String {
-    format!("This isn't JSON: {why}.")
+    say!(this_isnt_json_why, why)
 }
 
 pub(crate) fn nothing_runs_as(program: &str) -> String {
-    format!("Nothing runs as {program}.")
+    say!(nothing_runs_as_program, program)
 }
 
 pub(crate) fn code_unread(program: &str, why: &str) -> String {
-    format!("{program}'s code didn't read: {why}")
+    say!(program_s_code_didnt_read, program, why)
 }
 
 pub(crate) fn code_not_held(program: &str) -> String {
-    format!(
-        "This node doesn't hold {program}'s code, so the op can't be read as JSON; send it as hex or base64."
-    )
+    say!(this_node_doesnt_hold_program, program)
 }
 
 pub(crate) fn no_schema(program: &str) -> String {
-    format!("{program}'s code carries no schema, so it takes an op as hex or base64.")
+    say!(program_s_code_carries_no, program)
 }
 
 pub(crate) fn bad_schema(program: &str) -> String {
-    format!("{program}'s schema doesn't read, so it takes an op as hex or base64.")
+    say!(program_s_schema_doesnt_read, program)
 }
 
 pub(crate) fn sent(title: &str) -> String {
-    format!("Sent: {title}")
+    say!(sent_title, title)
 }

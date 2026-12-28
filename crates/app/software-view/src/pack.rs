@@ -25,7 +25,7 @@ use crate::puts::Puts;
 use crate::shelf::Roster;
 use crate::tried::{self, Tried};
 use crate::ui::joined;
-use crate::voting::{self, RULES_FIRST, Voting};
+use crate::voting::{self, Voting};
 use crate::web_app::Web;
 use crate::{linked, names, nodes, old_page, undo, web_app};
 
@@ -175,6 +175,8 @@ pub struct Checked {
     pub later: BTreeMap<String, String>,
     /// What does not fit, with why. It holds back nothing else.
     pub unfit: Unfit,
+    /// What of it waits for rules newer than those that run.
+    pub needs_rules: BTreeSet<String>,
     pub over: BTreeMap<String, String>,
     /// The code offered for each app it says anything of.
     pub offered: BTreeMap<String, String>,
@@ -529,10 +531,10 @@ impl Pack {
 
     pub fn made_by(&self, coming: Coming<'_>) -> String {
         match coming.by {
-            None => "The validators".to_owned(),
+            None => say!(the_validators).to_owned(),
             Some(account) => {
                 let name = self.makers.get(&account).cloned();
-                name.unwrap_or_else(|| format!("Account {account}"))
+                name.unwrap_or_else(|| say!(account_account, account))
             }
         }
     }
@@ -887,10 +889,7 @@ impl Pack {
     fn unmet(&self, app: &str, callee: &str, unmet: Unmet, unfit: &Unfit) -> Reason {
         match unmet {
             Unmet::Newer(shows) | Unmet::Unlike(shows) if self.goes_back(app) => Reason::shown(
-                format!(
-                    "The version before it does not fit the {} that runs here now.",
-                    self.title(callee)
-                ),
+                say!(version_before_it_does_not, callee = self.title(callee)),
                 shows,
             ),
             unmet => self.comes_first(callee, unmet, unfit),
@@ -901,10 +900,10 @@ impl Pack {
         let is_offered = self.offer(callee).is_some_and(|offer| self.differs(offer));
         let then = match (&unmet, is_offered) {
             (unmet, _) if !unmet.comes_first() => None,
-            _ if unfit.contains_key(callee) => Some(STAYS_BEHIND_TOO),
-            (_, true) => Some(NOT_NEW_ENOUGH),
-            (Unmet::Absent, false) => Some(NOWHERE_TO_ADD),
-            (_, false) => Some(NO_UPDATE_YET),
+            _ if unfit.contains_key(callee) => Some(say!(it_does_not_fit_here)),
+            (_, true) => Some(say!(newest_that_came_is_not)),
+            (Unmet::Absent, false) => Some(say!(nothing_offers_it_here_yet)),
+            (_, false) => Some(say!(no_update_of_it_has)),
         };
         let mut reason = unmet.reason(self.title(callee));
         if let Some(then) = then {
@@ -1022,6 +1021,7 @@ pub async fn check(host: &Host, pack: &Pack, asked: Asked, puts: Puts) -> Result
         apps,
         later,
         unfit: judge.unfit,
+        needs_rules: judge.needs_rules,
         after,
         for_good,
         every_link,
@@ -1046,10 +1046,9 @@ pub async fn keeps_from_adding(
     let set = set.iter().map(|at| pack.offered[*at].id.as_str());
     let first = set.filter(|id| pack.runs.contains_key(*id));
     let first: Vec<&str> = first.map(|id| pack.title(id)).collect();
-    let has = if first.len() == 1 { "has" } else { "have" };
     if !first.is_empty() {
-        let first = joined(&first);
-        keeps.push(format!("{first} {has} to be updated first."));
+        let count = first.len();
+        keeps.push(say!(first_has_to_be_updated, first = joined(&first), count));
     }
     Ok(keeps)
 }
@@ -1059,6 +1058,7 @@ struct Judge<'a> {
     codes: Codes<'a>,
     puts: Puts,
     unfit: Unfit,
+    needs_rules: BTreeSet<String>,
 }
 
 struct Together {
@@ -1066,16 +1066,11 @@ struct Together {
     found: Vec<Found>,
 }
 
-pub const BEGIN_NEWER_RULES: &str = "It needs newer rules than this network runs. Begin them under Core, after any new version that waits there.";
-const NO_UPDATE_YET: &str = "No update of it has come yet.";
-const NOWHERE_TO_ADD: &str = "Nothing offers it here yet.";
-const NOT_NEW_ENOUGH: &str = "The newest that came is not new enough.";
-const STAYS_BEHIND_TOO: &str = "It does not fit here either.";
-
 struct Found {
     app: String,
     callee: Option<String>,
     why: Reason,
+    needs_rules: bool,
 }
 
 impl<'a> Judge<'a> {
@@ -1085,6 +1080,7 @@ impl<'a> Judge<'a> {
             codes: Codes::of(host),
             puts,
             unfit: Unfit::new(),
+            needs_rules: BTreeSet::new(),
         }
     }
 
@@ -1097,6 +1093,9 @@ impl<'a> Judge<'a> {
                 return Ok(together.apps);
             }
             for found in together.found {
+                if found.needs_rules {
+                    self.needs_rules.insert(found.app.clone());
+                }
                 self.unfit.entry(found.app).or_default().push(found.why);
             }
         }
@@ -1121,10 +1120,10 @@ impl<'a> Judge<'a> {
 
     fn waits_for(&mut self, app: &str, first: &str) {
         let title = self.pack.title(first);
-        let mut says = format!("{title} has to be updated first.");
+        let mut says = say!(title_has_to_be_updated, title);
         let then = match (self.unfit.contains_key(first), self.pack.offer(first)) {
-            (true, _) => Some(STAYS_BEHIND_TOO),
-            (false, None) => Some(NO_UPDATE_YET),
+            (true, _) => Some(say!(it_does_not_fit_here)),
+            (false, None) => Some(say!(no_update_of_it_has)),
             (false, Some(_)) => None,
         };
         if let Some(then) = then {
@@ -1140,7 +1139,7 @@ impl<'a> Judge<'a> {
             self.unfit
                 .entry(app)
                 .or_default()
-                .push(Reason::says(RULES_FIRST));
+                .push(Reason::says(say!(it_goes_only_together_with)));
         }
     }
 
@@ -1177,7 +1176,7 @@ impl<'a> Judge<'a> {
             true => Ok(None),
             false => self.codes.section(&app.code, CALLS_SECTION).await,
         };
-        let calls = judge::calls(called, "the new code").unwrap_or_default();
+        let calls = judge::calls(called, say!(new_code)).unwrap_or_default();
         for (named, built_against) in &calls {
             let Ok(callee) = judge::callee(named, |role| pack.filled_by(role, set)) else {
                 continue;
@@ -1307,16 +1306,9 @@ async fn read_section(host: &Host, code: &str, name: &str) -> judge::Read {
     };
     match host.ask::<BlobSection>(asked).await {
         Ok(Some(held)) => Ok(held.section),
-        Ok(None) => Err(format!("this node holds no code {code}")),
+        Ok(None) => Err(say!(this_node_holds_no_code, code)),
         Err(refusal) => Err(design::sentence(&refusal)),
     }
-}
-
-fn is_named_otherwise(uses: &str, id: &str, runs: &Offered) -> Reason {
-    let here = &runs.id;
-    Reason::says(format!(
-        "It {uses} {id}, which this network runs as {here}. It waits until both names are the same."
-    ))
 }
 
 async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) -> Vec<Found> {
@@ -1328,13 +1320,11 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
                 app: app.id.clone(),
                 callee: callee.map(str::to_owned),
                 why,
+                needs_rules: false,
             });
         };
         if schedule_view::code_of(&app.code).is_none() {
-            says(
-                None,
-                Reason::says("This node's catalog names no code for it."),
-            );
+            says(None, Reason::says(say!(this_nodes_catalog_names_no)));
             continue;
         }
         let lacks = |need: &&String| {
@@ -1344,22 +1334,27 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
         let left_out: Vec<&String> = app.needs.iter().filter(lacks).collect();
         for need in &left_out {
             let need = pack.title(need);
-            says(
-                None,
-                Reason::says(format!("It needs {need}. {STAYS_BEHIND_TOO}")),
-            );
+            says(None, Reason::says(say!(it_needs_need_it_does, need)));
         }
         if app.view {
             let otherwise = |need: &String| Some((need.clone(), pack.runs_otherwise_named(need)?));
             for (need, runs) in app.needs.iter().filter_map(otherwise) {
-                says(None, is_named_otherwise("needs", &need, runs));
+                says(
+                    None,
+                    Reason::says(say!(it_needs_id_which_this, id = need, here = &runs.id)),
+                );
             }
             continue;
         }
         let since = codes.section(&app.code, since::SECTION).await;
-        match judge::since(since, "the new code") {
+        match judge::since(since, say!(new_code)) {
             Ok(Some(since)) if !pack.runs_rules(since) => {
-                says(None, Reason::says(BEGIN_NEWER_RULES));
+                found.push(Found {
+                    app: app.id.clone(),
+                    callee: None,
+                    why: Reason::says(say!(it_needs_newer_rules_than)),
+                    needs_rules: true,
+                });
                 continue;
             }
             Ok(_) => {}
@@ -1377,12 +1372,12 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
         } else if let Some(replaced) = replaced {
             let was = codes.section(replaced, SECTION).await;
             let is = codes.section(&app.code, SECTION).await;
-            if let Some(why) = judge::breaks(was, is, "the new code") {
+            if let Some(why) = judge::breaks(was, is, say!(new_code)) {
                 says(None, why);
             }
         }
         let called = codes.section(&app.code, CALLS_SECTION).await;
-        let calls = match judge::calls(called, "the new code") {
+        let calls = match judge::calls(called, say!(new_code)) {
             Ok(calls) => calls,
             Err(why) => {
                 says(None, Reason::unchecked(why));
@@ -1390,7 +1385,7 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
             }
         };
         let stated = codes.section(&app.code, requires::SECTION).await;
-        let needs = match judge::needs(stated, "the new code") {
+        let needs = match judge::needs(stated, say!(new_code)) {
             Ok(needs) => needs,
             Err(why) => {
                 says(None, Reason::unchecked(why));
@@ -1416,7 +1411,8 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
             let judged = !is_left_out && reaches;
             let met = match (callee, otherwise) {
                 (Ok(callee), Some(runs)) => {
-                    let why = is_named_otherwise("calls", &callee, runs);
+                    let why =
+                        Reason::says(say!(it_calls_id_which_this, id = &callee, here = &runs.id));
                     Some((callee, why))
                 }
                 (Ok(callee), None) => {
@@ -1560,10 +1556,10 @@ pub async fn read(
 
 fn does(change: &Change) -> String {
     match change {
-        Change::Rename { to, .. } => format!("Renamed to {to}"),
-        Change::SetHook(_) => "Its hook is set".to_owned(),
-        Change::RemoveHook(_) => "Its hook is removed".to_owned(),
-        _ => "Removed".to_owned(),
+        Change::Rename { to, .. } => say!(renamed_to_to, to),
+        Change::SetHook(_) => say!(its_hook_is_set).to_owned(),
+        Change::RemoveHook(_) => say!(its_hook_is_removed).to_owned(),
+        _ => say!(removed).to_owned(),
     }
 }
 

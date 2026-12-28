@@ -13,8 +13,6 @@ use view::prelude::*;
 use crate::pack::{Codes, Pack};
 use crate::ui::joined;
 
-const REACHED_THERE_TOO: &str = "Every linked network that reaches it now will reach it there too.";
-
 /// The roles apps come to take from every linked network: an app's new code says so and it fills them
 /// once it lands, as the code it replaces did not both do.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -31,10 +29,7 @@ impl EveryLink {
             let roles = opened_to_every_link(codes, pack, app).await;
             let roles = roles.map_err(|why| {
                 let title = pack.title(&app.id);
-                Error::new(
-                    "wrong_state",
-                    format!("{title} could not be checked: {why}"),
-                )
+                Error::new("wrong_state", say!(title_could_not_be_checked, title, why))
             })?;
             if !roles.is_empty() {
                 opens.insert(app.id.clone(), roles);
@@ -70,11 +65,11 @@ async fn opened_to_every_link(
     if roles.is_empty() {
         return Ok(roles);
     }
-    let says = stated(codes, &app.code, "the new code").await?;
+    let says = stated(codes, &app.code, say!(new_code)).await?;
     roles.retain(|role| says.contains(role));
     let replaced = pack.replaced(&app.id).filter(|_| roles.iter().any(fills));
     if let Some(replaced) = replaced {
-        let had = stated(codes, replaced, "the code it replaces").await?;
+        let had = stated(codes, replaced, say!(code_it_replaces)).await?;
         roles.retain(|role| !(fills(role) && had.contains(role)));
     }
     Ok(roles)
@@ -147,35 +142,33 @@ pub fn words(pack: &Pack, every_link: &EveryLink, app: &str) -> Vec<String> {
 
 pub fn every_link_words(pack: &Pack, every_link: &EveryLink, app: &str) -> Option<String> {
     let roles = every_link.of(app);
-    let role = match roles {
-        [] => return None,
-        [_] => "role",
-        _ => "roles",
-    };
+    if roles.is_empty() {
+        return None;
+    }
     let named: Vec<&str> = roles.iter().map(String::as_str).collect();
-    Some(format!(
-        "Every linked network will reach {} by the {} {role}, and so will each one linked later.",
-        pack.title(app),
-        joined(&named)
+    Some(say!(
+        every_linked_network_will_reach,
+        app = pack.title(app),
+        named = joined(&named),
+        count = named.len()
     ))
 }
 
 fn takes_on_words(pack: &Pack, every_link: &[String], app: &str) -> Option<String> {
     let roles = pack.takes_on(app);
-    let (role, it) = match roles.as_slice() {
-        [] => return None,
-        [_] => ("role", "it"),
-        _ => ("roles", "them"),
-    };
+    if roles.is_empty() {
+        return None;
+    }
     let named: Vec<&str> = roles.iter().map(String::as_str).collect();
-    let says = format!(
-        "{} takes on the {} {role} too. No app here fills {it} yet.",
-        pack.title(app),
-        joined(&named)
+    let says = say!(
+        app_takes_on_named_role,
+        app = pack.title(app),
+        named = joined(&named),
+        count = named.len()
     );
     let mut opened = roles.iter().filter(|role| !every_link.contains(role));
     Some(match opened.any(|role| is_protocol_role(role)) {
-        true => format!("{says} {REACHED_THERE_TOO}"),
+        true => format!("{says} {}", say!(every_linked_network_that_reaches)),
         false => says,
     })
 }

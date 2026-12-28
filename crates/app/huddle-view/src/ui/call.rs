@@ -93,16 +93,16 @@ pub(super) fn invite(
             }),
         )
         .child(design::icon(INVITE, design::rem(14.)))
-        .when(worded, |button| button.child(words::INVITE))
-        .when(!worded, |button| button.aria_label(words::INVITE))
+        .when(worded, |button| button.child(say!(invite)))
+        .when(!worded, |button| button.aria_label(say!(invite)))
         .child(design::icon(CARET, design::rem(12.)).text_color(theme.muted));
     anchor(id, button, cx)
 }
 
 pub(super) fn link_control(view: &Huddle) -> (&'static str, &'static str, &'static str) {
     match view.call.is_some() | view.is_starting_a_call() {
-        true => (COPY_LINK, LINK, words::COPY_LINK),
-        false => ("huddle-start", START, words::START_CALL),
+        true => (COPY_LINK, LINK, say!(copy_link)),
+        false => ("huddle-start", START, say!(start_call)),
     }
 }
 
@@ -144,7 +144,7 @@ pub(super) fn link_or_start(
         })
         .child(design::done_icon(
             icon,
-            words::LINK_COPIED,
+            say!(link_copied),
             view.answers.of(id, cx),
             design::rem(14.),
             &theme,
@@ -217,7 +217,7 @@ pub(super) fn knocks(
             .child(
                 design::button(
                     format!("huddle-admit-{who}"),
-                    words::LET_IN,
+                    say!(let_in),
                     &design::POINTER,
                     theme,
                     admit,
@@ -228,7 +228,7 @@ pub(super) fn knocks(
             .child(
                 design::button(
                     format!("huddle-turn-away-{who}"),
-                    words::TURN_AWAY,
+                    say!(turn_away),
                     &design::POINTER,
                     theme,
                     turn_away,
@@ -317,7 +317,7 @@ pub(super) fn rings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> O
                     .child(
                         design::button(
                             format!("huddle-answer-{id}"),
-                            words::ANSWER,
+                            say!(answer),
                             &design::POINTER,
                             theme,
                             answer,
@@ -328,7 +328,7 @@ pub(super) fn rings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> O
                     .child(
                         design::button(
                             format!("huddle-decline-{id}"),
-                            words::DECLINE,
+                            say!(decline),
                             &design::POINTER,
                             theme,
                             decline,

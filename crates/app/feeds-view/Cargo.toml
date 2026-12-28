@@ -24,6 +24,9 @@ ducklink = { workspace = true }
 abi = { workspace = true }
 serde.workspace = true
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [package.metadata.ducktape]
 ships = true
 rides = "feeds"

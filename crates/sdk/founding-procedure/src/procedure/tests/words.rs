@@ -1,5 +1,5 @@
 //! Whatever way a founding goes, each word its founder reads is in their language: Korean for who
-//! reads Korean, English for everyone else. What came from elsewhere stands under a Korean sentence.
+//! reads Korean, English for everyone else. What came from elsewhere stands under a sentence of theirs.
 
 use super::welcome::Welcome;
 use super::*;
@@ -110,7 +110,7 @@ fn every_word_is_in_the_language_the_founder_reads() {
     }
     for (nth, fake) in foundings().into_iter().enumerate() {
         let fake = Fake {
-            tongue: Tongue::Korean,
+            language: "ko",
             ..fake
         };
         for text in every_word(&fake) {
@@ -122,7 +122,7 @@ fn every_word_is_in_the_language_the_founder_reads() {
 #[test]
 fn what_a_provider_or_a_program_said_is_kept_under_a_korean_sentence() {
     let korean = |fake: Fake| Fake {
-        tongue: Tongue::Korean,
+        language: "ko",
         ..fake
     };
     let failed = korean(welcomed(Welcome::Failed));

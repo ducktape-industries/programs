@@ -79,10 +79,7 @@ impl Locks {
 
 const PAGE: u32 = 200;
 
-const UNREAD: Words = Words::new(
-    "a start of this conversation anew that this view cannot read",
-    "이 화면에서는 대화를 다시 시작한 기록을 읽을 수 없습니다",
-);
+const UNREAD: Words = crate::sentences::start_of_this_conversation_anew;
 
 async fn restarts(host: Host, resource: Resource) -> Result<Vec<u64>, Error> {
     let mut started: Vec<Restart> = Vec::new();

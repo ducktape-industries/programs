@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use view::prelude::*;
+use view::sentence;
 
 use crate::message::ChatMessage;
 use view::accounts::{Accounts, Found, Names};
@@ -606,7 +607,7 @@ pub struct Folded {
     pub(crate) lay: crate::message::Lay,
     pub(crate) around: crate::message::Around,
     pub(crate) zone: u64,
-    pub(crate) tongue: Tongue,
+    pub(crate) spoken: sentence::Spoken,
     pub(crate) today: Option<u64>,
     pub(crate) locks: crate::sealed::Locks,
     pub(crate) messages: Rc<[ChatMessage]>,

@@ -278,7 +278,7 @@ fn account(id: &ElementId, reader: Wearer, ladder: &Ladder, theme: &Theme) -> An
         .items_center()
         .justify_center()
         .role(Role::Button)
-        .aria_label(says!("Account", "계정"))
+        .aria_label(say!(account))
         .focusable()
         .on_click(show)
         .child(super::face(reader, ladder.avatar, theme))
@@ -443,7 +443,7 @@ struct Opens {
     name: Option<String>,
 }
 
-pub const BACK: Words = Words::new("Back", "뒤로");
+pub const BACK: Words = crate::sentences::back;
 const TITLE_ROOM: Rems = rem(60.);
 const TITLE_WAY: Pixels = px(60.);
 const TITLE_BOX: Rems = rem(36.);

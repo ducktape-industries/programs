@@ -93,8 +93,8 @@ fn readme(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme
             .child(design::empty_state(
                 id("forge-readme-none"),
                 "file-text",
-                words::NO_README,
-                format!("Add a README.md at the root of {ref_}."),
+                say!(no_readme),
+                say!(add_readme_md_at_root, ref_),
                 ladder,
                 theme,
             ))
@@ -159,7 +159,7 @@ fn readme_body(
     if blob.content != Content::Text {
         return parts::quiet(
             id("forge-readme-binary"),
-            words::README_NOT_TEXT,
+            say!(this_readme_is_not_text),
             ladder,
             theme,
         )
@@ -201,10 +201,10 @@ pub(super) fn folder_body(
     let filter = Input::new(
         id("forge-tree-search"),
         &forge.tree_search,
-        words::FILTER_FILES,
+        say!(filter_files),
     )
     .virtual_keyboard(VirtualKeyboard::Search)
-    .placeholder(words::FILTER_FILES);
+    .placeholder(say!(filter_files));
     let recent = dir
         .is_empty()
         .then(|| recent(forge, cx, ladder, theme))
@@ -234,8 +234,8 @@ pub(super) fn folder_body(
             .child(design::empty_state(
                 id("forge-tree-empty"),
                 "folder-open",
-                words::NOTHING_HERE,
-                words::NO_FILE_KEPT,
+                say!(nothing_here),
+                say!(this_tree_holds_no_file),
                 ladder,
                 theme,
             ))
@@ -277,7 +277,7 @@ fn recent(
                         .flex()
                         .items_center()
                         .role(Role::Button)
-                        .aria_label(format!("Open {name}"))
+                        .aria_label(say!(open_name, name))
                         .focusable()
                         .on_click(pick)
                         .font_family(design::fonts::FAMILY_MONO)
@@ -287,7 +287,7 @@ fn recent(
                 .child(design::icon_button(
                     id(format!("forge-recent-close-{index}")),
                     design::icon("x", design::text::BODY),
-                    format!("Forget {name}"),
+                    say!(forget_name, name),
                     ladder,
                     theme,
                     close,
@@ -310,7 +310,7 @@ fn recent(
                     .id("title")
                     .role(Role::Heading)
                     .aria_level(2)
-                    .child("Recent files"),
+                    .child(say!(recent_files)),
             )
             .children(rows)
             .into_any_element(),
@@ -343,7 +343,7 @@ fn tree_list(
         tree_row(&rows[index], index, items, &ladder, &theme)
     };
     parts::virtual_list(
-        ("forge-tree-list", "Files"),
+        ("forge-tree-list", say!(files)),
         (count, goes_on, &forge.tree_scroll),
         move |forge, index, _, cx| press_entry(forge, &opened[index], cx),
         paint,
@@ -368,7 +368,7 @@ fn tree_row(
         Slot::Entry { .. } if row.is_dir() => Row::titled(key, format!("{}/", row.name))
             .lead(parts::lead_icon("folder", ladder, theme))
             .chevron()
-            .says(design::heard([row.name.clone(), words::FOLDER.to_owned()])),
+            .says(design::heard([row.name.clone(), say!(folder).to_owned()])),
         Slot::Entry { .. } => {
             Row::data(key, row.name.clone()).lead(parts::lead_icon("file-text", ladder, theme))
         }
@@ -414,8 +414,8 @@ pub(super) fn log(
         return design::empty_state(
             id(format!("{element_id}-empty")),
             "git-commit-horizontal",
-            words::NO_COMMITS,
-            words::NO_HISTORY,
+            say!(no_commits),
+            say!(this_ref_carries_no_history),
             ladder,
             theme,
         )
@@ -424,7 +424,7 @@ pub(super) fn log(
     let pressed = query.clone();
     let (list, items) = list::list(
         list_id,
-        "Commits",
+        say!(commits),
         held,
         Some(&forge.log_scroll),
         forge,
@@ -497,15 +497,15 @@ fn changes(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
     let search = Input::new(
         id("forge-changes-search"),
         &forge.change_search,
-        words::SEARCH_TITLES,
+        say!(search_titles),
     )
     .virtual_keyboard(VirtualKeyboard::Search)
-    .placeholder(words::SEARCH_TITLES);
+    .placeholder(say!(search_titles));
     let start =
         cx.listener(|forge, _: &ClickEvent, window, cx| forge.start_change(Vec::new(), window, cx));
     let new_change = parts::small_button(
         id("forge-new-change"),
-        words::NEW_CHANGE,
+        say!(new_change),
         "git-pull-request",
         ladder,
         theme,
@@ -595,7 +595,7 @@ fn changes_listed(
     let more = forge.changes.get(&query).and_then(|listed| {
         let query = query.clone();
         let press = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.read_more(&query, cx));
-        let named = ("forge-changes-more", "changes");
+        let named = ("forge-changes-more", say!(changes_in_text));
         design::show_more(listed.further(), named, ladder, theme, press)
     });
     let more = more.map(IntoElement::into_any_element);
@@ -622,7 +622,7 @@ fn filter_chips(
         .position(|filter| *filter == forge.filter)
         .unwrap_or(0);
     let pick = cx.processor(|forge, index: usize, _, cx| forge.set_filter(FILTERS[index], cx));
-    let named = ("forge-filters", words::FILTER_CHANGES);
+    let named = ("forge-filters", say!(which_changes));
     parts::chips(named, chips, chosen, ladder, theme, pick)
 }
 
@@ -654,7 +654,7 @@ fn change_list(
         .map(|summary| parts::change_row(summary, asked, parts::Listed::Repo, forge, ladder, theme))
         .collect();
     let list = parts::rows_list(
-        ("forge-change-list", "Changes"),
+        ("forge-change-list", say!(changes)),
         (rows, more.is_some()),
         move |forge, index, _, cx| forge.open_change(Some(numbers[index]), cx),
         forge,
@@ -675,12 +675,12 @@ fn refs(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
     let chips = vec![
         Chip {
             id: id("forge-refs-branches"),
-            label: "Branches",
+            label: say!(branches),
             count: count(|card| card.branches),
         },
         Chip {
             id: id("forge-refs-tags"),
-            label: "Tags",
+            label: say!(tags),
             count: count(|card| card.tags),
         },
     ];
@@ -689,7 +689,7 @@ fn refs(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
     });
     body("forge-refs", ladder)
         .child(parts::chips(
-            ("forge-refs-kind", words::BRANCHES_OR_TAGS),
+            ("forge-refs-kind", say!(branches_or_tags)),
             chips,
             usize::from(forge.refs_tags),
             ladder,
@@ -742,8 +742,8 @@ fn refs_listed(
     };
     if listed.count() == 0 {
         let (title, said) = match forge.refs_tags {
-            true => (words::NO_TAGS, words::PUSH_A_TAG),
-            false => (words::NO_REFS, words::UNBORN),
+            true => (say!(no_tags), say!(tag_names_commit_that_stays)),
+            false => (say!(no_refs), say!(nothing_has_been_pushed_to)),
         };
         return design::empty_state(
             id("forge-refs-empty"),
@@ -778,7 +778,7 @@ fn ref_list(
     let pressed = query.clone();
     let (list, items) = list::list(
         LIST,
-        "Refs",
+        say!(refs),
         rows,
         Some(&forge.refs_scroll),
         forge,
@@ -853,8 +853,8 @@ impl RefLine {
     }
 
     fn said(&self) -> String {
-        let browsing = self.browsing.then(|| words::BROWSING.to_owned());
-        let comparing = (!self.is_compared).then(|| words::COMPARING.to_owned());
+        let browsing = self.browsing.then(|| say!(browsing).to_owned());
+        let comparing = (!self.is_compared).then(|| say!(comparing).to_owned());
         design::heard([
             words::ref_said(&self.label, self.default),
             browsing.unwrap_or_default(),
@@ -894,7 +894,7 @@ fn ref_row(
     if line.default {
         row = row.tail(design::badge(
             id(format!("forge-ref-default-{named}")),
-            "Default",
+            say!(default),
             ladder,
             theme.muted,
             theme.surface_raised,
@@ -907,12 +907,12 @@ fn ref_row(
         row = row.tail(
             design::button(
                 id(format!("forge-compare-{named}")),
-                "Compare",
+                say!(compare),
                 ladder,
                 theme,
                 start,
             )
-            .named(format!("Compare {label}"))
+            .named(say!(compare_label, label))
             .small()
             .enabled(routes.may_compare),
         );
@@ -948,7 +948,7 @@ fn settings(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &The
     let section = |key: &str, label: &str| {
         design::section_head(id(key.to_owned()), label.to_owned(), ladder, theme)
     };
-    page.child(section("forge-settings-refs", "Refs"))
+    page.child(section("forge-settings-refs", say!(refs)))
         .child(default_head(
             forge,
             &repo.repo.settings.head,
@@ -957,11 +957,11 @@ fn settings(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &The
             ladder,
             theme,
         ))
-        .child(section("forge-settings-access", "Access"))
+        .child(section("forge-settings-access", say!(access)))
         .children(crate::policies::repo_row(forge, ladder, theme))
         .children(crate::policies::settings_row(forge, ladder, theme))
         .child(
-            Row::titled(id("forge-writer-owner"), "Owner")
+            Row::titled(id("forge-writer-owner"), say!(owner))
                 .tail(
                     div()
                         .text_type(ladder.secondary)
@@ -977,7 +977,7 @@ fn settings(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &The
             ladder,
             theme,
         ))
-        .child(section("forge-settings-writers", words::CAN_WRITE))
+        .child(section("forge-settings-writers", say!(can_write)))
         .children(writers(forge, owner, cx, ladder, theme))
         .into_any_element()
 }
@@ -990,13 +990,17 @@ fn default_head(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let mut row = Row::titled(id(Menu::Head.key()), words::DEFAULT_HEAD)
-        .caption(parts::caption(words::DEFAULT_HEAD_RULE, ladder, theme))
+    let mut row = Row::titled(id(Menu::Head.key()), say!(default_head))
+        .caption(parts::caption(
+            say!(what_clone_checks_out_and),
+            ladder,
+            theme,
+        ))
         .tail(parts::data(ref_label(head)).text_type(ladder.secondary));
     if owner {
         row = row.chevron();
     }
-    let said = format!("{}: {}", words::DEFAULT_HEAD, ref_label(head));
+    let said = format!("{}: {}", say!(default_head), ref_label(head));
     let row = row.draw(ladder, theme).when(owner, |row| {
         row.role(Role::Button)
             .aria_label(said)
@@ -1049,15 +1053,15 @@ fn switches(
     [
         flag(
             "forge-settings-force",
-            words::ALLOW_FORCE_PUSHES,
-            words::ALLOW_FORCE_PUSHES_RULE,
+            say!(allow_force_pushes),
+            say!(let_writers_rewrite_branchs_history),
             settings.allow_force,
             Box::new(force),
         ),
         flag(
             "forge-settings-delete",
-            words::ALLOW_REF_DELETION,
-            words::ALLOW_REF_DELETION_RULE,
+            say!(allow_ref_deletion),
+            say!(let_writers_delete_branches_and),
             settings.allow_delete,
             Box::new(delete),
         ),
@@ -1106,7 +1110,7 @@ fn writer_rows(
                 row = row.tail(
                     design::button(
                         id(format!("forge-revoke-{name}")),
-                        "Revoke",
+                        say!(revoke),
                         ladder,
                         theme,
                         revoke,
@@ -1124,7 +1128,7 @@ fn writer_rows(
         rows.push(
             parts::quiet(
                 id("forge-writers-none"),
-                words::ONLY_THE_OWNER,
+                say!(only_owner_writes_here),
                 ladder,
                 theme,
             )
@@ -1133,8 +1137,12 @@ fn writer_rows(
     }
     if owner {
         let grant = cx.listener(|forge, _: &ClickEvent, _, cx| forge.open_sheet(Sheet::Grant, cx));
-        let row = Row::titled(id("forge-grant"), "Grant write access…")
-            .caption(parts::caption(words::PICK_A_WRITER, ladder, theme))
+        let row = Row::titled(id("forge-grant"), say!(grant_write_access_ellipsis))
+            .caption(parts::caption(
+                say!(pick_member_they_can_push),
+                ladder,
+                theme,
+            ))
             .chevron()
             .draw(ladder, theme)
             .role(Role::Button);
@@ -1167,8 +1175,8 @@ pub(super) fn grant_sheet(
         .collect();
     let ask = parts::PeopleAsk {
         key: "forge-grant-sheet",
-        title: words::GRANT_WRITE_ACCESS,
-        caption: Some(words::PICK_A_WRITER),
+        title: say!(grant_write_access),
+        caption: Some(say!(pick_member_they_can_push)),
         skip: &skip,
     };
     parts::people_sheet(ask, Forge::grant_to, forge, cx, ladder, theme)

@@ -57,8 +57,8 @@ fn stands(record: &State, link: &str) -> Option<(String, Ink)> {
     let said = |word: &str, ink: Ink| Some((word.to_owned(), ink));
     match &record.standings.answer(link)?.stage {
         Stage::Unstarted { word } => said(word, Ink::Muted),
-        Stage::UnderWay => said("Active", Ink::Muted),
-        Stage::Waiting { .. } => said("Waiting", Ink::Muted),
+        Stage::UnderWay => said(say!(active), Ink::Muted),
+        Stage::Waiting { .. } => said(say!(waiting), Ink::Muted),
         Stage::Over { word, tone } => said(word, Ink::of(*tone)),
     }
 }
@@ -100,7 +100,7 @@ impl About {
         let (wearer, name) = asker(view, ask.by, ask.name.as_ref());
         let at = ask.at.as_ref();
         let place = at.map(|spot| said_in(view, record, &spot.resource));
-        let time = when(record.now, ask.time, "yesterday");
+        let time = when(record.now, ask.time, say!(yesterday_in_text));
         let aside = [place, Some(time)].into_iter().flatten();
         let opens = at.and_then(Opening::said_at);
         About::Asked {
@@ -156,7 +156,7 @@ impl About {
                 link,
             } => {
                 let opens = link.as_ref();
-                let opens = opens.map(|link| press(format!("Open what {name} asked"), link));
+                let opens = opens.map(|link| press(say!(open_what_name_asked, name), link));
                 let goes = opens.is_some().then(chevron);
                 let who = div()
                     .relative()
@@ -180,8 +180,8 @@ impl About {
                 link,
             } => {
                 let label = match called {
-                    Some(called) => format!("Open {called}"),
-                    None => "Open what this is about".to_owned(),
+                    Some(called) => say!(open_called, called),
+                    None => say!(open_what_this_is_about).to_owned(),
                 };
                 let stands = stands.as_ref().map(|(word, ink)| {
                     let told = div().text_color(ink.hue(theme));

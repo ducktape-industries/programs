@@ -1,6 +1,7 @@
 //! The settings a network has, one value each for the whole of it: their names, what each is about,
 //! and the groups the list keeps them in (README).
 use serde::{Deserialize, Serialize};
+use view::Words;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Setting {
@@ -15,13 +16,13 @@ pub enum Setting {
     Logo,
 }
 
-pub const GROUPS: [(&str, &[Setting]); 4] = [
+pub const GROUPS: [(Words, &[Setting]); 4] = [
     (
-        "Who joins and reads",
+        crate::sentences::who_joins_and_reads,
         &[Setting::Door, Setting::MostMembers, Setting::Reading],
     ),
     (
-        "How it runs",
+        crate::sentences::how_it_runs,
         &[
             Setting::BlockTime,
             Setting::Limits,
@@ -29,8 +30,8 @@ pub const GROUPS: [(&str, &[Setting]); 4] = [
             Setting::Web,
         ],
     ),
-    ("New versions", &[Setting::Following]),
-    ("How it looks", &[Setting::Logo]),
+    (crate::sentences::new_versions, &[Setting::Following]),
+    (crate::sentences::how_it_looks, &[Setting::Logo]),
 ];
 
 impl Setting {
@@ -50,15 +51,15 @@ impl Setting {
 
     pub fn title(self) -> &'static str {
         match self {
-            Self::Following => "Updates from",
-            Self::Door => "New computers",
-            Self::MostMembers => "Computer limit",
-            Self::Reading => "Reading",
-            Self::BlockTime => "Block time",
-            Self::Limits => "Work limits",
-            Self::Preparing => "Preparing updates",
-            Self::Web => "Web access",
-            Self::Logo => "Logo",
+            Self::Following => say!(updates_from),
+            Self::Door => say!(new_computers),
+            Self::MostMembers => say!(computer_limit),
+            Self::Reading => say!(reading),
+            Self::BlockTime => say!(block_time),
+            Self::Limits => say!(work_limits),
+            Self::Preparing => say!(preparing_updates),
+            Self::Web => say!(web_access),
+            Self::Logo => say!(logo),
         }
     }
 
@@ -78,15 +79,15 @@ impl Setting {
 
     pub fn note(self) -> &'static str {
         match self {
-            Self::Following => "Where new versions come from",
-            Self::Door => "How one joins this network",
-            Self::MostMembers => "The most this network takes in",
-            Self::Reading => "Who can read what is here",
-            Self::BlockTime => "How often it saves what happened",
-            Self::Limits => "The most one run may use",
-            Self::Preparing => "The most memory one may take",
-            Self::Web => "Whether agents open web pages",
-            Self::Logo => "How others recognize this network",
+            Self::Following => say!(where_new_versions_come_from),
+            Self::Door => say!(how_one_joins_this_network),
+            Self::MostMembers => say!(most_this_network_takes_in),
+            Self::Reading => say!(who_can_read_what_is),
+            Self::BlockTime => say!(how_often_it_saves_what),
+            Self::Limits => say!(most_one_run_may_use),
+            Self::Preparing => say!(most_memory_one_may_take),
+            Self::Web => say!(whether_agents_open_web_pages),
+            Self::Logo => say!(how_others_recognize_this_network),
         }
     }
 }

@@ -3,7 +3,6 @@
 use files_sealed::asking::{Answer, Sealed};
 
 use crate::searching::answered;
-use crate::words;
 
 fn sealed() -> Sealed {
     Sealed {
@@ -29,5 +28,5 @@ fn a_node_answering_failed_is_refused_with_its_reason() {
 #[test]
 fn bytes_that_are_no_answer_are_refused_as_garbled() {
     let refused = answered(&[9, 9, 9]).unwrap_err();
-    assert_eq!(refused.message, words::NODE_GARBLED);
+    assert_eq!(refused.message, say!(your_companys_node_answered_something));
 }

@@ -144,7 +144,7 @@ pub(super) fn strip(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> 
             .border_color(theme.border);
         design::section(&theme)
             .id("nodes-strip")
-            .child(design::row_caption("Block interval", &ladder, &theme))
+            .child(design::row_caption(say!(block_interval), &ladder, &theme))
             .child(barred(blocks, &view.newest(), &theme, cx))
     })
 }
@@ -161,12 +161,12 @@ fn barred(strip: Stateful<Div>, blocks: &Blocks, theme: &Theme, cx: &App) -> Sta
     let longest = longest.unwrap_or(1) as f64;
     let heights = shown.iter().map(|point| point.height);
     let came = blocks.came.turns(heights, cx);
-    let label = format!(
-        "The last {} blocks, the newest {}",
-        shown.len(),
-        newest
+    let label = say!(
+        last_shown_blocks_newest,
+        shown = shown.len(),
+        newest = newest
             .interval_ms
-            .map_or_else(|| "unmeasured".to_owned(), |ms| millis(ms as f64))
+            .map_or_else(|| say!(unmeasured).to_owned(), |ms| millis(ms as f64))
     );
     let bars = shown.iter().map(|point| {
         let is_newest = point.height == newest.height;

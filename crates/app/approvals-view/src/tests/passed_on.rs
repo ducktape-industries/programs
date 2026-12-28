@@ -7,7 +7,6 @@ use view::testing::TestAppContext;
 
 use super::many::wide;
 use super::{Book, CHIEF, ORTHORY, archive, asked, builds, one, opened, press, rename, shows};
-use crate::words;
 
 pub(super) const NEEDS_CHIEF: &str = "step 0: orthory may not rename builds. Ask chief (account 17) through ducktape-industries/approvals to sign this op";
 const NEEDS_A_VOTE: &str = "step 0: only the validators may. Ask the person who manages each validator's computer, never the computer's own account, through ducktape-industries/approvals to sign this op as a vote of the role egress";
@@ -40,7 +39,7 @@ fn a_refusal_that_names_who_signs_offers_to_ask_them_and_no_second_try() {
     for said in [NEEDS, "Ask chief", approvals::DECLINE] {
         assert!(cx.has_text(said), "{said}: {texts:?}");
     }
-    assert!(!cx.has_text(words::TRY_AGAIN), "{texts:?}");
+    assert!(!cx.has_text(say!(try_again)), "{texts:?}");
     assert!(!shows(&cx, "approval-verb-0"), "{texts:?}");
     press(&mut cx, PASS_ON);
     assert_eq!(cx.host().requests::<NamedSubmit>(), [passed_on(3)]);
@@ -81,7 +80,7 @@ fn a_pass_that_is_refused_itself_says_why_and_can_be_pressed_again() {
     for verb in [PASS_ON, "approval-verb-1"] {
         assert!(cx.interactivity(verb).on_click.is_some(), "{verb}");
     }
-    assert!(!cx.has_text(words::TRY_AGAIN), "{texts:?}");
+    assert!(!cx.has_text(say!(try_again)), "{texts:?}");
 }
 
 #[test]
@@ -147,7 +146,10 @@ fn one_of_many_that_needs_somebody_else_is_passed_on_where_it_stands() {
     press(&mut cx, "approval-tick-5");
     press(&mut cx, "approval-approve-all");
     let texts = cx.texts();
-    for said in ["1 approved, 1 needs someone else", words::NEEDS_ANOTHERS] {
+    for said in [
+        "1 approved, 1 needs someone else",
+        say!(needs_someone_elses_approval_and),
+    ] {
         assert!(cx.has_text(said), "{said}: {texts:?}");
     }
     assert!(!shows(&cx, "approval-approve-5"), "{texts:?}");

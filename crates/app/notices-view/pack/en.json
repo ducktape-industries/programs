@@ -1,0 +1,30 @@
+{
+  "a_network_may_word": {
+    "age_ago": "{age} ago",
+    "all_read": "All read",
+    "clear_read": "Clear read",
+    "count_more": "{more} more",
+    "count_more_in_thing": "{more} more in {thing}",
+    "count_notifications": "{count} notifications",
+    "count_unread": "{count} unread",
+    "earlier": "Earlier",
+    "i_will_be_here": "I’ll be here.",
+    "mark_all_read": "Mark all read",
+    "nights_d": "{nights}d",
+    "no_new_notifications": "No new notifications",
+    "not_listed_here": "Your notifications aren’t listed here",
+    "notification_settings": "Notification settings",
+    "notifications": "Notifications",
+    "now": "now",
+    "read_notifications_cleared": "Read notifications cleared",
+    "reconnecting": "reconnecting",
+    "show_less": "Show less",
+    "show_less_in_thing": "Show less in {thing}",
+    "today": "Today",
+    "unread_title": "Unread. {title}",
+    "where_they_are": "They are under the bell, or in the Notifications tab on a phone.",
+    "yesterday": "Yesterday",
+    "yesterday_in_text": "yesterday"
+  },
+  "no_network_may_word": {}
+}

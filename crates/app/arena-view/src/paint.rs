@@ -300,7 +300,7 @@ pub(super) fn labels(round: &Round, me: u64, names: &Names, t: &Theme) -> Vec<La
     }
     if round.rush.armor == 0 {
         labels.push(Label {
-            words: format!("TAKE +{VALUE}"),
+            words: say!(take_points, points = VALUE),
             ink: t.warning,
             at: xy(round.rush.core),
             over: 44.,

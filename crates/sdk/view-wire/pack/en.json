@@ -1,0 +1,41 @@
+{
+  "a_network_may_word": {
+    "bold": "Bold",
+    "code": "Code",
+    "find": "Find in what is open",
+    "italic": "Italic"
+  },
+  "no_network_may_word": {
+    "allows_artifact": "shows pages kept on the network, which the app draws",
+    "allows_blob": "reads blobs the node holds",
+    "allows_browse": "asks for web links, which this app opens in your browser instead",
+    "allows_camera": "shows your camera's picture: the app draws it, the view never sees it",
+    "allows_chain": "reads the chain: blocks, transactions and what the node tells its readers about itself",
+    "allows_clipboard": "reads and writes the clipboard",
+    "allows_clock": "wakes on a timer",
+    "allows_code": "hands the app texts to colour as code, a line at a time",
+    "allows_file": "reads the files on this device you pick for it, never where they are, and saves one where you choose",
+    "allows_host": "knows the session: who you are, which chain, when it is on screen",
+    "allows_invite": "mints invites with the node's key",
+    "allows_key": "signs messages in your name, apart from any operation, when you press; opens and seals its program's encrypted groups with this device's key",
+    "allows_lane": "asks a node directly over its program's lanes, through your node: nothing it asks or hears lands on the chain",
+    "allows_link": "opens links in a view or the browser when you press, and hears where the browser came back; reads duck links as you, and what a web page whose address you type or paste says of itself",
+    "allows_live": "sends and hears live streams in its program's rooms, as the program grants",
+    "allows_microphone": "uses your microphone and speakers: the app records and plays, and the view gets no sound unless another line here says it keeps recordings",
+    "allows_notify": "posts notifications",
+    "allows_op": "sends operations to the chain in your name",
+    "allows_perf": "sees what every open view costs this device: memory, work, bytes and calls",
+    "allows_program": "asks programs questions and follows what they change",
+    "allows_recipient": "asks to tell many people their notices at once, as a notification server would: the app on your own device never answers it",
+    "allows_recording": "records your voice when you press to, and keeps the recording to send",
+    "allows_screen": "shares your screen when you ask it to: the app captures and sends it, the view never sees it",
+    "allows_session": "joins live sessions in its program's rooms: sees what happens there and sends what you do",
+    "allows_slot": "fills the sidebar: sees which items your windows show and which notices you got, opens them, and carries the app's language and colours between your devices",
+    "allows_sound": "plays sound files on your speakers",
+    "allows_spotlight": "sees what you search for in Spotlight, the rows it finds and the agents you can ask, and orders them; it never sees what you ask, and cannot keep or send any of the rest",
+    "allows_store": "keeps its own data on this device",
+    "allows_text": "asks the app how big its text draws",
+    "allows_voice": "makes voice calls with your microphone and speakers: the app records and plays, and the view never hears the call",
+    "allows_web": "shows web pages"
+  }
+}

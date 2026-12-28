@@ -28,6 +28,9 @@ futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 approvals = { path = "../approvals" }
 identity = { path = "../../system/identity" }

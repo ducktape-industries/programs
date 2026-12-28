@@ -22,6 +22,9 @@ futures = { workspace = true }
 # mints the link of the agent's conversation a mark opens
 ducklink = { workspace = true }
 
+[build-dependencies]
+sentences = { path = "../sentences" }
+
 [dev-dependencies]
 # the words of a reply as its feed says them
 model-wire = { path = "../../lib/model-wire" }

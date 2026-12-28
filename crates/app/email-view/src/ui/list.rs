@@ -26,11 +26,11 @@ pub(super) fn controls(view: &Email, look: &Look, cx: Cx) -> Vec<AnyElement> {
         return Vec::new();
     };
     let people = goes(Route::People(at.id), cx);
-    let people = icon_button("email-people", "users", words::PEOPLE, look, people);
+    let people = icon_button("email-people", "users", say!(people), look, people);
     let people = people.into_any_element();
     let write = view.reads(at).then(|| {
         let write = goes(Route::Write(at.id, None), cx);
-        let write = icon_button("email-new", "square-pen", words::NEW_MAIL, look, write);
+        let write = icon_button("email-new", "square-pen", say!(new_mail), look, write);
         write.into_any_element()
     });
     [people].into_iter().chain(write).collect()
@@ -89,7 +89,7 @@ pub(super) fn head_to_come(look: &Look) -> Div {
 
 fn head(view: &Email, at: &Mailbox, look: &Look, cx: Cx) -> Div {
     let title = match view.lists_archive {
-        true => words::ARCHIVE.to_owned(),
+        true => say!(archive).to_owned(),
         false => at.address.clone(),
     };
     head_box(look)
@@ -143,8 +143,8 @@ fn foot(view: &Email, at: &Mailbox, look: &Look, cx: Cx) -> Vec<Stateful<Div>> {
     let mut rows = Vec::new();
     if view.reads(at) {
         let (glyph, said, route) = match view.lists_archive {
-            true => ("inbox", words::INBOX, Route::Inbox(at.id)),
-            false => ("archive", words::ARCHIVE, Route::Archive(at.id)),
+            true => ("inbox", say!(inbox), Route::Inbox(at.id)),
+            false => ("archive", say!(archive), Route::Archive(at.id)),
         };
         rows.push(plain_row(
             "email-archive",
@@ -161,7 +161,7 @@ fn foot(view: &Email, at: &Mailbox, look: &Look, cx: Cx) -> Vec<Stateful<Div>> {
         rows.push(plain_row(
             "email-add",
             "plus",
-            words::ADD_ADDRESS,
+            say!(add_address),
             is_here,
             look,
             add,
@@ -174,13 +174,13 @@ fn not_yours(at: &Mailbox, look: &Look, cx: Cx) -> AnyElement {
     let people = goes(Route::People(at.id), cx);
     let people = design::button(
         "email-not-yours",
-        words::PEOPLE,
+        say!(people),
         &look.ladder,
         &look.theme,
         people,
     );
     let title = words::not_yours(&at.address);
-    super::empty("email-unread", title, words::NOT_YOURS_HINT, look)
+    super::empty("email-unread", title, say!(you_can_say_who_reads), look)
         .child(people.kind(design::Kind::Outline))
         .into_any_element()
 }
@@ -201,13 +201,18 @@ fn lock(view: &Email, at: &Mailbox, look: &Look) -> Option<Stateful<Div>> {
         framed("email-lock", about.to_owned(), look).child(quiet(said.to_owned(), look))
     };
     match &view.entering {
-        Entering::Unsupported => return Some(card(words::NO_LOCK_HERE, words::OLD_APP)),
-        Entering::Refused(why) => return Some(card(words::NO_LOCK_HERE, why)),
+        Entering::Unsupported => {
+            return Some(card(
+                say!(this_device_cant_open_this),
+                say!(this_app_cant_open_sealed),
+            ));
+        }
+        Entering::Refused(why) => return Some(card(say!(this_device_cant_open_this), why)),
         Entering::Unread | Entering::Within | Entering::Waiting => {}
     }
     let refusal = match (&held.refused, &held.unread) {
-        (Some(refusal), _) => Some((words::LOCK_REFUSED, refusal)),
-        (None, Some(refusal)) => Some((words::LOCK_UNREAD, refusal)),
+        (Some(refusal), _) => Some((say!(this_addresss_lock_could_not), refusal)),
+        (None, Some(refusal)) => Some((say!(this_addresss_lock_did_not), refusal)),
         (None, None) => None,
     };
     if let Some((what, refusal)) = refusal {
@@ -219,7 +224,7 @@ fn lock(view: &Email, at: &Mailbox, look: &Look) -> Option<Stateful<Div>> {
     }
     let is_at_it = held
         .is_at_it()
-        .then(|| design::under_way("email-lock-at-it", words::LOCK_AT_IT, &look.theme));
+        .then(|| design::under_way("email-lock-at-it", say!(changing_lock), &look.theme));
     let stands = held.stands.as_ref()?;
     if view.key_is_coming(at.id) {
         return None;
@@ -227,14 +232,28 @@ fn lock(view: &Email, at: &Mailbox, look: &Look) -> Option<Stateful<Div>> {
     let waits = view.entering == Entering::Waiting;
     match (at.taking, stands.opens) {
         (Taking::Mail, true) => None,
-        (Taking::Mail, false) => Some(card(words::NO_LOCK_HERE, words::NO_LOCK_HERE_SAID)),
-        _ if waits => Some(card(words::NO_LOCK_HERE, words::NO_LOCK_HERE_SAID)),
-        (Taking::NotYet, _) => {
-            Some(card(words::LOCK_FIRST, words::LOCK_FIRST_SAID).children(is_at_it))
-        }
-        (Taking::NewKeyOwed, _) => {
-            Some(card(words::LOCK_OWED, words::LOCK_OWED_SAID).children(is_at_it))
-        }
+        (Taking::Mail, false) => Some(card(
+            say!(this_device_cant_open_this),
+            say!(open_ducktape_on_another_device),
+        )),
+        _ if waits => Some(card(
+            say!(this_device_cant_open_this),
+            say!(open_ducktape_on_another_device),
+        )),
+        (Taking::NotYet, _) => Some(
+            card(
+                say!(making_this_addresss_lock),
+                say!(mail_comes_in_once_that),
+            )
+            .children(is_at_it),
+        ),
+        (Taking::NewKeyOwed, _) => Some(
+            card(
+                say!(new_mail_is_waiting_outside),
+                say!(someone_left_this_address_so),
+            )
+            .children(is_at_it),
+        ),
     }
 }
 
@@ -259,14 +278,14 @@ struct Said {
 fn said(view: &Email, inbox: &Inbox, thread: &Thread) -> Said {
     let Some(envelope) = inbox.envelope(thread) else {
         return Said {
-            who: words::SEALED_MAIL.to_owned(),
-            subject: words::NO_LOCK_HERE.to_owned(),
+            who: say!(sealed_mail).to_owned(),
+            subject: say!(this_device_cant_open_this).to_owned(),
             first_words: String::new(),
             has_files: false,
         };
     };
     let subject = match envelope.subject.is_empty() {
-        true => words::NO_SUBJECT.to_owned(),
+        true => say!(no_subject).to_owned(),
         false => envelope.subject.clone(),
     };
     let (who, first_words) = match thread.newest.way {
@@ -362,7 +381,7 @@ pub(super) fn to_come(id: &'static str, look: &Look) -> AnyElement {
             .opacity(placeholder::faint(at, placeholder::PAGE))
             .child(in_row(dot, lines))
     });
-    placeholder::region(id, words::READING, div().children(rows))
+    placeholder::region(id, say!(reading), div().children(rows))
         .w_full()
         .min_h_0()
         .overflow_hidden()
@@ -382,7 +401,13 @@ fn threads(
         let again = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
             again.update(cx, |inbox, cx| inbox.read_again(cx));
         };
-        let unread = refused("email-threads", words::THREADS_UNREAD, refusal, look, again);
+        let unread = refused(
+            "email-threads",
+            say!(this_mail_did_not_read),
+            refusal,
+            look,
+            again,
+        );
         return vec![unread.into_any_element()];
     }
     if held.threads.is_loading() {
@@ -393,13 +418,13 @@ fn threads(
         let empty = match held.archived {
             true => super::empty(
                 "email-none",
-                words::NOTHING_ARCHIVED,
-                words::NOTHING_ARCHIVED_HINT,
+                say!(nothing_in_archive),
+                say!(what_you_archive_waits_here),
                 look,
             ),
             false => {
                 let hint = words::no_mail_hint(&at.address);
-                super::empty("email-none", words::NO_MAIL, hint, look)
+                super::empty("email-none", say!(no_mail_yet), hint, look)
             }
         };
         return vec![empty.into_any_element()];
@@ -415,8 +440,8 @@ fn threads(
         cx.notify();
     });
     let title = match held.archived {
-        true => words::ARCHIVE,
-        false => words::INBOX,
+        true => say!(archive),
+        false => say!(inbox),
     };
     let list = design::options(ROWS, title, &view.stand, presses, moved);
     let (list, made) = design::partly(list, held.threads.goes_on());
@@ -430,8 +455,8 @@ fn threads(
             said.first_words.clone(),
         ];
         let marks = [
-            thread.unread().then(|| words::UNREAD.to_owned()),
-            said.has_files.then(|| words::HAS_FILES.to_owned()),
+            thread.unread().then(|| say!(unread).to_owned()),
+            said.has_files.then(|| say!(has_files).to_owned()),
         ];
         let heard = heard.into_iter().chain(marks.into_iter().flatten());
         let row = design::row(row_id(thread.id), &look.ladder, &look.theme)
@@ -458,16 +483,22 @@ fn more(held: &Inbox, inbox: &Entity<Inbox>, look: &Look) -> Vec<AnyElement> {
         further.update(cx, |inbox, cx| inbox.more(cx));
     };
     if let Some(refusal) = held.threads.refused() {
-        let unread = refused("email-more", words::MORE_UNREAD, refusal, look, further);
+        let unread = refused(
+            "email-more",
+            say!(older_mail_did_not_read),
+            refusal,
+            look,
+            further,
+        );
         return vec![unread.into_any_element()];
     }
     let said = match held.threads.is_reading_more() {
-        true => words::READING_MORE,
-        false => words::MORE,
+        true => say!(reading_older_mail),
+        false => say!(older_mail),
     };
     let more = design::button("email-more", said, &look.ladder, &look.theme, further)
         .kind(design::Kind::Quiet)
-        .turns([words::MORE, words::READING_MORE])
+        .turns([say!(older_mail), say!(reading_older_mail)])
         .busy(held.threads.is_reading_more());
     let more = verb(look).p(design::space::BLOCK).child(more);
     vec![more.into_any_element()]

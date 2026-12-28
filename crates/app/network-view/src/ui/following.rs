@@ -11,13 +11,7 @@ use crate::following::{Act, Followed, Following, Network, Press, Stands, is_the_
 use crate::setting::Setting;
 use crate::{Busy, Operations};
 
-const NO_LONGER_LINKED: &str = "No longer linked, so nothing comes from here";
-const AFTER_AN_UPDATE: &str = "By itself once programs and release are updated in Software";
-const ABOUT: &str = "New versions of this network’s software and apps come from the networks it follows, and wait for a vote in Software. An automatic one installs new versions of apps that fit by itself.";
-const ONCE_LINKED: &str = "Followed as soon as the two networks are linked";
-const IN_A_VOTE: &str = "In a vote";
-const AUTOMATIC_IS_VOTED: &str = "Turning Automatic on starts a vote, since what comes is then installed with nobody here looking.";
-const NONE: &str = "This network can take no updates from another yet.";
+const NONE: Words = crate::sentences::this_network_can_take_no;
 
 #[derive(Clone, Copy)]
 struct Shown<'a> {
@@ -46,16 +40,18 @@ fn turn(shown: Shown) -> Act {
 }
 
 fn notes(shown: Shown) -> Vec<String> {
-    let in_a_vote = |act| is_in_a_vote(shown, act).then(|| IN_A_VOTE.to_owned());
+    let in_a_vote = |act| is_in_a_vote(shown, act).then(|| say!(in_vote).to_owned());
     let Some(followed) = &shown.network.followed else {
         return in_a_vote(Act::Follow).into_iter().collect();
     };
     let stands = match &followed.stands {
-        Stands::LinkClosed => Some(NO_LONGER_LINKED.to_owned()),
-        Stands::Refused(why) => Some(format!("It does not send its updates here: {why}")),
-        Stands::Unlinked(None) => Some(ONCE_LINKED.to_owned()),
-        Stands::Unlinked(Some(why)) => Some(format!("Not linked yet: {why}")),
-        Stands::Sends => is_too_old(shown.following).then(|| AFTER_AN_UPDATE.to_owned()),
+        Stands::LinkClosed => Some(say!(no_longer_linked_so_nothing).to_owned()),
+        Stands::Refused(why) => Some(say!(it_does_not_send_its, why)),
+        Stands::Unlinked(None) => Some(say!(followed_as_soon_as_two).to_owned()),
+        Stands::Unlinked(Some(why)) => Some(say!(not_linked_yet_why, why)),
+        Stands::Sends => {
+            is_too_old(shown.following).then(|| say!(by_itself_once_programs_and).to_owned())
+        }
     };
     let turning = in_a_vote(turn(shown)).filter(|_| has_a_switch(followed));
     let waits = turning.or_else(|| in_a_vote(Act::Unfollow));
@@ -132,8 +128,8 @@ fn switch(shown: Shown, cx: &mut Context<Operations>) -> AnyElement {
     let is_theirs = following.press(network, act) != Press::NotTheirs;
     if !is_switched(shown) {
         return match is_on {
-            true => word(on, "Automatic"),
-            false => word(on, "By hand"),
+            true => word(on, say!(automatic)),
+            false => word(on, say!(by_hand)),
         };
     }
     let turned = {
@@ -142,7 +138,10 @@ fn switch(shown: Shown, cx: &mut Context<Operations>) -> AnyElement {
             view.follow(&network, act, cx);
         })
     };
-    let label = format!("Install updates from {} automatically", network.title());
+    let label = say!(
+        install_updates_from_network_automatically,
+        network = network.title()
+    );
     let id = ElementId::Name(format!("automatic-{}", network.key()).into());
     let enabled = is_theirs & on.view.busy.is_none() & !is_in_a_vote(shown, act);
     design::switch(id, label, is_on, enabled, on.ladder, on.theme, turned).into_any_element()
@@ -150,17 +149,17 @@ fn switch(shown: Shown, cx: &mut Context<Operations>) -> AnyElement {
 
 fn controls(shown: Shown, cx: &mut Context<Operations>) -> Vec<AnyElement> {
     let Some(followed) = &shown.network.followed else {
-        let follow = button(shown, Act::Follow, "Follow", cx);
+        let follow = button(shown, Act::Follow, say!(follow), cx);
         let theme = shown.on.theme;
         let not_followed = || {
             let word = div().text_type(shown.on.ladder.secondary);
-            let word = word.text_color(theme.muted).child("Not followed");
+            let word = word.text_color(theme.muted).child(say!(not_followed));
             word.into_any_element()
         };
         return vec![follow.unwrap_or_else(not_followed)];
     };
-    let seek = button(shown, Act::Seek, "Try again", cx);
-    let unfollow = button(shown, Act::Unfollow, "Unfollow", cx);
+    let seek = button(shown, Act::Seek, say!(try_again), cx);
+    let unfollow = button(shown, Act::Unfollow, say!(unfollow), cx);
     let switch = has_a_switch(followed).then(|| switch(shown, cx));
     [seek, unfollow, switch].into_iter().flatten().collect()
 }
@@ -204,17 +203,17 @@ pub fn sections(on: On, cx: &mut Context<Operations>) -> Vec<Div> {
             .justify_end()
             .text_type(on.ladder.caption)
             .text_color(on.theme.muted)
-            .child("Automatic")
+            .child(say!(automatic))
     });
     let mut rows = Vec::new();
     for network in &following.networks {
         rows.push(row(shown(network), cx));
     }
-    let about = group().child(quiet(ABOUT, on));
+    let about = group().child(quiet(say!(new_versions_of_this_networks), on));
     let starts = match following.way {
-        Some(Way::Held) => AUTOMATIC_IS_VOTED,
-        Some(Way::Vote) => STARTING,
-        None => NEEDS_AN_ACCOUNT,
+        Some(Way::Held) => say!(turning_automatic_on_starts_vote),
+        Some(Way::Vote) => STARTING.said(),
+        None => NEEDS_AN_ACCOUNT.said(),
     };
     let body = about.children(head).children(rows).child(quiet(starts, on));
     let votes = vote::open_for(on, Setting::Following).map(|open| vote::open(on, open));

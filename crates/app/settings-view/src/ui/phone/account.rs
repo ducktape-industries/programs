@@ -23,7 +23,7 @@ use crate::ui::photo::Presses;
 use crate::words;
 
 const PAGE: &str = "settings/page";
-const THIS_DEVICE: &str = "Phone";
+const THIS_DEVICE: Words = crate::sentences::phone;
 
 fn invites(
     view: &Settings,
@@ -37,7 +37,7 @@ fn invites(
     if view.session.account.is_none() {
         return page.into_any_element();
     }
-    let title = crate::ui::ADD_COMPUTER;
+    let title = say!(add_computer);
     let head = design::section_head("settings/computer/head", title, ladder, theme);
     let computer = crate::ui::add_computer(cx, theme, ladder);
     let unused = crate::ui::unused_invites(view, cx, theme, ladder);
@@ -61,7 +61,7 @@ pub(super) fn screen(
         Section::Policies => crate::ui::policies::pane(view, cx, ladder, theme),
         Section::Invites => invites(view, cx, ladder, theme),
     };
-    let page = design::page(PAGE, "Account", Nav::Child, ladder, theme);
+    let page = design::page(PAGE, say!(account), Nav::Child, ladder, theme);
     let page = match words::network(&view.session) {
         Some(network) => page.caption(network.to_owned()),
         None => page,
@@ -90,7 +90,7 @@ fn strip(
         .position(|section| *section == shown)
         .unwrap_or_default();
     let picked = sections.clone();
-    let strip = design::composite("settings/strip", Role::TabList, "Account")
+    let strip = design::composite("settings/strip", Role::TabList, say!(account))
         .orientation(Orientation::Horizontal)
         .active(at, picked.len())
         .wrap()
@@ -189,8 +189,8 @@ fn seat_pane(
             .children(crate::ui::trust::sections(view, account, cx, ladder, theme)),
         Seat::Bare(key) => pane
             .child(who(
-                words::UNREGISTERED,
-                words::NO_ACCOUNT_YET.into(),
+                say!(unregistered_key),
+                say!(no_account_yet).into(),
                 Wearer::unknown(),
                 None,
                 ladder,
@@ -210,7 +210,7 @@ fn seat_pane(
         Seat::Stopped(stopped) => pane
             .child(who(
                 &stopped.name,
-                words::AGENT_KEY.into(),
+                say!(key_of_agent).into(),
                 view.accounts.faces().of(stopped.number),
                 None,
                 ladder,
@@ -239,15 +239,15 @@ fn no_account(view: &Settings, ladder: &Ladder, theme: &Theme) -> Stateful<Div> 
     match view.session.account {
         Some(number) if !view.session.signer.is_empty() => quiet(
             "settings/account/none",
-            format!("There is no account {number}."),
+            say!(there_is_no_account_number, number),
             ladder,
             theme,
         ),
         _ => design::empty_state(
             "settings/account/empty",
             "user-round",
-            words::NO_ACCOUNT,
-            words::NO_KEY,
+            say!(no_account),
+            say!(no_host_key_is_selected),
             ladder,
             theme,
         ),
@@ -286,7 +286,7 @@ fn who(
 }
 
 fn keys_head(count: usize, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    design::section_head("settings/keys", words::KEYS, ladder, theme).child(count.to_string())
+    design::section_head("settings/keys", say!(keys), ladder, theme).child(count.to_string())
 }
 
 fn create_account(
@@ -296,12 +296,12 @@ fn create_account(
     theme: &Theme,
 ) -> Stateful<Div> {
     let form = &view.create_account;
-    let problem = problem_of(form, words::CREATE_ACCOUNT.empty);
+    let problem = problem_of(form, words::CREATE_ACCOUNT.empty.said());
     let name = name_input(
         "settings/account/create/name",
         form,
-        words::ACCOUNT_NAME,
-        words::CREATE_ACCOUNT.prompt,
+        say!(account_name),
+        words::CREATE_ACCOUNT.prompt.said(),
     )
     .on_submit(cx.listener(|v: &mut Settings, _: &(), _, cx| v.submit_create_account(cx)));
     let pressed =
@@ -309,16 +309,19 @@ fn create_account(
     let create = design::button(
         "settings/account/create/submit",
         if form.busy() {
-            words::CREATE_ACCOUNT.busy
+            words::CREATE_ACCOUNT.busy.said()
         } else {
-            words::CREATE_ACCOUNT.verb
+            words::CREATE_ACCOUNT.verb.said()
         },
         ladder,
         theme,
         pressed,
     )
     .kind(ButtonKind::Primary)
-    .turns([words::CREATE_ACCOUNT.verb, words::CREATE_ACCOUNT.busy])
+    .turns([
+        words::CREATE_ACCOUNT.verb.said(),
+        words::CREATE_ACCOUNT.busy.said(),
+    ])
     .busy(form.busy());
     column("settings/account/create")
         .gap(design::space::SM)
@@ -330,12 +333,12 @@ fn create_account(
                 .aria_level(2)
                 .text_type(ladder.body)
                 .font_weight(FontWeight::MEDIUM)
-                .child(words::CREATE_ACCOUNT_TITLE),
+                .child(say!(create_an_account)),
         )
-        .child(note(words::CREATE_ACCOUNT_WHY, theme.muted, ladder))
+        .child(note(say!(your_key_isnt_linked_to), theme.muted, ladder))
         .child(
             design::field(name, ladder, theme)
-                .label(words::ACCOUNT_NAME)
+                .label(say!(account_name))
                 .when_some(problem, design::Field::problem),
         )
         .child(div().flex().child(create))

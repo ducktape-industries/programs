@@ -111,6 +111,7 @@ pub struct TestAppContext {
     command_keys: bool,
     shortcuts: Vec<wire::shortcuts::Keyed>,
     keys_unsaid: bool,
+    languages: Vec<String>,
     input_clock: std::time::Duration,
     pub(super) fits: Option<(f32, crate::design::Ladder)>,
 }
@@ -299,7 +300,8 @@ impl TestAppContext {
                 place.name
             );
         }
-        self.host.declare(V::CAPABILITIES);
+        let declares = crate::Manifested::of_view::<V>().declares();
+        self.host.declare(declares.collect());
     }
     fn mount(&mut self, driver: Box<dyn TestDriver>) {
         self.host.reset_connection();
@@ -322,6 +324,10 @@ impl TestAppContext {
             Event::Pointer { touch: self.touch },
             Event::Offset { minutes: 0 },
         ];
+        if !self.languages.is_empty() {
+            let tags = self.languages.clone();
+            facts.push(Event::Locale { tags });
+        }
         if self.undrawn {
             facts.push(Event::Drawn { drawn: false });
         }
@@ -1666,9 +1672,14 @@ impl TestAppContext {
             mac: self.command_keys,
         }
     }
+    /// The reader reads `tags`, the most wanted first: said to the view that is open, and to each opened later as it
+    /// opens.
     pub fn simulate_locale(&mut self, tags: &[&str]) {
-        let tags = tags.iter().map(|tag| tag.to_string()).collect();
-        self.run(vec![Event::Locale { tags }]);
+        let tags: Vec<String> = tags.iter().map(|tag| tag.to_string()).collect();
+        self.languages.clone_from(&tags);
+        if self.driver.is_some() {
+            self.run(vec![Event::Locale { tags }]);
+        }
     }
     /// Assistive technology asks the node `key` for `action`, which it
     /// advertises.

@@ -1,0 +1,562 @@
+{
+  "aa": [
+    "Aa",
+    "가나"
+  ],
+  "agent": [
+    "Agent",
+    "에이전트"
+  ],
+  "agents": [
+    "Agents",
+    "에이전트"
+  ],
+  "align_left": [
+    "Align left",
+    "왼쪽 맞춤"
+  ],
+  "align_top": [
+    "Align top",
+    "위쪽 맞춤"
+  ],
+  "anyone_on_this_network_can": [
+    "Anyone on this network can see and edit these boards.",
+    "이 네트워크의 누구나 이 보드를 보고 고칠 수 있습니다."
+  ],
+  "arrow": [
+    "Arrow",
+    "화살표"
+  ],
+  "ask_agent": [
+    "Ask an agent",
+    "에이전트에게 묻기"
+  ],
+  "ask_the_agent": [
+    "Ask agent",
+    "에이전트에게 묻기"
+  ],
+  "black": [
+    "Black",
+    "검정"
+  ],
+  "blue": [
+    "Blue",
+    "파랑"
+  ],
+  "board_link_copied": [
+    "Board link copied",
+    "보드 링크 복사됨"
+  ],
+  "board_name": [
+    "Board name",
+    "보드 이름"
+  ],
+  "board_not_found": [
+    "Board not found",
+    "보드를 찾을 수 없습니다"
+  ],
+  "boards_in_text": [
+    "boards",
+    "보드"
+  ],
+  "bring_to_front": [
+    "Bring to front",
+    "맨 앞으로 보내기"
+  ],
+  "change_number": [
+    "Change {number}",
+    "변경 {number}"
+  ],
+  "changes": [
+    "Changes",
+    "변경"
+  ],
+  "changes_in_text": [
+    "changes",
+    "변경"
+  ],
+  "check_conversation": [
+    "Check conversation",
+    "대화 확인하기"
+  ],
+  "choose_other_end": [
+    "Choose the other end",
+    "다른 쪽 끝을 고르세요"
+  ],
+  "chosen": [
+    "Chosen",
+    "선택됨"
+  ],
+  "close": [
+    "Close",
+    "닫기"
+  ],
+  "connect_from": [
+    "Connect from",
+    "연결 시작"
+  ],
+  "connect_to": [
+    "Connect to",
+    "연결 대상"
+  ],
+  "connecting_needs_two_shapes_on": [
+    "Connecting needs two shapes on the board.",
+    "연결하려면 보드에 도형이 두 개 있어야 합니다."
+  ],
+  "copied": [
+    "Copied",
+    "복사됨"
+  ],
+  "copy": [
+    "Copy",
+    "복사"
+  ],
+  "copy_board_link": [
+    "Copy board link",
+    "보드 링크 복사"
+  ],
+  "dashed": [
+    "Dashed",
+    "긴 점선"
+  ],
+  "delete": [
+    "Delete",
+    "지우기"
+  ],
+  "deleted_deleted": [
+    "Deleted: {deleted}",
+    "지워짐: {deleted}"
+  ],
+  "deleted_since_gone_of_these": [
+    "Deleted since: {gone} of these {named}",
+    "그 뒤로 지워짐: {named}개 중 {gone}개"
+  ],
+  "diamond": [
+    "Diamond",
+    "마름모"
+  ],
+  "discard": [
+    "Discard",
+    "버리기"
+  ],
+  "dismiss": [
+    "Dismiss",
+    "닫기"
+  ],
+  "dotted": [
+    "Dotted",
+    "점선"
+  ],
+  "draw": [
+    "Draw",
+    "그리기"
+  ],
+  "drawing": [
+    "Drawing",
+    "그림"
+  ],
+  "drawing_by_hand_and_eraser": [
+    "Drawing by hand and the eraser need a pointer. Enter places shapes.",
+    "손으로 그리기와 지우개에는 포인터가 필요합니다. Enter를 누르면 도형이 놓입니다."
+  ],
+  "duplicate": [
+    "Duplicate",
+    "복제"
+  ],
+  "edit_again": [
+    "Edit again",
+    "다시 고치기"
+  ],
+  "edit_here": [
+    "Edit here",
+    "여기서 고치기"
+  ],
+  "edit_text": [
+    "Edit text",
+    "글 고치기"
+  ],
+  "edited_objects": [
+    "Edited {objects, plural, one {# object} other {# objects}}",
+    "개체 {objects}개를 고침"
+  ],
+  "ellipse": [
+    "Ellipse",
+    "타원"
+  ],
+  "enter_chooses_its_ends": [
+    "Enter chooses its ends",
+    "Enter로 양 끝을 고릅니다"
+  ],
+  "enter_chooses_one_shift_and": [
+    "Enter chooses one, Shift and Enter one more",
+    "Enter로 하나를, Shift와 Enter로 하나 더 고릅니다"
+  ],
+  "enter_finds_object_or_edits": [
+    "Enter finds an object, or edits the chosen one",
+    "Enter로 개체를 찾거나, 고른 개체를 고칩니다"
+  ],
+  "enter_places_it": [
+    "Enter places it",
+    "Enter를 누르면 놓입니다"
+  ],
+  "eraser": [
+    "Eraser",
+    "지우개"
+  ],
+  "find_agent": [
+    "Find an agent",
+    "에이전트 찾기"
+  ],
+  "find_object": [
+    "Find an object",
+    "개체 찾기"
+  ],
+  "finding_agents": [
+    "Finding agents",
+    "에이전트를 찾는 중"
+  ],
+  "finish_editing": [
+    "Finish editing",
+    "고치기 끝내기"
+  ],
+  "freehand": [
+    "Freehand",
+    "손 그림"
+  ],
+  "green": [
+    "Green",
+    "초록"
+  ],
+  "grey": [
+    "Grey",
+    "회색"
+  ],
+  "group": [
+    "Group",
+    "묶기"
+  ],
+  "hand": [
+    "Hand",
+    "손"
+  ],
+  "keep_tool": [
+    "Keep the tool",
+    "도구 계속 쓰기"
+  ],
+  "kind_from_from_to_to": [
+    "{kind} from {from} to {to}",
+    "{from}에서 {to}까지 이은 {kind}"
+  ],
+  "light_blue": [
+    "Light blue",
+    "하늘색"
+  ],
+  "light_green": [
+    "Light green",
+    "연초록"
+  ],
+  "light_red": [
+    "Light red",
+    "연빨강"
+  ],
+  "light_violet": [
+    "Light violet",
+    "연보라"
+  ],
+  "line": [
+    "Line",
+    "선"
+  ],
+  "mono": [
+    "Mono",
+    "고정폭"
+  ],
+  "more": [
+    "More",
+    "더 보기"
+  ],
+  "more_objects_chosen": [
+    "{more} objects chosen",
+    "개체 {more}개 선택됨"
+  ],
+  "my_boards": [
+    "My boards",
+    "내 보드"
+  ],
+  "name_has_change_that_wasnt": [
+    "“{name}” has a change that wasn't saved: {why}",
+    "“{name}”에 저장되지 않은 변경이 있습니다: {why}"
+  ],
+  "named_it_title": [
+    "Named it {title}",
+    "이름을 {title, particle, 으로/로} 정함"
+  ],
+  "new_board": [
+    "New board",
+    "새 보드"
+  ],
+  "new_board_wasnt_made_why": [
+    "The new board wasn't made: {why}",
+    "새 보드를 만들지 못했습니다: {why}"
+  ],
+  "no_agent_answers_you_here": [
+    "No agent answers you here yet. Set one up in Agents.",
+    "아직 여기서 답하는 에이전트가 없습니다. ‘에이전트’에서 만드세요."
+  ],
+  "no_changes_yet": [
+    "No changes yet",
+    "아직 변경 없음"
+  ],
+  "no_fill": [
+    "No fill",
+    "채우지 않음"
+  ],
+  "no_such_change": [
+    "No such change",
+    "그런 변경이 없습니다"
+  ],
+  "note": [
+    "Note",
+    "메모"
+  ],
+  "nothing_chosen": [
+    "Nothing chosen",
+    "고른 것 없음"
+  ],
+  "number_id": [
+    "Number {id}",
+    "{id}번"
+  ],
+  "object": [
+    "Object",
+    "개체"
+  ],
+  "objects": [
+    "{objects, plural, one {# object} other {# objects}}",
+    "개체 {objects}개"
+  ],
+  "open_conversation": [
+    "Open conversation",
+    "대화 열기"
+  ],
+  "open_paper": [
+    "open paper",
+    "빈 곳"
+  ],
+  "opening_drawing": [
+    "Opening drawing",
+    "그림을 여는 중"
+  ],
+  "orange": [
+    "Orange",
+    "주황"
+  ],
+  "paste": [
+    "Paste",
+    "붙여넣기"
+  ],
+  "pattern_fill": [
+    "Pattern fill",
+    "무늬로 채우기"
+  ],
+  "press_and_hold_then_drag": [
+    "Press and hold, then drag.",
+    "길게 누른 다음 끄세요."
+  ],
+  "question_sent": [
+    "Question sent",
+    "질문 보냄"
+  ],
+  "reading_your_boards": [
+    "Reading your boards",
+    "내 보드 불러오는 중"
+  ],
+  "rectangle": [
+    "Rectangle",
+    "사각형"
+  ],
+  "red": [
+    "Red",
+    "빨강"
+  ],
+  "redid_redone": [
+    "Redid #{redone}",
+    "#{redone} 다시 실행함"
+  ],
+  "redo": [
+    "Redo",
+    "다시 실행"
+  ],
+  "release_tool_after_drawing": [
+    "Release tool after drawing",
+    "그린 뒤 도구 놓기"
+  ],
+  "rename_board": [
+    "Rename board",
+    "보드 이름 바꾸기"
+  ],
+  "renaming_board": [
+    "Renaming the board",
+    "보드 이름 바꾸는 중"
+  ],
+  "request": [
+    "Request",
+    "요청"
+  ],
+  "retry": [
+    "Retry",
+    "다시 시도"
+  ],
+  "sans": [
+    "Sans",
+    "고딕"
+  ],
+  "saving": [
+    "Saving",
+    "저장하는 중"
+  ],
+  "saving_selection": [
+    "Saving selection",
+    "선택 저장하는 중"
+  ],
+  "see_whole_drawing": [
+    "See the whole drawing",
+    "그림 전체 보기"
+  ],
+  "select": [
+    "Select",
+    "선택"
+  ],
+  "select_multiple": [
+    "Select multiple",
+    "여러 개 선택"
+  ],
+  "selection_wasnt_saved_select_objects": [
+    "The selection wasn't saved. Select the objects again; your question is still here.",
+    "선택이 저장되지 않았습니다. 개체를 다시 고르세요. 질문은 그대로 있습니다."
+  ],
+  "semi_fill": [
+    "Semi fill",
+    "옅게 채우기"
+  ],
+  "send": [
+    "Send",
+    "보내기"
+  ],
+  "send_to_back": [
+    "Send to back",
+    "맨 뒤로 보내기"
+  ],
+  "sending": [
+    "Sending",
+    "보내는 중"
+  ],
+  "show_newer_changes": [
+    "Show newer changes",
+    "새 변경 보기"
+  ],
+  "size_name": [
+    "Size {name}",
+    "크기 {name}"
+  ],
+  "sketch_id": [
+    "Sketch {id}",
+    "스케치 {id}"
+  ],
+  "sketch_place": [
+    "Sketch {place}",
+    "스케치 {place}"
+  ],
+  "solid": [
+    "Solid",
+    "실선"
+  ],
+  "solid_fill": [
+    "Solid fill",
+    "꽉 채우기"
+  ],
+  "something_removed": [
+    "something removed",
+    "지워진 것"
+  ],
+  "styles": [
+    "Styles",
+    "스타일"
+  ],
+  "text": [
+    "Text",
+    "글자"
+  ],
+  "there_is_nothing_earlier_of": [
+    "There is nothing earlier of yours to undo on this board.",
+    "이 보드에는 더 되돌릴 내 변경이 없습니다."
+  ],
+  "this_change_cant_be_redone": [
+    "This change can't be redone, because someone has since changed the same part of the board.",
+    "그 뒤에 누군가 보드의 같은 곳을 바꿔서 이 변경을 다시 실행할 수 없습니다."
+  ],
+  "this_change_cant_be_undone": [
+    "This change can't be undone, because someone has since changed the same part of the board. Undo again to take back the one before it.",
+    "그 뒤에 누군가 보드의 같은 곳을 바꿔서 이 변경을 되돌릴 수 없습니다. 한 번 더 실행 취소하면 그 앞의 변경을 되돌립니다."
+  ],
+  "this_change_didnt_reach_network": [
+    "This change didn't reach the network, so nothing was saved.",
+    "이 변경이 네트워크에 닿지 않아 아무것도 저장되지 않았습니다."
+  ],
+  "undid_undone": [
+    "Undid #{undone}",
+    "#{undone} 실행 취소함"
+  ],
+  "undo": [
+    "Undo",
+    "실행 취소"
+  ],
+  "ungroup": [
+    "Ungroup",
+    "묶음 풀기"
+  ],
+  "update_app_for_freehand_drawing": [
+    "Update the app for freehand drawing and dragging.",
+    "손으로 그리고 끌려면 앱을 업데이트하세요."
+  ],
+  "violet": [
+    "Violet",
+    "보라"
+  ],
+  "waiting_for_selection": [
+    "Waiting for selection",
+    "선택을 기다리는 중"
+  ],
+  "what_should_change": [
+    "What should change?",
+    "무엇을 바꿀까요?"
+  ],
+  "whole_board": [
+    "Whole board",
+    "보드 전체"
+  ],
+  "yellow": [
+    "Yellow",
+    "노랑"
+  ],
+  "you_have_made_no_board": [
+    "You have made no board yet.",
+    "아직 만든 보드가 없습니다."
+  ],
+  "zoom_in": [
+    "Zoom in",
+    "확대"
+  ],
+  "zoom_out": [
+    "Zoom out",
+    "축소"
+  ],
+  "zoom_to_fit": [
+    "Zoom to fit",
+    "전체 맞춤"
+  ],
+  "zoom_to_selection": [
+    "Zoom to selection",
+    "선택한 것에 맞춤"
+  ]
+}

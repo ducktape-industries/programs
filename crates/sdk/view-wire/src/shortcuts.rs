@@ -1,5 +1,6 @@
 //! The shortcuts a view hears for itself: its manifest says each of them ([`Declared`]), the app settles
 //! the keys in force and tells the view ([`Keyed`]), and both write a key for people one way ([`Signs`]).
+use design::sentence::Words;
 use gpui::{Keystroke, Modifiers, OperatingSystem};
 use serde::{Deserialize, Serialize};
 
@@ -28,12 +29,13 @@ impl Act {
         Self::ALL.into_iter().find(|known| known.as_str() == name)
     }
 
-    pub const fn names(self) -> [(&'static str, &'static str); 2] {
+    /// What it is called in every view.
+    pub const fn name(self) -> Words {
         match self {
-            Self::Bold => [("en", "Bold"), ("ko", "굵게")],
-            Self::Italic => [("en", "Italic"), ("ko", "기울임")],
-            Self::Code => [("en", "Code"), ("ko", "코드")],
-            Self::Find => [("en", "Find in what is open"), ("ko", "열린 화면에서 찾기")],
+            Self::Bold => crate::sentences::bold,
+            Self::Italic => crate::sentences::italic,
+            Self::Code => crate::sentences::code,
+            Self::Find => crate::sentences::find,
         }
     }
 
@@ -82,9 +84,10 @@ pub struct Declared {
 impl Declared {
     pub fn of_act(act: Act) -> Self {
         let owned = |(language, name): (&str, &str)| (language.to_owned(), name.to_owned());
+        let names = act.name().in_each();
         Self {
             which: Which::Act(act),
-            names: act.names().map(owned).into(),
+            names: names.map(owned).collect(),
             part: None,
             keys: act.keys().iter().map(|key| (*key).into()).collect(),
             mac: None,

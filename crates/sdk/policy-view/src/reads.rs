@@ -132,14 +132,8 @@ pub struct Items {
 impl Items {
     pub fn said(&self) -> String {
         match self.more {
-            true => says!(
-                format!("{}+ items", self.counted),
-                format!("항목 {}개 이상", self.counted)
-            ),
-            false => says!(
-                design::plural(self.counted as u64, "item", "items"),
-                format!("항목 {}개", self.counted)
-            ),
+            true => say!(counted_items, counted = self.counted),
+            false => say!(count_of_items, count = self.counted),
         }
     }
 }

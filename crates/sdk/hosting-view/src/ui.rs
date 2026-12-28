@@ -8,17 +8,6 @@ use view::{Div, FontWeight};
 use crate::{Answers, Hosted, Mine, Press, Row};
 
 const SHOWN: usize = 3;
-pub const ON_A_NODE: &str =
-    "Part of an app runs on a node, one of the computers that hold this network.";
-const LEAD: &str = "Part of this app runs on a node, one of the computers that hold this network. There it asks to:";
-const NOWHERE: &str = "No node yet, so this part of it is not running.";
-const NO_NODE: &str = "You own no node here. Whoever owns one can run it there.";
-const COMMANDS: &str =
-    "It can run any command on the computer it is on, so it is never opened to everyone from here.";
-const UNNAMED: &str = "It asks for something this page is too old to name, so it is neither allowed nor run from here.";
-const ONLY_YOU: &str =
-    "Only you may use it there. The validators' vote opens it to everyone on this network.";
-const YOURS: &str = "You and all your agents may use it there, and whoever you lend your computers to. The validators' vote opens it to everyone on this network.";
 
 pub struct Shown<'a> {
     pub title: &'a str,
@@ -30,7 +19,7 @@ pub struct Shown<'a> {
 }
 
 fn if_allowed(grant: Capability) -> String {
-    format!("{}, only where its owner also allows it", asks_to(grant))
+    say!(grant_only_where_its_owner, grant = asks_to(grant))
 }
 
 fn beyond<T: PartialEq>(held: &[T], whole: Vec<T>) -> impl Iterator<Item = T> {
@@ -44,7 +33,7 @@ impl Row {
         let grants: Vec<Capability> =
             beyond(&kept, whole.kept.unwrap_or_default().grants).collect();
         let optional: Vec<Capability> = beyond(&self.optional, whole.optional).collect();
-        unnamed(&grants, &optional).then_some(UNNAMED)
+        unnamed(&grants, &optional).then_some(say!(it_asks_for_something_this))
     }
 
     pub fn asks(&self) -> Vec<String> {
@@ -53,11 +42,11 @@ impl Row {
         let rows = whole.kept.unwrap_or_default();
         let grants = beyond(&kept.grants, rows.grants).map(|grant| asks_to(grant).to_owned());
         let targets = beyond(&kept.targets, rows.targets)
-            .map(|target| format!("Write to {target}, signed as that node"));
+            .map(|target| say!(write_to_target_signed_as, target));
         let optional = beyond(&self.optional, whole.optional).map(if_allowed);
         let asks: Vec<String> = grants.chain(targets).chain(optional).collect();
         match asks.is_empty() && !self.lacks.is_empty() {
-            true => vec!["Run there".to_owned()],
+            true => vec![say!(run_there).to_owned()],
             false => asks,
         }
     }
@@ -69,26 +58,26 @@ pub fn short(node: &[u8]) -> String {
 
 fn named(node: &Mine, here: Option<&[u8]>) -> String {
     match here == Some(node.key.as_slice()) {
-        true => format!("{} · this app's node", short(&node.key)),
+        true => say!(key_this_apps_node, key = short(&node.key)),
         false => short(&node.key),
     }
 }
 
 fn runs_on(hosted: &Hosted, here: Option<&[u8]>) -> String {
     if hosted.runs_on.is_empty() {
-        return NOWHERE.to_owned();
+        return say!(no_node_yet_so_this).to_owned();
     }
     let name = |key: &Vec<u8>| match hosted.mine.iter().find(|node| node.key == *key) {
-        Some(node) => format!("Your node · {}", named(node, here)),
+        Some(node) => say!(your_node_here, here = named(node, here)),
         None => short(key),
     };
     let shown: Vec<String> = hosted.runs_on.iter().take(SHOWN).map(name).collect();
     let rest = hosted.runs_on.len().saturating_sub(SHOWN);
     let shown = shown.join(", ");
     match (rest, hosted.more) {
-        (_, true) => format!("{shown} and more"),
+        (_, true) => say!(shown_and_more, shown),
         (0, false) => shown,
-        (rest, false) => format!("{shown} and {} more", design::grouped(rest as u64)),
+        (rest, false) => say!(shown_and_rest_more, shown, rest),
     }
 }
 
@@ -102,8 +91,8 @@ pub(crate) fn never_run(hosted: &Hosted) -> Option<&'static str> {
         unnamed(&hosted.asks, &hosted.optional),
         hosted.asks.contains(&Capability::Shell),
     ) {
-        (true, _) => Some(UNNAMED),
-        (false, true) => Some(COMMANDS),
+        (true, _) => Some(say!(it_asks_for_something_this)),
+        (false, true) => Some(say!(it_can_run_any_command)),
         (false, false) => None,
     }
 }
@@ -112,7 +101,7 @@ fn unstarted(hosted: &Hosted) -> Option<&'static str> {
     let runs_on_mine = hosted.mine.iter().any(|node| node.slot.is_some());
     match (never_run(hosted), hosted.mine.is_empty()) {
         (Some(why), _) if !runs_on_mine => Some(why),
-        (None, true) => Some(NO_NODE),
+        (None, true) => Some(say!(you_own_no_node_here)),
         _ => None,
     }
 }
@@ -148,21 +137,18 @@ pub fn section<V: 'static>(
             .aria_level(2)
             .text_type(ladder.body)
             .font_weight(FontWeight::MEDIUM)
-            .child("On a node"),
+            .child(say!(on_node)),
         div(),
     );
     let asks = hosted.asks.iter().map(|grant| asks_to(*grant).to_owned());
     let optional = hosted.optional.iter().map(|grant| if_allowed(*grant));
     let section = design::section(theme)
         .child(head)
-        .child(design::quiet(LEAD, theme))
+        .child(design::quiet(say!(part_of_this_app_runs), theme))
         .children(asks.chain(optional).map(|words| asked(words, ladder)));
     if !shown.running {
         let later = match never_run(hosted) {
-            None => format!(
-                "Once {} runs here, you choose the node it runs on.",
-                shown.title
-            ),
+            None => say!(once_title_runs_here_you, title = shown.title),
             Some(why) => why.to_owned(),
         };
         return section.child(design::quiet(later, theme));
@@ -175,7 +161,7 @@ pub fn section<V: 'static>(
         return section.children(problem);
     }
     let section = section.child(design::fact(
-        "Runs on",
+        say!(runs_on),
         runs_on(hosted, shown.here),
         ladder,
         theme,
@@ -195,26 +181,18 @@ fn opens(node: &Mine) -> Option<String> {
     let refused = node.refuses.iter();
     let refused = refused.map(|grant| asks_to(*grant).to_lowercase());
     let refused = refused.collect::<Vec<_>>().join(", ");
-    (!refused.is_empty()).then(|| {
-        format!(
-            "Your node does not allow this app to {refused}. Running it there allows that, for every app on that node."
-        )
-    })
+    (!refused.is_empty()).then(|| say!(your_node_does_not_allow, refused))
 }
 
 fn barred(node: &Mine) -> String {
     if !node.cannot.is_empty() {
         let whys = node.cannot.join(". ");
         let whys = whys.trim_end_matches('.');
-        return format!(
-            "Your node's computer cannot run it yet: {whys}. Once that is put right, start your node there again."
-        );
+        return say!(your_nodes_computer_cannot_run, whys);
     }
     let lacks = node.computer_lacks.iter().map(|grant| grant.as_str());
     let lacks = lacks.collect::<Vec<_>>().join(", ");
-    format!(
-        "Your node's computer does not accept what this app asks for. To run it there, add {lacks} to accepts in that computer's halo-node.toml and start it again."
-    )
+    say!(your_nodes_computer_does_not, lacks)
 }
 
 fn node_row<V: 'static>(
@@ -230,32 +208,34 @@ fn node_row<V: 'static>(
     let (row, label, kind, does) = match (node.slot, node.computer_lacks.is_empty()) {
         (Some(id), _) => {
             let for_whom = match &node.answers {
-                Some(Answers::Named(others)) if others.is_empty() => Some(ONLY_YOU),
-                Some(Answers::ItsOwners { .. }) => Some(YOURS),
+                Some(Answers::Named(others)) if others.is_empty() => {
+                    Some(say!(only_you_may_use_it))
+                }
+                Some(Answers::ItsOwners { .. }) => Some(say!(you_and_all_your_agents)),
                 Some(Answers::Named(_) | Answers::Anyone) | None => None,
             };
             let row = row.children(for_whom.map(|words| design::quiet(words, theme)));
             (
                 row,
-                "Stop running it on your node",
+                say!(stop_running_it_on_your),
                 Kind::Outline,
                 Press::Stop(id),
             )
         }
         (None, true) => {
             let opens = opens(node).map(|opens| design::quiet(opens, theme));
-            let name = design::fact("Your node", which.clone(), ladder, theme);
+            let name = design::fact(say!(your_node), which.clone(), ladder, theme);
             let row = row.child(name).children(opens);
             (
                 row,
-                "Run it on your node",
+                say!(run_it_on_your_node),
                 Kind::Primary,
                 Press::Run(node.clone()),
             )
         }
         (None, false) => {
             return row
-                .child(design::fact("Your node", which, ladder, theme))
+                .child(design::fact(say!(your_node), which, ladder, theme))
                 .child(wrong(barred(node), ladder, theme));
         }
     };

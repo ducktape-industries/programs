@@ -34,15 +34,15 @@ pub(crate) enum Unlisted {
 impl Unlisted {
     pub(crate) fn sentence(self) -> &'static str {
         match self {
-            Unlisted::NoCode => "The node does not hold this code yet.",
+            Unlisted::NoCode => say!(node_does_not_hold_this),
             Unlisted::NoView => {
-                "This program draws nothing: no view, so nothing is asked of the host."
+                say!(this_program_draws_nothing_no)
             }
-            Unlisted::NoListedView => "This app cannot read this view's manifest.",
+            Unlisted::NoListedView => say!(this_app_cannot_read_this),
             Unlisted::Unreadable => {
-                "Its view carries a manifest this app cannot read: built for another wire, or asking a capability this app does not have."
+                say!(its_view_carries_manifest_this)
             }
-            Unlisted::AsksNothing => "Its view asks nothing of the host.",
+            Unlisted::AsksNothing => say!(its_view_asks_nothing_of),
         }
     }
 }

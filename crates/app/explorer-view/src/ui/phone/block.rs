@@ -37,9 +37,9 @@ pub(super) fn block(view: &Explorer, height: u64, cx: Cx, k: &Look) -> AnyElemen
 pub(super) fn by_hash(note: &Note, cx: Cx, k: &Look) -> AnyElement {
     gone(
         "explorer-block-unfound",
-        "Block",
+        say!(block),
         "search-x",
-        "Not found",
+        say!(not_found),
         note,
         cx,
         k,
@@ -62,7 +62,7 @@ fn missing(view: &Explorer, height: u64, cx: Cx, k: &Look) -> AnyElement {
             | Loadable::Reloading(Some(_), _),
         ) => crate::ui::page_to_come(
             "explorer-block-loading",
-            words::READING_BLOCK,
+            say!(reading_block),
             &k.theme,
             &k.ladder,
         ),
@@ -79,7 +79,11 @@ fn found(view: &Explorer, block: &BlockRow, cx: Cx, k: &Look) -> AnyElement {
         .shown_failed(&of)
         .map(|sentence| refused(&sentence, cx, k));
     let list = match count {
-        0 => quiet("explorer-block-empty", words::NO_BLOCK_TRANSACTIONS, k),
+        0 => quiet(
+            "explorer-block-empty",
+            say!(no_transactions_in_this_block),
+            k,
+        ),
         _ => tx_window(view, "explorer-block-txs", of, count, Who::Signer, cx, k),
     };
     let list = match k.ladder.narrow {
@@ -101,10 +105,10 @@ fn found(view: &Explorer, block: &BlockRow, cx: Cx, k: &Look) -> AnyElement {
         .when(k.ladder.narrow, Stateful::overflow_y_scroll)
         .child(key_value(
             "explorer-field-hash",
-            "Hash",
+            say!(hash),
             hash(
                 view,
-                ("block-hash", "hash"),
+                ("block-hash", say!(hash_in_text)),
                 &block.id,
                 cx,
                 (&k.ladder, &k.theme),
@@ -113,27 +117,27 @@ fn found(view: &Explorer, block: &BlockRow, cx: Cx, k: &Look) -> AnyElement {
         ))
         .child(key_value(
             "explorer-field-parent",
-            "Parent",
+            say!(parent),
             parent(view, block, cx, k),
             k,
         ))
         .child(key_value(
             "explorer-field-time",
-            "Time",
+            say!(time),
             time_and_age(block.time, k),
             k,
         ))
         .children(proposer(view, block, cx, k))
         .child(key_value(
             "explorer-field-epoch",
-            "Epoch",
+            say!(epoch),
             data(grouped(block.epoch)),
             k,
         ))
         .child(steps(view, block.height, cx, k))
         .child(section(
             "explorer-block-txs-heading",
-            "Transactions",
+            say!(transactions),
             Some(aside(grouped(count as u64), k)),
             k,
         ))
@@ -144,7 +148,7 @@ fn found(view: &Explorer, block: &BlockRow, cx: Cx, k: &Look) -> AnyElement {
 
 fn parent(view: &Explorer, block: &BlockRow, cx: Cx, k: &Look) -> Div {
     let (named, look) = ("parent-hash".to_owned(), (&k.ladder, &k.theme));
-    let hash = short_hash(view, (named, "parent hash"), &block.parent, cx, look);
+    let hash = short_hash(view, (named, say!(parent_hash)), &block.parent, cx, look);
     let hash = hash.text_color(k.theme.muted);
     let Some(previous) = block.height.checked_sub(1) else {
         return hash;
@@ -181,7 +185,12 @@ fn proposer(view: &Explorer, block: &BlockRow, cx: Cx, k: &Look) -> Option<State
         .gap_x(design::space::SM)
         .child(data(words::validator(place)))
         .child(proposer_key(view, key, cx, look).text_color(k.theme.muted));
-    Some(key_value("explorer-field-proposer", "Proposer", value, k))
+    Some(key_value(
+        "explorer-field-proposer",
+        say!(proposer),
+        value,
+        k,
+    ))
 }
 
 fn steps(view: &Explorer, height: u64, cx: Cx, k: &Look) -> Div {

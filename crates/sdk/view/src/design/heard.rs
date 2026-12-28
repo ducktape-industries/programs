@@ -30,10 +30,10 @@ pub fn spelled(key: &str) -> String {
         let fours: Vec<String> = letters.chunks(4).map(|four| four.join(" ")).collect();
         fours.join(", ")
     };
-    let runs: Vec<String> = (key.split('…').map(read))
+    (key.split('…').map(read))
         .filter(|run| !run.is_empty())
-        .collect();
-    runs.join(says!(", then ends ", ", 끝은 "))
+        .reduce(|start, end| say!(start_then_ends_end, start, end))
+        .unwrap_or_default()
 }
 
 /// The results of a person's acts that no word on the screen tells: a row that went, a picture that

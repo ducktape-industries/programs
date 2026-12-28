@@ -1,0 +1,234 @@
+{
+  "account_account": [
+    "account {account}",
+    "계정 {account}"
+  ],
+  "asked_at_since": [
+    "asked at {since}",
+    "{since}에 요청"
+  ],
+  "board_running_queued_more_queued": [
+    "{board} running · {queued_more} queued",
+    "{board}개 실행 중 · {queued_more}개 대기"
+  ],
+  "builds_and_checks_run_on": [
+    "Builds and checks run on a Linux computer or a Mac.",
+    "빌드와 검사는 Linux 컴퓨터나 Mac에서 돌아갑니다."
+  ],
+  "builds_and_checks_run_on_linux": [
+    "Builds and checks run on a Linux computer or a Mac. One shows here once it takes builds.",
+    "빌드와 검사는 Linux 컴퓨터나 Mac에서 돌아갑니다. 빌드를 맡는 컴퓨터가 생기면 여기에 나타납니다."
+  ],
+  "claimed_at_since": [
+    "claimed at {since}",
+    "{since}에 맡음"
+  ],
+  "close": [
+    "Close",
+    "닫기"
+  ],
+  "close_run_id": [
+    "Close run {id}",
+    "실행 {id} 닫기"
+  ],
+  "command": [
+    "Command",
+    "명령"
+  ],
+  "command_in_text": [
+    "command",
+    "명령"
+  ],
+  "compute": [
+    "Compute",
+    "컴퓨트"
+  ],
+  "connects_to": [
+    "Connects to",
+    "연결하는 곳"
+  ],
+  "ended": [
+    "Ended",
+    "끝남"
+  ],
+  "ended_in_text": [
+    "ended",
+    "끝남"
+  ],
+  "environment": [
+    "Environment",
+    "환경"
+  ],
+  "folder_in_text": [
+    "folder",
+    "폴더"
+  ],
+  "how_to_add_computer": [
+    "How to add a computer",
+    "컴퓨터 추가 방법"
+  ],
+  "inputs": [
+    "Inputs",
+    "입력"
+  ],
+  "its_node_only": [
+    "its node only",
+    "자기 노드만"
+  ],
+  "kept_to": [
+    "Kept to",
+    "보관 위치"
+  ],
+  "label": [
+    "Label",
+    "라벨"
+  ],
+  "labels_running_more_running": [
+    "{labels} · {running_more} running",
+    "{labels} · {running_more}개 실행 중"
+  ],
+  "no_account": [
+    "no account",
+    "계정 없음"
+  ],
+  "no_compute_offered": [
+    "No compute offered",
+    "제공된 컴퓨트가 없습니다"
+  ],
+  "no_label": [
+    "no label",
+    "라벨 없음"
+  ],
+  "no_labels": [
+    "no labels",
+    "라벨 없음"
+  ],
+  "no_run_waits_for_node": [
+    "No run waits for a node.",
+    "노드를 기다리는 실행이 없습니다."
+  ],
+  "node": [
+    "Node",
+    "노드"
+  ],
+  "node_key": [
+    "Node key",
+    "노드 키"
+  ],
+  "node_key_in_text": [
+    "node key",
+    "노드 키"
+  ],
+  "node_offer": [
+    "node {offer}",
+    "노드 {offer}"
+  ],
+  "nodes_in_text": [
+    "nodes",
+    "노드"
+  ],
+  "none": [
+    "none",
+    "없음"
+  ],
+  "nothing_outside_its_run": [
+    "nothing outside its run",
+    "실행 밖의 것은 읽지 않음"
+  ],
+  "offers": [
+    "Offers",
+    "제공"
+  ],
+  "oldest_count": [
+    "the oldest {count}",
+    "가장 오래된 {count}개"
+  ],
+  "open": [
+    "Open",
+    "열림"
+  ],
+  "open_in_files": [
+    "Open in Files",
+    "Files에서 열기"
+  ],
+  "open_run_id": [
+    "Open run {id}",
+    "실행 {id} 열기"
+  ],
+  "queued": [
+    "Queued",
+    "대기 중"
+  ],
+  "reading": [
+    "Reading",
+    "불러오는 중"
+  ],
+  "reads": [
+    "Reads",
+    "읽는 곳"
+  ],
+  "reserved": [
+    "Reserved",
+    "예약됨"
+  ],
+  "run": [
+    "Run",
+    "실행"
+  ],
+  "run_id": [
+    "Run {id}",
+    "실행 {id}"
+  ],
+  "run_id_ended": [
+    "Run {id} ended.",
+    "실행 {id, particle, 이/가} 끝났습니다."
+  ],
+  "running": [
+    "Running",
+    "실행 중"
+  ],
+  "show_node_offer": [
+    "Show node {offer}",
+    "노드 {offer} 보기"
+  ],
+  "since": [
+    "Since",
+    "시각"
+  ],
+  "state": [
+    "State",
+    "상태"
+  ],
+  "this_node_runs_nothing_now": [
+    "This node runs nothing now.",
+    "이 노드는 지금 아무것도 실행하지 않습니다."
+  ],
+  "through": [
+    "Through",
+    "요청 경로"
+  ],
+  "toolchain": [
+    "Toolchain",
+    "툴체인"
+  ],
+  "toolchains": [
+    "Toolchains",
+    "툴체인"
+  ],
+  "unread_why": [
+    "unread: {why}",
+    "읽지 못함: {why}"
+  ],
+  "what_it_runs": [
+    "What it runs",
+    "실행 내용"
+  ],
+  "who_asked": [
+    "Who asked",
+    "요청한 사람"
+  ],
+  "word_asked_by_who_run": [
+    "{word}, asked by {who}, {run}, {since}",
+    "{word}, {who} 요청, {run}, {since}"
+  ]
+}

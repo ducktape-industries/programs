@@ -35,7 +35,7 @@ pub(super) fn column(look: Look) -> Div {
 }
 
 pub(super) fn to_come(look: Look<'_>) -> design::Coming<'_> {
-    design::coming("feeds-reading", words::READING, look.ladder, look.theme)
+    design::coming("feeds-reading", say!(reading), look.ladder, look.theme)
 }
 
 pub(super) fn page_to_come(look: Look) -> AnyElement {

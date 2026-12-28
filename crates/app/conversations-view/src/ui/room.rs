@@ -458,16 +458,10 @@ pub fn selection_bar(
         .p(design::space::SM)
         .bg(theme.accent_soft);
     keeps_the_pointer(chat, bar, Pane::Timeline, cx)
-        .child(div().flex_1().child(says!(
-            format!(
-                "{} selected",
-                design::plural(count as u64, "message", "messages")
-            ),
-            format!("메시지 {count}개 선택됨")
-        )))
+        .child(div().flex_1().child(say!(messages_selected, count)))
         .child(button(
             "chat-selection-copy",
-            says!("Copy", "복사"),
+            say!(copy),
             ladder,
             theme,
             copy,

@@ -77,7 +77,15 @@ pub(super) fn copies(
     cx: &mut Context<Nodes>,
 ) -> Div {
     let shown = (words::once(chosen), (chosen as usize).min(most));
-    picker(view, Picked::Copies, words::ONCE, shown, ladder, theme, cx)
+    picker(
+        view,
+        Picked::Copies,
+        say!(when_validators_delete_file),
+        shown,
+        ladder,
+        theme,
+        cx,
+    )
 }
 
 fn choice(
@@ -161,7 +169,7 @@ fn picker_list(
     let closing = cx.listener(|view: &mut Nodes, _: &(), _, cx| view.close_picker(cx));
     let (search, rows) = (&view.storages.search, &view.storages.choices);
     let list = design::picker_list(picked.id(), label, over, search, rows, ladder, theme)
-        .placeholder(words::SEARCH)
+        .placeholder(say!(search))
         .active(picking.active)
         .on_move(moved)
         .on_dismiss(move |window, app| closing(&(), window, app));
@@ -179,8 +187,8 @@ pub(super) fn render(
     let draft = &view.storages.draft;
     let adds = draft.changes.is_none();
     let title = match &draft.changes {
-        Some(name) => format!("{} of {name}", words::CHANGE_SETTINGS),
-        None => words::ADD_STORAGE.to_owned(),
+        Some(name) => say!(change_settings_of_name, name),
+        None => say!(add_storage).to_owned(),
     };
     let title = super::head("nodes-storage-title", title, ladder, theme);
     let section = section.child(title);
@@ -193,14 +201,14 @@ pub(super) fn render(
             return section.child(why).child(cancel_alone(ladder, theme, cx));
         }
         if offered.ready().is_none() {
-            let reading = words::READING_KINDS;
+            let reading = say!(reading_kinds_of_storage);
             let kinds = design::coming("nodes-storage-kinds", reading, ladder, theme).inset();
             let kinds = kinds.names(design::Lead::Nothing, design::placeholder::ROWS);
             let cancel = cancel_alone(ladder, theme, cx).motion(design::shows_if_it_lasts());
             return section.child(kinds.build()).child(cancel);
         }
         if view.kinds().is_empty() {
-            let none = words::NO_KIND.to_owned();
+            let none = say!(no_app_here_runs_storage).to_owned();
             let none = parts::unread("nodes-storage-no-kind", none, theme);
             let software = parts::opens(view, Elsewhere::Software, ladder, theme);
             let cancel = cancel(ladder, theme, cx).into_any_element();
@@ -221,8 +229,8 @@ pub(super) fn render(
         design::alerted(problem.id("nodes-storage-problem"))
     });
     let step = match draft.voting {
-        true => words::VOTING_IT_IN,
-        false => words::TRYING,
+        true => say!(place_works_voting_it_onto),
+        false => say!(node_is_trying_it_it),
     };
     let trying = draft
         .busy()
@@ -242,9 +250,9 @@ pub(super) fn render(
 
 fn whose(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Vec<AnyElement> {
     let draft = &view.storages.draft;
-    let input = Input::new("nodes-storage-name", &draft.name, words::NAME).required(true);
+    let input = Input::new("nodes-storage-name", &draft.name, say!(name)).required(true);
     let name = design::field(input, ladder, theme)
-        .label(words::NAME)
+        .label(say!(name))
         .when_some(draft.wrong_with_its_name(), design::Field::problem);
     let kind = view.draft_offered();
     let at = view.kinds().iter().position(|each| Some(each) == kind);
@@ -252,12 +260,12 @@ fn whose(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) 
     let shown = (shown, at.unwrap_or_default());
     let note = kind.map(|kind| kind.form.note.clone());
     let note = note.filter(|note| !note.is_empty());
-    let kinds = picker(view, Picked::Kind, words::KIND, shown, ladder, theme, cx)
+    let kinds = picker(view, Picked::Kind, say!(kind), shown, ladder, theme, cx)
         .children(note.map(|note| design::row_caption(note, ladder, theme)));
     let mut parts = vec![name.into_any_element(), kinds.into_any_element()];
     let Some(own) = view.draft_own() else {
-        let none = told(words::NO_NODE_FOR_IT, theme.muted, ladder);
-        parts.push(labelled(words::RUNS_ON, none, ladder, theme).into_any_element());
+        let none = told(say!(none_of_your_nodes_can), theme.muted, ladder);
+        parts.push(labelled(say!(runs_on), none, ladder, theme).into_any_element());
         return parts;
     };
     let key = &own.node.key;
@@ -266,7 +274,7 @@ fn whose(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) 
         .iter()
         .position(|each| each.node.key == *key);
     let shown = (node_words(view, key), at.unwrap_or_default());
-    let nodes = picker(view, Picked::Node, words::RUNS_ON, shown, ladder, theme, cx);
+    let nodes = picker(view, Picked::Node, say!(runs_on), shown, ladder, theme, cx);
     parts.push(nodes.into_any_element());
     if !own.node.refuses.is_empty() {
         let refused = own.node.refuses.iter();
@@ -281,7 +289,7 @@ fn whose(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) 
         .any(|node| node.key == *key && node.validator);
     let on_the_node = kind.is_some_and(|kind| kind.form.on_the_node);
     if validates && on_the_node {
-        parts.push(design::quiet(words::FREES_NOTHING, theme).into_any_element());
+        parts.push(design::quiet(say!(this_one_takes_disk_of), theme).into_any_element());
     }
     parts
 }
@@ -300,7 +308,7 @@ fn fields(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
             .secure(field.secret)
             .required(!kept);
         let hint = match kept {
-            true => words::KEPT_SECRET.to_owned(),
+            true => say!(stays_as_it_was_unless).to_owned(),
             false => field.hint.clone(),
         };
         let shown = design::field(input, ladder, theme)
@@ -319,14 +327,14 @@ fn rule(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -
     let chosen = view.draft_copies();
     let mut parts = vec![copies(view, chosen, listed + 1, ladder, theme, cx).into_any_element()];
     if (chosen, listed) == (1, 0) {
-        parts.push(design::quiet(words::ONE_ONLY, theme).into_any_element());
+        parts.push(design::quiet(say!(with_one_storage_losing_it), theme).into_any_element());
     }
     parts
 }
 
 fn cancel(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> design::Button<Click> {
     let press = clicked(cx, |view, cx| view.drop_draft(cx));
-    let (id, label) = ("nodes-storage-cancel", words::CANCEL);
+    let (id, label) = ("nodes-storage-cancel", say!(cancel));
     super::button(id, label, Kind::Outline, press, ladder, theme)
 }
 
@@ -350,11 +358,7 @@ fn foot(
     let refused = view
         .draft_own()
         .is_none_or(|own| !own.node.refuses.is_empty());
-    let label = if adds {
-        words::ADD_STORAGE
-    } else {
-        words::SAVE
-    };
+    let label = if adds { say!(add_storage) } else { say!(save) };
     let press = clicked(cx, |view, cx| view.send_draft(cx));
     let send = super::button(
         "nodes-storage-send",

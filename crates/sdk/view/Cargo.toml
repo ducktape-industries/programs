@@ -50,6 +50,9 @@ words = { path = "../../lib/words" }
 # the layout engine gpui runs (testing::laid)
 taffy = { version = "0.15.0", default-features = false, features = ["std", "taffy_tree", "flexbox", "block_layout", "content_size"], optional = true }
 
+[build-dependencies]
+sentences = { path = "../sentences" }
+
 [dev-dependencies]
 # what a node tells, asked of a host by either name
 node-wire.workspace = true

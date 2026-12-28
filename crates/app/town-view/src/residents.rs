@@ -79,24 +79,24 @@ async fn record(
         entry.is_some_and(|entry| entry.path == **path && matches!(entry.node, NodeRow::Dir { .. }))
     });
     if !real {
-        return Err("Resident ancestors must be real directories, not links".into());
+        return Err(say!(resident_ancestors_must_be_real).into());
     }
     if resident.path != paths.resident {
-        return Err("Resident path is a symlink".into());
+        return Err(say!(resident_path_is_symlink).into());
     }
     let NodeRow::File { file, size, exec } = &resident.node else {
-        return Err("Resident is not a file".into());
+        return Err(say!(resident_is_not_file).into());
     };
     let unfit = *exec || *size > MAX_MANIFEST_BYTES as u64;
     if unfit {
-        return Err("Resident file is executable or too large".into());
+        return Err(say!(resident_file_is_executable_or).into());
     }
     let (owned, guarded) =
         futures::join!(owned(host, account, paths), guarded(host, account, paths));
     owned.and(guarded)?;
     let bytes = file_reads::bytes(host, file).await.map_err(said)?;
     if bytes.len() as u64 != *size {
-        return Err("Incomplete or inconsistent resident read".into());
+        return Err(say!(incomplete_or_inconsistent_resident_read).into());
     }
     Manifest::parse(&bytes, account)
 }
@@ -111,13 +111,13 @@ async fn owned(host: &Host, account: u64, paths: &Paths) -> Result<(), String> {
     )
     .map_err(said)?;
     if home.is_some_and(|owner| owner != me) {
-        return Err("Home owner mismatch".into());
+        return Err(say!(home_owner_mismatch).into());
     }
     if town.as_ref() != Some(&me) {
-        return Err("Town folder owner mismatch".into());
+        return Err(say!(town_folder_owner_mismatch).into());
     }
     if resident != Some(me) {
-        return Err("Resident owner mismatch".into());
+        return Err(say!(resident_owner_mismatch).into());
     }
     Ok(())
 }
@@ -128,9 +128,9 @@ async fn guarded(host: &Host, account: u64, paths: &Paths) -> Result<(), String>
         .query(files_contract::ask::Guarded { path })
         .await
         .map_err(said)?
-        .ok_or("Resident is unguarded; owner-guard the Town folder before saving")?;
+        .ok_or(say!(resident_is_unguarded_owner_guard))?;
     if ![&paths.home, &paths.town, &paths.resident].contains(&&guard) {
-        return Err("Resident guard is outside this account's home".into());
+        return Err(say!(resident_guard_is_outside_this).into());
     }
     let policy = host
         .query(ownership_contract::ask::Effective {
@@ -139,14 +139,14 @@ async fn guarded(host: &Host, account: u64, paths: &Paths) -> Result<(), String>
         })
         .await
         .map_err(said)?
-        .ok_or("No effective resident policy")?;
+        .ok_or(say!(no_effective_resident_policy))?;
     let owner_alone = policy.owner == ownership_contract::Party::Account(account)
         && policy.write == ownership_contract::Writers::Owner
         && !policy.retired
         && policy.switched_to.is_none();
     match owner_alone {
         true => Ok(()),
-        false => Err("Resident requires an active owner-only guard".into()),
+        false => Err(say!(resident_requires_active_owner_only).into()),
     }
 }
 

@@ -42,9 +42,9 @@ impl Told {
             (None, None, None) => (none(named, still.out.is_empty()), None),
         };
         let step = match mends.map(|mine| mine.account.kind) {
-            None | Some(Kind::None) => says!("Add an account", "계정 추가"),
-            Some(Kind::Grant) => says!("Sign in again", "다시 로그인"),
-            Some(Kind::Key) => says!("Enter a new key", "새 키 입력"),
+            None | Some(Kind::None) => say!(add_account),
+            Some(Kind::Grant) => say!(sign_in_again),
+            Some(Kind::Key) => say!(enter_new_key),
         };
         let account = mends.map(|mine| mine.account.name.as_str());
         let path: Vec<&str> = [still.provider.as_str()]
@@ -66,49 +66,18 @@ fn is_running_nowhere(out: &OutOfUse) -> bool {
 
 fn yours(provider: &str, mine: &OutOfUse) -> String {
     match (mine.account.kind, is_running_nowhere(mine)) {
-        (Kind::Grant, false) => says!(
-            format!("Your {provider} account is signed out. Agents answer once you sign in again."),
-            format!("내 {provider} 계정이 로그아웃됐습니다. 다시 로그인하면 에이전트가 답합니다.")
-        ),
-        (Kind::Grant, true) => says!(
-            format!("Your {provider} account isn’t running. Agents answer once you sign in again."),
-            format!("내 {provider} 계정이 작동하지 않습니다. 다시 로그인하면 에이전트가 답합니다.")
-        ),
-        (_, false) => says!(
-            format!("{provider} refused your key. Agents answer once you enter a new one."),
-            format!("{provider}에서 내 키를 거절했습니다. 새 키를 입력하면 에이전트가 답합니다.")
-        ),
-        (_, true) => says!(
-            format!("Your {provider} key isn’t running. Agents answer once you enter it again."),
-            format!("내 {provider} 키가 작동하지 않습니다. 다시 입력하면 에이전트가 답합니다.")
-        ),
+        (Kind::Grant, false) => say!(your_provider_account_is_signed, provider),
+        (Kind::Grant, true) => say!(your_provider_account_isnt_running, provider),
+        (_, false) => say!(provider_refused_your_key_agents, provider),
+        (_, true) => say!(your_provider_key_isnt_running, provider),
     }
 }
 
 fn somebodys(provider: &str, theirs: &OutOfUse, owner: &str) -> String {
     match (theirs.account.kind, is_running_nowhere(theirs)) {
-        (Kind::Grant, false) => says!(
-            format!(
-                "{owner}’s {provider} account is signed out. Agents answer once it’s signed in again."
-            ),
-            format!(
-                "{owner}의 {provider} 계정이 로그아웃됐습니다. 다시 로그인되면 에이전트가 답합니다."
-            )
-        ),
-        (_, true) => says!(
-            format!(
-                "{owner}’s {provider} account isn’t running. Agents answer once it runs again."
-            ),
-            format!(
-                "{owner}의 {provider} 계정이 작동하지 않습니다. 다시 작동하면 에이전트가 답합니다."
-            )
-        ),
-        (_, false) => says!(
-            format!("{provider} refused {owner}’s key. Agents answer once it’s replaced."),
-            format!(
-                "{provider}에서 {owner}의 키를 거절했습니다. 새 키로 바뀌면 에이전트가 답합니다."
-            )
-        ),
+        (Kind::Grant, false) => say!(owner_s_provider_account_is, owner, provider),
+        (_, true) => say!(owner_s_provider_account_isnt, owner, provider),
+        (_, false) => say!(provider_refused_owner_s_key, provider, owner),
     }
 }
 
@@ -118,30 +87,14 @@ fn limited(provider: &str, until: Option<u64>, cx: &App) -> String {
         said.unwrap_or_else(|| design::moment(until, 0))
     });
     match until {
-        Some(until) => says!(
-            format!("{provider}’s usage limit is reached. Agents answer after {until}."),
-            format!("{provider} 사용 한도에 도달했습니다. {until} 이후에 에이전트가 답합니다.")
-        ),
-        None => says!(
-            format!("{provider}’s usage limit is reached. Agents answer once it resets."),
-            format!("{provider} 사용 한도에 도달했습니다. 한도가 풀리면 에이전트가 답합니다.")
-        ),
+        Some(until) => say!(provider_s_usage_limit_is, provider, until),
+        None => say!(provider_s_usage_limit_is_reached, provider),
     }
 }
 
 fn none(provider: &str, has_none: bool) -> String {
     match has_none {
-        true => says!(
-            format!("This network has no {provider} account. Agents answer once one is added."),
-            format!(
-                "이 네트워크에 {provider} 계정이 없습니다. 계정을 추가하면 에이전트가 답합니다."
-            )
-        ),
-        false => says!(
-            format!("No {provider} account here works now. Agents answer once one is added."),
-            format!(
-                "지금 작동하는 {provider} 계정이 없습니다. 계정을 추가하면 에이전트가 답합니다."
-            )
-        ),
+        true => say!(this_network_has_no_provider, provider),
+        false => say!(no_provider_account_here_works, provider),
     }
 }

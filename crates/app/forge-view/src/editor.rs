@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
-use view::{Div, Entity, EventEmitter, Shortcut, Stateful, Words};
+use view::{Div, Entity, EventEmitter, Shortcut, Stateful};
 
 use crate::Forge;
 use crate::blob::Lines;
@@ -19,23 +19,19 @@ use symbols::{Item, Kind, Lookup};
 pub(crate) const SHORTCUTS: &[Shortcut] = &[Shortcut::FIND, BACK, FORWARD, CLOSE, NEXT, PREVIOUS];
 const BACK: Shortcut = Shortcut::new(
     "code/back",
-    Words::new("Back to where you read", "읽던 곳으로"),
+    crate::sentences::back_to_where_you_read,
     &["secondary-["],
 )
 .on_a_mac(&[]);
 const FORWARD: Shortcut = Shortcut::new(
     "code/forward",
-    Words::new("Forward again", "다시 앞으로"),
+    crate::sentences::forward_again,
     &["secondary-]"],
 )
 .on_a_mac(&[]);
-const CLOSE: Shortcut = Shortcut::new("code/close", Words::new("Close the file", "파일 닫기"), &[]);
-const NEXT: Shortcut = Shortcut::new("code/next", Words::new("Next file", "다음 파일"), &[]);
-const PREVIOUS: Shortcut = Shortcut::new(
-    "code/previous",
-    Words::new("Previous file", "이전 파일"),
-    &[],
-);
+const CLOSE: Shortcut = Shortcut::new("code/close", crate::sentences::close_file, &[]);
+const NEXT: Shortcut = Shortcut::new("code/next", crate::sentences::next_file, &[]);
+const PREVIOUS: Shortcut = Shortcut::new("code/previous", crate::sentences::previous_file, &[]);
 
 /// A file open in a tab; a tab never pinned is the preview the next file replaces.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -644,7 +640,7 @@ impl Forge {
             return;
         }
         let title = message.lines().next().unwrap_or_default().to_owned();
-        let label = format!("Opening “{title}”");
+        let label = say!(opening_title, title);
         self.submit(
             forge_contract::Op::ChangeOpen {
                 repo: repo.clone(),
@@ -913,7 +909,7 @@ impl Forge {
             let name = words::path_text(&edit.path);
             let file = name.rsplit('/').next().unwrap_or(&name).to_owned();
             edit.commit = Some(CommitForm {
-                message: TextField::new(format!("Update {file}")),
+                message: TextField::new(say!(update_file, file)),
                 branch: TextField::new(format!("edit/{}", file.replace('.', "-"))),
                 destination: Destination::NewBranch,
                 saving: None,

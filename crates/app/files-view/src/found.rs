@@ -29,7 +29,7 @@ pub(crate) fn field(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
     let clear = design::icon_button(
         "files-find-clear",
         design::icon("x", k.ladder.icon),
-        words::CLEAR_SEARCH,
+        say!(clear_search),
         &k.ladder,
         &k.theme,
         clear,
@@ -70,7 +70,7 @@ pub(crate) fn found(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
 fn scope(asked: &Asked, cx: Cx, k: &Kit) -> Div {
     let choices = [
         ("files/find/here", words::only_in(asked.folder())),
-        ("files/find/everywhere", words::FIND_EVERYWHERE.to_owned()),
+        ("files/find/everywhere", say!(everywhere).to_owned()),
     ];
     let choices =
         choices.map(|(id, label)| (ElementId::Name(id.into()), SharedString::from(label)));
@@ -80,7 +80,7 @@ fn scope(asked: &Asked, cx: Cx, k: &Kit) -> Div {
     });
     let choices = design::segmented(
         "files/find/where",
-        words::FIND_WHERE,
+        say!(where_to_look),
         &k.ladder,
         &k.theme,
         picked,
@@ -113,7 +113,7 @@ fn listed(
     }
     if hits.rows().is_empty() {
         let detail = match asked.under() {
-            ROOT => words::NOT_NAMED_SO.to_owned(),
+            ROOT => say!(any_part_of_name_finds).to_owned(),
             folder => words::not_named_so_in(folder),
         };
         let nothing = words::nothing_named(&asked.text);
@@ -142,7 +142,7 @@ fn listed(
     });
     let rows: Vec<_> = rows.collect();
     let press = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.more_found(cx));
-    let names = ("files-found-more", "results");
+    let names = ("files-found-more", say!(results_in_text));
     let more = design::show_more(hits.further(), names, &k.ladder, &k.theme, press);
     div()
         .flex()
@@ -165,7 +165,13 @@ fn hits_list(view: &Files, hits: &Hits, cx: Cx) -> (Stateful<Div>, Rows) {
         view.finding.stand = stand;
         cx.notify();
     });
-    let list = design::options(FOUND, words::FOUND, &view.finding.stand, held, stands);
+    let list = design::options(
+        FOUND,
+        say!(found_by_name),
+        &view.finding.stand,
+        held,
+        stands,
+    );
     let (list, made) = design::partly(list, hits.goes_on());
     let met = (hits.rows().iter().enumerate()).find(|(at, _)| made.met(*at).is_some());
     let met = met.map(|(_, hit)| hit.entry.path.clone());

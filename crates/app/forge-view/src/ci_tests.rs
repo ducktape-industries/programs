@@ -133,8 +133,16 @@ fn whoever_may_change_the_settings_turns_ci_on_from_the_change_and_its_head_star
         Checks::off(1).on_the_phone(OWNER),
     ];
     for mut cx in screens {
-        assert!(says(&cx, words::CI_OFF), "{:?}", cx.texts());
-        assert!(!says(&cx, words::NO_CHECKS), "{:?}", cx.texts());
+        assert!(
+            says(&cx, say!(workflow_files_are_here_but)),
+            "{:?}",
+            cx.texts()
+        );
+        assert!(
+            !says(&cx, say!(nothing_has_reported_on_this)),
+            "{:?}",
+            cx.texts()
+        );
 
         press(&mut cx, BUTTON);
 
@@ -155,8 +163,16 @@ fn whoever_may_push_starts_the_checks_that_did_not_run() {
         missed().on_the_phone(WRITER),
     ];
     for mut cx in screens {
-        assert!(says(&cx, words::CHECKS_NOT_RUN), "{:?}", cx.texts());
-        assert!(!says(&cx, words::NO_CHECKS), "{:?}", cx.texts());
+        assert!(
+            says(&cx, say!(checks_of_this_change_have)),
+            "{:?}",
+            cx.texts()
+        );
+        assert!(
+            !says(&cx, say!(nothing_has_reported_on_this)),
+            "{:?}",
+            cx.texts()
+        );
 
         press(&mut cx, BUTTON);
 
@@ -173,7 +189,11 @@ fn whoever_may_push_starts_the_checks_that_did_not_run() {
 fn whoever_may_not_push_reads_who_can_start_the_checks_that_did_not_run() {
     let missed = Checks::unstarted(Some(Unstarted::Missed), 1);
     for cx in missed.on_both(REVIEWER) {
-        assert!(says(&cx, words::WHO_MAY_START_CHECKS), "{:?}", cx.texts());
+        assert!(
+            says(&cx, say!(checks_of_this_change_have_not)),
+            "{:?}",
+            cx.texts()
+        );
         assert!(cx.find(BUTTON).is_none(), "{:?}", cx.texts());
     }
 }
@@ -187,8 +207,12 @@ fn a_press_that_started_nothing_says_ci_begins_with_the_next_push() {
     for mut cx in screens {
         press(&mut cx, BUTTON);
 
-        assert!(says(&cx, words::CI_WAITS_FOR_A_PUSH), "{:?}", cx.texts());
-        assert!(!says(&cx, words::CI_OFF), "{:?}", cx.texts());
+        assert!(says(&cx, say!(ci_is_on_it_begins)), "{:?}", cx.texts());
+        assert!(
+            !says(&cx, say!(workflow_files_are_here_but)),
+            "{:?}",
+            cx.texts()
+        );
         assert!(cx.find(BUTTON).is_none(), "{:?}", cx.texts());
     }
 }
@@ -203,8 +227,12 @@ fn a_press_after_someone_else_turned_ci_on_offers_to_start_the_checks_that_did_n
 
         press(&mut cx, BUTTON);
 
-        assert!(says(&cx, words::CHECKS_NOT_RUN), "{:?}", cx.texts());
-        assert!(!says(&cx, words::CI_WAITS_FOR_A_PUSH), "{:?}", cx.texts());
+        assert!(
+            says(&cx, say!(checks_of_this_change_have)),
+            "{:?}",
+            cx.texts()
+        );
+        assert!(!says(&cx, say!(ci_is_on_it_begins)), "{:?}", cx.texts());
         assert!(cx.find(BUTTON).is_some(), "{:?}", cx.texts());
     }
 }
@@ -239,7 +267,11 @@ fn whoever_may_not_reads_who_can() {
 fn a_change_ci_answers_for_shows_no_line() {
     for cx in Checks::unstarted(None, 1).on_both(OWNER) {
         assert!(cx.find(LINE).is_none(), "{:?}", cx.texts());
-        assert!(says(&cx, words::NO_CHECKS), "{:?}", cx.texts());
+        assert!(
+            says(&cx, say!(nothing_has_reported_on_this)),
+            "{:?}",
+            cx.texts()
+        );
     }
 }
 

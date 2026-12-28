@@ -1,0 +1,13 @@
+# What a crate's build script runs over its pack: each sentence by its name, so a name or a value that is wrong does not
+# compile.
+[package]
+name = "sentences"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+language = { path = "../../lib/language", features = ["known"] }
+serde.workspace = true
+serde_json.workspace = true

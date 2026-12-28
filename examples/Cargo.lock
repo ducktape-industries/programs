@@ -229,6 +229,8 @@ dependencies = [
  "abi",
  "identity-contract",
  "program",
+ "sentence",
+ "sentences",
  "sha2",
 ]
 
@@ -643,6 +645,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "language"
+version = "0.1.0"
+
+[[package]]
 name = "libc"
 version = "0.2.189"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -980,6 +986,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
+name = "sentence"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "language",
+]
+
+[[package]]
+name = "sentences"
+version = "0.1.0"
+dependencies = [
+ "language",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "serde"
 version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1121,6 +1144,8 @@ dependencies = [
  "borsh",
  "lz4_flex",
  "program",
+ "sentence",
+ "sentences",
  "serde",
  "serde_json",
 ]
@@ -1400,6 +1425,7 @@ dependencies = [
  "program",
  "programs-contract",
  "qrcodegen",
+ "sentences",
  "serde",
  "serde_json",
  "store",
@@ -1463,11 +1489,13 @@ dependencies = [
  "abi",
  "borsh",
  "describe",
+ "design",
  "error",
  "memchr",
  "node-wire",
  "program",
  "rmp-serde",
+ "sentences",
  "serde",
  "slotmap",
  "strum 0.28.0",

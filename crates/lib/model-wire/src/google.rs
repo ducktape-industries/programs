@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-use crate::sign_in::{Entry, Keyed, Said, Way};
+use crate::sign_in::{Entry, Keyed, Way};
 
 use crate::{
     Block, Class, Event, Failure, Lane, Message, Model, Offered, Reply, Request, ServerTool, Shown,
@@ -18,10 +18,7 @@ pub const BASE: &str = "https://generativelanguage.googleapis.com/v1beta";
 pub const KEY_HEADER: &str = "x-goog-api-key";
 pub const WAYS: &[Way] = &[Way {
     id: "gemini-key",
-    name: Said {
-        english: "Gemini API key",
-        korean: "Gemini API 키",
-    },
+    brand: "Gemini",
     base: BASE,
     entry: Entry::Key(Keyed {
         header: KEY_HEADER,

@@ -2,7 +2,6 @@
 //! what the view holds. Pure, so every state is a unit test. A resident's
 //! cells say nothing: its sync state is not reported.
 use node_wire::Network;
-use view::prelude::*;
 
 use crate::queries::Node;
 
@@ -29,9 +28,9 @@ impl Status {
     /// The one word the Status cell reads.
     pub fn word(&self) -> String {
         match self {
-            Status::InSync => "In sync".into(),
-            Status::Behind(blocks) => format!("{} behind", design::grouped(*blocks)),
-            Status::Quiet { .. } => "Quiet".into(),
+            Status::InSync => say!(in_sync).into(),
+            Status::Behind(blocks) => say!(blocks_behind, blocks = *blocks),
+            Status::Quiet { .. } => say!(quiet).into(),
             Status::Blank => crate::words::NO_VALUE.into(),
         }
     }

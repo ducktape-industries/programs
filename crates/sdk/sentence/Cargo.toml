@@ -1,0 +1,13 @@
+[package]
+name = "sentence"
+edition = "2024"
+version = "0.1.0"
+license.workspace = true
+publish = false
+
+# How a crate says the sentences of its pack: under everything a program or a view is made of, so that store
+# says its own by it too. design brings it to what draws, as design::sentence.
+[dependencies]
+abi = { workspace = true }
+# what a line of a language says once its values are in
+language = { path = "../../lib/language" }

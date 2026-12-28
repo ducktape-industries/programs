@@ -1,5 +1,9 @@
 //! Outside agents: the agent products a person already uses, what each needs to connect from here, and
 //! the ones connected now, each with Disconnect (README).
+
+#[macro_use(say)]
+extern crate view as _;
+
 use abi::AccountNumber;
 use abi::open::Open;
 use connect_contract::{Connection, Contract as Connect, PROGRAM};
@@ -72,10 +76,10 @@ enum Act {
 impl View for Outside {
     const NAME: &'static str = "Outside agents";
     const DESCRIPTION: &'static str = "Connects an agent product you already use, such as Claude, ChatGPT, Claude Code or Codex, to this network as an agent account of yours, and disconnects it.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/bot.svg";
     const TINT: Tint = Tint::Teal;
     const GROUP: &'static str = "More";
-    const SPEAKS: &'static [Tongue] = &[Tongue::Korean];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,
@@ -344,3 +348,5 @@ async fn connected(host: Host, account: Option<AccountNumber>) -> Result<Vec<Con
 }
 
 export_view!(Outside);
+
+view::sentences!();

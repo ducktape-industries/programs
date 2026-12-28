@@ -6,10 +6,6 @@ use design::Said;
 use sketch_contract::{Change, End, Object, Reason};
 use view::accounts::{Names, Principal};
 
-const CONNECTS: &str = "Enter chooses its ends";
-const PLACES: &str = "Enter places it";
-pub const NOT_FOUND: &str = "Board not found";
-
 /// The strip's own line: words of the view's, or whose change was opened, named when drawn.
 pub enum Notice {
     Said(String),
@@ -31,9 +27,9 @@ impl Notice {
             } => {
                 let deleted = match deleted.is_empty() {
                     true => String::new(),
-                    false => format!("Deleted: {}", deleted.join(", ")),
+                    false => say!(deleted_deleted, deleted = deleted.join(", ")),
                 };
-                in_a_line([format!("Change {number}"), called(*by, names), deleted])
+                in_a_line([say!(change_number, number), called(*by, names), deleted])
             }
         }
     }
@@ -50,13 +46,10 @@ fn called(account: u64, names: &Names) -> String {
 
 pub fn change(change: &Change, names: &Names) -> String {
     let did = match (&change.reason, &change.title) {
-        (Reason::Undo(undone), _) => format!("Undid #{undone}"),
-        (Reason::Redo(redone), _) => format!("Redid #{redone}"),
-        (Reason::Edit, Some(title)) if change.objects == 0 => format!("Named it {title}"),
-        (Reason::Edit, _) => {
-            let objects = design::plural(change.objects, "object", "objects");
-            format!("Edited {objects}")
-        }
+        (Reason::Undo(undone), _) => say!(undid_undone, undone),
+        (Reason::Redo(redone), _) => say!(redid_redone, redone),
+        (Reason::Edit, Some(title)) if change.objects == 0 => say!(named_it_title, title),
+        (Reason::Edit, _) => say!(edited_objects, objects = change.objects),
     };
     in_a_line([format!("#{}", change.number), called(change.by, names), did])
 }
@@ -69,9 +62,9 @@ pub fn listed(object: &Object) -> String {
 pub fn kind(kind: Kind) -> &'static str {
     let named = TOOLS.iter().find(|(tool, ..)| *tool == Tool::Draw(kind));
     match (kind, named) {
-        (Kind::Stroke, _) => "Freehand",
+        (Kind::Stroke, _) => say!(freehand),
         (_, Some((_, _, shortcut))) => shortcut.called(),
-        (_, None) => "Object",
+        (_, None) => say!(object),
     }
 }
 
@@ -83,7 +76,7 @@ fn words(object: &Object) -> String {
 impl Paper {
     fn named(&self, id: u64) -> String {
         let Some(object) = self.scene.objects.get(&id) else {
-            return "something removed".to_owned();
+            return say!(something_removed).to_owned();
         };
         let words = words(object);
         match words.is_empty() {
@@ -95,7 +88,7 @@ impl Paper {
     fn joined(&self, end: &End) -> String {
         match end.bound() {
             Some(id) => self.named(id),
-            None => "open paper".to_owned(),
+            None => say!(open_paper).to_owned(),
         }
     }
 
@@ -106,7 +99,7 @@ impl Paper {
         let ends: Vec<String> = object.ends().map(|end| self.joined(end)).collect();
         let kind = kind(object.kind);
         let what = match ends.as_slice() {
-            [from, to] => format!("{kind} from {from} to {to}"),
+            [from, to] => say!(kind_from_from_to_to, kind, from, to),
             _ => kind.to_owned(),
         };
         design::heard([what, words(object)])
@@ -119,8 +112,8 @@ impl Editor {
         let does = match tool {
             Tool::Select => return None,
             Tool::Hand | Tool::Erase | Tool::Draw(Kind::Stroke) => "",
-            Tool::Draw(kind) if kind.connector() => CONNECTS,
-            Tool::Draw(_) => PLACES,
+            Tool::Draw(kind) if kind.connector() => say!(enter_chooses_its_ends),
+            Tool::Draw(_) => say!(enter_places_it),
         };
         Some(design::heard([shortcut.called(), does].map(str::to_owned)))
     }
@@ -131,31 +124,27 @@ impl Editor {
         }
         let mut chosen = self.selected.iter();
         match (chosen.next(), chosen.len()) {
-            (None, _) => "Nothing chosen".to_owned(),
+            (None, _) => say!(nothing_chosen).to_owned(),
             (Some(id), 0) => self.paper.called(*id),
-            (Some(_), more) => format!("{} objects chosen", more + 1),
+            (Some(_), more) => say!(more_objects_chosen, more = more + 1),
         }
     }
 
     pub fn listed_said(&self, id: u64) -> String {
         let chosen = match self.selected.contains(&id) {
-            true => "Chosen",
+            true => say!(chosen),
             false => "",
         };
         let number = match self.paper.is_saved(id) {
-            true => format!("Number {id}"),
+            true => say!(number_id, id),
             false => String::new(),
         };
         design::heard([self.paper.called(id), chosen.to_owned(), number])
     }
 
     pub fn paper_said(&self) -> String {
-        let count = self.paper.scene.objects.len();
-        let count = match count {
-            1 => "1 object".to_owned(),
-            count => format!("{count} objects"),
-        };
-        design::heard(["Drawing".to_owned(), count])
+        let objects = say!(objects, objects = self.paper.scene.objects.len());
+        design::heard([say!(drawing).to_owned(), objects])
     }
 }
 
@@ -163,7 +152,7 @@ impl Sketches {
     pub fn notice_said(&self) -> Option<Said> {
         let e = &self.editor;
         if e.head.is_none() & e.board.is_missing() {
-            return Some(Said::alert(NOT_FOUND));
+            return Some(Said::alert(say!(board_not_found)));
         }
         let refused = self.elsewhere.as_ref().map(|(_, text)| text.as_str());
         let refused = refused.or(self.unread().map(|(_, why)| why));
@@ -179,8 +168,8 @@ impl Sketches {
         let said = e.notice.as_ref();
         let said = said.map(|notice| notice.words(self.accounts.names()));
         let is_sent = e.question.opened.is_some();
-        let said = said.or(is_sent.then(|| "Question sent".to_owned()));
-        let said = said.or(is_joining.then(|| "Choose the other end".to_owned()));
+        let said = said.or(is_sent.then(|| say!(question_sent).to_owned()));
+        let said = said.or(is_joining.then(|| say!(choose_other_end).to_owned()));
         said.map(Said::polite)
     }
 

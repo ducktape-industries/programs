@@ -14,16 +14,6 @@ mod tests;
 
 const FULL: u64 = 1_000_000;
 
-const WAITING: &str = "Its node hasn't taken it yet.";
-
-const LAPSED: &str = "Its provider no longer takes this sign-in.";
-
-const KEY_REFUSED: &str = "Its provider no longer takes this key.";
-
-const NOT_TAKEN: &str = "Its provider asks for a key now, and this account has none.";
-
-const UNTOLD: &str = "Its provider didn't say until when.";
-
 /// One account as its row says it, and nothing its Status tells beside.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Told {
@@ -97,12 +87,12 @@ pub(crate) fn node(
 ) -> (String, Option<String>) {
     let short = short(node);
     let (title, keyed) = match (mine, owner) {
-        (true, _) => ("Your node".to_owned(), true),
-        (false, Some(owner)) => (format!("{owner}'s node"), true),
+        (true, _) => (say!(your_node).to_owned(), true),
+        (false, Some(owner)) => (say!(owner_s_node, owner), true),
         (false, None) => (short.clone(), false),
     };
     let key = keyed.then_some(short);
-    let this = here.then(|| "this app's node".to_owned());
+    let this = here.then(|| say!(this_apps_node).to_owned());
     let note: Vec<String> = key.into_iter().chain(this).collect();
     (title, (!note.is_empty()).then(|| note.join(" · ")))
 }
@@ -121,11 +111,11 @@ pub(crate) fn provider<'a>(
 pub(crate) fn added_by(told: &Told, me: Option<u64>, names: &Names) -> String {
     let owner = told.account.owner;
     if me == Some(owner) {
-        return "Added by you".to_owned();
+        return say!(added_by_you).to_owned();
     }
     match names.name(&Principal::Account(owner)) {
-        Some(name) => format!("Added by {name}"),
-        None => "Added by another account".to_owned(),
+        Some(name) => say!(added_by_name, name),
+        None => say!(added_by_another_account).to_owned(),
     }
 }
 
@@ -142,7 +132,7 @@ fn on_a_bar(status: &AccountStatus, until: u64) -> bool {
 
 fn reached(limit: Option<&Limit>) -> Option<String> {
     let item = limit?.item.as_deref()?;
-    Some(format!("{} limit reached", window(item)))
+    Some(say!(item_limit_reached, item = window(item)))
 }
 
 fn joined(reached: Option<String>, rest: String) -> String {
@@ -154,17 +144,17 @@ fn joined(reached: Option<String>, rest: String) -> String {
 
 fn turned_away(status: &AccountStatus) -> Option<String> {
     Some(match status.refusal_until? {
-        u64::MAX => "Its provider turned a call away.".to_owned(),
-        until => format!(
-            "Its provider asked to wait until {}.",
-            design::moment(until, status.as_of)
+        u64::MAX => say!(its_provider_turned_call_away).to_owned(),
+        until => say!(
+            its_provider_asked_to_wait,
+            as_of = design::moment(until, status.as_of)
         ),
     })
 }
 
 fn unsent(status: &AccountStatus, unreached: &Unreached) -> String {
     let at = design::moment(unreached.at, status.as_of);
-    format!("A call at {at} was not sent: {}", unreached.why)
+    say!(call_at_at_was_not, at, why = unreached.why)
 }
 
 fn standing(
@@ -174,31 +164,35 @@ fn standing(
 ) -> Standing {
     let reached = reached(limit);
     let (lapsed, why_lapsed) = match status.account.kind {
-        Kind::Grant => ("Signed out", LAPSED),
-        Kind::Key => ("Key refused", KEY_REFUSED),
-        Kind::None => ("Refused", NOT_TAKEN),
+        Kind::Grant => (say!(signed_out), say!(its_provider_no_longer_takes)),
+        Kind::Key => (say!(key_refused), say!(its_provider_no_longer_takes_this)),
+        Kind::None => (say!(refused), say!(its_provider_asks_for_key)),
     };
     match (&status.account.state, status.restricted_until) {
-        (State::Waiting, _) => said("Waiting", Tone::Quiet, Some(WAITING.to_owned())),
+        (State::Waiting, _) => said(
+            say!(waiting),
+            Tone::Quiet,
+            Some(say!(its_node_hasnt_taken_it).to_owned()),
+        ),
         (State::Lapsed(_), _) => said(lapsed, Tone::Danger, Some(why_lapsed.to_owned())),
-        (State::Failed(why), _) => said("Not running", Tone::Danger, Some(why.clone())),
+        (State::Failed(why), _) => said(say!(not_running), Tone::Danger, Some(why.clone())),
         (State::Ready, Some(u64::MAX)) => {
-            let note = joined(reached, UNTOLD.to_owned());
-            said("Limited", Tone::Warning, Some(note))
+            let note = joined(reached, say!(its_provider_didnt_say_until).to_owned());
+            said(say!(limited), Tone::Warning, Some(note))
         }
         (State::Ready, Some(until)) if on_a_bar(status, until) => {
-            said("Limited", Tone::Warning, reached)
+            said(say!(limited), Tone::Warning, reached)
         }
         (State::Ready, Some(until)) => {
             let note = joined(
                 reached,
-                format!("Until {}", design::moment(until, status.as_of)),
+                say!(until_as_of, as_of = design::moment(until, status.as_of)),
             );
-            said("Limited", Tone::Warning, Some(note))
+            said(say!(limited), Tone::Warning, Some(note))
         }
         (State::Ready, None) => match unreached {
-            Some(last) => said("Not reached", Tone::Warning, Some(unsent(status, last))),
-            None => said("Ready", Tone::Good, turned_away(status)),
+            Some(last) => said(say!(not_reached), Tone::Warning, Some(unsent(status, last))),
+            None => said(say!(ready), Tone::Good, turned_away(status)),
         },
     }
 }
@@ -210,10 +204,10 @@ pub(crate) fn window(name: &str) -> String {
 
 fn part(name: &str) -> String {
     match name {
-        "five_hour" => "5 hours".to_owned(),
-        "seven_day" => "7 days".to_owned(),
-        "seven_day_opus" => "7 days, Opus".to_owned(),
-        "seven_day_sonnet" => "7 days, Sonnet".to_owned(),
+        "five_hour" => say!(n5_hours).to_owned(),
+        "seven_day" => say!(n7_days).to_owned(),
+        "seven_day_opus" => say!(n7_days_opus).to_owned(),
+        "seven_day_sonnet" => say!(n7_days_sonnet).to_owned(),
         other => model_contract::usage::minutes_of(other).map_or_else(|| other.to_owned(), lasting),
     }
 }
@@ -231,14 +225,14 @@ fn lasting(minutes: u64) -> String {
 }
 
 fn percent(used: u64) -> String {
-    format!("{}% used", used / (FULL / 100))
+    say!(used_used, used = used / (FULL / 100))
 }
 
 fn resets(reset: u64, now: u64) -> String {
     match reset {
-        0 => "Reset time not told".to_owned(),
-        at if at <= now => format!("Reset {}, not read since", design::moment(at, now)),
-        at => format!("Resets {}", design::moment(at, now)),
+        0 => say!(reset_time_not_told).to_owned(),
+        at if at <= now => say!(reset_now_not_read_since, now = design::moment(at, now)),
+        at => say!(resets_now, now = design::moment(at, now)),
     }
 }
 
@@ -260,19 +254,19 @@ fn read_at(status: &AccountStatus) -> Option<String> {
     let seen = periods.max_by_key(|seen| seen.at)?;
     let at = design::moment(seen.at, status.as_of);
     Some(match status.observations.since(seen.revision) {
-        SinceReading::NoChange => format!("As of {at}"),
-        SinceReading::Used | SinceReading::UsedAndUncertain => format!("As of {at} · used since"),
-        SinceReading::Uncertain => format!("As of {at} · may have been used since"),
+        SinceReading::NoChange => say!(as_of_at, at),
+        SinceReading::Used | SinceReading::UsedAndUncertain => say!(as_of_at_used_since, at),
+        SinceReading::Uncertain => say!(as_of_at_may_have, at),
     })
 }
 
 /// Who can make an account that is out of use answer again, told to everyone else.
 pub(crate) fn mended_by(told: &Told, names: &Names) -> Option<String> {
     let owner = names.name(&Principal::Account(told.account.owner));
-    let owner = owner.unwrap_or("The account that added it");
+    let owner = owner.unwrap_or(say!(account_that_added_it));
     match told.account.kind {
-        Kind::Grant => Some(format!("{owner} can sign it in again.")),
-        Kind::Key => Some(format!("{owner} can give it a new key.")),
+        Kind::Grant => Some(say!(owner_can_sign_it_in, owner)),
+        Kind::Key => Some(say!(owner_can_give_it_new, owner)),
         Kind::None => None,
     }
 }
@@ -298,18 +292,15 @@ fn unread(status: &AccountStatus) -> String {
         status.checking,
         &status.last_check,
     ) {
-        (Kind::Key, ..) => "Usage is read only for subscription sign-ins.".to_owned(),
-        (_, State::Lapsed(_), ..) => "Sign in again to read it.".to_owned(),
-        (_, _, true, _) => "Reading it now.".to_owned(),
+        (Kind::Key, ..) => say!(usage_is_read_only_for).to_owned(),
+        (_, State::Lapsed(_), ..) => say!(sign_in_again_to_read).to_owned(),
+        (_, _, true, _) => say!(reading_it_now).to_owned(),
         (_, _, false, Some((at, Reading::Unread(_)))) => {
-            format!("The read at {} failed.", design::moment(*at, now))
+            say!(read_at_now_failed, now = design::moment(*at, now))
         }
         (_, _, false, Some((at, Reading::Windows(_)))) => {
-            format!(
-                "Its provider gave no usage at {}.",
-                design::moment(*at, now)
-            )
+            say!(its_provider_gave_no_usage, now = design::moment(*at, now))
         }
-        (_, _, false, None) => "Not read yet.".to_owned(),
+        (_, _, false, None) => say!(not_read_yet).to_owned(),
     }
 }

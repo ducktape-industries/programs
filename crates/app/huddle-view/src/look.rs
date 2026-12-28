@@ -50,7 +50,7 @@ pub(crate) fn close_note(glyph: Rems, cx: &mut Context<Huddle>) -> Stateful<Div>
         .items_center()
         .justify_center()
         .role(Role::Button)
-        .aria_label("Close")
+        .aria_label(say!(close))
         .focusable()
         .on_click(cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.close_note(cx)))
         .child(design::icon(CLOSE, glyph))

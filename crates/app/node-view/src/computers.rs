@@ -294,7 +294,9 @@ async fn invite(host: &Host) -> Result<Invite, String> {
     let kept: ComputerInvite = abi::decode(output).map_err(|fault| fault.sentence)?;
     let asks = text.is_none();
     let own = text.map(|text| format!("{} '{text}'", kept.join));
-    let line = own.or(kept.line).ok_or(words::NO_LINE)?;
+    let line = own
+        .or(kept.line)
+        .ok_or(say!(network_answered_with_no_line))?;
     Ok(Invite { line, asks })
 }
 

@@ -70,7 +70,7 @@ fn drawn(
     }
     pane.child(design::section_head(
         "nodes-network-head",
-        words::NETWORK,
+        say!(network),
         ladder,
         theme,
     ))
@@ -87,7 +87,7 @@ fn summary(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>
     let mut cells = vec![
         design::figure(
             "nodes-summary-height",
-            words::HEIGHT,
+            say!(height),
             design::grouped(status.height),
             ladder,
             theme,
@@ -95,7 +95,7 @@ fn summary(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>
         .into_any_element(),
         design::figure(
             "nodes-summary-block-time",
-            words::BLOCK_TIME,
+            say!(block_time),
             time,
             ladder,
             theme,
@@ -106,7 +106,7 @@ fn summary(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>
         cells.push(
             design::figure(
                 "nodes-summary-epoch",
-                format!("Epoch {}", design::grouped(epoch.epoch)),
+                say!(epoch_epoch, epoch = epoch.epoch),
                 format!("{} / {}", epoch.into, epoch.length),
                 ladder,
                 theme,
@@ -118,8 +118,8 @@ fn summary(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>
         cells.push(
             design::figure(
                 "nodes-summary-validators",
-                words::VALIDATORS,
-                format!("{} of {}", design::grouped(synced), design::grouped(of)),
+                say!(validators),
+                say!(synced_of_of, synced, of),
                 ladder,
                 theme,
             )
@@ -217,7 +217,7 @@ pub(super) fn status_to_come(
         }
         None => {
             let id = "nodes-status-loading";
-            let status = design::coming(id, words::READING_STATUS, ladder, theme);
+            let status = design::coming(id, say!(reading_node_status), ladder, theme);
             status
                 .rows(design::Lead::Icon, 1)
                 .build()
@@ -243,13 +243,16 @@ fn network_row(
     let answering = tip.answering();
     let tone = if answering { Tone::Good } else { Tone::Danger };
     let caption = [
-        format!("block {}", design::grouped(status.height)),
-        format!("{:.1} s blocks", status.block_time_ms as f64 / 1000.),
+        say!(block_height, height = status.height),
+        say!(
+            blocks_of_seconds,
+            seconds = format_args!("{:.1}", status.block_time_ms as f64 / 1000.)
+        ),
     ];
     let meter = EpochPlace::of(status).map(|epoch| {
         meter(design::meter(
             "nodes-network-epoch",
-            format!("Epoch {}", design::grouped(epoch.epoch)),
+            say!(epoch_epoch, epoch = epoch.epoch),
             format!("{} / {}", epoch.into, epoch.length),
             parts::share(epoch.into, epoch.length),
             ladder,
@@ -292,7 +295,7 @@ fn not_live(
 }
 
 fn members_to_come(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    design::coming("nodes-loading", words::READING_MEMBERS, ladder, theme)
+    design::coming("nodes-loading", say!(reading_members), ladder, theme)
         .rows(design::Lead::Icon, design::placeholder::PAGE)
         .build()
 }
@@ -323,8 +326,8 @@ fn members(
             design::empty_state(
                 "nodes-empty",
                 "server",
-                words::NO_MEMBERS,
-                words::NO_MEMBERS_WHY,
+                say!(no_members),
+                say!(validator_set_of_this_network),
                 ladder,
                 theme,
             )
@@ -334,8 +337,8 @@ fn members(
     let tip = view.tip();
     let mut shown = Vec::new();
     for (validator, id, title) in [
-        (true, "nodes-validators", words::VALIDATORS),
-        (false, "nodes-residents", words::RESIDENTS),
+        (true, "nodes-validators", say!(validators)),
+        (false, "nodes-residents", say!(residents)),
     ] {
         let group: Vec<(usize, &Node)> = nodes
             .iter()
@@ -390,18 +393,18 @@ impl Member {
                 cells.status.word(),
                 parts::tone(&cells.status, tip.answering()),
             ),
-            false => (words::DOESNT_PROPOSE.to_owned(), Tone::Quiet),
+            false => (say!(doesnt_propose).to_owned(), Tone::Quiet),
         };
         let mut caption = Vec::new();
         if this {
-            caption.push(words::THIS_NODE.to_owned());
+            caption.push(say!(this_node_in_text).to_owned());
         }
         caption.extend(node.address.clone());
         match (&cells.status, cells.signed) {
             (Status::Quiet { since: Some(since) }, _) => {
-                caption.push(format!("last signed {}", design::grouped(*since)))
+                caption.push(say!(last_signed_since, since = *since))
             }
-            (_, Some(signed)) => caption.push(format!("signed {}", design::grouped(signed))),
+            (_, Some(signed)) => caption.push(say!(signed_signed, signed)),
             _ => {}
         }
         if let Some(path) = view.peers().path(&node.key).filter(|_| !this) {
@@ -431,7 +434,7 @@ impl Member {
     fn drawn(self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Stateful<Div> {
         let index = self.index;
         let in_use = match self.disk {
-            Some(Disk::InUse(percent)) => format!("{} {percent}%", words::STORAGE),
+            Some(Disk::InUse(percent)) => format!("{} {percent}%", say!(storage)),
             Some(Disk::Coming) | None => String::new(),
         };
         let says = [
@@ -480,7 +483,7 @@ fn storage_meter(disk: Disk, ladder: &Ladder, theme: &Theme) -> AnyElement {
     };
     let meter = meter(design::meter(
         "nodes-row-storage",
-        words::STORAGE,
+        say!(storage),
         format!("{percent}%"),
         f32::from(percent) / 100.,
         ladder,

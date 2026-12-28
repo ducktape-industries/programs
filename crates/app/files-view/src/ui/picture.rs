@@ -11,7 +11,7 @@ pub(super) fn picture(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElemen
     let Some(picture) = file.picture() else {
         let room = design::placeholder::bar(theme.surface_raised).h(TO_COME_H);
         let room = div().child(room.w_full());
-        return design::placeholder::region("files-picture-note", words::READING_PICTURE, room)
+        return design::placeholder::region("files-picture-note", say!(reading_image), room)
             .w_full()
             .into_any_element();
     };
@@ -25,7 +25,7 @@ pub(super) fn picture(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElemen
         view.zoom_picture(own, 1. + pinch.delta, cx)
     });
     let not_drawn = move || {
-        design::quiet(words::NOT_DRAWN, &theme)
+        design::quiet(say!(this_image_does_not_draw), &theme)
             .id("files-picture-note")
             .into_any_element()
     };
@@ -81,17 +81,17 @@ fn zoom(view: &Files, own: Option<f32>, cx: Cx, k: &Kit) -> Div {
         .gap(design::space::SM)
         .pb(design::space::MD)
         .child(
-            design::button("files-zoom-out", words::ZOOM_OUT, &k.ladder, &k.theme, out)
+            design::button("files-zoom-out", say!(zoom_out), &k.ladder, &k.theme, out)
                 .kind(design::Kind::Outline)
                 .enabled(zoomed.shrinks()),
         )
         .child(
-            design::button("files-zoom-in", words::ZOOM_IN, &k.ladder, &k.theme, inside)
+            design::button("files-zoom-in", say!(zoom_in), &k.ladder, &k.theme, inside)
                 .kind(design::Kind::Outline)
                 .enabled(zoomed.grows(own)),
         )
         .child(
-            design::button("files-zoom-fit", words::FIT_WIDTH, &k.ladder, &k.theme, fit)
+            design::button("files-zoom-fit", say!(fit_width), &k.ladder, &k.theme, fit)
                 .kind(design::Kind::Outline)
                 .enabled(!zoomed.is_fitted()),
         )

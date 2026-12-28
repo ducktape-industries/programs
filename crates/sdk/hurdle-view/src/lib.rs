@@ -1,6 +1,10 @@
 //! What a pane that has nothing to show draws while its network is away: a small game, a duck runs
 //! and a press jumps the reeds, over why nothing is here. It stands still before the first press and
 //! after the last one, so nothing moves, and no clock is followed, for someone who does not play.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod draw;
 mod run;
 #[cfg(test)]
@@ -9,7 +13,7 @@ mod tests;
 use gpui::KeyboardButton;
 use view::design::{Ladder, Said, Told};
 use view::prelude::*;
-use view::{FontWeight, MouseDownEvent, read_in};
+use view::{FontWeight, MouseDownEvent};
 
 use run::{Round, STEP_MS, Stands};
 
@@ -84,22 +88,20 @@ impl Render for Hurdles {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ladder = window.ladder();
-        let tongue = read_in(window);
-        let ended = self.ended(tongue).map(Said::polite);
+        let ended = self.ended().map(Said::polite);
         div()
             .id("hurdles-card")
             .relative()
             .w_full()
             .child(self.told.tells("hurdles-ended", ended, cx))
-            .child(self.panel(tongue, &ladder, &theme, cx))
-            .child(self.why(tongue, &ladder, &theme))
+            .child(self.panel(&ladder, &theme, cx))
+            .child(self.why(&ladder, &theme))
     }
 }
 
 impl Hurdles {
     fn panel(
         &self,
-        tongue: Tongue,
         ladder: &Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
@@ -125,7 +127,7 @@ impl Hurdles {
         div()
             .id("hurdles")
             .role(Role::Button)
-            .aria_label(self.label(tongue))
+            .aria_label(self.label())
             .focusable()
             .consumes_keys(KEYS)
             .on_key_down(key)
@@ -138,11 +140,11 @@ impl Hurdles {
             .bg(theme.surface)
             .child(draw::field(&self.round, tall, theme))
             .child(draw::runner(&self.round, tall))
-            .child(self.says(tongue, ladder, theme))
+            .child(self.says(ladder, theme))
     }
 
-    fn why(&self, tongue: Tongue, ladder: &Ladder, theme: &Theme) -> impl IntoElement + use<> {
-        let (title, note) = design::away(&self.chain, tongue);
+    fn why(&self, ladder: &Ladder, theme: &Theme) -> impl IntoElement + use<> {
+        let (title, note) = design::away(&self.chain);
         div()
             .id("hurdles-why")
             .role(Role::Status)
@@ -168,26 +170,20 @@ impl Hurdles {
             )
     }
 
-    fn label(&self, tongue: Tongue) -> String {
-        let (what, jump) = (what(tongue), hint(tongue));
-        match self.ended(tongue) {
-            Some(ended) => format!("{what} {ended} {jump}."),
-            None => format!("{what} {jump}."),
+    fn label(&self) -> String {
+        match self.ended() {
+            Some(ended) => say!(small_game_ended, ended),
+            None => say!(small_game).to_owned(),
         }
     }
 
-    fn ended(&self, tongue: Tongue) -> Option<String> {
+    fn ended(&self) -> Option<String> {
         let count = self.round.count();
-        let said = says!(
-            tongue;
-            format!("The duck fell at {count}."),
-            format!("오리가 넘어졌습니다. {count}점.")
-        );
-        (self.round.stands() == Stands::Over).then_some(said)
+        (self.round.stands() == Stands::Over).then(|| say!(duck_fell_at_count, count))
     }
 
     /// What a press does until the first one, in the middle, and the count from then on, at the right.
-    fn says(&self, tongue: Tongue, ladder: &Ladder, theme: &Theme) -> impl IntoElement + use<> {
+    fn says(&self, ladder: &Ladder, theme: &Theme) -> impl IntoElement + use<> {
         let line = div()
             .absolute()
             .left_0()
@@ -200,21 +196,11 @@ impl Hurdles {
                 .top(HINT_AT)
                 .justify_center()
                 .text_type(ladder.secondary)
-                .child(hint(tongue)),
+                .child(say!(press_to_jump)),
             _ => (line.top(COUNT_AT).justify_end())
                 .child(design::mono(format!("{:05}", self.round.count()))),
         }
     }
 }
 
-fn what(tongue: Tongue) -> &'static str {
-    says!(
-        tongue;
-        "A small game played by eye.",
-        "화면을 보며 하는 미니 게임입니다."
-    )
-}
-
-fn hint(tongue: Tongue) -> &'static str {
-    says!(tongue; "Press to jump", "누르면 점프합니다")
-}
+view::sentences!();

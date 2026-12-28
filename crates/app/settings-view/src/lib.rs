@@ -1,6 +1,10 @@
 //! Account (the view `settings`, which `programs` carries): the seated key's account, its
 //! picture and keys, whom it blocks, the reports where it runs the network and its deletion
 //! (`trust`), what rings it (`rings`), its agents, policies and invites, each a section a route opens (`agents`); `ui/` draws for a pointer, `ui/phone/` for a finger.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod actions;
 mod avatar;
 mod photo;
@@ -21,6 +25,7 @@ use view::prelude::*;
 impl View for Settings {
     const NAME: &'static str = "Account";
     const DESCRIPTION: &'static str = "Your account, its keys, whom it blocks, what rings you, the agents it manages, your policies, and invites.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/circle-user.svg";
     const TINT: Tint = Tint::Pink;
     const CAPABILITIES: &'static [Capability] = &[
@@ -64,3 +69,5 @@ export_view!(Settings);
 
 #[cfg(test)]
 mod tests;
+
+view::sentences!();

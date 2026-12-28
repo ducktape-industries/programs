@@ -64,16 +64,16 @@ pub(crate) enum Kept {
 impl Kept {
     pub(crate) fn words(self) -> &'static str {
         match self {
-            Kept::Taking => words::TAKING,
-            Kept::Held => words::KEPT,
-            Kept::Nowhere => words::NO_VALUE,
+            Kept::Taking => say!(waiting_for_vault_to_take),
+            Kept::Held => say!(kept_by_vault),
+            Kept::Nowhere => say!(no_value_in_vault),
         }
     }
 
     pub(crate) fn puts(self) -> &'static str {
         match self {
-            Kept::Taking | Kept::Held => words::PUT_NEW,
-            Kept::Nowhere => words::PUT_FIRST,
+            Kept::Taking | Kept::Held => words::PUT_NEW.said(),
+            Kept::Nowhere => say!(put_a_value),
         }
     }
 }
@@ -235,7 +235,7 @@ impl OpenSecret {
                 Ok(value) => {
                     let times = open.did.map_or(1, |(times, _)| times + 1);
                     open.shown = Some((id, value));
-                    open.did = Some((times, words::SHOWN));
+                    open.did = Some((times, say!(value_is_shown)));
                 }
                 Err(said) => open.unopened = Some(said),
             }

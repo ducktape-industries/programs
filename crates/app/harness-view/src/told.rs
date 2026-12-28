@@ -15,8 +15,6 @@ use crate::{Agents, day, record, stats, usage, walked, work};
 
 pub(crate) type Told<T> = Option<Entity<T>>;
 
-const ATTACHED: &str = "every subject is made as the view attaches";
-
 pub(crate) fn tell<V: 'static, T: 'static, R>(
     told: &Told<T>,
     cx: &mut Context<V>,
@@ -30,7 +28,8 @@ pub(crate) fn read_of<T>(told: &Told<T>) -> Ref<'_, T> {
 }
 
 pub(crate) fn subject<T>(told: &Told<T>) -> &Entity<T> {
-    told.as_ref().expect(ATTACHED)
+    told.as_ref()
+        .expect("every subject is made as the view attaches")
 }
 
 impl Agents {

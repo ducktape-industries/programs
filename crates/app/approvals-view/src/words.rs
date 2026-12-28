@@ -8,64 +8,6 @@ use view::schema::Unread;
 use crate::describe::{Asks, Said, Told};
 use crate::send::{Over, Stands, Stop, Verb};
 
-pub const TABS: &str = "Requests";
-pub const WAITING: &str = "Waiting";
-pub const HISTORY: &str = "History";
-pub const NONE_WAITING: &str = "Nothing waits for you";
-pub const NONE_WAITING_HINT: &str = "A request someone asks you to approve shows here.";
-pub const NONE_ANSWERED: &str = "No answers yet";
-pub const NONE_ANSWERED_HINT: &str = "A request you approve or decline shows here.";
-pub const NO_READER: &str = "Not signed in";
-pub const NO_READER_HINT: &str = "Your requests show once this app is signed in.";
-pub const GONE: &str = "No such approval";
-pub const GONE_HINT: &str = "This network holds no approval request by that number.";
-pub const READING: &str = "Reading";
-pub const READING_ANSWER: &str = "Sending";
-pub const COPY_LINK: &str = "Copy link";
-pub const COPIED: &str = "Copied";
-pub const ARGUMENTS: &str = "Arguments";
-pub const IN_FULL: &str = "In full";
-pub const PAYLOAD: &str = "Its bytes";
-pub const WAITS_FOR_YOU: &str = "waits for you";
-pub const IN_DOUBT: &str = "Sent, but whether it applied is not known yet.";
-pub const WAITS_NO_MORE: &str = "It no longer waits for you.";
-pub const REQUEST: &str = "Request";
-pub const CAME_FROM: &str = "Where this came from";
-pub const YOUR_VOTE: &str = "Your vote";
-pub const CLEAR: &str = "Clear";
-pub const REVIEW: &str = "Review";
-pub const DONE: &str = "Done";
-pub const TRY_AGAIN: &str = "Try again";
-pub const RECORD: &str = "Record it";
-pub const PASS_ON: &str = "Pass on";
-pub const ALREADY_RAN: &str = "Its op already ran, so it cannot be declined.";
-pub const NEEDS_PRESS: &str = "The app asks you about this one itself. Press Approve again.";
-pub const ONE_PRESS_EACH: &str = "The app asks you about each of these itself, one press at a time";
-pub const RAN: &str = "Ran, and not recorded as answered yet";
-pub const EACH_ON_ITS_OWN: &str =
-    "Each request is signed on its own. One that is refused leaves the others standing.";
-pub const REQUESTS: &str = "Requests";
-pub const UNLIKE: &str = "Unlike the others";
-pub const STILL_WAITING: &str = "Refused, and still waiting for you";
-pub const NEEDS_ANOTHERS: &str = "Needs someone else’s approval, and still waiting for you";
-pub const NOT_KNOWN_YET: &str = "Sent, and not known yet whether it applied";
-pub const OVER: &str = "Over before your answer came, so yours changed nothing";
-pub const APPROVED: &str = "approved";
-pub const DECLINED: &str = "declined";
-pub const PASSED_ON: &str = "passed on";
-pub const NEEDS_ANOTHER: &str = "needs someone else";
-pub const REFUSED: &str = "refused";
-pub const OVER_ALREADY: &str = "over already";
-pub const NOT_KNOWN: &str = "not known yet";
-pub const WAITS_ITS_TURN: &str = "waits its turn";
-pub const NEED_PRESS: &str = "waiting for your press";
-pub const UNRECORDED: &str = "ran, not recorded";
-pub const TODAY: &str = "Today";
-pub const PICK: &str = "Nothing picked";
-pub const PICK_ONE: &str = "Pick a request to read it.";
-pub const PICK_OR_TICK: &str =
-    "Pick a request to read it, or tick several to answer them together.";
-
 /// What the origin's card says under its name, with how the origin stands where its own program says it
 /// in words: a vote, how many agreed.
 pub fn came_from(standing: Option<&Standing>) -> String {
@@ -77,8 +19,8 @@ pub fn came_from(standing: Option<&Standing>) -> String {
         Stage::Waiting { .. } | Stage::UnderWay => None,
     });
     match stands {
-        Some(stands) => format!("{CAME_FROM} · {stands}"),
-        None => CAME_FROM.to_owned(),
+        Some(stands) => format!("{} · {stands}", say!(where_this_came_from)),
+        None => say!(where_this_came_from).to_owned(),
     }
 }
 
@@ -87,54 +29,54 @@ pub fn route_of(route: &str) -> Option<u64> {
 }
 
 pub fn open(what: &str) -> String {
-    format!("Open {what}")
+    say!(open_what, what)
 }
 
 pub fn open_origin(origin: &str) -> String {
-    format!("Open {origin}, where this came from")
+    say!(open_origin_where_this_came, origin)
 }
 
 pub fn tick(count: usize, what: &str) -> String {
     match count {
-        1 => format!("Tick {what}"),
-        count => format!("Tick {count} alike: {what}"),
+        1 => say!(tick_what, what),
+        count => say!(tick_count_alike_what, count, what),
     }
 }
 
 pub fn asked_by(asker: &str) -> String {
-    format!("Asked by {asker}")
+    say!(asked_by_asker, asker)
 }
 
 pub fn answered_when(when: &str) -> String {
-    format!("answered {when}")
+    say!(answered_when, when)
 }
 
 pub fn block(height: u64) -> String {
-    format!("in block {}", view::design::grouped(height))
+    say!(in_block_height, height)
 }
 
 pub fn alike(count: usize) -> String {
-    format!("{count} alike")
+    say!(count_alike, count)
 }
 
 pub fn operations(count: usize) -> String {
     match count {
-        1 => "1 operation".to_owned(),
-        count => format!("{count} operations"),
+        1 => say!(n1_operation).to_owned(),
+        count => say!(count_operations, count),
     }
 }
 
 pub fn together(count: usize) -> String {
     match count {
-        1 => "One operation, asked as a whole.".to_owned(),
-        count => format!("All {count} land together, or none of them does."),
+        1 => say!(one_operation_asked_as_whole).to_owned(),
+        count => say!(all_count_land_together_or, count),
     }
 }
 
 pub fn review_whole(asks: &Asks) -> String {
     match asks {
-        Asks::One(_) => "Review in full".to_owned(),
-        Asks::Several { ops, .. } => format!("Review all {}", ops.len()),
+        Asks::One(_) => say!(review_in_full).to_owned(),
+        Asks::Several { ops, .. } => say!(review_all_ops, ops = ops.len()),
     }
 }
 
@@ -150,14 +92,14 @@ pub fn operation_places(places: &[usize]) -> String {
     let named: Vec<String> = places.iter().map(|at| (at + 1).to_string()).collect();
     let runs_on = places.windows(2).all(|pair| pair[0] + 1 == pair[1]);
     match (named.as_slice(), runs_on) {
-        ([one], _) => format!("Operation {one}"),
-        ([first, .., last], true) => format!("Operations {first} to {last}, alike"),
-        _ => format!("Operations {}, alike", named.join(", ")),
+        ([one], _) => say!(operation_one, one),
+        ([first, .., last], true) => say!(operations_first_to_last_alike, first, last),
+        _ => say!(operations_named_alike, named = named.join(", ")),
     }
 }
 
 pub fn selected(count: usize) -> String {
-    format!("{count} selected")
+    say!(count_selected, count)
 }
 
 pub fn verb_of(verb: Verb, count: usize) -> String {
@@ -166,38 +108,34 @@ pub fn verb_of(verb: Verb, count: usize) -> String {
 
 pub fn sending(verb: Verb, count: usize) -> String {
     match verb {
-        Verb::Approve => format!("Approving {count}"),
-        Verb::Decline => format!("Declining {count}"),
-        Verb::PassOn => format!("Passing {count} on"),
+        Verb::Approve => say!(approving_count, count),
+        Verb::Decline => say!(declining_count, count),
+        Verb::PassOn => say!(passing_count_on, count),
     }
 }
 
 pub fn progress(landed: usize, of: usize, verb: Verb) -> String {
-    let done = match verb {
-        Verb::Approve => APPROVED,
-        Verb::Decline => DECLINED,
-        Verb::PassOn => PASSED_ON,
-    };
-    format!("{landed} of {of} {done}")
+    match verb {
+        Verb::Approve => say!(landed_of_all_approved, landed, all = of),
+        Verb::Decline => say!(landed_of_all_declined, landed, all = of),
+        Verb::PassOn => say!(landed_of_all_passed_on, landed, all = of),
+    }
 }
 
 pub fn tally(counts: &[(usize, &str)]) -> String {
     let some = counts.iter().filter(|(count, _)| *count > 0);
     let said: Vec<String> = some
-        .map(|(count, word)| format!("{count} {word}"))
+        .map(|(count, word)| say!(count_that_stand_so, count, stand = word))
         .collect();
     said.join(", ")
 }
 
-pub fn landed(word: &str, count: usize) -> String {
-    let mut letters = word.chars();
-    let first: String = letters
-        .next()
-        .map(char::to_uppercase)
-        .into_iter()
-        .flatten()
-        .collect();
-    format!("{first}{} · {count}", letters.as_str())
+pub fn landed(verb: Verb, count: usize) -> String {
+    match verb {
+        Verb::Approve => say!(approved_and_count, count),
+        Verb::Decline => say!(declined_and_count, count),
+        Verb::PassOn => say!(passed_on_and_count, count),
+    }
 }
 
 pub fn line(names: &Names, told: &Told, but: Option<usize>) -> String {
@@ -219,9 +157,9 @@ pub fn said_line(names: &Names, said: &Said, but: Option<usize>) -> String {
 
 pub fn runs_on(program: Option<&str>, role: Option<&str>) -> Option<String> {
     match (program, role) {
-        (Some(program), None) => Some(format!("on {program}")),
-        (Some(program), Some(role)) => Some(format!("on {program}, which fills the {role} role")),
-        (None, Some(role)) => Some(format!("on what fills the {role} role")),
+        (Some(program), None) => Some(say!(on_program, program)),
+        (Some(program), Some(role)) => Some(say!(on_program_which_fills_role, program, role)),
+        (None, Some(role)) => Some(say!(on_what_fills_role_role, role)),
         (None, None) => None,
     }
 }
@@ -235,23 +173,23 @@ pub fn moment(millis: u64) -> String {
 }
 
 pub fn ran_unrecorded(why: &str) -> String {
-    format!("The op ran, but your answer is not recorded: {why}")
+    say!(op_ran_but_your_answer, why)
 }
 
 pub fn stands(stands: Stands) -> (&'static str, Tone) {
     match stands {
-        Stands::Refused => (REFUSED, Tone::Danger),
-        Stands::NeedsAnother => (NEEDS_ANOTHER, Tone::Warning),
-        Stands::NeedsPress => (NEED_PRESS, Tone::Quiet),
-        Stands::Unrecorded => (UNRECORDED, Tone::Warning),
-        Stands::Unknown => (NOT_KNOWN, Tone::Warning),
+        Stands::Refused => (say!(refused_in_text), Tone::Danger),
+        Stands::NeedsAnother => (say!(needs_someone_else), Tone::Warning),
+        Stands::NeedsPress => (say!(waiting_for_your_press), Tone::Quiet),
+        Stands::Unrecorded => (say!(ran_not_recorded), Tone::Warning),
+        Stands::Unknown => (say!(not_known_yet), Tone::Warning),
     }
 }
 
 pub fn approve_after(stands: Option<Stands>) -> &'static str {
     match stands {
-        Some(Stands::Refused) => TRY_AGAIN,
-        Some(Stands::Unrecorded) => RECORD,
+        Some(Stands::Refused) => say!(try_again),
+        Some(Stands::Unrecorded) => say!(record_it),
         Some(Stands::NeedsAnother | Stands::NeedsPress | Stands::Unknown) | None => {
             approvals_contract::APPROVE
         }
@@ -260,15 +198,15 @@ pub fn approve_after(stands: Option<Stands>) -> &'static str {
 
 /// The button that hands a request to whoever its op needs.
 pub fn ask(whom: &[String]) -> String {
-    format!("Ask {}", whom.join(", "))
+    say!(ask_whom, whom = whom.join(", "))
 }
 
 pub fn passed_on_by(whom: &str) -> String {
-    format!("{PASSED_ON} by {whom}")
+    say!(passed_on_by_whom, whom)
 }
 
 pub fn waits_for(whom: &[String]) -> String {
-    format!("waits for {}", whom.join(", "))
+    say!(waits_for_whom, whom = whom.join(", "))
 }
 
 pub fn stopped(names: &Names, stop: &Stop, asks: &Asks) -> String {
@@ -278,22 +216,23 @@ pub fn stopped(names: &Names, stop: &Stop, asks: &Asks) -> String {
     };
     let count = ops.len();
     match stop.step.and_then(|step| ops.get(step)) {
-        Some(op) => format!(
-            "Refused at {}: {} None of the {count} landed.",
-            said_line(names, op, None),
-            stop.why
+        Some(op) => say!(
+            refused_at_op_why_none,
+            op = said_line(names, op, None),
+            why = stop.why,
+            count
         ),
-        None => format!("{} None of the {count} landed.", stop.why),
+        None => say!(why_none_of_count_landed, why = stop.why, count),
     }
 }
 
 pub fn answered_by(answered: &Answered, by: &str) -> String {
     match answered {
-        Answered::Failed { why } => format!("failed for {by}: {why}"),
-        Answered::Declined => format!("declined by {by}"),
-        Answered::Sent => format!("sent by {by}"),
+        Answered::Failed { why } => say!(failed_for_by_why, by, why),
+        Answered::Declined => say!(declined_by_by, by),
+        Answered::Sent => say!(sent_by_by, by),
         Answered::Ran | Answered::Approved | Answered::Applied { .. } => {
-            format!("approved by {by}")
+            say!(approved_by_by, by)
         }
     }
 }
@@ -301,16 +240,16 @@ pub fn answered_by(answered: &Answered, by: &str) -> String {
 pub fn over(over: &Over, called: impl Fn(u64) -> String) -> String {
     match over {
         Over::Answered { by, answered } => answered_by(answered, &called(*by)),
-        Over::TakenBack { by } => format!("taken back by {}", called(*by)),
-        Over::Passed { refused: None } => "the vote passed".to_owned(),
+        Over::TakenBack { by } => say!(taken_back_by_by, by = called(*by)),
+        Over::Passed { refused: None } => say!(vote_passed).to_owned(),
         Over::Passed { refused: Some(why) } => {
-            format!("the vote passed, and its op was refused: {why}")
+            say!(vote_passed_and_its_op, why)
         }
     }
 }
 
 pub fn refused_after_the_vote(why: &str) -> String {
-    format!("The vote passed, and the network refused it: {why}")
+    say!(vote_passed_and_network_refused, why)
 }
 
 pub fn approves(answered: &Answered) -> bool {
@@ -330,31 +269,29 @@ pub fn answers(answered: &Answered, count: usize) -> (String, Tone) {
 
 pub fn answered(answered: &Answered) -> (&'static str, Tone) {
     match answered {
-        Answered::Ran => ("Approved", Tone::Good),
-        Answered::Approved => ("Approved", Tone::Good),
-        Answered::Declined => ("Declined", Tone::Danger),
-        Answered::Sent => ("Sent", Tone::Quiet),
-        Answered::Applied { .. } => ("Applied", Tone::Good),
-        Answered::Failed { .. } => ("Failed", Tone::Danger),
+        Answered::Ran => (say!(approved), Tone::Good),
+        Answered::Approved => (say!(approved), Tone::Good),
+        Answered::Declined => (say!(declined), Tone::Danger),
+        Answered::Sent => (say!(sent), Tone::Quiet),
+        Answered::Applied { .. } => (say!(applied), Tone::Good),
+        Answered::Failed { .. } => (say!(failed), Tone::Danger),
     }
 }
 
 pub fn role_unbound(role: &str) -> String {
-    format!("No program fills the {role} role on this network.")
+    say!(no_program_fills_role_role, role)
 }
 
 pub fn bytes_of(len: u64, preview: &str) -> String {
-    format!("{len} bytes: {preview}")
+    say!(bytes_and_preview, bytes = len, preview)
 }
 
 pub fn unread(unread: &Unread) -> String {
     match unread {
         Unread::Refused(refused) => view::design::sentence(refused),
-        Unread::NoProgram => "No program runs under the name the op names.".to_owned(),
-        Unread::NoCode => "The op's program's code is not held where this app reads.".to_owned(),
-        Unread::NoSchema | Unread::BadSchema => {
-            "The op's program does not say how its ops read.".to_owned()
-        }
+        Unread::NoProgram => say!(no_program_runs_under_name).to_owned(),
+        Unread::NoCode => say!(ops_programs_code_is_not).to_owned(),
+        Unread::NoSchema | Unread::BadSchema => say!(ops_program_does_not_say).to_owned(),
     }
 }
 
@@ -380,10 +317,14 @@ mod tests {
     #[test]
     fn a_tally_says_only_what_there_is() {
         assert_eq!(
-            tally(&[(15, APPROVED), (0, DECLINED), (1, REFUSED)]),
+            tally(&[
+                (15, say!(approved_in_text)),
+                (0, say!(declined_in_text)),
+                (1, say!(refused_in_text)),
+            ]),
             "15 approved, 1 refused"
         );
-        assert_eq!(landed(APPROVED, 15), "Approved · 15");
+        assert_eq!(landed(Verb::Approve, 15), "Approved · 15");
     }
 
     #[test]

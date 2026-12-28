@@ -73,8 +73,10 @@ impl Lists {
         let heads = cx.follow::<ChainHeads>((), |lists: &mut Lists, head, cx| match head {
             Ok(head) => lists.ticks(head.time, cx),
             Err(refused) => {
-                let refused = format!("{}: the chain's heads refused: {refused}", Requests::NAME);
-                cx.host().log(refused);
+                cx.host().log(format!(
+                    "{}: the chain's heads refused: {refused}",
+                    Requests::NAME
+                ));
             }
         });
         let mut lists = Lists {
@@ -246,7 +248,7 @@ fn day_of(at: u64, now: Option<u64>) -> String {
     let day = design::day(at);
     let today = now.is_some_and(|now| design::day(now) == day);
     match today {
-        true => words::TODAY.to_owned(),
+        true => say!(today).to_owned(),
         false => day,
     }
 }
@@ -288,13 +290,13 @@ fn gathered_bar(
     let review = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| {
         view.go(Screen::Gathered, cx);
     });
-    let review = design::button("approval-review", words::REVIEW, ladder, theme, review)
+    let review = design::button("approval-review", say!(review), ladder, theme, review)
         .kind(design::Kind::Primary);
     let clear = view.answering.batch().is_none().then(|| {
         let clear = cx.listener(|view: &mut Requests, _: &ClickEvent, window, cx| {
             view.clear(window, cx);
         });
-        design::button("approval-clear", words::CLEAR, ladder, theme, clear)
+        design::button("approval-clear", say!(clear), ladder, theme, clear)
             .kind(design::Kind::Quiet)
     });
     div()
@@ -325,8 +327,8 @@ fn unsigned(view: &Requests, ladder: &Ladder, theme: &Theme) -> AnyElement {
     design::empty_state(
         "approvals-unsigned",
         "circle-check",
-        words::NO_READER,
-        words::NO_READER_HINT,
+        say!(not_signed_in),
+        say!(your_requests_show_once_this),
         ladder,
         theme,
     )
@@ -334,7 +336,7 @@ fn unsigned(view: &Requests, ladder: &Ladder, theme: &Theme) -> AnyElement {
 }
 
 fn reading(ladder: &Ladder, theme: &Theme) -> AnyElement {
-    design::coming("approvals-list-reading", words::READING, ladder, theme)
+    design::coming("approvals-list-reading", say!(reading), ladder, theme)
         .rows(design::Lead::Nothing, design::placeholder::PAGE)
         .build()
         .into_any_element()
@@ -354,7 +356,7 @@ fn tabs(
             view.pick_tab(*tab, cx);
         }
     });
-    let bar = design::composite("approval-tabs", Role::TabList, words::TABS)
+    let bar = design::composite("approval-tabs", Role::TabList, say!(requests))
         .orientation(design::Orientation::Horizontal)
         .wrap()
         .active(at, Tab::ALL.len())
@@ -427,7 +429,10 @@ fn waiting_list(
         return reading(ladder, theme);
     };
     if waiting.asked.is_empty() {
-        let words = (words::NONE_WAITING, words::NONE_WAITING_HINT);
+        let words = (
+            say!(nothing_waits_for_you),
+            say!(request_someone_asks_you_to),
+        );
         return none(name, words, ladder, theme);
     }
     let ticks = waiting.takes_ticks();
@@ -460,7 +465,7 @@ fn waiting_list(
         cx.notify();
     });
     let stand = &view.waiting_stand;
-    let (rows, made) = design::rows(name, words::WAITING, stand, held.collect(), moved);
+    let (rows, made) = design::rows(name, say!(waiting), stand, held.collect(), moved);
     let (ladder, theme) = (*ladder, *theme);
     let paint = cx.processor(move |view: &mut Requests, at: usize, _, cx| {
         let lists = view.lists.as_ref().map(Entity::get);
@@ -593,7 +598,7 @@ fn stopped(view: &Requests, numbers: &[u64]) -> Option<(u64, String, Tone)> {
         1 => design::capital(word),
         of => {
             let alike = stops.iter().filter(|(_, other)| *other == stands);
-            format!("{} of {of} {word}", alike.count())
+            say!(alike_of_all_and_word, alike = alike.count(), all = of, word)
         }
     };
     Some((n, said, tone))
@@ -655,7 +660,7 @@ fn does(names: &Names, waiting: &Waiting, group: &Group) -> Vec<Does> {
     let first = &waiting.asked[group.first()];
     match (&*first.asks, group.varies) {
         (Asks::One(said), None) => {
-            let vote = said.vote().map(|_| (ui::VOTE, words::YOUR_VOTE.to_owned()));
+            let vote = said.vote().map(|_| (ui::VOTE, say!(your_vote).to_owned()));
             vec![Does::of(vote, words::said_line(names, said, None))]
         }
         (Asks::One(said), Some(varies)) => {
@@ -711,7 +716,7 @@ fn history_list(
         return reading(ladder, theme);
     }
     if lists.answers.count() == 0 {
-        let words = (words::NONE_ANSWERED, words::NONE_ANSWERED_HINT);
+        let words = (say!(no_answers_yet), say!(request_you_approve_or_decline));
         return none(name, words, ladder, theme);
     }
     let given = lists.given();
@@ -730,7 +735,7 @@ fn history_list(
         cx.notify();
     });
     let stand = &view.history_stand;
-    let rows = design::rows(name, words::HISTORY, stand, held.collect(), moved);
+    let rows = design::rows(name, say!(history), stand, held.collect(), moved);
     let (rows, made) = design::partly(rows, lists.answers.goes_on());
     let (ladder, theme) = (*ladder, *theme);
     let paint = cx.processor(move |view: &mut Requests, at: usize, _, _| {
@@ -867,5 +872,5 @@ fn answered_row(
 fn more_row(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     design::row("approval-history-more", ladder, theme)
         .min_h(ladder.row_tall)
-        .child(design::reading("reading", words::READING, theme))
+        .child(design::reading("reading", say!(reading), theme))
 }

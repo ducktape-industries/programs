@@ -1,0 +1,252 @@
+//! What a view says to a reader whose language it does not bring, or whose network words it better: played by a reader's
+//! languages and a network's answers, read off the screen.
+use profile_contract::{Contract, Numbers, Query, Reply, Spoken, Wording};
+use serde::{Deserialize, Serialize};
+
+use crate::methods;
+use crate::prelude::*;
+use crate::sentence::{Given, Line, Pack, Written, said_with};
+use crate::testing::{FakeHost, Standings, TestAppContext};
+
+type Asked = methods::Query<Contract>;
+
+const ENGLISH: Written<'static> = Written {
+    plurals: "one: i = 1 and v = 0",
+    between: ",",
+    zero: '0',
+    last: 3,
+    others: 3,
+    least: 1,
+};
+const KOREAN: Written<'static> = Written {
+    plurals: "",
+    ..ENGLISH
+};
+pub(crate) const OURS: Pack = Pack {
+    of: "letters-view",
+    languages: &[("en", ENGLISH), ("ko", KOREAN)],
+};
+const KIT: Pack = Pack {
+    of: "kit",
+    languages: &[("en", ENGLISH), ("ko", KOREAN)],
+};
+pub(crate) const SEND: Line = line(&OURS, "send", &["Send", "보내기"], true);
+const SIGN: Line = line(&OURS, "sign", &["Sign", "서명"], false);
+const LEFT: Line = line(
+    &OURS,
+    "left",
+    &[
+        "{n, plural, one {# letter} other {# letters}}",
+        "편지 {n}통",
+    ],
+    true,
+);
+const CLOSE: Line = line(&KIT, "close", &["Close", "닫기"], true);
+
+const fn line(
+    pack: &'static Pack,
+    name: &'static str,
+    lines: &'static [&'static str],
+    is_open: bool,
+) -> Line {
+    Line {
+        pack,
+        name,
+        lines,
+        is_open,
+    }
+}
+
+/// A sentence its crate brings in English and Korean.
+pub(crate) const fn in_both(lines: &'static [&'static str]) -> Words {
+    Words::of(line(&OURS, "in_both", lines, true))
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Letters;
+
+impl View for Letters {
+    const NAME: &'static str = "Letters";
+    const PACK: Option<&'static Pack> = Some(&OURS);
+}
+
+impl Render for Letters {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .child(SEND.said())
+            .child(SIGN.said())
+            .child(said_with(LEFT, &[("n", Given::Number(3))]))
+            .child(CLOSE.said())
+    }
+}
+
+/// A network with Japanese for every sentence but the kit's, and each question it was asked.
+#[derive(Clone)]
+pub(crate) struct Network {
+    lines: std::rc::Rc<std::cell::RefCell<Vec<Wording>>>,
+    asked: std::rc::Rc<std::cell::RefCell<Vec<Query>>>,
+}
+
+fn wording(line: Line, says: &str) -> Wording {
+    Wording {
+        of: line.pack.of.into(),
+        name: line.name.into(),
+        english: line.english().into(),
+        line: says.into(),
+    }
+}
+
+impl Network {
+    fn new(lines: &[Wording]) -> Self {
+        Self {
+            lines: std::rc::Rc::new(lines.to_vec().into()),
+            asked: Default::default(),
+        }
+    }
+
+    pub(crate) fn in_japanese() -> Self {
+        Self::new(&[
+            wording(SEND, "送信"),
+            wording(SIGN, "拒否"),
+            wording(LEFT, "手紙{n}通"),
+        ])
+    }
+
+    pub(crate) fn answers(&self, host: &FakeHost, language: &'static str) -> Standings<Contract> {
+        let network = self.clone();
+        host.handle::<Asked>(move |query| Ok(network.answer(query, language)));
+        host.stand::<Contract>()
+    }
+
+    fn answer(&self, query: Query, language: &str) -> Reply {
+        self.asked.borrow_mut().push(query.clone());
+        let lines = self.lines.borrow();
+        let lines_of = |of: &str| lines.iter().filter(|line| line.of == of).cloned().collect();
+        match query {
+            Query::Spoken { of, .. } => Reply::Spoken(Spoken {
+                language: language.into(),
+                numbers: Some(Numbers {
+                    plurals: String::new(),
+                    between: ",".into(),
+                    zero: "0".into(),
+                    last: 3,
+                    others: 3,
+                    least: 1,
+                }),
+                worded: (of.into_iter())
+                    .filter(|of| lines.iter().any(|line| line.of == *of))
+                    .map(|of| (of, lines.len() as u64))
+                    .collect(),
+            }),
+            Query::Said { of, .. } => Reply::Said(store::PageResponse {
+                height: 0,
+                items: lines_of(&of),
+                next: None,
+            }),
+            other => panic!("the kit asks no {other:?}"),
+        }
+    }
+
+    fn asked(&self) -> Vec<Query> {
+        std::mem::take(&mut self.asked.borrow_mut())
+    }
+}
+
+fn opened(languages: &[&str]) -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    cx.simulate_locale(languages);
+    cx
+}
+
+#[test]
+fn a_reader_is_spoken_to_in_the_first_language_of_theirs_the_view_brings() {
+    let said = |languages: &[&str]| {
+        let mut cx = opened(languages);
+        cx.open::<Letters>();
+        cx.texts()
+    };
+    let korean = ["보내기", "서명", "편지 3통", "닫기"];
+    let english = ["Send", "Sign", "3 letters", "Close"];
+    assert_eq!(said(&["ko-KR", "en-US"]), korean);
+    assert_eq!(said(&["ja", "ko"]), korean, "no network has Japanese here");
+    assert_eq!(said(&["en-GB", "ko"]), english);
+    assert_eq!(said(&["ja"]), english);
+    assert_eq!(said(&[]), english);
+}
+
+#[test]
+fn a_view_speaks_a_language_its_network_puts_and_no_line_of_a_sentence_no_network_may_word() {
+    let network = Network::in_japanese();
+    let mut cx = opened(&["ja-JP", "ko"]);
+    let _stands = network.answers(&cx.host(), "ja");
+    cx.open::<Letters>();
+    assert_eq!(cx.texts(), ["送信", "Sign", "手紙3通", "Close"]);
+}
+
+#[test]
+fn nothing_is_drawn_until_the_network_says_whether_it_has_the_language_and_any_answer_ends_that() {
+    let network = Network::in_japanese();
+    let mut cx = opened(&["ja"]);
+    cx.host().never::<Asked>();
+    cx.open::<Letters>();
+    assert!(cx.texts().is_empty());
+    let _stands = network.answers(&cx.host(), "ja");
+    cx.host().answer_held::<Asked>();
+    cx.run_until_parked();
+    assert_eq!(cx.texts(), ["送信", "Sign", "手紙3通", "Close"]);
+
+    let mut cx = opened(&["ja"]);
+    cx.host().never::<Asked>();
+    cx.open::<Letters>();
+    assert!(cx.texts().is_empty());
+    (cx.host()).refuse::<Asked>(methods::refusal::NOT_CONNECTED, "no node");
+    cx.host().answer_held::<Asked>();
+    cx.run_until_parked();
+    assert_eq!(cx.texts(), ["Send", "Sign", "3 letters", "Close"]);
+
+    let mut cx = opened(&["ko"]);
+    cx.host().never::<Asked>();
+    cx.open::<Letters>();
+    assert_eq!(cx.texts(), ["보내기", "서명", "편지 3통", "닫기"]);
+}
+
+#[test]
+fn a_view_opens_in_the_words_it_closed_in_with_no_node_to_ask() {
+    let network = Network::in_japanese();
+    let mut cx = opened(&["ja"]);
+    let stands = network.answers(&cx.host(), "ja");
+    cx.open::<Letters>();
+    cx.close();
+    drop(stands);
+    cx.host().never::<Asked>();
+    cx.open::<Letters>();
+    assert_eq!(cx.texts(), ["送信", "Sign", "手紙3通", "Close"]);
+}
+
+#[test]
+fn a_line_the_network_puts_is_said_at_once_and_only_what_moved_is_read() {
+    let network = Network::new(&[]);
+    let mut cx = opened(&["ko"]);
+    let stands = network.answers(&cx.host(), "ko");
+    cx.open::<Letters>();
+    let of = |query: &Query| match query {
+        Query::Spoken { of, .. } => of.clone(),
+        other => panic!("{other:?}"),
+    };
+    let asked = network.asked();
+    assert_eq!(of(asked.last().unwrap()), ["letters-view", "kit"]);
+    network.lines.borrow_mut().push(wording(CLOSE, "접기"));
+    stands.moved();
+    cx.run_until_parked();
+    assert_eq!(cx.texts(), ["보내기", "서명", "편지 3통", "접기"]);
+    let read = |query: &Query| match query {
+        Query::Said { of, .. } => Some(of.clone()),
+        _ => None,
+    };
+    let asked = network.asked();
+    assert_eq!(asked.iter().filter_map(read).collect::<Vec<_>>(), ["kit"]);
+    network.lines.borrow_mut().clear();
+    stands.moved();
+    cx.run_until_parked();
+    assert_eq!(cx.texts(), ["보내기", "서명", "편지 3통", "닫기"]);
+}

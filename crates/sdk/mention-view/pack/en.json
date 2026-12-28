@@ -1,0 +1,12 @@
+{
+  "a_network_may_word": {
+    "answers_why": "Answers {why}",
+    "emoji": "Emoji",
+    "people": "People",
+    "rooms": "Rooms"
+  },
+  "no_network_may_word": {
+    "its_manager_only": "its manager only",
+    "listed_people_only": "listed people only"
+  }
+}

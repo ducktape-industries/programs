@@ -4,7 +4,9 @@ use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, unexpected_repl
 use ownership_contract::{Query as OwnershipQuery, Reply as OwnershipReply, network_owners_or};
 
 use crate::state::{ENTRIES, OWNERS};
-use crate::{AccountNumber, Entry, Kind, LOGO, PageRequest, PageResponse, Value, kind_of, kinds};
+use crate::{
+    AccountNumber, Entry, GroupId, Kind, LOGO, PageRequest, PageResponse, Value, kind_of, kinds,
+};
 
 pub(crate) fn blob_line(name: &str) -> Vec<u8> {
     [name.as_bytes(), &[0]].concat()
@@ -87,6 +89,12 @@ fn taken(name: &str) -> Result<Kind, Error> {
 }
 
 fn a_member_of_the_owners(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
+    owners_of(ctx)?;
+    ctx.sender_account()
+}
+
+/// The group that owns the network, asked by one of its members.
+pub(crate) fn owners_of(ctx: &ExecCtx) -> Result<GroupId, Error> {
     let account = ctx.sender_account()?;
     let Some(group) = network_owners_or(ctx, &OWNERS)? else {
         return Err(unauthorized(
@@ -96,7 +104,7 @@ fn a_member_of_the_owners(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
     let ownership = ctx.env().role(abi::role::OWNERSHIP)?.clone();
     let asked = OwnershipQuery::InGroup { group, account };
     match ctx.query::<OwnershipQuery, OwnershipReply>(&ownership, &asked)? {
-        OwnershipReply::InGroup(true) => Ok(account),
+        OwnershipReply::InGroup(true) => Ok(group),
         OwnershipReply::InGroup(false) => Err(unauthorized(format!(
             "account {account} is no member of group {group}, whose members write the profile. {}",
             ctx.env().ask_to_sign("one of them", "this op")

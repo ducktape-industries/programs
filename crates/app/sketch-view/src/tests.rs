@@ -641,7 +641,10 @@ fn doubt_ends_once_the_head_passes_its_last_height_for_an_edit_and_for_a_new_boa
     cx.run_until_parked();
     cx.update(&editor, |v, _, cx| {
         assert!(v.editor.paper.pending.is_empty());
-        assert_eq!(v.editor.rejected[0].1, writes::NEVER_LANDED);
+        assert_eq!(
+            v.editor.rejected[0].1,
+            say!(this_change_didnt_reach_network)
+        );
         v.open(Route::default(), cx);
         v.create(cx);
         assert!(!v.can_create());
@@ -651,7 +654,7 @@ fn doubt_ends_once_the_head_passes_its_last_height_for_an_edit_and_for_a_new_boa
     cx.run_until_parked();
     cx.update(&editor, |v, _, _| {
         assert!(v.can_create());
-        assert!(matches!(&v.creating, Creating::Refused(why) if why == writes::NEVER_LANDED));
+        assert!(matches!(&v.creating, Creating::Refused(why) if why == say!(this_change_didnt_reach_network)));
     });
     assert_eq!(cx.host().requests::<Submit<sketch::Sketch>>().len(), 2);
 }

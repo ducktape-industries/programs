@@ -1,5 +1,9 @@
 //! The part of an app that runs on a node, as a view shows it: what it asks for there, the nodes it
 //! runs on, and running it on a node of the reader's or stopping it (README).
+
+#[macro_use(say)]
+extern crate view as _;
+
 use futures::future::{join_all, try_join_all};
 use halo_contract::{
     Capability, Contract as Halo, Grants, PlacementId, lacking, unheld, unsaid_of_owners,
@@ -24,7 +28,7 @@ pub use computer::{
 };
 pub use door::{Door, door};
 pub use standing::Standing;
-pub use ui::{ON_A_NODE, Shown, asked, section, short};
+pub use ui::{Shown, asked, section, short};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hosted {
@@ -390,3 +394,5 @@ pub fn stopped(voted: Result<RoleVote, Undone>) -> Option<Undone> {
         Err(undone) => Some(undone),
     }
 }
+
+view::sentences!();

@@ -127,7 +127,7 @@ impl RoomItem {
 
     pub(crate) fn label(&self) -> Words {
         match self {
-            RoomItem::Open => Words::new("Open", "열기"),
+            RoomItem::Open => crate::sentences::open,
             RoomItem::CopyLink(_) => words::COPY_LINK,
             RoomItem::Details => words::CHANNEL_DETAILS,
         }

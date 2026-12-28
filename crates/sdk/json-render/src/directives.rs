@@ -230,22 +230,22 @@ fn zone(written: &str) -> Option<f64> {
 
 fn day_of(millis: f64) -> String {
     let (year, month, day) = civil(millis.div_euclid(86_400_000.0) as i64);
-    format!("{month}/{day}/{year}")
+    say!(day_in_numbers, month, day, year)
 }
 
 fn relative(diff: f64) -> String {
-    let suffix = match diff > 0.0 {
-        true => "ago",
-        false => "from now",
-    };
     let seconds = (diff.abs() / 1000.0).floor() as i64;
     let (minutes, hours, days) = (seconds / 60, seconds / 3600, seconds / 86_400);
-    match (days, hours, minutes) {
-        _ if diff == 0.0 => "just now".to_owned(),
-        (1.., _, _) => format!("{days}d {suffix}"),
-        (_, 1.., _) => format!("{hours}h {suffix}"),
-        (_, _, 1..) => format!("{minutes}m {suffix}"),
-        _ => format!("{seconds}s {suffix}"),
+    match (diff > 0.0, days, hours, minutes) {
+        _ if diff == 0.0 => say!(just_now).to_owned(),
+        (true, 1.., _, _) => say!(days_ago, days),
+        (true, _, 1.., _) => say!(hours_ago, hours),
+        (true, _, _, 1..) => say!(minutes_ago, minutes),
+        (true, ..) => say!(seconds_ago, seconds),
+        (false, 1.., _, _) => say!(days_from_now, days),
+        (false, _, 1.., _) => say!(hours_from_now, hours),
+        (false, _, _, 1..) => say!(minutes_from_now, minutes),
+        (false, ..) => say!(seconds_from_now, seconds),
     }
 }
 

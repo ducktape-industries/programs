@@ -78,12 +78,10 @@ pub fn op(change: Change) -> programs_contract::Op {
 fn change(pack: &Pack, app: &Offered, whose: Whose) -> Result<Change, String> {
     let title = &app.title;
     if whose == Whose::AtFounding {
-        return Err(format!(
-            "{title} is added only when a network is founded: a new name has to name its owner."
-        ));
+        return Err(say!(title_is_added_only_when, title));
     }
     let change = schedule_view::adds(app, &pack.roles);
-    change.ok_or_else(|| format!("The node's catalog names no code for {title}."))
+    change.ok_or_else(|| say!(nodes_catalog_names_no_code, title))
 }
 
 async fn schedules(host: &Host, changes: Vec<Change>) -> Went {
@@ -153,7 +151,7 @@ pub(crate) async fn add(
         ..Update::default()
     };
     let titles: Vec<&str> = apps.iter().map(|(app, _)| app.title.as_str()).collect();
-    let says = format!("This adds {} to the network.", joined(&titles));
+    let says = say!(this_adds_titles_to_network, titles = joined(&titles));
     let reached = apps.iter();
     let reached = reached.filter_map(|(app, _)| every_link_words(&pack, &every_link, &app.id));
     let says: Vec<String> = [says].into_iter().chain(reached).collect();

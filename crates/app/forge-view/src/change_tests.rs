@@ -255,7 +255,11 @@ fn what_stands_in_a_merges_way_is_said_in_forges_words_and_keeps_it_off() {
 fn a_way_to_merge_this_view_cannot_read_leaves_merge_off_and_says_so() {
     for mut cx in on_both_designs() {
         merges(&mut cx, abi::open::Open::carried(vec![u8::MAX]));
-        assert!(cx.has_text(words::MERGES_ANOTHER_WAY), "{:?}", cx.texts());
+        assert!(
+            cx.has_text(say!(this_repository_merges_in_way)),
+            "{:?}",
+            cx.texts()
+        );
         assert!(disabled(&cx, "forge-merge"));
     }
 }
@@ -644,15 +648,23 @@ fn a_diff_of_several_pages_shows_its_first_while_the_rest_is_read() {
         "what it adds is not read yet"
     );
     cx.simulate_range("forge-diff", read - 20..read + 1);
-    assert!(cx.is_reading(words::READING_THE_REST), "{:?}", cx.texts());
+    assert!(
+        cx.is_reading(say!(reading_rest_of_diff)),
+        "{:?}",
+        cx.texts()
+    );
 
     let last = b"src/gen/file_263.rs".to_vec();
     cx.update(&view, |forge, _, cx| {
         forge.single_file(Some(last.clone()), cx)
     });
     cx.run_until_parked();
-    assert!(cx.is_reading(words::READING_THE_REST), "{:?}", cx.texts());
-    assert!(!cx.has_text(words::NO_CHANGES), "{:?}", cx.texts());
+    assert!(
+        cx.is_reading(say!(reading_rest_of_diff)),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(!cx.has_text(say!(no_changes)), "{:?}", cx.texts());
 
     cx.host().handle::<Ask>(|query| Ok(answer_in_pages(&query)));
     cx.host().answer_held::<Ask>();
@@ -662,7 +674,11 @@ fn a_diff_of_several_pages_shows_its_first_while_the_rest_is_read() {
     cx.run_until_parked();
     assert_eq!(diff_lines(&cx), 264 * ROWS_OF_A_FILE);
     assert_eq!(counted(&cx, "forge-files-added"), "+792");
-    assert!(!cx.is_reading(words::READING_THE_REST), "{:?}", cx.texts());
+    assert!(
+        !cx.is_reading(say!(reading_rest_of_diff)),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]
@@ -731,7 +747,11 @@ fn the_rest_of_a_diff_that_is_refused_says_why_and_reads_again() {
     cx.run_until_parked();
     let why = refusal("refused-capacity").message;
     assert!(cx.has_text(&why), "{:?}", cx.texts());
-    assert!(!cx.is_reading(words::READING_DIFF.said), "{:?}", cx.texts());
+    assert!(
+        !cx.is_reading(&words::READING_DIFF.said),
+        "{:?}",
+        cx.texts()
+    );
     cx.host().handle::<Ask>(|query| Ok(answer_in_pages(&query)));
     cx.simulate_click("forge-diff-retry");
     cx.run_until_parked();
@@ -1663,13 +1683,21 @@ fn a_form_out_when_the_app_closed_is_offered_again_and_never_sent_by_itself() {
     assert_eq!(title.as_deref(), Some("Clean up"));
     assert_eq!(body.as_deref(), Some("Drop the old path"));
     cx.simulate_seconds(15);
-    assert!(says(&cx, crate::words::UNANSWERED), "{:?}", cx.texts());
+    assert!(
+        says(&cx, say!(not_answered_yet_check_whether)),
+        "{:?}",
+        cx.texts()
+    );
     assert!(cx.host().requests::<SubmitForge>().is_empty());
 
     cx.simulate_submit("forge-change-title");
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<SubmitForge>().len(), 1);
-    assert!(!says(&cx, crate::words::UNANSWERED), "{:?}", cx.texts());
+    assert!(
+        !says(&cx, say!(not_answered_yet_check_whether)),
+        "{:?}",
+        cx.texts()
+    );
     view.read(|forge| assert!(forge.forms.is_empty(), "applied, it goes"));
     let (_, view) = booted_beside("default", 1, &cx);
     view.read(|forge| assert!(forge.forms.is_empty(), "and its record with it"));

@@ -44,47 +44,47 @@ enum Does {
 const START: Act = Act {
     id: "task-start",
     icon: "play",
-    said: Words::new("Start", "시작"),
+    said: crate::sentences::start,
     does: Does::Sets(Word::Active),
 };
 const DONE: Act = Act {
     id: "task-done",
     icon: "circle-check",
-    said: Words::new("Mark done", "완료로 표시"),
+    said: crate::sentences::mark_done,
     does: Does::Sets(Word::Done),
 };
 const CANCEL: Act = Act {
     id: "task-cancel",
     icon: "x",
-    said: Words::new("Cancel task", "할 일 취소"),
+    said: crate::sentences::cancel_task,
     does: Does::Sets(Word::Cancelled),
 };
 const REOPEN: Act = Act {
     id: "task-reopen",
     icon: "rotate-ccw",
-    said: Words::new("Open again", "다시 열기"),
+    said: crate::sentences::open_again,
     does: Does::Sets(Word::Todo),
 };
 const RENAME: Act = Act {
     id: "task-rename-open",
     icon: "pencil",
-    said: Words::new("Rename", "제목 바꾸기"),
+    said: crate::sentences::rename,
     does: Does::Types(Field::Title),
 };
 const WRITE_BRIEF: Act = Act {
     id: "task-brief-open",
     icon: "file-text",
-    said: Words::new("Write a brief", "설명 쓰기"),
+    said: crate::sentences::write_brief,
     does: Does::Types(Field::Brief),
 };
 const CHANGE_BRIEF: Act = Act {
-    said: Words::new("Change the brief", "설명 수정"),
+    said: crate::sentences::change_brief,
     ..WRITE_BRIEF
 };
 const ADD_LINK: Act = Act {
     id: "task-link-open",
     icon: "link",
-    said: Words::new("Add a link", "링크 추가"),
+    said: crate::sentences::add_link,
     does: Does::Types(Field::Link),
 };
 

@@ -19,7 +19,7 @@ use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
 
 use super::*;
-use crate::call::{CHANNEL, HUDDLE, NEVER_OPENED, Stage};
+use crate::call::{CHANNEL, HUDDLE, Stage};
 
 mod heard;
 mod screens;
@@ -694,7 +694,11 @@ fn an_open_that_never_landed_ends_the_call_once_no_block_can_hold_it() {
     heads.send(at(10));
     cx.run_until_parked();
     assert!(cx.has_text("Call ended"), "{:?}", cx.texts());
-    assert!(shows(&cx, NEVER_OPENED), "{:?}", cx.texts());
+    assert!(
+        shows(&cx, say!(call_never_reached_network)),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]
@@ -1843,7 +1847,7 @@ fn a_view_updated_during_a_call_in_a_huddle_tells_the_huddle_and_calls_no_one_ag
     cx.run_until_parked();
     let told = told.borrow();
     let why = told.first().map(|told| String::from_utf8_lossy(&told.body));
-    assert_eq!(why.as_deref(), Some(CUT));
+    assert_eq!(why.as_deref(), Some(say!(this_screen_was_closed_or)));
     assert_eq!(cx.host().requests::<VoiceJoinRoom>().len(), 1);
 }
 

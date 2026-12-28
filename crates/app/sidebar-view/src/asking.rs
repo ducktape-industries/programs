@@ -7,7 +7,7 @@ use view::wire::{
     KeyClaim, TextChange,
     keyboard::{Key, Named},
 };
-use view::{Div, Edges, Point, Stateful, particle};
+use view::{Div, Edges, Point, Stateful};
 
 use crate::menu::Over;
 use crate::offered::Listed;
@@ -15,9 +15,9 @@ use crate::render::pressable;
 use crate::tidy::sentence;
 use crate::{DESK, Sidebar, words};
 
-const HOW: Words = Words::new("How should it be tidied?", "어떻게 정리할까요?");
-const WHO_TIDIES: Words = Words::new("Who tidies?", "누가 정리할까요?");
-const FIND_AN_AGENT: Words = Words::new("Find an agent", "에이전트 찾기");
+const HOW: Words = crate::sentences::how_should_it_be_tidied;
+const WHO_TIDIES: Words = crate::sentences::who_tidies;
+const FIND_AN_AGENT: Words = crate::sentences::find_agent;
 const ASK: &str = "desk-tidy-ask";
 const LINE: &str = "desk-tidy-line";
 const SAID: &str = "desk-tidy-said";
@@ -461,16 +461,12 @@ impl Sidebar {
         if said.is_empty() {
             return None;
         }
-        let list = design::composite(
-            SAID,
-            Role::ListBox,
-            says!("What you said before", "이전 요청"),
-        )
-        .active(ask.on.unwrap_or(0), said.len())
-        .on_move(cx.processor(|view, at: usize, _, cx| view.stand_on(Some(at), cx)))
-        .on_press(cx.listener(|view, press: &Press, window, cx| {
-            view.tidy_as_before(press.index, window, cx)
-        }));
+        let list = design::composite(SAID, Role::ListBox, say!(what_you_said_before))
+            .active(ask.on.unwrap_or(0), said.len())
+            .on_move(cx.processor(|view, at: usize, _, cx| view.stand_on(Some(at), cx)))
+            .on_press(cx.listener(|view, press: &Press, window, cx| {
+                view.tidy_as_before(press.index, window, cx)
+            }));
         let items = list.items();
         let rows = said.into_iter().enumerate().map(|(at, said)| {
             let clock = design::icon("clock", ladder.icon_sheet).text_color(theme.muted);
@@ -498,10 +494,7 @@ impl Sidebar {
     ) -> Option<Stateful<Div>> {
         let (tidied, undo) = self.tidied().zip(self.undoable())?;
         let agent = self.agent_name(tidied.agent);
-        let undoes = says!(
-            format!("Undo {agent}'s tidy"),
-            format!("{} 정리한 내용 실행 취소", particle::subject(&agent))
-        );
+        let undoes = say!(undo_agent_s_tidy, agent);
         let says = match undo.took_off() {
             Some(removed) => format!("{undoes} · {removed}"),
             None => undoes,
@@ -588,12 +581,9 @@ impl Sidebar {
                 return design::refused(TIDIERS, why, ladder, theme, again).into_any_element();
             }
             Listed::Agents(_) if self.named_tidier().is_some() => {
-                says!("No agent by that name", "그 이름의 에이전트가 없습니다")
+                say!(no_agent_by_that_name)
             }
-            Listed::Agents(_) => says!(
-                "There is no agent you can ask",
-                "요청할 에이전트가 없습니다"
-            ),
+            Listed::Agents(_) => say!(there_is_no_agent_you),
         };
         design::row("desk-tidiers-none", ladder, theme)
             .border_b_0()
@@ -671,12 +661,9 @@ impl Sidebar {
         match self.tidier() {
             Some(agent) => {
                 let agent = self.agent_name(agent);
-                says!(
-                    format!("{agent} tidies"),
-                    format!("{} 정리", particle::subject(&agent))
-                )
+                say!(agent_tidies, agent)
             }
-            None => says!("Pick who tidies", "누가 정리할지 고르기").to_owned(),
+            None => say!(pick_who_tidies).to_owned(),
         }
     }
 }

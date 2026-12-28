@@ -30,11 +30,11 @@ pub(super) fn render(
     let (title, verb, scope) = match form.edit {
         Some(n) => {
             let scope = Scope::Change(change_key(&form.repo, n));
-            (words::edit_change(n), "Save", scope)
+            (words::edit_change(n), say!(save), scope)
         }
         None => {
             let scope = Scope::Changes(form.repo.clone());
-            (words::NEW_CHANGE.to_owned(), "Open", scope)
+            (say!(new_change).to_owned(), say!(open), scope)
         }
     };
     let back = cx.listener(|forge, _: &ClickEvent, _, cx| forge.cancel_change(cx));
@@ -103,7 +103,7 @@ fn endpoints(
     theme: &Theme,
 ) -> Div {
     let source = match form.from.is_empty() {
-        true => "Pick a source".to_owned(),
+        true => say!(pick_source).to_owned(),
         false => ref_label(&form.from),
     };
     let editing = form.edit.is_some();
@@ -120,14 +120,14 @@ fn endpoints(
         .flex_wrap()
         .items_center()
         .gap(design::space::LG)
-        .child(picker(Menu::Source, "Source", source))
+        .child(picker(Menu::Source, say!(source), source))
         .child(design::icon("arrow-right", ladder.icon_row).text_color(theme.muted))
-        .child(picker(Menu::Target, "Target", ref_label(&form.into)));
+        .child(picker(Menu::Target, say!(target), ref_label(&form.into)));
     div()
         .flex()
         .flex_col()
         .gap(design::space::SM)
-        .child(parts::caption("Source → target", ladder, theme))
+        .child(parts::caption(say!(source_target), ladder, theme))
         .child(pair)
         .children(comparison(forge).map(|said| parts::caption(said, ladder, theme)))
 }
@@ -152,12 +152,12 @@ fn title_field(
         }
         cx.notify();
     });
-    let input = Input::new(id("forge-change-title"), &form.title, "Title")
-        .placeholder(words::TITLE_PROMPT)
+    let input = Input::new(id("forge-change-title"), &form.title, say!(title))
+        .placeholder(say!(what_this_change_does))
         .disabled(forge.sending(form.sent))
         .on_change(typed);
     design::field(input, ladder, theme)
-        .label("Title")
+        .label(say!(title))
         .when(!form.error.is_empty(), |field| {
             field.problem(form.error.clone())
         })
@@ -169,10 +169,10 @@ fn body_field(
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement + use<> {
-    let field = Textarea::new(id("forge-change-body"), &form.body, "Body")
-        .placeholder(words::BODY_PROMPT)
+    let field = Textarea::new(id("forge-change-body"), &form.body, say!(body))
+        .placeholder(say!(why_it_changes))
         .disabled(forge.sending(form.sent));
-    design::field(field, ladder, theme).label("Body")
+    design::field(field, ladder, theme).label(say!(body))
 }
 
 fn reviewers(
@@ -202,19 +202,19 @@ fn reviewers(
         .child(
             parts::small_button(
                 id("forge-change-add-reviewer"),
-                "Add",
+                say!(add),
                 "plus",
                 ladder,
                 theme,
                 add,
             )
-            .named(words::ADD_A_REVIEWER),
+            .named(say!(add_reviewer)),
         );
     div()
         .flex()
         .flex_col()
         .gap(design::space::SM)
-        .child(parts::caption("Reviewers", ladder, theme))
+        .child(parts::caption(say!(reviewers), ladder, theme))
         .child(row)
 }
 
@@ -224,7 +224,7 @@ fn removable_chip(
     theme: &Theme,
     remove: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
-    let label = format!("Remove {name}");
+    let label = say!(remove_name, name);
     design::tall(div(), parts::SMALL, ladder)
         .relative()
         .flex()
@@ -267,7 +267,7 @@ pub(super) fn reviewers_sheet(
         .unwrap_or_default();
     let ask = parts::PeopleAsk {
         key: "forge-reviewers-sheet",
-        title: "Reviewers",
+        title: say!(reviewers),
         caption: None,
         skip: &skip,
     };

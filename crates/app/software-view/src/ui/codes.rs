@@ -10,13 +10,7 @@ use crate::adding::with_needs;
 use crate::channel::{Stands, Update};
 use crate::{Software, old_page};
 
-const GIVEN: &str = "Check a checksum you were given";
-const TAKE_IT_FROM: &str =
-    "Take it from the network that released the app, never from whoever gave you the file.";
-const NOT_WHOLE: &str = "This is not a whole checksum. Copy all of its lines.";
-const OF_ANOTHER_FILE: &str = "This checksum is of another file, not of the code here.";
-const CHANGED: &str =
-    "This text was changed after it was issued: the checksum is not of the lines under it.";
+const CHANGED: Words = crate::sentences::this_text_was_changed_after;
 
 fn why_held(update: &Update) -> Option<String> {
     match &update.stands {
@@ -59,12 +53,12 @@ fn came_with(on: On, app: &str, id: &str, cx: &Context<Software>) -> Vec<Div> {
     let source = checksum.source.as_ref();
     let source = source.map(|source| built_from(source, format!("apps-source-{id}"), on));
     let validators = design::grouped(checksum.validators.len() as u64);
-    let validators = format!("{validators} when it was released");
-    let mut rows = vec![design::fact("Released by", network, ladder, theme)];
-    rows.extend(source.map(|source| design::fact("Built from", source, ladder, theme)));
-    rows.push(design::fact("Validators", validators, ladder, theme));
+    let validators = say!(validators_when_it_was_released, validators);
+    let mut rows = vec![design::fact(say!(released_by), network, ladder, theme)];
+    rows.extend(source.map(|source| design::fact(say!(built_from), source, ladder, theme)));
+    rows.push(design::fact(say!(validators), validators, ladder, theme));
     let sum = sum(id, checksum, on, cx);
-    rows.push(design::fact("Checksum", sum, ladder, theme));
+    rows.push(design::fact(say!(checksum), sum, ladder, theme));
     rows
 }
 
@@ -100,15 +94,15 @@ fn offered(on: On, app: &str, cx: &Context<Software>) -> Vec<Div> {
         return Vec::new();
     };
     let label = match pack.goes_back(app) {
-        true => "Goes back to",
-        false => "New code",
+        true => say!(goes_back_to),
+        false => say!(new_code_title),
     };
     let mut rows = with_its_release(on, app, label, &offer.code, cx);
     if !pack.is_brought(app) {
-        rows.push(said(on, "From", "This node's pack".to_owned()));
+        rows.push(said(on, say!(from), say!(this_nodes_pack).to_owned()));
     }
     if !offer.view {
-        rows.push(said(on, "Settings", "kept as they are".to_owned()));
+        rows.push(said(on, say!(settings), say!(kept_as_they_are).to_owned()));
     }
     rows
 }
@@ -119,7 +113,7 @@ fn added(on: On, app: &str, cx: &Context<Software>) -> Vec<Div> {
     }
     let adds = with_needs(&on.shelf.pack, app).into_iter();
     let adds = adds.map(|add| match add.id == app {
-        true => code(on, "New code".to_owned(), &add.code, cx),
+        true => code(on, say!(new_code_title).to_owned(), &add.code, cx),
         false => code(on, add.title.clone(), &add.code, cx),
     });
     adds.collect()
@@ -127,16 +121,16 @@ fn added(on: On, app: &str, cx: &Context<Software>) -> Vec<Div> {
 
 fn reasons(on: On, app: &str) -> Vec<Div> {
     let held = on.shelf.released(app).and_then(why_held);
-    let held = held.map(|why| said(on, "Why held", why));
+    let held = held.map(|why| said(on, say!(why_held), why));
     let unfit = on.view.unfit(app).into_iter().flatten();
     let unfit = unfit.filter_map(|why| {
         let shows = why.shows.clone()?;
-        Some(said(on, "Why not", format!("{} {shows}", why.says)))
+        Some(said(on, say!(why_not), format!("{} {shows}", why.says)))
     });
     let for_good = why_for_good(on, app);
-    let for_good = for_good.map(|why| said(on, "Why it cannot be undone", why));
+    let for_good = for_good.map(|why| said(on, say!(why_it_cannot_be_undone), why));
     let coming = on.shelf.pack.coming(app);
-    let block = coming.map(|coming| said(on, "Block", design::grouped(coming.at)));
+    let block = coming.map(|coming| said(on, say!(block), design::grouped(coming.at)));
     let reasons = held.into_iter().chain(unfit);
     reasons.chain(for_good).chain(block).collect()
 }
@@ -151,9 +145,9 @@ fn groups(on: On, app: &str, cx: &Context<Software>) -> Vec<Div> {
     let new = on.shelf.released(app).filter(|update| !update.is_here);
     let before = pack.may_go_back(app).filter(|_| !pack.goes_back(app));
     let groups = [
-        live.map_or_else(Vec::new, |runs| of("Live code", &runs.code)),
-        new.map_or_else(Vec::new, |update| of("New code", &update.code)),
-        before.map_or_else(Vec::new, |before| of("Code before", &before.code)),
+        live.map_or_else(Vec::new, |runs| of(say!(live_code), &runs.code)),
+        new.map_or_else(Vec::new, |update| of(say!(new_code_title), &update.code)),
+        before.map_or_else(Vec::new, |before| of(say!(code_before), &before.code)),
         offered(on, app, cx),
         added(on, app, cx),
         reasons(on, app),
@@ -176,16 +170,16 @@ fn said_of(on: On, app: &str, given: &Checksum) -> Div {
         return div().child(announced(danger(CHANGED, on)));
     }
     let Some(which) = is_of(on, app, given) else {
-        return div().child(announced(danger(OF_ANOTHER_FILE, on)));
+        return div().child(announced(danger(say!(this_checksum_is_of_another), on)));
     };
-    let words = format!("This is the {which}, as {} released it.", given.network);
+    let words = say!(this_is_which_as_network, which, network = given.network);
     let words = div()
         .text_type(on.ladder.secondary)
         .text_color(on.theme.success)
         .child(words);
     let source = given.source.as_ref();
     let source = source.map(|source| built_from(source, "apps-source-given".to_owned(), on));
-    let source = source.map(|source| design::fact("Built from", source, on.ladder, on.theme));
+    let source = source.map(|source| design::fact(say!(built_from), source, on.ladder, on.theme));
     group().child(announced(words)).children(source)
 }
 
@@ -193,18 +187,22 @@ fn given(on: On, app: &str) -> Option<Div> {
     on.view.checksums(app)?;
     let text = on.view.given.text();
     let read = (!text.trim().is_empty()).then(|| Checksum::read(&text));
-    let input = Textarea::new("apps-given", &on.view.given, GIVEN)
-        .placeholder("Paste it here")
-        .autocorrect(false)
-        .suggestions(false)
-        .w_full()
-        .min_h(on.ladder.control);
+    let input = Textarea::new(
+        "apps-given",
+        &on.view.given,
+        say!(check_checksum_you_were_given),
+    )
+    .placeholder(say!(paste_it_here))
+    .autocorrect(false)
+    .suggestions(false)
+    .w_full()
+    .min_h(on.ladder.control);
     let field = design::field(input, on.ladder, on.theme)
         .mono()
-        .label(GIVEN);
+        .label(say!(check_checksum_you_were_given));
     let field = match &read {
-        Some(Err(_)) => field.problem(NOT_WHOLE),
-        Some(Ok(_)) | None => field.caption(TAKE_IT_FROM),
+        Some(Err(_)) => field.problem(say!(this_is_not_whole_checksum)),
+        Some(Ok(_)) | None => field.caption(say!(take_it_from_network_that)),
     };
     let said = read.and_then(Result::ok);
     let said = said.map(|checksum| said_of(on, app, &checksum));
@@ -225,12 +223,12 @@ pub fn section(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
         .justify_between()
         .min_h(on.ladder.hit)
         .role(Role::Button)
-        .aria_label("Code")
+        .aria_label(say!(code))
         .aria_expanded(is_open)
         .focusable()
         .on_click(pressed)
         .map(|head| design::pressed_row(head, on.ladder))
-        .child(strong("Code", on))
+        .child(strong(say!(code), on))
         .child(design::fold_mark(is_open, on.ladder.icon_row).text_color(on.theme.faint));
     let given = given(on, app);
     let held = is_open.then(|| {

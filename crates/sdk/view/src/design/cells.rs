@@ -6,14 +6,7 @@ use crate::{Div, Stateful};
 
 pub fn table(table: Stateful<Div>, rows: usize, columns: usize) -> Stateful<Div> {
     let under = rows.saturating_sub(1) as u64;
-    let said = says!(
-        format!(
-            "{}, {}",
-            super::plural(under, "row", "rows"),
-            super::plural(columns as u64, "column", "columns"),
-        ),
-        format!("행 {under}개, 열 {columns}개")
-    );
+    let said = say!(rows_columns, under, columns);
     table
         .role(Role::Table)
         .aria_label(said)

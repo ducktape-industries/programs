@@ -147,7 +147,7 @@ impl Thing {
         self.over != was.over || !self.parts_moved_from(was, now).is_empty()
     }
 
-    fn parts_moved_from(&self, was: &Thing, now: u64) -> Vec<Part> {
+    pub fn parts_moved_from(&self, was: &Thing, now: u64) -> Vec<Part> {
         let mut parts = Vec::new();
         if self.title != was.title {
             parts.push(Part::Title);

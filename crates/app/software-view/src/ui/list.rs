@@ -4,8 +4,8 @@ use view::design::{Items, Kind, Tone};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::unread::{Part, READING};
-use super::words::{NONE_MATCH, NOT_ALLOWED, OFFERS_NOTHING, many, news, state};
+use super::unread::Part;
+use super::words::{news, state};
 use super::{On, core, strong, to_network_settings, unread};
 use crate::core::Core;
 use crate::shelf::Offering;
@@ -13,29 +13,23 @@ use crate::{Filter, Group, Place, Software};
 
 pub const ID: &str = "apps-list";
 
-const FOLLOWS_NOTHING: &str = "This network takes new versions of its apps from networks it follows, and it follows none yet.";
-
-const THE_NODES_OWN: &str = "These updates come with the ducktape this node runs. Nobody can say they are newer than what this network runs: if that ducktape is an old one, so are they.";
-
 /// What a followed network still sends, or why the validators could not be asked for it.
 fn coming(on: On) -> Vec<String> {
     let coming = on.view.coming.ready().into_iter().flatten();
     let says = coming.filter_map(|coming| {
         let sender = on.shelf.sender(coming.link, &coming.channel)?;
-        let updates = |count: usize| many(count, "update", "updates");
         if let Some(why) = &coming.refused {
-            return Some(format!(
-                "The validators could not be asked for what {sender} sent: {why}"
-            ));
+            return Some(say!(validators_could_not_be_asked, sender, why));
         }
         let still_sends = coming.says.is_none() && !coming.waiting.is_empty();
         match (coming.on_the_way.len(), still_sends) {
             (0, false) => None,
-            (0, true) => Some(format!(
-                "{sender} is still sending. {} came so far.",
-                updates(coming.waiting.len())
+            (0, true) => Some(say!(
+                sender_is_still_sending_waiting,
+                sender,
+                waiting = coming.waiting.len()
             )),
-            (left, _) => Some(format!("{} from {sender} on the way.", updates(left))),
+            (left, _) => Some(say!(left_from_sender_on_way, left, sender)),
         }
     });
     says.collect()
@@ -46,12 +40,12 @@ fn head(on: On, cx: &mut Context<Software>) -> Div {
     let news = news(on);
     let core = view.core.ready().and_then(Core::update);
     let goes = core.into_iter().count() + shelf.outdated().len();
-    let says = (news > 0).then(|| strong(many(news, "new version", "new versions"), on));
+    let says = (news > 0).then(|| strong(say!(news_new_versions, news), on));
     let verb = (goes > 1).then(|| {
         let pressed = cx.listener(|view: &mut Software, _: &ClickEvent, _, cx| view.open_all(cx));
         design::button(
             "apps-update-all",
-            "Vote on all",
+            say!(vote_on_all),
             on.ladder,
             on.theme,
             pressed,
@@ -71,9 +65,11 @@ fn head(on: On, cx: &mut Context<Software>) -> Div {
     let offers_nothing = shelf.offering == Offering::Nothing;
     let are_the_nodes = shelf.channels.is_none() && shelf.updates() > 0;
     let notes = [
-        offers_nothing.then_some(OFFERS_NOTHING),
-        shelf.follows_nothing().then_some(FOLLOWS_NOTHING),
-        are_the_nodes.then_some(THE_NODES_OWN),
+        offers_nothing.then_some(say!(node_this_app_is_connected)),
+        shelf
+            .follows_nothing()
+            .then_some(say!(this_network_takes_new_versions)),
+        are_the_nodes.then_some(say!(these_updates_come_with_ducktape)),
     ];
     let notes = notes.into_iter().flatten().map(str::to_owned);
     let notes = coming(on).into_iter().chain(notes);
@@ -98,9 +94,9 @@ fn filters(on: On, cx: &mut Context<Software>) -> Stateful<Div> {
         (ElementId::Name(id.into()), SharedString::from(label))
     };
     let choices = [
-        choice("apps-all", "All", all),
-        choice("apps-running", "Running", running),
-        choice("apps-to-add", "To add", all - running),
+        choice("apps-all", say!(all), all),
+        choice("apps-running", say!(running), running),
+        choice("apps-to-add", say!(to_add), all - running),
     ];
     let picked = match on.view.filter {
         Filter::All => 0,
@@ -117,7 +113,7 @@ fn filters(on: On, cx: &mut Context<Software>) -> Stateful<Div> {
     });
     design::segmented(
         "apps-filter",
-        "Show",
+        say!(show),
         on.ladder,
         on.theme,
         Some(picked),
@@ -154,7 +150,7 @@ fn app_caption(on: On, app: &str) -> String {
     let runs = on.shelf.pack.runs.get(app);
     let before = runs.and_then(|runs| runs.before.as_ref());
     match before {
-        Some(before) => format!("From {}", design::day(before.time)),
+        Some(before) => say!(from_time, time = design::day(before.time)),
         None => on.shelf.summary(app),
     }
 }
@@ -180,8 +176,8 @@ fn row(
     let (state, status) = match stands {
         Some((state, tone)) => (state.clone(), word(on, id, state, tone)),
         None => {
-            let reading = design::reading(id, READING, theme);
-            (READING.to_owned(), reading.flex_none())
+            let reading = design::reading(id, say!(reading), theme);
+            (say!(reading).to_owned(), reading.flex_none())
         }
     };
     let says = match caption.is_empty() {
@@ -208,13 +204,13 @@ fn row(
 /// `after_others` that run too: the last group of them holds the rest, not all.
 fn group_name(group: Group, after_others: bool) -> &'static str {
     match group {
-        Group::Nodes => "Nodes",
-        Group::Updates => "New versions",
-        Group::NotAllowed => NOT_ALLOWED,
-        Group::Running if after_others => "Also running",
-        Group::Running => "Running",
-        Group::ToAdd => "To add",
-        Group::Views => "Views",
+        Group::Nodes => say!(nodes),
+        Group::Updates => say!(new_versions),
+        Group::NotAllowed => say!(not_allowed_yet),
+        Group::Running if after_others => say!(also_running),
+        Group::Running => say!(running),
+        Group::ToAdd => say!(to_add),
+        Group::Views => say!(views),
     }
 }
 
@@ -235,8 +231,8 @@ pub fn side(on: On, chosen: Option<&Place>, cx: &mut Context<Software>) -> State
         ..
     } = on;
     let changed = cx.listener(|_: &mut Software, _: &view::wire::TextChange, _, cx| cx.notify());
-    let input = Input::new("apps-search", &view.search, "Search software")
-        .placeholder("Search")
+    let input = Input::new("apps-search", &view.search, say!(search_software))
+        .placeholder(say!(search))
         .on_change(changed);
     let field = design::field(input, ladder, theme).lead("search");
     let is_filtered = view.query().is_empty() && shelf.offers_apps();
@@ -258,7 +254,7 @@ pub fn side(on: On, chosen: Option<&Place>, cx: &mut Context<Software>) -> State
         let why = design::sentence(refusal);
         let part = Part {
             name: "apps-nodes",
-            words: format!("What apps may do on a node could not be read: {why}"),
+            words: say!(what_apps_may_do_on, why),
             is_read_again: view.nodes.is_tried(),
             reads_again: Software::reread_nodes,
         };
@@ -266,7 +262,7 @@ pub fn side(on: On, chosen: Option<&Place>, cx: &mut Context<Software>) -> State
     }
     let listed = view.listed(shelf);
     if listed.is_empty() {
-        let none = design::quiet(NONE_MATCH, theme)
+        let none = design::quiet(say!(nothing_here_matches), theme)
             .px(design::space::BLOCK)
             .py(design::space::SM);
         return side.child(none);
@@ -287,7 +283,7 @@ fn shelf_list(
     let active = places.iter().position(|place| *place == picked);
     let is_beside = chosen.is_some();
     let (moved, pressed) = (places.clone(), places);
-    let list = design::composite(ID, Role::ListBox, "Software")
+    let list = design::composite(ID, Role::ListBox, say!(software))
         .active(active.unwrap_or(0), moved.len())
         .on_move(
             cx.processor(move |view: &mut Software, index: usize, _, cx| {

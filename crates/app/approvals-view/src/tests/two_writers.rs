@@ -7,7 +7,7 @@ use view::testing::TestAppContext;
 use super::{
     Book, EDDY, ORTHORY, archive, asked, builds, hosting, one, opened, press, ran, shows, sign_in,
 };
-use crate::{Requests, words};
+use crate::Requests;
 
 fn answered_under_the_press(by: u64, with: Answered) -> TestAppContext {
     let book = builds();
@@ -106,7 +106,7 @@ fn one_answered_elsewhere_in_a_batch_is_told_apart_from_a_refusal() {
     press(&mut cx, "approval-approve-all");
     let texts = cx.texts();
     assert!(cx.has_text("2 approved, 3 over already"), "{texts:?}");
-    assert!(cx.has_text(words::OVER), "{texts:?}");
+    assert!(cx.has_text(say!(over_before_your_answer_came)), "{texts:?}");
     assert!(!shows(&cx, "approval-refused"), "{texts:?}");
     for (n, how) in [
         (4, " · approved by eddy"),

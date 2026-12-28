@@ -17,15 +17,14 @@ use super::{
     sessions_toggle, state_badge, takes_an_act, unnamed,
 };
 use crate::detail::Session;
-use crate::policies::{CLAIM, CLAIM_HINT};
 use crate::read::{Card, Detail};
 use crate::setup::Press;
 use crate::usage::Tab;
 use crate::walked::List;
 use crate::words::{
-    PROBLEM_CAPTION, about, agent_sentence, answers, compacts_words, file_link, may_change,
-    model_served, no_sessions, prompt, prompt_words, reach, read_at, renames, thinking_words,
-    threshold_source, tool_does, tools_words, window_words,
+    about, agent_sentence, answers, compacts_words, file_link, may_change, model_served,
+    no_sessions, prompt, prompt_words, reach, read_at, renames, thinking_words, threshold_source,
+    tool_does, tools_words, window_words,
 };
 use crate::words::{
     asks_a_model, configured_words, listen_words, problem_of, runs_here, server_tools_words,
@@ -243,7 +242,7 @@ fn who(
         .gap(space::SM)
         .child(state_badge("agent-state", state, theme, ladder))
         .children(sentence);
-    let about = format!("agent · {}", about(setup, detail, called));
+    let about = say!(agent_called, called = about(setup, detail, called));
     div()
         .flex()
         .items_center()
@@ -301,13 +300,19 @@ fn actions(
             actions
                 .when(acts, |actions| {
                     actions.child(
-                        design::button("agent-rename", "Rename…", ladder, theme, rename)
-                            .kind(design::Kind::Outline),
+                        design::button(
+                            "agent-rename",
+                            say!(rename_ellipsis),
+                            ladder,
+                            theme,
+                            rename,
+                        )
+                        .kind(design::Kind::Outline),
                     )
                 })
                 .when(edits, |actions| {
                     actions.child(
-                        design::button("agent-edit", "Edit…", ladder, theme, edit)
+                        design::button("agent-edit", say!(edit), ladder, theme, edit)
                             .kind(design::Kind::Outline),
                     )
                 })
@@ -328,7 +333,7 @@ fn problem(
     Some(
         panel("agent-problem", theme.danger_soft, theme)
             .child(div().font_weight(FontWeight::MEDIUM).child(problem))
-            .child(caption(PROBLEM_CAPTION, theme))
+            .child(caption(say!(harness_says_so_in_thread), theme))
             .children(file.map(|file| div().flex().pt(space::XS).child(file))),
     )
 }
@@ -347,7 +352,7 @@ fn setup_fold(
     let label = div()
         .text_size(text::SECTION)
         .font_weight(FontWeight::SEMIBOLD)
-        .child("Setup");
+        .child(say!(setup));
     let head = fold(
         "setup".into(),
         open,
@@ -365,7 +370,7 @@ fn setup_fold(
         let serving = serving_of(view, setup.agent);
         facts = facts.child(
             fact_of(
-                "Model",
+                say!(model),
                 div()
                     .child(config.model.clone())
                     .children(model_served(setup, serving).map(muted)),
@@ -373,28 +378,35 @@ fn setup_fold(
             )
             .w(px(240.)),
         );
-        facts = facts.child(fact("Thinking", thinking_words(config.thinking), &theme).w(FACT));
+        facts = facts.child(fact(say!(thinking), thinking_words(config.thinking), &theme).w(FACT));
         facts = facts
             .child(
                 fact(
-                    "Max output",
-                    format!("{} tokens", design::grouped(config.max_tokens.into())),
+                    say!(max_output),
+                    say!(max_tokens_tokens, max_tokens = u64::from(config.max_tokens)),
                     &theme,
                 )
                 .w(FACT),
             )
             .child(
                 fact(
-                    "Server tools",
+                    say!(server_tools),
                     server_tools_words(&config.server_tools),
                     &theme,
                 )
                 .w(FACT),
             )
-            .child(fact("Listens to", listen_words(&config.listen, called), &theme).w(px(240.)));
+            .child(
+                fact(
+                    say!(listens_to),
+                    listen_words(&config.listen, called),
+                    &theme,
+                )
+                .w(px(240.)),
+            );
     }
-    facts = facts.child(fact("Configured", configured_words(setup), &theme).w(px(300.)));
-    facts = facts.child(fact("Answers", answers(&detail.ownership, called), &theme).w(FACT));
+    facts = facts.child(fact(say!(configured), configured_words(setup), &theme).w(px(300.)));
+    facts = facts.child(fact(say!(answers), answers(&detail.ownership, called), &theme).w(FACT));
     let file = match file_link(&view.chain, &setup.path) {
         Some(link) => design::link("agent-file", setup.path.clone(), link, ladder, &theme)
             .font_family(design::fonts::FAMILY_MONO)
@@ -409,7 +421,7 @@ fn setup_fold(
     facts = facts.when(has_file, |facts| {
         facts.child(
             fact_of(
-                "Configuration file",
+                say!(configuration_file),
                 div().child(file).children(writers.map(muted)),
                 &theme,
             )
@@ -417,14 +429,14 @@ fn setup_fold(
         )
     });
     if let Some(reached) = setup.configured.reached() {
-        facts = facts.child(fact("Window", window_words(reached.window), &theme).w(FACT));
+        facts = facts.child(fact(say!(window), window_words(reached.window), &theme).w(FACT));
     }
     if setup.configured.config().is_some() {
         let threshold = setup.configured.compact_at();
         let compacts = div()
             .child(compacts_words(threshold))
             .children(threshold_source(threshold).map(muted));
-        facts = facts.child(fact_of("Compacts at", compacts, &theme).w(px(240.)));
+        facts = facts.child(fact_of(say!(compacts_at), compacts, &theme).w(px(240.)));
     }
     let editing = view.setup_draft.agent == Some(setup.agent);
     let edit = (view.offers_its_front_matter(setup) && !editing).then(|| {
@@ -432,8 +444,14 @@ fn setup_fold(
         let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
             view.press_setup(opening.clone(), cx)
         });
-        let button = design::button("setup-edit", "Edit front matter…", ladder, &theme, open)
-            .kind(design::Kind::Outline);
+        let button = design::button(
+            "setup-edit",
+            say!(edit_front_matter_ellipsis),
+            ladder,
+            &theme,
+            open,
+        )
+        .kind(design::Kind::Outline);
         div().flex().pl(space::BLOCK).child(button)
     });
     let shown = match editing {
@@ -476,13 +494,13 @@ fn prompt_fold(
         opened(view, "system", false),
         prompt_words(&setup.configured),
     );
-    const LABEL: &str = "System prompt";
+    const LABEL: Words = crate::sentences::system_prompt;
     let head = match shown {
         Some(_) => {
             let label = div().child(LABEL);
             fold("system".into(), open, label, Some(said), cx, theme, ladder).into_any_element()
         }
-        None => holds_nothing(LABEL, said, theme, ladder).into_any_element(),
+        None => holds_nothing(LABEL.said(), said, theme, ladder).into_any_element(),
     };
     let head = folded_head(head, "system");
     div()
@@ -509,7 +527,7 @@ fn tools_fold(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
-    const LABEL: &str = "Tools";
+    const LABEL: Words = crate::sentences::tools;
     let holds_some = !detail.tools.is_empty();
     let open = holds_some && opened(view, "tools", false);
     let name = view.called().name(setup.agent);
@@ -519,7 +537,7 @@ fn tools_fold(
             let label = div().child(LABEL);
             fold("tools".into(), open, label, Some(said), cx, theme, ladder).into_any_element()
         }
-        false => holds_nothing(LABEL, said, theme, ladder).into_any_element(),
+        false => holds_nothing(LABEL.said(), said, theme, ladder).into_any_element(),
     };
     let head = folded_head(head, "tools");
     let listed = open.then(|| {
@@ -563,7 +581,8 @@ fn more(
     div()
         .relative()
         .child(
-            design::button("agent-more", "More…", ladder, theme, open).kind(design::Kind::Outline),
+            design::button("agent-more", say!(more_ellipsis), ladder, theme, open)
+                .kind(design::Kind::Outline),
         )
         .when(waits, |more| {
             more.child(
@@ -586,7 +605,7 @@ pub(super) fn over(
         .menu
         .and_then(|menu| popup(view, menu, cx, theme, ladder));
     let close = cx.listener(|view: &mut Agents, _: &(), window, cx| view.close_menu(window, cx));
-    modal_overlay("agent-menu-overlay", "Agent actions", screen, menu)
+    modal_overlay("agent-menu-overlay", say!(agent_actions), screen, menu)
         .on_dismiss(close)
         .into_any_element()
 }
@@ -610,13 +629,13 @@ fn popup(
         items.push((slug, word, toggled, false));
     }
     if runs_here(&setup.configured) {
-        items.push(("remove", "Take back", Arm::Remove(agent), true));
+        items.push(("remove", say!(take_back), Arm::Remove(agent), true));
     }
     if acts {
-        items.push(("revoke", "Revoke", Arm::Revoke(agent), true));
+        items.push(("revoke", say!(revoke), Arm::Revoke(agent), true));
     }
     let moved = cx.processor(|view: &mut Agents, index: usize, _, cx| view.move_in_menu(index, cx));
-    let popup = design::menu(AGENT_MENU, "Agent actions", at, theme)
+    let popup = design::menu(AGENT_MENU, say!(agent_actions), at, theme)
         .active(menu.active)
         .on_move(moved);
     Some(
@@ -652,7 +671,7 @@ fn renaming(
         panel("agent-renaming", theme.surface, theme)
             .child(renames(name))
             .child(input(
-                Input::new("agent-rename-name", &view.rename, "New name"),
+                Input::new("agent-rename-name", &view.rename, say!(new_name)),
                 theme,
             ))
             .children(unnamed(view, theme))
@@ -661,11 +680,11 @@ fn renaming(
                     .flex()
                     .gap(space::SM)
                     .child(
-                        design::button("agent-rename-cancel", "Cancel", ladder, theme, cancel)
+                        design::button("agent-rename-cancel", say!(cancel), ladder, theme, cancel)
                             .kind(design::Kind::Outline),
                     )
                     .child(
-                        design::button("agent-rename-save", "Save", ladder, theme, save)
+                        design::button("agent-rename-save", say!(save), ladder, theme, save)
                             .kind(design::Kind::Primary)
                             .busy(view.acting.is_some()),
                     ),
@@ -690,7 +709,13 @@ fn claim(
     let press = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
         view.converse(claimed.clone(), cx)
     });
-    let claim = design::button("agent-claim", CLAIM, ladder, theme, press);
+    let claim = design::button(
+        "agent-claim",
+        say!(claim_who_starts_them),
+        ladder,
+        theme,
+        press,
+    );
     let claim = asks(claim.kind(design::Kind::Outline), view, &claims);
     Some(
         div()
@@ -700,7 +725,7 @@ fn claim(
             .gap(space::SM)
             .py(space::SM)
             .child(claim)
-            .child(caption(CLAIM_HINT, theme)),
+            .child(caption(say!(your_policies_decide_it_from), theme)),
     )
 }
 
@@ -736,9 +761,9 @@ fn listed(
         ways.map(|row| Way::of_session(view, &record, row))
             .collect()
     };
-    const LABEL: &str = "Conversations";
+    const LABEL: Words = crate::sentences::conversations;
     let list = (List::Conversations, detail.more);
-    let rows = ways::listed(view, list, LABEL, ways, cx, theme, ladder);
+    let rows = ways::listed(view, list, LABEL.said(), ways, cx, theme, ladder);
     let agent = detail.setup.as_ref().map(|setup| setup.agent);
     let actions = agent.filter(|_| detail.may_start).map(|agent| {
         let renew = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
@@ -747,9 +772,15 @@ fn listed(
         let fork = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
             view.converse(Op::ForkThread { agent }, cx)
         });
-        let renew = design::button("agent-new-thread", "New conversation", ladder, theme, renew);
+        let renew = design::button(
+            "agent-new-thread",
+            say!(new_conversation),
+            ladder,
+            theme,
+            renew,
+        );
         let renew = renew.kind(design::Kind::Outline);
-        let fork = design::button("agent-fork-thread", "Fork", ladder, theme, fork);
+        let fork = design::button("agent-fork-thread", say!(fork), ladder, theme, fork);
         let fork = fork.kind(design::Kind::Outline);
         let fork = match current.is_some() {
             true => asks(fork, view, &Op::ForkThread { agent }),
@@ -779,7 +810,12 @@ fn listed(
                         .flex()
                         .items_baseline()
                         .gap(space::SM)
-                        .child(design::heading("agent-threads", "Conversations", 2, theme))
+                        .child(design::heading(
+                            "agent-threads",
+                            say!(conversations),
+                            2,
+                            theme,
+                        ))
                         .child(caption(detail.threads.len().to_string(), theme))
                         .child(toggle),
                 )

@@ -178,13 +178,17 @@ fn an_upload_says_what_it_would_now_replace_and_the_next_press_sends_it() {
     let mut cx = begun(&net, &[], "upload");
     let replacing = |cx: &TestAppContext| {
         let texts = cx.texts();
-        let replaces = |text: &&String| text.contains(words::REPLACES);
+        let replaces = |text: &&String| text.contains(say!(replaces_file_there));
         texts.iter().filter(replaces).count()
     };
     assert_eq!(replacing(&cx), 1);
     let hers = theirs(&net, put(&net, "/home/dev/new.txt", b"hers"));
     submit(&mut cx);
-    assert!(shows(&cx, words::PICKED_AMONG_OTHERS), "{:?}", cx.texts());
+    assert!(
+        shows(&cx, say!(this_folder_changed_after_you)),
+        "{:?}",
+        cx.texts()
+    );
     assert_eq!(replacing(&cx), 2);
     assert_eq!(head(&net), hers);
     submit(&mut cx);

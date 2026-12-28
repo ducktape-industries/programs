@@ -1,0 +1,16 @@
+{
+  "a_network_may_word": {
+    "copied": "Copied",
+    "copy_code": "Copy code",
+    "diagram_its_words_in_order": "Diagram, its words in the order they are drawn. Show source reads how they join.",
+    "host_measured_fewer_labels_than": "the host measured fewer labels than were asked",
+    "show_diagram": "Show diagram",
+    "show_screen": "Show screen",
+    "show_source": "Show source",
+    "this_diagram_could_not_be": "This diagram could not be drawn",
+    "this_screen_could_not_be": "This screen could not be drawn",
+    "zoom_in": "Zoom in",
+    "zoom_out": "Zoom out"
+  },
+  "no_network_may_word": {}
+}

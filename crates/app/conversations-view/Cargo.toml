@@ -65,6 +65,9 @@ borsh.workspace = true
 borsh-json = { workspace = true }
 programs-contract = { path = "../../system/programs/contract" }
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 # the words of an answer as its feed says them
 model-wire = { path = "../../lib/model-wire" }

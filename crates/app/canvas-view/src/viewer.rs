@@ -109,14 +109,14 @@ impl<'a> Told<'a> {
         let again = matches!(unshown, Unshown::Unread(_));
         let (head, why) = match unshown {
             Unshown::NoFile => (
-                format!("{file} is not in files"),
-                "It was moved, renamed or removed.".to_owned(),
+                say!(file_is_not_in_files, file),
+                say!(it_was_moved_renamed_or).to_owned(),
             ),
             Unshown::NoDocument => (
-                format!("{file} holds no canvas"),
-                "Its contents are not a canvas document.".to_owned(),
+                say!(file_holds_no_canvas, file),
+                say!(its_contents_are_not_canvas).to_owned(),
             ),
-            Unshown::Unread(sentence) => (format!("{file} could not be read"), sentence),
+            Unshown::Unread(sentence) => (say!(file_could_not_be_read, file), sentence),
         };
         Told::Refused { head, why, again }
     }

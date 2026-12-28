@@ -43,7 +43,7 @@ pub(super) fn render(
     design::page("forge-page-commit", title, nav, ladder, theme)
         .caption(caption)
         .children(parts::under_the_title(
-            ("forge-commit-whole", "The commit"),
+            ("forge-commit-whole", say!(the_commit)),
             under,
             ladder,
         ))
@@ -102,7 +102,7 @@ fn head(
         let Some(refusal) = refusal else {
             return design::coming(
                 id("forge-commit-loading"),
-                "Reading the commit",
+                say!(reading_commit),
                 ladder,
                 &theme,
             )
@@ -173,11 +173,11 @@ fn facts(
     div()
         .flex()
         .flex_col()
-        .child(parts::key_value("Commit", made, ladder, theme))
-        .child(parts::key_value("Tree", tree, ladder, theme))
-        .child(parts::key_value("Parents", parents, ladder, theme))
+        .child(parts::key_value(say!(commit), made, ladder, theme))
+        .child(parts::key_value(say!(tree), tree, ladder, theme))
+        .child(parts::key_value(say!(parents), parents, ladder, theme))
         .child(parts::key_value(
-            "Author",
+            say!(author),
             div().child(author),
             ladder,
             theme,
@@ -196,8 +196,8 @@ fn file_rows(
         let none = design::empty_state(
             id("forge-commit-empty"),
             "git-commit-horizontal",
-            words::NO_CHANGES,
-            words::SAME_TREE,
+            say!(no_changes),
+            say!(these_endpoints_hold_same_tree),
             ladder,
             theme,
         );
@@ -208,7 +208,7 @@ fn file_rows(
         true => parts::delta(&format!("{total} · "), added, deleted, theme).into_any_element(),
         false => div().child(total.to_string()).into_any_element(),
     };
-    let head = design::section_head(id("forge-commit-files-head"), "Files", ladder, theme);
+    let head = design::section_head(id("forge-commit-files-head"), say!(files), ladder, theme);
     let rows = (page.items.iter())
         .zip(rows.files())
         .map(|(file, at)| file_row(file, *at, cx, ladder, theme).into_any_element());

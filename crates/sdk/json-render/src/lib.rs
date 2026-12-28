@@ -1,6 +1,10 @@
 //! json-render (0.24.0) in GPUI: a spec, or the SpecStream patches that build one, hydrated as
 //! it streams and drawn through the design kit, with its state model, directives, conditions,
 //! checks and actions. Any view draws one through the [`Surfaces`] it keeps.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod checks;
 mod directives;
 mod draw;
@@ -24,3 +28,5 @@ pub use surface::{Effect, Pending, Surface, Surfaces};
 
 #[cfg(test)]
 mod tests;
+
+view::sentences!();

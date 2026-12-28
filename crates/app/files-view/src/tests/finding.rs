@@ -92,7 +92,7 @@ fn in_the_screens_folder(touch: bool) -> TestAppContext {
 }
 
 fn is_in_the_folder(cx: &TestAppContext) -> bool {
-    cx.has_text(&shot(20, 5)) & !shows(cx, words::FIND_EVERYWHERE)
+    cx.has_text(&shot(20, 5)) & !shows(cx, say!(everywhere))
 }
 
 #[test]
@@ -118,7 +118,7 @@ fn from_the_places_it_looks_everywhere_and_offers_no_folder() {
         let mut cx = opened_as(&net, net.session(), touch);
         types(&mut cx, "eeting");
         assert!(cx.has_text("meeting-1224.md"), "{:?}", cx.texts());
-        assert!(!cx.has_text(words::FIND_EVERYWHERE));
+        assert!(!cx.has_text(say!(everywhere)));
     }
 }
 
@@ -236,7 +236,11 @@ fn nothing_found_says_what_was_looked_for_and_where_else_to_look() {
         assert!(cx.has_text(&words::not_named_so_in(SCREENS)));
         press(&mut cx, "files/find/everywhere");
         assert!(cx.has_text(&said));
-        assert!(cx.has_text(words::NOT_NAMED_SO), "{:?}", cx.texts());
+        assert!(
+            cx.has_text(say!(any_part_of_name_finds)),
+            "{:?}",
+            cx.texts()
+        );
     }
 }
 

@@ -122,15 +122,13 @@ pub(crate) enum Target {
 impl Target {
     pub(crate) fn label(&self) -> Words {
         match self {
-            Target::Folder(Some(_)) => Words::new("Folder", "폴더"),
+            Target::Folder(Some(_)) => crate::sentences::folder,
             Target::Folder(None) => words::NEW,
-            Target::Item(_) | Target::Row(_) => Words::new("Item", "항목"),
+            Target::Item(_) | Target::Row(_) => crate::sentences::item,
             Target::Program(_) => words::APP,
-            Target::Group(_) => Words::new("Group", "그룹"),
+            Target::Group(_) => crate::sentences::group,
             Target::Into { .. } => words::PUT_IN_A_GROUP,
-            Target::Leaving(..) => {
-                Words::new("Leave Personal Workspace", "개인 작업 공간 밖으로 옮기기")
-            }
+            Target::Leaving(..) => crate::sentences::leave_personal_workspace,
         }
     }
 
@@ -553,10 +551,7 @@ impl Sidebar {
                 Ok(Created::Cancelled) => {}
                 Err(refused) => {
                     let why = design::sentence(&refused);
-                    let why = says!(
-                        format!("New {made} didn’t open: {why}"),
-                        format!("새 {made} 열기 실패: {why}")
-                    );
+                    let why = say!(new_made_didnt_open_why, made, why);
                     view.workspace.refuses(why);
                     cx.notify();
                 }
@@ -587,10 +582,7 @@ impl Sidebar {
         let folder = naming.folder();
         let about = folder.map(|folder| self.folder_row(folder).cloned());
         if about == Some(None) {
-            let why = says!(
-                "That folder isn’t there any more.",
-                "그 폴더는 이제 없습니다."
-            );
+            let why = say!(that_folder_isnt_there_any);
             self.workspace.refuses(why.to_owned());
             self.focus_list(LIST, window);
             return;
@@ -726,7 +718,7 @@ impl Sidebar {
 
     fn folder_looked_up(&mut self, now: Result<Option<Folder>, Error>, cx: &mut Context<Self>) {
         let why = match now {
-            Ok(None) => says!("That folder was deleted.", "그 폴더는 지워졌습니다."),
+            Ok(None) => say!(that_folder_was_deleted),
             Ok(Some(now)) if self.reads(&level_of(now.parent)) => {
                 let about = self
                     .over
@@ -737,7 +729,7 @@ impl Sidebar {
                 }
                 return;
             }
-            Ok(Some(_)) => says!("That folder was moved.", "그 폴더는 옮겨졌습니다."),
+            Ok(Some(_)) => say!(that_folder_was_moved),
             Err(refusal) => {
                 cx.log_refused("the folder being named", &refusal);
                 return;
@@ -773,10 +765,7 @@ impl Sidebar {
         }
         let closed = self.over.close_naming();
         if let Some(writing) = closed.filter(|writing| writing.words_lost().is_some()) {
-            let why = says!(
-                "That isn’t on Desk any more.",
-                "그 항목은 이제 데스크에 없습니다."
-            );
+            let why = say!(that_isnt_on_desk_any);
             self.say_the_words(why, &writing);
         }
     }
@@ -788,10 +777,7 @@ fn level_of(parent: Option<u64>) -> Holder {
 
 fn with_the_words(why: &str, words: &str) -> Refused {
     Refused {
-        says: says!(
-            format!("{why} You wrote: “{words}”."),
-            format!("{why} 쓰신 내용: “{words}”")
-        ),
+        says: say!(why_you_wrote_words, why, words),
         holds_what_they_wrote: true,
     }
 }

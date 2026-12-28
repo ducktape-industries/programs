@@ -14,5 +14,9 @@ borsh = { workspace = true }
 abi = { workspace = true }
 
 # the view test: the view it opens is serde, as every view is
+
+[build-dependencies]
+sentences = { path = "../sentences" }
+
 [dev-dependencies]
 serde.workspace = true

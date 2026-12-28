@@ -1,6 +1,9 @@
 //! The team a new network starts with: the files its members work from and the one bulk that makes
 //! them, all or none. The founding sends it, and so does Agents on a network that has no agent.
 
+#[macro_use(say)]
+extern crate design as _;
+
 mod steps;
 #[cfg(test)]
 mod tests;
@@ -306,7 +309,7 @@ impl Plan {
             accounts.push(steps.add(identity::PROGRAM, &[], create)?);
         }
         let Some(&chief) = accounts.first() else {
-            return Err("The pack's onboarding names no team.".to_owned());
+            return Err(say!(pack_names_no_team).to_owned());
         };
         let commit = commit(&self.files, chunks, None)?;
         steps.add(files_contract::PROGRAM, &[], |_| commit.clone())?;
@@ -356,28 +359,14 @@ pub fn made(outputs: &[Vec<u8>]) -> Result<Vec<(&'static str, u64)>, String> {
         .map(|(nth, member)| {
             let output = outputs.get(nth);
             let output =
-                output.ok_or_else(|| format!("No account came back for {}.", member.name))?;
+                output.ok_or_else(|| say!(no_account_came_back_for, member = member.name))?;
             let account = abi::decode(output).map_err(|refusal| refusal.sentence)?;
             Ok((member.name, account))
         })
         .collect()
 }
 
-pub fn greeting(
-    chief: u64,
-    message_id: String,
-    languages: &[String],
-) -> conversations_contract::Op {
-    let (subject, detail) = match abi::locale::pick(languages, "en", &["ko"]) {
-        "ko" => (
-            "이 네트워크의 팀이 방금 만들어졌습니다",
-            "아직 아무도 일을 맡기지 않았습니다. 네트워크를 만든 사람은 한국어를 읽습니다.",
-        ),
-        _ => (
-            "This network's team was just set up",
-            "Nobody has asked it for anything yet.",
-        ),
-    };
+pub fn greeting(chief: u64, message_id: String) -> conversations_contract::Op {
     conversations_contract::Op::Notify {
         at: Address {
             resource: Resource::new(chat_contract::PROGRAM, ROOM, ONBOARDING.room),
@@ -387,10 +376,10 @@ pub fn greeting(
         notice: Notice {
             kind: "network".to_owned(),
             group: "founded".to_owned(),
-            subject: subject.to_owned(),
+            subject: say!(team_was_just_set_up).to_owned(),
             link: None,
             status: Status::Note,
-            detail: detail.to_owned(),
+            detail: say!(nobody_has_asked_yet).to_owned(),
             concerns: vec![chief],
         },
         by: None,
@@ -398,10 +387,8 @@ pub fn greeting(
     }
 }
 
-pub fn first_greeting(
-    chief: u64,
-    founder: u64,
-    languages: &[String],
-) -> conversations_contract::Op {
-    greeting(chief, format!("founded-{founder}"), languages)
+pub fn first_greeting(chief: u64, founder: u64) -> conversations_contract::Op {
+    greeting(chief, format!("founded-{founder}"))
 }
+
+design::sentences!();

@@ -141,13 +141,13 @@ impl Huddle {
 
     pub(crate) fn way_in(&self) -> String {
         match &self.entry.intent {
-            None | Some(Intent::Private) => words::START_PRIVATE.to_owned(),
-            Some(Intent::NewPublic) => words::START_PUBLIC.to_owned(),
+            None | Some(Intent::Private) => say!(start_private_huddle).to_owned(),
+            Some(Intent::NewPublic) => say!(start_public_huddle).to_owned(),
             Some(Intent::Place(place)) => words::start_in(place),
             Some(Intent::Join { held, .. }) => match held {
                 Held::Public(room) => words::join_room(&self.room_title(room)),
-                Held::Room => words::JOIN_IN_ROOM.to_owned(),
-                Held::Thread => words::JOIN_IN_THREAD.to_owned(),
+                Held::Room => say!(join_huddle_in_room).to_owned(),
+                Held::Thread => say!(join_huddle_in_thread).to_owned(),
                 Held::By(caller) => words::return_to(&self.name(*caller)),
             },
         }
@@ -181,7 +181,7 @@ impl Huddle {
                 Held::By(_) | Held::Room | Held::Thread => words::room_title(None, &name),
             })
         });
-        title.unwrap_or_else(|| words::HUDDLE.to_owned())
+        title.unwrap_or_else(|| say!(huddle).to_owned())
     }
 
     pub(crate) fn way_in_on_the_button(&self) -> String {
@@ -189,7 +189,7 @@ impl Huddle {
             Some(Intent::Join {
                 held: Held::Public(_),
                 ..
-            }) => words::JOIN.to_owned(),
+            }) => say!(join).to_owned(),
             _ => self.way_in_drawn(),
         }
     }

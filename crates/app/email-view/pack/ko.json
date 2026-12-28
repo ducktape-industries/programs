@@ -1,0 +1,454 @@
+{
+  "account_number": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "add": [
+    "Add",
+    "추가"
+  ],
+  "add_address": [
+    "Add an address",
+    "주소 추가"
+  ],
+  "add_one_like_support_example": [
+    "Add one, like support@example.org. Its mail comes here, sealed to the people you pick.",
+    "support@example.org 같은 주소를 추가하세요. 그 주소로 온 메일은 고른 사람만 읽을 수 있게 봉인되어 여기로 옵니다."
+  ],
+  "add_someone": [
+    "Add someone",
+    "사람 추가"
+  ],
+  "adding": [
+    "Adding",
+    "추가하는 중"
+  ],
+  "address": [
+    "Address",
+    "주소"
+  ],
+  "address_is_read_by_accounts": [
+    "An address is read by the accounts it was opened to.",
+    "주소는 열어 준 계정만 읽습니다."
+  ],
+  "address_isnt_yours_to_read": [
+    "{address} isn't yours to read",
+    "{address, particle, 은/는} 내가 읽을 수 있는 주소가 아닙니다"
+  ],
+  "also_sent_to_addresses": [
+    "Also sent to {addresses}",
+    "함께 받은 주소: {addresses}"
+  ],
+  "answer_addresses_too": [
+    "Answer {addresses} too",
+    "{addresses}에도 답장"
+  ],
+  "answer_who": [
+    "Answer {who}",
+    "{who}에게 답장"
+  ],
+  "archive": [
+    "Archive",
+    "보관함"
+  ],
+  "ask_agent_here_to_connect": [
+    "Ask an agent here to connect one: it needs the domain and its mail server, once. Then you add addresses on it.",
+    "이곳의 에이전트에게 연결해 달라고 하세요. 도메인과 메일 서버가 한 번 필요합니다. 그다음부터는 그 도메인에 주소를 추가하면 됩니다."
+  ],
+  "attach_files": [
+    "Attach files",
+    "파일 첨부"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "change": [
+    "Change",
+    "바꾸기"
+  ],
+  "changing_lock": [
+    "Changing the lock",
+    "잠금을 바꾸는 중"
+  ],
+  "computer_that_carried_it_stopped": [
+    "The computer that carried it stopped before it answered. Sent again, {who} may get it twice.",
+    "메일을 나르던 컴퓨터가 답하기 전에 멈췄습니다. 다시 보내면 {who}에게 두 번 갈 수 있습니다."
+  ],
+  "connected_domains_did_not_read": [
+    "The connected domains did not read",
+    "연결된 도메인을 읽을 수 없습니다"
+  ],
+  "copied": [
+    "Copied",
+    "복사됨"
+  ],
+  "copy_text": [
+    "Copy text",
+    "텍스트 복사"
+  ],
+  "delete": [
+    "Delete",
+    "지우기"
+  ],
+  "delete_this_mail_for_everyone": [
+    "Delete this mail for everyone?",
+    "이 메일을 모두에게서 지울까요?"
+  ],
+  "email": [
+    "Email",
+    "이메일"
+  ],
+  "goes_out_from_address": [
+    "Goes out from {address}",
+    "{address}에서 보냅니다"
+  ],
+  "has_files": [
+    "has files",
+    "파일 있음"
+  ],
+  "hide_what_it_quotes": [
+    "Hide what it quotes",
+    "인용한 글 숨기기"
+  ],
+  "inbox": [
+    "Inbox",
+    "받은 메일"
+  ],
+  "it_could_not_be_sealed": [
+    "It could not be sealed, so nothing left this device.",
+    "봉인하지 못해서 이 기기에서 아무것도 나가지 않았습니다."
+  ],
+  "it_opens_here_with_everything": [
+    "It opens here, with everything that was answered.",
+    "주고받은 답장과 함께 여기에 열립니다."
+  ],
+  "its_reader": [
+    "its reader",
+    "받는 사람"
+  ],
+  "leave_file_out": [
+    "Leave {file} out",
+    "{file} 빼기"
+  ],
+  "mail_comes_in_once_that": [
+    "Mail comes in once that is done.",
+    "다 되면 메일이 들어옵니다."
+  ],
+  "mail_server_outside_could_not": [
+    "The mail server outside could not be reached or could not open it. Nothing went out.",
+    "바깥 메일 서버에 연결하지 못했거나 서버가 메일을 열지 못했습니다. 아무것도 나가지 않았습니다."
+  ],
+  "mail_you_are_answering_is": [
+    "The mail you are answering is still opening.",
+    "답장할 메일을 아직 여는 중입니다."
+  ],
+  "making_this_addresss_lock": [
+    "Making this address's lock",
+    "이 주소의 잠금을 만드는 중"
+  ],
+  "move_to_inbox": [
+    "Move to inbox",
+    "받은 메일로 옮기기"
+  ],
+  "network_did_not_take_it": [
+    "The network did not take it. Try again.",
+    "네트워크가 받지 않았습니다. 다시 시도하세요."
+  ],
+  "network_took_it_and_named": [
+    "The network took it and named no number for it.",
+    "네트워크가 받았지만 번호를 알려 주지 않았습니다."
+  ],
+  "new_mail": [
+    "New mail",
+    "새 메일"
+  ],
+  "new_mail_is_waiting_outside": [
+    "New mail is waiting outside",
+    "새 메일이 바깥에서 기다리고 있습니다"
+  ],
+  "no_address_yet": [
+    "No address yet",
+    "아직 주소가 없습니다"
+  ],
+  "no_answer_came_back": [
+    "no answer came back",
+    "답이 돌아오지 않았습니다"
+  ],
+  "no_domain_is_connected_yet": [
+    "No domain is connected yet",
+    "아직 연결된 도메인이 없습니다"
+  ],
+  "no_mail_yet": [
+    "No mail yet",
+    "아직 메일이 없습니다"
+  ],
+  "no_subject": [
+    "No subject",
+    "제목 없음"
+  ],
+  "not_sent": [
+    "Not sent",
+    "보내지 못함"
+  ],
+  "nothing_carries_mail_for_domain": [
+    "Nothing carries mail for {domain}, so it can't go out.",
+    "{domain}의 메일을 나르는 곳이 없어서 보낼 수 없습니다."
+  ],
+  "nothing_in_archive": [
+    "Nothing in the archive",
+    "보관함이 비어 있습니다"
+  ],
+  "older_mail": [
+    "Older mail",
+    "지난 메일"
+  ],
+  "older_mail_did_not_read": [
+    "Older mail did not read",
+    "지난 메일을 읽을 수 없습니다"
+  ],
+  "open_ducktape_on_another_device": [
+    "Open Ducktape on another device of yours, and it opens here by itself.",
+    "내 다른 기기에서 Ducktape을 열면 여기서 저절로 열립니다."
+  ],
+  "people": [
+    "People",
+    "사람"
+  ],
+  "people_who_own_this_network": [
+    "The people who own this network add an address and say who reads it.",
+    "주소를 추가하고 누가 읽을지 정하는 것은 이 네트워크의 소유자들입니다."
+  ],
+  "people_who_own_this_network_say": [
+    "The people who own this network say who reads it.",
+    "누가 읽을지는 이 네트워크의 소유자들이 정합니다."
+  ],
+  "pick_mail": [
+    "Pick a mail",
+    "메일을 고르세요"
+  ],
+  "pictures_would_tell_sender_you": [
+    "{count, plural, one {1 picture was left out. Opening it would tell the sender you read this.} other {# pictures were left out. Opening them would tell the sender you read this.}}",
+    "{count, plural, other {그림 #개를 뺐습니다. 열면 읽었다는 것을 보낸 사람이 알게 됩니다.}}"
+  ],
+  "reading": [
+    "Reading",
+    "불러오는 중"
+  ],
+  "reading_older_mail": [
+    "Reading older mail",
+    "지난 메일을 불러오는 중"
+  ],
+  "save_file": [
+    "Save {file}",
+    "{file} 저장"
+  ],
+  "say_whom_it_goes_to": [
+    "Say whom it goes to.",
+    "받는 사람을 적으세요."
+  ],
+  "sealed_mail": [
+    "Sealed mail",
+    "봉인된 메일"
+  ],
+  "sealed_only_people_here_open": [
+    "Sealed. Only the people here open its mail, each on their own devices.",
+    "봉인되어 있습니다. 여기 있는 사람만 각자의 기기에서 메일을 엽니다."
+  ],
+  "search_people": [
+    "Search people",
+    "사람 검색"
+  ],
+  "send": [
+    "Send",
+    "보내기"
+  ],
+  "send_again": [
+    "Send again",
+    "다시 보내기"
+  ],
+  "sender_not_confirmed": [
+    "Sender not confirmed",
+    "보낸 사람 확인 안 됨"
+  ],
+  "sending": [
+    "Sending",
+    "보내는 중"
+  ],
+  "sent": [
+    "Sent",
+    "보냄"
+  ],
+  "show_what_it_quotes": [
+    "Show what it quotes",
+    "인용한 글 보기"
+  ],
+  "sign_in_to_read_mail": [
+    "Sign in to read mail",
+    "메일을 읽으려면 로그인하세요"
+  ],
+  "someone_has_to_read_this": [
+    "Someone has to read this address, so the last one stays.",
+    "이 주소를 읽는 사람이 있어야 해서 마지막 한 명은 남습니다."
+  ],
+  "someone_left_this_address_so": [
+    "Someone left this address, so its lock is being changed. Mail comes in again by itself once that is done.",
+    "이 주소에서 나간 사람이 있어 잠금을 바꾸는 중입니다. 다 되면 메일이 저절로 다시 들어옵니다."
+  ],
+  "someone_who_reads_this_address": [
+    "Someone who reads this address deleted it.",
+    "이 주소를 읽는 사람이 지웠습니다."
+  ],
+  "subject": [
+    "Subject",
+    "제목"
+  ],
+  "take_off": [
+    "Take off",
+    "빼기"
+  ],
+  "take_who_off": [
+    "Take {who} off",
+    "{who} 빼기"
+  ],
+  "take_who_off_this_address": [
+    "Take {who} off this address?",
+    "{who, particle, 을/를} 이 주소에서 뺄까요?"
+  ],
+  "these_files_are_too_large": [
+    "These files are too large: a mail takes 25 MB at most.",
+    "파일이 너무 큽니다. 메일 하나에 최대 25 MB까지 넣을 수 있습니다."
+  ],
+  "they_open_nothing_that_comes": [
+    "They open nothing that comes from now on. New mail waits outside until one of you who stays opens Email.",
+    "이제부터 오는 메일은 열지 못합니다. 남은 사람 중 한 명이 이메일 화면을 열 때까지 새 메일은 바깥에서 기다립니다."
+  ],
+  "they_will_read_everything_that": [
+    "They will read everything that came before, too.",
+    "전에 온 메일도 모두 읽게 됩니다."
+  ],
+  "this_address_has_no_lock": [
+    "This address has no lock yet. Try again once mail comes in.",
+    "이 주소에는 아직 잠금이 없습니다. 메일이 들어온 뒤 다시 시도하세요."
+  ],
+  "this_address_may_not_be": [
+    "This address may not be the one that wrote this. Don't act on it alone.",
+    "이 주소에서 쓴 메일이 아닐 수 있습니다. 이 메일만 믿고 움직이지 마세요."
+  ],
+  "this_addresss_lock_could_not": [
+    "This address's lock could not be changed",
+    "이 주소의 잠금을 바꾸지 못했습니다"
+  ],
+  "this_addresss_lock_did_not": [
+    "This address's lock did not read",
+    "이 주소의 잠금을 읽을 수 없습니다"
+  ],
+  "this_app_cant_open_sealed": [
+    "This app can't open sealed mail. Update it to read this address.",
+    "이 앱에서는 봉인된 메일을 열 수 없습니다. 이 주소를 읽으려면 앱을 업데이트하세요."
+  ],
+  "this_app_cant_save_sealed": [
+    "This app can't save a sealed file. Update it to save this.",
+    "이 앱에서는 봉인된 파일을 저장할 수 없습니다. 저장하려면 앱을 업데이트하세요."
+  ],
+  "this_device_cant_open_this": [
+    "This device can't open this mail yet",
+    "이 기기에서는 아직 이 메일을 열 수 없습니다"
+  ],
+  "this_device_cant_open_this_mail": [
+    "This device can't open this mail.",
+    "이 기기에서는 이 메일을 열 수 없습니다."
+  ],
+  "this_device_gave_too_few": [
+    "This device gave too few random bytes.",
+    "이 기기가 준 난수가 모자랍니다."
+  ],
+  "this_device_waits_for_another": [
+    "This device waits for another one of yours to let it open this address.",
+    "내 다른 기기에서 이 주소를 열게 해 주기를 기다리는 중입니다."
+  ],
+  "this_mail_did_not_open": [
+    "This mail did not open",
+    "이 메일을 열지 못했습니다"
+  ],
+  "this_mail_did_not_read": [
+    "This mail did not read",
+    "이 메일을 읽을 수 없습니다"
+  ],
+  "this_mail_has_no_text": [
+    "This mail has no text.",
+    "이 메일에는 글이 없습니다."
+  ],
+  "this_mail_is_gone": [
+    "This mail is gone",
+    "이 메일은 없어졌습니다"
+  ],
+  "to": [
+    "To",
+    "받는 사람"
+  ],
+  "to_names": [
+    "to {names}",
+    "받는 사람: {names}"
+  ],
+  "unread": [
+    "unread",
+    "읽지 않음"
+  ],
+  "we_cant_tell_if_this": [
+    "We can't tell if this went out",
+    "나갔는지 알 수 없습니다"
+  ],
+  "what_came_is_not_written": [
+    "What came is not written as a mail.",
+    "온 것이 메일 형식이 아닙니다."
+  ],
+  "what_people_write_to_address": [
+    "What people write to {address} comes here.",
+    "{address, particle, 으로/로} 보낸 메일이 여기로 옵니다."
+  ],
+  "what_to_say": [
+    "What to say",
+    "하고 싶은 말"
+  ],
+  "what_you_archive_waits_here": [
+    "What you archive waits here. A new answer brings it back to the inbox.",
+    "보관한 메일은 여기 있습니다. 새 답장이 오면 받은 메일로 돌아갑니다."
+  ],
+  "who_as_address": [
+    "{who} as {address}",
+    "{who}({address})"
+  ],
+  "who_reads_and_answers": [
+    "Who reads and answers",
+    "읽고 답하는 사람"
+  ],
+  "whole_thread_goes_for_everyone": [
+    "The whole thread goes, for everyone who reads this address, and can't be brought back.",
+    "주고받은 메일이 이 주소를 읽는 모두에게서 지워지고, 되돌릴 수 없습니다."
+  ],
+  "write_something_first": [
+    "Write something first.",
+    "먼저 내용을 쓰세요."
+  ],
+  "written_isnt_address": [
+    "\"{written}\" isn't an address.",
+    "{written, particle, 은/는} 주소가 아닙니다."
+  ],
+  "you": [
+    "You",
+    "나"
+  ],
+  "you_can_say_who_reads": [
+    "You can say who reads it, and add yourself, on its people page.",
+    "누가 읽을지는 이 주소의 사람 화면에서 정하고, 거기서 나도 추가할 수 있습니다."
+  ],
+  "you_read_it_first_add": [
+    "You read it first. Add the others who answer it on the next page.",
+    "처음에는 내가 읽습니다. 함께 답할 사람은 다음 화면에서 추가하세요."
+  ],
+  "your_addresses_did_not_read": [
+    "Your addresses did not read",
+    "내 주소를 읽을 수 없습니다"
+  ]
+}

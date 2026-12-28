@@ -121,7 +121,7 @@ fn a_file_it_cannot_show_is_downloaded_from_the_card_and_one_that_is_gone_says_s
         cx.run_until_parked();
         assert_eq!(cx.host().requests::<view::methods::FileSave>().len(), 1);
         let cx = carded(&net, size, "home/dev/gone.txt");
-        assert_eq!(cx.texts(), [words::GONE]);
+        assert_eq!(cx.texts(), [say!(nothing_is_at_this_path)]);
         shows_nothing_of_the_screen(&cx, size);
     }
 }
@@ -211,7 +211,7 @@ fn a_path_named_before_anything_is_read_is_read_in_the_card_and_says_why_where_i
         holds_reads(&cx);
         cx.simulate_click("files-linked-retry");
         cx.run_until_parked();
-        assert!(cx.is_reading(words::READING), "{:?}", cx.texts());
+        assert!(cx.is_reading(say!(reading)), "{:?}", cx.texts());
         answers_held_reads(&mut cx, &net);
         assert_eq!(cx.texts(), [NOTES]);
     }

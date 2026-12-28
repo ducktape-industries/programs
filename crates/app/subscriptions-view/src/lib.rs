@@ -1,5 +1,9 @@
 //! Now: who works at this moment and on what, and under them the last thing everyone else of the
 //! network did, newest first, read a page at a time as the reader scrolls (README).
+
+#[macro_use(say)]
+extern crate view as _;
+
 use std::collections::BTreeMap;
 
 use futures::StreamExt as _;
@@ -69,6 +73,7 @@ pub struct Now {
 impl View for Now {
     const NAME: &'static str = "Now";
     const DESCRIPTION: &'static str = "Who on this network works at this moment, on what and with which tool, and the last thing every other person and agent did, where and how long ago.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/activity.svg";
     const TINT: Tint = Tint::Lime;
     const ORDER: Option<u32> = Some(3);
@@ -191,3 +196,5 @@ async fn named(host: &Host, program: &str) -> Option<String> {
     let carried = host.ask::<BlobManifest>(code).await.ok()??.view?;
     Some(carried.manifest?.name)
 }
+
+view::sentences!();

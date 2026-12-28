@@ -21,7 +21,7 @@ impl Agents {
     pub(crate) fn is_done(&mut self, sent: &Sent) {
         self.done = Done {
             number: self.done.number + 1,
-            words: Some(format!("{}: done", sent.doing)),
+            words: Some(say!(doing_done, doing = sent.doing)),
         };
     }
 
@@ -46,13 +46,13 @@ impl Agents {
         let name = called.name(bearing.row.agent);
         let is_on_the_reader = |hold: &Hold| self.me.is_some_and(|me| hold.is_on(me));
         let came = match record.how(lead) {
-            How::Answered(answered) => Some((answered.at, format!("{name} answered"))),
+            How::Answered(answered) => Some((answered.at, say!(name_answered, name))),
             How::Stopped => {
                 let failed = bearing.failed.as_ref();
-                failed.map(|failed| (failed.time, format!("{name} stopped on an error")))
+                failed.map(|failed| (failed.time, say!(name_stopped_on_error, name)))
             }
             How::Waits(hold, since) if is_on_the_reader(&hold) => {
-                Some((since, format!("{name} waits for your answer")))
+                Some((since, say!(name_waits_for_your_answer, name)))
             }
             How::Works | How::AsksAgain | How::Waits(..) | How::Rests => None,
         };

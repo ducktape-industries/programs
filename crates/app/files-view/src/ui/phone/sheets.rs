@@ -26,7 +26,7 @@ pub(super) fn actions(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
             view.close_sheet(cx);
             view.save(&saved, cx);
         });
-        design::sheet_row("files/save", words::DOWNLOAD, &k.ladder, &k.theme, save).icon("download")
+        design::sheet_row("files/save", say!(download), &k.ladder, &k.theme, save).icon("download")
     });
     let rows = view.offered(&path).into_iter().map(|write| {
         let id = format!("files/begin/{}", write.slug());
@@ -40,7 +40,7 @@ pub(super) fn actions(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
             .when(danger, design::SheetRow::danger)
     });
     Some(
-        design::sheet("files/actions-sheet", words::ACTIONS, &k.ladder, &k.theme)
+        design::sheet("files/actions-sheet", say!(actions), &k.ladder, &k.theme)
             .detents(DETENTS)
             .on_dismiss(dismiss)
             .child(
@@ -124,13 +124,13 @@ fn text(form: &Form, k: &Kit) -> Option<impl IntoElement> {
     if !form.write.takes_text() {
         return None;
     }
-    let area = Textarea::new("files/write/text", &form.text, words::TEXT)
+    let area = Textarea::new("files/write/text", &form.text, say!(text))
         .disabled(form.sending)
         .w_full()
         .h(TEXT_H);
     Some(
         design::field(area, &k.ladder, &k.theme)
-            .label(words::TEXT)
+            .label(say!(text))
             .mono(),
     )
 }
@@ -143,14 +143,14 @@ fn list(form: &Form, cx: Cx, k: &Kit) -> Option<Div> {
     let below = match form.list {
         ListChoice::Listed => Some(
             design::field(crate::ui::listed_input(form), &k.ladder, &k.theme)
-                .label(words::LISTED)
+                .label(say!(names_or_account_numbers_with))
                 .into_any_element(),
         ),
         ListChoice::AsItsFolder => Some(
             div()
                 .text_type(k.ladder.secondary)
                 .text_color(k.theme.muted)
-                .child(words::AS_ITS_FOLDER_NOTE)
+                .child(say!(whoever_can_edit_its_folder))
                 .into_any_element(),
         ),
         ListChoice::OnlyMe | ListChoice::Anyone => None,
@@ -164,7 +164,7 @@ fn list(form: &Form, cx: Cx, k: &Kit) -> Option<Div> {
                 div()
                     .text_type(k.ladder.secondary)
                     .text_color(k.theme.muted)
-                    .child(words::WHO_WRITES),
+                    .child(say!(who_can_edit_it)),
             )
             .child(choices)
             .children(below),
@@ -179,7 +179,7 @@ fn picked(form: &Form, k: &Kit) -> Option<Div> {
         let size = view::design::byte_size(file.size);
         let caption = match (&file.path, &file.refused) {
             (Err(why), _) | (Ok(_), Some(why)) => why.clone(),
-            (Ok(_), None) if file.replaces => format!("{size} · {}", words::REPLACES),
+            (Ok(_), None) if file.replaces => format!("{size} · {}", say!(replaces_file_there)),
             (Ok(_), None) => size,
         };
         still_row(
@@ -192,17 +192,21 @@ fn picked(form: &Form, k: &Kit) -> Option<Div> {
     });
     let none = upload::sent(&form.upload)
         .is_empty()
-        .then(|| quiet("files/upload/none", words::NOTHING_TO_UPLOAD, k));
+        .then(|| quiet("files/upload/none", say!(none_of_these_files_can), k));
     Some(div().flex().flex_col().children(rows).children(none))
 }
 
 fn message(form: &Form, cx: Cx, k: &Kit) -> impl IntoElement {
     let submit = cx.listener(|view: &mut Files, _: &(), window, cx| view.send_form(window, cx));
-    let input = Input::new("files/write/message", &form.message, words::MESSAGE)
-        .w_full()
-        .placeholder(form.placeholder())
-        .on_submit(submit);
-    design::field(input, &k.ladder, &k.theme).label(words::MESSAGE)
+    let input = Input::new(
+        "files/write/message",
+        &form.message,
+        say!(message_in_history),
+    )
+    .w_full()
+    .placeholder(form.placeholder())
+    .on_submit(submit);
+    design::field(input, &k.ladder, &k.theme).label(say!(message_in_history))
 }
 
 fn verbs(form: &Form, cx: Cx, k: &Kit) -> Div {
@@ -213,7 +217,7 @@ fn verbs(form: &Form, cx: Cx, k: &Kit) -> Div {
     design::form_verbs(
         design::button(
             "files/write/cancel",
-            words::CANCEL,
+            say!(cancel),
             &k.ladder,
             &k.theme,
             cancel,

@@ -67,14 +67,18 @@ async fn node_of(host: &Host, sealed: &SealedState) -> Result<Option<(Vec<u8>, [
 }
 
 fn unreached(why: Error) -> Error {
-    refused(format!("{}: {}", words::NODE_UNREACHED, why.message))
+    refused(format!(
+        "{}: {}",
+        say!(your_companys_node_could_not),
+        why.message
+    ))
 }
 
 pub(crate) fn answered(answer: &[u8]) -> Result<asking::Sealed, Error> {
     match borsh::from_slice::<Answer>(answer) {
         Ok(Answer::Hits(sealed)) => Ok(sealed),
         Ok(Answer::Failed(why)) => Err(refused(why)),
-        Err(_) => Err(refused(words::NODE_GARBLED)),
+        Err(_) => Err(refused(say!(your_companys_node_answered_something))),
     }
 }
 
@@ -110,7 +114,8 @@ async fn asked_node(
         node: node.clone(),
         lane: LANE.into(),
         meta: Vec::new(),
-        body: borsh::to_vec(&asked).map_err(|_| refused(words::NODE_GARBLED))?,
+        body: borsh::to_vec(&asked)
+            .map_err(|_| refused(say!(your_companys_node_answered_something)))?,
     };
     let answer = host.ask::<CallLane>(call).await.map_err(unreached)?;
     let sealed = answered(&answer)?;
@@ -125,13 +130,13 @@ async fn search(
 ) -> Result<Searched, Error> {
     let sealed = Protection::of(&host, device.me, &folder)
         .await?
-        .ok_or_else(|| Error::new("wrong_state", words::SEALED_GONE))?;
+        .ok_or_else(|| Error::new("wrong_state", say!(this_folder_is_in_no)))?;
     let ready = sealed.prepare(&host, Some(&device)).await?;
     if let Ready::Group(state, _, held) = &ready
         && state.sealed.layout == Layout::Company
     {
         let node = node_of(&host, state).await?;
-        let node = node.ok_or_else(|| refused(words::NO_NODE))?;
+        let node = node.ok_or_else(|| refused(say!(no_company_node_reads_this)))?;
         let page = asked_node(&host, held, &device, &folder, node, (asked, after)).await?;
         return Ok(Searched {
             hits: page.hits,
@@ -142,7 +147,7 @@ async fn search(
     }
     let hits = ready.search(&host, &asked).await?;
     Ok(Searched {
-        hits: hits.map_err(|_| refused(words::SEALED_WAITING))?,
+        hits: hits.map_err(|_| refused(say!(waiting_for_reader_to_add)))?,
         on_node: false,
         next: None,
         refused: None,
@@ -243,9 +248,9 @@ pub(crate) fn field(
         pressed.update(cx, |searching, cx| searching.ask(folder.clone(), cx));
     });
     let searching = shown.get();
-    let input = Input::new(FIELD, &searching.field, words::SEARCH_SEALED)
+    let input = Input::new(FIELD, &searching.field, say!(search_this_folder))
         .w_full()
-        .placeholder(words::SEARCH_SEALED)
+        .placeholder(say!(search_this_folder))
         .on_submit(submit);
     let found = searching.found.as_ref();
     let found = found.filter(|found| found.folder == seal.folder);
@@ -261,7 +266,7 @@ pub(crate) fn field(
         design::icon_button(
             "files/sealed/search/clear",
             glyph,
-            words::CLEAR_SEARCH,
+            say!(clear_search),
             ladder,
             theme,
             press,
@@ -325,7 +330,7 @@ fn found_rows(
 ) -> AnyElement {
     let searched = match &found.hits {
         None => {
-            let found = design::coming("files/found/state", words::SEARCHING, ladder, theme);
+            let found = design::coming("files/found/state", say!(searching), ladder, theme);
             let found = found.rows(design::Lead::Nothing, design::placeholder::ROWS);
             return found.build().into_any_element();
         }
@@ -349,7 +354,13 @@ fn found_rows(
     let press = cx.listener(move |_: &mut Files, _: &ClickEvent, _, cx| {
         pressed.update(cx, Searching::more);
     });
-    let more = design::show_more(further, ("files-found-more", "files"), ladder, theme, press);
+    let more = design::show_more(
+        further,
+        ("files-found-more", say!(files_in_text)),
+        ladder,
+        theme,
+        press,
+    );
     div()
         .flex()
         .flex_col()

@@ -208,10 +208,7 @@ fn bytes(
     let Some(bytes) = &held.bytes else {
         return section().child(remark(words::ENCRYPTED_NOT_FOUND, theme, ladder));
     };
-    let size = says!(
-        design::plural(bytes.len() as u64, "byte", "bytes"),
-        format!("{}바이트", design::grouped(bytes.len() as u64))
-    );
+    let size = say!(bytes, bytes = bytes.len());
     let head = div()
         .flex()
         .justify_between()
@@ -234,10 +231,7 @@ fn bytes(
         .id(BLOCK)
         .resource(crate::links::block_link(height))
         .role(Role::Link)
-        .aria_label(says!(
-            format!("Open block {} in Explorer", design::grouped(height)),
-            format!("Explorer에서 블록 {} 열기", design::grouped(height))
-        ))
+        .aria_label(say!(open_block_height_in_explorer, height))
         .focusable()
         .text_type(ladder.caption)
         .text_decoration_1()
@@ -255,7 +249,7 @@ fn bytes(
             theme,
             ladder,
         ))
-        .child(fact(says!("Block", "블록"), block, theme, ladder))
+        .child(fact(say!(block), block, theme, ladder))
 }
 
 fn keys(

@@ -108,11 +108,11 @@ impl Draft {
 
 /// Each format control: its tag, which names its icon too, and its label.
 const FORMATS: [(&str, Words); 5] = [
-    ("bold", Words::new("Bold", "굵게")),
-    ("italic", Words::new("Italic", "기울임")),
-    ("code", Words::new("Code", "코드")),
-    ("link", Words::new("Link", "링크")),
-    ("quote", Words::new("Quote", "인용")),
+    ("bold", crate::sentences::bold),
+    ("italic", crate::sentences::italic),
+    ("code", crate::sentences::code),
+    ("link", crate::sentences::link),
+    ("quote", crate::sentences::quote),
 ];
 
 #[derive(IntoElement)]
@@ -543,7 +543,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         format_bar(draft, key, editable, &editor_id, &handle, cx, &ladder)
             .id(ElementId::Name(format!("{key}/formats").into()))
             .role(Role::Toolbar)
-            .aria_label(says!("Format", "서식"))
+            .aria_label(say!(format))
             .absolute()
             .bottom_full()
             .left_0()
@@ -1096,7 +1096,7 @@ pub(crate) fn quote_preview<V: 'static>(
                 design::icon_button(
                     ElementId::Name(format!("{key}/quote-remove").into()),
                     design::icon("x", design::POINTER.icon),
-                    says!("Remove quote", "인용 해제"),
+                    say!(remove_quote),
                     &design::POINTER,
                     &theme,
                     click,

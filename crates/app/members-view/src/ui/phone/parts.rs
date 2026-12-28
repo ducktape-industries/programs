@@ -4,8 +4,6 @@ use view::Div;
 use view::design::{Ladder, space};
 use view::prelude::*;
 
-use crate::words;
-
 pub(super) fn name_key(account: u64) -> String {
     format!("member-{account}-name")
 }
@@ -19,7 +17,7 @@ pub(super) fn you(ladder: &Ladder, theme: &Theme) -> Div {
         .flex_none()
         .text_type(ladder.secondary)
         .text_color(theme.muted)
-        .child(words::YOU)
+        .child(say!(you))
 }
 
 /// One muted status line (the kit's `Quiet`): secondary, 16 all round.

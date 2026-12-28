@@ -61,36 +61,33 @@ impl Section {
 
     pub(crate) fn said(self) -> &'static str {
         match self {
-            Section::Of(Word::Active) => says!("under way", "진행 중"),
-            Section::Of(Word::Waiting) => says!("waiting", "기다리는 중"),
-            Section::Of(Word::Todo) => says!("not started", "시작 전"),
-            Section::Of(Word::Done) => says!("All finished", "완료한 일 전체"),
-            Section::Of(Word::Cancelled) => says!("Cancelled", "취소됨"),
-            Section::Finished => says!("finished", "완료"),
-            Section::Found => says!("found", "할 일 검색 결과"),
+            Section::Of(Word::Active) => say!(under_way_in_text),
+            Section::Of(Word::Waiting) => say!(waiting_in_text),
+            Section::Of(Word::Todo) => say!(not_started_in_text),
+            Section::Of(Word::Done) => say!(all_finished),
+            Section::Of(Word::Cancelled) => say!(cancelled),
+            Section::Finished => say!(finished_in_text),
+            Section::Found => say!(found),
         }
     }
 
     pub(crate) fn says_nothing(self) -> &'static str {
         match self {
-            Section::Of(Word::Active) => says!("Nothing is under way.", "진행 중인 일이 없습니다."),
+            Section::Of(Word::Active) => say!(nothing_is_under_way),
             Section::Of(Word::Waiting) => {
-                says!("Nothing else waits.", "그 밖에 대기 중인 일은 없습니다.")
+                say!(nothing_else_waits)
             }
             Section::Of(Word::Todo) => {
-                says!("Everything is started.", "시작하지 않은 일이 없습니다.")
+                say!(everything_is_started)
             }
             Section::Of(Word::Done) => {
-                says!("Nothing is finished yet.", "아직 완료한 일이 없습니다.")
+                say!(nothing_is_finished_yet)
             }
             Section::Of(Word::Cancelled) => {
-                says!("Nothing was cancelled.", "취소한 일이 없습니다.")
+                say!(nothing_was_cancelled)
             }
-            Section::Finished => says!(
-                "Nothing finished in the last 24 hours.",
-                "최근 24시간 동안 완료한 일이 없습니다."
-            ),
-            Section::Found => says!("No task holds these words.", "일치하는 할 일이 없습니다."),
+            Section::Finished => say!(nothing_finished_in_last_24_hours),
+            Section::Found => say!(no_task_holds_these_words),
         }
     }
 
@@ -220,17 +217,12 @@ impl List {
                 let at_work = self.count_at_work(listed.clone());
                 let count = count(at_work, *goes_on);
                 let said = match look.sizes.touch || look.sizes.wide {
-                    true => says!(
-                        format!("{count} being worked on now"),
-                        format!("지금 {count}개 작업 중")
-                    ),
-                    false => says!(format!("{count} now"), format!("지금 {count}개")),
+                    true => say!(count_being_worked_on_now, count),
+                    false => say!(count_now, count),
                 };
                 (at_work > 0).then_some(said)
             }
-            Beside::SomeAreYours => {
-                Some(says!("for something else", "내 답을 기다리는 일 제외").to_owned())
-            }
+            Beside::SomeAreYours => Some(say!(for_something_else).to_owned()),
             Beside::Nothing => None,
         }
     }

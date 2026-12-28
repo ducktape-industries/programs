@@ -11,7 +11,7 @@ use super::{CHANGE, Said, Told, stands};
 use crate::motion::{Enter, Motion, Pose};
 use crate::prelude::*;
 use crate::wire::{Action, ActionData, Curve, Timing};
-use crate::{Div, KeyDownEvent, Point, Sensor, Stateful, particle};
+use crate::{Div, KeyDownEvent, Point, Sensor, Stateful};
 use gpui::{AnchoredPositionMode, StyleRefinement, point};
 
 const LIFTS: Timing = Timing {
@@ -60,9 +60,9 @@ impl Lands {
 
 pub fn lands_by(over: &str, lands: Lands) -> String {
     match lands {
-        Lands::Above => says!(format!("Above {over}"), format!("{over} 위로")),
-        Lands::Inside => says!(format!("Inside {over}"), format!("{over} 안으로")),
-        Lands::Below => says!(format!("Below {over}"), format!("{over} 아래로")),
+        Lands::Above => say!(above_over, over),
+        Lands::Inside => say!(inside_over, over),
+        Lands::Below => say!(below_over, over),
     }
 }
 
@@ -701,21 +701,12 @@ fn next_place<V: Carries>(
 
 fn stays<V: Carries>(view: &V, row: &V::Row) -> String {
     let row = view.called(row);
-    says!(
-        format!("{row} stays where it was"),
-        format!("{} 원래 자리에 있습니다", particle::topic(&row))
-    )
+    say!(row_stays_where_it_was, row)
 }
 
 fn no_other<V: Carries>(view: &V, row: &V::Row) -> String {
     let row = view.called(row);
-    says!(
-        format!("No other place for {row} that way"),
-        format!(
-            "그쪽에는 {} 놓을 다른 자리가 없습니다",
-            particle::object(&row)
-        )
-    )
+    say!(no_other_place_for_row, row)
 }
 
 pub fn carried_by_keys<V: Carries>(
@@ -744,12 +735,7 @@ pub fn carried_by_keys<V: Carries>(
         let said = match &onto {
             Ok(Some(to)) => {
                 let (called, onto) = (view.called(&row), view.in_words(&row, to));
-                says!(
-                    format!("Moving {called}. {onto}. Enter puts it there, Escape leaves it"),
-                    format!(
-                        "{called} 옮기는 중. {onto}. Enter로 이 위치에 놓고, Escape로 이동을 취소합니다"
-                    )
-                )
+                say!(moving_called_onto_enter_puts, called, onto)
             }
             Ok(None) | Err(NoFurther) => no_other(view, &row),
         };
@@ -857,8 +843,8 @@ pub fn moves_by_action<V: Carries>(
         }
     });
     drawn
-        .custom_action(MOVE_UP, says!("Move up", "위로 옮기기"))
-        .custom_action(MOVE_DOWN, says!("Move down", "아래로 옮기기"))
+        .custom_action(MOVE_UP, say!(move_up))
+        .custom_action(MOVE_DOWN, say!(move_down))
         .on_a11y_action(
             Action::CustomAction,
             move |asked: Option<&ActionData>, window: &mut Window, app: &mut App| match asked {

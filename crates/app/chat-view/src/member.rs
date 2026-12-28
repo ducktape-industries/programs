@@ -38,7 +38,7 @@ impl Holder for InApp {
     }
 
     async fn submit(host: &Host, op: Op) -> Sent {
-        let no_answer = says!("no answer came back", "응답이 없습니다");
+        let no_answer = say!(no_answer_came_back);
         conversations_sealed::submit(host, op, &words::NO_BLOCK, no_answer).await
     }
 

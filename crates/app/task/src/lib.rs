@@ -27,6 +27,8 @@ mod tests_linking;
 mod upgrade;
 mod waits;
 
+sentence::sentences!();
+
 pub use attributed::{REQUESTER, relations};
 pub use program::Task;
 pub use task_contract::*;

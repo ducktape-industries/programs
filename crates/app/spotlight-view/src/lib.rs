@@ -1,22 +1,23 @@
 //! The app's search window as it is laid out until the person picks another view for it: the rows
 //! in the order `order.rs` gives them, their headings, and what is said while none is found; and in
 //! Ask the agents and where the question stands (`ask.rs`).
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod ask;
 mod order;
 
 use serde::{Deserialize, Serialize};
+use view::FontWeight;
 use view::design::{self, announced, space};
 use view::methods::{Method as _, SpotlightAsk, SpotlightFound, SpotlightSource};
 use view::prelude::*;
-use view::{FontWeight, particle};
 
 use crate::order::Heading;
 
-const SEARCHING: Words = Words::new("Searching", "찾는 중");
-const MISSED: Words = Words::new(
-    "Some of it could not be searched.",
-    "검색하지 못한 곳이 있습니다.",
-);
+const SEARCHING: Words = crate::sentences::searching;
+const MISSED: Words = crate::sentences::some_of_it_could_not;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Spotlight {
@@ -33,8 +34,8 @@ pub struct Spotlight {
 impl View for Spotlight {
     const NAME: &'static str = "Spotlight";
     const DESCRIPTION: &'static str = "How Spotlight orders what it finds: what you ran last first, then the best match, an app of the network in front before the rest.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/search.svg";
-    const SPEAKS: &'static [Tongue] = &[Tongue::Korean];
     const CAPABILITIES: &'static [Capability] = &[Capability::Spotlight];
     const DOORLESS: bool = true;
 
@@ -132,8 +133,8 @@ fn heading(heading: Heading) -> Option<String> {
     match heading {
         Heading::None => None,
         Heading::Found(title) => Some(title),
-        Heading::Recent => Some(says!("Recent", "최근").to_owned()),
-        Heading::All => Some(says!("All", "전체").to_owned()),
+        Heading::Recent => Some(say!(recent).to_owned()),
+        Heading::All => Some(say!(all).to_owned()),
     }
 }
 
@@ -152,13 +153,7 @@ fn none_found(
         let found = design::coming("searching", SEARCHING, ladder, theme);
         return div().child(found.rows(design::Lead::Icon, many).build());
     };
-    let said = says!(
-        format!("Nothing matches “{text}”"),
-        format!(
-            "{} 맞는 항목이 없습니다",
-            particle::with(&format!("“{text}”"))
-        )
-    );
+    let said = say!(nothing_matches_text, text);
     let line = announced(div().id("none")).child(said);
     let missed = sources.iter().any(|source| source.missed);
     let missed = missed.then(|| announced(div().id("missed")).child(MISSED));
@@ -178,3 +173,5 @@ export_view!(Spotlight);
 
 #[cfg(test)]
 mod tests;
+
+view::sentences!();

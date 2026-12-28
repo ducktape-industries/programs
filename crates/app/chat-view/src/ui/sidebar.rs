@@ -80,7 +80,7 @@ fn search(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -
         theme,
     )
     .flex_1()
-    .placeholder(says!("Search messages…", "메시지 검색…"))
+    .placeholder(say!(search_messages_ellipsis))
     .on_submit(submit);
     let searching = !chat.search.query.is_empty() || !chat.search.draft.is_blank();
     let clear = cx.listener(|chat, _: &ClickEvent, _window, cx| {
@@ -99,7 +99,7 @@ fn search(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -
                 design::icon_button(
                     "chat-sidebar-clear-search",
                     design::icon("x", ladder.icon),
-                    says!("Clear search", "검색어 지우기"),
+                    say!(clear_search),
                     ladder,
                     theme,
                     clear,
@@ -149,22 +149,18 @@ fn rooms(
             cx.notify();
         }
     });
-    let rooms = design::composite(
-        "chat-sidebar-rooms-list",
-        Role::ListBox,
-        says!("Rooms", "방"),
-    )
-    .active(at, of)
-    .on_move(cx.processor(move |chat, row: usize, _, cx| {
-        chat.walk_to(&walked, row);
-        cx.notify();
-    }))
-    .on_press(cx.listener(move |chat, press: &design::Press, _, cx| {
-        if let Some(row) = pressed.rows.get(press.index) {
-            chat.press_spot(&row.spot(), cx);
+    let rooms = design::composite("chat-sidebar-rooms-list", Role::ListBox, say!(rooms))
+        .active(at, of)
+        .on_move(cx.processor(move |chat, row: usize, _, cx| {
+            chat.walk_to(&walked, row);
             cx.notify();
-        }
-    }));
+        }))
+        .on_press(cx.listener(move |chat, press: &design::Press, _, cx| {
+            if let Some(row) = pressed.rows.get(press.index) {
+                chat.press_spot(&row.spot(), cx);
+                cx.notify();
+            }
+        }));
     let look = Look {
         items: rooms.items(),
         theme: *theme,

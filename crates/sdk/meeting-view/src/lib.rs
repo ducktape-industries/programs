@@ -1,5 +1,9 @@
 //! Whether an invite leads a device to this network: the servers that introduce one to its computers,
 //! as halo names them, and the vote that names one where it names none (README).
+
+#[macro_use(say)]
+extern crate view as _;
+
 use futures::future::{join_all, try_join_all};
 use halo_contract::{Coordinator, Op as Halo};
 use valset_contract::{Contract as Valset, Motion, Op};
@@ -126,7 +130,7 @@ fn shows_what_came<V: Meets>(view: &mut V, cx: &mut Context<V>) {
     let is_taken = meeting.asking.as_ref().is_some_and(|it| it.is_taken);
     if is_taken {
         meeting.asking = None;
-        view.results().say(ui::ASKED);
+        view.results().say(say!(validators_are_asked_for_server));
         cx.notify();
     }
 }
@@ -287,3 +291,5 @@ fn named_by(vote: &open::Vote) -> Option<Vec<Coordinator>> {
         (!servers.is_empty()).then_some(servers)
     })
 }
+
+view::sentences!();

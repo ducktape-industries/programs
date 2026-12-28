@@ -1,0 +1,178 @@
+{
+  "authored_greeting_exceeds_512_bytes": [
+    "Authored greeting exceeds 512 bytes or contains control characters",
+    "정해 둔 인사말이 512바이트를 넘거나 제어 문자가 들어 있습니다"
+  ],
+  "checking_town_host_support": [
+    "Checking Town host support…",
+    "타운을 지원하는지 확인하는 중…"
+  ],
+  "click_field_to_walk": [
+    "Click the field to walk",
+    "들판을 누르고 걸으세요"
+  ],
+  "connecting_to_town": [
+    "Connecting to Town…",
+    "타운에 연결하는 중…"
+  ],
+  "connection_why": [
+    "Connection: {why}",
+    "연결: {why}"
+  ],
+  "controller_why": [
+    "Controller: {why}",
+    "조종: {why}"
+  ],
+  "conversation_id_place": [
+    "Conversation {id} · {place}",
+    "대화 {id} · {place}"
+  ],
+  "could_not_send_input": [
+    "Could not send input: {why}",
+    "입력을 보내지 못했습니다: {why}"
+  ],
+  "could_not_stop": [
+    "Could not stop: {why}",
+    "멈추지 못했습니다: {why}"
+  ],
+  "could_not_stop_before_opening": [
+    "Could not stop before opening control: {error}",
+    "조종을 열기 전에 멈추지 못했습니다: {error}"
+  ],
+  "home_owner_mismatch": [
+    "Home owner mismatch",
+    "집의 소유자가 맞지 않습니다"
+  ],
+  "incomplete_or_inconsistent_resident_read": [
+    "Incomplete or inconsistent resident read",
+    "주민 정보가 덜 읽혔거나 서로 맞지 않습니다"
+  ],
+  "input_not_queued": [
+    "Input not queued: {why}",
+    "입력이 줄에 들어가지 못했습니다: {why}"
+  ],
+  "input_refused": [
+    "Input refused: {why}",
+    "입력이 거부됐습니다: {why}"
+  ],
+  "joining_town": [
+    "Joining Town…",
+    "타운에 들어가는 중…"
+  ],
+  "no_effective_resident_policy": [
+    "No effective resident policy",
+    "주민에게 적용되는 정책이 없습니다"
+  ],
+  "open_your_conversation_with_name": [
+    "Open your conversation with {name}.",
+    "{name, particle, 과/와} 나눈 대화를 여세요."
+  ],
+  "reconnecting": [
+    "Reconnecting…",
+    "다시 연결하는 중…"
+  ],
+  "resident_ancestors_must_be_real": [
+    "Resident ancestors must be real directories, not links",
+    "주민의 상위 폴더는 링크가 아닌 진짜 폴더여야 합니다"
+  ],
+  "resident_file_is_executable_or": [
+    "Resident file is executable or too large",
+    "주민 파일이 실행 파일이거나 너무 큽니다"
+  ],
+  "resident_guard_is_outside_this": [
+    "Resident guard is outside this account's home",
+    "주민의 보호 설정이 이 계정의 집 밖에 있습니다"
+  ],
+  "resident_is_not_file": [
+    "Resident is not a file",
+    "주민이 파일이 아닙니다"
+  ],
+  "resident_is_unguarded_owner_guard": [
+    "Resident is unguarded; owner-guard the Town folder before saving",
+    "주민이 보호되지 않았습니다. 저장하기 전에 타운 폴더를 소유자만 고칠 수 있게 하세요"
+  ],
+  "resident_manifest_exceeds_4_kib": [
+    "Resident manifest exceeds 4 KiB",
+    "주민 정보 파일이 4KiB를 넘습니다"
+  ],
+  "resident_owner_mismatch": [
+    "Resident owner mismatch",
+    "주민의 소유자가 맞지 않습니다"
+  ],
+  "resident_path_is_symlink": [
+    "Resident path is a symlink",
+    "주민의 경로가 심볼릭 링크입니다"
+  ],
+  "resident_requires_active_owner_only": [
+    "Resident requires an active owner-only guard",
+    "주민에게는 소유자만 고칠 수 있는 보호 설정이 켜져 있어야 합니다"
+  ],
+  "sign_in_to_join_town": [
+    "Sign in to join Town",
+    "타운에 들어가려면 로그인하세요"
+  ],
+  "talk": [
+    "Talk",
+    "말 걸기"
+  ],
+  "talk_to_agent_here": [
+    "Talk to the agent here",
+    "앞의 에이전트와 이야기하기"
+  ],
+  "this_host_cannot_timestamp_town": [
+    "This host cannot timestamp Town controls yet.",
+    "이 앱은 아직 타운 조종에 시각을 찍을 수 없습니다."
+  ],
+  "this_network_does_not_hold": [
+    "this network does not hold it yet. Sign in, and Town puts it there.",
+    "이 네트워크에는 아직 없습니다. 로그인하면 타운이 넣습니다."
+  ],
+  "town_folder_owner_mismatch": [
+    "Town folder owner mismatch",
+    "타운 폴더의 소유자가 맞지 않습니다"
+  ],
+  "town_paused": [
+    "Town paused: {why}",
+    "타운이 멈춤: {why}"
+  ],
+  "town_unavailable": [
+    "Town unavailable: {why}",
+    "타운을 쓸 수 없습니다: {why}"
+  ],
+  "towns_page_could_not_be": [
+    "Town's page could not be opened: {why}",
+    "타운 화면을 열지 못했습니다: {why}"
+  ],
+  "unsupported_resident_version": [
+    "Unsupported resident version",
+    "지원하지 않는 주민 버전입니다"
+  ],
+  "update_app_to_use_town": [
+    "Update the app to use Town controls (host wire 26 required).",
+    "타운을 조종하려면 앱을 업데이트하세요. host wire 26이 필요합니다."
+  ],
+  "villages_agents_could_not_be": [
+    "The village's agents could not be read.",
+    "마을의 에이전트를 읽을 수 없습니다."
+  ],
+  "visibility_why": [
+    "Visibility: {why}",
+    "보이기: {why}"
+  ],
+  "walk_down": [
+    "Walk down",
+    "아래로 걷기"
+  ],
+  "walk_left": [
+    "Walk left",
+    "왼쪽으로 걷기"
+  ],
+  "walk_right": [
+    "Walk right",
+    "오른쪽으로 걷기"
+  ],
+  "walk_up": [
+    "Walk up",
+    "위로 걷기"
+  ]
+}

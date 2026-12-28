@@ -25,7 +25,6 @@ use conversations_contract::message::Attachment;
 use conversations_contract::{Block, MsgRow, parse_message};
 use serde::{Deserialize, Serialize};
 use view::host::Error;
-use view::says;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Target {
@@ -105,10 +104,7 @@ pub fn op(id: String, send: &Send, files: &[Attachment], target: &Target) -> Res
     let body = &send.body;
     let empty = body.is_empty() && files.is_empty() && send.quote.is_none();
     if empty {
-        return Err(Error::new(
-            "invalid_body",
-            says!("Message must not be empty", "메시지를 입력하세요"),
-        ));
+        return Err(Error::new("invalid_body", say!(message_must_not_be_empty)));
     }
     let mut blocks = blocks(body, files);
     if let Some(link) = &send.quote {

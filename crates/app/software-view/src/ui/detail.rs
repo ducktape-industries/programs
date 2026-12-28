@@ -12,10 +12,6 @@ use super::{On, adding, codes, group, heading, released, undo, unread, update, v
 use crate::pack::{Checked, Stands};
 use crate::{Busy, Place, Software, old_page};
 
-pub const NOT_ON_A_NODE: &str = "Not allowed on a node yet";
-const UP_TO_DATE: &str = "Up to date with what this node offers.";
-const UNTIL_ALLOWED: &str = "This does not work until the validators allow it. Their vote is refused while the owner of a node it runs on does not allow it there.";
-
 pub fn checked<'a>(on: On<'a>, app: &str) -> Option<&'a Checked> {
     on.view.checked_for(&Place::App(app.to_owned()))
 }
@@ -23,13 +19,10 @@ pub fn checked<'a>(on: On<'a>, app: &str) -> Option<&'a Checked> {
 fn waits(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
     let On { ladder, theme, .. } = on;
     let row = on.view.lacks(app)?;
-    let lead = format!(
-        "{} The code this one runs now also asks to:",
-        hosting_view::ON_A_NODE
-    );
+    let lead = say!(code_this_one_runs_now_asks);
     let asks = row.asks().into_iter();
     let waits = group()
-        .child(heading(NOT_ON_A_NODE, on))
+        .child(heading(say!(not_allowed_on_node_yet), on))
         .child(design::quiet(lead, theme))
         .children(asks.map(|words| hosting_view::asked(words, ladder)));
     if let Some(why) = row.unnamed() {
@@ -37,18 +30,18 @@ fn waits(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
     }
     let pack = &on.shelf.pack;
     if let Some(vote) = pack.vote_allowing(row) {
-        return Some(waits.child(vote::open(on, "In a vote", vote, pack.needed)));
+        return Some(waits.child(vote::open(on, say!(in_vote), vote, pack.needed)));
     }
     let start = vote::start(
         on,
-        ("apps-allow", "Start a vote to allow it"),
+        ("apps-allow", say!(start_vote_to_allow_it)),
         Kind::Primary,
         Busy::Allowing,
         Software::allow,
         cx,
     );
     let waits = waits
-        .child(design::quiet(UNTIL_ALLOWED, theme))
+        .child(design::quiet(say!(this_does_not_work_until), theme))
         .child(start)
         .children(went(on, &[Busy::Allowing]));
     Some(waits)
@@ -95,11 +88,11 @@ fn settled(on: On, app: &str) -> Option<Div> {
         return None;
     }
     let words = match &shelf.channels {
-        None => UP_TO_DATE.to_owned(),
+        None => say!(up_to_date_with_what).to_owned(),
         Some(_) => {
             let release = shelf.release(&shelf.pack.runs.get(app)?.code)?;
             let sender = shelf.sender(release.link, &release.channel)?;
-            format!("Up to date with what {sender} released.")
+            say!(up_to_date_with_what_sender, sender)
         }
     };
     Some(design::quiet(words, on.theme))
@@ -108,9 +101,7 @@ fn settled(on: On, app: &str) -> Option<Div> {
 fn otherwise_named(on: On, app: &str) -> Option<Div> {
     let in_the_pack = on.shelf.pack.names_in_the_pack.get(app)?;
     let is_the_packs = on.shelf.channels.is_none();
-    let words = format!(
-        "This network runs it as {app}, and this node's pack names it {in_the_pack}. It cannot be updated here until both names are the same."
-    );
+    let words = say!(this_network_runs_it_as, app, in_the_pack);
     is_the_packs.then(|| design::quiet(words, on.theme))
 }
 
@@ -209,7 +200,7 @@ pub fn pane(on: On, app: &str, by: Named, cx: &mut Context<Software>) -> Statefu
     let about = offer.map(|offer| {
         let words = div().text_type(ladder.secondary);
         design::section(theme)
-            .child(heading("About", on))
+            .child(heading(say!(about), on))
             .child(words.child(offer.summary.clone()))
     });
     scrolls("apps-detail")

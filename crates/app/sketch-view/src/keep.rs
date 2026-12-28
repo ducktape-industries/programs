@@ -173,8 +173,10 @@ impl Sketches {
             return;
         }
         let left = self.left.get(&place).and_then(|e| e.head.as_ref());
-        let name = left.map_or(format!("Sketch {}", place.1), |h| crate::title(&h.board));
-        let said = format!("“{name}” has a change that wasn't saved: {why}");
+        let name = left.map_or(say!(sketch_place, place = place.1), |h| {
+            crate::title(&h.board)
+        });
+        let said = say!(name_has_change_that_wasnt, name, why);
         self.elsewhere = Some((Some(place), said));
     }
 }

@@ -7,7 +7,7 @@ use view::prelude::*;
 use view::{Div, Rems};
 
 use crate::account::{OpenAccount, place_of};
-use crate::decode::{grouped, plural};
+use crate::decode::grouped;
 use crate::state::landed;
 use crate::ui::accounts::{blocked, key_id, last_used};
 use crate::ui::{ACTIVITY, days, newer};
@@ -28,14 +28,20 @@ pub(super) fn account(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElem
     let opened = view.account_page(number).map(Entity::get);
     let opened = opened.as_deref();
     let Some((opened, account)) = opened.and_then(|page| Some((page, page.account()?))) else {
-        return over("explorer-account", format!("Account {number}"), view, cx, k)
-            .child(missing(opened, number, cx, k))
-            .into_any_element();
+        return over(
+            "explorer-account",
+            say!(account_number, number),
+            view,
+            cx,
+            k,
+        )
+        .child(missing(opened, number, cx, k))
+        .into_any_element();
     };
     let kind = view.kind_of(account);
     let copy = copy_link(view, &Route::Account(number), cx, k);
     let page = over("explorer-account", account.card.name.clone(), view, cx, k)
-        .caption(format!("account {number}"));
+        .caption(say!(account_number_in_text, number));
     let page = match view.dm_link(opened) {
         Some(link) => page.trailing(open_dm(link, k)),
         None => page,
@@ -59,7 +65,7 @@ fn open_dm(link: String, k: &Look) -> AnyElement {
     design::icon_button(
         "explorer-open-dm",
         design::icon("message-square", k.ladder.icon),
-        words::OPEN_DM,
+        say!(open_dm),
         &k.ladder,
         &k.theme,
         move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link),
@@ -74,7 +80,7 @@ fn missing(page: Option<&OpenAccount>, number: u64, cx: Cx, k: &Look) -> AnyElem
     if !page.is_some_and(OpenAccount::is_no_one) {
         return crate::ui::page_to_come(
             "explorer-account-loading",
-            words::READING_ACCOUNT,
+            say!(reading_account),
             &k.theme,
             &k.ladder,
         );
@@ -83,7 +89,7 @@ fn missing(page: Option<&OpenAccount>, number: u64, cx: Cx, k: &Look) -> AnyElem
         "explorer-no-account",
         "user-x",
         words::no_account(number),
-        words::NO_ACCOUNT_HERE,
+        say!(no_account_has_this_number),
         k,
     )
 }
@@ -95,7 +101,7 @@ fn head(
     kind: &str,
     k: &Look,
 ) -> Div {
-    let devices = plural(account.keys().len() as u64, "device", "devices");
+    let devices = say!(devices, account = account.keys().len());
     div()
         .flex()
         .items_center()
@@ -123,7 +129,7 @@ fn devices(
     let keys = account.keys();
     let head = section(
         "explorer-devices-heading",
-        "Devices",
+        say!(devices_heading),
         Some(aside(grouped(keys.len() as u64), k)),
         k,
     );
@@ -161,7 +167,12 @@ fn programs_used(page: &OpenAccount, cx: Cx, k: &Look) -> Option<Div> {
         .map(|(program, count)| chip(program.to_owned(), count, cx, k));
     Some(
         div()
-            .child(section("explorer-used-heading", "Programs used", None, k))
+            .child(section(
+                "explorer-used-heading",
+                say!(programs_used),
+                None,
+                k,
+            ))
             .child(
                 div()
                     .id("explorer-used")
@@ -218,7 +229,7 @@ fn activity(view: &Explorer, page: &OpenAccount, cx: Cx, k: &Look) -> Vec<AnyEle
     let recorded = page.sent().map(words::recorded);
     let head = section(
         "explorer-activity-heading",
-        "Activity",
+        say!(activity),
         recorded.map(|recorded| aside(recorded, k)),
         k,
     )
@@ -242,7 +253,7 @@ fn activity(view: &Explorer, page: &OpenAccount, cx: Cx, k: &Look) -> Vec<AnyEle
         Some(days.flex_none().px(space::BLOCK).py(space::MD))
     });
     let list = match landed {
-        Ok(false) => quiet("explorer-no-activity", words::NO_ACTIVITY, k),
+        Ok(false) => quiet("explorer-no-activity", say!(no_activity_recorded), k),
         Ok(true) => column(
             ACTIVITY,
             page.newest()
@@ -256,7 +267,7 @@ fn activity(view: &Explorer, page: &OpenAccount, cx: Cx, k: &Look) -> Vec<AnyEle
         Err(Some(refusal)) => refused(&design::sentence(&refusal), cx, k),
         Err(None) => crate::ui::rows_to_come(
             "explorer-activity-loading",
-            words::READING_ACTIVITY,
+            say!(reading_activity),
             &k.theme,
             &k.ladder,
         ),

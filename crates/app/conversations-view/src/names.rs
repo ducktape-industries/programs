@@ -6,7 +6,6 @@ use identity_contract::{Ownership, Party};
 use view::Context;
 use view::accounts::{Found, Names};
 use view::faces::{Faces, Wearer};
-use view::says;
 
 use crate::Conversation;
 
@@ -16,24 +15,18 @@ pub use mention_view::roster::mentioned;
 /// adds.
 pub fn answers(names: &Names, ownership: &Ownership) -> String {
     match ownership {
-        Ownership::Owner => says!("Answers its manager only", "관리자에게만 답합니다").into(),
+        Ownership::Owner => say!(answers_its_manager_only).into(),
         Ownership::Listed(listed) => {
             let listed: Vec<String> = listed
                 .iter()
                 .map(|party| match party {
                     Party::Account(number) => names.member(&Principal::Account(*number)),
-                    Party::Program(program) => says!(
-                        format!("the {program} program"),
-                        format!("{program} 프로그램")
-                    ),
+                    Party::Program(program) => say!(program_program, program),
                 })
                 .collect();
-            says!(
-                format!("Answers its manager and {}", listed.join(", ")),
-                format!("관리자와 {}에게 답합니다", listed.join(", "))
-            )
+            say!(answers_its_manager_and_listed, listed = listed.join(", "))
         }
-        Ownership::Anyone => says!("Answers anyone", "누구에게나 답합니다").into(),
+        Ownership::Anyone => say!(answers_anyone).into(),
     }
 }
 

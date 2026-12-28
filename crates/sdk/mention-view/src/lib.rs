@@ -1,5 +1,9 @@
 //! The @ picker every view shares: the names a field may mention and which a name being typed
 //! matches, the menu drawn at the field and its picked row, and the token a pick puts in the field.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod highlight;
 mod menu;
 pub mod roster;
@@ -165,3 +169,5 @@ pub fn pick(
         ),
     ]
 }
+
+view::sentences!();

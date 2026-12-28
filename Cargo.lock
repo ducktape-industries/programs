@@ -357,6 +357,8 @@ dependencies = [
  "program",
  "scheduler",
  "scheduler-contract",
+ "sentence",
+ "sentences",
  "store",
  "subscriptions-contract",
  "valset-contract",
@@ -407,6 +409,7 @@ dependencies = [
  "program",
  "programs",
  "programs-contract",
+ "sentences",
  "serde",
  "serde_json",
  "store",
@@ -488,6 +491,7 @@ dependencies = [
  "arena",
  "arena-contract",
  "identity",
+ "sentences",
  "serde",
  "view",
 ]
@@ -1275,6 +1279,7 @@ dependencies = [
  "files",
  "files-contract",
  "futures",
+ "sentences",
  "serde",
  "serde_json",
  "view",
@@ -1527,6 +1532,7 @@ dependencies = [
  "programs",
  "rig",
  "scheduler",
+ "sentences",
  "serde",
  "serde_json",
  "toml 1.1.6+spec-1.1.0",
@@ -2127,6 +2133,7 @@ dependencies = [
  "files-contract",
  "halo-extension-compute-contract",
  "identity",
+ "sentences",
  "serde",
  "serde_json",
  "view",
@@ -2228,6 +2235,7 @@ dependencies = [
  "program",
  "programs-contract",
  "schedule-view",
+ "sentences",
  "serde",
  "valset-contract",
  "view",
@@ -2482,6 +2490,7 @@ dependencies = [
  "rig",
  "scene-view",
  "scheduler",
+ "sentences",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -2913,6 +2922,7 @@ version = "0.1.0"
 dependencies = [
  "crosspond",
  "crosspond-contract",
+ "sentences",
  "serde",
  "view",
 ]
@@ -3158,6 +3168,8 @@ dependencies = [
  "abi",
  "identity-contract",
  "program",
+ "sentence",
+ "sentences",
  "sha2 0.10.9",
 ]
 
@@ -3610,6 +3622,7 @@ dependencies = [
  "ownership-contract",
  "rig",
  "scheduler",
+ "sentences",
  "serde",
  "valset-contract",
  "view",
@@ -3727,6 +3740,7 @@ version = "0.1.0"
 dependencies = [
  "identity",
  "identity-contract",
+ "sentences",
  "serde",
  "view",
 ]
@@ -3755,6 +3769,7 @@ dependencies = [
  "programs-contract",
  "rig",
  "scheduler",
+ "sentences",
  "serde",
  "serde_json",
  "valset",
@@ -3854,6 +3869,7 @@ dependencies = [
  "harness-contract",
  "quickchat-ask",
  "quickchat-contract",
+ "sentences",
  "serde",
  "view",
 ]
@@ -3866,6 +3882,7 @@ dependencies = [
  "markdown",
  "rusty-mermaid-core",
  "rusty-mermaid-diagrams",
+ "sentences",
  "serde",
  "view",
  "view-gpui",
@@ -4037,6 +4054,7 @@ dependencies = [
  "scheduler",
  "schema-view",
  "seal",
+ "sentences",
  "serde",
  "serde_json",
  "view",
@@ -4351,6 +4369,7 @@ dependencies = [
  "programs-contract",
  "rig",
  "schema-view",
+ "sentences",
  "serde",
  "serde_json",
  "symbols",
@@ -4457,6 +4476,7 @@ dependencies = [
  "conversations",
  "conversations-contract",
  "crosspond-contract",
+ "design",
  "egress-contract",
  "files",
  "files-contract",
@@ -4474,6 +4494,7 @@ dependencies = [
  "program",
  "programs-contract",
  "release-contract",
+ "sentences",
  "serde_json",
  "starting-team",
  "store",
@@ -4905,6 +4926,7 @@ dependencies = [
  "identity-contract",
  "program",
  "programs-contract",
+ "sentences",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5416,6 +5438,7 @@ dependencies = [
  "policy-view",
  "program",
  "programs",
+ "sentences",
  "serde",
  "serde_json",
  "starting-team",
@@ -5654,6 +5677,7 @@ dependencies = [
  "program",
  "programs-contract",
  "schedule-view",
+ "sentences",
  "valset-contract",
  "view",
  "vote-view",
@@ -5855,6 +5879,7 @@ dependencies = [
  "programs",
  "rig",
  "scheduler-contract",
+ "sentences",
  "serde",
  "serde_json",
  "store",
@@ -5867,6 +5892,7 @@ name = "hurdle-view"
 version = "0.1.0"
 dependencies = [
  "scene-view",
+ "sentences",
  "serde",
  "view",
  "view-gpui",
@@ -6463,6 +6489,7 @@ dependencies = [
  "json-render-spec",
  "programs-contract",
  "regex",
+ "sentences",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -6580,6 +6607,10 @@ name = "konst_macro_rules"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a4933f3f57a8e9d9da04db23fb153356ecaf00cbd14aee46279c33dc80925c37"
+
+[[package]]
+name = "language"
+version = "0.1.0"
 
 [[package]]
 name = "languages"
@@ -6969,6 +7000,7 @@ dependencies = [
  "ducklink",
  "ownership-contract",
  "profile-contract",
+ "sentences",
  "view",
 ]
 
@@ -7018,6 +7050,7 @@ version = "0.1.0"
 dependencies = [
  "ducklink",
  "pulldown-cmark",
+ "sentences",
  "serde",
  "typed-link",
  "view",
@@ -7093,6 +7126,7 @@ dependencies = [
  "ducklink",
  "futures",
  "halo-contract",
+ "sentences",
  "valset-contract",
  "view",
  "vote-view",
@@ -7121,6 +7155,7 @@ dependencies = [
  "programs",
  "programs-contract",
  "rig",
+ "sentences",
  "serde",
  "serde_json",
  "trust-view",
@@ -7151,6 +7186,7 @@ dependencies = [
  "futures",
  "identity-contract",
  "rig",
+ "sentences",
  "serde",
  "view",
 ]
@@ -7349,6 +7385,7 @@ dependencies = [
  "blob",
  "borsh",
  "describe",
+ "design",
  "ducklink",
  "halo",
  "halo-contract",
@@ -7366,6 +7403,7 @@ dependencies = [
  "programs-contract",
  "scheduler",
  "scheduler-contract",
+ "sentences",
  "store",
 ]
 
@@ -7404,6 +7442,7 @@ dependencies = [
  "program",
  "programs",
  "programs-contract",
+ "sentences",
  "serde",
  "view",
 ]
@@ -7506,6 +7545,7 @@ dependencies = [
  "release-contract",
  "releaser",
  "schedule-view",
+ "sentences",
  "serde",
  "serde_json",
  "updates-contract",
@@ -7529,6 +7569,7 @@ dependencies = [
  "identity-contract",
  "program",
  "programs-contract",
+ "sentences",
  "store",
  "subscriptions-contract",
  "view",
@@ -7667,6 +7708,7 @@ dependencies = [
  "programs-contract",
  "rig",
  "schedule-view",
+ "sentences",
  "serde",
  "serde_json",
  "storage-words",
@@ -7707,6 +7749,7 @@ checksum = "38bf9645c8b145698bb0b18a4637dcacbc421ea49bef2317e4fd8065a387cf21"
 name = "notices-view"
 version = "0.1.0"
 dependencies = [
+ "sentences",
  "serde",
  "serde_json",
  "view",
@@ -8306,6 +8349,7 @@ dependencies = [
  "pages",
  "pages-contract",
  "program",
+ "sentences",
  "serde",
  "store",
  "view",
@@ -8596,9 +8640,11 @@ dependencies = [
  "identity-contract",
  "ownership",
  "ownership-contract",
+ "profile",
  "program",
  "programs",
  "programs-contract",
+ "sentences",
  "serde",
  "store",
  "view",
@@ -8798,6 +8844,8 @@ dependencies = [
  "crosspond-rig",
  "describe",
  "identity-contract",
+ "language",
+ "ownership",
  "ownership-contract",
  "profile-contract",
  "profile-protocol",
@@ -8856,6 +8904,7 @@ dependencies = [
  "ownership",
  "profile",
  "profile-contract",
+ "sentences",
  "serde",
  "view",
 ]
@@ -9285,6 +9334,7 @@ dependencies = [
  "quickchat",
  "quickchat-ask",
  "quickchat-contract",
+ "sentences",
  "serde",
  "store",
  "view",
@@ -10170,6 +10220,7 @@ dependencies = [
  "ownership-contract",
  "programs",
  "programs-contract",
+ "sentences",
  "serde",
  "valset",
  "valset-contract",
@@ -10224,6 +10275,7 @@ dependencies = [
  "abi",
  "borsh",
  "protocol",
+ "sentences",
  "serde",
  "view",
 ]
@@ -10393,6 +10445,7 @@ dependencies = [
  "ownership-contract",
  "secrets",
  "secrets-contract",
+ "sentences",
  "serde",
  "view",
 ]
@@ -10446,6 +10499,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9900206b54a3527fdc7b8a938bffd94a568bac4f4aa8113b209df75a09c0dec2"
 dependencies = [
  "pest",
+]
+
+[[package]]
+name = "sentence"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "language",
+]
+
+[[package]]
+name = "sentences"
+version = "0.1.0"
+dependencies = [
+ "language",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -10688,6 +10758,7 @@ dependencies = [
  "policy-view",
  "programs",
  "rig",
+ "sentences",
  "serde",
  "serde_json",
  "trust-view",
@@ -10875,6 +10946,7 @@ dependencies = [
  "quickchat-ask",
  "quickchat-contract",
  "rig",
+ "sentences",
  "serde",
  "serde_json",
  "sidebar",
@@ -10987,6 +11059,7 @@ dependencies = [
  "quickchat",
  "quickchat-ask",
  "quickchat-contract",
+ "sentences",
  "serde",
  "serde_json",
  "sketch",
@@ -11087,6 +11160,7 @@ dependencies = [
  "release-contract",
  "releaser",
  "schedule-view",
+ "sentences",
  "serde",
  "serde_json",
  "updates-contract",
@@ -11167,6 +11241,7 @@ dependencies = [
  "programs",
  "programs-contract",
  "rig",
+ "sentences",
  "serde",
  "serde_json",
  "speech",
@@ -11219,6 +11294,7 @@ checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
 name = "spotlight-view"
 version = "0.1.0"
 dependencies = [
+ "sentences",
  "serde",
  "view",
  "words",
@@ -11251,6 +11327,7 @@ dependencies = [
  "borsh",
  "chat-contract",
  "conversations-contract",
+ "design",
  "ducklink",
  "egress-contract",
  "files",
@@ -11262,6 +11339,7 @@ dependencies = [
  "ownership-contract",
  "program",
  "programs-contract",
+ "sentences",
  "toml 0.9.12+spec-1.1.0",
 ]
 
@@ -11426,6 +11504,8 @@ dependencies = [
  "borsh",
  "lz4_flex",
  "program",
+ "sentence",
+ "sentences",
  "serde",
  "serde_json",
 ]
@@ -11542,6 +11622,7 @@ dependencies = [
  "newest-view",
  "programs-contract",
  "scene-view",
+ "sentences",
  "serde",
  "subscriptions",
  "subscriptions-contract",
@@ -11762,6 +11843,8 @@ dependencies = [
  "programs-contract",
  "scheduler",
  "scheduler-contract",
+ "sentence",
+ "sentences",
  "store",
  "subscriptions-contract",
  "task-contract",
@@ -11820,6 +11903,7 @@ dependencies = [
  "markdown",
  "programs-contract",
  "scene-view",
+ "sentences",
  "serde",
  "store",
  "task",
@@ -12320,6 +12404,7 @@ dependencies = [
  "identity-contract",
  "ownership",
  "ownership-contract",
+ "sentences",
  "serde",
  "serde_json",
  "store",
@@ -12467,6 +12552,7 @@ dependencies = [
  "conversations-contract",
  "identity-contract",
  "program",
+ "sentences",
  "serde",
  "view",
 ]
@@ -12796,6 +12882,7 @@ dependencies = [
  "program",
  "programs-contract",
  "qrcodegen",
+ "sentences",
  "serde",
  "serde_json",
  "store",
@@ -12861,11 +12948,13 @@ dependencies = [
  "accesskit",
  "borsh",
  "describe",
+ "design",
  "error",
  "memchr",
  "node-wire",
  "program",
  "rmp-serde",
+ "sentences",
  "serde",
  "serde-reflection",
  "serde_json",
@@ -12888,6 +12977,7 @@ dependencies = [
  "futures",
  "halo-contract",
  "identity-contract",
+ "sentences",
  "serde",
  "sha2 0.10.9",
  "valset-contract",
@@ -13776,6 +13866,7 @@ dependencies = [
  "newest-view",
  "program",
  "programs-contract",
+ "sentences",
  "serde",
  "store",
  "view",

@@ -3,8 +3,8 @@
 use identity_contract::AccountNumber;
 use ownership_contract::Linked;
 use store::KeyCodec;
+use view::Words;
 use view::methods::Session;
-use view::{Words, says};
 
 /// What stands in an item's key after its table's name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +24,8 @@ pub(crate) enum Keyed {
     Change,
     /// A repository, a change's number and a review's, which its change shows
     Review,
+    /// Nothing: the program keeps one
+    Alone,
 }
 
 /// What an item's key says it is: words of its own, or what the program that keeps it has words for.
@@ -61,12 +63,10 @@ impl Keyed {
             }
             Keyed::Review => {
                 let (repo, change, review) = <(String, u64, u64)>::decode_key(rest)?;
-                let words = says!(
-                    format!("{repo} #{change}, review {review}"),
-                    format!("{repo} #{change}, 리뷰 {review}")
-                );
+                let words = say!(repo_change_review_review, repo, change, review);
                 (words, the_change(&repo, change))
             }
+            Keyed::Alone => (say!(every_language).to_owned(), None),
         };
         Some(Said::Words(words, way))
     }
@@ -104,66 +104,73 @@ const FORGE: &str = "ducktape-industries/forge";
 const HARNESS: &str = "ducktape-industries/harness";
 const EGRESS: &str = "ducktape-industries/egress";
 const FILES: &str = "ducktape-industries/files";
+const PROFILE: &str = "ducktape-industries/profile";
 
-pub static KINDS: [Kind; 9] = [
+pub static KINDS: [Kind; 10] = [
     of(
         "chat.channel",
         CHAT,
-        Words::new("Chat channels", "채팅 채널"),
+        crate::sentences::chat_channels,
         ("channel/", Keyed::Room),
     ),
     of(
         "chat.message",
         CONVERSATIONS,
-        Words::new("Chat messages", "채팅 메시지"),
+        crate::sentences::chat_messages,
         ("message-id/", Keyed::Message),
     ),
     of(
         "forge.repo",
         FORGE,
-        Words::new("Forge repositories", "Forge 저장소"),
+        crate::sentences::forge_repositories,
         ("k/", Keyed::Repo),
     ),
     of(
         "forge.settings",
         FORGE,
-        Words::new("Forge repository settings", "Forge 저장소 설정"),
+        crate::sentences::forge_repository_settings,
         ("f/", Keyed::Repo),
     ),
     of(
         "forge.change",
         FORGE,
-        Words::new("Forge changes", "Forge 변경 사항"),
+        crate::sentences::forge_changes,
         ("o/", Keyed::Change),
     ),
     of(
         "forge.review",
         FORGE,
-        Words::new("Forge reviews", "Forge 리뷰"),
+        crate::sentences::forge_reviews,
         ("v/", Keyed::Review),
     ),
     of(
         "harness.agent-conversation",
         HARNESS,
-        Words::new("Agents' conversations", "에이전트의 대화"),
+        crate::sentences::agents_conversations,
         ("conversations/", Keyed::Account),
     ),
     of(
         "egress.service",
         EGRESS,
-        Words::new("Egress services", "Egress 서비스"),
+        crate::sentences::egress_services,
         ("service/", Keyed::Service),
     ),
     of(
         "files.path",
         FILES,
-        Words::new("Files and folders", "파일과 폴더"),
+        crate::sentences::files_and_folders,
         ("guarded/", Keyed::Path),
+    ),
+    of(
+        "profile.say",
+        PROFILE,
+        crate::sentences::language_packs,
+        ("say", Keyed::Alone),
     ),
 ];
 
 // The programs that keep owned items, each once, in the order `KINDS` names them.
-pub static PROGRAMS: [&str; 6] = [CHAT, CONVERSATIONS, FORGE, HARNESS, EGRESS, FILES];
+pub static PROGRAMS: [&str; 7] = [CHAT, CONVERSATIONS, FORGE, HARNESS, EGRESS, FILES, PROFILE];
 
 pub fn kind(name: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|kind| kind.name == name)

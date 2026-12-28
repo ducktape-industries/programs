@@ -8,8 +8,8 @@ use view::{Div, FontWeight, ProgressAsk, Stateful};
 use crate::measures::OpenedLook;
 use crate::{Head, StageRow, Tasks, Word};
 
-const RAISE: Words = Words::new("Show on the lock screen", "잠금 화면에 표시");
-const LOWER: Words = Words::new("Take off the lock screen", "잠금 화면에서 제거");
+const RAISE: Words = crate::sentences::show_on_lock_screen;
+const LOWER: Words = crate::sentences::take_off_lock_screen;
 const TALL: f64 = 5.;
 
 /// What the last press on a task's card was refused for.
@@ -44,14 +44,13 @@ pub(crate) fn way(task: &Head, look: &OpenedLook) -> Stateful<Div> {
     let theme = &look.theme;
     let (at, count) = (task.stage as usize, task.stages.len());
     let label = match task.stages.get(at) {
-        Some(stage) => says!(
-            format!("Stage {} of {count}: {}", at + 1, stage.name),
-            format!("{count}단계 중 {}단계: {}", at + 1, stage.name)
+        Some(stage) => say!(
+            stage_at_of_count_name,
+            at = at + 1,
+            count,
+            name = stage.name
         ),
-        None => says!(
-            format!("All {count} stages done"),
-            format!("{count}단계 모두 완료")
-        ),
+        None => say!(all_count_stages_done, count),
     };
     let parts = task.stages.iter().enumerate().map(|(place, stage)| {
         let own = stage.color.map(|color| Hsla::from(rgb(color)));

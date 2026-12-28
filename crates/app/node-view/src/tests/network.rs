@@ -1,11 +1,12 @@
 //! The list with what the node hears of its network: each validator's newest vote, what a node that is not voting
 //! shows, a refusal after an answer, a node that does not serve it, and a silent node.
 use super::*;
-use crate::words::{NO_NETWORK, NOT_VOTING, ON_NO_ACCOUNT};
 
 fn unsupported(cx: &TestAppContext) {
-    cx.host()
-        .refuse::<Tells<tells::Network>>(methods::refusal::UNKNOWN_REQUEST, NO_NETWORK);
+    cx.host().refuse::<Tells<tells::Network>>(
+        methods::refusal::UNKNOWN_REQUEST,
+        say!(this_node_doesnt_report_its),
+    );
 }
 
 fn voting(this: [u8; 2], network: Network) -> (TestAppContext, StreamSender<ChainHeads>) {
@@ -39,7 +40,7 @@ fn each_row_says_its_state_where_it_is_and_what_it_signed() {
             "abcd",
             "In sync",
             "this node · 10.0.0.1:4000 · signed 4,200",
-            ON_NO_ACCOUNT
+            say!(on_no_account)
         ]
     );
     assert_eq!(
@@ -48,18 +49,23 @@ fn each_row_says_its_state_where_it_is_and_what_it_signed() {
             "9c1e",
             "In sync",
             "10.0.0.2:4000 · signed 4,199",
-            ON_NO_ACCOUNT
+            say!(on_no_account)
         ]
     );
     assert_eq!(
         row(&cx, 2),
-        ["5f0a", "Quiet", "last signed 3,871", ON_NO_ACCOUNT]
+        ["5f0a", "Quiet", "last signed 3,871", say!(on_no_account)]
     );
     assert_eq!(
         row(&cx, 3),
-        ["0102", "Doesn't propose", "10.0.0.9:4000", ON_NO_ACCOUNT]
+        [
+            "0102",
+            "Doesn't propose",
+            "10.0.0.9:4000",
+            say!(on_no_account)
+        ]
     );
-    assert!(!cx.has_text(NOT_VOTING));
+    assert!(!cx.has_text(say!(node_this_app_is_connected)));
     heads.send(head());
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<Tells<tells::Network>>().len(), 2);
@@ -79,7 +85,11 @@ fn a_node_that_is_not_voting_says_so() {
     promoted.members[3].signed = None;
     for (this, network, marked) in [(RESIDENT, resident, 3), (THIS, promoted, 0)] {
         let (cx, _) = voting(this, network);
-        assert!(cx.has_text(NOT_VOTING), "{:?}", cx.texts());
+        assert!(
+            cx.has_text(say!(node_this_app_is_connected)),
+            "{:?}",
+            cx.texts()
+        );
         for index in 0..3 {
             assert_eq!(row(&cx, index)[1], "—", "row {index}");
         }
@@ -96,7 +106,7 @@ fn a_refusal_after_an_answer_keeps_the_votes() {
     heads.send(head());
     cx.run_until_parked();
     assert!(shows(&cx, "signed 4,199"), "{:?}", cx.texts());
-    assert!(!cx.has_text(NO_NETWORK));
+    assert!(!cx.has_text(say!(this_node_doesnt_report_its)));
     assert!(
         cx.host()
             .requests::<view::methods::HostLog>()
@@ -106,7 +116,7 @@ fn a_refusal_after_an_answer_keeps_the_votes() {
     unsupported(&cx);
     heads.send(head());
     cx.run_until_parked();
-    assert!(cx.has_text(NO_NETWORK) && !shows(&cx, "signed"));
+    assert!(cx.has_text(say!(this_node_doesnt_report_its)) && !shows(&cx, "signed"));
 }
 
 #[test]
@@ -123,7 +133,11 @@ fn a_node_without_the_network_says_so_and_logs_once() {
         cx.run_until_parked();
     }
     assert_eq!(cx.host().requests::<Tells<tells::Network>>().len(), 3);
-    assert!(cx.has_text(NO_NETWORK), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(this_node_doesnt_report_its)),
+        "{:?}",
+        cx.texts()
+    );
     for index in 0..3 {
         assert_eq!(row(&cx, index)[1], "—", "row {index}");
     }

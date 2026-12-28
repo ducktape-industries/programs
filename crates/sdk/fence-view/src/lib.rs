@@ -1,6 +1,10 @@
 //! A fenced code block, the same in every view: a `mermaid` block drawn as its diagram, a
 //! `json-render` block as its screen, any other as its code with Copy. A view keeps [`Fences`] and
 //! draws each block through them.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod diagram;
 mod draw;
 
@@ -53,8 +57,8 @@ pub struct Fences {
     copied: Option<Entity<Answers>>,
 }
 
-const COPY_CODE: Words = Words::new("Copy code", "코드 복사");
-const COPIED: Words = Words::new("Copied", "복사됨");
+const COPY_CODE: Words = crate::sentences::copy_code;
+const COPIED: Words = crate::sentences::copied;
 
 impl Fences {
     /// What a view keeps from its `attach` on: only there can it ask for its labels' sizes and what
@@ -171,3 +175,5 @@ fn change(block: &Entity<Block>, app: &mut App, change: impl FnOnce(&mut Block) 
 
 #[cfg(test)]
 mod tests;
+
+view::sentences!();

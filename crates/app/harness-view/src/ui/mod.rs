@@ -148,7 +148,7 @@ fn arranged(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Lad
         .flex()
         .flex_col();
     let which = match has_panes(view, cx) {
-        true => "with the agents",
+        true => say!(with_agents),
         false => "alone",
     };
     cx.until_read(room, which, view.is_page_read(), move |view, _, cx| {
@@ -408,13 +408,13 @@ pub(crate) fn fact(label: &'static str, value: impl Into<SharedString>, theme: &
 
 pub(crate) fn state_words(state: State) -> &'static str {
     match state {
-        State::Idle => "Idle",
-        State::Working => "Working",
-        State::Stuck => "Stuck",
-        State::NoNode => "No node",
-        State::Unconfigured => "Not configured",
-        State::Suspended => "Suspended",
-        State::Revoked => "Revoked",
+        State::Idle => say!(idle),
+        State::Working => say!(working),
+        State::Stuck => say!(stuck),
+        State::NoNode => say!(no_node),
+        State::Unconfigured => say!(not_configured),
+        State::Suspended => say!(suspended),
+        State::Revoked => say!(revoked),
     }
 }
 
@@ -471,7 +471,7 @@ pub(crate) fn current_badge(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    design::badge(id, "Current", ladder, theme.agent, theme.agent_soft)
+    design::badge(id, say!(current), ladder, theme.agent, theme.agent_soft)
 }
 
 pub(crate) fn closed_badge(
@@ -479,7 +479,7 @@ pub(crate) fn closed_badge(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    design::badge(id, "Closed", ladder, theme.muted, theme.surface_raised)
+    design::badge(id, say!(closed), ladder, theme.muted, theme.surface_raised)
 }
 
 pub(crate) fn failing_badge(
@@ -490,11 +490,16 @@ pub(crate) fn failing_badge(
     ladder: &Ladder,
 ) -> Option<Stateful<Div>> {
     let failing = failing.filter(|_| !closed)?;
-    const FAILING: &str = "Failing";
-    let badge = design::badge(id, FAILING, ladder, theme.danger, theme.surface_raised)
-        .role(Role::Image)
-        .aria_label(FAILING)
-        .aria_description(crate::words::failing_words(failing));
+    let badge = design::badge(
+        id,
+        say!(failing),
+        ladder,
+        theme.danger,
+        theme.surface_raised,
+    )
+    .role(Role::Image)
+    .aria_label(say!(failing))
+    .aria_description(crate::words::failing_words(failing));
     Some(badge)
 }
 
@@ -502,10 +507,8 @@ pub(crate) fn agent_gone(agent: u64, theme: &Theme, ladder: &Ladder) -> impl Int
     design::empty_state(
         "agent-gone",
         "bot-off",
-        "Not run by harness",
-        format!(
-            "Account {agent} has no script that calls harness: its manager took it back, or never handed it over."
-        ),
+        say!(not_run_by_harness),
+        say!(account_agent_has_no_script, agent),
         ladder,
         theme,
     )
@@ -547,8 +550,8 @@ pub(crate) fn thread_gone(id: u64, theme: &Theme, ladder: &Ladder) -> impl IntoE
     design::empty_state(
         "thread-gone",
         "message-square",
-        "No such conversation",
-        format!("Harness holds no conversation {id}."),
+        say!(no_such_conversation),
+        say!(harness_holds_no_conversation_id, id),
         ladder,
         theme,
     )
@@ -636,7 +639,7 @@ pub(crate) fn thinking_picker(
         .collect();
     design::segmented(
         id,
-        "Thinking",
+        say!(thinking),
         ladder,
         theme,
         at,
@@ -679,7 +682,7 @@ pub(crate) fn opens_models(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<design::Button<impl Fn(&ClickEvent, &mut view::Window, &mut App) + 'static + use<>>> {
-    models_link(chain).map(|link| opens(id, "Open Models", link, theme, ladder))
+    models_link(chain).map(|link| opens(id, say!(open_models), link, theme, ladder))
 }
 
 /// A press that asks harness `op`: busy while that is under way, and shut while another act is.
@@ -710,7 +713,7 @@ fn noticed(
         let dismiss = design::icon_button(
             "agents-notice-dismiss",
             glyph,
-            "Dismiss",
+            say!(dismiss),
             ladder,
             theme,
             put_away,
@@ -830,14 +833,14 @@ fn opens_the_file(
     ladder: &Ladder,
 ) -> Option<design::Button<impl Fn(&ClickEvent, &mut view::Window, &mut App) + 'static + use<>>> {
     let id = "agent-problem-file".to_owned();
-    file_link(&view.chain, &setup.path).map(|link| opens(id, "Open the file", link, theme, ladder))
+    file_link(&view.chain, &setup.path).map(|link| opens(id, say!(open_file), link, theme, ladder))
 }
 
 /// What a rename says under its field while no name is in it.
 fn unnamed(view: &Agents, theme: &Theme) -> Option<Stateful<Div>> {
     let is_empty = view.rename.text().trim().is_empty();
     let is_said = view.is_unnamed & is_empty;
-    is_said.then(|| refusal("agent-rename-problem", "Name the agent.".to_owned(), theme))
+    is_said.then(|| refusal("agent-rename-problem", say!(name_agent).to_owned(), theme))
 }
 
 fn refusal(id: impl Into<ElementId>, why: String, theme: &Theme) -> Stateful<Div> {
@@ -884,7 +887,7 @@ pub(crate) fn copy_chip(
         .text_color(theme.muted)
         .hover(move |style| style.text_color(theme.foreground))
         .role(Role::Button)
-        .aria_label(format!("Copy {words}"))
+        .aria_label(say!(copy_words, words))
         .focusable()
         .on_click(copy)
         .flex()
@@ -893,7 +896,7 @@ pub(crate) fn copy_chip(
         .relative()
         .child(div().min_w_0().child(words.clone()))
         .children(answer.map(|answered| {
-            let said = format!("Copied {words}");
+            let said = say!(copied_words, words);
             let mark = design::done_mark(said, answered, text::CAPTION, &theme);
             let beside = div().absolute().right_full().top_0().h_full().pr(space::XS);
             beside.flex().items_center().child(mark)
@@ -907,12 +910,12 @@ pub(crate) fn sessions_toggle(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let choices: [(ElementId, SharedString); 2] = [
-        ("agent-sessions-open".into(), "Open".into()),
-        ("agent-sessions-closed".into(), "Closed".into()),
+        ("agent-sessions-open".into(), say!(open).into()),
+        ("agent-sessions-closed".into(), say!(closed).into()),
     ];
     design::segmented(
         "agent-sessions",
-        "Conversations shown",
+        say!(conversations_shown),
         ladder,
         theme,
         Some(usize::from(detail.closed)),
@@ -936,7 +939,7 @@ pub(crate) fn sessions_more(
     let has_more = read.data.ready().is_some_and(|detail| detail.more);
     let more = has_more.then(|| {
         let more = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.read_more(cx));
-        let button = design::button("agent-sessions-more", "More", ladder, theme, more);
+        let button = design::button("agent-sessions-more", say!(more), ladder, theme, more);
         let button = button.kind(design::Kind::Outline);
         div().py(space::SM).child(button)
     });

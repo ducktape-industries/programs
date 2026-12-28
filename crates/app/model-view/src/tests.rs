@@ -530,7 +530,11 @@ fn a_login_is_asked_of_model_and_shown_once_its_node_has_answered() {
     };
     let to = delivery::public(&[4; delivery::KEY]);
     assert_eq!(*sent.borrow(), [model::Op::AskLogin { account, to }]);
-    assert!(shows(&cx, login::ASKING), "{:?}", cx.texts());
+    assert!(
+        shows(&cx, say!(asking_its_node_which_login)),
+        "{:?}",
+        cx.texts()
+    );
     names_the_login(&cx);
     wrote.send(None);
     cx.run_until_parked();
@@ -1394,7 +1398,7 @@ fn an_account_handed_work_whose_page_took_its_one_code_is_begun_on_a_new_page() 
     assert!(shows(&cx, TERMS), "{:?}", cx.texts());
     cx.simulate_input("account-label", "Eddy's Ultra");
     cx.run_until_parked();
-    let waits = crate::ui::OPENING;
+    let waits = say!(node_is_opening_sign_in);
     assert!(!shows(&cx, waits), "{:?}", cx.texts());
     tap(&mut cx, "account-add");
     assert!(shows(&cx, waits), "{:?}", cx.texts());

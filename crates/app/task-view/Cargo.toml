@@ -34,6 +34,9 @@ futures.workspace = true
 ducklink = { workspace = true }
 serde.workspace = true
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 abi.workspace = true
 task = { path = "../task" }

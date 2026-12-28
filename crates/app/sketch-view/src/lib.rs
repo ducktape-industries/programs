@@ -1,6 +1,10 @@
 //! One network drawing per route, whether framed by a document or open on its own. A board's
 //! `Editor` holds its paper (`pending`), its reads (`read`), what is shown of it (`lens`), the hand
 //! over it (`gesture`), the panel open on it and the question asked about it (`agent`).
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod agent;
 mod drawing;
 mod gesture;
@@ -207,6 +211,7 @@ impl View for Sketches {
     const NAME: &'static str = "Sketch";
     const DESCRIPTION: &'static str =
         "Draw together on one board, ask an agent to edit a selection, or embed it in Pages.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/pencil.svg";
     const SHORTCUTS: &'static [view::Shortcut] = shortcuts::SHORTCUTS;
     const CAPABILITIES: &'static [Capability] = &[
@@ -555,7 +560,7 @@ impl Sketches {
 }
 fn title(board: &Board) -> String {
     if board.title.is_empty() {
-        format!("Sketch {}", board.id)
+        say!(sketch_id, id = board.id)
     } else {
         board.title.clone()
     }
@@ -623,3 +628,5 @@ impl Editor {
         self.question.settle(s);
     }
 }
+
+view::sentences!();

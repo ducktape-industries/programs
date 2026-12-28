@@ -76,11 +76,11 @@ impl Tab {
 
     pub fn label(self) -> &'static str {
         match self {
-            Tab::Metrics => "Metrics",
-            Tab::Conversations => "Conversations",
-            Tab::Calls => "Calls",
-            Tab::Setup => "Setup",
-            Tab::Record => "Work",
+            Tab::Metrics => say!(metrics),
+            Tab::Conversations => say!(conversations),
+            Tab::Calls => say!(calls),
+            Tab::Setup => say!(setup),
+            Tab::Record => say!(work),
         }
     }
 
@@ -109,10 +109,10 @@ impl Span {
 
     pub fn label(self) -> &'static str {
         match self {
-            Span::Day => "24 hours",
-            Span::Week => "7 days",
-            Span::Month => "30 days",
-            Span::Custom => "Custom…",
+            Span::Day => say!(n24_hours),
+            Span::Week => say!(n7_days),
+            Span::Month => say!(n30_days),
+            Span::Custom => say!(custom),
         }
     }
 
@@ -786,10 +786,7 @@ impl State {
                 self.select(Interval { from, to }, None);
                 self.read(cx);
             }
-            None => {
-                self.problem =
-                    Some("Use YYYY-MM-DD dates, with End after Start. Dates are UTC.".into())
-            }
+            None => self.problem = Some(say!(use_yyyy_mm_dd_dates).into()),
         }
         cx.notify();
     }

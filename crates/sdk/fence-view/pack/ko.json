@@ -1,0 +1,46 @@
+{
+  "copied": [
+    "Copied",
+    "복사됨"
+  ],
+  "copy_code": [
+    "Copy code",
+    "코드 복사"
+  ],
+  "diagram_its_words_in_order": [
+    "Diagram, its words in the order they are drawn. Show source reads how they join.",
+    "다이어그램입니다. 내용을 그려진 순서대로 읽습니다. 연결 관계는 ‘원문 보기’에서 확인하세요."
+  ],
+  "host_measured_fewer_labels_than": [
+    "the host measured fewer labels than were asked",
+    "앱이 일부 레이블의 크기를 측정하지 못했습니다"
+  ],
+  "show_diagram": [
+    "Show diagram",
+    "다이어그램 보기"
+  ],
+  "show_screen": [
+    "Show screen",
+    "화면 보기"
+  ],
+  "show_source": [
+    "Show source",
+    "원문 보기"
+  ],
+  "this_diagram_could_not_be": [
+    "This diagram could not be drawn",
+    "이 다이어그램을 그리지 못했습니다"
+  ],
+  "this_screen_could_not_be": [
+    "This screen could not be drawn",
+    "이 화면을 그리지 못했습니다"
+  ],
+  "zoom_in": [
+    "Zoom in",
+    "확대"
+  ],
+  "zoom_out": [
+    "Zoom out",
+    "축소"
+  ]
+}

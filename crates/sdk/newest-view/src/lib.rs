@@ -1,5 +1,9 @@
 //! The newest thing each account did, in words: a page of the subscriptions role's `Newest`, each
 //! worded by the program whose thing it is, so what the reader may not read is no line.
+
+#[macro_use(say)]
+extern crate view as _;
+
 #[cfg(feature = "testing")]
 pub mod testing;
 
@@ -231,7 +235,7 @@ fn short_of_its_state<'a>(title: &'a str, kind: &str) -> &'a str {
 impl What {
     pub fn words(&self) -> String {
         match self {
-            What::Posted(words) if words.is_empty() => says!("Posted", "올림").to_owned(),
+            What::Posted(words) if words.is_empty() => say!(posted).to_owned(),
             What::Posted(words) => words.clone(),
             What::Acted { kind, title } => acted(kind, title),
             What::Stands { stage, title } => format!("{}: {title}", word(stage)),
@@ -241,29 +245,29 @@ impl What {
 }
 
 const ACTS: [(&str, Words); 18] = [
-    ("adopted", Words::new("Adopted", "채택")),
-    ("asked", Words::new("Asked for", "요청")),
-    ("changed", Words::new("Changed", "변경")),
-    ("checked", Words::new("Checked", "검사")),
-    ("closed", Words::new("Closed", "닫기")),
-    ("dispatched", Words::new("Dispatched", "실행")),
-    ("edited", Words::new("Edited", "수정")),
-    ("ended", Words::new("Ended", "종료")),
-    ("errored", Words::new("Could not finish", "끝내지 못함")),
-    ("merged", Words::new("Merged", "병합")),
-    ("moved", Words::new("Moved", "이동")),
-    ("opened", Words::new("Opened", "열기")),
-    ("pushed", Words::new("Pushed", "푸시")),
-    ("reviewed", Words::new("Reviewed", "검토")),
-    ("scheduled", Words::new("Scheduled", "예약")),
-    ("started", Words::new("Started", "시작")),
-    ("user-created", Words::new("User-created", "가입")),
-    ("withdrawn", Words::new("Took back", "취소")),
+    ("adopted", crate::sentences::adopted),
+    ("asked", crate::sentences::asked_for),
+    ("changed", crate::sentences::changed),
+    ("checked", crate::sentences::checked),
+    ("closed", crate::sentences::closed),
+    ("dispatched", crate::sentences::dispatched),
+    ("edited", crate::sentences::edited),
+    ("ended", crate::sentences::ended),
+    ("errored", crate::sentences::could_not_finish),
+    ("merged", crate::sentences::merged),
+    ("moved", crate::sentences::moved),
+    ("opened", crate::sentences::opened),
+    ("pushed", crate::sentences::pushed),
+    ("reviewed", crate::sentences::reviewed),
+    ("scheduled", crate::sentences::scheduled),
+    ("started", crate::sentences::started),
+    ("user-created", crate::sentences::user_created),
+    ("withdrawn", crate::sentences::took_back),
 ];
 
 fn acted(kind: &str, title: &str) -> String {
     match ACTS.iter().find(|(said, _)| *said == kind) {
-        Some((_, act)) => says!(format!("{act} {title}"), format!("{act}: {title}")),
+        Some((_, act)) => say!(act_title, act, title),
         None => format!("{} {title}", capitalised(kind)),
     }
 }
@@ -277,7 +281,9 @@ fn capitalised(kind: &str) -> String {
 fn word(stage: &Stage) -> &str {
     match stage {
         Stage::Unstarted { word } | Stage::Over { word, .. } => word,
-        Stage::UnderWay => says!("Under way", "진행 중"),
-        Stage::Waiting { .. } => says!("Waiting", "기다리는 중"),
+        Stage::UnderWay => say!(under_way),
+        Stage::Waiting { .. } => say!(waiting),
     }
 }
+
+view::sentences!();

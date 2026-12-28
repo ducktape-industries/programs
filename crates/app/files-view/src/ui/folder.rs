@@ -105,7 +105,7 @@ fn entries(
         return list.child(design::empty_scene(
             "files-empty",
             scene_view::in_a_box(),
-            words::EMPTY_FOLDER,
+            say!(nothing_here_yet),
             detail,
             &k.ladder,
             &k.theme,
@@ -134,7 +134,7 @@ pub(super) fn more_entries(
     k: &Kit,
 ) -> Option<Stateful<Div>> {
     let press = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.more_entries(cx));
-    let names = ("files-more", "files and folders");
+    let names = ("files-more", say!(files_and_folders));
     design::show_more(view.further_in(folder), names, &k.ladder, &k.theme, press)
 }
 
@@ -145,7 +145,7 @@ pub(super) fn more(
     k: &Kit,
 ) -> AnyElement {
     let press = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| show(view, cx));
-    let more = design::button(id, words::MORE, &k.ladder, &k.theme, press);
+    let more = design::button(id, say!(show_more), &k.ladder, &k.theme, press);
     div()
         .flex()
         .p(space::BLOCK)
@@ -157,8 +157,8 @@ fn heads(k: &Kit) -> Div {
     design::table_head(&k.ladder, &k.theme)
         .px(space::BLOCK)
         .child(div().flex_none().w(k.ladder.icon_row))
-        .child(design::cell(design::Column::Share(1.), words::NAME))
-        .child(cells(words::KIND, words::SIZE.to_owned()))
+        .child(design::cell(design::Column::Share(1.), say!(name)))
+        .child(cells(say!(kind), say!(size).to_owned()))
 }
 
 fn cells(kind: &'static str, size: String) -> Div {

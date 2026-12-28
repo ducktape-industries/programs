@@ -7,7 +7,6 @@ use super::*;
 const NOTE: &str = "Drafts are kept for each thread.";
 const BOTH_NOTES: &str =
     "Accounts: Drafts are kept for each thread.\nCrosspond: Drafts are kept for each thread.";
-const BROUGHT_FIRST: &str = "Its new code has to come here before anyone can vote for it.";
 const RELEASED_THERE: u8 = 41;
 pub(super) const RELEASE_RUNS: u8 = 8;
 
@@ -321,7 +320,7 @@ fn a_web_app_that_came_goes_to_the_vote_and_a_core_is_no_app() {
 fn a_web_app_that_is_not_here_yet_is_brought_first_and_not_put_to_the_vote() {
     let mut cx = network(a_web_app_and_a_core_came(&release::State::Announced));
     press(&mut cx, "app-web");
-    reads(&cx, &[BROUGHT_FIRST, "Bring it here"]);
+    reads(&cx, &[say!(its_new_code_has_to), "Bring it here"]);
     press(&mut cx, "apps-fetch");
     assert_eq!(told(&cx), [release::Op::Go { arrival: 2 }]);
     assert!(started(&cx).is_empty());
@@ -599,7 +598,10 @@ fn the_vote_for_what_came_removes_the_old_page_too() {
 #[test]
 fn an_update_not_here_yet_goes_on_by_itself_only_where_its_network_is_automatic() {
     let by_itself = "Its new code comes here first. It is then put on by itself.";
-    for (follow, says) in [(by_hand(), BROUGHT_FIRST), (automatic(), by_itself)] {
+    for (follow, says) in [
+        (by_hand(), say!(its_new_code_has_to)),
+        (automatic(), by_itself),
+    ] {
         let withdrawn = new_code("identity", IDENTITY);
         let mut cx = network(on_release(Releases {
             may_update: follow.auto,

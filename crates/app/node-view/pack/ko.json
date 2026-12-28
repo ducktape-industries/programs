@@ -1,0 +1,1566 @@
+{
+  "account_was_made_for_it": [
+    "An account was made for it, but its number can’t be read. Press again to go on with it.",
+    "계정은 만들어졌지만 번호를 읽을 수 없습니다. 다시 누르면 이어서 진행합니다."
+  ],
+  "add_another": [
+    "Add another",
+    "하나 더 추가"
+  ],
+  "add_computer": [
+    "Add a computer",
+    "컴퓨터 추가"
+  ],
+  "add_full_node": [
+    "Add a full node",
+    "풀 노드 추가"
+  ],
+  "add_storage": [
+    "Add storage",
+    "스토리지 추가"
+  ],
+  "added_day": [
+    "Added {day}",
+    "{day} 추가함"
+  ],
+  "address": [
+    "Address",
+    "주소"
+  ],
+  "agent_you_leave_out_asks": [
+    "An agent you leave out asks you when it needs {name}.",
+    "빼 둔 에이전트는 {name, particle, 이/가} 필요할 때 물어봅니다."
+  ],
+  "all_lanes_out_bytes_sent_in": [
+    "All lanes: out {bytes_sent} · in {bytes_received} · {total} failures · {datagrams_dropped, number} datagrams dropped",
+    "모든 레인: 보냄 {bytes_sent} · 받음 {bytes_received} · 실패 {total}번 · 버린 데이터그램 {datagrams_dropped, number}개"
+  ],
+  "all_my_agents_new_ones": [
+    "All my agents, new ones too",
+    "새로 만드는 것까지 내 에이전트 모두"
+  ],
+  "also_on_all_your_computers": [
+    "Also on all your computers",
+    "내 컴퓨터 모두에서도"
+  ],
+  "another_computer_signed_this_key": [
+    "Another computer signed this, {key}. Run the command on the one this page is about.",
+    "다른 컴퓨터({key})가 서명한 것입니다. 이 화면이 다루는 컴퓨터에서 명령을 실행하세요."
+  ],
+  "apps": [
+    "{others, plural, one {# app} other {# apps}}",
+    "앱 {others}개"
+  ],
+  "as_person_who_started_ducktape": [
+    "As the person who started Ducktape there.",
+    "그 컴퓨터에서 Ducktape를 켠 사람의 권한으로 실행합니다."
+  ],
+  "as_this_node_reaches_it": [
+    "as this node reaches it",
+    "이 노드가 닿는 방식"
+  ],
+  "asks_to_be_yours": [
+    "Asks to be yours",
+    "내 컴퓨터가 되려고 합니다"
+  ],
+  "at_tip": [
+    "at the tip",
+    "최신 블록"
+  ],
+  "back_on_this_node": [
+    "Back on this node",
+    "이 노드로 돌아온 양"
+  ],
+  "bars_from_left_disk_nodes": [
+    "Bars, from the left. Disk: the node's workspace, the rest in use, free. Blob store: live, dead.",
+    "막대는 왼쪽부터 다음과 같습니다. 디스크: 노드의 작업 공간, 그 밖에 쓰는 공간, 빈 공간. 블롭 저장소: 사용 중, 버려진 것."
+  ],
+  "blob_store": [
+    "Blob store",
+    "블롭 저장소"
+  ],
+  "blob_transfers_fetching_started_started": [
+    "Blob transfers: fetching {started, number} started, {failed, number} failed · serving {serving, number} started, {blobs, number} failed",
+    "블롭 전송: 받기 {started, number}번 시작, {failed, number}번 실패 · 보내기 {serving, number}번 시작, {blobs, number}번 실패"
+  ],
+  "blobs_answered_another_question": [
+    "blobs answered another question",
+    "blobs가 다른 질문에 답했습니다"
+  ],
+  "block_age_at_delivery_behind_ms": [
+    "Block age at delivery {behind_ms} ms (outside processing) · preceding {commands} commands: {commands_ms} ms (outside processing)",
+    "도착할 때 블록 나이 {behind_ms} ms(처리 시간에 들지 않음) · 앞선 명령 {commands}개: {commands_ms} ms(처리 시간에 들지 않음)"
+  ],
+  "block_height": [
+    "block {height, number}",
+    "블록 {height, number}"
+  ],
+  "block_height_at_time_interval": [
+    "Block {height, number} at {time} · interval {interval} · {transactions} transactions · {rate}",
+    "블록 {height, number}, {time} · 간격 {interval} · 트랜잭션 {transactions}개 · {rate}"
+  ],
+  "block_height_processing_total_ms_ms": [
+    "Block {height, number} · processing {total_ms} ms",
+    "블록 {height, number} · 처리 {total_ms} ms"
+  ],
+  "block_in_text": [
+    "block",
+    "블록"
+  ],
+  "block_interval": [
+    "Block interval",
+    "블록 간격"
+  ],
+  "block_time": [
+    "Block time",
+    "블록 시간"
+  ],
+  "blocks_behind": [
+    "{blocks, number} behind",
+    "{blocks, number}개 뒤처짐"
+  ],
+  "blocks_of_seconds": [
+    "{seconds} s blocks",
+    "{seconds}초 블록"
+  ],
+  "blocks_range": [
+    "Blocks {range}",
+    "블록 {range}"
+  ],
+  "blocks_under_tip": [
+    "{behind, plural, one {# block} other {# blocks}} under the tip",
+    "최신보다 {behind}블록 뒤"
+  ],
+  "bring_back": [
+    "Bring back",
+    "되돌리기"
+  ],
+  "bytes": [
+    "Bytes",
+    "바이트"
+  ],
+  "bytes_b": [
+    "{bytes} B",
+    "{bytes} B"
+  ],
+  "cadence": [
+    "Cadence",
+    "주기"
+  ],
+  "cadence_cadence": [
+    "Cadence {cadence}",
+    "주기 {cadence}"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "cast_of_needed_votes_no": [
+    "{cast} of {needed} votes. No file moves until the vote passes.",
+    "필요한 {needed}표 중 {cast}표. 투표가 통과할 때까지 파일은 옮겨지지 않습니다."
+  ],
+  "change": [
+    "Change",
+    "바꾸기"
+  ],
+  "change_settings": [
+    "Change settings",
+    "설정 바꾸기"
+  ],
+  "change_settings_of_name": [
+    "Change settings of {name}",
+    "{name} 설정 바꾸기"
+  ],
+  "committing": [
+    "Committing",
+    "커밋"
+  ],
+  "computer_suspended": [
+    "{computer}, suspended",
+    "{computer}, 정지됨"
+  ],
+  "connected": [
+    "Connected",
+    "연결됨"
+  ],
+  "copied": [
+    "Copied",
+    "복사됨"
+  ],
+  "copies_storages_have_it": [
+    "{copies} storages have it",
+    "스토리지 {copies}곳이 가졌을 때"
+  ],
+  "copy_line": [
+    "Copy the line",
+    "줄 복사"
+  ],
+  "count_again": [
+    "Count again",
+    "다시 세기"
+  ],
+  "count_of_residents": [
+    "{residents, plural, one {# resident} other {# residents}}",
+    "상주 노드 {residents}개"
+  ],
+  "count_of_validators": [
+    "{validators, plural, one {# validator} other {# validators}}",
+    "검증인 {validators}개"
+  ],
+  "count_on": [
+    "{count, number} on",
+    "{count, number}개 켜짐"
+  ],
+  "count_program_state_again": [
+    "Count program state again",
+    "프로그램 상태 다시 세기"
+  ],
+  "counting_program_state": [
+    "Counting program state",
+    "프로그램 상태를 세는 중"
+  ],
+  "counts_since_node_started_at": [
+    "Counts since the node started at block {node_started_at_height, number} ({node_started_at_ms}). Payload bytes, not wire bytes.",
+    "노드가 블록 {node_started_at_height, number}({node_started_at_ms})에서 시작한 뒤의 수치입니다. 전송 바이트가 아니라 내용 바이트입니다."
+  ],
+  "days": [
+    "{seconds, plural, one {# day} other {# days}}",
+    "{seconds}일"
+  ],
+  "dead_bytes_dead_framed_bytes_large": [
+    "{dead_bytes} dead · {framed_bytes} large",
+    "버려진 것 {dead_bytes} · 큰 블롭 {framed_bytes}"
+  ],
+  "demote": [
+    "Demote",
+    "강등"
+  ],
+  "demote_named_to_resident": [
+    "Demote {named} to resident",
+    "{named, particle, 을/를} 상주 노드로 강등"
+  ],
+  "direct": [
+    "direct",
+    "직접"
+  ],
+  "direct_and_relayed": [
+    "direct and relayed",
+    "직접·중계"
+  ],
+  "disk": [
+    "Disk",
+    "디스크"
+  ],
+  "dismiss": [
+    "Dismiss",
+    "닫기"
+  ],
+  "doesnt_propose": [
+    "Doesn't propose",
+    "블록을 제안하지 않음"
+  ],
+  "each_opens_in_software": [
+    "Nothing to switch on here. Each opens in Software, which shows the computers it runs on and can run it on yours.",
+    "여기서 켤 것은 없습니다. 하나씩 누르면 ‘소프트웨어’에서 열리며, 어느 컴퓨터에서 실행되는지 보고 내 컴퓨터에서 실행할 수도 있습니다."
+  ],
+  "each_validator_fetches_files_it": [
+    "Each validator fetches the files it let go of from the storage, {back} for this node.",
+    "검증인마다 내보낸 파일을 스토리지에서 다시 가져옵니다. 이 노드는 {back}입니다."
+  ],
+  "enacted": [
+    "Enacted",
+    "적용됨"
+  ],
+  "epoch_epoch": [
+    "Epoch {epoch, number}",
+    "에포크 {epoch, number}"
+  ],
+  "epoch_epoch_in_text": [
+    "epoch {epoch, number}",
+    "에포크 {epoch, number}"
+  ],
+  "epoch_epoch_next": [
+    "Epoch {epoch, number} · {next}",
+    "에포크 {epoch, number} · {next}"
+  ],
+  "everything_works_as_usual_meanwhile": [
+    "Everything works as usual meanwhile.",
+    "그동안 모두 평소처럼 작동합니다."
+  ],
+  "executing": [
+    "Executing",
+    "실행"
+  ],
+  "files_moved_off_this_node": [
+    "Files moved off this node",
+    "이 노드에서 옮긴 파일"
+  ],
+  "files_open_as_usual_meanwhile": [
+    "Files open as usual meanwhile, and the storage can be taken out once all of them are back.",
+    "그동안 파일은 평소처럼 열리고, 모두 되돌아오면 스토리지를 뺄 수 있습니다."
+  ],
+  "filesystems_size_is_unknown_on": [
+    "The filesystem's size is unknown on this platform.",
+    "이 플랫폼에서는 파일 시스템의 크기를 알 수 없습니다."
+  ],
+  "first": [
+    "First",
+    "처음"
+  ],
+  "first_namespaces": [
+    "First namespaces",
+    "처음 네임스페이스"
+  ],
+  "first_what": [
+    "First {what}",
+    "처음 {what}"
+  ],
+  "for_all_your_agents_new": [
+    "For all your agents, new ones too",
+    "새로 만드는 것까지 내 에이전트 모두에게"
+  ],
+  "for_all_your_agents_new_ones": [
+    "For all your agents, new ones too, and for {others}",
+    "새로 만드는 것까지 내 에이전트 모두와 {others}에게"
+  ],
+  "for_all_your_agents_you": [
+    "For all your agents. You have none here yet: press Change to let in someone else's.",
+    "내 에이전트 모두에게. 아직 여기에 내 에이전트가 없습니다. 다른 사람의 에이전트를 들이려면 ‘바꾸기’를 누르세요."
+  ],
+  "for_computer_you_are_using": [
+    "For the computer you are using now, turn on its switch in Settings, Networks. It needs no line.",
+    "지금 쓰는 컴퓨터는 ‘설정’의 ‘네트워크’에서 스위치를 켜세요. 줄이 필요 없습니다."
+  ],
+  "for_everyone_in_network": [
+    "For everyone in {network}",
+    "{network}의 모두에게"
+  ],
+  "for_names": [
+    "For {names}",
+    "{names}에게"
+  ],
+  "for_no_agent_yet": [
+    "For no agent yet",
+    "아직 어떤 에이전트에게도 열지 않았습니다"
+  ],
+  "for_no_agent_yet_once": [
+    "For no agent yet. Once you have one in {network}, choose it here.",
+    "아직 어떤 에이전트에게도 열지 않았습니다. {network}에 내 에이전트가 생기면 여기서 고르세요."
+  ],
+  "for_others_and_for_all": [
+    "For {others}, and for all your agents once you have one",
+    "{others}에게, 그리고 내 에이전트가 생기면 그 모두에게"
+  ],
+  "form_is_ready_to_fill": [
+    "The form is ready to fill in.",
+    "양식이 준비됐습니다. 내용을 채우세요."
+  ],
+  "full_in_lasts_at_that": [
+    "full in {lasts} at that rate",
+    "이 속도면 {lasts} 뒤 가득 참"
+  ],
+  "full_node_keeps_copy_of": [
+    "A full node keeps a copy of everything in {network}, and can help run the network. Paste this line on a computer that stays on.",
+    "풀 노드는 {network}의 모든 것을 한 벌 보관하고, 네트워크를 돌리는 일도 도울 수 있습니다. 늘 켜 두는 컴퓨터에 이 줄을 붙여 넣으세요."
+  ],
+  "give_it_name": [
+    "Give it a name.",
+    "이름을 정하세요."
+  ],
+  "giving_files_back": [
+    "Giving files back",
+    "파일을 돌려주는 중"
+  ],
+  "growth": [
+    "Growth",
+    "증가"
+  ],
+  "has": [
+    "Has",
+    "가진 것"
+  ],
+  "has_every_file": [
+    "Has every file",
+    "모든 파일을 가짐"
+  ],
+  "has_held": [
+    "Has {held}",
+    "{held} 가짐"
+  ],
+  "has_held_lacks_lacked": [
+    "Has {held}, lacks {lacked}",
+    "{held} 가짐, {lacked} 없음"
+  ],
+  "height": [
+    "Height",
+    "높이"
+  ],
+  "held_in_pieces": [
+    "{held} in {pieces}",
+    "{pieces}에 {held}"
+  ],
+  "history": [
+    "History",
+    "기록"
+  ],
+  "history_unavailable_refusal": [
+    "History unavailable: {refusal}",
+    "기록을 볼 수 없습니다: {refusal}"
+  ],
+  "host": [
+    "host",
+    "호스트"
+  ],
+  "host_random_answered_too_few": [
+    "host.random answered too few bytes",
+    "host.random이 준 바이트가 모자랍니다"
+  ],
+  "hourly_h": [
+    "{hourly} / h",
+    "{hourly} / 시간"
+  ],
+  "hours": [
+    "{seconds, plural, one {# hour} other {# hours}}",
+    "{seconds}시간"
+  ],
+  "http_requests_requests_client_errors_4xx": [
+    "HTTP: {requests, number} requests, {client_errors, number} 4xx, {server_errors, number} 5xx",
+    "HTTP: 요청 {requests, number}개, 4xx {client_errors, number}개, 5xx {server_errors, number}개"
+  ],
+  "in_": [
+    "In",
+    "받음"
+  ],
+  "in_storage": [
+    "In storage",
+    "스토리지에 있음"
+  ],
+  "in_sync": [
+    "In sync",
+    "맞춰짐"
+  ],
+  "in_sync_in_text": [
+    "in sync",
+    "맞춰짐"
+  ],
+  "it_is_on_but_does": [
+    "It is on, but does not run: {why}.",
+    "켜져 있지만 돌지 않습니다: {why}."
+  ],
+  "it_keeps_copy_of_everything": [
+    "It keeps a copy of everything in {network}, and can help run the network. Its line is made in the app on a computer that already runs one of the network's validators.",
+    "{network}의 모든 것을 한 벌 보관하고, 네트워크를 돌리는 일도 도울 수 있습니다. 추가하는 줄은 이미 이 네트워크의 검증인을 돌리는 컴퓨터의 앱에서 만듭니다."
+  ],
+  "it_votes_for_network": [
+    "It votes for {network}, and that ends too: {others, plural, one {# validator is} other {# validators are}} left.",
+    "{network}의 검증인 역할도 함께 끝납니다. 검증인이 {others}개 남습니다."
+  ],
+  "its_copy_of_network_stays": [
+    "Its copy of {network} stays on it until it is removed there. To add it again, use a new line.",
+    "그 컴퓨터에 있는 {network}의 사본은 거기서 지울 때까지 남습니다. 다시 추가하려면 새 줄을 쓰세요."
+  ],
+  "its_key_is_on_no": [
+    "Its key is on no account. Once it is a validator, nobody is asked for its votes until someone takes them on, on this page.",
+    "이 컴퓨터의 키는 어느 계정에도 없습니다. 검증인이 되면, 누군가 이 화면에서 표를 맡을 때까지 아무에게도 투표를 묻지 않습니다."
+  ],
+  "its_line_is_made_in": [
+    "Its line is made in the app on a computer that already runs one of the network's validators.",
+    "추가하는 줄은 이미 이 네트워크의 검증인을 돌리는 컴퓨터의 앱에서 만듭니다."
+  ],
+  "joined_day": [
+    "joined {day}",
+    "{day} 들어옴"
+  ],
+  "keep_every_file_on_validators": [
+    "Keep every file on validators again?",
+    "모든 파일을 다시 검증인에게 둘까요?"
+  ],
+  "key_short": [
+    "Key {short}",
+    "키 {short}"
+  ],
+  "keys": [
+    "Keys",
+    "키"
+  ],
+  "keys_keys_in_rows_shown": [
+    "{keys, number} keys in the {rows, number} shown of {total, number} namespaces",
+    "보이는 {rows, number}개에 키 {keys, number}개, 네임스페이스는 모두 {total, number}개"
+  ],
+  "keys_keys_namespaces": [
+    "{keys, number} keys · {total, plural, one {# namespace} other {# namespaces}}",
+    "키 {keys, number}개 · 네임스페이스 {total}개"
+  ],
+  "kind": [
+    "Kind",
+    "종류"
+  ],
+  "kind_run_by_node": [
+    "{kind}, run by {node}",
+    "{kind}, {node, particle, 이/가} 돌림"
+  ],
+  "label_blocks": [
+    "{label} blocks",
+    "{label} 블록"
+  ],
+  "lacks": [
+    "Lacks",
+    "없는 것"
+  ],
+  "lane": [
+    "Lane",
+    "레인"
+  ],
+  "lanes": [
+    "Lanes",
+    "레인"
+  ],
+  "last_shown_blocks_newest": [
+    "The last {shown} blocks, the newest {newest}",
+    "최근 블록 {shown}개, 가장 최근 {newest}"
+  ],
+  "last_signed_since": [
+    "last signed {since, number}",
+    "마지막 서명 {since, number}"
+  ],
+  "latest": [
+    "Latest",
+    "최신"
+  ],
+  "let_apps_run_any_command": [
+    "Let apps run any command",
+    "앱이 어떤 명령이든 실행할 수 있게 하기"
+  ],
+  "let_in_someone_elses_agents": [
+    "Let in someone else's agents",
+    "다른 사람의 에이전트 들이기"
+  ],
+  "let_network_run_apps_on": [
+    "Let {network} run apps on {name}",
+    "{network, particle, 이/가} {name}에서 앱을 실행하게 하기"
+  ],
+  "line_works_once_and_asks": [
+    "The line works once. The computer that runs it then asks here to be yours. Say yes only if the key it shows here is the one on its own terminal.",
+    "이 줄은 한 번만 쓸 수 있습니다. 줄을 실행한 컴퓨터는 여기에 내 컴퓨터가 되겠다고 요청합니다. 여기에 보이는 키가 그 컴퓨터의 터미널에 나온 키와 같을 때만 수락하세요."
+  ],
+  "line_works_once_first_computer": [
+    "The line works once. The first computer that runs it becomes yours, so give it to nobody else.",
+    "이 줄은 한 번만 쓸 수 있습니다. 처음 실행한 컴퓨터가 내 것이 되니 아무에게도 주지 마세요."
+  ],
+  "line_works_once_in_next": [
+    "The line works once, in the next 7 days. The first computer that runs it becomes yours, so give it to nobody else.",
+    "이 줄은 앞으로 7일 안에 한 번만 쓸 수 있습니다. 처음 실행한 컴퓨터가 내 것이 되니 아무에게도 주지 마세요."
+  ],
+  "listed_need_it": [
+    "{listed} need it, and turn it on by themselves.",
+    "{listed}에 필요해서, 그 앱을 켜면 함께 켜집니다."
+  ],
+  "listed_needs_it": [
+    "{listed} needs it, and turns it on by itself.",
+    "{listed}에 필요해서, 그 앱을 켜면 함께 켜집니다."
+  ],
+  "live_block_stream_ended": [
+    "The live block stream ended",
+    "실시간 블록 전송이 끝났습니다"
+  ],
+  "live_bytes_live": [
+    "{live_bytes} live",
+    "사용 중 {live_bytes}"
+  ],
+  "live_bytes_live_dead_bytes_dead": [
+    "{live_bytes} live · {dead_bytes} dead",
+    "사용 중 {live_bytes} · 버려진 것 {dead_bytes}"
+  ],
+  "live_updates_unavailable_silent": [
+    "Live updates unavailable: {silent}",
+    "실시간 소식을 받을 수 없습니다: {silent}"
+  ],
+  "make_it_full_node_instead": [
+    "Make it a full node instead",
+    "대신 풀 노드로 만들기"
+  ],
+  "make_it_mine": [
+    "Make it mine",
+    "내 것으로 만들기"
+  ],
+  "making_line": [
+    "Making the line",
+    "줄을 만드는 중"
+  ],
+  "mean_of_blocks_range": [
+    "mean of blocks {range}",
+    "블록 {range}의 평균"
+  ],
+  "minutes": [
+    "{seconds, plural, one {# minute} other {# minutes}}",
+    "{seconds}분"
+  ],
+  "more_apps": [
+    "{others, plural, one {# more app} other {# more apps}}",
+    "다른 앱 {others}개"
+  ],
+  "more_apps_use_computers": [
+    "{others, plural, one {# more app uses computers} other {# more apps use computers}}",
+    "{others, plural, other {컴퓨터를 쓰는 앱 #개 더 보기}}"
+  ],
+  "ms_ms": [
+    "{ms} ms",
+    "{ms} ms"
+  ],
+  "ms_s": [
+    "{ms} s",
+    "{ms}초"
+  ],
+  "n1_storage_has_it": [
+    "1 storage has it",
+    "스토리지 1곳이 가졌을 때"
+  ],
+  "name": [
+    "Name",
+    "이름"
+  ],
+  "name_cannot_do_this_yet": [
+    "{name} cannot do this yet, and has not said why.",
+    "{name, particle, 은/는} 아직 이 일을 할 수 없고, 이유를 알리지 않았습니다."
+  ],
+  "name_cannot_write_to_network": [
+    "{name} cannot write to {network} yet: {why}.",
+    "{name}에서 아직 {network}에 쓸 수 없습니다: {why}."
+  ],
+  "name_cannot_yet_run_line_again": [
+    "{name} cannot do this yet: {whys}. Once that is put right, run the line there again.",
+    "{name, particle, 은/는} 아직 이 일을 할 수 없습니다: {whys}. 바로잡은 뒤 그 컴퓨터에서 줄을 다시 실행하세요."
+  ],
+  "name_cannot_yet_switch_again": [
+    "{name} cannot do this yet: {whys}. Once that is put right, switch this computer off and on again in Settings, Networks.",
+    "{name, particle, 은/는} 아직 이 일을 할 수 없습니다: {whys}. 바로잡은 뒤 ‘설정’의 ‘네트워크’에서 이 컴퓨터를 껐다가 다시 켜세요."
+  ],
+  "name_is_yours_and_what": [
+    "{name} is yours, and what is on below works already.",
+    "{name, particle, 은/는} 이제 내 것이고, 아래에 켜 둔 것은 이미 작동합니다."
+  ],
+  "name_is_yours_switch_on": [
+    "{name} is yours. Switch on what it may do.",
+    "{name, particle, 은/는} 이제 내 것입니다. 할 수 있는 일을 켜세요."
+  ],
+  "name_is_yours_what_it": [
+    "{name} is yours. What it still lacks stands below.",
+    "{name, particle, 은/는} 이제 내 것입니다. 아직 부족한 것은 아래에 있습니다."
+  ],
+  "name_ms_ms": [
+    "{name}: {ms} ms",
+    "{name}: {ms} ms"
+  ],
+  "names_still_reads_files_in": [
+    "{count, plural, one {{names} still reads files in a way that stops working once a storage keeps them. Update it in Software, then add the storage.} other {{names} still read files in a way that stops working once a storage keeps them. Update them in Software, then add the storage.}}",
+    "{names, particle, 은/는} 스토리지가 파일을 맡으면 작동하지 않는 방식으로 파일을 읽고 있습니다. ‘소프트웨어’에서 업데이트한 뒤 스토리지를 추가하세요."
+  ],
+  "namespace": [
+    "Namespace",
+    "네임스페이스"
+  ],
+  "needs_second_observation_of_this": [
+    "Needs a second observation of this node, taken at the next block.",
+    "다음 블록에서 이 노드를 한 번 더 관측해야 합니다."
+  ],
+  "network": [
+    "Network",
+    "네트워크"
+  ],
+  "network_answered_with_no_line": [
+    "The network answered with no line.",
+    "네트워크가 줄을 만들지 않고 답했습니다."
+  ],
+  "network_keeps_running_and_new": [
+    "The network keeps running and new files still upload. They stay on validators until this works again. {older}",
+    "네트워크는 계속 돌고 새 파일도 올라갑니다. 다시 작동할 때까지 파일은 검증인에 남습니다. {older}"
+  ],
+  "network_keeps_running_with_free": [
+    "The network keeps running and new files still upload. They stay on validators until this works again, and this node has {free} free. {older}",
+    "네트워크는 계속 돌고 새 파일도 올라갑니다. 다시 작동할 때까지 파일은 검증인에 남으며, 이 노드의 빈 공간은 {free}입니다. {older}"
+  ],
+  "network_table": [
+    "Network table",
+    "네트워크 표"
+  ],
+  "networks_cadence": [
+    "the network's cadence",
+    "네트워크의 주기"
+  ],
+  "never_validators_keep_every_file": [
+    "Never, validators keep every file",
+    "지우지 않음 · 검증인이 모든 파일 보관"
+  ],
+  "newer": [
+    "Newer",
+    "더 새것"
+  ],
+  "next": [
+    "Next",
+    "다음"
+  ],
+  "next_block": [
+    "Next block",
+    "다음 블록"
+  ],
+  "next_in_blocks": [
+    "next in {length, plural, one {# block} other {# blocks}}",
+    "다음은 {length}블록 뒤"
+  ],
+  "next_namespaces": [
+    "Next namespaces",
+    "다음 네임스페이스"
+  ],
+  "next_what": [
+    "Next {what}",
+    "다음 {what}"
+  ],
+  "no_app_here_runs_storage": [
+    "No app here runs a storage yet. Add one in Software, then come back.",
+    "여기에는 아직 스토리지를 돌리는 앱이 없습니다. ‘소프트웨어’에서 하나를 추가한 뒤 돌아오세요."
+  ],
+  "no_change": [
+    "no change",
+    "변화 없음"
+  ],
+  "no_forecast": [
+    "no forecast",
+    "예상할 수 없음"
+  ],
+  "no_members": [
+    "No members",
+    "구성원 없음"
+  ],
+  "no_retained_facts_in_this": [
+    "No retained facts in this window. Nothing is measured as zero.",
+    "이 범위에는 남아 있는 기록이 없습니다. 재지 않은 것은 0으로 치지 않습니다."
+  ],
+  "no_slow_block_in_this": [
+    "no slow block in this window",
+    "이 범위에 느린 블록이 없음"
+  ],
+  "no_vote_seen": [
+    "no vote seen",
+    "투표가 보이지 않음"
+  ],
+  "nobody_is_asked_for_its": [
+    "Nobody is asked for its votes",
+    "아무에게도 투표를 묻지 않습니다"
+  ],
+  "node": [
+    "node",
+    "노드"
+  ],
+  "node_by_key": [
+    "node {key}",
+    "노드 {key}"
+  ],
+  "node_found_something_this_page": [
+    "The node found something this page is too old to read. Update Nodes and try again.",
+    "노드가 찾은 것을 이 화면은 오래돼서 읽을 수 없습니다. ‘노드’를 업데이트한 뒤 다시 시도하세요."
+  ],
+  "node_is_trying_it_it": [
+    "The node is trying it: it writes, reads and deletes one file there.",
+    "노드가 시험하는 중입니다. 거기에 파일 하나를 쓰고, 읽고, 지웁니다."
+  ],
+  "node_key": [
+    "node key",
+    "노드 키"
+  ],
+  "node_node": [
+    "node {node}",
+    "노드 {node}"
+  ],
+  "node_reports_its_disk_and": [
+    "A node reports its disk and history only to a client connected to it: this pane shows what the connected node hears of this one.",
+    "노드는 디스크와 기록을 직접 연결된 앱에만 알립니다. 이 화면은 연결된 노드가 이 노드에 대해 들은 것을 보여 줍니다."
+  ],
+  "node_stopped_answering_before_it": [
+    "The node stopped answering before it said whether the place works.",
+    "그곳이 쓸 만한지 알리기 전에 노드의 답이 끊겼습니다."
+  ],
+  "node_this_app_is_connected": [
+    "The node this app is connected to isn't voting right now, so it can't see the validators' votes.",
+    "이 앱이 연결된 노드는 지금 투표하지 않아, 검증인의 투표를 볼 수 없습니다."
+  ],
+  "nodes": [
+    "Nodes",
+    "노드"
+  ],
+  "nodes_key_is_bytes": [
+    "a node's key is {bytes} bytes",
+    "노드의 키는 {bytes}바이트입니다"
+  ],
+  "none": [
+    "none",
+    "없음"
+  ],
+  "none_of_your_nodes_can": [
+    "None of your nodes can run it. A storage runs on a node you own, one of each kind on a node.",
+    "내 노드 가운데 이것을 돌릴 수 있는 노드가 없습니다. 스토리지는 내가 가진 노드에서 돌고, 노드 하나에 종류마다 하나씩만 둘 수 있습니다."
+  ],
+  "not_connected": [
+    "not connected",
+    "연결 안 됨"
+  ],
+  "not_connected_to_this_node": [
+    "not connected to this node",
+    "이 노드와 연결 안 됨"
+  ],
+  "not_live": [
+    "Not live",
+    "실시간 아님"
+  ],
+  "not_moved_yet": [
+    "Not moved yet",
+    "아직 옮기지 않음"
+  ],
+  "not_now": [
+    "Not now",
+    "나중에"
+  ],
+  "nothing_has_to_be_done_on_it": [
+    "Nothing has to be done on it. To add it again, use a new line, or Settings, Networks in the app there.",
+    "그 컴퓨터에서 따로 할 일은 없습니다. 다시 추가하려면 새 줄을 쓰거나, 그 컴퓨터의 앱에서 설정의 네트워크로 추가하세요."
+  ],
+  "nothing_on_yet": [
+    "Nothing on yet",
+    "아직 켠 것이 없습니다"
+  ],
+  "nothing_runs_on_that_computer": [
+    "Nothing runs on that computer until you switch it on here.",
+    "여기서 켜기 전에는 그 컴퓨터에서 아무것도 돌지 않습니다."
+  ],
+  "observed_observed_at_ms_node_started_node_started_at_ms": [
+    "Observed {observed_at_ms} · node started {node_started_at_ms} at block {node_started_at_height, number} · oldest remembered slow block {oldest} · threshold >{block_time_ms} ms",
+    "{observed_at_ms}에 관측 · 노드는 {node_started_at_ms}, 블록 {node_started_at_height, number}에서 시작 · 기억하는 가장 오래된 느린 블록 {oldest} · 기준 >{block_time_ms} ms"
+  ],
+  "off_this_nodes_disk": [
+    "off this node's disk",
+    "이 노드의 디스크 밖"
+  ],
+  "older": [
+    "Older",
+    "더 옛것"
+  ],
+  "older_files_are_still_being": [
+    "Older files are still being looked at, so these numbers still grow.",
+    "오래된 파일을 아직 살펴보는 중이라 이 수치는 더 늘어납니다."
+  ],
+  "older_files_do_not_open": [
+    "Older files do not open meanwhile.",
+    "그동안 오래된 파일은 열리지 않습니다."
+  ],
+  "older_files_open_from_name": [
+    "Older files open from {name}.",
+    "오래된 파일은 {name}에서 열립니다."
+  ],
+  "on_computers": [
+    "{count, plural, =0 {No computer} one {# computer} other {# computers}}",
+    "{count, plural, =0 {컴퓨터 없음} other {컴퓨터 #대}}"
+  ],
+  "on_no_account": [
+    "on no account",
+    "연결된 계정 없음"
+  ],
+  "on_this_node": [
+    "On this node",
+    "이 노드에 있음"
+  ],
+  "once_it_is_yours_you": [
+    "Once it is yours, you switch on what it may do.",
+    "내 것이 되면 할 수 있는 일을 켭니다."
+  ],
+  "only_in_storage": [
+    "Only in storage",
+    "스토리지에만 있음"
+  ],
+  "only_name_has_these_files": [
+    "Only {name} has these files. If it is lost, they are lost.",
+    "이 파일들은 {name}에만 있습니다. 그곳을 잃으면 파일도 잃습니다."
+  ],
+  "only_on_name": [
+    "Only on {name}",
+    "{name}에서만"
+  ],
+  "only_validator_stays": [
+    "This is the only validator, so it can't be removed: the network would stop. Promote another computer first.",
+    "하나뿐인 검증인이라 뺄 수 없습니다. 빼면 네트워크가 멈춥니다. 먼저 다른 컴퓨터를 검증인으로 올리세요."
+  ],
+  "only_you_run_apps_there": [
+    "Only you run apps there. Turned on, the validators, and whoever they put in charge of an app, can run it there too.",
+    "거기서는 나만 앱을 실행합니다. 켜면 검증인과, 검증인이 앱을 맡긴 사람도 거기서 앱을 실행할 수 있습니다."
+  ],
+  "open_network_settings": [
+    "Open Network settings",
+    "네트워크 설정 열기"
+  ],
+  "open_software": [
+    "Open Software",
+    "소프트웨어 열기"
+  ],
+  "open_terminal_on_computer_you": [
+    "Open a terminal on the computer you want to add, a Linux computer or a Mac, and paste this line.",
+    "추가할 Linux 컴퓨터나 Mac에서 터미널을 열고 이 줄을 붙여 넣으세요."
+  ],
+  "operated_by_operator": [
+    "operated by {operator}",
+    "{operator, particle, 이/가} 운영"
+  ],
+  "operated_by_operator_computer": [
+    "operated by {operator} ({computer})",
+    "{operator, particle, 이/가} 운영({computer})"
+  ],
+  "operator_unreadable_refusal": [
+    "operator unreadable: {refusal}",
+    "운영자를 읽을 수 없음: {refusal}"
+  ],
+  "other_rounding": [
+    "Other / rounding",
+    "그 밖 / 반올림"
+  ],
+  "out": [
+    "Out",
+    "보냄"
+  ],
+  "path": [
+    "Path",
+    "경로"
+  ],
+  "payload_across_its_lanes_since": [
+    "payload, across its lanes, since this node started",
+    "이 노드가 시작한 뒤 모든 레인으로 오간 내용"
+  ],
+  "peak_value_at_height": [
+    "peak {value} at {height, number}",
+    "최고 {value}, 블록 {height, number}"
+  ],
+  "peer": [
+    "Peer",
+    "피어"
+  ],
+  "peers": [
+    "Peers",
+    "피어"
+  ],
+  "physical_bytes_on_this_nodes": [
+    "physical bytes on this node's disk",
+    "이 노드의 디스크에서 실제로 차지하는 바이트"
+  ],
+  "pick_block_to_see_how": [
+    "Pick a block to see how this node processed it.",
+    "블록을 고르면 이 노드가 어떻게 처리했는지 보입니다."
+  ],
+  "pieces": [
+    "{blobs, plural, one {# piece} other {# pieces}}",
+    "조각 {blobs}개"
+  ],
+  "place_works_voting_it_onto": [
+    "The place works. Voting it onto the list.",
+    "쓸 수 있는 곳입니다. 목록에 올리는 투표를 하는 중입니다."
+  ],
+  "previous_block": [
+    "Previous block",
+    "이전 블록"
+  ],
+  "processing_shows_only_slow_blocks": [
+    "Processing shows only the slow blocks this node remembers; an absent block is unknown, not fast.",
+    "처리 시간에는 이 노드가 기억하는 느린 블록만 보입니다. 보이지 않는 블록은 빠른 것이 아니라 알 수 없는 것입니다."
+  ],
+  "processing_slow_blocks_only": [
+    "Processing · slow blocks only",
+    "처리 시간 · 느린 블록만"
+  ],
+  "program": [
+    "Program",
+    "프로그램"
+  ],
+  "program_does_not_answer_as": [
+    "{program} does not answer as a storage does",
+    "{program, particle, 은/는} 스토리지답게 답하지 않습니다"
+  ],
+  "program_state": [
+    "Program state",
+    "프로그램 상태"
+  ],
+  "program_state_logical_keys_and": [
+    "Program state (logical): the keys and values confirmed state serves, counted {at_ms} at block {at_height, number}.",
+    "프로그램 상태(논리): 확정된 상태가 내주는 키와 값이며, {at_ms}, 블록 {at_height, number}에서 세었습니다."
+  ],
+  "promote": [
+    "Promote",
+    "승격"
+  ],
+  "promote_named_to_validator": [
+    "Promote {named} to validator",
+    "{named, particle, 을/를} 검증인으로 승격"
+  ],
+  "publishing": [
+    "Publishing",
+    "게시"
+  ],
+  "quiet": [
+    "Quiet",
+    "조용함"
+  ],
+  "quiet_quiet_residents": [
+    "{quiet, number} quiet · {residents, plural, one {# resident} other {# residents}}",
+    "조용함 {quiet, number} · 상주 노드 {residents}개"
+  ],
+  "rate_a_second": [
+    "{rate} / s",
+    "{rate} / 초"
+  ],
+  "reading_block_history": [
+    "Reading block history",
+    "블록 기록 불러오는 중"
+  ],
+  "reading_kinds_of_storage": [
+    "Reading the kinds of storage",
+    "스토리지 종류 불러오는 중"
+  ],
+  "reading_members": [
+    "Reading the members",
+    "구성원 불러오는 중"
+  ],
+  "reading_node_status": [
+    "Reading node status",
+    "노드 상태 불러오는 중"
+  ],
+  "reading_storage": [
+    "Reading storage",
+    "저장 공간 불러오는 중"
+  ],
+  "reading_traffic": [
+    "Reading traffic",
+    "트래픽 불러오는 중"
+  ],
+  "reading_where_files_are_kept": [
+    "Reading where files are kept",
+    "파일을 두는 곳 불러오는 중"
+  ],
+  "reading_your_computers": [
+    "Reading your computers",
+    "내 컴퓨터를 불러오는 중"
+  ],
+  "receipting": [
+    "Receipting",
+    "수령 확인"
+  ],
+  "recording": [
+    "Recording",
+    "기록"
+  ],
+  "relayed": [
+    "relayed",
+    "중계"
+  ],
+  "remove": [
+    "Remove",
+    "내보내기"
+  ],
+  "remove_from_network": [
+    "Remove from {network}",
+    "{network}에서 빼기"
+  ],
+  "remove_name_from_network": [
+    "Remove {name} from {network}?",
+    "{name, particle, 을/를} {network}에서 뺄까요?"
+  ],
+  "remove_named_from_network": [
+    "Remove {named} from the network",
+    "{named, particle, 을/를} 네트워크에서 내보내기"
+  ],
+  "reported_phases_exceed_total_this": [
+    "Reported phases exceed the total; this measurement is not stacked.",
+    "보고된 단계의 합이 전체보다 커서 쌓아 그리지 않았습니다."
+  ],
+  "resident": [
+    "Resident",
+    "상주 노드"
+  ],
+  "residents": [
+    "Residents",
+    "상주 노드"
+  ],
+  "run_this_on_that_computer": [
+    "Run this on that computer, with the same --workspace its node runs with, if it has one. Then paste what it prints.",
+    "그 컴퓨터에서 실행하세요. 노드를 --workspace와 함께 돌린다면 같은 --workspace를 붙이세요. 그런 다음 출력된 것을 붙여 넣으세요."
+  ],
+  "runs_on": [
+    "Runs on",
+    "도는 곳"
+  ],
+  "save": [
+    "Save",
+    "저장"
+  ],
+  "search": [
+    "Search",
+    "검색"
+  ],
+  "search_by_name": [
+    "Search by name",
+    "이름으로 찾기"
+  ],
+  "seating": [
+    "Seating",
+    "자리 배정"
+  ],
+  "seconds": [
+    "{seconds, plural, one {# second} other {# seconds}}",
+    "{seconds}초"
+  ],
+  "sending_your_vote": [
+    "Sending your vote",
+    "투표를 보내는 중"
+  ],
+  "settings_of_name_saved": [
+    "Settings of {name} saved",
+    "{name} 설정이 저장됨"
+  ],
+  "shaded_columns_no_measurement_pointing": [
+    "Shaded columns: no measurement. Pointing at a block picks it on every chart.",
+    "음영 처리된 열은 재지 못한 것입니다. 블록을 가리키면 모든 차트에서 그 블록이 선택됩니다."
+  ],
+  "share_in_use_available_bytes_available": [
+    "{share}% in use · {available_bytes} available to the node",
+    "{share}% 사용 중 · 노드가 쓸 수 있는 공간 {available_bytes}"
+  ],
+  "signed": [
+    "Signed",
+    "서명"
+  ],
+  "signed_signed": [
+    "signed {signed, number}",
+    "서명 {signed, number}"
+  ],
+  "since_since_ms_elapsed_ms": [
+    "since {since_ms} ({elapsed_ms})",
+    "{since_ms}부터({elapsed_ms})"
+  ],
+  "slow_block_processing_unavailable_why": [
+    "Slow-block processing unavailable: {why}",
+    "느린 블록의 처리 시간을 볼 수 없습니다: {why}"
+  ],
+  "slowest_commit_step_step_program": [
+    "Slowest commit step: {step} · {program} · {ms} ms",
+    "가장 느린 커밋 단계: {step} · {program} · {ms} ms"
+  ],
+  "slowest_commit_step_unavailable": [
+    "Slowest commit step unavailable",
+    "가장 느린 커밋 단계를 볼 수 없음"
+  ],
+  "slowest_transaction_program_position_position": [
+    "Slowest transaction: {program} · position {position} · {ms} ms",
+    "가장 느린 트랜잭션: {program} · 순서 {position} · {ms} ms"
+  ],
+  "slowest_transaction_unavailable": [
+    "Slowest transaction unavailable",
+    "가장 느린 트랜잭션을 볼 수 없음"
+  ],
+  "snapshot": [
+    "Snapshot",
+    "스냅숏"
+  ],
+  "stays_as_it_was_unless": [
+    "Stays as it was unless you fill it in again.",
+    "다시 채우지 않으면 원래 값이 유지됩니다."
+  ],
+  "still_on_this_node": [
+    "still on this node",
+    "아직 이 노드에 있음"
+  ],
+  "stopped": [
+    "Stopped",
+    "멈춤"
+  ],
+  "storage": [
+    "Storage",
+    "저장 공간"
+  ],
+  "storage_is_added_by_validators": [
+    "A storage is added by the validators' vote. You hold none here.",
+    "스토리지는 검증인의 투표로 추가합니다. 여기에 내 표가 없습니다."
+  ],
+  "storage_keeps_contents_of_files": [
+    "A storage keeps the contents of files, so a validator needs only a small disk. It can be a bucket such as R2 or S3, a folder on another computer, or any other kind someone has made.",
+    "스토리지는 파일의 내용을 맡아서, 검증인이 작은 디스크만 있으면 되게 합니다. R2나 S3 같은 버킷, 다른 컴퓨터의 폴더, 또는 누군가 만든 다른 종류일 수 있습니다."
+  ],
+  "storage_name": [
+    "Storage {name}",
+    "스토리지 {name}"
+  ],
+  "storage_unavailable_refusal": [
+    "Storage unavailable: {refusal}",
+    "저장 공간을 볼 수 없습니다: {refusal}"
+  ],
+  "storage_was_voted_for_when": [
+    "The storage was voted for. When validators delete a file stays as it was. {why}",
+    "스토리지는 투표로 추가했습니다. 검증인이 파일을 지우는 때는 그대로입니다. {why}"
+  ],
+  "streams": [
+    "Streams",
+    "스트림"
+  ],
+  "streams_active_of_streams_opened_open": [
+    "{streams_active, number} of {streams_opened, number} open",
+    "{streams_opened, number}개 중 {streams_active, number}개 열림"
+  ],
+  "synced_of_of": [
+    "{synced, number} of {of, number}",
+    "{of, number}개 중 {synced, number}개"
+  ],
+  "synced_of_of_in_sync": [
+    "{synced, number} of {of, number} in sync",
+    "{of, number}개 중 {synced, number}개 맞춰짐"
+  ],
+  "synced_of_validators_validators_in": [
+    "{synced, number} of {validators, number} validators in sync",
+    "검증인 {validators, number}개 중 {synced, number}개 맞춰짐"
+  ],
+  "take_on_its_votes": [
+    "Take on its votes",
+    "표 맡기"
+  ],
+  "take_out": [
+    "Take out",
+    "빼기"
+  ],
+  "take_out_anyway": [
+    "Take out anyway",
+    "그래도 빼기"
+  ],
+  "take_out_name": [
+    "Take out {name}?",
+    "{name, particle, 을/를} 뺄까요?"
+  ],
+  "take_storage_name_off_list": [
+    "Take storage {name} off the list",
+    "스토리지 {name, particle, 을/를} 목록에서 빼기"
+  ],
+  "taking_back_storage_that_was": [
+    "taking back a storage that was not added",
+    "추가하지 못한 스토리지를 거두는 중"
+  ],
+  "taking_files": [
+    "Taking files",
+    "파일을 받는 중"
+  ],
+  "this_command": [
+    "this command",
+    "이 명령"
+  ],
+  "this_computer": [
+    "this computer",
+    "이 컴퓨터"
+  ],
+  "this_computer_is_not_one": [
+    "This computer is not one of yours here.",
+    "이 컴퓨터는 여기서 내 것이 아닙니다."
+  ],
+  "this_computer_joined_network_and": [
+    "This computer joined {network} and named you as its owner. Any computer can call itself what it likes, so compare the key: make it yours only if the terminal of your computer shows this one. Nothing runs on it until then.",
+    "이 컴퓨터가 {network}에 들어와 나를 소유자로 적었습니다. 어떤 컴퓨터든 원하는 이름을 쓸 수 있으니 키를 비교하세요. 내 컴퓨터의 터미널에 이 키가 보일 때만 내 것으로 만드세요. 그 전에는 아무것도 돌지 않습니다."
+  ],
+  "this_computer_votes_for_network": [
+    "This computer votes for the network, but its key is on no account, so a vote that needs it reaches nobody. Whoever has an account here and can run a command on it can take its votes on.",
+    "이 컴퓨터는 네트워크에서 투표하지만 키가 어느 계정에도 없어, 표가 필요한 투표가 아무에게도 닿지 않습니다. 여기에 계정이 있고 그 컴퓨터에서 명령을 실행할 수 있는 사람이 표를 맡을 수 있습니다."
+  ],
+  "this_is_computer_you_are": [
+    "This is the computer you are using now. It joined {network} and named you as its owner. Nothing runs on it until you make it yours.",
+    "지금 쓰고 있는 컴퓨터입니다. {network}에 들어와 나를 소유자로 적었습니다. 내 것으로 만들기 전에는 아무것도 돌지 않습니다."
+  ],
+  "this_is_for_account_account": [
+    "This is for account {account}. Run the command as it stands here.",
+    "계정 {account}의 것입니다. 여기 있는 명령을 그대로 실행하세요."
+  ],
+  "this_is_not_what_command": [
+    "This is not what the command prints. Copy all of it, from the first brace to the last.",
+    "명령이 출력한 내용이 아닙니다. 첫 중괄호부터 마지막 중괄호까지 모두 복사하세요."
+  ],
+  "this_is_only_validator_so": [
+    "This is the only validator, so it can't be demoted or removed: the network would stop. Promote another computer first.",
+    "유일한 검증인이라 강등하거나 내보낼 수 없습니다. 그러면 네트워크가 멈춥니다. 먼저 다른 컴퓨터를 승격하세요."
+  ],
+  "this_key_is_no_longer": [
+    "This key is no longer a member of the network.",
+    "이 키는 이제 네트워크의 구성원이 아닙니다."
+  ],
+  "this_network": [
+    "this network",
+    "이 네트워크"
+  ],
+  "this_network_has_none_every": [
+    "This network has none: every validator keeps every file.",
+    "이 네트워크에는 스토리지가 없습니다. 모든 검증인이 모든 파일을 보관합니다."
+  ],
+  "this_network_has_storage_called": [
+    "This network has a storage called {name} already.",
+    "이 네트워크에는 {name, particle, 이라는/라는} 스토리지가 이미 있습니다."
+  ],
+  "this_node": [
+    "This node",
+    "이 노드"
+  ],
+  "this_node_does_not_allow": [
+    "This node does not allow it to {does}.",
+    "이 노드가 허용하지 않는 일입니다: {does}."
+  ],
+  "this_node_does_not_report": [
+    "This node does not report its traffic.",
+    "이 노드는 트래픽을 알리지 않습니다."
+  ],
+  "this_node_does_not_report_its": [
+    "This node does not report its storage.",
+    "이 노드는 저장 공간을 알리지 않습니다."
+  ],
+  "this_node_doesnt_report_its": [
+    "This node doesn't report its validators' votes. Update the node.",
+    "이 노드는 검증인의 투표를 알리지 않습니다. 노드를 업데이트하세요."
+  ],
+  "this_node_has_free_free": [
+    "This node has {free} free, which is not enough.",
+    "이 노드의 빈 공간은 {free}뿐이어서 모자랍니다."
+  ],
+  "this_node_in_text": [
+    "this node",
+    "이 노드"
+  ],
+  "this_node_remembers_no_processing": [
+    "This node remembers no processing of the block picked.",
+    "이 노드에는 고른 블록을 처리한 기록이 없습니다."
+  ],
+  "this_one_takes_disk_of": [
+    "This one takes the disk of a validator, so that validator frees none of it.",
+    "이 스토리지는 검증인의 디스크를 쓰므로, 그 검증인의 디스크는 비지 않습니다."
+  ],
+  "title_is_not_filled_in": [
+    "{title} is not filled in.",
+    "{title, particle, 이/가} 비어 있습니다."
+  ],
+  "title_is_then_on": [
+    "{title} is then on for all your agents: {says}",
+    "{title, particle, 이/가} 내 모든 에이전트에게 켜집니다: {says}"
+  ],
+  "title_is_then_on_and_for": [
+    "{title} is then on for all your agents and for {lent}: {says}",
+    "{title, particle, 이/가} 내 모든 에이전트와 {lent}에게 켜집니다: {says}"
+  ],
+  "to_keep_them_open": [
+    "To keep them open, bring every file back to the validators first.",
+    "계속 열 수 있게 하려면 먼저 모든 파일을 검증인에게 되돌리세요."
+  ],
+  "to_keep_them_open_wait": [
+    "To keep them open, wait until {other} has every file, or bring every file back to the validators first.",
+    "계속 열 수 있게 하려면 {other, particle, 이/가} 모든 파일을 가질 때까지 기다리거나, 먼저 모든 파일을 검증인에게 되돌리세요."
+  ],
+  "total_in_blocks_blocks": [
+    "{total} in blocks {blocks}",
+    "블록 {blocks}에서 {total}개"
+  ],
+  "traffic_unavailable_refusal": [
+    "Traffic unavailable: {refusal}",
+    "트래픽을 볼 수 없습니다: {refusal}"
+  ],
+  "transaction_id": [
+    "transaction id",
+    "트랜잭션 id"
+  ],
+  "transactions": [
+    "Transactions",
+    "트랜잭션"
+  ],
+  "transactions_per_block": [
+    "Transactions per block",
+    "블록당 트랜잭션"
+  ],
+  "transactions_per_second": [
+    "Transactions per second",
+    "초당 트랜잭션"
+  ],
+  "try_again": [
+    "Try again",
+    "다시 시도"
+  ],
+  "turn_it_away": [
+    "Turn it away",
+    "돌려보내기"
+  ],
+  "turned_off_listed_go_off": [
+    "Turned off, {listed} go off too.",
+    "끄면 {listed}도 꺼집니다."
+  ],
+  "turned_off_listed_goes_off": [
+    "Turned off, {listed} goes off too.",
+    "끄면 {listed}도 꺼집니다."
+  ],
+  "unknown": [
+    "unknown",
+    "알 수 없음"
+  ],
+  "unmeasured": [
+    "unmeasured",
+    "재지 못함"
+  ],
+  "up_to_alone_of_what": [
+    "Up to {alone} of what is in it is nowhere else. Those files stop opening until {name} is added again.",
+    "여기 있는 것 중 최대 {alone, particle, 은/는} 다른 곳에 없습니다. {name, particle, 을/를} 다시 추가할 때까지 그 파일들은 열리지 않습니다."
+  ],
+  "used_of_total_bytes": [
+    "{used} of {total_bytes}",
+    "{total_bytes} 중 {used}"
+  ],
+  "validator": [
+    "Validator",
+    "검증인"
+  ],
+  "validator_computer": [
+    "validator {computer}",
+    "검증인 {computer}"
+  ],
+  "validator_set_of_this_network": [
+    "The validator set of this network is empty.",
+    "이 네트워크의 검증인 집합이 비어 있습니다."
+  ],
+  "validators": [
+    "Validators",
+    "검증인"
+  ],
+  "validators_can_run_it_there": [
+    "The validators, and whoever they put in charge of an app, can run it there too. Turned off, only you can, and what is on answers you alone, or all your agents where you chose all of them.",
+    "검증인과, 검증인이 앱을 맡긴 사람도 거기서 앱을 실행할 수 있습니다. 끄면 나만 실행할 수 있고, 켜져 있는 것은 나에게만 답합니다. 내 에이전트를 모두 고른 것은 내 모든 에이전트에게도 답합니다."
+  ],
+  "validators_delete_file_once": [
+    "{copies, plural, one {Validators delete a file once # storage has it} other {Validators delete a file once # storages have it}}",
+    "스토리지 {copies}곳이 파일을 가지면 검증인은 그 파일을 지웁니다"
+  ],
+  "validators_keep_every_file": [
+    "Validators keep every file",
+    "검증인이 모든 파일을 보관합니다"
+  ],
+  "validators_keep_every_file_from": [
+    "Validators keep every file from then on.",
+    "이제부터 검증인이 모든 파일을 보관합니다."
+  ],
+  "validators_will_delete_file_once": [
+    "Validators will delete a file once {left}, instead of {now}.",
+    "검증인이 파일을 지우는 때가 바뀝니다: {now} → {left}."
+  ],
+  "value_at_height": [
+    "{value} at {height, number}",
+    "{value}, 블록 {height, number}"
+  ],
+  "value_ms": [
+    "{value, number} ms",
+    "{value, number} ms"
+  ],
+  "value_now": [
+    "{value} now",
+    "지금 {value}"
+  ],
+  "verifying": [
+    "Verifying",
+    "검증"
+  ],
+  "vote_and_enact": [
+    "Vote and enact",
+    "투표하고 적용하기"
+  ],
+  "vote_counted_votes_of_needed": [
+    "Vote counted: {votes} of {needed}",
+    "표 집계됨: {needed}표 중 {votes}표"
+  ],
+  "vote_gathering": [
+    "Vote gathering",
+    "투표 진행 중"
+  ],
+  "voted": [
+    "Voted",
+    "투표함"
+  ],
+  "votes_cant_be_read_refusal": [
+    "The votes can’t be read: {refusal}",
+    "표를 읽을 수 없습니다: {refusal}"
+  ],
+  "waiting_for_computer_it_shows": [
+    "Waiting for the computer. It shows up here by itself.",
+    "컴퓨터를 기다리는 중입니다. 여기에 저절로 나타납니다."
+  ],
+  "waiting_for_computer_it_shows_up": [
+    "Waiting for the computer. It shows up here once it has copied the network, in a few minutes.",
+    "컴퓨터를 기다리는 중입니다. 네트워크를 다 복사하면 몇 분 안에 여기에 나타납니다."
+  ],
+  "what_it_has_stays_there": [
+    "What it has stays there as it is.",
+    "그 안에 있는 것은 그대로 남습니다."
+  ],
+  "what_it_may_do": [
+    "What it may do",
+    "할 수 있는 일"
+  ],
+  "what_it_printed": [
+    "What it printed",
+    "출력된 내용"
+  ],
+  "what_runs_on_it_now": [
+    "What runs on it now stops, and agents no longer see it. The files made there stay on that computer.",
+    "지금 도는 것이 멈추고, 에이전트는 이 컴퓨터를 더는 보지 못합니다. 거기서 만든 파일은 그 컴퓨터에 남습니다."
+  ],
+  "what_whole_network_agrees_on": [
+    "What the whole network agrees on, like who may join and how often it makes a block, is in Network settings.",
+    "누가 들어올 수 있는지, 블록을 얼마나 자주 만드는지처럼 네트워크 전체가 정하는 것은 ‘네트워크 설정’에 있습니다."
+  ],
+  "what_you_allow": [
+    "What you allow",
+    "내가 허락하는 것"
+  ],
+  "when_validators_delete_file": [
+    "Validators delete a file once",
+    "검증인이 파일을 지우는 때"
+  ],
+  "who_has_every_file_so": [
+    "{who} has every file, so nothing is lost and every file still opens.",
+    "{who, particle, 이/가} 모든 파일을 가지고 있으므로, 잃는 것 없이 모든 파일이 계속 열립니다."
+  ],
+  "who_may_use_title_on": [
+    "Who may use {title, lower} on {name}",
+    "{name}에서 {title, particle, 을/를} 쓸 수 있는 에이전트"
+  ],
+  "whoever_is_let_in_here": [
+    "Whoever is let in here may use every computer of yours, new ones too, and so may the agents they manage. They can also restart the node on any of them. If that computer alone runs the network, the network stops for those few seconds.",
+    "여기서 들인 에이전트는 새로 추가하는 것까지 내 컴퓨터를 모두 쓸 수 있고, 그 에이전트가 관리하는 에이전트도 그렇습니다. 내 컴퓨터에서 도는 노드를 다시 시작할 수도 있습니다. 네트워크를 돌리는 컴퓨터가 그 한 대뿐이면 몇 초 동안 네트워크도 멈춥니다."
+  ],
+  "with_one_storage_losing_it": [
+    "With one storage, losing it loses the older files. You can add a second later.",
+    "스토리지가 하나뿐이면, 그것을 잃을 때 오래된 파일도 잃습니다. 나중에 하나를 더 추가할 수 있습니다."
+  ],
+  "within_recording_proposer_proposer_ms_ms": [
+    "Within recording: proposer {proposer_ms} ms · history {history_ms} ms (not added to the stack again)",
+    "기록 단계 안: 제안자 {proposer_ms} ms · 기록 {history_ms} ms(다시 쌓지 않음)"
+  ],
+  "workspace_and_blob_store": [
+    "Workspace (allocated): {workspace} · blob store {segment_bytes} in {segments, number} segments, {records, number} records, {framed_files, number} large-blob files · observed {observed_at_ms} at block {tip_height, number}",
+    "작업 공간(할당): {workspace} · 블롭 저장소 {segment_bytes}, 세그먼트 {segments, number}개, 레코드 {records, number}개, 큰 블롭 파일 {framed_files, number}개 · {observed_at_ms}, 블록 {tip_height, number}에서 관측"
+  ],
+  "you_vote_for_this_computer": [
+    "You vote for this computer now. Approvals asks you for each vote that is open.",
+    "이제 이 컴퓨터의 표를 맡았습니다. 열려 있는 투표마다 ‘승인’에서 묻습니다."
+  ],
+  "you_vote_for_this_computer_now": [
+    "You vote for this computer now. Approvals asks you from the next vote on.",
+    "이제 이 컴퓨터의 표를 맡았습니다. 다음 투표부터 ‘승인’에서 묻습니다."
+  ],
+  "your_computer": [
+    "Your computer",
+    "내 컴퓨터"
+  ],
+  "your_computers": [
+    "Your computers",
+    "내 컴퓨터"
+  ],
+  "your_vote_reaches_quorum_this": [
+    "Your vote reaches the quorum: this happens now, and a vote can't be taken back.",
+    "내 표로 정족수가 찹니다. 바로 적용되며, 투표는 되돌릴 수 없습니다."
+  ]
+}

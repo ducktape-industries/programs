@@ -6,14 +6,10 @@ use view::prelude::*;
 use vote_view::open::Vote;
 use vote_view::ui::{Shown, agreed};
 
-use super::words::{CORE_AND_HALO, joined};
+use super::words::joined;
 use super::{On, at_the_validators, group, under_way, verb};
 use crate::core::Core;
-use crate::voting::NEEDS_A_VOICE;
 use crate::{Busy, Place, Software};
-
-const EACH_VOTES_HERE: &str = "This also casts your vote. This network cannot send its validators' people a request for this yet, so each of them votes on this page, and it happens by itself once enough of them have.";
-const THE_OTHERS_VOTE_HERE: &str = "Each of the others votes for it on this page.";
 
 fn shown(on: On<'_>) -> Shown<'_> {
     Shown {
@@ -41,10 +37,10 @@ pub fn start(
         return vote_view::ui::starts(verb, shown(on)).children(waits);
     };
     match here.voices.is_empty() {
-        true => div().child(design::quiet(NEEDS_A_VOICE, on.theme)),
+        true => div().child(design::quiet(say!(this_network_cannot_send_its), on.theme)),
         false => group()
             .child(verb)
-            .child(design::quiet(EACH_VOTES_HERE, on.theme))
+            .child(design::quiet(say!(this_also_casts_your_vote), on.theme))
             .children(waits),
     }
 }
@@ -62,7 +58,7 @@ fn beside(on: On, vote: &Vote) -> Option<Div> {
     };
     let brings_the_core = is_this(on.view.core.ready().and_then(Core::vote));
     let is_the_cores = matches!(here, Place::Core | Place::Halo);
-    let core = (brings_the_core && !is_the_cores).then_some(CORE_AND_HALO);
+    let core = (brings_the_core && !is_the_cores).then_some(say!(core_and_halo));
     let apps = on.shelf.rows().into_iter();
     let apps = apps.filter(|id| here.app() != Some(*id) && is_this(on.shelf.pack.vote_for(id)));
     let named: Vec<&str> = core
@@ -70,8 +66,8 @@ fn beside(on: On, vote: &Vote) -> Option<Div> {
         .chain(apps.map(|id| on.shelf.title(id)))
         .collect();
     let label = match here {
-        Place::All => "What changes",
-        _ => "Together with",
+        Place::All => say!(what_changes),
+        _ => say!(together_with),
     };
     (!named.is_empty()).then(|| design::fact(label, joined(&named), on.ladder, on.theme))
 }
@@ -80,10 +76,7 @@ fn beside(on: On, vote: &Vote) -> Option<Div> {
 /// cast by a press here has no page that shows one whole.
 pub fn other(on: On, named: &[&str], vote: &Vote, needed: u64) -> Div {
     let agreed = agreed(vote.voters.len(), needed);
-    let words = format!(
-        "A vote for another version of {} is open already: {agreed}.",
-        joined(named)
-    );
+    let words = say!(vote_for_another_version_of, named = joined(named), agreed);
     let page = match on.shelf.pack.voting.is_cast_here(vote) {
         true => None,
         false => at_the_validators(on, &["vote", &vote.id]),
@@ -95,7 +88,10 @@ pub fn other(on: On, named: &[&str], vote: &Vote, needed: u64) -> Div {
 
 pub fn open(on: On, title: &'static str, vote: &Vote, needed: u64) -> Div {
     let (page, others) = match on.shelf.pack.voting.is_cast_here(vote) {
-        true => (None, Some(design::quiet(THE_OTHERS_VOTE_HERE, on.theme))),
+        true => (
+            None,
+            Some(design::quiet(say!(each_of_others_votes_for), on.theme)),
+        ),
         false => (at_the_validators(on, &["vote", &vote.id]), None),
     };
     vote_view::ui::open(title, vote, needed, page, shown(on))

@@ -11,6 +11,9 @@ pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/profile";
 
+/// The item whose policy in ownership says who puts the network's words (`Say`).
+pub const SAY_KEY: &str = "say";
+
 /// The most bytes a logo holds, set here or told by a linked network, whose picture each network
 /// keeps for every one that links with it.
 pub const LARGEST_LOGO: u64 = 1024 * 1024;
@@ -76,11 +79,56 @@ pub enum Bytes {
     Failed { why: String },
 }
 
+/// The network's own line for one sentence: the crate whose pack has it, its name there, the English
+/// it was put for and what is said in its place. The English is part of what it is put for, so a
+/// line goes no further than the sentence it translates.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Wording {
+    pub of: String,
+    pub name: String,
+    pub english: String,
+    pub line: String,
+}
+
+/// What a language does to a number, as Unicode's CLDR writes it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Numbers {
+    /// Each plural form but `other` with its condition: `one: i = 1 and v = 0; few: ..`.
+    pub plurals: String,
+    /// The sign between groups of digits.
+    pub between: String,
+    /// The digit nothing is written with, which the other nine follow.
+    pub zero: String,
+    /// How many digits stand in the last group, 0 where none are grouped, and in each before it.
+    pub last: u8,
+    pub others: u8,
+    /// The fewest digits that stand before the first sign.
+    pub least: u8,
+}
+
+/// The language a reader is spoken to in, and what this network says in it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Spoken {
+    pub language: String,
+    /// Null for a language nobody wrote rules for, in which a network says nothing.
+    pub numbers: Option<Numbers>,
+    /// Each asked crate the network has lines for in it, with the revision they were last changed at.
+    pub worded: Vec<(String, u64)>,
+}
+
+/// A crate the network has lines for in a language, and the revision they were last changed at.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Worded {
+    pub of: String,
+    pub language: String,
+    pub revision: u64,
+}
+
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "How the network presents itself to any app, its logo and bio; read or change them here. A person's or an agent's own name, picture and bio are identity's. A network's own profile: named entries (logo, an image blob; bio, a text; reports, the duck:// link of the conversation of this network where a problem with it or with an app is reported, by whoever has one: post there, and in the one open room called qa while it has no value) that every ducktape network answers the same way, so any app reads any network's logo. It also tells the networks linked to this one its logo and keeps theirs (LinkedLogos). The members of the network's owners group write it; anyone reads it. Its shapes only ever grow: a new kind of information is a new name, never a new shape."
+    "How the network presents itself to any app: its logo, its bio, and its own words for what its screens say, a whole language or one sentence worded better; read or change them here. A person's or an agent's own name, picture and bio are identity's. A network's own profile: named entries (logo, an image blob; bio, a text; reports, the duck:// link of the conversation of this network where a problem with it or with an app is reported, by whoever has one: post there, and in the one open room called qa while it has no value) that every ducktape network answers the same way, so any app reads any network's logo. It also tells the networks linked to this one its logo and keeps theirs (LinkedLogos). With Say the network puts its own line for any sentence its screens say, in any language, and each screen says it from then on with no new code. The members of the network's owners group write the entries, and the lines with whom they let in; anyone reads both. Its shapes only ever grow: a new kind of information is a new name, never a new shape."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -105,6 +153,11 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "Exchange logos with the network over link, whose other end is known from now on, or with every linked network for null, as this program comes to take crosspond/profile from every link. Only crosspond sends it, by what this program's code says of the role (its EveryLink).", example = crate::examples::linked)]
     Linked { link: Option<LinkId> },
+    #[tool_op(ends = at_once, description = "Put the network's own lines for sentences its screens say, in one language: a language the screens do not bring, or better words in one they do, English too. Every screen says them from then on, with no new code and no update of the app. A line names the crate that has the sentence (of), the sentence's name there and the English it translates, as the running code has them: programs Carried answers the section ducktape.words of a running view, a line of JSON a crate, with its sentences in English by name and, under closed, those no network may word, whose own words are said whatever is put (what a person signs, votes for or gives away). The app's own, its menus and Settings, are in /app/sentences.json of a node that serves the web app. A line is ICU MessageFormat: {name} for a value, {n, plural, one {# room} other {# rooms}} for a count, whose forms are the language's own, and {name, particle, 이/가} for the particle a Korean word takes. One that does not read, takes a value the English does not give, or leaves out one the English shows is refused with every other of the op, each named. An empty line takes the network's own away, and the screen says its own again. A line stays with the English it was put for, so once a screen's English changes the line is said no more and waits to be put for the new one; both may stand, for a network runs older and newer code at once. Put a crate whole where the language is new: a reader is spoken to in it as soon as the screen's own crate has one line, and what has none is said in English. language is a tag as Unicode writes it, like ja, pt-BR or zh-Hant. A member of the owners group sends the first; from then on whom the owners let in may too, by the policy ownership has for this program's item say: AmendItem with key say adds them.", example = crate::examples::say)]
+    Say {
+        language: String,
+        lines: Vec<Wording>,
+    },
 }
 
 #[derive(
@@ -135,6 +188,26 @@ pub enum Query {
     #[ask(Reply::LinkedLogos(Vec<(LinkId, Option<LinkedLogo>)>))]
     #[tool_query(description = "The logo of the network over each link asked, in the order asked, as that network's own profile told it: shown is the picture held here to draw. Null for a link whose other end has told none.", example = crate::examples::linked_logos)]
     LinkedLogos { links: Vec<LinkId> },
+    #[ask(Reply::Spoken(Spoken))]
+    #[tool_query(description = "The language a screen speaks to its reader, and which of its crates this network has lines for in it, each with the revision they were last changed at; Said reads the lines. languages are the reader's, the most wanted first; own are those the screen brings itself beside English; of are the crates whose sentences it says, its own first. It speaks the first language of the reader's that it brings or its own crate has lines for here, and English where there is none.", example = crate::examples::spoken)]
+    Spoken {
+        languages: Vec<String>,
+        own: Vec<String>,
+        of: Vec<String>,
+    },
+    #[ask(Reply::Said(PageResponse<Wording>))]
+    #[tool_query(description = "A page of the network's own lines for one crate's sentences in one language, by the sentence's name and then the English it was put for.", example = crate::examples::said)]
+    Said {
+        language: String,
+        of: String,
+        page: PageRequest,
+    },
+    #[ask(Reply::Worded(PageResponse<Worded>))]
+    #[tool_query(description = "A page of the crates this network has lines for, each in every language it has them in, by crate and then language.", example = crate::examples::worded)]
+    Worded { page: PageRequest },
+    #[ask(Reply::Languages(Vec<(String, Option<String>)>))]
+    #[tool_query(description = "The languages this network has lines in for the sentences of one crate, such as a screen's own, each with its line there for the sentence name, null where it has none. With the sentence a screen says its own language by, it is the list a reader chooses a language from.", example = crate::examples::languages)]
+    Languages { of: String, name: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -144,6 +217,10 @@ pub enum Reply {
     Owners(Option<GroupId>),
     Kinds(Vec<(String, Kind)>),
     LinkedLogos(Vec<(LinkId, Option<LinkedLogo>)>),
+    Spoken(Spoken),
+    Said(PageResponse<Wording>),
+    Worded(PageResponse<Worded>),
+    Languages(Vec<(String, Option<String>)>),
 }
 
 #[test]
@@ -151,7 +228,7 @@ fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
         [
-            "-", "Set", "Clear", "Exchange", "Answered", "Carried", "Linked"
+            "-", "Set", "Clear", "Exchange", "Answered", "Carried", "Linked", "Say"
         ]
     );
 }
@@ -160,11 +237,31 @@ fn op_variants_only_append() {
 fn query_and_reply_variants_only_append() {
     assert_eq!(
         describe::variants::<Query>(),
-        ["Entries", "Names", "Owners", "Kinds", "LinkedLogos"]
+        [
+            "Entries",
+            "Names",
+            "Owners",
+            "Kinds",
+            "LinkedLogos",
+            "Spoken",
+            "Said",
+            "Worded",
+            "Languages"
+        ]
     );
     assert_eq!(
         describe::variants::<Reply>(),
-        ["Entries", "Names", "Owners", "Kinds", "LinkedLogos"]
+        [
+            "Entries",
+            "Names",
+            "Owners",
+            "Kinds",
+            "LinkedLogos",
+            "Spoken",
+            "Said",
+            "Worded",
+            "Languages"
+        ]
     );
 }
 

@@ -114,7 +114,7 @@ impl Sidebar {
         let pick = cx.processor(|view, index: usize, _, cx| view.pick_mode(index, cx));
         let modes = design::segmented(
             "sidebar-mode",
-            says!("Sidebar mode", "사이드바 보기"),
+            say!(sidebar_mode),
             ladder,
             theme,
             picked,
@@ -371,7 +371,7 @@ impl Sidebar {
         let row = ladder.row.to_pixels(cx.rem_size());
         design::edge(
             "sidebar-desk-edge",
-            says!("Resize Desk", "데스크 크기 조절"),
+            say!(resize_desk),
             move |view: &Sidebar, size| {
                 let span = view.desk_span(size.height, row);
                 let held = design::Held::before(span.from, span.least, span.most);
@@ -421,8 +421,8 @@ impl Sidebar {
             ))
             .on_click(cx.listener(|view, _, _, cx| view.fold_desk(cx)));
         let folds = match unfolded {
-            true => says!("Fold Desk", "데스크 접기"),
-            false => says!("Unfold Desk", "데스크 펼치기"),
+            true => say!(fold_desk),
+            false => say!(unfold_desk),
         };
         let fold = design::sidebar_fold("desk-fold", unfolded, ladder, theme)
             .aria_expanded(unfolded)
@@ -477,7 +477,7 @@ impl Sidebar {
                     view.undo_tidy(cx);
                     view.focus_desk(window);
                 }));
-            pressable(widely(undo), says!("Undo the tidy", "정리 실행 취소"))
+            pressable(widely(undo), say!(undo_tidy))
         });
         let away = says.is_over.then(|| {
             let cross = design::icon("x", ladder.icon_row);
@@ -552,11 +552,11 @@ impl Sidebar {
         };
         let label = match writing.naming {
             Naming::NewFolder(_) | Naming::NewKept | Naming::Rename(_) => match is_kept {
-                true => says!("Personal Workspace name", "개인 작업 공간 이름"),
-                false => says!("Folder name", "폴더 이름"),
+                true => say!(personal_workspace_name),
+                false => say!(folder_name),
             },
-            Naming::Describe(_) => says!("What goes in this folder", "이 폴더의 용도"),
-            Naming::Group(_) | Naming::NewGroup(_) => says!("Group name", "그룹 이름"),
+            Naming::Describe(_) => say!(what_goes_in_this_folder),
+            Naming::Group(_) | Naming::NewGroup(_) => say!(group_name),
         };
         let escape = KeyClaim {
             key: Key::Named(Named::Escape),
@@ -627,11 +627,9 @@ impl Sidebar {
             };
             wears.unread &= !archived;
             let of = match &line {
-                Line::Filed { program, item, .. } if archived => Some(format!(
-                    "{}, {}",
-                    self.is_of(program, item),
-                    says!("archived", "보관됨")
-                )),
+                Line::Filed { program, item, .. } if archived => {
+                    Some(format!("{}, {}", self.is_of(program, item), say!(archived)))
+                }
                 Line::Filed { program, item, .. } => Some(self.is_of(program, item)),
                 _ => None,
             };
@@ -772,80 +770,52 @@ impl Sidebar {
 
     pub(crate) fn offer_face(&self, menu: &Menu, offer: Offer) -> OfferFace {
         let (slug, label, glyph) = match offer {
-            Offer::NewFolder => (
-                "folder".to_owned(),
-                says!("New folder", "새 폴더").to_owned(),
-                "folder",
-            ),
+            Offer::NewFolder => ("folder".to_owned(), say!(new_folder).to_owned(), "folder"),
             Offer::NewKept => (
                 "personal".to_owned(),
-                says!("New Personal Workspace", "새 개인 작업 공간").to_owned(),
+                say!(new_personal_workspace).to_owned(),
                 "lock",
             ),
             Offer::Leave => (
                 "leave".to_owned(),
-                says!(
-                    "Move out, readable by others",
-                    "밖으로 옮기기 (다른 사람도 읽기 가능)"
-                )
-                .to_owned(),
+                say!(move_out_readable_by_others).to_owned(),
                 "lock-open",
             ),
             Offer::Stay => (
                 "stay".to_owned(),
-                says!("Keep it in Personal Workspace", "개인 작업 공간에 두기").to_owned(),
+                say!(keep_it_in_personal_workspace).to_owned(),
                 "lock",
             ),
             Offer::New(at) => {
                 let creatable = self.slot.creatables.rows.get(at);
                 let label = creatable.map_or("", |row| row.label.as_str());
                 let made = label.to_lowercase();
-                let new = says!(format!("New {made}"), format!("새 {label}"));
+                let new = say!(new_label, label);
                 (format!("new-{made}"), new, "plus")
             }
-            Offer::Rename => (
-                "rename".to_owned(),
-                says!("Rename", "이름 바꾸기").to_owned(),
-                "pencil",
-            ),
-            Offer::Describe => (
-                "describe".to_owned(),
-                says!("Describe", "설명 쓰기").to_owned(),
-                "info",
-            ),
+            Offer::Rename => ("rename".to_owned(), say!(rename).to_owned(), "pencil"),
+            Offer::Describe => ("describe".to_owned(), say!(describe).to_owned(), "info"),
             Offer::Delete => {
                 let label = match menu.target {
-                    Target::Group(_) => says!("Delete, keep its rows", "지우고 항목은 남기기"),
-                    _ => says!("Delete", "지우기"),
+                    Target::Group(_) => say!(delete_keep_its_rows),
+                    _ => say!(delete),
                 };
                 ("delete".to_owned(), label.to_owned(), "trash")
             }
-            Offer::Move(Way::Up) => (
-                "up".to_owned(),
-                says!("Move up", "위로 옮기기").to_owned(),
-                "arrow-up",
-            ),
-            Offer::Move(Way::Down) => (
-                "down".to_owned(),
-                says!("Move down", "아래로 옮기기").to_owned(),
-                "arrow-down",
-            ),
+            Offer::Move(Way::Up) => ("up".to_owned(), say!(move_up).to_owned(), "arrow-up"),
+            Offer::Move(Way::Down) => ("down".to_owned(), say!(move_down).to_owned(), "arrow-down"),
             Offer::Groups => {
                 let grouped = match &menu.target {
                     Target::Row(item) => self.group_of(item).is_some(),
                     _ => false,
                 };
                 let label = match grouped {
-                    true => Words::new("Change its group", "그룹 바꾸기"),
+                    true => crate::sentences::change_its_group,
                     false => words::PUT_IN_A_GROUP,
                 };
                 ("groups".to_owned(), label.to_owned(), "folder-input")
             }
-            Offer::NewGroup => (
-                "new-group".to_owned(),
-                says!("New group", "새 그룹").to_owned(),
-                "plus",
-            ),
+            Offer::NewGroup => ("new-group".to_owned(), say!(new_group).to_owned(), "plus"),
             Offer::Into(at) => {
                 let (name, inside) = match &menu.target {
                     Target::Into { row, groups } => {
@@ -863,14 +833,14 @@ impl Sidebar {
             }
             Offer::Out => (
                 "out".to_owned(),
-                says!("Take out of its group", "그룹에서 빼기").to_owned(),
+                say!(take_out_of_its_group).to_owned(),
                 "folder-output",
             ),
             Offer::Open => ("open".to_owned(), words::OPEN.to_owned(), "arrow-up-right"),
             Offer::Desk => ("desk".to_owned(), words::PUT_ON_DESK.to_owned(), "plus"),
             Offer::File => (
                 "file".to_owned(),
-                says!("Add to Workspace", "작업 공간에 추가").to_owned(),
+                say!(add_to_workspace).to_owned(),
                 "folder-plus",
             ),
             Offer::Star => {

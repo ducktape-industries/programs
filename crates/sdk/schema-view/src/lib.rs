@@ -1,6 +1,10 @@
 //! A `.schema` record, the baseline JSON of a borsh schema (a protocol version's `(Op, Answer)`, a
 //! program's interface), read as its parts and each struct's fields and enum's variants, and drawn
 //! the same way in every view that opens one; which types stand open is the caller's [`Folds`].
+
+#[macro_use(as_is, say)]
+extern crate view as _;
+
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -168,7 +172,7 @@ impl Record {
 
 fn is_option(variants: &[(i64, String, Declaration)]) -> bool {
     let names: Vec<&str> = variants.iter().map(|(_, name, _)| name.as_str()).collect();
-    names == ["None", "Some"]
+    names == [as_is!("None"), as_is!("Some")]
 }
 
 fn field_key(key: &str, at: usize) -> String {
@@ -376,7 +380,7 @@ fn tree(
             true
         }
     };
-    let said = format!("{}, what each field holds", record.declaration());
+    let said = say!(record_what_each_field_holds, record = record.declaration());
     design::composite(id(name.to_owned()), Role::Tree, said)
         .active(active, met.len())
         .on_move(moves)
@@ -441,7 +445,7 @@ impl Drawing<'_> {
                 div()
                     .text_type(ladder.caption)
                     .text_color(theme.muted)
-                    .child(design::plural(self.record.types() as u64, "type", "types")),
+                    .child(say!(types, record = self.record.types())),
             )
             .into_any_element()
     }
@@ -450,8 +454,8 @@ impl Drawing<'_> {
         let (ladder, theme) = (self.ladder, self.theme);
         let shape = self.record.shape(&part.ty);
         let count = match &shape {
-            Shape::Enum(variants) => design::plural(variants.len() as u64, "variant", "variants"),
-            Shape::Struct(fields) => design::plural(fields.len() as u64, "field", "fields"),
+            Shape::Enum(variants) => say!(variants, variants = variants.len()),
+            Shape::Struct(fields) => say!(fields, fields = fields.len()),
             Shape::Named => part.ty.clone(),
         };
         div()
@@ -510,7 +514,7 @@ impl Drawing<'_> {
         let (ladder, theme) = (self.ladder, self.theme);
         let key = variant_key(key, &variant.name);
         let said = match variant.fields.is_empty() {
-            true => format!("{}, {}, no fields", variant.name, variant.tag),
+            true => say!(name_tag_no_fields, name = variant.name, tag = variant.tag),
             false => format!("{}, {}", variant.name, variant.tag),
         };
         let head = div()
@@ -541,7 +545,7 @@ impl Drawing<'_> {
                         .pl(space::SM)
                         .text_type(ladder.caption)
                         .text_color(theme.muted)
-                        .child("no fields"),
+                        .child(say!(no_fields)),
                 )
             });
         div()
@@ -591,7 +595,7 @@ impl Drawing<'_> {
         let is_met = at == self.active;
         let said = match within {
             "" => said,
-            within => format!("{said}, in {within}"),
+            within => say!(field_in_within, field = said, within),
         };
         let row = design::pressed_row(row, ladder)
             .when(is_met & self.held.by_keys, |row| row.bg(theme.hover));
@@ -622,14 +626,8 @@ impl Drawing<'_> {
         let (ladder, theme) = (self.ladder, self.theme);
         let shape = self.record.shape(ty);
         let kind = match &shape {
-            Shape::Enum(variants) => format!(
-                "enum · {}",
-                design::plural(variants.len() as u64, "variant", "variants")
-            ),
-            Shape::Struct(fields) => format!(
-                "struct · {}",
-                design::plural(fields.len() as u64, "field", "fields")
-            ),
+            Shape::Enum(variants) => say!(enum_variants, variants = variants.len()),
+            Shape::Struct(fields) => say!(struct_fields, fields = fields.len()),
             Shape::Named => String::new(),
         };
         div()
@@ -672,3 +670,5 @@ impl Drawing<'_> {
 fn id(text: impl Into<String>) -> ElementId {
     ElementId::Name(text.into().into())
 }
+
+view::sentences!();

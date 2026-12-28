@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
 use super::Blocks;
+use crate::Told;
 use crate::tip::Tip;
-use crate::{ATTACHED, Told};
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -28,6 +28,10 @@ pub(crate) struct History {
     hearing_older: Option<Subscription>,
 }
 
+fn attached<T>(read: Option<&T>) -> &T {
+    read.expect("what is read of the node is made as the view attaches")
+}
+
 impl History {
     pub(crate) fn follow(
         &mut self,
@@ -45,13 +49,13 @@ impl History {
 
     fn hear(&mut self, older: &Entity<Blocks>, cx: &mut Context<Self>) {
         self.hearing_older = Some(cx.observe(older, |history, _, cx| history.landed(cx)));
-        let tip = self.tip.as_ref().expect(ATTACHED);
+        let tip = attached(self.tip.as_ref());
         older.update(cx, |blocks, cx| blocks.follow(tip, cx));
     }
 
     pub(crate) fn asked_for(&self) -> &Entity<Blocks> {
         let shown = self.older.as_ref().or(self.newest.as_ref());
-        shown.expect(ATTACHED)
+        attached(shown)
     }
 
     pub(crate) fn drawn(&self) -> &Entity<Blocks> {

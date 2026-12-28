@@ -92,14 +92,8 @@ pub(crate) fn at_a_wait(
             agent: busy.agent,
             icon: at_work.doing(work.conversation).drawn_as().to_owned(),
             does: match is_awaited && change.is_some() {
-                true => says!(
-                    format!("Reviewing {}", place.called),
-                    format!("{} 검토 중", place.called)
-                ),
-                false => says!(
-                    format!("Working {}", place.said()),
-                    format!("{} 작업 중", place.said())
-                ),
+                true => say!(reviewing_called, called = place.called),
+                false => say!(working_place, place = place.said()),
             },
         }));
     }
@@ -110,10 +104,7 @@ pub(crate) fn says(hands: &[AtIt]) -> Option<String> {
     let (first, others) = hands.split_first()?;
     Some(match others.len() {
         0 => first.does.clone(),
-        more => says!(
-            format!("{}, and {more} more", first.does),
-            format!("{} 외 {more}건", first.does)
-        ),
+        more => say!(does_and_more_more, does = first.does, more),
     })
 }
 

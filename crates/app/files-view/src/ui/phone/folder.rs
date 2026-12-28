@@ -82,7 +82,7 @@ fn entries(view: &Files, folder: &Folder, writable: bool, cx: Cx, k: &Kit) -> An
         let empty = design::empty_scene(
             "files-empty",
             scene_view::in_a_box(),
-            words::EMPTY_FOLDER,
+            say!(nothing_here_yet),
             detail,
             &k.ladder,
             &k.theme,

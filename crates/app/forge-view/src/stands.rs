@@ -14,8 +14,8 @@ impl Forge {
     pub(crate) fn page_that_stands(&self) -> String {
         match (&self.nav.repo, self.nav.change) {
             (None, _) => "repositories".to_owned(),
-            (Some(repo), None) => format!("repository {repo}"),
-            (Some(repo), Some(n)) => format!("change {}", change_key(repo, n)),
+            (Some(repo), None) => format!("repo/{repo}"),
+            (Some(repo), Some(n)) => format!("change/{}", change_key(repo, n)),
         }
     }
 
@@ -30,7 +30,7 @@ impl Forge {
             None => (self.nav.tab.slug(), self.nav.tab == RepoTab::Commits),
         };
         if let Some(oid) = self.nav.commit.as_ref().filter(|_| lists_commits) {
-            return format!("commit {oid}");
+            return format!("commit/{oid}");
         }
         let of_a_branch = matches!(
             self.nav.tab,
@@ -45,8 +45,8 @@ impl Forge {
     pub(crate) fn file_that_stands(&self) -> String {
         let open = self.nav.blob.as_ref();
         open.map_or_else(
-            || "no file".to_owned(),
-            |(path, _)| format!("file {}", String::from_utf8_lossy(path)),
+            || "none".to_owned(),
+            |(path, _)| format!("file/{}", String::from_utf8_lossy(path)),
         )
     }
 

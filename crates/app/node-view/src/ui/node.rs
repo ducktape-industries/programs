@@ -55,7 +55,7 @@ fn summary(
         Loadable::Failed(refusal) => block.child(unreported(refusal, ladder, theme, cx)),
         _ => {
             let id = "nodes-storage-loading";
-            let storage = design::coming(id, words::READING_STORAGE, ladder, theme).inset();
+            let storage = design::coming(id, say!(reading_storage), ladder, theme).inset();
             return block.child(storage.facts(design::placeholder::ROWS).build());
         }
     };
@@ -71,10 +71,13 @@ fn unreported(
     cx: &mut Context<Nodes>,
 ) -> Stateful<Div> {
     if refusal.code == UNKNOWN_REQUEST {
-        let words = words::NO_STORAGE.to_owned();
+        let words = say!(this_node_does_not_report_its).to_owned();
         return parts::unread("nodes-storage-unread", words, theme);
     }
-    let why = format!("Storage unavailable: {}", design::sentence(refusal));
+    let why = say!(
+        storage_unavailable_refusal,
+        refusal = design::sentence(refusal)
+    );
     let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| {
         tell(&view.storage, cx, Storage::read);
     });
@@ -93,17 +96,21 @@ fn figures(observed: &Observed, ladder: &Ladder, theme: &Theme) -> Vec<AnyElemen
                 .gap(design::space::XXS)
                 .child(design::figure(
                     "nodes-figure-disk",
-                    words::DISK,
-                    format!("{} of {}", bytes(used), bytes(disk.total_bytes)),
+                    say!(disk),
+                    say!(
+                        used_of_total_bytes,
+                        used = bytes(used),
+                        total_bytes = bytes(disk.total_bytes)
+                    ),
                     ladder,
                     theme,
                 ))
                 .child(
                     design::meter("nodes-figure-disk-meter", "", "", share, ladder, theme).note(
-                        format!(
-                            "{:.0}% in use · {} available to the node",
-                            share * 100.,
-                            bytes(disk.available_bytes)
+                        say!(
+                            share_in_use_available_bytes_available,
+                            share = format_args!("{:.0}", share * 100.),
+                            available_bytes = bytes(disk.available_bytes)
                         ),
                     ),
                 )
@@ -111,26 +118,26 @@ fn figures(observed: &Observed, ladder: &Ladder, theme: &Theme) -> Vec<AnyElemen
         }
         None => design::figure(
             "nodes-figure-disk",
-            words::DISK,
+            say!(disk),
             words::NO_VALUE,
             ladder,
             theme,
         )
-        .note("The filesystem's size is unknown on this platform.")
+        .note(say!(filesystems_size_is_unknown_on))
         .into_any_element(),
     };
     let blobs = &page.blobs;
     let blob_store = design::figure(
         "nodes-figure-blobs",
-        words::BLOB_STORE,
-        format!("{} live", bytes(blobs.live_bytes)),
+        say!(blob_store),
+        say!(live_bytes_live, live_bytes = bytes(blobs.live_bytes)),
         ladder,
         theme,
     )
-    .note(format!(
-        "{} dead · {} large",
-        bytes(blobs.dead_bytes),
-        bytes(blobs.framed_bytes)
+    .note(say!(
+        dead_bytes_dead_framed_bytes_large,
+        dead_bytes = bytes(blobs.dead_bytes),
+        framed_bytes = bytes(blobs.framed_bytes)
     ));
     let state = match &observed.counted {
         Some(counted) => {
@@ -142,21 +149,17 @@ fn figures(observed: &Observed, ladder: &Ladder, theme: &Theme) -> Vec<AnyElemen
                 .map(|row| row.key_bytes + row.value_bytes)
                 .sum();
             let note = match rows.next.is_none() && counted.after.is_none() {
-                true => format!(
-                    "{} keys · {}",
-                    design::grouped(keys),
-                    design::plural(rows.total, "namespace", "namespaces")
-                ),
-                false => format!(
-                    "{} keys in the {} shown of {} namespaces",
-                    design::grouped(keys),
-                    design::grouped(rows.rows.len() as u64),
-                    design::grouped(rows.total)
+                true => say!(keys_keys_namespaces, keys, total = rows.total),
+                false => say!(
+                    keys_keys_in_rows_shown,
+                    keys,
+                    rows = rows.rows.len(),
+                    total = rows.total
                 ),
             };
             design::figure(
                 "nodes-figure-state",
-                words::PROGRAM_STATE,
+                say!(program_state),
                 bytes(held),
                 ladder,
                 theme,
@@ -165,7 +168,7 @@ fn figures(observed: &Observed, ladder: &Ladder, theme: &Theme) -> Vec<AnyElemen
         }
         None => design::figure(
             "nodes-figure-state",
-            words::PROGRAM_STATE,
+            say!(program_state),
             words::NO_VALUE,
             ladder,
             theme,
@@ -176,16 +179,16 @@ fn figures(observed: &Observed, ladder: &Ladder, theme: &Theme) -> Vec<AnyElemen
     let growth = match observed.growth() {
         Some(growth) => {
             let (grew, note) = words::grown(&growth);
-            design::figure("nodes-figure-growth", words::GROWTH, grew, ladder, theme).note(note)
+            design::figure("nodes-figure-growth", say!(growth), grew, ladder, theme).note(note)
         }
         None => design::figure(
             "nodes-figure-growth",
-            words::GROWTH,
+            say!(growth),
             words::NO_VALUE,
             ladder,
             theme,
         )
-        .note("Needs a second observation of this node, taken at the next block."),
+        .note(say!(needs_second_observation_of_this)),
     };
     vec![
         disk,
@@ -206,9 +209,9 @@ fn storage(
         .child(design::section_bar(
             parts::title(
                 "nodes-storage-title",
-                design::row_title(words::STORAGE, ladder, theme),
+                design::row_title(say!(storage), ladder, theme),
             ),
-            design::quiet("physical bytes on this node's disk", theme),
+            design::quiet(say!(physical_bytes_on_this_nodes), theme),
         ));
     let Some(observed) = storage.observed.ready() else {
         return block;
@@ -223,12 +226,16 @@ fn storage(
         let used = disk.total_bytes.saturating_sub(disk.free_bytes);
         parts::split(
             "nodes-storage-disk",
-            words::DISK,
+            say!(disk),
             [
                 parts::share(workspace.min(used), disk.total_bytes),
                 parts::share(used.saturating_sub(workspace), disk.total_bytes),
             ],
-            format!("{} of {}", bytes(used), bytes(disk.total_bytes)),
+            say!(
+                used_of_total_bytes,
+                used = bytes(used),
+                total_bytes = bytes(disk.total_bytes)
+            ),
             ladder,
             theme,
         )
@@ -236,15 +243,15 @@ fn storage(
     let blobs = &page.blobs;
     let blob_store = parts::split(
         "nodes-storage-blobs",
-        words::BLOB_STORE,
+        say!(blob_store),
         [
             parts::share(blobs.live_bytes, blobs.segment_bytes),
             parts::share(blobs.dead_bytes, blobs.segment_bytes),
         ],
-        format!(
-            "{} live · {} dead",
-            bytes(blobs.live_bytes),
-            bytes(blobs.dead_bytes)
+        say!(
+            live_bytes_live_dead_bytes_dead,
+            live_bytes = bytes(blobs.live_bytes),
+            dead_bytes = bytes(blobs.dead_bytes)
         ),
         ladder,
         theme,
@@ -253,23 +260,25 @@ fn storage(
         format!(
             "{} {}",
             entry.name,
-            entry.allocated_bytes.map_or("unknown".to_owned(), bytes)
+            entry
+                .allocated_bytes
+                .map_or(say!(unknown).to_owned(), bytes)
         )
     });
     block
         .children(disk)
         .child(blob_store)
-        .child(design::quiet(words::BARS, theme))
+        .child(design::quiet(say!(bars_from_left_disk_nodes), theme))
         .child(design::quiet(
-            format!(
-                "Workspace (allocated): {} · blob store {} in {} segments, {} records, {} large-blob files · observed {} at block {}",
-                entries.collect::<Vec<_>>().join(" · "),
-                bytes(blobs.segment_bytes),
-                design::grouped(blobs.segments),
-                design::grouped(blobs.records),
-                design::grouped(blobs.framed_files),
-                design::clock(page.observed_at_ms),
-                design::grouped(page.tip_height)
+            say!(
+                workspace_and_blob_store,
+                workspace = entries.collect::<Vec<_>>().join(" · "),
+                segment_bytes = bytes(blobs.segment_bytes),
+                segments = blobs.segments,
+                records = blobs.records,
+                framed_files = blobs.framed_files,
+                observed_at_ms = design::clock(page.observed_at_ms),
+                tip_height = page.tip_height
             ),
             theme,
         ))
@@ -283,7 +292,7 @@ fn namespaces(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Stateful<Div> {
-    let names = ["Namespace", "Program", "Keys", "Bytes"];
+    let names = [say!(namespace), say!(program), say!(keys), say!(bytes)];
     let columns = parts::Columns::of(&names, 4, ladder, cx);
     let header = parts::table_head("nodes-namespaces-head", columns, ladder, theme);
     let Some(counted) = &observed.counted else {
@@ -299,7 +308,7 @@ fn namespaces(
         let shown = |name: &String| abi::shown_name(name).to_owned();
         let namespace = shown(&row.namespace);
         let (namespace, owner) = match row.programs.is_empty() {
-            true => (Cell::Words(namespace), Cell::Words("host".to_owned())),
+            true => (Cell::Words(namespace), Cell::Words(say!(host).to_owned())),
             false => (
                 Cell::Programs(vec![namespace]),
                 Cell::Programs(row.programs.iter().map(shown).collect()),
@@ -327,21 +336,21 @@ fn namespaces(
         .child(
             design::button(
                 "nodes-storage-first",
-                "First",
+                say!(first),
                 ladder,
                 theme,
                 cx.listener(|view: &mut Nodes, _, _, cx| {
                     tell(&view.storage, cx, |storage, cx| storage.turn_to(None, cx))
                 }),
             )
-            .named("First namespaces")
+            .named(say!(first_namespaces))
             .small()
             .enabled(storage.after.is_some()),
         )
         .child(
             design::button(
                 "nodes-storage-next",
-                "Next",
+                say!(next),
                 ladder,
                 theme,
                 cx.listener(move |view: &mut Nodes, _, _, cx| {
@@ -350,19 +359,19 @@ fn namespaces(
                     })
                 }),
             )
-            .named("Next namespaces")
+            .named(say!(next_namespaces))
             .small()
             .enabled(rows.next.is_some()),
         )
         .child(
             design::button(
                 "nodes-storage-refresh",
-                "Count again",
+                say!(count_again),
                 ladder,
                 theme,
                 cx.listener(|view: &mut Nodes, _, _, cx| tell(&view.storage, cx, Storage::recount)),
             )
-            .named("Count program state again")
+            .named(say!(count_program_state_again))
             .small()
             .busy(storage.is_recounting()),
         );
@@ -371,10 +380,10 @@ fn namespaces(
         .flex()
         .flex_col()
         .child(design::quiet(
-            format!(
-                "Program state (logical): the keys and values confirmed state serves, counted {} at block {}.",
-                design::clock(counted.at_ms),
-                design::grouped(counted.at_height)
+            say!(
+                program_state_logical_keys_and,
+                at_ms = design::clock(counted.at_ms),
+                at_height = counted.at_height
             ),
             theme,
         ))
@@ -388,12 +397,12 @@ fn network(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>
     let page = traffic.page();
     let peers = page
         .and_then(|page| page.as_ref().ok())
-        .map_or(String::new(), |page| {
-            format!(" {}", design::grouped(page.peers.total))
+        .map_or(say!(peers).to_owned(), |page| {
+            format!("{} {}", say!(peers), design::grouped(page.peers.total))
         });
     let choices = [
-        ("nodes-traffic-peers-tab", format!("Peers{peers}")),
-        ("nodes-traffic-lanes-tab", "Lanes".to_owned()),
+        ("nodes-traffic-peers-tab", peers),
+        ("nodes-traffic-lanes-tab", say!(lanes).to_owned()),
     ]
     .map(|(id, label)| (ElementId::from(id), SharedString::from(label)));
     let picked = Shown::ALL.iter().position(|shown| *shown == traffic.shown);
@@ -407,11 +416,11 @@ fn network(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>
         .child(design::section_bar(
             parts::title(
                 "nodes-traffic-title",
-                design::row_title(words::NETWORK, ladder, theme),
+                design::row_title(say!(network), ladder, theme),
             ),
             design::segmented(
                 "nodes-traffic-shown",
-                "Network table",
+                say!(network_table),
                 ladder,
                 theme,
                 picked,
@@ -422,10 +431,13 @@ fn network(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>
     match page {
         Some(Ok(page)) => tables(view, page, block, ladder, theme, cx),
         Some(Err(refusal)) if refusal.code == UNKNOWN_REQUEST => {
-            block.child(design::quiet(words::NO_TRAFFIC, theme))
+            block.child(design::quiet(say!(this_node_does_not_report), theme))
         }
         Some(Err(refusal)) => {
-            let why = format!("Traffic unavailable: {}", design::sentence(refusal));
+            let why = say!(
+                traffic_unavailable_refusal,
+                refusal = design::sentence(refusal)
+            );
             let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| {
                 tell(&view.traffic, cx, Traffic::retry);
             });
@@ -433,7 +445,7 @@ fn network(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>
         }
         None => {
             let id = "nodes-traffic-loading";
-            let traffic = design::coming(id, "Reading traffic", ladder, theme).inset();
+            let traffic = design::coming(id, say!(reading_traffic), ladder, theme).inset();
             block.child(traffic.facts(design::placeholder::ROWS).build())
         }
     }
@@ -452,7 +464,7 @@ fn tables(
     let (names, rows, paged, next, first): (Vec<&'static str>, Vec<Vec<Cell>>, bool, _, _) =
         match traffic.shown {
             Shown::Peers => (
-                vec!["Peer", "Path", "Signed", "Out", "In"],
+                vec![say!(peer), say!(path), say!(signed), say!(out), say!(in_)],
                 page.peers
                     .rows
                     .iter()
@@ -482,7 +494,7 @@ fn tables(
                 Cursor::Peers(None),
             ),
             Shown::Lanes => (
-                vec!["Lane", "Peer", "Out", "In", "Streams"],
+                vec![say!(lane), say!(peer), say!(out), say!(in_), say!(streams)],
                 page.halo
                     .rows
                     .iter()
@@ -514,25 +526,25 @@ fn tables(
     });
     let totals = match traffic.shown {
         Shown::Lanes => vec![
-            format!(
-                "All lanes: out {} · in {} · {} failures · {} datagrams dropped",
-                bytes(page.halo.total.bytes_sent),
-                bytes(page.halo.total.bytes_received),
-                failures(&page.halo.total),
-                design::grouped(page.halo.total.datagrams_dropped)
+            say!(
+                all_lanes_out_bytes_sent_in,
+                bytes_sent = bytes(page.halo.total.bytes_sent),
+                bytes_received = bytes(page.halo.total.bytes_received),
+                total = failures(&page.halo.total),
+                datagrams_dropped = page.halo.total.datagrams_dropped
             ),
-            format!(
-                "Blob transfers: fetching {} started, {} failed · serving {} started, {} failed",
-                design::grouped(page.blobs.fetching.started),
-                design::grouped(page.blobs.fetching.failed),
-                design::grouped(page.blobs.serving.started),
-                design::grouped(page.blobs.serving.failed),
+            say!(
+                blob_transfers_fetching_started_started,
+                started = page.blobs.fetching.started,
+                failed = page.blobs.fetching.failed,
+                serving = page.blobs.serving.started,
+                blobs = page.blobs.serving.failed
             ),
-            format!(
-                "HTTP: {} requests, {} 4xx, {} 5xx",
-                design::grouped(page.http.requests),
-                design::grouped(page.http.client_errors),
-                design::grouped(page.http.server_errors)
+            say!(
+                http_requests_requests_client_errors_4xx,
+                requests = page.http.requests,
+                client_errors = page.http.client_errors,
+                server_errors = page.http.server_errors
             ),
         ],
         Shown::Peers => Vec::new(),
@@ -553,20 +565,20 @@ fn tables(
                 .map(|totals| design::quiet(totals, theme)),
         )
         .child(design::quiet(
-            format!(
-                "Counts since the node started at block {} ({}). Payload bytes, not wire bytes.",
-                design::grouped(page.node_started_at_height),
-                design::clock(page.node_started_at_ms)
+            say!(
+                counts_since_node_started_at,
+                node_started_at_height = page.node_started_at_height,
+                node_started_at_ms = design::clock(page.node_started_at_ms)
             ),
             theme,
         ))
 }
 
 fn streams(counts: &HaloCounts) -> String {
-    format!(
-        "{} of {} open",
-        design::grouped(counts.streams_active),
-        design::grouped(counts.streams_opened)
+    say!(
+        streams_active_of_streams_opened_open,
+        streams_active = counts.streams_active,
+        streams_opened = counts.streams_opened
     )
 }
 
@@ -604,7 +616,7 @@ fn pages(
         .child(
             design::button(
                 "nodes-traffic-first",
-                "First",
+                say!(first),
                 ladder,
                 theme,
                 cx.listener(move |view: &mut Nodes, _, _, cx| {
@@ -614,13 +626,13 @@ fn pages(
                 }),
             )
             .small()
-            .named(format!("First {what}"))
+            .named(say!(first_what, what))
             .enabled(paged),
         )
         .child(
             design::button(
                 "nodes-traffic-next",
-                "Next",
+                say!(next),
                 ladder,
                 theme,
                 cx.listener(move |view: &mut Nodes, _, _, cx| {
@@ -630,10 +642,10 @@ fn pages(
                 }),
             )
             .small()
-            .named(format!("Next {what}"))
+            .named(say!(next_what, what))
             .enabled(enabled),
         );
     Some(turns)
 }
 
-const COUNTING: &str = "Counting program state";
+const COUNTING: Words = crate::sentences::counting_program_state;

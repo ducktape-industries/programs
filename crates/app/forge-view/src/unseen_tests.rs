@@ -344,7 +344,7 @@ fn that_closing_is_final_is_told_before_a_change_is_closed() {
     press(&mut cx, "forge-close-change");
     assert_eq!(
         told(&cx, "forge-acts-told"),
-        politely(words::CLOSING_IS_FINAL)
+        politely(say!(closing_is_final_closed_change))
     );
 }
 

@@ -13,8 +13,6 @@ use view::prelude::*;
 
 /// The control that names the agent chosen, and the list it opens.
 pub const AGENT: &str = "agent";
-const SELECTION_LOST: &str =
-    "The selection wasn't saved. Select the objects again; your question is still here.";
 
 #[derive(Default)]
 pub struct Question {
@@ -69,7 +67,7 @@ impl Question {
         self.basis.settle(s);
         if self.basis.failed {
             self.queued = false;
-            self.fault = Some(SELECTION_LOST.into());
+            self.fault = Some(say!(selection_wasnt_saved_select_objects).into());
         }
     }
     pub fn busy(&self) -> bool {
@@ -121,7 +119,7 @@ impl Question {
             self.chosen = self.agents.first().map(|a| a.agent);
         }
         if self.agents.is_empty() {
-            self.fault = Some("No agent answers you here yet. Set one up in Agents.".into());
+            self.fault = Some(say!(no_agent_answers_you_here).into());
         }
     }
 }
@@ -175,7 +173,7 @@ impl Sketches {
             }
         }
         let subject = if names.is_empty() {
-            "Whole board".to_string()
+            say!(whole_board).to_string()
         } else {
             names.join(", ")
         };

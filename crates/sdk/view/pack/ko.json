@@ -1,0 +1,474 @@
+{
+  "above_over": [
+    "Above {over}",
+    "{over} 위로"
+  ],
+  "account": [
+    "Account",
+    "계정"
+  ],
+  "account_number": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "am": [
+    "AM",
+    "오전"
+  ],
+  "april_day": [
+    "{day} Apr",
+    "4월 {day}일"
+  ],
+  "at_of_total_more": [
+    "{at} of {total}{more}",
+    "{total}{more}개 중 {at}번째"
+  ],
+  "august_day": [
+    "{day} Aug",
+    "8월 {day}일"
+  ],
+  "back": [
+    "Back",
+    "뒤로"
+  ],
+  "below_over": [
+    "Below {over}",
+    "{over} 아래로"
+  ],
+  "bytes": [
+    "{size, plural, one {# byte} other {# bytes}}",
+    "{size}바이트"
+  ],
+  "bytes_and_preview": [
+    "{bytes} bytes: {preview}",
+    "{bytes}바이트: {preview}"
+  ],
+  "cant_connect_to_network_right_now": [
+    "Can't connect to {network} right now",
+    "지금 {network}에 연결할 수 없습니다"
+  ],
+  "close_find_esc": [
+    "Close find (Esc)",
+    "찾기 닫기(Esc)"
+  ],
+  "copied": [
+    "Copied",
+    "복사됨"
+  ],
+  "copy_what": [
+    "Copy {what}",
+    "{what} 복사"
+  ],
+  "count_d": [
+    "{count}d",
+    "{count}일"
+  ],
+  "count_h": [
+    "{count}h",
+    "{count}시간"
+  ],
+  "count_m": [
+    "{count}m",
+    "{count}분"
+  ],
+  "count_s": [
+    "{count}s",
+    "{count}초"
+  ],
+  "create_account_to_act": [
+    "Create an account to {act}",
+    "{act} 계정을 만드세요"
+  ],
+  "day_clock": [
+    "{day}, {clock}",
+    "{day} {clock}"
+  ],
+  "day_in_april": [
+    "{day} Apr {year}",
+    "{year}년 4월 {day}일"
+  ],
+  "day_in_august": [
+    "{day} Aug {year}",
+    "{year}년 8월 {day}일"
+  ],
+  "day_in_december": [
+    "{day} Dec {year}",
+    "{year}년 12월 {day}일"
+  ],
+  "day_in_february": [
+    "{day} Feb {year}",
+    "{year}년 2월 {day}일"
+  ],
+  "day_in_january": [
+    "{day} Jan {year}",
+    "{year}년 1월 {day}일"
+  ],
+  "day_in_july": [
+    "{day} Jul {year}",
+    "{year}년 7월 {day}일"
+  ],
+  "day_in_june": [
+    "{day} Jun {year}",
+    "{year}년 6월 {day}일"
+  ],
+  "day_in_march": [
+    "{day} Mar {year}",
+    "{year}년 3월 {day}일"
+  ],
+  "day_in_may": [
+    "{day} May {year}",
+    "{year}년 5월 {day}일"
+  ],
+  "day_in_november": [
+    "{day} Nov {year}",
+    "{year}년 11월 {day}일"
+  ],
+  "day_in_october": [
+    "{day} Oct {year}",
+    "{year}년 10월 {day}일"
+  ],
+  "day_in_september": [
+    "{day} Sep {year}",
+    "{year}년 9월 {day}일"
+  ],
+  "days_ago": [
+    "{count, plural, one {# day} other {# days}} ago",
+    "{count}일 전"
+  ],
+  "december_day": [
+    "{day} Dec",
+    "12월 {day}일"
+  ],
+  "dismiss": [
+    "Dismiss",
+    "닫기"
+  ],
+  "done_of_of_done": [
+    "{done} of {of} done",
+    "{of}개 중 {done}개 완료"
+  ],
+  "failed": [
+    "Failed",
+    "실패"
+  ],
+  "february_day": [
+    "{day} Feb",
+    "2월 {day}일"
+  ],
+  "first_and_more_more": [
+    "{first} and {more} more",
+    "{first} 외 {more}개"
+  ],
+  "hide_it": [
+    "Hide it",
+    "접기"
+  ],
+  "hour_am": [
+    "{hour} AM",
+    "오전 {hour}시"
+  ],
+  "hour_minute_half": [
+    "{hour}:{minute} {half}",
+    "{half} {hour}:{minute}"
+  ],
+  "hour_pm": [
+    "{hour} PM",
+    "오후 {hour}시"
+  ],
+  "hours_ago": [
+    "{count, plural, one {# hour} other {# hours}} ago",
+    "{count}시간 전"
+  ],
+  "inside_over": [
+    "Inside {over}",
+    "{over} 안으로"
+  ],
+  "it_opens_by_itself_once_it": [
+    "It opens by itself once it connects.",
+    "연결되면 자동으로 열립니다."
+  ],
+  "january_day": [
+    "{day} Jan",
+    "1월 {day}일"
+  ],
+  "july_day": [
+    "{day} Jul",
+    "7월 {day}일"
+  ],
+  "june_day": [
+    "{day} Jun",
+    "6월 {day}일"
+  ],
+  "less_than_minute_ago": [
+    "less than a minute ago",
+    "방금 전"
+  ],
+  "march_day": [
+    "{day} Mar",
+    "3월 {day}일"
+  ],
+  "may_day": [
+    "{day} May",
+    "5월 {day}일"
+  ],
+  "minutes_ago": [
+    "{count, plural, one {# minute} other {# minutes}} ago",
+    "{count}분 전"
+  ],
+  "move_down": [
+    "Move down",
+    "아래로 옮기기"
+  ],
+  "move_up": [
+    "Move up",
+    "위로 옮기기"
+  ],
+  "moving_called_onto_enter_puts": [
+    "Moving {called}. {onto}. Enter puts it there, Escape leaves it",
+    "{called} 옮기는 중. {onto}. Enter로 이 위치에 놓고, Escape로 이동을 취소합니다"
+  ],
+  "n1_match_more": [
+    "1 match{more}",
+    "결과 1{more}개"
+  ],
+  "named_and_others_others": [
+    "{named} and {others} others",
+    "{named} 외 {others}"
+  ],
+  "names_and_last": [
+    "{names} and {last}",
+    "{names}, {last}"
+  ],
+  "new_of": [
+    "New {of}",
+    "새 {of}"
+  ],
+  "next_match_enter": [
+    "Next match (Enter)",
+    "다음 결과(Enter)"
+  ],
+  "no_account_on_this_network": [
+    "No account on this network",
+    "이 네트워크에 계정이 없습니다"
+  ],
+  "no_matches": [
+    "No matches",
+    "결과 없음"
+  ],
+  "no_other_place_for_row": [
+    "No other place for {row} that way",
+    "그쪽에는 {row, particle, 을/를} 놓을 다른 자리가 없습니다"
+  ],
+  "none_loaded_enter_searches_further": [
+    "None loaded · Enter searches further",
+    "불러온 내용에 없음 · Enter로 더 찾기"
+  ],
+  "not_sent_node_cant_be": [
+    "Not sent: the node can’t be reached. Check the connection, then try again.",
+    "보내지 못했습니다. 노드에 연결할 수 없습니다. 연결을 확인한 뒤 다시 시도하세요."
+  ],
+  "not_sent_not_connected_to": [
+    "Not sent: not connected to a node.",
+    "보내지 못했습니다. 노드에 연결되어 있지 않습니다."
+  ],
+  "not_sent_why": [
+    "Not sent: {why}",
+    "보내지 못했습니다: {why}"
+  ],
+  "nothing_matches": [
+    "Nothing matches",
+    "검색 결과가 없습니다"
+  ],
+  "nothing_was_done_app_couldnt": [
+    "Nothing was done: the app couldn’t ask you to approve it. Answer what it asks first, then try again.",
+    "승인을 요청하지 못해 아무것도 바뀌지 않았습니다. 앱이 먼저 묻는 것에 답한 뒤 다시 시도하세요."
+  ],
+  "nothing_was_done_it_wasnt": [
+    "Nothing was done: it wasn’t approved.",
+    "승인하지 않아 아무것도 바뀌지 않았습니다."
+  ],
+  "november_day": [
+    "{day} Nov",
+    "11월 {day}일"
+  ],
+  "october_day": [
+    "{day} Oct",
+    "10월 {day}일"
+  ],
+  "once_you_have_one_you": [
+    "Once you have one, you see {what} here.",
+    "계정을 만들면 여기에 {what, particle, 이/가} 나옵니다."
+  ],
+  "open_account": [
+    "Open Account",
+    "계정 열기"
+  ],
+  "open_called_separately": [
+    "Open {called} separately",
+    "{called} 따로 열기"
+  ],
+  "open_it_separately": [
+    "Open it separately",
+    "따로 열기"
+  ],
+  "pm": [
+    "PM",
+    "오후"
+  ],
+  "previous_match_shift_enter": [
+    "Previous match (Shift+Enter)",
+    "이전 결과(Shift+Enter)"
+  ],
+  "program_s_code_carries_no": [
+    "{program}’s code carries no schema, so nothing can ask or write to it by name: rebuild the program with its schema.",
+    "{program} 코드에 스키마가 없어 이름으로 조회하거나 쓸 수 없습니다. 스키마를 포함해 프로그램을 다시 빌드하세요."
+  ],
+  "program_s_schema_doesnt_read": [
+    "{program}’s schema doesn’t read.",
+    "{program} 스키마를 읽지 못했습니다."
+  ],
+  "reading_its_name": [
+    "Reading its name",
+    "이름을 불러오는 중"
+  ],
+  "reading_program_s_code_why": [
+    "Reading {program}’s code: {why}",
+    "{program} 코드를 읽지 못했습니다: {why}"
+  ],
+  "reply": [
+    "Reply",
+    "답글"
+  ],
+  "row_stays_where_it_was": [
+    "{row} stays where it was",
+    "{row, particle, 은/는} 원래 자리에 있습니다"
+  ],
+  "rows_columns": [
+    "{under, plural, one {# row} other {# rows}}, {columns, plural, one {# column} other {# columns}}",
+    "행 {under}개, 열 {columns}개"
+  ],
+  "searching": [
+    "Searching",
+    "찾는 중"
+  ],
+  "send": [
+    "Send",
+    "보내기"
+  ],
+  "september_day": [
+    "{day} Sep",
+    "9월 {day}일"
+  ],
+  "several_changes_at_once": [
+    "Several changes at once",
+    "여러 변경 사항을 한꺼번에"
+  ],
+  "show_earlier": [
+    "Show earlier",
+    "이전 항목 보기"
+  ],
+  "show_it_here": [
+    "Show it here",
+    "여기서 보기"
+  ],
+  "show_more": [
+    "Show more",
+    "더 보기"
+  ],
+  "show_of": [
+    "{show} {of}",
+    "{of} {show}"
+  ],
+  "show_rows_new": [
+    "Show {rows} new",
+    "새로 온 {rows}개 보기"
+  ],
+  "show_rows_or_more_new": [
+    "Show {rows}+ new",
+    "새로 온 {rows}개 이상 보기"
+  ],
+  "start_then_ends_end": [
+    "{start}, then ends {end}",
+    "{start}, 끝은 {end}"
+  ],
+  "that_didnt_go_through_network": [
+    "That didn’t go through: the network didn’t take it in time. Try again.",
+    "반영되지 않았습니다. 네트워크가 제때 받지 못했습니다. 다시 시도하세요."
+  ],
+  "that_didnt_go_through_why": [
+    "That didn’t go through: {why}",
+    "반영되지 않았습니다: {why}"
+  ],
+  "this_act_is_no_longer": [
+    "this act is no longer offered",
+    "이제 할 수 없는 동작입니다"
+  ],
+  "this_act_takes_wants_values": [
+    "this act takes {wants} values, in order",
+    "값 {wants}개를 차례대로 받습니다"
+  ],
+  "this_app_is_older_than": [
+    "This app is older than this view. Update the app to see everything.",
+    "앱이 이 화면보다 오래됐습니다. 모두 보려면 앱을 업데이트하세요."
+  ],
+  "this_devices_key_could_not": [
+    "This device's key could not be opened",
+    "이 기기의 키를 열지 못했습니다"
+  ],
+  "this_devices_key_is_locked": [
+    "This device's key is locked",
+    "이 기기의 키가 잠겨 있습니다"
+  ],
+  "this_may_have_gone_through": [
+    "This may have gone through: no answer came back. What you see is read again from the node.",
+    "응답이 없어 반영됐는지 알 수 없습니다. 화면 내용은 노드에서 다시 불러왔습니다."
+  ],
+  "this_needs_name_s_approval": [
+    "This needs {name}’s approval.",
+    "{name}의 승인이 필요합니다."
+  ],
+  "this_needs_vote_of_networks": [
+    "This needs a vote of the network’s validators.",
+    "네트워크 검증인 투표가 필요합니다."
+  ],
+  "this_network_cant_take_these": [
+    "This network can’t take these changes as one yet. It can from protocol {began}, once its validators vote it in.",
+    "이 네트워크는 아직 변경 사항을 한 번에 처리할 수 없습니다. 검증인들이 투표로 프로토콜 버전 {began} 이상을 채택하면 가능합니다."
+  ],
+  "this_network_runs_no_program": [
+    "This network runs no program called {id}.",
+    "이 네트워크에는 {id} 프로그램이 없습니다."
+  ],
+  "this_node_doesnt_hold_program": [
+    "This node doesn’t hold {program}’s code.",
+    "이 노드에는 {program} 코드가 없습니다."
+  ],
+  "total_matches_more": [
+    "{total} matches{more}",
+    "결과 {total}{more}개"
+  ],
+  "try_again": [
+    "Try again",
+    "다시 시도"
+  ],
+  "unlock": [
+    "Unlock",
+    "잠금 해제"
+  ],
+  "unlock_it_to_see_what": [
+    "Unlock it to see {what}.",
+    "잠금을 해제하면 {what, particle, 을/를} 볼 수 있습니다."
+  ],
+  "unlock_this_devices_key_to": [
+    "Unlock this device's key to {act}",
+    "{act} 이 기기의 키 잠금을 해제하세요"
+  ],
+  "used_name": [
+    "Used {name}",
+    "{name} 사용"
+  ],
+  "verb_of": [
+    "{verb} {of}",
+    "{of} {verb}"
+  ]
+}

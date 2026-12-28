@@ -567,11 +567,11 @@ pub(crate) async fn read_brief(host: Host, task: u32) -> Result<Option<Said>, Er
 
 pub(crate) fn status_word(word: Word) -> &'static str {
     match word {
-        Word::Active => says!("Under way", "진행 중"),
-        Word::Waiting => says!("Waiting", "기다리는 중"),
-        Word::Todo => says!("Not started", "시작 전"),
-        Word::Done => says!("Done", "완료"),
-        Word::Cancelled => says!("Cancelled", "취소됨"),
+        Word::Active => say!(under_way),
+        Word::Waiting => say!(waiting),
+        Word::Todo => say!(not_started),
+        Word::Done => say!(done),
+        Word::Cancelled => say!(cancelled),
     }
 }
 

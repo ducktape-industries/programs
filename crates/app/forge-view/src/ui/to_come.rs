@@ -13,7 +13,7 @@ type Shape = for<'a> fn(design::Coming<'a>) -> design::Coming<'a>;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Reading {
-    pub(crate) said: &'static str,
+    pub(crate) said: Words,
     shape: Shape,
 }
 
@@ -24,7 +24,7 @@ pub(crate) fn standing(named: &str, role: Type, theme: &Theme) -> Stateful<Div> 
 }
 
 impl Reading {
-    pub(crate) const fn of(said: &'static str, shape: Shape) -> Self {
+    pub(crate) const fn of(said: Words, shape: Shape) -> Self {
         Reading { said, shape }
     }
 

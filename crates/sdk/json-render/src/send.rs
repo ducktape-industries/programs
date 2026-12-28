@@ -21,7 +21,7 @@ fn deliver(request: OpRequest, surface: Entity<Surface>, app: &mut App) {
     let host = app.host();
     app.spawn(async move |cx| {
         let sent = send_op(&host, &request).await;
-        let sent_to = || format!("Sent to {}.", request.program);
+        let sent_to = || say!(sent_to_program, program = request.program);
         surface.update(cx, |surface, cx| {
             match sent {
                 Ok(ended) => {

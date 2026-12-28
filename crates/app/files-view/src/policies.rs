@@ -74,7 +74,7 @@ pub(crate) async fn seal_beside(
     };
     host.landed_by(files_contract::PROGRAM, until, sealed)
         .await?
-        .ok_or_else(|| Error::new("wrong_state", words::BESIDE_UNSEEN))
+        .ok_or_else(|| Error::new("wrong_state", say!(new_folder_is_not_there)))
 }
 
 async fn its_list(
@@ -84,8 +84,7 @@ async fn its_list(
     path: String,
     write: Writers,
 ) -> Result<Vec<BulkStep>, Error> {
-    let account =
-        account.ok_or_else(|| Error::new("wrong_state", crate::words::LIST_SIGNED_OUT))?;
+    let account = account.ok_or_else(|| Error::new("wrong_state", say!(sign_in_to_say_who)))?;
     let mut steps = vec![link::step::<files_contract::Contract>(&commit)];
     steps.extend(link::access_step(host, files_contract::PROGRAM, &path, &write).await?);
     let guard = files_contract::Op::Guard { path: path.clone() };
@@ -240,10 +239,16 @@ pub(crate) fn row(
         let path = path.to_owned();
         let press =
             cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.guard(&path, cx));
-        let guard = design::button(GUARD.to_owned(), words::GUARD, ladder, theme, press)
-            .named(named)
-            .enabled(guards || sent.is_none())
-            .busy(guards);
+        let guard = design::button(
+            GUARD.to_owned(),
+            say!(limit_who_can_edit),
+            ladder,
+            theme,
+            press,
+        )
+        .named(named)
+        .enabled(guards || sent.is_none())
+        .busy(guards);
         div()
             .px(design::space::BLOCK)
             .py(design::space::SM)
@@ -265,7 +270,7 @@ fn open_row(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let said = div()
         .text_type(ladder.caption)
         .text_color(theme.muted)
-        .child(words::ANYONE_WRITES);
+        .child(say!(anyone));
     design::row(ROW.to_owned(), ladder, theme)
         .min_h(ladder.row_tall)
         .flex_none()

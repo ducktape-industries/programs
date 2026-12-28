@@ -1,6 +1,10 @@
 //! Members: every account the `identity` program holds, listed by kind, and over that list one
 //! account read in full (`member`), one ownership group or one policy (`owned`). `ui` draws it under
 //! a pointer and `ui::phone` under a finger, over this one model; README.md says who holds what.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod activity;
 mod member;
 mod owned;
@@ -144,9 +148,9 @@ impl Group {
 
     pub fn label(self) -> &'static str {
         match self {
-            Group::People => "People",
-            Group::Agents => "Agents",
-            Group::Programs => "Programs",
+            Group::People => say!(people),
+            Group::Agents => say!(agents),
+            Group::Programs => say!(programs),
         }
     }
 
@@ -170,9 +174,9 @@ impl Group {
     /// (`index.tsx:69`).
     pub fn word(self) -> &'static str {
         match self {
-            Group::People => words::USER,
-            Group::Agents => words::AGENT,
-            Group::Programs => words::PROGRAM,
+            Group::People => say!(user),
+            Group::Agents => say!(agent),
+            Group::Programs => say!(program),
         }
     }
 }
@@ -232,19 +236,19 @@ impl Told for Face {
                 self.group().word().into()
             }
             kind @ identity_contract::Kind::Program { .. } => match design::runs(kind) {
-                Some(runs) => format!("{} · {runs}", words::AGENT),
+                Some(runs) => format!("{} · {runs}", say!(agent)),
                 None => self.group().word().into(),
             },
             identity_contract::Kind::System(program) if *program == self.name => {
-                words::PROGRAM.into()
+                say!(program).into()
             }
-            identity_contract::Kind::System(program) => format!("{} · {program}", words::PROGRAM),
+            identity_contract::Kind::System(program) => format!("{} · {program}", say!(program)),
         }
     }
 
     /// An agent's standing word: `active`, else why it no longer acts.
     fn life(&self) -> &'static str {
-        design::note(&self.kind).unwrap_or(words::ACTIVE)
+        design::note(&self.kind).unwrap_or(say!(active))
     }
 }
 
@@ -275,8 +279,8 @@ fn standing_badge(
 /// resident quiet (Nodes' memberships drew them so).
 fn valset_badge(seat: valset_contract::Role, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let (word, foreground, background) = match seat {
-        valset_contract::Role::Validator => (words::VALIDATOR, theme.success, theme.success_soft),
-        valset_contract::Role::Resident => (words::RESIDENT, theme.muted, theme.surface_raised),
+        valset_contract::Role::Validator => (say!(validator), theme.success, theme.success_soft),
+        valset_contract::Role::Resident => (say!(resident), theme.muted, theme.surface_raised),
     };
     design::badge("members-validator", word, ladder, foreground, background)
 }
@@ -298,7 +302,7 @@ fn no_account(number: u64, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
         "members-no-account",
         "user-x",
         words::no_account(number),
-        words::NO_ACCOUNT_WHY,
+        say!(no_account_has_this_number),
         ladder,
         theme,
     )
@@ -369,6 +373,7 @@ impl View for Members {
     const NAME: &'static str = "Members";
     const DESCRIPTION: &'static str =
         "Every account of this network: who it is, what it runs and what it signed lately.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/users.svg";
     const TINT: Tint = Tint::Teal;
     const GROUP: &'static str = "More";
@@ -699,7 +704,7 @@ impl Members {
     fn choices(&self) -> [(Option<Group>, &'static str, Option<u64>); 4] {
         let chip = |group: Group| (Some(group), group.label(), self.counts.of(group.sort()));
         let [people, agents, programs] = Group::ALL.map(chip);
-        [(None, words::ALL, self.count()), people, agents, programs]
+        [(None, say!(all), self.count()), people, agents, programs]
     }
 
     fn counts_are_coming(&self) -> bool {
@@ -747,3 +752,5 @@ export_view!(Members);
 
 #[cfg(test)]
 mod tests;
+
+view::sentences!();

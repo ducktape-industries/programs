@@ -125,8 +125,11 @@ impl<V: View> Driver<V> {
         app.inner.host.hears_the_app(hears_the_app);
         app.inner.least_width.set(V::MIN_WINDOW_WIDTH);
         app.inner.declares.set(Some(V::SHORTCUTS));
-        app.inner.speaks.set(V::SPEAKS);
-        app.inner.tongue.get().speak();
+        app.inner.pack.set(V::PACK);
+        app.inner
+            .asks_its_network
+            .set(crate::Manifested::of_view::<V>().asks_its_network);
+        app.inner.speech.borrow().speak();
         app.update_unheard(|app| {
             let mut window = app.window();
             let mut cx = Context {
@@ -141,7 +144,9 @@ impl<V: View> Driver<V> {
             value.attach(&mut window, &mut cx);
             *entity.held.value.borrow_mut() = Some(value);
         });
-        let keeps_closed = V::CAPABILITIES.contains(&crate::methods::Capability::Store);
+        let keeps_closed = (crate::Manifested::of_view::<V>())
+            .declares()
+            .any(|capability| capability == crate::methods::Capability::Store);
         Self {
             app,
             entity,
@@ -199,7 +204,7 @@ impl<V: View> Driver<V> {
         self.busy = false;
         executor::begin_tick(&mut self.app.inner.tasks.borrow_mut());
         self.app.inner.by_hand.set(events.iter().any(is_by_hand));
-        self.app.inner.tongue.get().speak();
+        self.app.inner.speech.borrow().speak();
         let events = window::hear(&mut self.app, self.entity.id, events);
         self.settle();
         for event in events {
@@ -506,7 +511,8 @@ impl<V: View> Driver<V> {
         let unseen = inner.draws_unseen.get();
         let drew_unseen = std::mem::replace(&mut self.drew_unseen, unseen);
         let is_first = self.last_root.is_none();
-        let draws = self.pane != Pane::Rests || unseen || drew_unseen || is_first;
+        let waits = is_first && self.app.waits_for_its_words();
+        let draws = !waits && (self.pane != Pane::Rests || unseen || drew_unseen || is_first);
         let mut patches = match draws {
             true => self.resized(),
             false => Vec::new(),
@@ -532,6 +538,7 @@ impl<V: View> Driver<V> {
             });
         }
         self.tell_widgets(&parts, &lists, draws);
+        self.app.asks_for_what_it_said();
         if self.app.keeps_time(self.pane != Pane::Rests) {
             self.settle();
         }
@@ -554,7 +561,7 @@ impl<V: View> Driver<V> {
             self.app.notify();
             self.busy = true;
         }
-        let unchanged = lost || (!is_first && patches.is_empty());
+        let unchanged = lost || waits || (!is_first && patches.is_empty());
         let mut root = match (is_first, parts.is_empty() | unchanged) {
             (true, _) => self.last_root.take(),
             (false, true) => None,

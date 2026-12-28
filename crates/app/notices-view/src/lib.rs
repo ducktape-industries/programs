@@ -2,6 +2,10 @@
 //! its bell and in a phone's Notifications tab. The device holds the notices and says each as it
 //! comes, is read or goes (`held.rs`); this view decides what is listed and how (`folds.rs`, `ui.rs`,
 //! `row.rs`), and hands every press back to the device.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod emptied;
 mod folds;
 mod held;
@@ -72,7 +76,7 @@ impl View for Notices {
     const DESCRIPTION: &'static str = "What the bell and a phone's Notifications tab show: every notice this device holds for the reader on this network, the newest first.";
     const ICON: &'static str = "icons/bell.svg";
     const MIN_WINDOW_WIDTH: Rems = design::rem(280.);
-    const SPEAKS: &'static [Tongue] = &[Tongue::Korean];
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const CAPABILITIES: &'static [Capability] =
         &[Capability::Host, Capability::Notify, Capability::Chain];
     const DOORLESS: bool = true;
@@ -216,6 +220,8 @@ impl Render for Notices {
 }
 
 export_view!(Notices);
+
+view::sentences!();
 
 #[cfg(test)]
 mod tests;

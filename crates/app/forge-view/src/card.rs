@@ -138,7 +138,7 @@ impl Forge {
         }
         let nothing = match self.talk_lines().is_none_or(|lines| lines.is_loading()) {
             true => (self.talk_to_come()).drawn("forge-card-reading", ladder, theme),
-            false => design::quiet(words::NOTHING_WRITTEN, theme).id("forge-card-blank"),
+            false => design::quiet(say!(nothing_is_written_here_yet), theme).id("forge-card-blank"),
         };
         vec![nothing.into_any_element()]
     }

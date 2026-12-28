@@ -278,8 +278,8 @@ fn a_name_that_is_empty_or_holds_a_slash_builds_nothing() {
         };
         built(&form(write, name, "", "")).unwrap_err()
     };
-    assert_eq!(new("  "), words::NAME_IT);
-    assert_eq!(new("a/b"), words::ONE_NAME);
+    assert_eq!(new("  "), say!(name_it));
+    assert_eq!(new("a/b"), say!(name_has_no_rename_it));
     assert!(
         new("..").contains(".."),
         "files' own words for a path it refuses"
@@ -316,7 +316,7 @@ fn a_rename_to_where_it_is_or_to_no_path_builds_nothing() {
         };
         built(&form(write, to, "", ""))
     };
-    assert_eq!(rename("/shared/a").unwrap_err(), words::SAME_PATH);
+    assert_eq!(rename("/shared/a").unwrap_err(), say!(it_is_at_that_path));
     assert!(rename("b").unwrap_err().contains("absolute"));
     let (message, [change]) = one(rename("/home/dev/a"));
     assert_eq!(
@@ -438,7 +438,7 @@ fn an_upload_puts_each_file_it_sends_as_chunks_read_from_the_device() {
     assert_eq!(paths[0], Ok("/shared/a.png".into()));
     assert_eq!(paths[3], Ok("/shared/huge.mov".into()));
     assert_eq!(paths[5], Err(words::held_by(&listed[1].node)));
-    assert_eq!(paths[6], Err(words::PICKED_TWICE.into()));
+    assert_eq!(paths[6], Err(say!(picked_twice_only_first_goes).into()));
     assert!(uploads[4].replaces && !uploads[0].replaces && !uploads[5].replaces);
     let names = ["a.png", "b.png", "big.mov", "huge.mov", "old.txt"];
     assert_eq!(sent(&uploads), names);
@@ -482,7 +482,7 @@ fn an_upload_with_nothing_to_send_builds_no_commit() {
     assert!(uploads[0].path.is_err(), "a name with a slash is no name");
     assert_eq!(
         puts(&uploads, |_| unreachable!("no file is sent")),
-        Err(words::NOTHING_TO_UPLOAD.into())
+        Err(say!(none_of_these_files_can).into())
     );
     assert_eq!(words::uploads(&["a.png"]), "Upload a.png");
     assert_eq!(words::uploads(&["a.png", "b.png"]), "Upload 2 files");

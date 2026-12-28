@@ -19,6 +19,9 @@ compute-contract = { package = "halo-extension-compute-contract", path = "../../
 ducklink = { workspace = true }
 serde.workspace = true
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 compute = { path = "../../halo-extension-compute/chain" }
 identity = { path = "../../system/identity" }

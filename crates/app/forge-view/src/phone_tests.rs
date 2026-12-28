@@ -183,7 +183,7 @@ fn new_repository_opens_a_sheet_that_refuses_a_bad_name_then_creates() {
     cx.simulate_input("forge-new-repo-name", "garden.git");
     cx.run_until_parked();
     assert!(
-        cx.has_text(crate::words::NAME_RULE),
+        cx.has_text(say!(letters_digits_dot_dash_underscore)),
         "it may go on as garden.github"
     );
     cx.simulate_input("forge-new-repo-name", "bad name");
@@ -640,7 +640,7 @@ fn a_change_its_reader_may_not_merge_says_who_may() {
     for (account, is_left_to_others) in on_two_accounts {
         let cx = change_as(account);
         assert_eq!(disabled(&cx, "forge-merge"), is_left_to_others);
-        let says = cx.has_text(words::MERGED_BY_WRITERS);
+        let says = cx.has_text(&words::MERGED_BY_WRITERS);
         assert_eq!(says, is_left_to_others, "{:?}", cx.texts());
     }
 }
@@ -820,7 +820,7 @@ fn a_link_stands_at_its_depth_while_its_folder_is_read() {
     cx.run_until_parked();
     assert_eq!(cx.interactivity("forge-page-landing").page, Some(3));
     assert!(
-        cx.is_reading(crate::words::READING_TREE.said),
+        cx.is_reading(&crate::words::READING_TREE.said),
         "{:?}",
         cx.texts()
     );

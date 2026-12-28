@@ -213,7 +213,11 @@ fn a_deletion_pressed_over_ones_own_words_still_being_saved_says_what_it_did_not
     let mut cx = drawn_over_theirs(&held);
     key(&mut cx, "ctrl-a");
     key(&mut cx, "delete");
-    refuse(&mut cx, "request_closed", writes::NEVER_LANDED);
+    refuse(
+        &mut cx,
+        "request_closed",
+        say!(this_change_didnt_reach_network),
+    );
     let Some(Op::Edit { edit, .. }) = sent(&cx).pop() else {
         panic!("{:?}", sent(&cx));
     };
@@ -261,8 +265,16 @@ fn words_brought_back_still_go_over_what_they_were_typed_over_after_the_view_wen
     for by in [Next::Redeployed, Next::Launched] {
         let held = drawn();
         let mut cx = drawn_over_theirs(&held);
-        refuse(&mut cx, "request_closed", writes::NEVER_LANDED);
-        assert!(says(&cx, writes::NEVER_LANDED), "{:?}", cx.texts());
+        refuse(
+            &mut cx,
+            "request_closed",
+            say!(this_change_didnt_reach_network),
+        );
+        assert!(
+            says(&cx, say!(this_change_didnt_reach_network)),
+            "{:?}",
+            cx.texts()
+        );
         assert!(says(&cx, "Friday"), "{:?}", cx.texts());
         cx.simulate_click("reedit");
         cx.run_until_parked();
@@ -379,7 +391,11 @@ fn refusals_with_no_words_in_them_are_said_once_and_never_over_words() {
     let (mut cx, editor) = opened(&held);
     type_on_the_shape(&mut cx, "Friday");
     press_the_paper(&mut cx);
-    refuse(&mut cx, "request_closed", writes::NEVER_LANDED);
+    refuse(
+        &mut cx,
+        "request_closed",
+        say!(this_change_didnt_reach_network),
+    );
     for _ in 0..3 {
         cx.host().never::<Submit<sketch::Sketch>>();
         key(&mut cx, "ctrl-a");

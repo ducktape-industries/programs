@@ -19,7 +19,7 @@ pub(super) fn transactions(view: &Explorer, program: &str, cx: Cx, k: &Look) -> 
         cx,
         k,
     )
-    .caption("Transactions")
+    .caption(say!(transactions))
     .child(list)
     .into_any_element()
 }

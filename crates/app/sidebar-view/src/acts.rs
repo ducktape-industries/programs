@@ -1,7 +1,6 @@
 //! Desk's acts: each row offers a star or an unstar and its removal (`host.acts`), named by what it
 //! does and the row's key, so a run acts on that row whatever Desk shows by then.
 use view::acts::{Act, Running};
-use view::particle;
 use view::prelude::*;
 
 use crate::{Sidebar, words};
@@ -9,14 +8,8 @@ use crate::{Sidebar, words};
 const STAR: &str = "star";
 const UNSTAR: &str = "unstar";
 const REMOVE: &str = "remove";
-const GONE: Words = Words::new(
-    "That row is no longer on Desk.",
-    "그 항목은 이제 데스크에 없습니다.",
-);
-const UNREAD: Words = Words::new(
-    "Desk is still being read.",
-    "아직 데스크를 불러오는 중입니다.",
-);
+const GONE: Words = crate::sentences::that_row_is_no_longer;
+const UNREAD: Words = crate::sentences::desk_is_still_being_read;
 
 fn act(does: &str, key: &str, target: &str, name: &str) -> Act {
     Act {
@@ -67,21 +60,12 @@ impl Sidebar {
                 };
                 match (holds, starred) {
                     (false, _) => running.refused(UNREAD.to_owned()),
-                    (true, true) => running.done(says!(
-                        format!("Starred {title}"),
-                        format!("{title}에 별표를 붙였습니다")
-                    )),
-                    (true, false) => running.done(says!(
-                        format!("Unstarred {title}"),
-                        format!("{title}에서 별표를 뗐습니다")
-                    )),
+                    (true, true) => running.done(say!(starred_title, title)),
+                    (true, false) => running.done(say!(unstarred_title, title)),
                 }
             }
             REMOVE => match self.remove(key, cx) {
-                true => running.done(says!(
-                    format!("Removed {title} from Desk"),
-                    format!("{} 데스크에서 뺐습니다", particle::object(&title))
-                )),
+                true => running.done(say!(removed_title_from_desk, title)),
                 false => running.refused(UNREAD.to_owned()),
             },
             _ => running.refused(GONE.to_owned()),

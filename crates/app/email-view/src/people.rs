@@ -150,8 +150,11 @@ pub(crate) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         .gap(design::space::XS)
         .p(design::space::BLOCK)
         .children(head)
-        .child(quiet(words::SEALED, look))
-        .child(design::section_head("email-readers", words::WHO_READS, ladder, theme).px_0());
+        .child(quiet(say!(sealed_only_people_here_open), look))
+        .child(
+            design::section_head("email-readers", say!(who_reads_and_answers), ladder, theme)
+                .px_0(),
+        );
     for reader in &at.readers {
         page = page.child(reader_row(view, at, *reader, look, cx));
         if view.taking_off == Some(*reader) {
@@ -164,8 +167,8 @@ pub(crate) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
             .flex_col()
             .gap(design::space::XS)
             .child(control(view, at, look, cx))
-            .child(quiet(words::READS_ALL, look)),
-        false => quiet(words::ASK_AN_OWNER, look),
+            .child(quiet(say!(they_will_read_everything_that), look)),
+        false => quiet(say!(people_who_own_this_network_say), look),
     };
     page.child(added).into_any_element()
 }
@@ -188,7 +191,7 @@ fn reader_row(view: &Email, at: &Mailbox, reader: u64, look: &Look, cx: Cx) -> S
         icon_button(off_id(reader), "x", words::take_off_named(&who), look, asks)
     });
     let is_last = view.owns() && at.readers.len() == 1;
-    let note = is_last.then(|| design::row_caption(words::LAST_ONE, ladder, theme));
+    let note = is_last.then(|| design::row_caption(say!(someone_has_to_read_this), ladder, theme));
     let named = div()
         .flex_1()
         .min_w_0()
@@ -219,7 +222,7 @@ fn take_off_ask(view: &Email, at: &Mailbox, reader: u64, look: &Look, cx: Cx) ->
     let take = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
         view.take_off(mailbox, reader, cx);
     });
-    let take = design::button(TAKE_OFF, words::TAKE_OFF, ladder, theme, take)
+    let take = design::button(TAKE_OFF, say!(take_off), ladder, theme, take)
         .kind(design::Kind::Primary)
         .busy(busy);
     let leave = cx.listener(move |view: &mut Email, pressed: &ClickEvent, window, cx| {
@@ -228,12 +231,12 @@ fn take_off_ask(view: &Email, at: &Mailbox, reader: u64, look: &Look, cx: Cx) ->
             window.focus(off_id(reader));
         }
     });
-    let leave = design::button("email-keep", words::CANCEL, ladder, theme, leave)
+    let leave = design::button("email-keep", say!(cancel), ladder, theme, leave)
         .kind(design::Kind::Quiet)
         .enabled(!busy);
     let who = view.named(reader);
     framed("email-take-off-ask", words::take_off_ask(&who), look)
-        .child(quiet(words::TAKE_OFF_SAID, look))
+        .child(quiet(say!(they_open_nothing_that_comes), look))
         .child(verb(look).child(take).child(leave))
 }
 
@@ -241,11 +244,11 @@ fn control(view: &Email, at: &Mailbox, look: &Look, cx: Cx) -> Div {
     let Look { ladder, theme, .. } = look;
     let toggled = cx.listener(|view: &mut Email, _: &(), _, cx| view.toggle_whom(cx));
     let toggled = move |window: &mut Window, app: &mut App| toggled(&(), window, app);
-    let (named, said) = (words::ADD_SOMEONE, words::ADD_SOMEONE);
+    let (named, said) = (say!(add_someone), say!(add_someone));
     let control =
         design::picker(ADD, named, said, ladder, theme, toggled).open(view.picking.is_some());
     let control = match view.out.is_some() {
-        true => control.note(words::ADDING),
+        true => control.note(say!(adding)),
         false => control,
     };
     let list = list(view, at, look, cx);
@@ -276,16 +279,15 @@ fn list(view: &Email, at: &Mailbox, look: &Look, cx: Cx) -> Option<PickerList> {
         view.look_for_whom_again(window, cx);
     });
     let (search, scroll) = (&open.search, &open.scroll);
-    let mut list =
-        design::picker_list(ADD, words::ADD_SOMEONE, over, search, scroll, ladder, theme)
-            .placeholder(words::SEARCH)
-            .active(open.active)
-            .sought(view.people.is_of(&open.typed()), move |window, app| {
-                entered(&(), window, app);
-            })
-            .refused(view.people.refused(), again)
-            .on_move(moved)
-            .on_dismiss(move |window, app| closed(&(), window, app));
+    let mut list = design::picker_list(ADD, say!(add_someone), over, search, scroll, ladder, theme)
+        .placeholder(say!(search_people))
+        .active(open.active)
+        .sought(view.people.is_of(&open.typed()), move |window, app| {
+            entered(&(), window, app);
+        })
+        .refused(view.people.refused(), again)
+        .on_move(moved)
+        .on_dismiss(move |window, app| closed(&(), window, app));
     for account in view.offered(at) {
         let pick = cx.listener(move |view: &mut Email, _: &(), _, cx| view.pick_whom(account, cx));
         let id = SharedString::from(format!("{ADD}-{account}"));
@@ -299,7 +301,13 @@ pub(crate) fn add_pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
     let Look { ladder, theme, .. } = look;
     if let Some(refusal) = view.domains.failed() {
         let again = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| view.read_domains(cx));
-        let unread = refused("email-domains", words::DOMAINS_UNREAD, refusal, look, again);
+        let unread = refused(
+            "email-domains",
+            say!(connected_domains_did_not_read),
+            refusal,
+            look,
+            again,
+        );
         return unread.into_any_element();
     }
     let Some(domains) = view.domains.ready() else {
@@ -307,7 +315,7 @@ pub(crate) fn add_pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         return page.build().into_any_element();
     };
     let head =
-        (!look.alone).then(|| design::heading("email-add-address", words::ADD_ADDRESS, 1, theme));
+        (!look.alone).then(|| design::heading("email-add-address", say!(add_address), 1, theme));
     let page = div()
         .id("email-add-page")
         .size_full()
@@ -318,24 +326,24 @@ pub(crate) fn add_pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         .p(design::space::BLOCK)
         .children(head);
     let Some(domain) = domains.first() else {
-        let card = framed("email-no-domain", words::NO_DOMAIN, look);
+        let card = framed("email-no-domain", say!(no_domain_is_connected_yet), look);
         return page
-            .child(card.child(quiet(words::NO_DOMAIN_SAID, look)))
+            .child(card.child(quiet(say!(ask_agent_here_to_connect), look)))
             .into_any_element();
     };
     let busy = view.out.is_some();
     let submit = cx.listener(|view: &mut Email, _: &(), _, cx| view.add_address(cx));
-    let address = Input::new("email-new-address", &view.address, words::ADDRESS)
+    let address = Input::new("email-new-address", &view.address, say!(address))
         .placeholder(words::address_on(domain))
         .disabled(busy)
         .on_submit(submit);
     let add = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| view.add_address(cx));
-    let add = design::button("email-add-it", words::ADD, ladder, theme, add)
+    let add = design::button("email-add-it", say!(add), ladder, theme, add)
         .kind(design::Kind::Primary)
         .enabled(!view.address.is_blank())
         .busy(busy);
-    page.child(design::field(address, ladder, theme).label(words::ADDRESS))
-        .child(quiet(words::ADD_ADDRESS_SAID, look))
+    page.child(design::field(address, ladder, theme).label(say!(address)))
+        .child(quiet(say!(you_read_it_first_add), look))
         .child(verb(look).child(add))
         .into_any_element()
 }

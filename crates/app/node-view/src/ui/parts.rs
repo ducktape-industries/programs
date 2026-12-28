@@ -154,8 +154,8 @@ pub(super) fn opens(
     theme: &Theme,
 ) -> Option<design::Button<impl Fn(&ClickEvent, &mut Window, &mut App) + use<>>> {
     let (id, label) = match place {
-        Elsewhere::Software => ("nodes-to-software", "Open Software"),
-        Elsewhere::NetworkSettings => ("nodes-to-network-settings", "Open Network settings"),
+        Elsewhere::Software => ("nodes-to-software", say!(open_software)),
+        Elsewhere::NetworkSettings => ("nodes-to-network-settings", say!(open_network_settings)),
     };
     let link = link(view, place)?;
     Some(design::open_button(id, label, link, ladder, theme))

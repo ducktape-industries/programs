@@ -85,14 +85,10 @@ impl Core {
 
     fn note(&self) -> String {
         match self.first() {
-            Some(First::WentBack { who, why }) => format!(
-                "This tries a version once more. {} tried it and went back: {why}",
-                who.in_full()
-            ),
-            Some(First::Tries(who)) => format!(
-                "This lets another computer try the new version first. {} went first and is not back.",
-                who.in_full()
-            ),
+            Some(First::WentBack { who, why }) => {
+                say!(this_tries_version_once_more, who = who.in_full(), why)
+            }
+            Some(First::Tries(who)) => say!(this_lets_another_computer_try, who = who.in_full()),
             Some(First::Waits) | None => self.what_it_brings(),
         }
     }
@@ -120,37 +116,37 @@ impl Core {
     }
 
     fn how_far(&self, computers: &[Computer]) -> String {
-        format!(
-            "{} of {} updated",
-            design::grouped(updated(computers) as u64),
-            design::grouped(computers.len() as u64)
+        say!(
+            computers_of_all_updated,
+            computers = updated(computers),
+            all = computers.len()
         )
     }
 
     /// How the core stands on `computers`, the nodes or the halos apart from them.
     pub fn state(&self, computers: &[Computer]) -> (String, Tone) {
         if matches!(self.first(), Some(First::WentBack { .. })) {
-            return ("Update failed".to_owned(), Tone::Danger);
+            return (say!(update_failed).to_owned(), Tone::Danger);
         }
         let files = self.arrival.as_ref().map(|arrival| &arrival.files);
         let is_behind = !computers.is_empty() && updated(computers) < computers.len();
         let has_one_behind = computers.iter().any(|each| each.turn == Turn::Behind);
         let (word, tone) = match (&self.standing.stands, files) {
-            (Stands::Waits, Some(Files::OnTheWay)) => ("Fetching", Tone::Quiet),
-            (Stands::Waits, Some(Files::Failed(_))) => ("Update failed", Tone::Danger),
-            (Stands::Waits, _) if self.vote().is_some() => ("In a vote", Tone::Warning),
-            (Stands::Waits, _) => ("New version", Tone::Warning),
+            (Stands::Waits, Some(Files::OnTheWay)) => (say!(fetching), Tone::Quiet),
+            (Stands::Waits, Some(Files::Failed(_))) => (say!(update_failed), Tone::Danger),
+            (Stands::Waits, _) if self.vote().is_some() => (say!(in_vote), Tone::Warning),
+            (Stands::Waits, _) => (say!(new_version), Tone::Warning),
             (Stands::Moving, _) if is_behind => return (self.how_far(computers), Tone::Warning),
-            (Stands::Moving, _) => ("Updating", Tone::Warning),
-            (Stands::Unbegun, _) => ("New rules waiting", Tone::Quiet),
-            (Stands::Elsewhere, _) => ("Not from here", Tone::Quiet),
+            (Stands::Moving, _) => (say!(updating), Tone::Warning),
+            (Stands::Unbegun, _) => (say!(new_rules_waiting), Tone::Quiet),
+            (Stands::Elsewhere, _) => (say!(not_from_here), Tone::Quiet),
             (Stands::Unread(_) | Stands::Unrecorded | Stands::AfterTheValidators, _) => {
-                ("Not checked", Tone::Quiet)
+                (say!(not_checked), Tone::Quiet)
             }
             (Stands::Newest, _) if has_one_behind => {
                 return (self.how_far(computers), Tone::Quiet);
             }
-            (Stands::Newest, _) => ("Up to date", Tone::Quiet),
+            (Stands::Newest, _) => (say!(up_to_date), Tone::Quiet),
         };
         (word.to_owned(), tone)
     }

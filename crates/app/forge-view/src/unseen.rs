@@ -63,7 +63,7 @@ impl Forge {
         }
         let asks_to_close = self.closing.is_some() & !self.closes();
         if asks_to_close {
-            return Some(Said::polite(words::CLOSING_IS_FINAL));
+            return Some(Said::polite(say!(closing_is_final_closed_change)));
         }
         let unread = self.session_unread.as_deref();
         let unread = unread.map(|why| Said::alert(words::unreadable_session(why)));
@@ -119,7 +119,7 @@ impl Forge {
                 let (who, did, wrote) = match self.change_event(line)? {
                     ChangeEvent::Reply => {
                         let wrote = conversations_contract::plain_text(&line.blocks);
-                        (&line.author, words::REPLIED, wrote)
+                        (&line.author, say!(replied), wrote)
                     }
                     ChangeEvent::Review(review) if !is_mine(&review.author) => {
                         let did = verdict_verb(review.draft.verdict);

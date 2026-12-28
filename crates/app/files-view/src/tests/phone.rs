@@ -22,9 +22,9 @@ fn tap(cx: &mut TestAppContext, key: &str) {
 fn the_root_lists_the_places_and_the_newest_snapshot() {
     let net = seeded();
     let cx = phone(&net);
-    assert!(cx.has_text(words::TITLE), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(files)), "{:?}", cx.texts());
     assert!(cx.has_text("/home/dev"));
-    assert!(cx.has_text(words::SHARED_CAPTION));
+    assert!(cx.has_text(say!(anyone_can_edit_here)));
     assert!(
         cx.has_text("Say more"),
         "the history row names the newest snapshot"
@@ -47,7 +47,7 @@ fn a_folder_screen_lists_its_entries_and_back_returns_to_the_places() {
     assert!(cx.back_handler().is_some());
     cx.simulate_back();
     cx.run_until_parked();
-    assert!(cx.has_text(words::PLACES));
+    assert!(cx.has_text("Places"));
     assert!(!cx.has_text("notes.txt"));
 }
 
@@ -165,10 +165,13 @@ fn a_link_to_a_file_that_is_gone_leads_on_to_the_folder_it_was_in() {
     routes.send("home/dev/docs/lost/gone.txt".into());
     cx.run_until_parked();
     assert!(cx.has_text("gone.txt"), "{:?}", cx.texts());
-    assert!(cx.has_text(words::GONE));
+    assert!(cx.has_text(say!(nothing_is_at_this_path)));
     tap(&mut cx, "files-gone-folder");
     assert!(cx.has_text("lost"), "{:?}", cx.texts());
-    assert!(cx.has_text(words::GONE), "the folder is gone as well");
+    assert!(
+        cx.has_text(say!(nothing_is_at_this_path)),
+        "the folder is gone as well"
+    );
     tap(&mut cx, "files-gone-folder");
     assert!(cx.has_text("plan.md"), "{:?}", cx.texts());
 }
@@ -200,8 +203,8 @@ fn an_empty_folder_says_what_would_fill_it() {
     let mut cx = phone(&net);
     tap(&mut cx, "files/place/home");
     tap(&mut cx, "files/entry/empty");
-    assert!(cx.has_text(words::EMPTY_FOLDER), "{:?}", cx.texts());
-    assert!(cx.has_text(words::EMPTY_WRITABLE));
+    assert!(cx.has_text(say!(nothing_here_yet)), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(make_folder_or_text_file)));
 }
 
 #[test]
@@ -231,7 +234,7 @@ fn the_actions_control_is_not_drawn_as_the_phones_ellipsis() {
     let actions = format!("{:?}", cx.node("files/actions"));
     assert!(actions.contains("icons/ellipsis-vertical.svg"), "{actions}");
     let name = &cx.interactivity("files/actions").aria.label;
-    assert_eq!(name.as_deref(), Some(words::ACTIONS));
+    assert_eq!(name.as_deref(), Some(say!(actions)));
 }
 
 #[test]
@@ -381,10 +384,10 @@ fn a_deletes_button_says_delete_and_then_that_it_goes() {
         let submit = cx.interactivity("files/write/submit");
         (submit.aria.label.clone(), submit.aria.busy)
     };
-    assert_eq!(says(&cx), (Some(words::DELETE.into()), false));
+    assert_eq!(says(&cx), (Some(say!(delete).into()), false));
     cx.host().never::<Submit<files::Files>>();
     tap(&mut cx, "files/write/submit");
-    assert_eq!(says(&cx), (Some(words::DELETING.into()), true));
+    assert_eq!(says(&cx), (Some(say!(deleting).into()), true));
 }
 
 #[test]
@@ -406,7 +409,7 @@ fn a_reader_signed_out_has_no_home_to_open() {
         ..net.session()
     };
     let cx = opened_as(&net, signed_out, true);
-    assert!(cx.has_text(words::SIGNED_OUT), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(sign_in_to_have_home)), "{:?}", cx.texts());
 }
 
 #[test]

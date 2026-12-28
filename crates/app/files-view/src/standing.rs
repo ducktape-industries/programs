@@ -56,7 +56,7 @@ impl Names<'_, '_> {
         let asked: Vec<_> = (paths.iter())
             .map(|path| split(folder, path))
             .collect::<Option<_>>()
-            .ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
+            .ok_or_else(|| Error::new("invalid", say!(write_below_sealed_folder_not)))?;
         let found = writing.find(host, &asked).await?;
         Ok(found.into_iter().map(|named| Some(named?.entry)).collect())
     }
@@ -84,7 +84,7 @@ impl Names<'_, '_> {
         let is_below = |path: &str| split(folder, path).is_some();
         changes.iter().find_map(|change| match change {
             Change::Move { from, to } if is_below(from) & !is_below(to) => {
-                Some(Held::Name(words::SEALED_STAYS.into()))
+                Some(Held::Name(say!(what_is_sealed_stays_in).into()))
             }
             Change::Move { from: path, .. }
             | Change::Put { path, .. }
@@ -92,7 +92,7 @@ impl Names<'_, '_> {
             | Change::Remove { path }
                 if !is_below(path) =>
             {
-                Some(Held::Place(words::SEALED_ITSELF.into()))
+                Some(Held::Place(say!(write_below_sealed_folder_not).into()))
             }
             _ => None,
         })
@@ -139,7 +139,7 @@ pub(crate) async fn pressed(
         return Went::Ended(ended);
     }
     let held = moved(host, names, write, changes).await;
-    Went::Held(held.unwrap_or(Held::Moved(words::MOVED_AS_SENT)))
+    Went::Held(held.unwrap_or(Held::Moved(say!(something_here_changed_at_same))))
 }
 
 fn makes_or_moves(write: &Write) -> bool {
@@ -214,7 +214,7 @@ async fn moved(
             };
             let asked = files_contract::ask::LastChange { path: entry.path };
             let Some(row) = host.query(asked).await? else {
-                return Ok(Held::Moved(words::MOVED_AS_SENT));
+                return Ok(Held::Moved(say!(something_here_changed_at_same)));
             };
             let known = view::accounts::named(host, row.author.account()).await?;
             let who = words::author(&row.author, &known);
@@ -245,7 +245,7 @@ async fn moved(
                     return Ok(held);
                 }
             }
-            Ok(Held::Moved(words::MOVED_AS_SENT))
+            Ok(Held::Moved(say!(something_here_changed_at_same)))
         }
     }
 }
@@ -305,15 +305,19 @@ impl Form {
                 self.ends_unlanded(said, cx);
             }
             Held::Place(why) => self.ends_unlanded(why, cx),
-            Held::Moved(why) => self.waits_for_a_press(why, words::PRESS_AGAIN, cx),
+            Held::Moved(why) => self.waits_for_a_press(why, say!(press_once_more), cx),
             Held::Changed { said, base } => {
                 self.base = base;
-                self.waits_for_a_press(&said, words::PRESS_TO_DELETE, cx);
+                self.waits_for_a_press(&said, say!(press_once_more_to_delete), cx);
             }
             Held::Picked { standing, base } => {
                 self.base = base;
                 stand_beside(&mut self.upload, &mut self.contents, &standing);
-                self.waits_for_a_press(words::PICKED_AMONG_OTHERS, words::PRESS_TO_UPLOAD, cx);
+                self.waits_for_a_press(
+                    say!(this_folder_changed_after_you),
+                    say!(list_says_what_each_file),
+                    cx,
+                );
             }
         }
     }

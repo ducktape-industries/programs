@@ -9,38 +9,26 @@ use view::accounts::Names;
 use view::design::{Kind as ButtonKind, Ladder};
 use view::host::Error;
 use view::prelude::*;
-use view::{AppContext, Div, Stateful, particle};
+use view::{AppContext, Div, Stateful};
 
 use crate::page::{self, PolicyPage};
 use crate::reads::named;
 use crate::{Holdings, holdings, party, policy_name, writers};
 
 // The row's title, and the menu item a view opens its sheet from.
-pub const WHO: Words = Words::new("Who can edit", "수정할 수 있는 사람");
-pub(crate) const READING: Words = Words::new("Reading who can edit it", "수정 권한을 불러오는 중");
-pub(crate) const BEFORE: Words = Words::new("Anyone (no policy yet)", "누구나 (아직 정책 없음)");
-const POLICIES: Words = Words::new("Reading your policies", "내 정책을 불러오는 중");
-const RELINK_HELP: Words = Words::new(
-    "Pick the policy that says who may change it besides you.",
-    "나 외에 누가 수정할 수 있는지 정하는 정책을 고르세요.",
-);
-const TRANSFER_HELP: Words = Words::new(
-    "Who should own it: their name or account number.",
-    "새 소유자의 이름이나 계정 번호를 적으세요.",
-);
-const PERSON: Words = Words::new("New owner", "새 소유자");
-const EMPTY: Words = Words::new(
-    "Type a name or an account number.",
-    "이름이나 계정 번호를 적으세요.",
-);
-const NOBODY: Words = Words::new("No account goes by that.", "일치하는 계정이 없습니다.");
-const SEVERAL: Words = Words::new(
-    "Several accounts go by that name: type the number.",
-    "같은 이름의 계정이 여러 개입니다. 계정 번호를 입력하세요.",
-);
-const WORKING: Words = Words::new("Working…", "처리 중…");
-const FINDING: Words = Words::new("Finding…", "찾는 중…");
-const CANCEL: Words = Words::new("Cancel", "취소");
+pub const WHO: Words = crate::sentences::who_can_edit;
+pub(crate) const READING: Words = crate::sentences::reading_who_can_edit_it;
+pub(crate) const BEFORE: Words = crate::sentences::anyone_no_policy_yet;
+const POLICIES: Words = crate::sentences::reading_your_policies;
+const RELINK_HELP: Words = crate::sentences::pick_policy_that_says_who;
+const TRANSFER_HELP: Words = crate::sentences::who_should_own_it_their;
+const PERSON: Words = crate::sentences::new_owner;
+const EMPTY: Words = crate::sentences::type_name_or_account_number;
+const NOBODY: Words = crate::sentences::no_account_goes_by_that;
+const SEVERAL: Words = crate::sentences::several_accounts_go_by_that;
+const WORKING: Words = crate::sentences::working;
+const FINDING: Words = crate::sentences::finding;
+const CANCEL: Words = crate::sentences::cancel;
 
 // An item a view keeps: the program and the key ownership records it under, and what a person
 // calls it ("#general", "this message").
@@ -67,7 +55,7 @@ impl Label {
     }
 
     pub(crate) fn kept(&self) -> String {
-        Tongue::English.saying(|| self.said().to_owned())
+        view::sentence::in_english(|| self.said().to_owned())
     }
 }
 
@@ -777,16 +765,13 @@ pub(crate) fn facts(standing: &Standing, reader: Option<&Party>) -> Vec<String> 
     };
     let owner = match (&record.owner, standing.owns) {
         (Party::Group(_), _) | (_, false) => party(&record.owner, &standing.names),
-        (_, true) => says!("You", "나").to_owned(),
+        (_, true) => say!(you).to_owned(),
     };
     let named = policy_name(policy, reader);
     vec![
-        says!(format!("Owner: {owner}"), format!("소유자: {owner}")),
-        says!(format!("Policy: {named}"), format!("정책: {named}")),
-        says!(
-            format!("Can edit: {}", about(standing, reader)),
-            format!("수정할 수 있는 사람: {}", about(standing, reader))
-        ),
+        say!(owner_owner, owner),
+        say!(policy_named, named),
+        say!(can_edit_reader, reader = about(standing, reader)),
     ]
 }
 
@@ -804,24 +789,15 @@ fn to_come(id: String, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
 }
 
 fn about_title(item: &Item) -> String {
-    says!(
-        format!("{WHO} {}", item.label.said()),
-        format!("{}: {WHO}", item.label.said())
-    )
+    say!(who_can_edit_label, label = item.label.said())
 }
 
 fn relink_title(item: &Item) -> String {
-    says!(
-        format!("Change the policy of {}", item.label.said()),
-        format!("{}의 정책 바꾸기", item.label.said())
-    )
+    say!(change_policy_of_label, label = item.label.said())
 }
 
 fn transfer_title(item: &Item) -> String {
-    says!(
-        format!("Transfer {}", item.label.said()),
-        format!("{} 소유권 이전", item.label.said())
-    )
+    say!(transfer_label, label = item.label.said())
 }
 
 // The open sheet being drawn.
@@ -876,7 +852,7 @@ impl Drawn<'_> {
         let owner = changes_it.then(|| {
             let relink = design::sheet_row(
                 format!("{id}/relink"),
-                says!("Change policy…", "정책 바꾸기…"),
+                say!(change_policy),
                 ladder,
                 theme,
                 press(self.editing, Editing::open_relink),
@@ -885,7 +861,7 @@ impl Drawn<'_> {
             let (editing, person) = (self.editing.clone(), self.person());
             let transfer = design::sheet_row(
                 format!("{id}/transfer"),
-                says!("Transfer…", "소유권 이전…"),
+                say!(transfer_ellipsis),
                 ladder,
                 theme,
                 move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
@@ -943,7 +919,7 @@ impl Drawn<'_> {
                 let to = policy.id;
                 let who = holdings.writers(policy);
                 let hint = match linked == Some(to) {
-                    true => says!(format!("In use · {who}"), format!("사용 중 · {who}")),
+                    true => say!(in_use_who, who),
                     false => who,
                 };
                 design::sheet_row(
@@ -975,15 +951,7 @@ impl Drawn<'_> {
     fn confirming(&self, name: &str) -> Stateful<Div> {
         let (id, ladder, theme) = (self.id, self.ladder, self.theme);
         let label = self.shown.item.label.said();
-        let said = says!(
-            format!(
-                "{name} becomes the owner of {label}. You can't take it back: only {name} can give it back to you."
-            ),
-            format!(
-                "{label} 소유자가 {} 바뀝니다. 직접 되돌릴 수는 없고, {name}만 다시 넘겨줄 수 있습니다.",
-                particle::toward(name)
-            )
-        );
+        let said = say!(name_becomes_owner_of_label, name, label);
         let refused = match &self.shown.write {
             Write::Refused(problem) => Some(wrong(
                 format!("{id}/transfer/refused"),
@@ -1004,13 +972,7 @@ impl Drawn<'_> {
             .children(refused)
             .child(verbs(
                 &format!("{id}/transfer"),
-                [
-                    says!("Transfer", "소유권 이전"),
-                    &says!(
-                        format!("Transfer to {name}"),
-                        format!("{name}에게 소유권 이전")
-                    ),
-                ],
+                [say!(transfer), &say!(transfer_to_name, name)],
                 self.shown.sending().then_some(&*WORKING),
                 press(self.editing, Editing::transfer),
                 press(self.editing, Editing::close),
@@ -1023,7 +985,7 @@ impl Drawn<'_> {
         let (id, ladder, theme) = (self.id, self.ladder, self.theme);
         let submit = self.editing.clone();
         let input = Input::new(self.person(), &self.shown.person, PERSON.to_owned())
-            .placeholder(says!("Ada or #12", "Ada 또는 #12"))
+            .placeholder(say!(ada_or_12))
             .disabled(busy.is_some());
         let input = match busy {
             Some(_) => input,
@@ -1043,10 +1005,7 @@ impl Drawn<'_> {
             )
             .child(verbs(
                 &format!("{id}/find"),
-                [
-                    says!("Find", "찾기"),
-                    says!("Find the new owner", "새 소유자 찾기"),
-                ],
+                [say!(find), say!(find_new_owner)],
                 busy,
                 press(self.editing, Editing::find_owner),
                 press(self.editing, Editing::close),

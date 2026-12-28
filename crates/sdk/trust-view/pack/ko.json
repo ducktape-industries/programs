@@ -1,0 +1,134 @@
+{
+  "ask_to_block_name": [
+    "Block {name}?",
+    "{name, particle, 을/를} 차단할까요?"
+  ],
+  "ask_to_suspend_name": [
+    "Suspend {name}?",
+    "{name, particle, 을/를} 정지할까요?"
+  ],
+  "block": [
+    "Block",
+    "차단"
+  ],
+  "block_name": [
+    "Block {name}",
+    "{name} 차단"
+  ],
+  "blocked": [
+    "Blocked",
+    "차단됨"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "done": [
+    "Done",
+    "완료"
+  ],
+  "name_and_any_agents_they": [
+    "{name} and any agents they manage can’t post, sign or call until you or someone else who runs {network} resumes the account.",
+    "{name} 계정과 이 계정이 관리하는 모든 에이전트는 글을 올리거나 서명하거나 통화할 수 없습니다. 나 또는 {network, particle, 을/를} 운영하는 다른 사람이 계정 정지를 해제하면 다시 할 수 있습니다."
+  ],
+  "name_cant_post_sign_or": [
+    "{name} can’t post, sign or call until someone who runs {network} resumes the account.",
+    "{name, particle, 은/는} 계정 정지로 글을 올리거나 서명하거나 통화할 수 없습니다. {network, particle, 을/를} 운영하는 사람이 정지를 해제하면 다시 할 수 있습니다."
+  ],
+  "name_is_blocked": [
+    "Blocked {name}",
+    "{name, particle, 을/를} 차단했습니다"
+  ],
+  "name_is_suspended": [
+    "Suspended {name}",
+    "{name, particle, 을/를} 정지했습니다"
+  ],
+  "people_who_run_network_can": [
+    "The people who run {network} can take the message down or suspend the account.",
+    "{network, particle, 을/를} 운영하는 사람들은 메시지를 내리거나 계정을 정지할 수 있습니다."
+  ],
+  "people_who_run_network_can_suspend": [
+    "The people who run {network} can suspend the account.",
+    "{network, particle, 을/를} 운영하는 사람들은 계정을 정지할 수 있습니다."
+  ],
+  "people_who_run_network_see": [
+    "The people who run {network} see the message, who sent it, and your name and note. Notes are kept on the network, where anyone can read them.",
+    "{network, particle, 을/를} 운영하는 사람들은 메시지 내용과 보낸 사람, 내 이름과 메모를 봅니다. 메모는 네트워크에 남아 누구나 읽을 수 있습니다."
+  ],
+  "people_who_run_network_see_account": [
+    "The people who run {network} see the account, and your name and note. Notes are kept on the network, where anyone can read them.",
+    "{network, particle, 을/를} 운영하는 사람들은 신고 대상 계정과 내 이름, 메모를 봅니다. 메모는 네트워크에 남아 누구나 읽을 수 있습니다."
+  ],
+  "report": [
+    "Report",
+    "신고"
+  ],
+  "report_message": [
+    "Report message",
+    "메시지 신고"
+  ],
+  "report_name": [
+    "Report {name}",
+    "{name} 신고"
+  ],
+  "report_sent": [
+    "Report sent",
+    "신고를 보냈습니다"
+  ],
+  "report_this_message": [
+    "Report this message",
+    "이 메시지 신고"
+  ],
+  "resume": [
+    "Resume",
+    "정지 해제"
+  ],
+  "resume_name": [
+    "Resume {name}",
+    "{name} 정지 해제"
+  ],
+  "resumed": [
+    "Resumed",
+    "정지를 해제했습니다"
+  ],
+  "send_report": [
+    "Send report",
+    "신고 보내기"
+  ],
+  "suspend": [
+    "Suspend",
+    "정지"
+  ],
+  "suspend_name": [
+    "Suspend {name}",
+    "{name} 정지"
+  ],
+  "suspended": [
+    "Suspended",
+    "정지됨"
+  ],
+  "their_messages_are_hidden_from": [
+    "Their messages are hidden from you, and they can’t message, mention or call you. Everyone else still sees them. You can unblock them in Account.",
+    "내 화면에서 이 사람의 메시지가 숨겨집니다. 다른 사람에게는 그대로 보입니다. 이 사람은 내게 메시지를 보내거나 전화를 걸거나 나를 언급할 수 없습니다. ‘계정’에서 차단을 해제할 수 있습니다."
+  ],
+  "this_conversation_is_sealed_so": [
+    "This conversation is sealed, so the people who run {network} see who sent the message, and your name and note, not what it says. Notes are kept on the network, where anyone can read them.",
+    "봉인된 대화입니다. {network, particle, 을/를} 운영하는 사람들은 보낸 사람과 내 이름, 메모를 볼 수 있지만 메시지 내용은 볼 수 없습니다. 메모는 네트워크에 남아 누구나 읽을 수 있습니다."
+  ],
+  "unblock": [
+    "Unblock",
+    "차단 해제"
+  ],
+  "unblocked": [
+    "Unblocked",
+    "차단을 해제했습니다"
+  ],
+  "what_is_wrong_with_it": [
+    "What is wrong with it? (optional)",
+    "무엇이 문제인가요? (선택)"
+  ],
+  "you_blocked_name_their_messages": [
+    "You blocked {name}. Their messages are hidden from you, and they can’t message, mention or call you.",
+    "{name, particle, 을/를} 차단했습니다. 내 화면에서 이 사람의 메시지가 숨겨집니다. 이 사람은 내게 메시지를 보내거나 전화를 걸거나 나를 언급할 수 없습니다."
+  ]
+}

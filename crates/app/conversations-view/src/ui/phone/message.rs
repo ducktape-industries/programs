@@ -96,7 +96,7 @@ pub(super) fn row(
         .when(is_lit, |row| row.bg(theme.accent_soft))
         .role(Role::Article)
         .when(chat.marked_as_linked(pane, seq), |row| {
-            row.aria_description(says!("Linked message", "연결된 메시지"))
+            row.aria_description(say!(linked_message))
         })
         .aria_label(heard)
         .map(|row| chat.placed(pane, at, row))

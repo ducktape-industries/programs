@@ -22,14 +22,11 @@ use crate::slot::told_or_logged;
 use crate::words::{APP, SETTINGS};
 
 const FIND: &str = "sidebar-find-text";
-const FINDS: Words = Words::new("Find anything by name", "이름으로 무엇이든 찾기");
-const NAMES: Words = Words::new("Names", "이름");
-const SEARCHING: Words = Words::new("Searching", "찾는 중");
-const NOTHING: Words = Words::new("Nothing matches", "맞는 항목이 없습니다");
-const MISSED: Words = Words::new(
-    "Some of it could not be searched.",
-    "검색하지 못한 곳이 있습니다.",
-);
+const FINDS: Words = crate::sentences::find_anything_by_name;
+const NAMES: Words = crate::sentences::names;
+const SEARCHING: Words = crate::sentences::searching;
+const NOTHING: Words = crate::sentences::nothing_matches;
+const MISSED: Words = crate::sentences::some_of_it_could_not;
 const SETTINGS_ICON: &str = "icons/settings.svg";
 
 /// What is typed to find something, and the app's own pages, which one that has them names while

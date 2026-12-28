@@ -1,8 +1,6 @@
 //! My boards: who sees them and New board, over a row for each that opens it.
 use super::*;
 
-const SEEN_BY: &str = "Anyone on this network can see and edit these boards.";
-
 impl Kit {
     fn refused(&self, why: &str, again: AnyElement) -> Div {
         row()
@@ -17,7 +15,8 @@ impl Kit {
 
 impl Sketches {
     pub(super) fn shelf(&self, k: &Kit, cx: Cx) -> Stateful<Div> {
-        let heading = (!k.l.touch).then(|| design::heading("boards-head", MY_BOARDS, 1, &k.t));
+        let heading =
+            (!k.l.touch).then(|| design::heading("boards-head", say!(my_boards), 1, &k.t));
         let words = div()
             .flex()
             .flex_col()
@@ -26,7 +25,7 @@ impl Sketches {
             .min_w_0()
             .gap(space::XXS)
             .children(heading)
-            .child(design::quiet(SEEN_BY, &k.t));
+            .child(design::quiet(say!(anyone_on_this_network_can), &k.t));
         let head = row()
             .flex_none()
             .flex_wrap()
@@ -49,12 +48,12 @@ impl Sketches {
             pane = pane.child(around().text_color(k.t.danger).child(why.clone()));
         }
         if let Some(refused) = self.session.seed.failed() {
-            let again = k.button("retry-seed", "Retry", true, cx, |v, cx| v.seed(cx));
+            let again = k.button("retry-seed", say!(retry), true, cx, |v, cx| v.seed(cx));
             pane = pane.child(k.refused(&refused.message, again));
         }
         let mine = self.mine.as_ref();
         if let Some(refused) = mine.and_then(|mine| mine.failed().or(mine.stale())) {
-            let again = k.button("retry", "Retry", true, cx, |v, cx| v.list(cx));
+            let again = k.button("retry", say!(retry), true, cx, |v, cx| v.list(cx));
             pane = pane.child(k.refused(&refused.message, again));
         }
         if let Some(elsewhere) = &self.elsewhere {
@@ -63,7 +62,12 @@ impl Sketches {
         let boards = mine.map_or(&[][..], Paged::rows);
         if !boards.is_empty() {
             let numbers: Vec<u64> = boards.iter().map(|board| board.id).collect();
-            let list = k.walked(("boards-list", MY_BOARDS), &self.walks.boards, &numbers, cx);
+            let list = k.walked(
+                ("boards-list", say!(my_boards)),
+                &self.walks.boards,
+                &numbers,
+                cx,
+            );
             let (list, made) = design::partly(list, mine.is_some_and(Paged::goes_on));
             let lines = boards.iter().enumerate().map(|(at, board)| {
                 let id = format!("board-{}", board.id);
@@ -77,7 +81,7 @@ impl Sketches {
             pane = pane.child(list.flex().flex_col().children(lines));
         }
         if mine.is_some_and(Paged::is_loading) {
-            let boards = design::coming("boards-reading", "Reading your boards", &k.l, &k.t);
+            let boards = design::coming("boards-reading", say!(reading_your_boards), &k.l, &k.t);
             let boards = boards.names(design::Lead::Nothing, design::placeholder::PAGE);
             pane = pane.child(boards.build());
         }
@@ -85,15 +89,20 @@ impl Sketches {
             !mine.is_loading() & mine.failed().is_none() & mine.rows().is_empty()
         });
         if has_none {
-            let none = design::quiet("You have made no board yet.", &k.t);
+            let none = design::quiet(say!(you_have_made_no_board), &k.t);
             pane = pane.child(around().child(none.id("boards-none")));
         }
         let further = mine.map_or(Further::Ended, Paged::further);
-        let more = k.more(further, ("more-boards", "boards"), cx, |v, cx| {
-            if let Some(mine) = &mut v.mine {
-                mine.more(cx);
-            }
-        });
+        let more = k.more(
+            further,
+            ("more-boards", say!(boards_in_text)),
+            cx,
+            |v, cx| {
+                if let Some(mine) = &mut v.mine {
+                    mine.more(cx);
+                }
+            },
+        );
         pane.children(more.map(|more| more.px(space::BLOCK)))
     }
 }

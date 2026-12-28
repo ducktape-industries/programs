@@ -80,7 +80,11 @@ fn turning_ci_on_second_says_nothing_of_a_next_push_once_the_first_started_the_c
 
         press(&mut cx, BUTTON);
 
-        assert!(!says(&cx, words::CI_WAITS_FOR_A_PUSH), "{:?}", cx.texts());
-        assert!(!says(&cx, words::CI_OFF), "{:?}", cx.texts());
+        assert!(!says(&cx, say!(ci_is_on_it_begins)), "{:?}", cx.texts());
+        assert!(
+            !says(&cx, say!(workflow_files_are_here_but)),
+            "{:?}",
+            cx.texts()
+        );
     }
 }

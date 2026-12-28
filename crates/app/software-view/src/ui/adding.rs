@@ -7,14 +7,12 @@ use view::prelude::*;
 
 use super::unread::Part;
 use super::update::taking_back;
-use super::words::{joined, many, when};
+use super::words::{joined, when};
 use super::{On, group, heading, under_way, unread, verb, vote, went};
 use crate::adding::{is_the_readers, listed_with, needs_by_another_name};
 use crate::linked::every_link_words;
 use crate::picked::Shown;
 use crate::{Busy, Software};
-
-const AT_FOUNDING: &str = "A new name without a namespace has to name its owner, so it is added when a network is founded.";
 
 fn has(adds: &[(String, Whose)], whose: Whose) -> bool {
     adds.iter().any(|(_, each)| *each == whose)
@@ -22,12 +20,12 @@ fn has(adds: &[(String, Whose)], whose: Whose) -> bool {
 
 fn who(on: On, adds: &[(String, Whose)]) -> (&'static str, &'static str) {
     if has(adds, Whose::AtFounding) {
-        return ("Nobody now", "a new name comes only at founding");
+        return (say!(nobody_now), say!(new_name_comes_only_at));
     }
     match (is_the_readers(adds), on.shelf.pack.voting.here()) {
-        (true, _) => ("You", "you hold its name"),
-        (false, None) => ("The validators", "by a vote anyone here can start"),
-        (false, Some(_)) => ("The validators", "each by a press on this page"),
+        (true, _) => (say!(you), say!(you_hold_its_name)),
+        (false, None) => (say!(the_validators), say!(by_vote_anyone_here_can)),
+        (false, Some(_)) => (say!(the_validators), say!(each_by_press_on_this)),
     }
 }
 
@@ -57,23 +55,26 @@ fn figures(on: On, app: &Offered, shown: Option<&Shown>) -> Div {
     let mut needs = app.needs.iter();
     let is_otherwise_named = needs.any(|need| shelf.pack.runs_otherwise_named(need).is_some());
     let note = match is_otherwise_named {
-        true => "not by the name it asks for",
-        false => "not running yet",
+        true => say!(not_by_name_it_asks),
+        false => say!(not_running_yet),
     };
     let needs = match missing.is_empty() {
-        true => figure("app-needs", "Needs", "Nothing more".into()),
-        false => figure("app-needs", "Needs", joined(&missing).into()).note(note),
+        true => figure("app-needs", say!(needs), say!(nothing_more).into()),
+        false => figure("app-needs", say!(needs), joined(&missing).into()).note(note),
     };
     let mut cells = vec![needs.into_any_element()];
     if let Some(shown) = shown {
         let names = titles(on, &shown.adds);
-        let count = many(names.len(), "app", "apps");
+        let count = say!(count_apps, count = names.len());
         let (whom, why) = who(on, &shown.adds);
-        let runs = format!("In {}", shelf.pack.clock.takes(programs_contract::NOTICE));
+        let runs = say!(
+            in_programs_contract,
+            programs_contract = shelf.pack.clock.takes(programs_contract::NOTICE)
+        );
         let known = [
-            figure("app-adds", "Adds", count.into()).note(joined(&names)),
-            figure("app-who", "Who adds it", whom.into()).note(why),
-            figure("app-runs", "Runs", runs.into()).note("after it is added"),
+            figure("app-adds", say!(adds), count.into()).note(joined(&names)),
+            figure("app-who", say!(who_adds_it), whom.into()).note(why),
+            figure("app-runs", say!(runs), runs.into()).note(say!(after_it_is_added)),
         ];
         cells.extend(known.map(IntoElement::into_any_element));
     }
@@ -88,13 +89,13 @@ fn landing(on: On, app: &Offered, starts: u64, cx: &mut Context<Software>) -> Di
     let each = each.map(|(each, at)| {
         let words = match (*at == starts, on.shelf.runs(&each.id)) {
             (true, _) => each.summary.clone(),
-            (false, false) => format!("starts {}", when(on, *at)),
-            (false, true) => format!("updates {}", when(on, *at)),
+            (false, false) => say!(starts_at, at = when(on, *at)),
+            (false, true) => say!(updates_at_in_text, at = when(on, *at)),
         };
         design::fact(each.title.clone(), words, ladder, theme)
     });
     group()
-        .child(heading(format!("Starts {}", when(on, starts)), on))
+        .child(heading(say!(starts_starts, starts = when(on, starts)), on))
         .children(each)
         .child(taking_back(on, &app.id, cx))
 }
@@ -106,7 +107,7 @@ fn stays_with_another(on: On, shown: &Shown) -> Vec<Div> {
         let mut filled = on.shelf.pack.roles.iter();
         let (_, program) = filled.find(|(name, _)| name == role)?;
         let program = on.shelf.title(program);
-        let words = format!("{program} goes on filling the {role} role.");
+        let words = say!(program_goes_on_filling_role, program, role);
         Some(design::quiet(words, on.theme))
     };
     roles.flatten().filter_map(goes_on).collect()
@@ -114,9 +115,7 @@ fn stays_with_another(on: On, shown: &Shown) -> Vec<Div> {
 
 fn waits_for_its_name((need, runs): (&str, &Offered)) -> String {
     let (title, here) = (&runs.title, &runs.id);
-    format!(
-        "It needs {title} as {need}, and this network runs that as {here}. It can be added once both names are the same."
-    )
+    say!(it_needs_title_as_need, title, need, here)
 }
 
 fn act(on: On, app: &Offered, shown: &Shown, cx: &mut Context<Software>) -> Div {
@@ -127,18 +126,18 @@ fn act(on: On, app: &Offered, shown: &Shown, cx: &mut Context<Software>) -> Div 
         return group().children(each.map(|words| design::quiet(words, theme)));
     }
     if has(&shown.adds, Whose::AtFounding) {
-        return group().child(design::quiet(AT_FOUNDING, theme));
+        return group().child(design::quiet(say!(new_name_without_namespace_has), theme));
     }
     let titles = joined(&titles(on, &shown.adds));
     let press = match is_the_readers(&shown.adds) {
         true => {
             let add = cx.listener(|view: &mut Software, _: &ClickEvent, _, cx| view.add(cx));
-            let id = ("apps-add", format!("Add {titles}"));
+            let id = ("apps-add", say!(add_titles, titles));
             let verb = verb(on, id, Kind::Primary, Busy::Adding, add);
             group().child(verb).children(under_way(on, Busy::Adding))
         }
         false => {
-            let label = format!("Start a vote to add {titles}");
+            let label = say!(start_vote_to_add_titles, titles);
             let id = ("apps-add", label.as_str());
             vote::start(on, id, Kind::Primary, Busy::Adding, Software::add, cx)
         }
@@ -170,7 +169,7 @@ pub fn groups(on: On, app: &str, cx: &mut Context<Software>) -> Vec<Div> {
         return Vec::new();
     };
     if let Some(vote) = pack.vote_for(app) {
-        return vec![vote::open(on, "In a vote to add it", vote, pack.needed)];
+        return vec![vote::open(on, say!(in_vote_to_add_it), vote, pack.needed)];
     }
     let shown = on.view.shown(app);
     if let Some(starts) = pack.lands_at(app) {

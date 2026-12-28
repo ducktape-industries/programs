@@ -99,7 +99,7 @@ impl OpenLink {
         let seq = open.get().packet.seq;
         let is_owed = owed.rows.iter().any(|packet| packet.seq == seq);
         if !is_owed {
-            self.results.say(format!("Packet {seq} left the queue."));
+            self.results.say(say!(packet_seq_left_queue, seq));
             self.close_packet(cx);
         }
     }
@@ -128,9 +128,9 @@ impl OpenLink {
     pub(crate) fn oldest(&self, now: Option<u64>) -> Option<String> {
         let packet = self.owed.ready()?.rows.first()?;
         let age = now.map_or_else(String::new, |now| {
-            format!(", sent {} ago", took(now.saturating_sub(packet.sent)))
+            say!(sent_sent_ago, sent = took(now.saturating_sub(packet.sent)))
         });
-        Some(format!("oldest seq {}{age}", packet.seq))
+        Some(say!(oldest_seq_seq_age, seq = packet.seq, age))
     }
 }
 
@@ -155,9 +155,17 @@ impl OpenPacket {
 fn took(ms: u64) -> String {
     let seconds = ms / 1000;
     match seconds {
-        0..60 => format!("{seconds} s"),
-        60..3600 => format!("{} min", seconds / 60),
-        3600..86_400 => format!("{} h {} min", seconds / 3600, seconds % 3600 / 60),
-        _ => format!("{} d {} h", seconds / 86_400, seconds % 86_400 / 3600),
+        0..60 => say!(seconds_s, seconds),
+        60..3600 => say!(seconds_min, seconds = seconds / 60),
+        3600..86_400 => say!(
+            hours_and_minutes,
+            hours = seconds / 3600,
+            minutes = seconds % 3600 / 60
+        ),
+        _ => say!(
+            days_and_hours,
+            days = seconds / 86_400,
+            hours = seconds % 86_400 / 3600
+        ),
     }
 }

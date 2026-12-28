@@ -66,7 +66,7 @@ pub(crate) async fn device(host: &Host) -> Result<[u8; 32], Error> {
     let drawn = host.ask::<HostRandom>(32).await?;
     let made: [u8; 32] = drawn
         .try_into()
-        .map_err(|_| Error::new("host_fault", "host.random answered another length"))?;
+        .map_err(|_| Error::new("host_fault", say!(host_random_answered_another_length)))?;
     view::store::secret_set(host, DEVICE, Some(&made)).await?;
     Ok(made)
 }

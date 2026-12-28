@@ -1,6 +1,9 @@
 //! connect's door: a node that places connect answers each plain HTTP request on lane
 //! ducktape-industries/connect/mcp, OAuth (`oauth.rs`, its two pages in `pages.rs`) and MCP
 //! (`mcp.rs`), on the request's own stream (`wire.rs`), signing only connect's ops.
+#[macro_use(say)]
+extern crate design as _;
+
 mod hosted;
 mod mcp;
 mod oauth;
@@ -85,3 +88,5 @@ async fn served(ctx: &Ctx, door: &Asked) -> Answer {
         Ok(answer) | Err(answer) => answer,
     }
 }
+
+design::sentences!();

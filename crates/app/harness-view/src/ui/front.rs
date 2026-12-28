@@ -131,8 +131,8 @@ fn more(
     listed.more.then(|| {
         let press = wants(Wants::More(shelf), cx);
         let id = SharedString::from(format!("work-{of}-more"));
-        let button = design::button(id, "Show more", &look.ladder, &look.theme, press)
-            .named(format!("Show more {of}"))
+        let button = design::button(id, say!(show_more), &look.ladder, &look.theme, press)
+            .named(say!(show_more_of, of))
             .small();
         div()
             .id(format!("work-{of}-more-line"))
@@ -198,14 +198,14 @@ impl Front {
             let face = design::face(line.wearer.clone(), sizes.face, theme);
             let face = design::rimmed("face", face, sizes.face, Some(Rim::Stopped), theme);
             let on = match models.clone() {
-                Some(link) => opens("models".to_owned(), "Open Models", link, theme, ladder)
-                    .named(format!("Open Models: {called}"))
+                Some(link) => opens("models".to_owned(), say!(open_models), link, theme, ladder)
+                    .named(say!(open_models_called, called))
                     .small()
                     .into_any_element(),
                 None => {
                     let again = wants(Wants::Retry(conversation), cx);
-                    design::button("again", "Try again", ladder, theme, again)
-                        .named(format!("Try again: {called}"))
+                    design::button("again", say!(try_again), ladder, theme, again)
+                        .named(say!(try_again_called, called))
                         .busy(is_asked)
                         .enabled(is_open)
                         .small()
@@ -216,7 +216,7 @@ impl Front {
                 let press = cx.listener(move |front: &mut Front, _: &ClickEvent, _, cx| {
                     front.shows_whole(conversation, cx);
                 });
-                let label = worded(sizes.now, theme.muted, "The whole error");
+                let label = worded(sizes.now, theme.muted, say!(whole_error));
                 let fold = div()
                     .id("whole")
                     .flex()
@@ -227,13 +227,13 @@ impl Front {
                     .child(design::fold_mark(is_whole, ladder.icon_row));
                 design::pressed(fold, ladder)
                     .role(Role::Button)
-                    .aria_label(format!("The whole error: {called}"))
+                    .aria_label(say!(whole_error_called, called))
                     .aria_expanded(is_whole)
                     .focusable()
                     .on_click(press)
             });
             let whole = whole.clone().filter(|_| is_whole).map(|whole| {
-                let what = format!("the whole error: {called}");
+                let what = say!(whole_error_called_in_text, called);
                 let whole = design::value_to_copy(copy.clone(), what, whole, ladder, theme);
                 let whole = whole.copies(&front.answers, |front| &mut front.answers, cx);
                 div()
@@ -253,7 +253,7 @@ impl Front {
                 .children(error);
             let row = div()
                 .id(OPENS)
-                .aria_label(format!("{called} stopped"))
+                .aria_label(say!(called_stopped, called))
                 .aria_description(line.heard(cx))
                 .when_some(line.link.clone(), |row, link| row.resource(link))
                 .on_click(leaves(stop.way(), Wants::Open(line.key.clone()), cx));
@@ -288,7 +288,7 @@ impl Front {
         if stopped.is_empty() {
             return None;
         }
-        let said = format!("{} stopped", stopped.len());
+        let said = say!(stopped_stopped, stopped = stopped.len());
         let head = section_head("stopped", said, None, look).text_color(look.theme.danger);
         let rows: Vec<Memo> = stopped
             .iter()
@@ -356,9 +356,9 @@ impl Front {
         } = look;
         let agent = group.agent;
         let known = self.read.agents.get(&agent);
-        let called = known.map_or_else(|| format!("Agent {agent}"), |(name, _)| name.clone());
+        let called = known.map_or_else(|| say!(agent_agent, agent), |(name, _)| name.clone());
         let face = known.map(|(_, wearer)| design::face(wearer.clone(), sizes.face, theme));
-        let many = (group.count > 1).then(|| format!("{} things at once", group.count));
+        let many = (group.count > 1).then(|| say!(count_things_at_once, count = group.count));
         let name = worded(sizes.title, theme.foreground, called.clone())
             .min_w_0()
             .font_weight(FontWeight::SEMIBOLD);
@@ -381,8 +381,8 @@ impl Front {
         let rest = left.map(|left| {
             let is_open = first == group.pieces.len();
             let said = match is_open {
-                true => "Fewer".to_owned(),
-                false => format!("{left} more"),
+                true => say!(fewer).to_owned(),
+                false => say!(left_more, left),
             };
             let press = cx.listener(move |front: &mut Front, _: &ClickEvent, _, cx| {
                 front.shows_every(agent, cx);
@@ -400,7 +400,7 @@ impl Front {
         if count == 0 {
             return None;
         }
-        let said = format!("{count} being worked on now");
+        let said = say!(count_being_worked_on_now, count);
         let groups = groups.iter().map(|group| self.group(group, look, cx));
         let head = section_head("working", said, None, look);
         Some(section().child(head).children(groups))
@@ -447,9 +447,9 @@ impl Front {
             return None;
         }
         let count = self.read.waits_on_others;
-        let said = format!("{count} waiting on others");
+        let said = say!(count_waiting_on_others, count);
         let others = others.iter().map(|person| self.person(person, look, cx));
-        let within = Some("from the last 24 hours".to_owned());
+        let within = Some(say!(from_last_24_hours).to_owned());
         let head = section_head("others", said, within, look);
         Some(section().child(head).children(others))
     }
@@ -464,7 +464,7 @@ impl Front {
         let hours: Vec<Column> = hours.collect();
         let shown = Day {
             id: "work-hour",
-            named: "What finished in the last 24 hours",
+            named: say!(what_finished_in_last_24),
             columns: &hours,
             told: self.hour(),
             hand: &self.hours,
@@ -495,8 +495,8 @@ impl Front {
             .children(refused)
             .children(lines(&finished.lines, LISTED, look, cx))
             .children(more("finished", Shelf::Finished, finished, look, cx));
-        let said = format!("{} finished", design::grouped(finished.count as u64));
-        let within = Some("in the last 24 hours".to_owned());
+        let said = say!(count_finished, count = finished.count);
+        let within = Some(say!(in_last_24_hours).to_owned());
         let head = section_head("finished", said, within, look);
         Some(section().child(head).child(columns).child(rows))
     }
@@ -506,7 +506,7 @@ impl Front {
         if waiting.count == 0 {
             return None;
         }
-        let said = format!("{} waiting on something else", waiting.count);
+        let said = say!(count_waiting_on_something_else, count = waiting.count);
         let said = div()
             .min_w_0()
             .flex()
@@ -517,7 +517,7 @@ impl Front {
             .child(worded(
                 look.sizes.small,
                 look.theme.muted,
-                "from the last 24 hours",
+                say!(from_last_24_hours),
             ));
         let is_open = !waiting.lines.is_empty();
         let press = wants(Wants::Unfold(Shelf::Waiting), cx);

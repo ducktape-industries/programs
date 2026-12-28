@@ -403,13 +403,13 @@ pub(crate) fn menu(
     let menu = open.menu;
     let key = menu.key();
     let refs = forge.menu_list(menu);
-    let what = match menu != Menu::Head && open.tags {
-        true => "tags",
-        false => "branches",
+    let filters = match menu != Menu::Head && open.tags {
+        true => say!(filter_tags),
+        false => say!(filter_branches),
     };
     let filter_id = id(format!("{key}-filter"));
-    let filter = Input::new(filter_id.clone(), &open.search, format!("Filter {what}"))
-        .placeholder(format!("Filter {what}"))
+    let filter = Input::new(filter_id.clone(), &open.search, filters)
+        .placeholder(filters)
         .claims([Named::ArrowUp, Named::ArrowDown, Named::Escape].map(claimed))
         .on_key(cx.listener(move |forge, event: &KeyDownEvent, window, cx| {
             let last = forge.menu_list(menu).len().saturating_sub(1);
@@ -449,7 +449,7 @@ pub(crate) fn menu(
     if menu != Menu::Head {
         let card = forge.card().filter(|_| open.search.is_blank());
         let counts = card.map_or([None; 2], |card| [Some(card.branches), Some(card.tags)]);
-        let choices = [("branches", "Branches"), ("tags", "Tags")]
+        let choices = [("branches", say!(branches)), ("tags", say!(tags))]
             .into_iter()
             .zip(counts)
             .map(|((slug, word), count)| {
@@ -464,7 +464,7 @@ pub(crate) fn menu(
         head = head.child(
             design::segmented(
                 id(format!("{key}-kind")),
-                words::BRANCHES_OR_TAGS,
+                say!(branches_or_tags),
                 ladder,
                 theme,
                 Some(usize::from(open.tags)),
@@ -640,7 +640,7 @@ fn menu_item(
 ) -> Stateful<Div> {
     let theme = *theme;
     let name = words::ref_said(&label, is_default);
-    let note = is_default.then(|| div().text_color(theme.muted).child("default"));
+    let note = is_default.then(|| div().text_color(theme.muted).child(say!(default_in_text)));
     let item = div()
         .id(element_id)
         .w_full()
@@ -745,7 +745,7 @@ pub(crate) fn uncompared(
             id("forge-compare-gone"),
             "git-branch",
             words::branch_is_gone(&branch),
-            words::NOTHING_TO_COMPARE,
+            say!(without_it_there_is_nothing),
             ladder,
             theme,
         ),
@@ -791,7 +791,7 @@ pub(crate) fn rest_of<T>(
         forge.read_more(&query, cx);
     });
     let again = id(format!("{key}-retry"));
-    let again = design::button(again, words::TRY_AGAIN, ladder, theme, retry).small();
+    let again = design::button(again, say!(try_again), ladder, theme, retry).small();
     let tall = match ladder.touch {
         true => ladder.row_tall,
         false => design::size::CONTROL,

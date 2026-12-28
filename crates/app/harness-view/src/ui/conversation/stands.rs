@@ -54,14 +54,14 @@ fn glad(view: &Agents, agent: u64) -> Worn {
 }
 
 fn beside(record: &State, how: &How) -> String {
-    let at = |time: u64| when(record.now, time, "yesterday");
+    let at = |time: u64| when(record.now, time, say!(yesterday_in_text));
     match how {
-        How::Works => "works".to_owned(),
-        How::Stopped => "stopped on an error".to_owned(),
-        How::AsksAgain => "asks its model again".to_owned(),
-        How::Waits(_, since) => format!("waits, since {}", at(*since)),
-        How::Answered(answered) => format!("answered {}", at(answered.at)),
-        How::Rests => "rests".to_owned(),
+        How::Works => say!(works).to_owned(),
+        How::Stopped => say!(stopped_on_error_in_text).to_owned(),
+        How::AsksAgain => say!(asks_its_model_again).to_owned(),
+        How::Waits(_, since) => say!(waits_since_since, since = at(*since)),
+        How::Answered(answered) => say!(answered_at_in_text, at = at(answered.at)),
+        How::Rests => say!(rests).to_owned(),
     }
 }
 
@@ -86,7 +86,7 @@ fn others(view: &Agents, record: &State, page: &[(u64, &Bearing)]) -> Vec<(Weare
 }
 
 fn after(answered: &Answered) -> String {
-    let took = format!("after {}", lasted(answered.took));
+    let took = say!(after_took, took = lasted(answered.took));
     let taken = answered.steps.filter(|taken| *taken > 0).map(steps);
     [Some(took), taken]
         .into_iter()
@@ -130,7 +130,7 @@ impl Stood {
                 )
             });
         }
-        let at = |time: u64| when(record.now, time, "yesterday");
+        let at = |time: u64| when(record.now, time, say!(yesterday_in_text));
         let stirring = |stirs: Stirs| view.faces().stirring(agent, Some(stirs));
         let how = record.how(lead);
         Some(match &how {
@@ -144,39 +144,39 @@ impl Stood {
                     worn: stirring(Stirs::AtWork { called: false }),
                     rim: Some(rim),
                     act: Some((doing.drawn_as().to_owned(), doing.act())),
-                    ..plain("Working now".to_owned(), Ink::Agent, None)
+                    ..plain(say!(working_now).to_owned(), Ink::Agent, None)
                 }
             }
             How::Stopped => {
                 let failed = bearing.failed.as_ref();
-                let aside = failed.map(|failed| format!("at {}", at(failed.time)));
+                let aside = failed.map(|failed| say!(at_time, time = at(failed.time)));
                 Stood {
                     worn: stirring(Stirs::Stuck),
                     rim: Some(Rim::Stopped),
-                    ..plain("Stopped on an error".to_owned(), Ink::Danger, aside)
+                    ..plain(say!(stopped_on_error).to_owned(), Ink::Danger, aside)
                 }
             }
             How::AsksAgain => plain(
-                "Asking its model again".to_owned(),
+                say!(asking_its_model_again).to_owned(),
                 Ink::Muted,
-                Some("by itself".to_owned()),
+                Some(say!(by_itself).to_owned()),
             ),
             How::Waits(hold, since) => waits(view, &record, agent, (hold, at(*since)), plain),
             How::Answered(answered) => Stood {
                 worn: glad(view, agent),
                 ..plain(
-                    format!("Answered {}", at(answered.at)),
+                    say!(answered_at, at = at(answered.at)),
                     Ink::Plain,
                     Some(after(answered)),
                 )
             },
             How::Rests => {
                 let said = match bearing.row.closed {
-                    true => "Closed",
-                    false => "At rest",
+                    true => say!(closed),
+                    false => say!(at_rest),
                 };
                 let since =
-                    moved_at(bearing.row.last_time).map(|last| format!("since {}", at(last)));
+                    moved_at(bearing.row.last_time).map(|last| say!(since_last, last = at(last)));
                 plain(said.to_owned(), Ink::Muted, since)
             }
         })
@@ -245,7 +245,13 @@ impl Stood {
         let Look { ladder, theme, .. } = look;
         if self.is_rewound {
             let back = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.back_to_now(cx));
-            let button = design::button("conversation-to-now", "Back to now", ladder, theme, back);
+            let button = design::button(
+                "conversation-to-now",
+                say!(back_to_now),
+                ladder,
+                theme,
+                back,
+            );
             return Some(button.kind(design::Kind::Outline).into_any_element());
         }
         let (label, link) = self.write.clone()?;
@@ -302,18 +308,18 @@ fn waits(
     let me = view.me.filter(|me| hold.is_on(*me));
     let Some(me) = me else {
         let held = held_by(hold, agent, view.called(), &view.waits());
-        let said = format!("Waits {held}");
-        return plain(said, Ink::Muted, Some(format!("since {since}")));
+        let said = say!(waits_held, held);
+        return plain(said, Ink::Muted, Some(say!(since_since, since)));
     };
     let asked = record.last_said_to(me);
     let place = asked.map(|place| said_in(view, record, &place.resource()));
-    let since = format!("since {since}");
+    let since = say!(since_since, since);
     let aside = [place, Some(since)].into_iter().flatten();
     Stood {
         worn: view.faces().stirring(agent, Some(Stirs::Asking)),
         rim: Some(Rim::AsksAPerson),
         ..plain(
-            "Waits for your answer".to_owned(),
+            say!(waits_for_your_answer).to_owned(),
             Ink::Warning,
             Some(aside.collect::<Vec<_>>().join(", ")),
         )

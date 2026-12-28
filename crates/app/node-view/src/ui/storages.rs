@@ -96,10 +96,10 @@ pub(super) fn title(view: &Nodes, page: &Page) -> String {
     match page {
         Page::Form => match &view.storages.draft.changes {
             Some(name) => name.clone(),
-            None => words::ADD_STORAGE.to_owned(),
+            None => say!(add_storage).to_owned(),
         },
         Page::One(name) | Page::TakeOut(name) => name.clone(),
-        Page::List | Page::BringBack => words::STORAGE.to_owned(),
+        Page::List | Page::BringBack => say!(storage).to_owned(),
     }
 }
 
@@ -168,7 +168,7 @@ fn stored(
 ) -> Option<Stateful<Div>> {
     let section = design::section(theme).id("nodes-storages").child(head(
         "nodes-storages-title",
-        words::STORAGE,
+        say!(storage),
         ladder,
         theme,
     ));
@@ -187,7 +187,8 @@ fn stored(
         }
         Loadable::Idle | Loadable::Loading(_) => {
             let id = "nodes-storages-loading";
-            let kept = design::coming(id, words::READING_STORAGES, ladder, theme).inset();
+            let kept =
+                design::coming(id, say!(reading_where_files_are_kept), ladder, theme).inset();
             let kept = kept.rows(design::Lead::Nothing, design::placeholder::ROWS);
             Some(section.child(kept.build()))
         }
@@ -203,11 +204,11 @@ fn none_yet(
     cx: &mut Context<Nodes>,
 ) -> Stateful<Div> {
     let section = section
-        .child(design::quiet(words::NO_STORAGES, theme))
-        .child(design::quiet(words::A_STORAGE, theme))
+        .child(design::quiet(say!(this_network_has_none_every), theme))
+        .child(design::quiet(say!(storage_keeps_contents_of_files), theme))
         .children(gathering(view, kept, ladder, theme));
     if !view.voting.votes() {
-        return section.child(design::quiet(words::VOTERS_ADD, theme));
+        return section.child(design::quiet(say!(storage_is_added_by_validators), theme));
     }
     let safe = kept.readers.is_empty();
     let first = (!safe).then(|| words::update_first(&kept.readers));
@@ -220,7 +221,7 @@ fn none_yet(
                 .map(|open| verbs([open.into_any_element()])),
         )
         .child(adds(
-            (words::ADD_STORAGE, Kind::Primary, safe),
+            (say!(add_storage), Kind::Primary, safe),
             ladder,
             theme,
             cx,
@@ -257,7 +258,7 @@ fn listed(
     let moving = doing.contains(&Doing::Taking) || doing.contains(&Doing::Giving);
     let section = section
         .children(gathering(view, kept, ladder, theme))
-        .children(moving.then(|| design::quiet(words::WORKS_MEANWHILE, theme)))
+        .children(moving.then(|| design::quiet(say!(everything_works_as_usual_meanwhile), theme)))
         .children(only_one(view, kept).map(|words| told(words, theme.warning, ladder)));
     if !view.voting.votes() {
         return section.child(design::quiet(
@@ -275,7 +276,7 @@ fn listed(
             cx,
         ))
         .child(adds(
-            (words::ADD_ANOTHER, Kind::Outline, true),
+            (say!(add_another), Kind::Outline, true),
             ladder,
             theme,
             cx,
@@ -314,13 +315,13 @@ fn amounts(
     let (here, gone) = (stowage.here.bytes, stowage.gone.bytes);
     let shown = match (gives, kept.copies) {
         (true, _) => vec![
-            (words::BACK_HERE, here, ""),
-            (words::ONLY_IN_STORAGE, gone, words::OFF_THIS_NODE),
+            (say!(back_on_this_node), here, ""),
+            (say!(only_in_storage), gone, say!(off_this_nodes_disk)),
         ],
-        (false, 0) => vec![(words::ON_THIS_NODE, here, "")],
+        (false, 0) => vec![(say!(on_this_node), here, "")],
         (false, _) => vec![
-            (words::IN_STORAGE, gone, words::OFF_THIS_NODE),
-            (words::NOT_MOVED, here, words::STILL_HERE),
+            (say!(in_storage), gone, say!(off_this_nodes_disk)),
+            (say!(not_moved_yet), here, say!(still_on_this_node)),
         ],
     };
     let figures = shown.iter().map(|&(label, amount, note)| {
@@ -341,7 +342,13 @@ fn amounts(
     if moves && !stands {
         let share = parts::share(shown[0].1, here + gone);
         let colour = theme.foreground;
-        let bar = design::bar("nodes-storages-moved", words::MOVED, share, colour, theme);
+        let bar = design::bar(
+            "nodes-storages-moved",
+            say!(files_moved_off_this_node),
+            share,
+            colour,
+            theme,
+        );
         parts.push(bar.into_any_element());
     }
     if !kept.counted() {
@@ -352,34 +359,34 @@ fn amounts(
 
 fn state(doing: &Doing) -> Option<(&'static str, Tone)> {
     match doing {
-        Doing::Stopped(_) => Some((words::STOPPED, Tone::Danger)),
-        Doing::Taking => Some((words::TAKING, Tone::Warning)),
-        Doing::Giving => Some((words::GIVING, Tone::Warning)),
-        Doing::Full => Some((words::FULL, Tone::Good)),
+        Doing::Stopped(_) => Some((say!(stopped), Tone::Danger)),
+        Doing::Taking => Some((say!(taking_files), Tone::Warning)),
+        Doing::Giving => Some((say!(giving_files_back), Tone::Warning)),
+        Doing::Full => Some((say!(has_every_file), Tone::Good)),
         Doing::Unknown => None,
     }
 }
 
 fn node_words(view: &Nodes, node: &[u8]) -> String {
     match view.stowed().is_told_by(node) {
-        true => words::THIS_NODE.to_owned(),
-        false => format!("node {}", design::short_hex(&abi::hex(node))),
+        true => say!(this_node_in_text).to_owned(),
+        false => say!(node_node, node = design::short_hex(&abi::hex(node))),
     }
 }
 
 fn node_heard(view: &Nodes, node: &[u8]) -> String {
     match view.stowed().is_told_by(node) {
-        true => words::THIS_NODE.to_owned(),
+        true => say!(this_node_in_text).to_owned(),
         false => {
             let key = design::short_hex(&abi::hex(node));
-            format!("node {}", design::spelled(&key))
+            say!(node_by_key, key = design::spelled(&key))
         }
     }
 }
 
 fn whereabouts(kept: &Kept, storage: &Storage, node: String) -> String {
     let kind = kept.kind(&storage.program);
-    format!("{kind}, run by {node}")
+    say!(kind_run_by_node, kind, node)
 }
 
 fn row(
@@ -450,7 +457,7 @@ fn row(
         .children(held.map(|held| design::row_caption(held, ladder, theme)));
     let row = design::pressed_row(row, ladder)
         .role(Role::Button)
-        .aria_label(format!("Storage {}", storage.name))
+        .aria_label(say!(storage_name, name = storage.name))
         .aria_description(design::heard(says.into_iter().flatten()))
         .focusable()
         .on_click(opens);
@@ -474,7 +481,7 @@ fn gathering(view: &Nodes, kept: &Kept, ladder: &Ladder, theme: &Theme) -> Vec<D
     let waiting = motions.waiting.iter().filter_map(|waiting| {
         let storage = storages::gathering(waiting.motion.as_ref()?)?;
         let id = SharedString::from(format!("nodes-storage-vote-{}", storage.name));
-        let word = design::status(id, words::GATHERING, Tone::Warning, theme);
+        let word = design::status(id, say!(vote_gathering), Tone::Warning, theme);
         let line = design::section_bar(
             design::row_title(storage.name.clone(), ladder, theme),
             word.text_type(ladder.secondary),
@@ -500,7 +507,7 @@ fn back(page: Page, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> 
     let press = clicked(cx, move |view, cx| {
         view.storage_page_shown(page.clone(), cx);
     });
-    let back = || design::back_button("nodes-storage-page", words::STORAGE, press, ladder, theme);
+    let back = || design::back_button("nodes-storage-page", say!(storage), press, ladder, theme);
     let is_beside = !design::one_page(super::list::WIDTH, cx);
     is_beside.then(back)
 }
@@ -530,10 +537,10 @@ fn one(
     if let Some(stowage) = stowage {
         let (held, lacked) = held(stowage, listed);
         let held = words::pieces(held.blobs, held.bytes);
-        facts.push(fact(words::HAS.into(), held));
+        facts.push(fact(say!(has).into(), held));
         if lacked.blobs > 0 {
             let lacked = words::pieces(lacked.blobs, lacked.bytes);
-            facts.push(fact(words::LACKS.into(), lacked));
+            facts.push(fact(say!(lacks).into(), lacked));
         }
     }
     let runs_on = div()
@@ -541,8 +548,8 @@ fn one(
         .child(node_words(view, &storage.node));
     let runs_on = design::read_as(runs_on, node_heard(view, &storage.node));
     let kind = kept.kind(&storage.program).to_owned();
-    facts.push(fact(words::KIND.into(), kind));
-    facts.push(design::fact(words::RUNS_ON, runs_on, ladder, theme));
+    facts.push(fact(say!(kind).into(), kind));
+    facts.push(design::fact(say!(runs_on), runs_on, ladder, theme));
     let set = settings(listed).into_iter().enumerate();
     facts.extend(set.map(|(index, (label, value))| {
         let id = format!("nodes-storage-setting-{index}");
@@ -603,7 +610,7 @@ fn one_verbs(
     if mine {
         let changed = name.clone();
         let press = clicked(cx, move |view, cx| view.change_storage(changed.clone(), cx));
-        let label = words::CHANGE_SETTINGS;
+        let label = say!(change_settings);
         let kind = if stopped {
             Kind::Primary
         } else {
@@ -615,7 +622,7 @@ fn one_verbs(
     if mine && stopped {
         let tried = name.clone();
         let press = clicked(cx, move |view, cx| view.try_storage(tried.clone(), cx));
-        let (id, label) = ("nodes-storage-try", words::TRY_AGAIN);
+        let (id, label) = ("nodes-storage-try", say!(try_again));
         let again = button(id, label, Kind::Outline, press, ladder, theme);
         shown.push(again.into_any_element());
     }
@@ -624,7 +631,7 @@ fn one_verbs(
         let press = clicked(cx, move |view, cx| {
             view.storage_page_shown(Page::TakeOut(out.clone()), cx);
         });
-        let (id, label) = ("nodes-storage-out", words::TAKE_OUT);
+        let (id, label) = ("nodes-storage-out", say!(take_out));
         let out = button(id, label, Kind::Outline, press, ladder, theme);
         shown.push(out.into_any_element());
     }
@@ -691,7 +698,7 @@ fn asked(view: &Nodes, ask: Ask, ladder: &Ladder, theme: &Theme, cx: &mut Contex
         Kind::Primary => Kind::Outline,
         _ => Kind::Primary,
     };
-    let no = button("nodes-storage-no", words::CANCEL, other, no, ladder, theme);
+    let no = button("nodes-storage-no", say!(cancel), other, no, ladder, theme);
     verbs([yes.into_any_element(), no.into_any_element()])
 }
 
@@ -719,9 +726,9 @@ fn asks_to_take_out(view: &Nodes, kept: &Kept, name: &str) -> Question {
     let left = kept.each.len().saturating_sub(1) as u32;
     let is_fewer = left < kept.copies;
     lines.extend(is_fewer.then(|| (words::fewer(left, kept.copies), false)));
-    lines.push((words::STAYS_THERE.to_owned(), false));
+    lines.push((say!(what_it_has_stays_there).to_owned(), false));
     Question {
-        title: format!("{} {name}?", words::TAKE_OUT),
+        title: say!(take_out_name, name),
         lines,
         is_safe,
     }
@@ -739,8 +746,8 @@ fn take_out(
     let name = &listed.storage.name;
     let asks = asks_to_take_out(view, kept, name);
     let (label, kind) = match asks.is_safe {
-        true => (words::TAKE_OUT, Kind::Primary),
-        false => (words::TAKE_OUT_ANYWAY, Kind::Outline),
+        true => (say!(take_out), Kind::Primary),
+        false => (say!(take_out_anyway), Kind::Outline),
     };
     let ask = Ask {
         label,
@@ -761,9 +768,9 @@ fn asks_to_bring_back(view: &Nodes) -> Question {
     };
     let is_safe = short.is_none();
     let fetched = gone.map(|gone| (words::fetches(gone), false));
-    let meanwhile = Some((words::OPENS_MEANWHILE.to_owned(), false));
+    let meanwhile = Some((say!(files_open_as_usual_meanwhile).to_owned(), false));
     Question {
-        title: words::BRING_BACK_ASKED.to_owned(),
+        title: say!(keep_every_file_on_validators).to_owned(),
         lines: [fetched, meanwhile, short].into_iter().flatten().collect(),
         is_safe,
     }
@@ -777,7 +784,7 @@ fn bring_back(
     cx: &mut Context<Nodes>,
 ) -> Stateful<Div> {
     let ask = Ask {
-        label: words::BRING_BACK,
+        label: say!(bring_back),
         kind: Kind::Outline,
         asked: vec![storages::copies(0)],
         back: Page::List,

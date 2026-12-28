@@ -28,7 +28,7 @@ struct State {
     held: Vec<Request>,
     events: Vec<Event>,
     after_frame: Vec<Hook>,
-    declared: Option<&'static [methods::Capability]>,
+    declared: Option<Vec<methods::Capability>>,
     pieces: Vec<Piece>,
     store: Rc<RefCell<Store>>,
     standing: HashMap<String, Vec<Watcher>>,
@@ -469,7 +469,7 @@ impl FakeHost {
             }
         }
     }
-    pub(super) fn declare(&self, capabilities: &'static [methods::Capability]) {
+    pub(super) fn declare(&self, capabilities: Vec<methods::Capability>) {
         self.0.borrow_mut().declared = Some(capabilities);
     }
     pub(super) fn same(&self, other: &FakeHost) -> bool {
@@ -542,6 +542,7 @@ impl FakeHost {
         }
         if let Some(capability) = state
             .declared
+            .as_deref()
             .and_then(|declared| frame.undeclared(declared))
         {
             let name = capability.as_str();
@@ -576,7 +577,7 @@ impl FakeHost {
                 unread.unwrap_or_default(),
             );
             if let (Some(declared), Some((capability, _)), false) = (
-                state.declared,
+                &state.declared,
                 methods::Capability::of_kind(&request.kind),
                 request.kind == methods::HostMethods::KIND,
             ) {
@@ -613,6 +614,8 @@ impl FakeHost {
                             )),
                             done: true,
                         })
+                    } else if asks_for_its_networks_words(&state, target, request) {
+                        Some(says_nothing_itself(request.id))
                     } else if let Some(answer) = find(&mut state.asks, kind, target) {
                         let answered = answer(request);
                         held = answered.is_none();
@@ -1091,6 +1094,9 @@ fn stood(state: &mut State, request: &Request, target: Option<&str>) -> Option<O
             done: true,
         }));
     }
+    if asks_for_its_networks_words(state, Some(&target), request) {
+        return Some(Some(says_nothing_itself(request.id)));
+    }
     let question = Request {
         id: request.id,
         kind: "program.query".to_owned(),
@@ -1120,6 +1126,31 @@ fn stood(state: &mut State, request: &Request, target: Option<&str>) -> Option<O
             done: true,
         },
     }))
+}
+
+/// The question the kit asks for itself, once a test says what its reader reads. A handler that
+/// takes every program's questions is not asked it: only one given for the profile alone is.
+fn asks_for_its_networks_words(state: &State, target: Option<&str>, request: &Request) -> bool {
+    use profile_contract::{Contract, PROGRAM, Query};
+    let given = ("program.query".to_owned(), Some(PROGRAM.to_owned()));
+    if target != Some(PROGRAM) || state.asks.contains_key(&given) {
+        return false;
+    }
+    let is_question = matches!(request.kind.as_str(), "program.query" | WATCH);
+    let asked = || methods::Query::<Contract>::decode_request(&request.payload);
+    is_question && matches!(asked(), Ok(Query::Spoken { .. }))
+}
+
+/// A network that puts no line of its own.
+fn says_nothing_itself(id: u64) -> Event {
+    Event::Response {
+        id,
+        result: Err(Error::new(
+            ::error::code::UNKNOWN_PROGRAM,
+            "no program here keeps a network's own words",
+        )),
+        done: true,
+    }
 }
 
 fn answered(state: &mut State, target: &str, question: &Request) -> Option<Result<Vec<u8>, Error>> {

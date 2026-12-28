@@ -21,11 +21,7 @@ mod update;
 mod vote;
 mod words;
 
-pub use words::{NONE_MATCH, joined, searched, title};
-
-const TITLE: &str = "Software";
-const TAKEN_FIRST: &str = "The validators' computers take the new code first. Enough of them have to be on for this, and it can take a few minutes.";
-const PRESS_AGAIN: &str = "Everything is ready. Press once more to go on.";
+pub use words::{joined, searched, title};
 
 #[derive(Clone, Copy)]
 struct On<'a> {
@@ -61,7 +57,8 @@ fn went(on: On, acts: &[Busy]) -> Vec<Div> {
     };
     let problems = on.view.said(acts).iter().enumerate().map(refused);
     let again = on.view.needs_press(acts).then(|| {
-        let line = design::quiet(PRESS_AGAIN, on.theme).id("apps-press-again");
+        let line =
+            design::quiet(say!(everything_is_ready_press_once), on.theme).id("apps-press-again");
         div().child(design::announced(line))
     });
     problems.chain(again).collect()
@@ -70,7 +67,9 @@ fn went(on: On, acts: &[Busy]) -> Vec<Div> {
 /// What the press waits for while code of it is on its way to the network (`puts.rs`).
 fn under_way(on: On, busy: Busy) -> Option<Stateful<Div>> {
     let waits = on.view.is_putting && on.view.busy == Some(busy);
-    waits.then(|| design::quiet(TAKEN_FIRST, on.theme).id("apps-under-way"))
+    waits.then(|| {
+        design::quiet(say!(validators_computers_take_new_code), on.theme).id("apps-under-way")
+    })
 }
 
 fn unread(id: &'static str, words: impl Into<SharedString>, on: On) -> Div {
@@ -86,7 +85,7 @@ fn at_the_validators(on: On, path: &[&str]) -> Option<String> {
 
 fn to_network_settings(id: &'static str, on: On) -> Option<Div> {
     let link = at_the_validators(on, &["settings"])?;
-    let verb = design::open_button(id, "Open Network settings", link, on.ladder, on.theme);
+    let verb = design::open_button(id, say!(open_network_settings), link, on.ladder, on.theme);
     Some(div().flex().child(verb))
 }
 
@@ -139,7 +138,7 @@ fn pane(on: On, place: &Place, by: Named, cx: &mut Context<Software>) -> Statefu
 }
 
 fn shown(on: On, cx: &mut Context<Software>) -> AnyElement {
-    let page = || design::page("apps-page", TITLE, Nav::Child, on.ladder, on.theme);
+    let page = || design::page("apps-page", say!(software), Nav::Child, on.ladder, on.theme);
     let place = on.view.place();
     let on_its_page = on.one_page && on.view.is_on_its_page();
     if on_its_page {
@@ -180,9 +179,9 @@ fn unlisted(
     theme: &Theme,
     cx: &mut Context<Software>,
 ) -> AnyElement {
-    let page = design::page("apps-page", TITLE, Nav::Child, ladder, theme);
+    let page = design::page("apps-page", say!(software), Nav::Child, ladder, theme);
     let Loadable::Failed(refusal) = &*view.roster else {
-        let apps = design::coming("apps-reading", "Reading what runs here", ladder, theme);
+        let apps = design::coming("apps-reading", say!(reading_what_runs_here), ladder, theme);
         let apps = apps.rows(design::Lead::Icon, design::placeholder::PAGE);
         return page.child(apps.build()).into_any_element();
     };

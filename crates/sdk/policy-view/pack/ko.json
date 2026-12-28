@@ -1,0 +1,298 @@
+{
+  "access_roles_lists_name_no": [
+    "the access role's lists name no group and no vote, so these writers can't be set there too",
+    "access의 쓰기 목록은 그룹이나 투표를 지원하지 않아 같은 쓰기 권한을 설정할 수 없습니다"
+  ],
+  "ada_or_12": [
+    "Ada or #12",
+    "Ada 또는 #12"
+  ],
+  "agents_conversations": [
+    "Agents' conversations",
+    "에이전트의 대화"
+  ],
+  "and": [
+    "and",
+    "및"
+  ],
+  "anyone": [
+    "Anyone",
+    "누구나"
+  ],
+  "anyone_no_policy_yet": [
+    "Anyone (no policy yet)",
+    "누구나 (아직 정책 없음)"
+  ],
+  "can_edit": [
+    "Can edit",
+    "수정할 수 있는 사람"
+  ],
+  "can_edit_reader": [
+    "Can edit: {reader}",
+    "수정할 수 있는 사람: {reader}"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "change_policy": [
+    "Change policy…",
+    "정책 바꾸기…"
+  ],
+  "change_policy_of_label": [
+    "Change the policy of {label}",
+    "{label}의 정책 바꾸기"
+  ],
+  "chat_channels": [
+    "Chat channels",
+    "채팅 채널"
+  ],
+  "chat_messages": [
+    "Chat messages",
+    "채팅 메시지"
+  ],
+  "count_of_items": [
+    "{count, plural, one {# item} other {# items}}",
+    "항목 {count}개"
+  ],
+  "counted_items": [
+    "{counted}+ items",
+    "항목 {counted}개 이상"
+  ],
+  "egress_services": [
+    "Egress services",
+    "Egress 서비스"
+  ],
+  "every_language": [
+    "Every language",
+    "모든 언어"
+  ],
+  "everything": [
+    "Everything",
+    "전체"
+  ],
+  "everything_in_program": [
+    "Everything in {program}",
+    "{program} 전체"
+  ],
+  "files_and_folders": [
+    "Files and folders",
+    "파일과 폴더"
+  ],
+  "find": [
+    "Find",
+    "찾기"
+  ],
+  "find_new_owner": [
+    "Find the new owner",
+    "새 소유자 찾기"
+  ],
+  "finding": [
+    "Finding…",
+    "찾는 중…"
+  ],
+  "first_and_last": [
+    "{first} and {last}",
+    "{first}, {last}"
+  ],
+  "first_rest_and_last": [
+    "{first}, {rest} and {last}",
+    "{first}, {rest}, {last}"
+  ],
+  "forge_changes": [
+    "Forge changes",
+    "Forge 변경 사항"
+  ],
+  "forge_repositories": [
+    "Forge repositories",
+    "Forge 저장소"
+  ],
+  "forge_repository_settings": [
+    "Forge repository settings",
+    "Forge 저장소 설정"
+  ],
+  "forge_reviews": [
+    "Forge reviews",
+    "Forge 리뷰"
+  ],
+  "in_use": [
+    "In use",
+    "사용 중"
+  ],
+  "in_use_who": [
+    "In use · {who}",
+    "사용 중 · {who}"
+  ],
+  "items_in_text": [
+    "items",
+    "항목"
+  ],
+  "its_items_follow_to_now": [
+    "Its items follow #{to} now.",
+    "이제 이 항목들에는 #{to} 정책이 적용됩니다."
+  ],
+  "kept_from_through": [
+    "{kept} · from #{through}",
+    "{kept} · #{through}에서 옴"
+  ],
+  "language_packs": [
+    "Language packs",
+    "언어팩"
+  ],
+  "message_by_author": [
+    "A message by {author}",
+    "{author}의 메시지"
+  ],
+  "message_that_is_gone": [
+    "A message that is gone",
+    "사라진 메시지"
+  ],
+  "message_you_cant_read": [
+    "A message you can't read",
+    "읽을 수 없는 메시지"
+  ],
+  "name_becomes_owner_of_label": [
+    "{name} becomes the owner of {label}. You can't take it back: only {name} can give it back to you.",
+    "{label} 소유자가 {name, particle, 으로/로} 바뀝니다. 직접 되돌릴 수는 없고, {name}만 다시 넘겨줄 수 있습니다."
+  ],
+  "new_owner": [
+    "New owner",
+    "새 소유자"
+  ],
+  "no_account_goes_by_that": [
+    "No account goes by that.",
+    "일치하는 계정이 없습니다."
+  ],
+  "no_items_are_linked_to": [
+    "No items are linked to it",
+    "연결된 항목이 없습니다"
+  ],
+  "no_policy_has_this_number": [
+    "No policy has this number.",
+    "이 번호의 정책이 없습니다."
+  ],
+  "only_alone": [
+    "Only {alone}",
+    "{alone}만"
+  ],
+  "only_its_owner": [
+    "Only its owner",
+    "소유자만"
+  ],
+  "owner": [
+    "Owner",
+    "소유자"
+  ],
+  "owner_owner": [
+    "Owner: {owner}",
+    "소유자: {owner}"
+  ],
+  "pick_policy_that_says_who": [
+    "Pick the policy that says who may change it besides you.",
+    "나 외에 누가 수정할 수 있는지 정하는 정책을 고르세요."
+  ],
+  "policy": [
+    "Policy",
+    "정책"
+  ],
+  "policy_named": [
+    "Policy: {named}",
+    "정책: {named}"
+  ],
+  "program_may_still_name_this": [
+    "A program may still name this policy in its own settings, such as an egress route; ownership doesn't list those.",
+    "프로그램이 egress 경로 같은 자체 설정에서 이 정책을 사용 중일 수 있습니다. 이런 설정은 ownership 목록에 표시되지 않습니다."
+  ],
+  "reading_policy": [
+    "Reading the policy",
+    "정책을 불러오는 중"
+  ],
+  "reading_who_can_edit_it": [
+    "Reading who can edit it",
+    "수정 권한을 불러오는 중"
+  ],
+  "reading_your_policies": [
+    "Reading your policies",
+    "내 정책을 불러오는 중"
+  ],
+  "relink_has_no_policy_slot": [
+    "a Relink has no policy slot: {why}",
+    "Relink에 정책을 지정할 필드가 없습니다: {why}"
+  ],
+  "replaced_by_to": [
+    "Replaced by #{to}",
+    "#{to} 정책으로 대체됨"
+  ],
+  "repo_change_review_review": [
+    "{repo} #{change}, review {review}",
+    "{repo} #{change}, 리뷰 {review}"
+  ],
+  "retired": [
+    "Retired",
+    "사용 종료"
+  ],
+  "room_that_is_gone": [
+    "A room that is gone",
+    "사라진 대화방"
+  ],
+  "several_accounts_go_by_that": [
+    "Several accounts go by that name: type the number.",
+    "같은 이름의 계정이 여러 개입니다. 계정 번호를 입력하세요."
+  ],
+  "state": [
+    "State",
+    "상태"
+  ],
+  "transfer": [
+    "Transfer",
+    "소유권 이전"
+  ],
+  "transfer_ellipsis": [
+    "Transfer…",
+    "소유권 이전…"
+  ],
+  "transfer_label": [
+    "Transfer {label}",
+    "{label} 소유권 이전"
+  ],
+  "transfer_to_name": [
+    "Transfer to {name}",
+    "{name}에게 소유권 이전"
+  ],
+  "type_name_or_account_number": [
+    "Type a name or an account number.",
+    "이름이나 계정 번호를 적으세요."
+  ],
+  "under_this_policy": [
+    "Under this policy",
+    "이 정책이 적용되는 항목"
+  ],
+  "validators_vote": [
+    "the validators' vote",
+    "검증인 투표"
+  ],
+  "who_can_edit": [
+    "Who can edit",
+    "수정할 수 있는 사람"
+  ],
+  "who_can_edit_label": [
+    "Who can edit {label}",
+    "{label, particle, 을/를} 고칠 수 있는 사람"
+  ],
+  "who_should_own_it_their": [
+    "Who should own it: their name or account number.",
+    "새 소유자의 이름이나 계정 번호를 적으세요."
+  ],
+  "working": [
+    "Working…",
+    "처리 중…"
+  ],
+  "you": [
+    "You",
+    "나"
+  ],
+  "you_in_text": [
+    "you",
+    "나"
+  ]
+}

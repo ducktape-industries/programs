@@ -14,7 +14,6 @@ use crate::Forge;
 const REPO: &str = "forge-repo-policy";
 const CHANGE: &str = "forge-change-policy";
 const SETTINGS: &str = "forge-settings-policy";
-const SETTINGS_WHO: &str = "Who can change settings";
 
 impl Forge {
     pub(crate) fn reader(&self) -> Option<Party> {
@@ -35,7 +34,7 @@ impl Forge {
         Some(Item {
             program: self.program().to_owned(),
             key: forge_contract::owned_settings_key(&name),
-            label: Label::Name(format!("{name}'s settings")),
+            label: Label::Name(say!(name_s_settings, name)),
         })
     }
 
@@ -44,7 +43,7 @@ impl Forge {
         Some(Item {
             program: self.program().to_owned(),
             key: forge_contract::owned_change_key(&repo, n),
-            label: Label::Name(format!("change #{n}")),
+            label: Label::Name(say!(change_n, n)),
         })
     }
 
@@ -188,7 +187,7 @@ pub(crate) fn settings_row(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Opt
     let settings = forge.settings_policy.standing(&forge.settings_item()?)?;
     settings.record.as_ref()?;
     let policy = &forge.settings_policy;
-    policy.row_titled(SETTINGS, SETTINGS_WHO, ladder, theme)
+    policy.row_titled(SETTINGS, say!(who_can_change_settings), ladder, theme)
 }
 
 pub(crate) fn change_row(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {

@@ -83,7 +83,10 @@ fn sheet(
         view.close_menu(cx);
     });
     let (id, foot) = match menu.which {
-        SOUND => ("huddle-sound", Some(words::MICROPHONE_FOLLOWS)),
+        SOUND => (
+            "huddle-sound",
+            Some(say!(microphone_follows_airpods_or_headset)),
+        ),
         Which::Invite => ("huddle-invite", None),
         Which::Here => {
             let sheet = design::sheet("huddle-here-sheet", words::menu(menu.which), ladder, theme);
@@ -247,7 +250,7 @@ fn nothing(index: usize, row: Row, ladder: &Ladder, theme: &Theme) -> Stateful<D
 fn unsupported(cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
     design::page(
         "huddle-unsupported-page",
-        words::HUDDLE,
+        say!(huddle),
         super::entry::nav(cx),
         ladder,
         theme,
@@ -257,8 +260,8 @@ fn unsupported(cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> impl
         design::empty_state(
             "huddle-unsupported",
             VIDEO_OFF,
-            words::UNSUPPORTED,
-            words::UNSUPPORTED_DETAIL,
+            say!(no_camera_or_microphone_in),
+            say!(this_copy_of_ducktape_was),
             ladder,
             theme,
         ),

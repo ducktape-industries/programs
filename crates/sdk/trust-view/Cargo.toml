@@ -12,3 +12,6 @@ identity-contract = { path = "../../system/identity/contract" }
 program = { path = "../program" }
 serde.workspace = true
 view = { path = "../view" }
+
+[build-dependencies]
+sentences = { path = "../sentences" }

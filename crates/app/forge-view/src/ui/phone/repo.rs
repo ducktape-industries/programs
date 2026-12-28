@@ -47,7 +47,7 @@ pub(super) fn render(
     under.push(strip(forge, cx, ladder, theme).into_any_element());
     under.push(tabs::shown(forge, cx, ladder, theme).into_any_element());
     page.children(parts::under_the_title(
-        ("forge-repo-whole", "The repository"),
+        ("forge-repo-whole", say!(the_repository)),
         under,
         ladder,
     ))
@@ -63,7 +63,7 @@ fn archived_row(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
         .pt(design::space::LG)
         .child(parts::badge(
             id("forge-repo-archived"),
-            words::ARCHIVED,
+            say!(archived),
             parts::Tint::Warn,
             ladder,
             theme,
@@ -80,7 +80,7 @@ fn copy_button(
     let url = forge.repo_link(name);
     parts::copy_button(
         "forge-repo-copy",
-        ["copy", "Copy the address", "Address copied"],
+        ["copy", say!(copy_address), say!(address_copied)],
         Some(url),
         forge,
         cx,
@@ -93,7 +93,7 @@ fn about_button(cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> impl
     design::icon_button(
         id("forge-dock-about"),
         design::icon("info", ladder.icon),
-        "About",
+        say!(about),
         ladder,
         theme,
         about,
@@ -108,7 +108,7 @@ fn ref_row(
     theme: &Theme,
 ) -> Stateful<Div> {
     let label = match forge.is_unborn() {
-        true => words::NO_REFS_YET.to_owned(),
+        true => say!(no_refs_in_text).to_owned(),
         false => ref_label(&forge.head_name()),
     };
     let open = cx.listener(|forge, event: &ClickEvent, window, cx| {
@@ -133,7 +133,7 @@ fn ref_row(
                 theme,
                 open,
             )
-            .picks(words::BRANCH_OR_TAG),
+            .picks(say!(branch_or_tag)),
         )
         .child(address)
 }
@@ -142,19 +142,23 @@ fn strip(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
     let tabs = RepoTab::ALL;
     let active = forge.on_page.tab_cursor.unwrap_or(forge.nav().tab);
     let at = |tab: RepoTab| tabs.iter().position(|it| *it == tab).unwrap_or(0);
-    let bar = design::composite(id("forge-tab-list"), Role::TabList, "Repository")
-        .orientation(design::Orientation::Horizontal)
-        .wrap()
-        .active(at(active), tabs.len())
-        .on_move(cx.processor(move |forge, index: usize, _, cx| {
-            forge.on_page.tab_cursor = tabs.get(index).copied();
-            cx.notify();
-        }))
-        .on_press(cx.listener(move |forge, press: &design::Press, _, cx| {
-            if let Some(tab) = tabs.get(press.index) {
-                forge.open_tab(*tab, cx);
-            }
-        }));
+    let bar = design::composite(
+        id("forge-tab-list"),
+        Role::TabList,
+        say!(repository_heading),
+    )
+    .orientation(design::Orientation::Horizontal)
+    .wrap()
+    .active(at(active), tabs.len())
+    .on_move(cx.processor(move |forge, index: usize, _, cx| {
+        forge.on_page.tab_cursor = tabs.get(index).copied();
+        cx.notify();
+    }))
+    .on_press(cx.listener(move |forge, press: &design::Press, _, cx| {
+        if let Some(tab) = tabs.get(press.index) {
+            forge.open_tab(*tab, cx);
+        }
+    }));
     let items = bar.items();
     let mut bar = design::strip(bar.build(), ladder, theme);
     for (index, tab) in tabs.into_iter().enumerate() {
@@ -192,12 +196,12 @@ pub(super) fn about_sheet(
         .pb(design::space::BLOCK)
         .child(design::sheet_title(
             id("forge-about-head"),
-            "About",
+            say!(about),
             ladder,
             theme,
         ))
         .child(about(forge, cx, ladder, theme));
-    design::sheet(id("forge-about-sheet"), "About", ladder, theme)
+    design::sheet(id("forge-about-sheet"), say!(about), ladder, theme)
         .on_dismiss(close)
         .child(body)
         .into_any_element()
@@ -214,12 +218,12 @@ fn about(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
     };
     let hash = words::hash_kind(info.repo.hash);
     let fact = |label: &str, value: Div| parts::key_value(label, value, ladder, theme);
-    let access = |said: String| fact("Access", div().child(said)).into_any_element();
+    let access = |said: String| fact(say!(access), div().child(said)).into_any_element();
     let access = match forge.writers_stage() {
         Stage::Loading => {
             let reads = words::READING_WRITERS.said;
             let reads = design::reading("forge-about-writers-loading", reads, theme);
-            fact("Access", div().child(reads)).into_any_element()
+            fact(say!(access), div().child(reads)).into_any_element()
         }
         Stage::Failed(refusal) => {
             writers_refused("forge-about-writers", refusal, cx, look).into_any_element()
@@ -228,7 +232,7 @@ fn about(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
             let names = Writer::rows(list).into_iter();
             let names: Vec<String> = names.map(|writer| forge.writer_name(&writer)).collect();
             access(match names.is_empty() {
-                true => words::ONLY_THE_OWNER.to_owned(),
+                true => say!(only_owner_writes_here).to_owned(),
                 false => names.join(", "),
             })
         }
@@ -238,16 +242,16 @@ fn about(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
         .flex()
         .flex_col()
         .child(fact(
-            words::DEFAULT_HEAD,
+            say!(default_head),
             parts::data(ref_label(&info.repo.settings.head)),
         ))
-        .child(fact("Hash", parts::data(hash)))
+        .child(fact(say!(hash), parts::data(hash)))
         .child(fact(
-            "Owner",
+            say!(owner),
             div().child(forge.principal_name(&info.repo.owner)),
         ))
         .child(fact(
-            words::LARGEST_FILE_SHOWN,
+            say!(largest_file_shown),
             parts::data(words::bytes(bounds.blob_bytes)),
         ))
         .child(access)

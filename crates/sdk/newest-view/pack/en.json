@@ -1,0 +1,27 @@
+{
+  "a_network_may_word": {
+    "act_title": "{act} {title}",
+    "adopted": "Adopted",
+    "asked_for": "Asked for",
+    "changed": "Changed",
+    "checked": "Checked",
+    "closed": "Closed",
+    "could_not_finish": "Could not finish",
+    "dispatched": "Dispatched",
+    "edited": "Edited",
+    "ended": "Ended",
+    "merged": "Merged",
+    "moved": "Moved",
+    "opened": "Opened",
+    "posted": "Posted",
+    "pushed": "Pushed",
+    "reviewed": "Reviewed",
+    "scheduled": "Scheduled",
+    "started": "Started",
+    "took_back": "Took back",
+    "under_way": "Under way",
+    "user_created": "User-created",
+    "waiting": "Waiting"
+  },
+  "no_network_may_word": {}
+}

@@ -10,8 +10,8 @@
 # file as the change and main merge and the rest at the change's own head, so a script named here is missing from every
 # change opened before it. They hold the license every crate states (tools/check-licenses.py), a name of its own for
 # every binary and example (tools/check-target-names.py), the release's packing script (tools/check-release-pack.py),
-# what tells whether a crate is made of the same in two checkouts (tools/made-of-test.py), that a crate which speaks two
-# languages says every word in both (tools/check-tongues.py and its own test), that no test names a hosted network's
+# what tells whether a crate is made of the same in two checkouts (tools/made-of-test.py), that a crate which
+# draws says every word by its name in its pack (tools/check-sentences.py and its own test), that no test names a hosted network's
 # node, since tests found their own local network, and the `Cargo.lock` of the two workspaces beside this one. clippy
 # checks this one's code, as its tests build it and as it ships, where a crate only tests may name is not there. Last
 # come view-wire's golden samples, where the wire is made of something else than at the commit of main the change starts

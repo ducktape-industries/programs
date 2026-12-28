@@ -11,6 +11,8 @@ mod state;
 mod tests;
 mod upgrade;
 
+sentence::sentences!();
+
 pub use approvals_contract::*;
 pub use program::Approvals;
 

@@ -672,6 +672,38 @@ fn every_method() -> Vec<Sampled> {
         exchange::<HostBadge>(3, ()),
         exchange::<HostNetworkMark>(Some([7; 32]), ()),
         exchange::<HostNetworkMark>(None, ()),
+        exchange::<HostWordsWanted>(
+            (),
+            WordsWanted {
+                languages: vec!["ja".into()],
+                of: vec!["ducktape-app".into()],
+                language: "this_language".into(),
+            },
+        ),
+        exchange::<HostNetworkWords>(NetworkWords::default(), ()),
+        exchange::<HostNetworkWords>(
+            NetworkWords {
+                languages: vec![("de".into(), None), ("ja".into(), Some("日本語".into()))],
+                said: Some(NetworkSaid {
+                    language: "ja".into(),
+                    numbers: NumbersWritten {
+                        plurals: String::new(),
+                        between: ",".into(),
+                        zero: "0".into(),
+                        last: 3,
+                        others: 3,
+                        least: 1,
+                    },
+                    lines: vec![NetworkLine {
+                        of: "ducktape-app".into(),
+                        name: "save".into(),
+                        english: "Save".into(),
+                        line: "保存".into(),
+                    }],
+                }),
+            },
+            (),
+        ),
         exchange::<HostTitle>("general".into(), ()),
         exchange::<HostShow>(Place::Account, ()),
         exchange::<HostShow>(Place::CameraSettings, ()),

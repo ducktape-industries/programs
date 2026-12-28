@@ -109,7 +109,7 @@ fn invite(cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> impl Into
     design::icon_button(
         "huddle-invite",
         glyph,
-        words::INVITE_PEOPLE,
+        say!(invite_people),
         ladder,
         theme,
         open,
@@ -126,8 +126,8 @@ fn link_or_start(
     theme: &Theme,
 ) -> impl IntoElement {
     let (id, glyph, name) = match view.call.is_some() | view.is_starting_a_call() {
-        true => (COPY_LINK, LINK, words::COPY_LINK),
-        false => ("huddle-start", START, words::START_CALL),
+        true => (COPY_LINK, LINK, say!(copy_link)),
+        false => ("huddle-start", START, say!(start_call)),
     };
     let answer = view.answers.of(id, cx);
     let press = cx.listener(
@@ -138,7 +138,7 @@ fn link_or_start(
     );
     design::icon_button(
         id,
-        design::done_icon(glyph, words::LINK_COPIED, answer, ladder.icon, theme),
+        design::done_icon(glyph, say!(link_copied), answer, ladder.icon, theme),
         name,
         ladder,
         theme,
@@ -155,8 +155,8 @@ fn card(
 ) -> Option<impl IntoElement> {
     let up = view.card_up()?;
     let name = match up {
-        true => words::CARD_LOWER,
-        false => words::CARD_RAISE,
+        true => say!(take_off_lock_screen),
+        false => say!(show_on_lock_screen),
     };
     let press = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.press_card(cx));
     let glyph = design::icon(SMARTPHONE, ladder.icon);
@@ -207,7 +207,7 @@ fn knocks(
             .child(
                 design::button(
                     format!("huddle-admit-{who}"),
-                    words::LET_IN,
+                    say!(let_in),
                     ladder,
                     theme,
                     admit,
@@ -219,7 +219,7 @@ fn knocks(
             .child(
                 design::button(
                     format!("huddle-turn-away-{who}"),
-                    words::TURN_AWAY,
+                    say!(turn_away),
                     ladder,
                     theme,
                     turn_away,
@@ -408,7 +408,7 @@ fn tile(
         })
         .overflow_hidden()
         .role(Role::Group)
-        .aria_label(words::YOU)
+        .aria_label(say!(you))
         .bg(ground)
         .when(view.camera_placed(), |tile| {
             let piece = parts::camera_piece(view, cx);
@@ -513,7 +513,7 @@ fn share_toggle(
 ) -> impl IntoElement {
     let glyph = sharing::mark(view, ladder.icon);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_sharing(cx));
-    let name = words::SHARE;
+    let name = say!(share_screen);
     let button = design::icon_button("huddle-share", glyph, name, ladder, theme, toggle);
     square(button.toggled(view.sharing), false, ladder, theme)
 }
@@ -545,7 +545,7 @@ fn mic_toggle(
     let off = view.is_off(Device::Microphone);
     let glyph = design::struck_icon(MIC, off, ladder.icon);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_mute(cx));
-    let name = words::MICROPHONE;
+    let name = say!(microphone);
     let button = design::icon_button("huddle-mic", glyph, name, ladder, theme, toggle);
     square(button.toggled(!off), off, ladder, theme)
 }
@@ -559,7 +559,7 @@ fn camera_toggle(
     let off = view.is_off(Device::Camera);
     let glyph = design::struck_icon(VIDEO, off, ladder.icon);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_camera(cx));
-    let name = words::CAMERA;
+    let name = say!(camera);
     let button = design::icon_button("huddle-camera", glyph, name, ladder, theme, toggle);
     square(button.toggled(!off), off, ladder, theme)
 }
@@ -605,6 +605,6 @@ fn sound(
 fn leave(cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
     let glyph = design::icon(LEAVE, ladder.icon);
     let leave = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.leave_room(cx));
-    let button = design::icon_button("huddle-leave", glyph, words::LEAVE, ladder, theme, leave);
+    let button = design::icon_button("huddle-leave", glyph, say!(leave), ladder, theme, leave);
     square(button, true, ladder, theme)
 }

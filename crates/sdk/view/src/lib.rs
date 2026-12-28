@@ -1,5 +1,9 @@
 //! The view half of the view wire: gpui-shaped contexts and elements lowered
 //! to `view_wire::Node`, and the host methods a wasm view asks through.
+
+#[macro_use(say)]
+extern crate design as _;
+
 pub use gpui::prelude::FluentBuilder;
 pub use gpui::{AccessibleAction, accesskit};
 extern crate self as view;
@@ -105,19 +109,22 @@ pub mod prelude {
         ObjectFit, PageSocket, ParentElement, PinchEvent, Pixels, Playback, Reading, Render,
         RenderOnce, Reread, Role, ScrollEvent, ScrollHandle, ScrollStrategy, ScrollWheelEvent,
         SharedString, Size, SocketEvent, Standing, StatefulInteractiveElement, Styled, StyledImage,
-        StyledText, Subscription, Task, TextField, TextInputAction, Textarea, Theme, Tint, Tongue,
+        StyledText, Subscription, Task, TextField, TextInputAction, Textarea, Theme, Tint,
         TrackState, UniformListScrollHandle, VideoFile, View, VirtualKeyboard, WebHandle, WebState,
         Window, Words, anchored, artifact, blob_img, camera, canvas, deferred, design, div, embed,
         export_notifier, export_view, fitted, hsla, img, keyed, list, memo, microphone,
-        modal_overlay, px, remote_audio, remote_video, rems, resize_handle, rgb, says, screen,
-        sensor, sheet, spotlight_row, svg, uniform_list, video, web,
+        modal_overlay, px, remote_audio, remote_video, rems, resize_handle, rgb, screen, sensor,
+        sheet, spotlight_row, svg, uniform_list, video, web,
     };
 }
 mod text;
 pub use text::TextField;
-mod tongue;
-pub use ::design::{Tongue, particle, says};
-pub use tongue::{Words, read_in};
+pub mod sentence;
+mod speech;
+#[doc(hidden)]
+pub use ::design::sentences as carried_sentences;
+pub use ::design::{as_is, say};
+pub use sentence::Words;
 pub mod accounts;
 pub mod acts;
 pub mod block_clock;
@@ -190,6 +197,8 @@ mod notifier;
 pub use notifier::Notifier;
 pub(crate) use notifier::NotifierDriver;
 
+use crate::methods::Capability;
+
 const MANIFEST_HEADER: &str = "ducktape.view.manifest\n";
 
 /// What a manifest says, field by field: a view's from its [`View`] impl, a
@@ -201,6 +210,8 @@ pub struct Manifested {
     pub name: &'static str,
     pub description: &'static str,
     pub capabilities: &'static [crate::methods::Capability],
+    /// Whether the kit asks the network for its lines, which takes `store` and `program` beside what the view declares.
+    pub asks_its_network: bool,
     pub min_width: Rems,
     pub icon: &'static str,
     pub tint: Tint,
@@ -231,12 +242,24 @@ pub struct Place {
     pub name: &'static str,
 }
 
+const fn names(capabilities: &[Capability], named: Capability) -> bool {
+    let mut i = 0;
+    while i < capabilities.len() {
+        if capabilities[i] as u8 == named as u8 {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
 impl Manifested {
     pub const fn of_view<V: View>() -> Self {
         Self {
             name: V::NAME,
             description: V::DESCRIPTION,
             capabilities: V::CAPABILITIES,
+            asks_its_network: V::PACK.is_some() && !names(V::CAPABILITIES, Capability::Spotlight),
             min_width: V::MIN_WINDOW_WIDTH,
             icon: V::ICON,
             tint: V::TINT,
@@ -261,6 +284,7 @@ impl Manifested {
             name: N::NAME,
             description: "",
             capabilities: N::CAPABILITIES,
+            asks_its_network: N::PACK.is_some(),
             min_width: crate::design::rem(1.),
             icon: "",
             tint: Tint::None,
@@ -280,15 +304,21 @@ impl Manifested {
         }
     }
 
-    const fn declares_spotlight(&self) -> bool {
-        let mut i = 0;
-        while i < self.capabilities.len() {
-            if matches!(self.capabilities[i], crate::methods::Capability::Spotlight) {
-                return true;
-            }
-            i += 1;
+    /// What the kit asks by for itself, where the view does not declare it.
+    const fn beside(&self, i: usize) -> Option<Capability> {
+        let asked_by = [Capability::Store, Capability::Program][i];
+        match self.asks_its_network && !names(self.capabilities, asked_by) {
+            true => Some(asked_by),
+            false => None,
         }
-        false
+    }
+
+    pub(crate) fn declares(self) -> impl Iterator<Item = Capability> {
+        let beside = [self.beside(0), self.beside(1)];
+        self.capabilities
+            .iter()
+            .copied()
+            .chain(beside.into_iter().flatten())
     }
 
     const fn names_a_capability_twice(&self) -> bool {
@@ -320,6 +350,13 @@ impl Manifested {
         let mut i = 0;
         while i < self.capabilities.len() {
             len += self.capabilities[i].as_str().len() + 1;
+            i += 1;
+        }
+        let mut i = 0;
+        while i < 2 {
+            if let Some(capability) = self.beside(i) {
+                len += capability.as_str().len() + 1;
+            }
             i += 1;
         }
         len += 1;
@@ -397,7 +434,8 @@ impl Manifested {
             "CAPABILITIES names each capability once"
         );
         assert!(
-            !self.declares_spotlight() || (self.capabilities.len() == 1 && self.doorless),
+            !names(self.capabilities, Capability::Spotlight)
+                || (self.capabilities.len() == 1 && self.doorless),
             "a view with Capability::Spotlight declares nothing beside it and is DOORLESS: what it sees there goes nowhere else"
         );
         let mut out = [0u8; N];
@@ -410,6 +448,14 @@ impl Manifested {
         while i < self.capabilities.len() {
             at = put(&mut out, at, self.capabilities[i].as_str().as_bytes());
             at = put(&mut out, at, b",");
+            i += 1;
+        }
+        let mut i = 0;
+        while i < 2 {
+            if let Some(capability) = self.beside(i) {
+                at = put(&mut out, at, capability.as_str().as_bytes());
+                at = put(&mut out, at, b",");
+            }
             i += 1;
         }
         at = put(&mut out, at, b"\n");
@@ -591,6 +637,11 @@ macro_rules! export_view {
         #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
         const DRESS: fn(&mut $app) = $dress;
 
+        const _: () = assert!(
+            option_env!("SENTENCES").is_none() || <$app as $crate::View>::PACK.is_some(),
+            "a view whose crate has a pack says PACK = Some(&crate::sentences::PACK)"
+        );
+
         const MANIFEST_LEN: usize = $crate::manifest_len::<$app>();
 
         #[cfg_attr(
@@ -765,3 +816,5 @@ mod row_identity_tests;
 
 #[cfg(test)]
 mod appends_tests;
+
+sentences!();

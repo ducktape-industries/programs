@@ -48,13 +48,13 @@ pub(crate) async fn put(host: Host, owner: u64, name: String, value: String) -> 
         .query(secrets_contract::ask::Vault)
         .await
         .map_err(said)?;
-    let node = vault.ok_or_else(|| crate::words::NO_VAULT.to_owned())?;
+    let node = vault.ok_or_else(|| say!(no_node_runs_vault_yet).to_owned())?;
     let drawn = host
         .ask::<HostRandom>(Seeds::DRAWN as u32)
         .await
         .map_err(said)?;
     let drawn: &[u8; Seeds::DRAWN] =
-        (drawn.as_slice().try_into()).map_err(|_| "host.random answered too few bytes")?;
+        (drawn.as_slice().try_into()).map_err(|_| say!(host_random_answered_too_few))?;
     let seeds = Seeds::of(drawn);
     let sealed = sealing::for_vault(&node, &seeds, (owner, &name), value.into_bytes())?;
     send(&host, Op::Store { name, node, sealed }).await

@@ -24,9 +24,9 @@ impl Page {
     pub(crate) fn url(&self, chain: &str) -> Result<String, String> {
         match self {
             Page::Held => ducklink::mint(chain, blobs_contract::PROGRAM, &[BLOB.trim()])
-                .ok_or_else(|| "Connecting to Town…".into()),
-            Page::Unasked | Page::Asking { .. } => Err("Connecting to Town…".into()),
-            Page::Refused(why) => Err(format!("Town's page could not be opened: {why}")),
+                .ok_or_else(|| say!(connecting_to_town).into()),
+            Page::Unasked | Page::Asking { .. } => Err(say!(connecting_to_town).into()),
+            Page::Refused(why) => Err(say!(towns_page_could_not_be, why)),
         }
     }
 }
@@ -65,10 +65,7 @@ async fn held(host: Host, signed_in: bool) -> Result<(), Error> {
         return Ok(());
     }
     if !signed_in {
-        return Err(Error::new(
-            "signed_out",
-            "this network does not hold it yet. Sign in, and Town puts it there.",
-        ));
+        return Err(Error::new("signed_out", say!(this_network_does_not_hold)));
     }
     let page = NewBlob {
         kind: KIND.into(),

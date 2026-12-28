@@ -387,7 +387,7 @@ once one is picked, and no agent is assumed. The choice lists the first page of 
 answer the reader, a field over it finds them by name (`AskableNamed`, its first page), so what it asks
 stays the same however many agents there are. Those questions stand only while who tidies is asked. Another place turned to, a tidy begun on another device or a
 Desk left with nothing to ask and no tidy to take back closes it. Its sentences and those under Desk's head are in the
-app's language, English or Korean (`words.rs`).
+reader's language, as every sentence is.
 Tidy there sends quickchat's `Ask` from the person's account through `quickchat-ask`'s `send`, once,
 and opens nothing: the person stays where they are. The request numbers each unstarred
 row by its item's duck link and the group it is in now, with no titles since a quickchat is not

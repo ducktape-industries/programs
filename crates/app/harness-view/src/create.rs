@@ -149,10 +149,6 @@ struct Bundle {
     over: Option<StandingFile>,
 }
 
-pub(crate) const CREATE_INTRO: &str = "A new agent account, managed by you.";
-const HAND_INTRO: &str = "Its account stays as it is; harness answers for it from here on.";
-const EDIT_INTRO: &str = "Saving writes the configuration file's system prompt and keeps its front matter, which the agent's Setup edits; the next model call reads it.";
-
 pub(crate) fn proposed_path(name: &str) -> String {
     let slug: String = name
         .trim()
@@ -188,46 +184,46 @@ impl Draft {
     pub fn title(&self) -> String {
         let name = self.name.text();
         match (self.again, self.created) {
-            (true, _) => format!("Edit {name}"),
-            (false, None) => "Create an agent".to_owned(),
-            (false, Some(_)) => format!("Run {name} on harness"),
+            (true, _) => say!(edit_name, name),
+            (false, None) => say!(create_an_agent).to_owned(),
+            (false, Some(_)) => say!(run_name_on_harness, name),
         }
     }
 
     pub fn intro(&self) -> &'static str {
         match (self.again, self.created) {
-            (true, _) => EDIT_INTRO,
-            (false, None) => CREATE_INTRO,
-            (false, Some(_)) => HAND_INTRO,
+            (true, _) => say!(saving_writes_configuration_files_system),
+            (false, None) => say!(new_agent_account_managed_by),
+            (false, Some(_)) => say!(its_account_stays_as_it),
         }
     }
 
     /// What the form's one press does next.
     pub fn verb(&self) -> &'static str {
         match (self.again, self.created) {
-            (true, _) => "Save",
-            (false, None) => "Create",
-            (false, Some(_)) => "Run on harness",
+            (true, _) => say!(save),
+            (false, None) => say!(create),
+            (false, Some(_)) => say!(run_on_harness),
         }
     }
 
     fn doing(&self) -> String {
         let name = self.name.text().trim().to_owned();
         match (self.again, self.created) {
-            (true, _) => format!("Saving {name}"),
-            (false, None) => format!("Creating {name}"),
-            (false, Some(_)) => format!("Handing {name} to harness"),
+            (true, _) => say!(saving_name, name),
+            (false, None) => say!(creating_name, name),
+            (false, Some(_)) => say!(handing_name_to_harness, name),
         }
     }
 
     /// What the form sends, as one confirm.
     pub fn steps(&self) -> Vec<&'static str> {
-        let made = self.created.is_none().then_some("Create the account");
+        let made = self.created.is_none().then_some(say!(create_account));
         let then = [
-            "Write its configuration",
-            "Make it yours alone to change",
-            "Hand it to harness",
-            "Who it answers, if more than you",
+            say!(write_its_configuration),
+            say!(make_it_yours_alone_to),
+            say!(hand_it_to_harness),
+            say!(who_it_answers_if_more),
         ];
         made.into_iter().chain(then).collect()
     }
@@ -253,7 +249,7 @@ impl Draft {
             false => {
                 let config = self.config(system)?;
                 let Some(provider) = self.provider.clone() else {
-                    return Err(crate::setup::PICK_PROVIDER.into());
+                    return Err(say!(pick_provider_whose_accounts_answer).into());
                 };
                 Writes::Whole { config, provider }
             }
@@ -264,10 +260,7 @@ impl Draft {
             Answers::Listed => match parse_listed_parties(&self.listed.text()) {
                 Some(parties) => Ownership::Listed(parties),
                 None => {
-                    return Err(
-                        "List the account numbers and programs it answers, like 7, 12, forge."
-                            .into(),
-                    );
+                    return Err(say!(list_account_numbers_and_programs).into());
                 }
             },
         };
@@ -277,10 +270,7 @@ impl Draft {
             Some(Changers::Listed) => match listed_in(&self.changers_listed.text(), changer) {
                 Some(parties) => Some(Writers::Listed(parties)),
                 None => {
-                    return Err(
-                        "List the account numbers and programs that may change the configuration, like 7, 12."
-                            .into(),
-                    );
+                    return Err(say!(list_account_numbers_and_programs_that).into());
                 }
             },
         };
@@ -295,7 +285,7 @@ impl Draft {
     fn config(&self, system: String) -> Result<Config, Problem> {
         let model = self.vendor.text().trim().to_owned();
         if model.is_empty() {
-            return Err(crate::setup::NAME_MODEL.into());
+            return Err(say!(write_model_it_asks_as).into());
         }
         let max_tokens = problem::max_tokens(&self.max_tokens)?;
         Ok(Config {
@@ -618,7 +608,7 @@ async fn configuration(
                 false => read::standing(host, &made.from).await?.file,
             };
             let Some(file) = opened else {
-                return Err(format!("No file is at {}.", made.from));
+                return Err(say!(no_file_is_at_from, from = made.from));
             };
             match body {
                 Some(system) => StandingFile {
@@ -633,15 +623,17 @@ async fn configuration(
         Some(there) if there.bytes == file.bytes => return Ok(None),
         Some(_) => {
             let path = &form.path;
-            return Err(format!(
-                "Another file is at {path} already. Pick another path."
-            ));
+            return Err(say!(another_file_is_at_path, path));
         }
         None => {}
     }
     let message = match made.account {
-        Some(account) => format!("Configure agent {} (account {account})", made.name),
-        None => format!("Configure agent {}", made.name),
+        Some(account) => say!(
+            configure_agent_name_account_account,
+            name = made.name,
+            account
+        ),
+        None => say!(configure_agent_name, name = made.name),
     };
     let commit = commit_of(host, form.path.clone(), stands.snapshot, file, message).await?;
     Ok(Some((commit, stands.file)))
@@ -650,8 +642,7 @@ async fn configuration(
 /// The configuration file with the prompt a person wrote, and in it what someone else changed of it
 /// since theirs began.
 fn with_both(file: &[u8], began: &str, system: &str) -> Result<Vec<u8>, String> {
-    let malformed =
-        |why| format!("The file keeps no front matter to write the prompt under: {why}.");
+    let malformed = |why| say!(file_keeps_no_front_matter, why);
     let text = std::str::from_utf8(file).map_err(|_| malformed(config::Malformed::NotText))?;
     let [.., stands] = config::front_matter_parts(text).map_err(malformed)?;
     let both = both(began, stands.trim(), system);
@@ -676,7 +667,7 @@ fn for_agent(
 /// it was on its way, it is put together again over what stands and goes again.
 async fn send(host: &Host, made: Made, form: Form, plan: Plan) -> Result<Option<u64>, Undone> {
     let doubted = match made.account {
-        None => " Look for the account before you create another.",
+        None => say!(look_for_account_before_you),
         Some(_) => "",
     };
     let goes_on = host.past(view::host::is_stale);
@@ -705,9 +696,9 @@ async fn send(host: &Host, made: Made, form: Form, plan: Plan) -> Result<Option<
 }
 
 fn account_made(outputs: &[u8]) -> Result<u64, String> {
-    let unread = |error: String| format!("No account number came back: {error}");
+    let unread = |error: String| say!(no_account_number_came_back_error, error);
     let outputs: Vec<Vec<u8>> = decode(outputs).map_err(unread)?;
-    let account = outputs.first().ok_or("No account number came back.")?;
+    let account = outputs.first().ok_or(say!(no_account_number_came_back))?;
     decode(account).map_err(unread)
 }
 

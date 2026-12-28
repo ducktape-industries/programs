@@ -1,0 +1,38 @@
+{
+  "enum_variants": [
+    "enum · {variants, plural, one {# variant} other {# variants}}",
+    "enum · 배리언트 {variants}개"
+  ],
+  "field_in_within": [
+    "{field}, in {within}",
+    "{within} 안의 {field}"
+  ],
+  "fields": [
+    "{fields, plural, one {# field} other {# fields}}",
+    "필드 {fields}개"
+  ],
+  "name_tag_no_fields": [
+    "{name}, {tag}, no fields",
+    "{name}, {tag}, 필드 없음"
+  ],
+  "no_fields": [
+    "no fields",
+    "필드 없음"
+  ],
+  "record_what_each_field_holds": [
+    "{record}, what each field holds",
+    "{record}, 각 필드가 담는 것"
+  ],
+  "struct_fields": [
+    "struct · {fields, plural, one {# field} other {# fields}}",
+    "struct · 필드 {fields}개"
+  ],
+  "types": [
+    "{record, plural, one {# type} other {# types}}",
+    "타입 {record}개"
+  ],
+  "variants": [
+    "{variants, plural, one {# variant} other {# variants}}",
+    "배리언트 {variants}개"
+  ]
+}

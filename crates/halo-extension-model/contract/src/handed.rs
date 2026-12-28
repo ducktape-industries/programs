@@ -4,7 +4,6 @@
 //! works for its owner alone: so it answers no turn, and is in no list of ways or models that do.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use model_wire::adapt::Provider;
-use model_wire::sign_in::Said;
 
 #[cfg(test)]
 mod tests;
@@ -13,14 +12,6 @@ pub const PROVIDER: &str = "antigravity";
 pub const PROVIDER_NAME: &str = "Google Antigravity";
 pub const BASE: &str = "https://antigravity.google";
 pub const WAY: &str = "google-ai-plan";
-pub const WAY_NAME: Said = Said {
-    english: "Google AI plan",
-    korean: "Google AI 요금제",
-};
-pub const TERMS: Said = Said {
-    english: "Agents hand work to this account and get the answer back. It is never an agent's own model, and agents are told to use it only for what its owner asked for. The network does not check that: any agent here can spend this plan's limits, and everyone can see each time one does. Data sharing with Google is turned off before any work is sent, and stays off wherever you use Antigravity.",
-    korean: "에이전트가 이 계정에 일을 맡기고 답을 돌려받습니다. 에이전트 자신의 모델로는 쓰이지 않고, 에이전트들은 계정 주인이 시킨 일에만 쓰도록 안내받습니다. 다만 네트워크가 이를 확인하지는 않으므로 여기 있는 어느 에이전트든 이 요금제의 한도를 쓸 수 있고, 쓸 때마다 누구나 볼 수 있는 기록이 남습니다. 일을 보내기 전에 Google과의 데이터 공유를 끄며, Antigravity를 쓰는 다른 곳에서도 꺼진 채로 유지됩니다.",
-};
 pub const TARGET: &str = "/work";
 pub const NO_TURNS: &str =
     "a Google Antigravity account answers no agent's turn: hand it work with model's Hand";

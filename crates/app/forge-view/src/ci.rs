@@ -57,7 +57,7 @@ async fn not_run(host: Host, query: Query) -> Result<Option<NotRun>, Error> {
     match decode::<Reply>(&answered) {
         Ok(Reply::Unstarted(why)) => Ok(why.map(|why| NotRun { program, why })),
         Ok(_) => Err(view::host::malformed(
-            "Unstarted answered as another query".to_owned(),
+            say!(unstarted_answered_as_another_query).to_owned(),
         )),
         Err(why) => Err(view::host::malformed(why)),
     }
@@ -129,7 +129,7 @@ impl Forge {
                 Unstarted::Off => self.ci_off(),
                 Unstarted::Missed => self.checks_missed(),
                 Unstarted::Other(_) => Shown {
-                    said: words::CHECKS_NOT_RUN.to_owned(),
+                    said: say!(checks_of_this_change_have).to_owned(),
                     press: None,
                 },
             });
@@ -137,7 +137,7 @@ impl Forge {
         let pressed_for_nothing = self.ci.waits_for_a_push.as_ref() == Some(&question);
         let waits = pressed_for_nothing && !self.has_checks(&question.head);
         waits.then(|| Shown {
-            said: words::CI_WAITS_FOR_A_PUSH.to_owned(),
+            said: say!(ci_is_on_it_begins).to_owned(),
             press: None,
         })
     }
@@ -153,8 +153,8 @@ impl Forge {
     fn ci_off(&self) -> Shown {
         match self.may_configure() {
             true => Shown {
-                said: words::CI_OFF.to_owned(),
-                press: Some(words::TURN_ON),
+                said: say!(workflow_files_are_here_but).to_owned(),
+                press: Some(say!(turn_on)),
             },
             false => Shown {
                 said: words::ci_off_for(&self.who_may_configure()),
@@ -166,11 +166,11 @@ impl Forge {
     fn checks_missed(&self) -> Shown {
         match self.may_change_repo() {
             true => Shown {
-                said: words::CHECKS_NOT_RUN.to_owned(),
-                press: Some(words::START_CHECKS),
+                said: say!(checks_of_this_change_have).to_owned(),
+                press: Some(say!(start_checks)),
             },
             false => Shown {
-                said: words::WHO_MAY_START_CHECKS.to_owned(),
+                said: say!(checks_of_this_change_have_not).to_owned(),
                 press: None,
             },
         }
@@ -180,7 +180,7 @@ impl Forge {
         match (self.recorded_policy(), self.repo()) {
             (Some(standing), _) => item::about(&standing, self.reader().as_ref()),
             (None, Some((info, _))) => words::only(&self.principal_name(&info.repo.owner)),
-            (None, None) => words::only(words::ITS_OWNER),
+            (None, None) => words::only(say!(its_owner)),
         }
     }
 
@@ -196,9 +196,9 @@ impl Forge {
         let (op, pressed) = match not_run.why {
             Unstarted::Off => {
                 let change = Some(change);
-                (Op::Enroll { repo, change }, words::TURNING_ON_CI)
+                (Op::Enroll { repo, change }, say!(turning_on_ci))
             }
-            Unstarted::Missed => (Op::Start { repo, change }, words::STARTING_CHECKS),
+            Unstarted::Missed => (Op::Start { repo, change }, say!(starting_checks)),
             Unstarted::Other(_) => return,
         };
         let id = self.issue(scope, None, pressed, cx);

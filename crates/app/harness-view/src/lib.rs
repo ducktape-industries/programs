@@ -2,6 +2,10 @@
 //! conversation has come (`record`) and every step of one (`talk`), an agent's setup, the first team
 //! (`team`). `read` reads, `ui` draws, `look` sets apart the views built on this; `card` is a
 //! conversation in a link's card.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod card;
 mod context;
 mod create;
@@ -324,9 +328,9 @@ pub(crate) fn standing_toggle(
     standing: identity_contract::Standing,
 ) -> (&'static str, &'static str, Arm) {
     match standing {
-        identity_contract::Standing::Suspended => ("resume", "Resume", Arm::Resume(agent)),
+        identity_contract::Standing::Suspended => ("resume", say!(resume), Arm::Resume(agent)),
         identity_contract::Standing::Active | identity_contract::Standing::Revoked => {
-            ("suspend", "Suspend", Arm::Suspend(agent))
+            ("suspend", say!(suspend), Arm::Suspend(agent))
         }
     }
 }
@@ -438,6 +442,7 @@ impl View for Agents {
     const ORDER: Option<u32> = Some(2);
     const DESCRIPTION: &'static str =
         "The agents harness runs, and how each one worked: threads, tool calls and usage.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/bot.svg";
     const TINT: Tint = Tint::Violet;
     const CAPABILITIES: &'static [Capability] = &[
@@ -488,7 +493,7 @@ impl View for Agents {
             }
             Err(refusal) => {
                 let why = design::sentence(&refusal);
-                view.leads_nowhere(format!("Couldn’t follow the link: {why}"), cx);
+                view.leads_nowhere(say!(couldnt_follow_link_why, why), cx);
             }
         })
         .detach();
@@ -901,14 +906,14 @@ impl Agents {
 
     pub(crate) fn parent_name(&self) -> String {
         match self.parent() {
-            _ if self.reads_a_stretch() => "Progress".to_owned(),
+            _ if self.reads_a_stretch() => say!(progress).to_owned(),
             Screen::Agent(agent) => match self.agent_name(agent) {
-                unread if unread.is_empty() => "Agent".to_owned(),
+                unread if unread.is_empty() => say!(agent).to_owned(),
                 name => name,
             },
-            Screen::Work => "Work".to_owned(),
-            Screen::Stats => "Stats".to_owned(),
-            Screen::Subject | Screen::Thread(_) => "Conversation".to_owned(),
+            Screen::Work => say!(work).to_owned(),
+            Screen::Stats => say!(stats).to_owned(),
+            Screen::Subject | Screen::Thread(_) => say!(conversation).to_owned(),
             _ => Self::NAME.to_owned(),
         }
     }
@@ -994,7 +999,10 @@ impl Agents {
             match copied {
                 Ok(()) => view.answers.give(text, cx),
                 Err(refusal) => {
-                    view.notice = Some(format!("Couldn’t copy: {}", design::sentence(&refusal)));
+                    view.notice = Some(say!(
+                        couldnt_copy_refusal,
+                        refusal = design::sentence(&refusal)
+                    ));
                 }
             }
             cx.notify();
@@ -1064,8 +1072,7 @@ impl Agents {
             return self.leads_to(Screen::Thread(conversation), cx);
         }
         let Some((agent, place)) = links::route_target(route) else {
-            let why =
-                format!("This view opens no link like “{route}”: open a harness conversation link");
+            let why = say!(this_view_opens_no_link, route);
             return self.leads_nowhere(why, cx);
         };
         let Some(place) = place else {
@@ -1093,10 +1100,10 @@ impl Agents {
                     };
                     let name = called.name(agent);
                     let place = harness_contract::Place::of_key(&place).map_or_else(
-                        || "that place".to_owned(),
+                        || say!(that_place).to_owned(),
                         |place| words::place_label(agent, &place, called),
                     );
-                    view.leads_nowhere(format!("{name} has no conversation in {place} yet."), cx);
+                    view.leads_nowhere(say!(name_has_no_conversation_in, name, place), cx);
                 }
                 Err(refusal) => view.does_not_open(refusal, cx),
             }
@@ -1123,7 +1130,7 @@ impl Agents {
 
     fn does_not_open(&mut self, refusal: view::host::Error, cx: &mut Context<Self>) {
         let why = design::sentence(&refusal);
-        self.leads_nowhere(format!("Couldn’t open the link: {why}"), cx);
+        self.leads_nowhere(say!(couldnt_open_link_why, why), cx);
         if let Some(arriving) = &mut self.arriving {
             arriving.nowhere = Loadable::Failed(refusal);
         }
@@ -1175,12 +1182,12 @@ impl Agents {
                     } if Some(*manager) == view.me => view.resume(agent, &profile.name, cx),
                     _ => {
                         let name = &profile.name;
-                        let why = format!("{name} isn't an agent of yours waiting for harness.");
+                        let why = say!(name_isnt_agent_of_yours, name);
                         view.leads_nowhere(why, cx);
                     }
                 },
                 Ok((None, _)) => {
-                    view.leads_nowhere(format!("No account {agent} to hand to harness."), cx);
+                    view.leads_nowhere(say!(no_account_agent_to_hand, agent), cx);
                 }
                 Err(refusal) => view.does_not_open(refusal, cx),
             }
@@ -1285,12 +1292,12 @@ impl Agents {
             return cx.notify();
         }
         let doing = match arm {
-            Arm::Remove(agent) => format!("Taking {} back", self.agent_name(agent)),
-            Arm::Close(_) => "Closing the conversation".to_owned(),
-            Arm::Rename(agent) => format!("Renaming {}", self.agent_name(agent)),
-            Arm::Suspend(agent) => format!("Suspending {}", self.agent_name(agent)),
-            Arm::Resume(agent) => format!("Resuming {}", self.agent_name(agent)),
-            Arm::Revoke(agent) => format!("Revoking {}", self.agent_name(agent)),
+            Arm::Remove(agent) => say!(taking_agent_back, agent = self.agent_name(agent)),
+            Arm::Close(_) => say!(closing_conversation).to_owned(),
+            Arm::Rename(agent) => say!(renaming_agent, agent = self.agent_name(agent)),
+            Arm::Suspend(agent) => say!(suspending_agent, agent = self.agent_name(agent)),
+            Arm::Resume(agent) => say!(resuming_agent, agent = self.agent_name(agent)),
+            Arm::Revoke(agent) => say!(revoking_agent, agent = self.agent_name(agent)),
         };
         let (sent, host) = self.acts(doing, None, cx);
         if self.arming != Some(arm) {
@@ -1359,12 +1366,12 @@ impl Agents {
             return cx.notify();
         }
         let doing = match op {
-            harness_contract::Op::ForkThread { .. } => "Forking the conversation",
+            harness_contract::Op::ForkThread { .. } => say!(forking_conversation),
             harness_contract::Op::ClaimConversations { .. } => {
-                "Claiming who starts its conversations"
+                say!(claiming_who_starts_its_conversations)
             }
-            harness_contract::Op::Retry { .. } => "Asking its model again",
-            _ => "Starting a new conversation",
+            harness_contract::Op::Retry { .. } => say!(asking_its_model_again),
+            _ => say!(starting_new_conversation),
         };
         let (sent, host) = self.acts(doing.to_owned(), Some(op.clone()), cx);
         self.sheet = None;
@@ -1442,9 +1449,9 @@ impl Agents {
         let title = match self.screen {
             Screen::List => String::new(),
             Screen::Create => self.draft.title(),
-            Screen::Team => team::TITLE.to_owned(),
-            Screen::Stats => "Stats".to_owned(),
-            Screen::Work => "Work".to_owned(),
+            Screen::Team => say!(set_up_team).to_owned(),
+            Screen::Stats => say!(stats).to_owned(),
+            Screen::Work => say!(work).to_owned(),
             Screen::Subject => self.page_title(),
             Screen::Agent(agent) | Screen::Part(agent, _) => self.agent_name(agent),
             Screen::Thread(_) | Screen::Usage(_) => self.page_title(),
@@ -1455,3 +1462,5 @@ impl Agents {
 
 #[cfg(test)]
 mod tests;
+
+view::sentences!();

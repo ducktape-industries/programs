@@ -16,38 +16,25 @@ use crate::core::goes::Command;
 use crate::core::standing::{Stands, Unread};
 use crate::core::turning::{First, Turning};
 
-const NEWEST: &str = "Every validator runs the newest version.";
-const TOO_OLD_TO_SAY: &str = "Whether this is the newest version could not be read: the app, or the node it is connected to, is from before it could tell. Update that first.";
-const UNBEGUN: &str = "This network runs the newest version, but its new rules have not begun. Some of what the version brings works only once they do. Until then the network keeps the rules it has and can still go back to the version before.";
-const MOVING: &str = "Each computer restarts into the new version by itself. The network may pause for a moment meanwhile.";
-const ELSEWHERE: &str = "This network is from before it could tell what its computers run. Update it from a computer whose own node already runs the newest version.";
-const BY_EACH: &str = "This network cannot tell yet what its computers run, so each of your validators votes for itself. Run this command on each one that already runs the newest version.";
-const UNRECORDED: &str = "This network has not recorded which version it runs, so its core cannot be updated from this page.";
-pub const RULES_BEGIN: &str = "Once the new rules begin, the network cannot go back. A computer still on an older version stops following it until it is updated.";
-const GOES_ON: &str = "The network goes on as before, on the version it had.";
-const NEWER_OR_AGAIN: &str = "A newer version shows up here once there is one. Until then the validators can approve trying this one again.";
-
 fn stands_words(on: On, core: &Core) -> Option<String> {
     let standing = &core.standing;
     let words = match &standing.stands {
-        Stands::Newest => NEWEST,
-        Stands::Unbegun if standing.by_each.is_some() => BY_EACH,
-        Stands::Unbegun => UNBEGUN,
+        Stands::Newest => say!(every_validator_runs_newest_version),
+        Stands::Unbegun if standing.by_each.is_some() => say!(this_network_cannot_tell_yet),
+        Stands::Unbegun => say!(this_network_runs_newest_version),
         Stands::Moving => {
             return Some(match standing.begins {
-                Some(at) => format!("The new rules begin {}.", when(on, at)),
-                None => MOVING.to_owned(),
+                Some(at) => say!(new_rules_begin_at, at = when(on, at)),
+                None => say!(each_computer_restarts_into_new).to_owned(),
             });
         }
-        Stands::Elsewhere => ELSEWHERE,
+        Stands::Elsewhere => say!(this_network_is_from_before),
         Stands::AfterTheValidators => {
             let validators = on.shelf.title(valset_contract::PROGRAM);
-            return Some(format!(
-                "The {validators} app that runs here is from before it could say how this network's core stands. Update that first."
-            ));
+            return Some(say!(validators_app_that_runs_here, validators));
         }
-        Stands::Unrecorded => UNRECORDED,
-        Stands::Unread(Unread::TooOld) => TOO_OLD_TO_SAY,
+        Stands::Unrecorded => say!(this_network_has_not_recorded),
+        Stands::Unread(Unread::TooOld) => say!(whether_this_is_newest_version),
         Stands::Unread(Unread::Refused(_)) | Stands::Waits => return None,
     };
     Some(words.to_owned())
@@ -56,41 +43,30 @@ fn stands_words(on: On, core: &Core) -> Option<String> {
 fn stays_away_words(turning: &Turning, who: &Who) -> String {
     let (name, owner) = (&who.name, who.owner());
     if !turning.spares_the_first() {
-        return format!(
-            "If {name} does not come back, the network waits until {owner} starts it again. It then goes on with the version it had."
-        );
+        return say!(if_name_does_not_come, name, owner);
     }
     let otherwise = match turning.spares_another() {
-        true => "the validators can let another computer go first.".to_owned(),
-        false => format!(
-            "the validators can vote {name} out on the Nodes page, and another computer goes first."
-        ),
+        true => say!(validators_can_let_another_computer).to_owned(),
+        false => say!(validators_can_vote_name_out, name),
     };
-    format!(
-        "If {name} does not come back, {owner} has to start it again. If that is not possible, {otherwise}"
-    )
+    say!(if_name_does_not_come_back, name, owner, otherwise)
 }
 
 fn first_words(turning: &Turning) -> Option<Vec<String>> {
     Some(match turning.first.as_ref()? {
-        First::Waits => vec![
-            "One validator tries the new version first. The others follow once it runs.".to_owned(),
-        ],
+        First::Waits => vec![say!(one_validator_tries_new_version).to_owned()],
         First::Tries(who) => vec![
-            format!(
-                "{} tries the new version first. The others follow once it runs.",
-                who.in_full()
-            ),
+            say!(who_tries_new_version_first, who = who.in_full()),
             stays_away_words(turning, who),
         ],
         First::WentBack { who, why } => vec![
-            GOES_ON.to_owned(),
-            format!(
-                "{} tried the new version and went back: {}.",
-                who.in_full(),
-                why.trim_end_matches('.')
+            say!(network_goes_on_as_before).to_owned(),
+            say!(
+                who_tried_new_version_and,
+                who = who.in_full(),
+                why = why.trim_end_matches('.')
             ),
-            NEWER_OR_AGAIN.to_owned(),
+            say!(newer_version_shows_up_here).to_owned(),
         ],
     })
 }
@@ -105,9 +81,9 @@ pub fn words(on: On, core: &Core) -> Vec<String> {
 
 pub fn press_label(turning: &Turning) -> (&'static str, Kind) {
     match (&turning.first, turning.begins_rules()) {
-        (_, true) => ("Start a vote to begin the new rules", Kind::Primary),
-        (Some(First::Tries(_)), false) => ("Start a vote to let another go first", Kind::Primary),
-        _ => ("Start a vote to try it again", Kind::Outline),
+        (_, true) => (say!(start_vote_to_begin_new), Kind::Primary),
+        (Some(First::Tries(_)), false) => (say!(start_vote_to_let_another), Kind::Primary),
+        _ => (say!(start_vote_to_try_it), Kind::Outline),
     }
 }
 
@@ -115,18 +91,18 @@ pub fn press_label(turning: &Turning) -> (&'static str, Kind) {
 pub fn by_each(on: On, core: &Core, cx: &Context<Software>) -> Option<Div> {
     let Command { change, voters } = core.by_command(on.view.height)?;
     let votes = agreed(voters, core.needed);
-    Some(command(on, &change, cx).child(design::fact("Votes", votes, on.ladder, on.theme)))
+    Some(command(on, &change, cx).child(design::fact(say!(votes), votes, on.ladder, on.theme)))
 }
 
 fn command(on: On, change: &Upgrade, cx: &Context<Software>) -> Div {
     let line = copied(on, "apps-core-upgrade", vote_view::command(change), cx);
     group()
         .child(line)
-        .child(design::quiet(RULES_BEGIN, on.theme))
+        .child(design::quiet(say!(once_new_rules_begin_network), on.theme))
 }
 
 pub fn copied(on: On, id: &'static str, line: String, cx: &Context<Software>) -> Div {
-    let line = design::value_to_copy(id, "this command", line, on.ladder, on.theme)
+    let line = design::value_to_copy(id, say!(this_command), line, on.ladder, on.theme)
         .mono()
         .copies(
             &on.view.answers,
@@ -142,7 +118,7 @@ pub fn unread(on: On, core: &Core, cx: &mut Context<Software>) -> Option<Div> {
     };
     let part = Part {
         name: "apps-newest",
-        words: format!("Whether this is the newest version could not be read: {why}"),
+        words: say!(whether_this_is_newest_version_could, why),
         is_read_again: on.view.core.is_tried(),
         reads_again: Software::read_core_anew,
     };

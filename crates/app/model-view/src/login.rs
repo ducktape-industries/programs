@@ -29,14 +29,14 @@ async fn answered(
     };
     let asked = host.query(asked).await?;
     let ours = asked.filter(|asked| asked.to == to);
-    let gone = "it was asked again elsewhere, or the account was added anew";
+    let gone = say!(it_was_asked_again_elsewhere);
     let ours = ours.ok_or_else(|| Error::new(program::code::NOT_FOUND, gone))?;
     Ok(ours.named)
 }
 
 async fn named(host: &Host, account: &Registered) -> Result<Shown, String> {
     let drawn = host.ask::<HostRandom>(KEY as u32).await.map_err(said)?;
-    let seed = (drawn.try_into()).map_err(|_| "the app drew no one-time key".to_owned())?;
+    let seed = (drawn.try_into()).map_err(|_| say!(app_drew_no_one_time).to_owned())?;
     let pending = Pending::from_seed(seed);
     let to = pending.recipient();
     let ask = Op::AskLogin {
@@ -56,12 +56,11 @@ async fn named(host: &Host, account: &Registered) -> Result<Shown, String> {
                 .accept(&file)
                 .map_err(|refused| refused.to_string())?;
             let email = String::from_utf8(opened);
-            let email =
-                email.map_err(|_| "its node sealed something that is no email".to_owned())?;
+            let email = email.map_err(|_| say!(its_node_sealed_something_that).to_owned())?;
             Ok(Shown::Named(email))
         }
         Some(Named::Unnamed(why)) => Ok(Shown::Unnamed(why)),
-        None => Err("its node has not answered".to_owned()),
+        None => Err(say!(its_node_has_not_answered).to_owned()),
     }
 }
 
@@ -71,11 +70,9 @@ pub(crate) async fn shown(host: Host, account: Registered) -> Shown {
 
 pub(crate) fn words(shown: &Shown) -> String {
     match shown {
-        Shown::Asking => ASKING.to_owned(),
-        Shown::Named(login) => format!("{login} · only you see this"),
-        Shown::Unnamed(_) => "Its provider didn't say which login this is.".to_owned(),
-        Shown::Failed(why) => format!("Couldn't ask which login this is: {why}"),
+        Shown::Asking => say!(asking_its_node_which_login).to_owned(),
+        Shown::Named(login) => say!(login_only_you_see_this, login),
+        Shown::Unnamed(_) => say!(its_provider_didnt_say_which).to_owned(),
+        Shown::Failed(why) => say!(couldnt_ask_which_login_this, why),
     }
 }
-
-pub(crate) const ASKING: &str = "Asking its node which login this is";

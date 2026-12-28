@@ -64,11 +64,8 @@ fn head(
                 .flex()
                 .flex_col()
                 .gap(space::HAIR)
-                .child(design::heading("agents-title", "Agents", 1, theme))
-                .child(caption(
-                    "To talk to an agent, mention it or send it a DM in chat. Here you see what each one is doing, and what it did.",
-                    theme,
-                )),
+                .child(design::heading("agents-title", say!(agents), 1, theme))
+                .child(caption(say!(to_talk_to_agent_mention), theme)),
         )
         .child(
             div()
@@ -76,9 +73,15 @@ fn head(
                 .items_center()
                 .gap(space::LG)
                 .children(offers_one.then(|| {
-                    design::button("agents-create", "Create an agent…", ladder, theme, create)
-                        .kind(design::Kind::Primary)
-                        .enabled(view.is_seated)
+                    design::button(
+                        "agents-create",
+                        say!(create_agent_ellipsis),
+                        ladder,
+                        theme,
+                        create,
+                    )
+                    .kind(design::Kind::Primary)
+                    .enabled(view.is_seated)
                 })),
         )
 }
@@ -115,13 +118,13 @@ fn rows(
     };
     let mut list = div().flex().flex_col().gap(space::BLOCK);
     if !mine.is_empty() {
-        let group = group("agents-mine", "My agents", mine.len(), theme);
-        list = list.child(group.child(laid(List::Mine, "My agents", mine, 0, cx)));
+        let group = group("agents-mine", say!(my_agents), mine.len(), theme);
+        list = list.child(group.child(laid(List::Mine, say!(my_agents), mine, 0, cx)));
     }
     if !others.is_empty() {
         let label = match mine.is_empty() {
-            true => "Agents",
-            false => "Other agents",
+            true => say!(agents),
+            false => say!(other_agents),
         };
         let group = group("agents-others", label, others.len(), theme);
         list = list.child(group.child(laid(List::Others, label, others, mine.len(), cx)));
@@ -132,7 +135,7 @@ fn rows(
         let label = div()
             .text_size(text::SECTION)
             .font_weight(FontWeight::SEMIBOLD)
-            .child("Revoked");
+            .child(say!(revoked));
         let count = Some(revoked.len().to_string());
         let head = fold(REVOKED.to_owned(), open, label, count, cx, theme, ladder)
             .pb(space::XS)
@@ -142,7 +145,7 @@ fn rows(
         let mut group = div().flex().flex_col().child(head);
         if open {
             let from = mine.len() + others.len();
-            group = group.child(laid(List::Revoked, "Revoked", revoked, from, cx));
+            group = group.child(laid(List::Revoked, say!(revoked), revoked, from, cx));
         }
         list = list.child(group);
     }
@@ -254,7 +257,7 @@ pub(super) fn heard(listed: &Listed, app: &App) -> String {
     lines.extend(listed.called_lately());
     let moved = listed.moved;
     let moved = moved.and_then(|then| app.timed(move |now| design::ago_in_words(now, then)));
-    lines.extend(moved.map(|ago| format!("Last moved {ago}")));
+    lines.extend(moved.map(|ago| say!(last_moved_ago, ago)));
     design::heard(lines)
 }
 

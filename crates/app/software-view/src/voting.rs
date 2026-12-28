@@ -13,9 +13,6 @@ use vote_view::open::{self, Counted, Vote};
 
 use crate::{Busy, Went};
 
-pub const NEEDS_A_VOICE: &str = "This network cannot send its validators' people a request for this yet, so only one of them can start a vote, on this page.";
-pub const RULES_FIRST: &str = "It goes only together with others, and this network's rules are from before one press could send several changes. Its validators begin newer rules under Network settings first.";
-
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Voting {
     #[default]
@@ -177,7 +174,9 @@ fn closing(votes: &[Apart], counted: &Counted, voices: &[Vec<u8>]) -> Option<Bul
 /// or not at all.
 pub async fn cast(host: &Host, here: &Here, bulks: bool, motion: &Motion) -> Result<Went, Error> {
     if here.voices.is_empty() {
-        return Ok(Went::Refused(vec![NEEDS_A_VOICE.to_owned()]));
+        return Ok(Went::Refused(vec![
+            say!(this_network_cannot_send_its).to_owned(),
+        ]));
     }
     let counted = open::counted(host).await?;
     let votes = apart(motion);
@@ -193,7 +192,11 @@ pub async fn cast(host: &Host, here: &Here, bulks: bool, motion: &Motion) -> Res
     }
     match bulks {
         true => left.extend(closing(&votes, &counted, &here.voices)),
-        false if left.len() > 1 => return Ok(Went::Refused(vec![RULES_FIRST.to_owned()])),
+        false if left.len() > 1 => {
+            return Ok(Went::Refused(vec![
+                say!(it_goes_only_together_with).to_owned(),
+            ]));
+        }
         false => {}
     }
     let sent = bulk::send(host, left).await.map(Bulked::submitted);

@@ -19,9 +19,9 @@ pub(crate) enum Problem {
 impl At {
     fn words(self) -> &'static str {
         match self {
-            At::Name => "Name the agent.",
-            At::MaxTokens => "Max output tokens is a whole number, at least 1.",
-            At::Compaction => "Compacts at is a whole number of tokens, at least 1, or empty.",
+            At::Name => say!(name_agent),
+            At::MaxTokens => say!(max_output_tokens_is_whole),
+            At::Compaction => say!(compacts_at_is_whole_number),
         }
     }
 

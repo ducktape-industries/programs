@@ -1,5 +1,9 @@
 //! Crosspond: this network's links to other networks, the open link's owed packets and receipts, the
 //! ports and their holder. The list and the holder are read here; what one link shows is `link.rs`'s.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod crossing;
 mod link;
 #[cfg(test)]
@@ -35,6 +39,7 @@ pub struct Links {
 impl View for Links {
     const NAME: &'static str = "Crosspond";
     const DESCRIPTION: &'static str = "This network's links to other networks: each link's state, the packets it owes, the receipts it keeps, its ports and who holds them.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/arrow-right-left.svg";
     const TINT: Tint = Tint::Teal;
     const GROUP: &'static str = "Monitor";
@@ -158,3 +163,5 @@ impl Render for Links {
 }
 
 export_view!(Links);
+
+view::sentences!();

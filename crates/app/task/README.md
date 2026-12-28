@@ -183,7 +183,7 @@ A code change is called by its repository and number (`programs #2783`), and any
 
 ## In the reader's language
 
-The task view speaks Korean to whoever reads the app in Korean (`crates/sdk/view/README.md`, "The language a view speaks"). State holds what happened and words are said as they are drawn: a line of the record holds what was done (`rows.rs`, `Did`), never the sentence. What is handed on as words is said again when the language changes (`Tasks::settle_spoken`): the flow's frame is told to ask for its rows again, and the list and who is at each task (`hands.rs`) stand anew. A refusal stays as it came, since most are a program's own words. What the manifest names (`NAME`, `CREATES`) and an open task's tab title, which the notifier writes too and is never told a language, are one in every language.
+The task view speaks its reader's language (`crates/sdk/view/README.md`, "The language a view speaks"). State holds what happened and words are said as they are drawn: a line of the record holds what was done (`rows.rs`, `Did`), never the sentence. What is handed on as words is said again when the language changes (`Tasks::settle_spoken`): the flow's frame is told to ask for its rows again, and the list and who is at each task (`hands.rs`) stand anew. A refusal stays as it came, since most are a program's own words. What the manifest names (`NAME`, `CREATES`) and an open task's tab title, which the notifier writes too and is never told a language, are one in every language.
 
 ## What its view reads again
 

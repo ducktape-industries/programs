@@ -173,7 +173,7 @@ fn aged<D: Clone + PartialEq + 'static>(
         let ago = ago.unwrap_or_else(|| design::ago(time, time));
         laid(div())
             .id(id.clone())
-            .child(said(&of, &says!(format!("{ago} ago"), format!("{ago} 전"))))
+            .child(said(&of, &say!(ago_ago, ago)))
     })
 }
 
@@ -248,22 +248,13 @@ fn title(chat: &Conversation, row: &ReportRow) -> String {
     let sealed = row.text.as_deref() == Some(conversations_contract::SEALED);
     let author = row.author.as_ref();
     match (row.seq, accused(row), author) {
-        (Some(_), _, _) if sealed => {
-            says!("Message in a sealed conversation", "봉인된 대화의 메시지").to_owned()
+        (Some(_), _, _) if sealed => say!(message_in_sealed_conversation).to_owned(),
+        (Some(_), Some(account), _) => say!(message_by_account, account = chat.called(account)),
+        (Some(_), None, Some(author)) => {
+            say!(message_by_author, author = chat.names().author(author))
         }
-        (Some(_), Some(account), _) => says!(
-            format!("Message by {}", chat.called(account)),
-            format!("{}의 메시지", chat.called(account))
-        ),
-        (Some(_), None, Some(author)) => says!(
-            format!("Message by {}", chat.names().author(author)),
-            format!("{}의 메시지", chat.names().author(author))
-        ),
-        (Some(_), None, None) => says!("Message", "메시지").to_owned(),
-        (None, Some(account), _) => says!(
-            format!("Account {}", chat.called(account)),
-            format!("계정 {}", chat.called(account))
-        ),
+        (Some(_), None, None) => say!(message).to_owned(),
+        (None, Some(account), _) => say!(account_account, account = chat.called(account)),
         (None, None, _) => format!("{} {}", row.resource.kind, row.resource.id),
     }
 }

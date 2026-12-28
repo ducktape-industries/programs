@@ -133,7 +133,7 @@ fn a_closed_change_whose_branch_is_gone_says_so_and_compares_nothing() {
             assert!(cx.has_text("Branch feature is gone"), "{:?}", cx.texts());
             assert!(!is_drawn(&cx, "forge-files-comparing"), "{tab}");
         }
-        assert!(!cx.is_reading(words::COMPARING), "{:?}", cx.texts());
+        assert!(!cx.is_reading(words::COMPARING.said()), "{:?}", cx.texts());
     }
 }
 
@@ -347,7 +347,7 @@ fn a_name_no_repository_has_says_so_beside_the_one_open() {
     let mut cx = opened("default").0;
     cx.simulate_input("forge-rail-search", "zzz");
     cx.run_until_parked();
-    let said = crate::words::NO_REPOSITORY_MATCHES;
+    let said = say!(no_repository_here_has_this);
     assert!(cx.has_text(said), "{:?}", cx.texts());
     cx.simulate_input("forge-rail-search", "");
     cx.run_until_parked();
@@ -358,10 +358,18 @@ fn a_name_no_repository_has_says_so_beside_the_one_open() {
 fn a_name_no_member_has_says_so_where_write_access_is_granted() {
     let mut cx = opened_as("default", 1).0;
     press(&mut cx, "forge-tab-settings");
-    assert!(!cx.has_text(crate::words::NO_MEMBER), "{:?}", cx.texts());
+    assert!(
+        !cx.has_text(say!(no_member_has_this_name)),
+        "{:?}",
+        cx.texts()
+    );
     cx.simulate_input("forge-settings-grant-input", "zzz");
     cx.run_until_parked();
-    assert!(cx.has_text(crate::words::NO_MEMBER), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(no_member_has_this_name)),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]
@@ -531,7 +539,11 @@ fn a_sheet_of_refs_that_lists_none_says_so() {
     press(&mut cx, "forge-tab-settings");
     press(&mut cx, "forge-settings-head");
     press(&mut cx, "forge-settings-head-tags");
-    assert!(cx.has_text(words::HEAD_IS_A_BRANCH), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(default_head_is_always_branch)),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]
@@ -562,6 +574,6 @@ fn a_branch_still_compared_says_so_in_its_own_row() {
         press(&mut cx, "forge-tab-refs");
         let said = cx.texts();
         assert!(!cx.has_text("Comparing branches"), "{said:?}");
-        assert!(cx.is_reading(words::COMPARING), "{said:?}");
+        assert!(cx.is_reading(say!(comparing)), "{said:?}");
     }
 }

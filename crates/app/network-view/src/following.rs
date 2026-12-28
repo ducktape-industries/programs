@@ -137,7 +137,7 @@ impl Following {
         let followed = followed.filter(|network| network.followed.is_some());
         let named: Vec<String> = followed.map(Network::title).collect();
         match named.is_empty() {
-            true => "No network yet".to_owned(),
+            true => say!(no_network_yet).to_owned(),
             false => named.join(", "),
         }
     }
@@ -266,11 +266,11 @@ pub fn title(network: &str, channel: &str) -> String {
 
 pub fn words(act: Act, network: &str) -> String {
     match act {
-        Act::Follow => format!("Follow {network}"),
-        Act::Unfollow => format!("Unfollow {network}"),
-        Act::TurnOn => format!("Install updates from {network} automatically"),
-        Act::TurnOff => format!("Install updates from {network} by hand"),
-        Act::Seek => format!("Link with {network}"),
+        Act::Follow => say!(follow_network, network),
+        Act::Unfollow => say!(unfollow_network, network),
+        Act::TurnOn => say!(install_updates_from_network_automatically, network),
+        Act::TurnOff => say!(install_updates_from_network_by, network),
+        Act::Seek => say!(link_with_network, network),
     }
 }
 
@@ -312,7 +312,7 @@ pub async fn said(host: &Host, op: &[u8]) -> Option<String> {
     let name = match whom {
         Whom::Linked(link) => {
             let name = name(host, link).await;
-            name.unwrap_or_else(|_| format!("link {link}"))
+            name.unwrap_or_else(|_| say!(link_link, link))
         }
         Whom::Unlinked(network) => {
             let name = name_of(host, network).await;
@@ -324,11 +324,11 @@ pub async fn said(host: &Host, op: &[u8]) -> Option<String> {
 
 pub async fn name(host: &Host, link: LinkId) -> Result<String, Error> {
     let row = host.query(crosspond_contract::ask::Link { link }).await?;
-    Ok(row.map_or_else(|| format!("link {link}"), |row| row.name))
+    Ok(row.map_or_else(|| say!(link_link, link), |row| row.name))
 }
 
 fn unnamed(network: NetworkId) -> String {
-    format!("network {}", &abi::hex(&network)[..8])
+    say!(network_network, network = abi::hex(&network)[..8])
 }
 
 /// A network by its link's name, or by the name the founding offered it by while there is none.

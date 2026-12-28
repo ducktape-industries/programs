@@ -212,9 +212,8 @@ fn person(
             .on_click(open)
             .child(design::lead(face))
             .child(
-                design::row_words(design::row_title(name, ladder, theme)).child(
-                    design::row_caption(says!("Profile", "프로필"), ladder, theme),
-                ),
+                design::row_words(design::row_title(name, ladder, theme))
+                    .child(design::row_caption(say!(profile), ladder, theme)),
             )
             .child(design::chevron(ladder, theme))
             .into_any_element(),
@@ -241,15 +240,11 @@ fn head(chat: &Chat, info: &ChannelInfo, theme: &Theme, ladder: &Ladder) -> Stat
             div()
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
-                .child(says!(
-                    format!(
-                        "{policy} · created {} · owner {owner}",
-                        design::day(channel.created_at)
-                    ),
-                    format!(
-                        "{policy} · {} 생성 · 소유자 {owner}",
-                        design::day(channel.created_at)
-                    )
+                .child(say!(
+                    policy_created_created_at_owner_owner,
+                    policy,
+                    created_at = design::day(channel.created_at),
+                    owner
                 )),
         )
 }
@@ -274,7 +269,7 @@ fn add_row(
                 .flex_1()
                 .text_type(ladder.body)
                 .text_color(theme.muted)
-                .child(says!("Add a member…", "멤버 추가…")),
+                .child(say!(add_member_ellipsis)),
         )
         .when(chat.is_on_its_way(Press::Member), |row| sending(row, theme));
     Some(row.into_any_element())
@@ -385,21 +380,18 @@ fn owner_actions(
         true => (
             "archive-restore",
             words::UNARCHIVE_CHANNEL,
-            says!("It takes messages again", "다시 메시지를 받습니다"),
+            say!(it_takes_messages_again),
         ),
         false => (
             "archive",
             words::ARCHIVE_CHANNEL,
-            says!(
-                "Keeps history, takes no new messages",
-                "이전 메시지는 남고 새 메시지는 받지 않습니다"
-            ),
+            say!(keeps_history_takes_no_new),
         ),
     };
     vec![
         design::section_head(
             "chat-details-owner-head",
-            says!("Channel actions", "채널 메뉴"),
+            say!(channel_actions),
             ladder,
             theme,
         )
@@ -520,7 +512,7 @@ pub(super) fn sheet(
     let names = chat.names();
     let (title, body) = match which {
         DetailsSheet::Add => (
-            says!("Add a member", "멤버 추가").to_owned(),
+            say!(add_a_member).to_owned(),
             add_body(chat, details, names, cx, theme, ladder),
         ),
         DetailsSheet::Rename => (
@@ -539,7 +531,7 @@ pub(super) fn sheet(
             });
             let row = design::sheet_row(
                 "chat-details-remove",
-                says!("Remove from this channel", "이 채널에서 빼기"),
+                say!(remove_from_this_channel),
                 ladder,
                 theme,
                 remove,
@@ -608,15 +600,9 @@ fn add_body(
         .p(design::space::BLOCK)
         .child(field)
         .child(
-            design::button(
-                "chat-details-add/submit",
-                says!("Add", "추가"),
-                ladder,
-                theme,
-                add,
-            )
-            .kind(design::Kind::Primary)
-            .enabled(chat.typed_member().is_some()),
+            design::button("chat-details-add/submit", say!(add), ladder, theme, add)
+                .kind(design::Kind::Primary)
+                .enabled(chat.typed_member().is_some()),
         );
     let more = crate::ui::dialogs::more_people(chat, Sides::Reached, cx, theme, ladder);
     let Seatable { accounts, nobody } = chat.seatable(details);

@@ -47,7 +47,7 @@ impl Opened {
         Opened {
             key: format!("context-{}", frame.seq),
             pressed: List::Frames.id(),
-            title: format!("Frame {}", frame.seq),
+            title: say!(frame_seq, seq = frame.seq),
             raw: frame.body.text(),
             read,
             failed,
@@ -179,7 +179,7 @@ fn detail(
     div()
         .id(DETAIL)
         .role(Role::Group)
-        .aria_label("Recorded payload")
+        .aria_label(say!(recorded_payload))
         .on_key_down(
             cx.listener(|view: &mut Agents, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {
@@ -208,7 +208,7 @@ fn detail(
                         .whitespace_normal(),
                 )
                 .child(
-                    design::button("payload-close", "Close", ladder, theme, dismiss_button)
+                    design::button("payload-close", say!(close), ladder, theme, dismiss_button)
                         .kind(design::Kind::Quiet),
                 ),
         )
@@ -232,7 +232,7 @@ fn detail(
                 }))
                 .map(|row| design::pressed_row(row, ladder))
                 .child(design::fold_mark(raw_open, ladder.icon_row).text_color(theme.faint))
-                .child("Raw payload"),
+                .child(say!(raw_payload)),
         )
         .when(raw_open, |body| {
             body.child(
@@ -248,8 +248,8 @@ fn detail(
             )
         })
         .child(
-            design::button("payload-copy", "Copy raw payload", ladder, theme, copy)
-                .result("Copied", view.answers.of(&raw, cx))
+            design::button("payload-copy", say!(copy_raw_payload), ladder, theme, copy)
+                .result(say!(copied), view.answers.of(&raw, cx))
                 .kind(design::Kind::Quiet),
         )
 }
@@ -266,7 +266,7 @@ pub(super) fn sheet(
         cx.notify();
     });
     Some(
-        design::sheet("payload-sheet", "Recorded payload", ladder, theme)
+        design::sheet("payload-sheet", say!(recorded_payload), ladder, theme)
             .on_dismiss(dismiss)
             .child(div().min_w_0().p(space::BLOCK).child(body))
             .into_any_element(),

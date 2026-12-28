@@ -7,12 +7,9 @@ use crate::methods::{
     ActInput, ActOffer, ActOutcome, ActRan, ActRun, ActsOffered, AnswerActRun, Method, OfferActs,
     WatchActRuns,
 };
-use crate::{Context, View, Words, says};
+use crate::{Context, View, Words};
 
-const GONE: Words = Words::new(
-    "this act is no longer offered",
-    "이제 할 수 없는 동작입니다",
-);
+const GONE: Words = crate::sentences::this_act_is_no_longer;
 
 /// One act as its view names it: `id` names one target and one action, never another, so a run
 /// acts on what its id names, whatever the screen shows by then.
@@ -160,10 +157,7 @@ impl Acts {
         };
         if run.values.len() != offer.inputs.len() {
             let wants = offer.inputs.len();
-            let reason = says!(
-                format!("this act takes {wants} values, in order"),
-                format!("값 {wants}개를 차례대로 받습니다")
-            );
+            let reason = say!(this_act_takes_wants_values, wants);
             Running::new(host.clone(), run.run).refused(reason);
             return None;
         }

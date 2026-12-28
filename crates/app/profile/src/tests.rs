@@ -7,6 +7,7 @@ use crate::rules::blob_line;
 use crate::*;
 
 mod linked;
+mod words;
 
 const ORTHORY: u64 = 15;
 const EDDY: u64 = 18;
@@ -464,6 +465,59 @@ fn each_shape_encodes_to_its_pinned_bytes() {
     ]
     .concat();
     assert_eq!(abi::encode(&linked_answered), linked_answered_bytes);
+
+    let wording = Wording {
+        of: "view".into(),
+        name: "save".into(),
+        english: "Save".into(),
+        line: "保存".into(),
+    };
+    let wording_bytes = ["view", "save", "Save", "保存"].map(string).concat();
+    assert_eq!(abi::encode(&wording), wording_bytes);
+    let say = Op::Say {
+        language: "ja".into(),
+        lines: vec![wording],
+    };
+    let say_bytes = [
+        &[7u8][..],
+        &string("ja")[..],
+        &1u32.to_le_bytes()[..],
+        &wording_bytes[..],
+    ]
+    .concat();
+    assert_eq!(abi::encode(&say), say_bytes);
+    let one = |text: &str| [&1u32.to_le_bytes()[..], &string(text)[..]].concat();
+    let asked = Query::Spoken {
+        languages: vec!["ja".into()],
+        own: vec!["ko".into()],
+        of: vec!["view".into()],
+    };
+    let asked_bytes = [&[5u8][..], &one("ja")[..], &one("ko")[..], &one("view")[..]].concat();
+    assert_eq!(abi::encode(&asked), asked_bytes);
+    let numbers = Numbers {
+        plurals: "".into(),
+        between: ",".into(),
+        zero: "0".into(),
+        last: 3,
+        others: 3,
+        least: 1,
+    };
+    let spoken = Reply::Spoken(Spoken {
+        language: "ja".into(),
+        numbers: Some(numbers),
+        worded: vec![("view".into(), 4)],
+    });
+    let spoken_bytes = [
+        &[5u8][..],
+        &string("ja")[..],
+        &[1u8][..],
+        &["", ",", "0"].map(string).concat()[..],
+        &[3u8, 3, 1][..],
+        &one("view")[..],
+        &4u64.to_le_bytes()[..],
+    ]
+    .concat();
+    assert_eq!(abi::encode(&spoken), spoken_bytes);
 }
 
 #[test]

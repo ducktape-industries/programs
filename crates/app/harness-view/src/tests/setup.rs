@@ -291,7 +291,11 @@ fn an_agent_kept_outside_harness_shows_no_configuration_to_edit() {
     cx.run_until_parked();
     cx.simulate_click("agent-tab-setup");
     cx.run_until_parked();
-    assert!(cx.has_text(crate::words::KEPT_OUTSIDE), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(kept_outside_harness_its_agent)),
+        "{:?}",
+        cx.texts()
+    );
     assert!(cx.find("agent-edit").is_none(), "{:?}", cx.texts());
     assert!(cx.find("agent-problem").is_none(), "{:?}", cx.texts());
     assert!(cx.find("agent-file").is_none(), "{:?}", cx.texts());

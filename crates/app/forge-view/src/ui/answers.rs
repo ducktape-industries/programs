@@ -126,7 +126,7 @@ fn marked(
     let ground = div()
         .id(id(format!("forge-landed-{}", landed.nth)))
         .role(Role::Group)
-        .aria_label(words::LINKED_MESSAGE)
+        .aria_label(say!(linked_message))
         .aria_active_descendant()
         .absolute()
         .map(|ground| match (ladder.touch, stands) {

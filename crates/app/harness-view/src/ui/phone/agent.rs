@@ -8,7 +8,6 @@ use view::prelude::*;
 use view::{Memo, Stateful, UntilRead};
 
 use super::parts::{actions, fact, glyph, notice, opening_row, scroller, section};
-use crate::policies::{CLAIM, CLAIM_HINT};
 use crate::read::{Card, Detail};
 use crate::setup::Press;
 use crate::ui::setup::editor;
@@ -20,9 +19,9 @@ use crate::ui::{
 use crate::usage::Tab;
 use crate::walked::List;
 use crate::words::{
-    Called, PROBLEM_CAPTION, agent_sentence, answers, asks_a_model, compacts_line, file_link,
-    lower, may_change, model_served, no_node_words, no_sessions, problem_of, prompt, prompt_words,
-    reach, read_at, renames, thinking_words, tool_does, tools_words, window_words,
+    Called, agent_sentence, answers, asks_a_model, compacts_line, file_link, may_change,
+    model_served, no_node_words, no_sessions, problem_of, prompt, prompt_words, reach, read_at,
+    renames, thinking_words, tool_does, tools_words, window_words,
 };
 use crate::words::{configured_words, listen_words, runs_here, server_tools_words, serving_of};
 use crate::{Agents, Arm, Part, Screen, Sheet, State, agent_state, standing_toggle};
@@ -31,9 +30,6 @@ const PAGE: &str = "agent-page";
 const PART: &str = "part-page";
 const PROFILE: &str = "agent-profile";
 const SESSIONS: &str = "agent-sessions-listed";
-const TAKES_BACK: &str =
-    "Harness stops answering for it. Its conversations and its configuration file stay.";
-const REVOKES: &str = "It stops for good, and no one can resume it.";
 
 pub(super) fn page(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let (theme, ladder) = (*theme, *ladder);
@@ -67,13 +63,13 @@ fn drawn(
 
 /// The line under its name, whose end is what a narrow title row cuts, so a standing leads it.
 fn whose(setup: &AgentSetup, called: Called) -> String {
-    let account = format!("account {}", setup.agent);
-    let manager = format!("managed by {}", called.name(setup.manager));
+    let account = say!(account_agent, agent = setup.agent);
+    let manager = say!(managed_by_manager, manager = called.name(setup.manager));
     let whose = [account, manager].join(" · ");
     match setup.standing {
         Standing::Active => whose,
-        Standing::Suspended => format!("suspended · {whose}"),
-        Standing::Revoked => format!("revoked · {whose}"),
+        Standing::Suspended => say!(suspended_whose, whose),
+        Standing::Revoked => say!(revoked_whose, whose),
     }
 }
 
@@ -125,7 +121,7 @@ fn read_through(
         .children(problem_of(setup).map(|problem| {
             notice(
                 "agent-problem",
-                format!("{problem} {PROBLEM_CAPTION}"),
+                format!("{problem} {}", say!(harness_says_so_in_thread)),
                 opens_the_file(view, setup, theme, ladder),
                 true,
                 theme,
@@ -230,7 +226,7 @@ fn who(
     if let Some((_, config)) = setup.configured.config() {
         about.push(config.model.clone());
     }
-    about.push(design::plural(detail.tools.len() as u64, "tool", "tools"));
+    about.push(say!(count_of_tools, tools = detail.tools.len()));
     div()
         .id(PROFILE)
         .flex()
@@ -311,14 +307,14 @@ fn sessions(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
             let ways = sessions.map(|row| Way::of_session(view, &record, &row));
             ways.collect()
         };
-        const LABEL: &str = "Conversations";
+        const LABEL: Words = crate::sentences::conversations;
         let goes_on = read.data.ready().is_some_and(|detail| detail.more);
         let list = (List::Conversations, goes_on);
-        let rows = ways::listed(view, list, LABEL, ways, cx, &theme, &ladder);
+        let rows = ways::listed(view, list, LABEL.said(), ways, cx, &theme, &ladder);
         let listed = read.data.ready().map(|detail| {
             let head = section(
                 "agent-threads",
-                "Conversations",
+                say!(conversations),
                 detail.threads.len(),
                 &theme,
                 &ladder,
@@ -372,20 +368,20 @@ fn setup_rows(
     };
     let mut model = Vec::new();
     if let Some((_, config)) = setup.configured.config() {
-        model.push(config.model.clone());
-        model.push(lower(thinking_words(config.thinking)));
+        let thinking = thinking_words(config.thinking);
+        model.push(say!(model_and_thinking, model = config.model, thinking));
     }
-    model.push(design::plural(detail.tools.len() as u64, "tool", "tools"));
+    model.push(say!(count_of_tools, tools = detail.tools.len()));
     let mut file = setup.path.clone();
     if let Some(writers) = &detail.config_writers {
         file.push_str(&format!(" · {}", may_change(writers, &setup.path, called)));
     }
-    let file_row =
-        runs_here(&setup.configured).then(|| row(Part::File, "file", "Configuration file", file));
-    const PROMPT: (&str, &str) = ("file-text", "System prompt");
+    let file_row = runs_here(&setup.configured)
+        .then(|| row(Part::File, "file", say!(configuration_file), file));
+    const PROMPT: (&str, Words) = ("file-text", crate::sentences::system_prompt);
     let said = prompt_words(&setup.configured);
     let prompt_row = match prompt(&setup.configured) {
-        Ok(prompt) if !prompt.is_empty() => row(Part::Prompt, PROMPT.0, PROMPT.1, said),
+        Ok(prompt) if !prompt.is_empty() => row(Part::Prompt, PROMPT.0, PROMPT.1.said(), said),
         _ => design::row("agent-prompt-none", ladder, theme)
             .min_h(ladder.row_tall)
             .child(glyph(PROMPT.0, theme, ladder))
@@ -397,11 +393,16 @@ fn setup_rows(
     div()
         .flex()
         .flex_col()
-        .child(design::section_head("agent-setup", "Setup", ladder, theme))
+        .child(design::section_head(
+            "agent-setup",
+            say!(setup),
+            ladder,
+            theme,
+        ))
         .child(row(
             Part::Model,
             "settings",
-            "Model, thinking, tools",
+            say!(model_thinking_tools),
             model.join(" · "),
         ))
         .children(file_row)
@@ -439,9 +440,9 @@ fn part_page(
     ladder: &Ladder,
 ) -> design::Page {
     let title = match part {
-        Part::Model => "Model, thinking, tools",
-        Part::File => "Configuration file",
-        Part::Prompt => "System prompt",
+        Part::Model => say!(model_thinking_tools),
+        Part::File => say!(configuration_file),
+        Part::Prompt => say!(system_prompt),
     };
     let page = super::page(PART, title, view, cx, theme, ladder).caption(view.agent_name(agent));
     let body = agent_to_come(view, cx, theme, ladder).unwrap_or_else(|| {
@@ -481,14 +482,14 @@ fn model_part(
         let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
             view.press_setup(opening.clone(), cx)
         });
-        let button = design::button("setup-edit", "Edit front matter", ladder, theme, open)
+        let button = design::button("setup-edit", say!(edit_front_matter), ladder, theme, open)
             .kind(design::Kind::Outline);
         div().flex().flex_col().p(space::BLOCK).child(button)
     });
     let muted = |words: String| div().text_color(theme.muted).child(words);
     let mut facts = div().flex().flex_col().child(fact(
         "part-configured",
-        "Configured",
+        say!(configured),
         configured_words(setup),
         theme,
         ladder,
@@ -498,7 +499,7 @@ fn model_part(
         facts = facts
             .child(fact(
                 "part-model",
-                "Model",
+                say!(model),
                 div()
                     .child(config.model.clone())
                     .children(model_served(setup, serving).map(muted)),
@@ -507,28 +508,28 @@ fn model_part(
             ))
             .child(fact(
                 "part-thinking",
-                "Thinking",
+                say!(thinking),
                 thinking_words(config.thinking),
                 theme,
                 ladder,
             ))
             .child(fact(
                 "part-max-output",
-                "Max output",
-                format!("{} tokens", design::grouped(config.max_tokens.into())),
+                say!(max_output),
+                say!(max_tokens_tokens, max_tokens = u64::from(config.max_tokens)),
                 theme,
                 ladder,
             ))
             .child(fact(
                 "part-server-tools",
-                "Server tools",
+                say!(server_tools),
                 server_tools_words(&config.server_tools),
                 theme,
                 ladder,
             ))
             .child(fact(
                 "part-listen",
-                "Listens to",
+                say!(listens_to),
                 listen_words(&config.listen, called),
                 theme,
                 ladder,
@@ -537,7 +538,7 @@ fn model_part(
     if let Some(reached) = setup.configured.reached() {
         facts = facts.child(fact(
             "part-window",
-            "Window",
+            say!(window),
             window_words(reached.window),
             theme,
             ladder,
@@ -546,7 +547,7 @@ fn model_part(
     if setup.configured.config().is_some() {
         facts = facts.child(fact(
             "part-compacts",
-            "Compacts at",
+            say!(compacts_at),
             compacts_line(setup.configured.compact_at()),
             theme,
             ladder,
@@ -555,7 +556,7 @@ fn model_part(
     facts
         .child(fact(
             "part-tools",
-            "Tools",
+            say!(tools),
             tools_words(detail, &name),
             theme,
             ladder,
@@ -610,7 +611,7 @@ fn file_part(
                 .on_click(move |_, _, cx: &mut App| cx.host().open_link(&link))
                 .into_any_element()
         }
-        None => fact("agent-file", "Path", path, theme, ladder).into_any_element(),
+        None => fact("agent-file", say!(path), path, theme, ladder).into_any_element(),
     };
     div()
         .flex()
@@ -619,7 +620,7 @@ fn file_part(
         .children(detail.config_writers.as_ref().map(|writers| {
             fact(
                 "part-writers",
-                "Who may change it",
+                say!(who_may_change_it),
                 design::capital(&may_change(writers, &setup.path, view.called())),
                 theme,
                 ladder,
@@ -627,7 +628,7 @@ fn file_part(
         }))
         .child(fact(
             "part-answers",
-            "Answers",
+            say!(answers),
             answers(&detail.ownership, view.called()),
             theme,
             ladder,
@@ -696,8 +697,8 @@ pub(super) fn sheet(
                         .text_type(ladder.caption)
                         .text_color(theme.muted)
                         .child(match manages {
-                            true => "manager actions",
-                            false => "conversation actions",
+                            true => say!(manager_actions),
+                            false => say!(conversation_actions_in_text),
                         }),
                 ),
         );
@@ -756,7 +757,7 @@ pub(super) fn sheet(
                     rows.child(
                         design::sheet_row(
                             "agent-sheet-edit",
-                            "Edit configuration",
+                            say!(edit_configuration),
                             ladder,
                             theme,
                             edit,
@@ -767,8 +768,14 @@ pub(super) fn sheet(
                 .when(manages && acts, |rows| {
                     let toggles = SharedString::from(format!("agent-sheet-{slug}"));
                     rows.child(
-                        design::sheet_row("agent-sheet-rename", "Rename", ladder, theme, rename)
-                            .icon("text-cursor-input"),
+                        design::sheet_row(
+                            "agent-sheet-rename",
+                            say!(rename),
+                            ladder,
+                            theme,
+                            rename,
+                        )
+                        .icon("text-cursor-input"),
                     )
                     .child(
                         design::sheet_row(toggles, word, ladder, theme, toggle).icon(toggle_icon),
@@ -776,58 +783,70 @@ pub(super) fn sheet(
                 })
                 .when(claims, |rows| {
                     rows.child(
-                        design::sheet_row("agent-sheet-claim", CLAIM, ladder, theme, claim)
-                            .icon("shield")
-                            .about(CLAIM_HINT),
+                        design::sheet_row(
+                            "agent-sheet-claim",
+                            say!(claim_who_starts_them),
+                            ladder,
+                            theme,
+                            claim,
+                        )
+                        .icon("shield")
+                        .about(say!(your_policies_decide_it_from)),
                     )
                 })
                 .when(begins, |rows| {
                     rows.child(
                         design::sheet_row(
                             "agent-sheet-new",
-                            "New conversation",
+                            say!(new_conversation),
                             ladder,
                             theme,
                             renew,
                         )
                         .icon("plus")
-                        .hint("starts from nothing"),
+                        .hint(say!(starts_from_nothing)),
                     )
                 })
                 .when(begins && current.is_some(), |rows| {
                     rows.child(
-                        design::sheet_row("agent-sheet-fork", "Fork", ladder, theme, fork)
+                        design::sheet_row("agent-sheet-fork", say!(fork), ladder, theme, fork)
                             .icon("git-branch")
-                            .hint("keeps the current context"),
+                            .hint(say!(keeps_current_context)),
                     )
                 })
                 .when(takes_back, |rows| {
                     rows.child(
                         design::sheet_row(
                             "agent-sheet-remove",
-                            "Take back from harness",
+                            say!(take_back_from_harness),
                             ladder,
                             theme,
                             take_back,
                         )
                         .icon("x")
-                        .about(TAKES_BACK)
+                        .about(say!(harness_stops_answering_for_it))
                         .danger(),
                     )
                 })
                 .when(manages && acts, |rows| {
                     rows.child(
-                        design::sheet_row("agent-sheet-revoke", "Revoke", ladder, theme, revoke)
-                            .icon("ban")
-                            .about(REVOKES)
-                            .danger(),
+                        design::sheet_row(
+                            "agent-sheet-revoke",
+                            say!(revoke),
+                            ladder,
+                            theme,
+                            revoke,
+                        )
+                        .icon("ban")
+                        .about(say!(it_stops_for_good_and))
+                        .danger(),
                     )
                 })
                 .into_any_element()
         }
     };
     Some(
-        design::sheet("agent-sheet", "Agent actions", ladder, theme)
+        design::sheet("agent-sheet", say!(agent_actions), ladder, theme)
             .on_dismiss(dismiss)
             .child(
                 div()
@@ -861,7 +880,7 @@ fn renaming(
         .p(space::BLOCK)
         .child(
             design::field(
-                Input::new("agent-rename-name", &view.rename, "New name"),
+                Input::new("agent-rename-name", &view.rename, say!(new_name)),
                 ladder,
                 theme,
             )
@@ -869,9 +888,9 @@ fn renaming(
         )
         .children(unnamed(view, theme))
         .child(design::form_verbs(
-            design::button("agent-rename-cancel", "Cancel", ladder, theme, cancel)
+            design::button("agent-rename-cancel", say!(cancel), ladder, theme, cancel)
                 .kind(design::Kind::Quiet),
-            design::button("agent-rename-save", "Save", ladder, theme, save)
+            design::button("agent-rename-save", say!(save), ladder, theme, save)
                 .kind(design::Kind::Primary)
                 .busy(view.acting.is_some()),
         ))

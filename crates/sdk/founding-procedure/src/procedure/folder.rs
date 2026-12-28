@@ -9,7 +9,6 @@ use super::entry;
 use super::network::{self, HALO};
 use super::team::{self, Member, Team};
 use crate::port::{Port, Refused};
-use crate::words::Tongue;
 
 pub const WORKSPACE: &str = halo_extension_workspace_contract::PROGRAM;
 
@@ -24,29 +23,17 @@ pub enum Works {
     Here,
 }
 
-pub fn told(tongue: Tongue, works: Works) -> String {
-    let restarts = tongue.say(
-        "They can also restart the node on any computer of yours. If that computer alone runs the network, the network stops for those few seconds.",
-        "내 컴퓨터에서 도는 노드를 다시 시작할 수도 있습니다. 네트워크를 돌리는 컴퓨터가 그 한 대뿐이면 몇 초 동안 네트워크도 멈춥니다.",
-    );
-    let limits = tongue.say(
-        "They run commands for anyone who can write to them, only inside an empty folder. Those can't see your own files, but can use the network of the computer they run on.",
-        "말을 걸 수 있는 사람이면 누가 부탁해도 명령을 실행합니다. 명령은 빈 폴더 안에서만 실행하고 내 파일은 보지 못하지만, 실행하는 컴퓨터의 네트워크는 쓸 수 있습니다.",
-    );
+pub fn told(works: Works) -> String {
+    let restarts = say!(they_can_restart_your_nodes);
+    let limits = say!(they_run_commands_for_anyone);
     match works {
-        Works::Nowhere => restarts,
+        Works::Nowhere => restarts.to_owned(),
         Works::Later => {
-            let later = tongue.say(
-                "This network's computer can't run their commands, so they run them on each computer you add later.",
-                "이 네트워크의 컴퓨터에서는 명령을 실행할 수 없어서, 나중에 추가하는 컴퓨터에서 실행합니다.",
-            );
+            let later = say!(this_computer_runs_no_commands);
             format!("{later} {limits} {restarts}")
         }
         Works::Here => {
-            let later = tongue.say(
-                "They run them the same way on each computer you add later.",
-                "나중에 추가하는 컴퓨터에서도 똑같이 실행합니다.",
-            );
+            let later = say!(they_run_them_the_same_way);
             format!("{limits} {later} {restarts}")
         }
     }
@@ -114,12 +101,7 @@ async fn homes(port: &impl Port, members: &[Member]) -> Result<Vec<String>, Refu
     let asked = files_contract::ask::Homes { accounts };
     let homes = call::asked(port, files_contract::PROGRAM, asked).await?;
     let each = members.iter().zip(homes);
-    let missing = |name: &str| {
-        port.tongue().say(
-            format!("files has no home for {name}."),
-            format!("files에 {name}의 폴더가 없습니다."),
-        )
-    };
+    let missing = |name: &str| say!(files_has_no_home_for, name);
     each.map(|(member, home)| home.ok_or_else(|| missing(member.name)))
         .collect()
 }

@@ -100,7 +100,7 @@ pub fn thread(
                         .children(huddle)
                         .child(button(
                             "chat-thread-close",
-                            says!("Close thread", "스레드 닫기"),
+                            say!(close_thread),
                             ladder,
                             theme,
                             close,
@@ -123,8 +123,8 @@ pub fn thread(
         None => pane.child(empty_state(
             "chat-thread-empty",
             "messages-square",
-            says!("No thread open", "열린 스레드가 없습니다"),
-            says!("Choose a reply from the room.", "방에서 답글을 고르세요."),
+            say!(no_thread_open),
+            say!(choose_reply_from_room),
             ladder,
             theme,
         )),
@@ -511,7 +511,7 @@ fn name_section(
         field(
             "chat-details-name-input",
             &details.name_draft,
-            Words::new("Channel name", "채널 이름"),
+            crate::sentences::channel_name,
             theme,
         )
         .on_submit(submit)
@@ -564,7 +564,7 @@ fn member_adder(
     let found = (details.adding()).map(|_| found_people(chat, details, cx, theme, ladder));
     let add = button(
         "chat-details-add-member",
-        says!("Add member", "멤버 추가"),
+        say!(add_member),
         ladder,
         theme,
         add_member,
@@ -662,7 +662,7 @@ fn member(
         }
         Principal::Root => label,
     };
-    let name = says!(format!("Remove {spoken}"), format!("{spoken} 빼기"));
+    let name = say!(remove_spoken, spoken);
     let is_going = chat.is_leaving(&principal);
     let remove = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
@@ -677,7 +677,7 @@ fn member(
         .role(Role::Button)
         .aria_label(name)
         .focusable()
-        .child(says!("Remove", "빼기"))
+        .child(say!(remove))
         .on_click(remove)
         .when(is_going, |remove| {
             design::spinner_after(remove.aria_busy(true), theme)

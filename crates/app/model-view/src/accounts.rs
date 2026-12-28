@@ -148,12 +148,12 @@ impl Served {
         match self.stage(number) {
             Stage::SignedIn(_) => Some(Ok(())),
             Stage::Failed(why) => Some(Err(design::capital(why))),
-            _ => self.let_go(number).then(|| Err(LET_GO.to_owned())),
+            _ => self
+                .let_go(number)
+                .then(|| Err(say!(newer_sign_ins_took_this).to_owned())),
         }
     }
 }
-
-const LET_GO: &str = "Newer sign-ins took this one's place, so it is over.";
 
 /// The form that adds an account or signs one in again. A plan's sign-in stands on chain: the form
 /// follows the one it opened by its number.
@@ -228,9 +228,9 @@ pub(crate) enum Problem {
 impl Problem {
     pub(crate) fn words(&self) -> &str {
         match self {
-            Problem::Empty(Needed::Name) => "Give the account a name.",
-            Problem::Empty(Needed::Key) => "Paste the API key.",
-            Problem::Empty(Needed::Code) => "Paste the code the sign-in page showed.",
+            Problem::Empty(Needed::Name) => say!(give_account_name),
+            Problem::Empty(Needed::Key) => say!(paste_api_key),
+            Problem::Empty(Needed::Code) => say!(paste_code_sign_in_page),
             Problem::Told(words) => words,
         }
     }
@@ -257,8 +257,8 @@ impl Adding {
         let mut ways = served.ways();
         let way = ways.find(|way| way.provider == account.provider && way.plan == signs_in);
         let way = way.ok_or_else(|| match signs_in {
-            true => format!("{} offers no sign-in.", account.provider),
-            false => format!("{} takes no key.", account.provider),
+            true => say!(provider_offers_no_sign_in, provider = account.provider),
+            false => say!(provider_takes_no_key, provider = account.provider),
         })?;
         let chosen = Chosen::of(way);
         let again = Again {
@@ -305,14 +305,14 @@ impl Adding {
     fn chosen_to_add(&self, served: &Served) -> Result<(Vec<u8>, String), String> {
         match &*served.model_nodes {
             Loadable::Idle | Loadable::Loading(_) => {
-                Err("Still reading which nodes run model.".into())
+                Err(say!(still_reading_which_nodes_run).into())
             }
             Loadable::Failed(refusal) => Err(design::sentence(refusal)),
             Loadable::Ready(_) | Loadable::Reloading(..) => {
                 let none = match served.runs_nowhere() {
-                    true => "No node runs model yet, so no account can be added.",
+                    true => say!(no_node_runs_model_yet),
                     false => {
-                        "No node that runs Model lets it run a command, which this account needs. A node's owner allows it in Nodes."
+                        say!(no_node_that_runs_model)
                     }
                 };
                 let node = self.chosen_node(served).ok_or_else(|| none.to_owned())?;
@@ -386,10 +386,10 @@ impl Adding {
         }
         let (node, program) = self.chosen_to_add(served)?;
         let offered = self.offered(served);
-        let offered = offered.ok_or("Model offers no way to add an account.")?;
+        let offered = offered.ok_or(say!(model_offers_no_way_to))?;
         let provider = offered.provider.clone();
         let account = self.joining(&Chosen::of(offered))?;
-        let owner = me.ok_or("Sign in to add a model account.")?;
+        let owner = me.ok_or(say!(sign_in_to_add_model))?;
         if offered.plan {
             return Ok(Then::Write(Op::OpenSignIn {
                 provider,

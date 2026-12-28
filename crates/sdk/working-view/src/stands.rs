@@ -143,33 +143,23 @@ impl Hold {
 
     pub fn said(&self, names: &mut Names) -> String {
         let spans = joined(self.spans(names).iter().map(Span::text));
-        says!(format!("{} {spans}", self.joins()), spans)
-    }
-
-    fn joins(&self) -> &'static str {
         match self {
-            Hold::Block(_) => "until",
-            _ => "on",
+            Hold::Block(_) => say!(until_time, time = spans),
+            _ => say!(on_what, what = spans),
         }
     }
 
     fn worded(&self) -> Option<String> {
         Some(match self {
-            Hold::Pod(name) => says!(format!("the pod {name}"), format!("{name} 파드")),
-            Hold::Push { repo, branch } => says!(
-                format!("a push to {branch} in {repo}"),
-                format!("{repo}의 {branch}에 푸시")
-            ),
-            Hold::File(name) => says!(format!("a change to {name}"), format!("{name} 변경")),
+            Hold::Pod(name) => say!(pod_name, name),
+            Hold::Push { repo, branch } => say!(push_to_branch_in_repo, branch, repo),
+            Hold::File(name) => say!(change_to_name, name),
             Hold::Checks {
                 repo,
                 check: Some(check),
-            } => says!(
-                format!("the check {check} in {repo}"),
-                format!("{repo}의 {check} 검사")
-            ),
+            } => say!(check_check_in_repo, check, repo),
             Hold::Checks { repo, check: None } => {
-                says!(format!("the checks in {repo}"), format!("{repo}의 검사"))
+                say!(checks_in_repo, repo)
             }
             Hold::Words(words) => words.clone(),
             _ => return None,
@@ -193,17 +183,11 @@ impl Hold {
             _ => return Vec::new(),
         };
         let message = match from {
-            Some(from) => says!(
-                format!("{}’s answer", (names.account)(*from)),
-                format!("{}의 답", (names.account)(*from))
-            ),
-            None => says!("a message", "메시지").to_owned(),
+            Some(from) => say!(from_s_answer, from = (names.account)(*from)),
+            None => say!(message).to_owned(),
         };
         match (names.place)(channel) {
-            Some(place) => vec![
-                Span::Quiet(says!(format!("{message} in"), format!("{message} ·"))),
-                Span::Strong(place),
-            ],
+            Some(place) => vec![Span::Quiet(say!(message_in, message)), Span::Strong(place)],
             None => vec![Span::Quiet(message)],
         }
     }
@@ -312,9 +296,9 @@ impl State {
     fn word(&self) -> Option<&str> {
         Some(match self {
             State::Working => return None,
-            State::WaitingOn => says!("Waiting on", "기다리는 중:"),
-            State::WaitingUntil => says!("Waiting until", "기다리는 중:"),
-            State::Stopped => says!("Stopped", "멈춤"),
+            State::WaitingOn => say!(waiting_on),
+            State::WaitingUntil => say!(waiting_until),
+            State::Stopped => say!(stopped),
             State::Said(word) => word,
         })
     }
@@ -390,10 +374,7 @@ impl Line {
                 (Lead::Dot(tone), State::held(hold), hold.spans(names))
             }
             Stands::Stopped => {
-                let why = says!(
-                    "Nothing says what this waits on.",
-                    "무엇을 기다리는지 알 수 없습니다."
-                );
+                let why = say!(nothing_says_what_this_waits);
                 let spans = vec![Span::Quiet(why.to_owned())];
                 (Lead::Dot(design::Tone::Quiet), State::Stopped, spans)
             }
@@ -498,9 +479,7 @@ fn drawn(
         .min_w_0()
         .children(alone)
         .children((line.spans.iter()).map(|span| word(span.text(), span.ink(theme))))
-        .children(
-            moves.then(|| design::dots_toned("at-work", says!("Working", "작업 중"), theme.agent)),
-        );
+        .children(moves.then(|| design::dots_toned("at-work", say!(working), theme.agent)));
     let title = title.map(|title| {
         div()
             .flex_1()

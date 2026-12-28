@@ -6,13 +6,18 @@ pub const LIST: &str = "canvas/list-of";
 pub const DRAWN: &str = "canvas/drawn";
 
 pub fn place_of(at: usize, frames: &[Frame]) -> String {
-    format!("{} of {} · {}", at + 1, frames.len(), frames[at].name)
+    say!(
+        at_of_frames_name,
+        at = at + 1,
+        frames = frames.len(),
+        name = frames[at].name
+    )
 }
 
 fn frames_named(file: String, frames: &[Frame]) -> String {
     let count = match frames.len() {
-        1 => "1 frame".to_owned(),
-        count => format!("{count} frames"),
+        1 => say!(n1_frame).to_owned(),
+        count => say!(count_frames, count),
     };
     let names = frames.iter().map(|frame| frame.name.clone());
     design::heard([file, count].into_iter().chain(names))
@@ -58,7 +63,7 @@ impl Canvas {
             view.stand = stand;
             cx.notify();
         });
-        let list = design::options(LIST, CANVASES, &self.stand, held, stands);
+        let list = design::options(LIST, say!(canvases), &self.stand, held, stands);
         design::partly(list, self.shelf.as_ref().is_some_and(Paged::goes_on))
     }
 

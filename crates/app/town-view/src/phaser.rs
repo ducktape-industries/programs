@@ -11,39 +11,23 @@ pub(crate) const SHORTCUTS: &[Shortcut] =
 const HEARD: [(&str, Shortcut); 5] = [
     (
         "up",
-        walk("walk/up", Words::new("Walk up", "위로 걷기"), &["w", "up"]),
+        walk("walk/up", crate::sentences::walk_up, &["w", "up"]),
     ),
     (
         "left",
-        walk(
-            "walk/left",
-            Words::new("Walk left", "왼쪽으로 걷기"),
-            &["a", "left"],
-        ),
+        walk("walk/left", crate::sentences::walk_left, &["a", "left"]),
     ),
     (
         "down",
-        walk(
-            "walk/down",
-            Words::new("Walk down", "아래로 걷기"),
-            &["s", "down"],
-        ),
+        walk("walk/down", crate::sentences::walk_down, &["s", "down"]),
     ),
     (
         "right",
-        walk(
-            "walk/right",
-            Words::new("Walk right", "오른쪽으로 걷기"),
-            &["d", "right"],
-        ),
+        walk("walk/right", crate::sentences::walk_right, &["d", "right"]),
     ),
     (
         "talk",
-        walk(
-            "talk",
-            Words::new("Talk to the agent here", "앞의 에이전트와 이야기하기"),
-            &["e"],
-        ),
+        walk("talk", crate::sentences::talk_to_agent_here, &["e"]),
     ),
 ];
 
@@ -210,12 +194,10 @@ impl Town {
     }
     pub(crate) fn status_line(&self) -> String {
         match self.runtime.phaser.host_level {
-            None => "Checking Town host support…".into(),
-            Some(level) if level < SOCKET_CLOCK_LEVEL => {
-                "Update the app to use Town controls (host wire 26 required).".into()
-            }
+            None => say!(checking_town_host_support).into(),
+            Some(level) if level < SOCKET_CLOCK_LEVEL => say!(update_app_to_use_town).into(),
             Some(_) if self.runtime.stay.village.unread() => {
-                "The village's agents could not be read.".into()
+                say!(villages_agents_could_not_be).into()
             }
             Some(_) => self.runtime.status.clone(),
         }
@@ -297,7 +279,7 @@ impl Town {
                 // Owner-authored text only; this is never presented as a live reply.
                 text: self
                     .greeting(*account)
-                    .unwrap_or_else(|| format!("Open your conversation with {}.", r.name)),
+                    .unwrap_or_else(|| say!(open_your_conversation_with_name, name = r.name)),
                 choices: choices
                     .map(|(i, (label, _))| Choice {
                         id: format!("{}:{i}", bridge.menu_generation),
@@ -433,7 +415,7 @@ impl Town {
                 // must not invent a client clock or restart stale extrapolation.
                 let Some(at) = window.event_at() else {
                     self.stop_for_control(window, cx);
-                    self.fail("This host cannot timestamp Town controls yet.".into(), cx);
+                    self.fail(say!(this_host_cannot_timestamp_town).into(), cx);
                     return;
                 };
                 let at = (at.as_micros().min(u64::MAX as u128) as u64).max(self.runtime.last_at);

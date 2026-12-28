@@ -140,7 +140,7 @@ fn error(
             .aria_expanded(is_unfolded)
             .focusable()
             .on_click(toggler(WHOLE_ERROR.to_owned(), cx))
-            .child("The whole error")
+            .child(say!(whole_error))
             .child(design::fold_mark(is_unfolded, rem(11.)))
     });
     let held = whole.filter(|_| is_unfolded).map(|whole| {
@@ -211,7 +211,8 @@ impl Next {
                 let open = cx.listener(move |_: &mut Agents, _: &ClickEvent, _, cx| {
                     cx.host().open_link_beside(&link);
                 });
-                let answer = design::button("conversation-answer", "Answer", ladder, theme, open);
+                let answer =
+                    design::button("conversation-answer", say!(answer), ladder, theme, open);
                 let answer = answer.kind(design::Kind::Primary).leads_to(Some(address));
                 next.flex().child(answer)
             }
@@ -226,9 +227,10 @@ impl Next {
                 let again = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
                     view.converse(Op::Retry { thread }, cx);
                 });
-                let again = design::button("conversation-again", "Try again", ladder, theme, again)
-                    .kind(design::Kind::Outline)
-                    .busy(*is_busy);
+                let again =
+                    design::button("conversation-again", say!(try_again), ladder, theme, again)
+                        .kind(design::Kind::Outline)
+                        .busy(*is_busy);
                 let why = error(why, whole.as_ref(), *is_unfolded, look, cx);
                 next.flex()
                     .flex_col()

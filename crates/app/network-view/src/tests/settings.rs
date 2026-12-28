@@ -8,7 +8,6 @@ use super::host::*;
 
 const START: &str = "network-start";
 const CHANGES_AT: &str = "Changes at 3:40 PM";
-const IN_A_VOTE: &str = "In a vote";
 const YOURS: &str = "This waits for your approval.";
 
 fn seconds(millis: u64) -> Motion {
@@ -55,7 +54,7 @@ fn every_setting_stands_in_the_list_with_its_value() {
             "Logo",
         ],
     );
-    assert!(!cx.has_text(IN_A_VOTE), "{:?}", cx.texts());
+    assert!(!cx.has_text(say!(in_vote)), "{:?}", cx.texts());
 }
 
 #[test]
@@ -119,7 +118,7 @@ fn a_press_starts_a_vote_and_the_setting_changes_once_enough_validators_agree() 
     reads(
         &cx,
         &[
-            IN_A_VOTE,
+            say!(in_vote),
             "Block time: 0.5 seconds",
             "0 of 4 agreed",
             YOURS,
@@ -150,7 +149,7 @@ fn a_press_starts_a_vote_and_the_setting_changes_once_enough_validators_agree() 
             "The validators agreed. It changes for everyone at once.",
         ],
     );
-    assert!(!cx.has_text(IN_A_VOTE), "{:?}", cx.texts());
+    assert!(!cx.has_text(say!(in_vote)), "{:?}", cx.texts());
     assert_eq!(sent(&cx).len(), 1, "no press of the page is a vote");
 }
 

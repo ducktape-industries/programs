@@ -2,9 +2,9 @@
 //! person has heard it. They have once it stood on their screen and they went on, or put it away.
 //! What was heard is every device's; Undo stands apart from it, in the window Tidy opens.
 use files_sealed::settings;
+use view::Div;
 use view::design::space;
 use view::prelude::*;
-use view::{Div, particle};
 
 use crate::Sidebar;
 use crate::phone::Place;
@@ -118,14 +118,8 @@ impl Sidebar {
         let agent = self.agent_name(tidying.agent);
         let in_doubt = self.tidy.in_doubt & tidying.quickchat.is_none();
         let stands = match in_doubt {
-            true => says!(
-                format!("{agent}: not yet known whether the ask went through"),
-                format!("{agent}: 요청 전달 여부는 아직 모릅니다")
-            ),
-            false => says!(
-                format!("{agent} is tidying"),
-                format!("{} 정리하는 중", particle::subject(&agent))
-            ),
+            true => say!(agent_not_yet_known_whether, agent),
+            false => say!(agent_is_tidying, agent),
         };
         let says = Says {
             said: tidying.said.filter(|_| !in_doubt),
@@ -143,10 +137,7 @@ impl Sidebar {
         if news == News::NotAsked {
             let (asked, why) = self.tidy.refused.as_ref()?;
             let agent = self.agent_name(*asked);
-            let not_asked = says!(
-                format!("{agent} was not asked: {why}"),
-                format!("{agent}에게 요청하지 못했습니다: {why}")
-            );
+            let not_asked = say!(agent_was_not_asked_why, agent, why);
             return Some((over(*asked, not_asked), None));
         }
         let tidied = self.tidied()?;
@@ -157,19 +148,10 @@ impl Sidebar {
                 said: tidied.said,
                 removed: undo.took_off(),
                 undoes: self.undoable().is_some(),
-                ..over(says!(
-                    format!("Tidied by {agent}"),
-                    format!("{} 정리함", particle::subject(&agent))
-                ))
+                ..over(say!(tidied_by_agent, agent))
             },
-            End::Unread(why) => over(says!(
-                format!("{agent}'s tidy did not read: {why}"),
-                format!("{agent}의 정리 결과를 읽지 못했습니다: {why}")
-            )),
-            End::Said(words) => over(says!(
-                format!("{agent} did not tidy: {words}"),
-                format!("{} 정리하지 않았습니다: {words}", particle::subject(&agent))
-            )),
+            End::Unread(why) => over(say!(agent_s_tidy_did_not, agent, why)),
+            End::Said(words) => over(say!(agent_did_not_tidy_words, agent, words)),
         };
         Some((says, tidied.quickchat.map(Chat::At)))
     }

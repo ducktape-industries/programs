@@ -10,6 +10,9 @@ view = { path = "../view" }
 serde.workspace = true
 identity-contract = { path = "../../system/identity/contract" }
 
+[build-dependencies]
+sentences = { path = "../sentences" }
+
 [dev-dependencies]
 futures.workspace = true
 rig = { path = "../rig" }

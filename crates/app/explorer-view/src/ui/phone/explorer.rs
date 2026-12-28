@@ -20,12 +20,16 @@ use crate::{Cx, Explorer, Route};
 use super::parts::{chevron, list_row, module_face, note, opens};
 use super::{Look, pages};
 
-const PAGES: [(&str, &str, Route); 5] = [
-    ("overview", "Overview", Route::Overview),
-    ("blocks", "Blocks", Route::Blocks),
-    ("transactions", "Transactions", Route::Transactions(None)),
-    ("accounts", "Accounts", Route::Accounts),
-    ("programs", "Programs", Route::Programs),
+const PAGES: [(&str, Words, Route); 5] = [
+    ("overview", crate::sentences::overview, Route::Overview),
+    ("blocks", crate::sentences::blocks, Route::Blocks),
+    (
+        "transactions",
+        crate::sentences::transactions,
+        Route::Transactions(None),
+    ),
+    ("accounts", crate::sentences::accounts, Route::Accounts),
+    ("programs", crate::sentences::programs, Route::Programs),
 ];
 
 pub(super) fn root(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
@@ -150,7 +154,7 @@ fn titled(view: &Explorer, cx: Cx, k: &Look) -> design::Page {
     .trailing(design::icon_button(
         "explorer-search-open",
         design::icon("search", k.ladder.icon),
-        "Search",
+        say!(search),
         &k.ladder,
         &k.theme,
         open,
@@ -178,7 +182,7 @@ fn searching(view: &Explorer, cx: Cx, k: &Look) -> Stateful<Div> {
         .child(design::icon_button(
             "explorer-search-close",
             design::icon("x", k.ladder.icon),
-            "Close search",
+            say!(close_search),
             &k.ladder,
             &k.theme,
             close,
@@ -198,10 +202,10 @@ fn field(view: &Explorer, cx: Cx, k: &Look) -> impl IntoElement {
             window.focus("explorer-root");
         }
     });
-    let input = Input::new("explorer-search", &view.search, words::SEARCH)
+    let input = Input::new("explorer-search", &view.search, say!(search_chain))
         .virtual_keyboard(VirtualKeyboard::Search)
         .input_action(TextInputAction::Search)
-        .placeholder(words::SEARCH_HINT)
+        .placeholder(say!(search_by_height_hash_account))
         .on_submit(submit);
     design::field(input, &k.ladder, &k.theme).lead("search")
 }
@@ -210,7 +214,7 @@ fn strip(view: &Explorer, cx: Cx, k: &Look) -> Stateful<Div> {
     let shown = view.pages.first().tab();
     let routes = || PAGES.map(|(_, _, route)| route);
     let (moved, pressed) = (routes(), routes());
-    let bar = design::composite("explorer-tabs", Role::TabList, "Pages")
+    let bar = design::composite("explorer-tabs", Role::TabList, say!(pages))
         .orientation(design::Orientation::Horizontal)
         .wrap()
         .active(shown, PAGES.len())
@@ -232,7 +236,7 @@ fn strip(view: &Explorer, cx: Cx, k: &Look) -> Stateful<Div> {
             let chosen = shown == route.tab();
             items.placed(
                 index,
-                page_tab(key, label, chosen, items.click(index), k),
+                page_tab(key, label.said(), chosen, items.click(index), k),
                 Role::Tab,
             )
         })

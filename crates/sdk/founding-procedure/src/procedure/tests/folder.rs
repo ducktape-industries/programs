@@ -6,8 +6,9 @@ use crate::procedure::folder::{self, Works};
 use crate::procedure::team;
 
 fn told(fake: &Fake, works: Works) -> bool {
-    let said = folder::told(fake.tongue, works);
-    fake.asked.borrow()[0].caption.contains(&said)
+    fake.asked.borrow()[0]
+        .caption
+        .contains(&folder::told(works))
 }
 
 fn placed(fake: &Fake) -> bool {

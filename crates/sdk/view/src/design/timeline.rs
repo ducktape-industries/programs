@@ -68,7 +68,7 @@ pub fn reply_box(
         .border_t_1()
         .border_color(theme.border)
         .child(
-            Textarea::new(field, reply, says!("Reply", "답글"))
+            Textarea::new(field, reply, say!(reply))
                 .min_h(size::CONTROL)
                 .flex_1()
                 .px(space::SM)
@@ -82,7 +82,7 @@ pub fn reply_box(
         .child(
             button(
                 ElementId::Name(format!("{id}-reply-send").into()),
-                says!("Send", "보내기"),
+                say!(send),
                 ladder,
                 theme,
                 send,

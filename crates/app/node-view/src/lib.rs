@@ -1,5 +1,9 @@
 //! Nodes: the connected network, its members and the validators' vote, laid out as Compute is. What is
 //! read of the node lives in one entity a subject; the root keeps the pick, the members and the vote.
+
+#[macro_use(as_is, say)]
+extern crate view as _;
+
 use std::cell::Ref;
 
 use identity_contract::{Kind, Standing};
@@ -127,6 +131,7 @@ pub(crate) enum Unheard {
 impl View for Nodes {
     const NAME: &'static str = "Nodes";
     const DESCRIPTION: &'static str = "The network this app talks to: its height and history, every member, with how far each validator's signature is from the tip, the reader's own computers, how one is added and what each may do, this node's storage and traffic, and the validators' vote on one computer: promote, demote or remove it.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/server.svg";
     const TINT: Tint = Tint::Blue;
     const GROUP: &'static str = "Monitor";
@@ -188,18 +193,20 @@ pub(crate) fn is_answered<T>(slot: &Loadable<T>) -> bool {
 
 type Told<T> = Option<Entity<T>>;
 
-const ATTACHED: &str = "what is read of the node is made as the view attaches";
-
 pub(crate) fn tell<T: 'static>(
     told: &Told<T>,
     cx: &mut Context<Nodes>,
     act: impl FnOnce(&mut T, &mut Context<T>),
 ) {
-    told.as_ref().expect(ATTACHED).update(cx, act);
+    told.as_ref()
+        .expect("what is read of the node is made as the view attaches")
+        .update(cx, act);
 }
 
 fn read_of<T>(told: &Told<T>) -> Ref<'_, T> {
-    told.as_ref().expect(ATTACHED).get()
+    told.as_ref()
+        .expect("what is read of the node is made as the view attaches")
+        .get()
 }
 
 impl Nodes {
@@ -375,7 +382,7 @@ impl Nodes {
         let names = self.accounts.names();
         let holder = match names.holder(&node.key) {
             Holder::Account(holder) => holder,
-            Holder::Nobody => return Some(words::ON_NO_ACCOUNT.to_owned()),
+            Holder::Nobody => return Some(say!(on_no_account).to_owned()),
             Holder::Coming => return self.accounts.refused().map(words::operator_unread),
         };
         let face = names.face(&Principal::Account(holder))?;
@@ -403,3 +410,5 @@ export_view!(Nodes);
 
 #[cfg(test)]
 mod tests;
+
+view::sentences!();

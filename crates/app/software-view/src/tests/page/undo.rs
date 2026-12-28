@@ -5,8 +5,6 @@ use std::cell::Cell;
 use super::releases::released_on;
 use super::*;
 
-const MAY_COME_BACK: &str = "If this version does not work here, the one before it can come back. What was written since is kept.";
-
 fn accounts_ran(runs: u8, before: u8) -> Network {
     Network {
         accounts_offered: runs,
@@ -37,7 +35,7 @@ fn the_last_update_is_undone_by_a_vote_one_press_starts_and_not_offered_again() 
                 "Up to date with what this node offers.",
                 "Last update",
                 "today, 3:39 PM",
-                MAY_COME_BACK,
+                say!(if_this_version_does_not),
             ],
         );
         press(&mut cx, "apps-undo");
@@ -85,7 +83,13 @@ fn an_undo_whose_press_was_spent_goes_by_the_next_without_reading_every_app_agai
     press(&mut cx, "app-identity");
     cx.host().spends_the_press();
     press(&mut cx, "apps-undo");
-    reads(&cx, &[PRESS_AGAIN, "Start a vote to undo it"]);
+    reads(
+        &cx,
+        &[
+            say!(everything_is_ready_press_once),
+            "Start a vote to undo it",
+        ],
+    );
     let refused = std::slice::from_ref(&back);
     assert_eq!(asked(&cx), refused, "the one the host refused");
 
@@ -106,7 +110,7 @@ fn an_undoing_is_taken_back_before_it_lands() {
     press(&mut cx, "apps-take-back");
     assert_eq!(asked(&cx).last(), Some(&takes_back(&["identity"])));
     agreed(&mut cx, &chain);
-    reads(&cx, &[MAY_COME_BACK]);
+    reads(&cx, &[say!(if_this_version_does_not)]);
 }
 
 #[test]

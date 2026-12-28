@@ -270,7 +270,7 @@ fn read_by_schema(decoded: serde_json::Value) -> Description {
         serde_json::Value::Object(named) => (named.into_iter())
             .map(|(label, value)| field(label, value))
             .collect(),
-        whole => vec![field(words::ARGUMENTS.to_owned(), whole)],
+        whole => vec![field(say!(arguments).to_owned(), whole)],
     };
     Description { title, fields }
 }

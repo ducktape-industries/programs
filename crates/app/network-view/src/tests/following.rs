@@ -9,8 +9,6 @@ const ROW: &str = "updates-from";
 const SWITCH: &str = "automatic-3-stable";
 const UNFOLLOW: &str = "unfollow-3-stable";
 
-const IN_A_VOTE: &str = "In a vote";
-
 fn by_release(op: &release::Op) -> Part {
     part(release::ROLE, abi::encode(op))
 }
@@ -91,7 +89,7 @@ fn turning_it_on_is_one_vote_that_also_lets_release_install_and_turning_it_off_a
     let on = turns_it_on(READER);
     assert_eq!(sent(&cx), [ask(on.clone())]);
     let named = "Install updates from sealpond automatically, with 1 other change";
-    reads(&cx, &[IN_A_VOTE, named, "0 of 1 agreed"]);
+    reads(&cx, &[say!(in_vote), named, "0 of 1 agreed"]);
     assert!(is_disabled(&cx, SWITCH), "{:?}", cx.texts());
     approve(&mut cx, &held, &on, &[0]);
     assert_eq!(
@@ -102,7 +100,7 @@ fn turning_it_on_is_one_vote_that_also_lets_release_install_and_turning_it_off_a
     let off = by_release(&settings(false, READER)).motion();
     assert_eq!(sent(&cx), [ask(on), ask(off.clone())]);
     approve(&mut cx, &held, &off, &[0]);
-    assert!(!cx.has_text(IN_A_VOTE), "{:?}", cx.texts());
+    assert!(!cx.has_text(say!(in_vote)), "{:?}", cx.texts());
 }
 
 #[test]
@@ -168,7 +166,7 @@ fn a_vote_others_opened_to_turn_it_on_is_the_same_one_whoever_it_has_release_tel
             ..Net::default()
         },
     );
-    reads(&cx, &[IN_A_VOTE, "1 of 4 agreed"]);
+    reads(&cx, &[say!(in_vote), "1 of 4 agreed"]);
     assert!(is_disabled(&cx, SWITCH), "{:?}", cx.texts());
     press(&mut cx, UNFOLLOW);
     assert_eq!(sent(&cx), [ask(by_release(&unfollows()).motion())]);
@@ -285,7 +283,7 @@ fn a_vote_to_unfollow_that_waits_says_so() {
             ..Net::default()
         },
     );
-    reads(&cx, &[IN_A_VOTE, "Unfollow sealpond", "1 of 4 agreed"]);
+    reads(&cx, &[say!(in_vote), "Unfollow sealpond", "1 of 4 agreed"]);
     assert!(is_disabled(&cx, UNFOLLOW), "{:?}", cx.texts());
     assert!(!is_disabled(&cx, SWITCH), "{:?}", cx.texts());
 }

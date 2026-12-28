@@ -67,7 +67,7 @@ impl Change {
     /// `file` with what changed laid on the front matter it holds, all else as it stands. A model
     /// and the provider that answers it are one choice.
     fn on(self, file: &[u8]) -> Result<String, String> {
-        let malformed = |malformed| format!("The file takes no new front matter: {malformed}.");
+        let malformed = |malformed| say!(file_takes_no_new_front, malformed);
         let PromptConfig {
             mut config,
             mut pin,
@@ -90,7 +90,9 @@ impl Change {
         }
         config.server_tools = laid(config.server_tools, &from.server_tools, to.server_tools);
         config.listen = laid(config.listen, &from.listen, to.listen);
-        let provider = pin.provider.ok_or(PICK_PROVIDER)?;
+        let provider = pin
+            .provider
+            .ok_or(say!(pick_provider_whose_accounts_answer))?;
         with_front(file, &config, &provider).map_err(malformed)
     }
 }
@@ -199,12 +201,12 @@ impl SetupDraft {
     fn fields(&self) -> Result<Fields, Problem> {
         let model = self.vendor.text().trim().to_owned();
         if model.is_empty() {
-            return Err(NAME_MODEL.into());
+            return Err(say!(write_model_it_asks_as).into());
         }
         let max_tokens = problem::max_tokens(&self.max_tokens)?;
         let compact_at = problem::compact_at(&self.compact_at)?;
         if self.provider.is_none() {
-            return Err(PICK_PROVIDER.into());
+            return Err(say!(pick_provider_whose_accounts_answer).into());
         }
         Ok(Fields {
             model,
@@ -217,9 +219,6 @@ impl SetupDraft {
         })
     }
 }
-
-pub(crate) const NAME_MODEL: &str = "Write the model it asks, as its vendor names it.";
-pub(crate) const PICK_PROVIDER: &str = "Pick the provider whose accounts answer it.";
 
 fn provider_of(configured: &Configured) -> Option<String> {
     match configured {
@@ -250,9 +249,9 @@ impl Agents {
                 let path = draft.path.clone();
                 let agent = draft.agent.unwrap_or_default();
                 let name = self.agent_name(agent);
-                let message = format!("Configure agent {name} (account {agent})");
+                let message = say!(configure_agent_name_account_agent, name, agent);
                 let sent = Rc::new(Sent {
-                    doing: format!("Saving the setup of {name}"),
+                    doing: say!(saving_setup_of_name, name),
                     from: self.screen,
                     asks: None,
                 });
@@ -261,7 +260,7 @@ impl Agents {
                 let writing = async move {
                     let stands = read::standing(&host, &path).await?;
                     let Some(file) = stands.file else {
-                        return Err(format!("No file is at {path}.").into());
+                        return Err(say!(no_file_is_at_path, path).into());
                     };
                     let bytes = change.on(&file.bytes)?.into_bytes();
                     let written = StandingFile { bytes, ..file };

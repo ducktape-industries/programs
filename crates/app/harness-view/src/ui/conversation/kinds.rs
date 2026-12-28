@@ -44,7 +44,7 @@ impl Taken {
 fn said(did: &Did) -> String {
     match did.times {
         1 => did.doing.clone(),
-        times => format!("{}, {times} times", did.doing),
+        times => say!(doing_times_times, doing = did.doing, times),
     }
 }
 
@@ -114,7 +114,7 @@ pub(super) fn listed(
             .role(Role::Button)
             .focusable()
             .on_click(toggler(key.to_owned(), cx))
-            .child(format!("{more} more kinds"))
+            .child(say!(more_more_kinds, more))
     });
     div()
         .id(SharedString::from(format!("{key}-kinds")))

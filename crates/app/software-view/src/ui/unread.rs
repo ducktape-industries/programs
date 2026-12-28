@@ -7,8 +7,6 @@ use super::On;
 use crate::shelf::Offering;
 use crate::{Software, is_on_its_way};
 
-pub const READING: &str = "Reading";
-
 pub struct Part {
     pub name: &'static str,
     pub words: String,
@@ -27,7 +25,13 @@ pub fn again(on: On, part: Part, cx: &mut Context<Software>) -> Stateful<Div> {
 }
 
 pub fn reading(name: &str, on: On) -> Stateful<Div> {
-    let facts = design::coming(format!("{name}-reading"), READING, on.ladder, on.theme).inset();
+    let facts = design::coming(
+        format!("{name}-reading"),
+        say!(reading),
+        on.ladder,
+        on.theme,
+    )
+    .inset();
     let facts = facts.facts(design::placeholder::ROWS).build();
     facts.flex_shrink_0()
 }
@@ -40,28 +44,25 @@ pub fn parts(on: On, cx: &mut Context<Software>) -> Vec<Stateful<Div>> {
     };
     let offered = offers.map(|refusal| Part {
         name: "apps-offered",
-        words: unread("What this node offers could not be read", refusal),
+        words: unread(say!(what_this_node_offers_could), refusal),
         is_read_again: is_on_its_way(&view.catalog),
         reads_again: Software::reread_catalog,
     });
     let sent = shelf.sent_unread.as_ref().map(|refusal| Part {
         name: "apps-sent",
-        words: unread("What other networks sent could not be read", refusal),
+        words: unread(say!(what_other_networks_sent_could), refusal),
         is_read_again: is_on_its_way(&view.sent),
         reads_again: Software::reread_sent,
     });
     let planned = shelf.pack.unread.as_ref().map(|refusal| Part {
         name: "apps-planned",
-        words: unread(
-            "What is planned here could not be read, so no app can be added or updated",
-            refusal,
-        ),
+        words: unread(say!(what_is_planned_here_could), refusal),
         is_read_again: is_on_its_way(&view.plan),
         reads_again: Software::reread_plan,
     });
     let followed = shelf.senders_unread.as_ref().map(|refusal| Part {
         name: "apps-followed",
-        words: unread("Whose updates come here could not be read", refusal),
+        words: unread(say!(whose_updates_come_here_could), refusal),
         is_read_again: is_on_its_way(&view.senders),
         reads_again: Software::reread_senders,
     });

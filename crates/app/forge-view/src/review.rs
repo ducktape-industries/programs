@@ -4,7 +4,6 @@ use view::prelude::*;
 
 use crate::drafts::Thing;
 use crate::state::{Forge, PendingComment, ReviewRefusal, ReviewSession};
-use crate::words;
 use forge_contract::{Op, ReviewDraft, Verdict};
 
 impl Forge {
@@ -152,7 +151,14 @@ impl Forge {
             n,
             review: draft,
         };
-        self.submit_draft(op, of.scope(), Some(of), words::REVIEWING, applied, cx);
+        self.submit_draft(
+            op,
+            of.scope(),
+            Some(of),
+            say!(submitting_this_review),
+            applied,
+            cx,
+        );
     }
 
     pub(crate) fn outdated(&self, commit_oid: &str) -> bool {

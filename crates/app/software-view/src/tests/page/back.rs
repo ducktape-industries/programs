@@ -2,8 +2,6 @@
 //! a vote of its own.
 use super::*;
 
-const VOTE_BACK: &str = "In a vote to take it back";
-
 #[test]
 fn what_the_validators_agreed_to_is_taken_back_by_a_vote_with_what_cannot_stay_without_it() {
     let (mut cx, chain) = on_chain(Network::default());
@@ -16,7 +14,7 @@ fn what_the_validators_agreed_to_is_taken_back_by_a_vote_with_what_cannot_stay_w
     let says = "This takes back a change to Accounts that is still to come.";
     let asks = (takes_back(&[CROSSPOND, "identity"]), says.to_owned());
     assert_eq!(started(&cx).last(), Some(&asks));
-    reads(&cx, &[VOTE_BACK, "0 of 1 agreed"]);
+    reads(&cx, &[say!(in_vote_to_take_it), "0 of 1 agreed"]);
     has_none(&cx, &["apps-take-back"]);
 
     agreed(&mut cx, &chain);
@@ -64,7 +62,7 @@ fn a_vote_others_opened_to_take_it_back_shows_how_far_it_is_and_asks_for_no_othe
         &cx,
         &[
             "Updates around 3:41 PM",
-            VOTE_BACK,
+            say!(in_vote_to_take_it),
             "1 of 3 agreed",
             "It happens by itself once enough validators agree.",
         ],

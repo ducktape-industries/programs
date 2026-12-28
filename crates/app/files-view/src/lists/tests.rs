@@ -210,7 +210,7 @@ fn a_place_files_lists_is_titled_as_its_list_row_names_it() {
     let shared = words::place(Place::Shared).0;
     assert_eq!(
         told(&host),
-        BTreeSet::from([row("home/dev", words::HOME), row("shared", shared)])
+        BTreeSet::from([row("home/dev", say!(home)), row("shared", shared)])
     );
 }
 

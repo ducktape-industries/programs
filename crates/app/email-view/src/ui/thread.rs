@@ -43,7 +43,7 @@ pub(super) fn title(view: &Email) -> String {
         let mail = talk.thread()?.answered()?;
         outside(talk, mail)
     });
-    outside.unwrap_or_else(|| words::NAME.to_owned())
+    outside.unwrap_or_else(|| say!(email).to_owned())
 }
 
 pub(super) fn controls(view: &Email, look: &Look, cx: Cx) -> Vec<AnyElement> {
@@ -59,8 +59,8 @@ pub(super) fn controls(view: &Email, look: &Look, cx: Cx) -> Vec<AnyElement> {
         view.archive(thread, !archived, cx);
     });
     let (glyph, said) = match archived {
-        true => ("inbox", words::OUT_OF_ARCHIVE),
-        false => ("archive", words::TO_ARCHIVE),
+        true => ("inbox", say!(move_to_inbox)),
+        false => ("archive", say!(archive)),
     };
     let archive = icon_button("email-to-archive", glyph, said, look, archive)
         .enabled(view.out.is_none())
@@ -69,7 +69,7 @@ pub(super) fn controls(view: &Email, look: &Look, cx: Cx) -> Vec<AnyElement> {
     let delete = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
         asked.update(cx, |talk, cx| talk.asks_to_delete(true, cx));
     };
-    let delete = icon_button("email-delete", "trash", words::DELETE, look, delete);
+    let delete = icon_button("email-delete", "trash", say!(delete), look, delete);
     let delete = delete.into_any_element();
     vec![archive, delete]
 }
@@ -84,7 +84,13 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         let again = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
             again.update(cx, |talk, cx| talk.read(cx));
         };
-        let unread = refused("email-thread", words::THREAD_UNREAD, refusal, look, again);
+        let unread = refused(
+            "email-thread",
+            say!(this_mail_did_not_read),
+            refusal,
+            look,
+            again,
+        );
         return unread.into_any_element();
     }
     let held = talk.held.ready();
@@ -96,8 +102,8 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
     let Some(held) = held.as_ref().filter(|it| it.thread.mailbox == talk.mailbox) else {
         let gone = super::empty(
             "email-gone",
-            words::THREAD_GONE,
-            words::THREAD_GONE_HINT,
+            say!(this_mail_is_gone),
+            say!(someone_who_reads_this_address),
             look,
         );
         return gone.into_any_element();
@@ -105,7 +111,7 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
     let subject = held.mails.first().and_then(|mail| talk.envelope(mail.id));
     let subject = subject.map(|envelope| envelope.subject.clone());
     let subject = subject.filter(|subject| !subject.is_empty());
-    let subject = subject.unwrap_or_else(|| words::NO_SUBJECT.to_owned());
+    let subject = subject.unwrap_or_else(|| say!(no_subject).to_owned());
     let head = div()
         .flex()
         .flex_none()
@@ -162,15 +168,19 @@ fn delete_ask(view: &Email, entity: &Entity<Talk>, look: &Look, cx: Cx) -> Div {
     };
     let busy = view.out.is_some();
     let Look { ladder, theme, .. } = look;
-    let delete = design::button("email-delete-yes", words::DELETE, ladder, theme, delete)
+    let delete = design::button("email-delete-yes", say!(delete), ladder, theme, delete)
         .kind(design::Kind::Danger)
         .busy(busy);
-    let leave = design::button("email-delete-no", words::CANCEL, ladder, theme, leave)
+    let leave = design::button("email-delete-no", say!(cancel), ladder, theme, leave)
         .kind(design::Kind::Quiet)
         .enabled(!busy);
-    let card = framed("email-delete-ask", words::DELETE_ASK, look)
-        .child(quiet(words::DELETE_SAID, look))
-        .child(verb(look).child(delete).child(leave));
+    let card = framed(
+        "email-delete-ask",
+        say!(delete_this_mail_for_everyone),
+        look,
+    )
+    .child(quiet(say!(whole_thread_goes_for_everyone), look))
+    .child(verb(look).child(delete).child(leave));
     div().flex_none().p(design::space::BLOCK).child(card)
 }
 
@@ -197,7 +207,7 @@ fn mail_drawn(
     let is_unfolded = talk.is_unfolded(id);
     let envelope = talk.envelope(id);
     let from = envelope.map(|envelope| called(&envelope.from));
-    let from = from.unwrap_or_else(|| words::SEALED_MAIL.to_owned());
+    let from = from.unwrap_or_else(|| say!(sealed_mail).to_owned());
     let (who, face, caption) = match mail.way {
         Way::In => {
             let face = design::initialed(&from, ladder.avatar_inline, theme);
@@ -287,13 +297,19 @@ fn sender_note(talk: &Talk, mail: &Mail, look: &Look) -> Option<Div> {
     let Look { ladder, theme, .. } = look;
     (envelope.sender == Sender::NotConfirmed).then(|| {
         let (ink, ground) = (theme.warning, theme.warning_soft);
-        let badge = design::badge("not-confirmed", words::NOT_CONFIRMED, ladder, ink, ground);
+        let badge = design::badge(
+            "not-confirmed",
+            say!(sender_not_confirmed),
+            ladder,
+            ink,
+            ground,
+        );
         div()
             .flex()
             .flex_col()
             .gap(design::space::XS)
             .child(badge.self_start())
-            .child(quiet(words::NOT_CONFIRMED_SAID, look))
+            .child(quiet(say!(this_address_may_not_be), look))
     })
 }
 
@@ -306,7 +322,7 @@ fn body(
 ) -> Vec<AnyElement> {
     let id = mail.id;
     match talk.body(id) {
-        None => vec![quiet(words::UNOPENED, look).into_any_element()],
+        None => vec![quiet(say!(this_device_cant_open_this_mail), look).into_any_element()],
         Some(Body::Reading(_)) => {
             let lines = coming("body-reading", look).inset().said(ROWS);
             vec![lines.build().into_any_element()]
@@ -316,7 +332,7 @@ fn body(
             let again = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
                 again.update(cx, |talk, cx| talk.read_body_again(id, cx));
             };
-            let unread = refused("body", words::BODY_UNREAD, refusal, look, again).px_0();
+            let unread = refused("body", say!(this_mail_did_not_open), refusal, look, again).px_0();
             vec![unread.into_any_element()]
         }
         Some(Body::Read(opened)) => opened_body(view, (entity, talk), mail, opened, look, cx),
@@ -331,11 +347,11 @@ pub(crate) fn copy_id(mail: MailId) -> SharedString {
 fn copy(view: &Email, mail: MailId, look: &Look, cx: Cx) -> AnyElement {
     let Look { ladder, theme, .. } = look;
     let answer = view.copied.of(&copy_id(mail), cx);
-    let glyph = design::done_icon("copy", words::COPIED, answer, ladder.icon, theme);
+    let glyph = design::done_icon("copy", say!(copied), answer, ladder.icon, theme);
     let copy = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
         view.copy_text(mail, cx);
     });
-    let (id, named) = (copy_id(mail), words::COPY_TEXT);
+    let (id, named) = (copy_id(mail), say!(copy_text));
     design::icon_button(id, glyph, named, ladder, theme, copy).into_any_element()
 }
 
@@ -376,7 +392,7 @@ fn opened_body(
         parts.push(quiet(left_out, look).into_any_element());
     }
     parts.push(match &opened.own {
-        None => quiet(words::NO_TEXT, look).into_any_element(),
+        None => quiet(say!(this_mail_has_no_text), look).into_any_element(),
         Some(own) => said(format!("mail-{id}-own"), own, look),
     });
     let mut presses = Vec::new();
@@ -386,8 +402,8 @@ fn opened_body(
     let is_shown = talk.shows_quoted(id);
     if opened.quoted.is_some() {
         let said = match is_shown {
-            true => words::QUOTED_OPEN,
-            false => words::QUOTED,
+            true => say!(hide_what_it_quotes),
+            false => say!(show_what_it_quotes),
         };
         let shown = entity.clone();
         let show = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
@@ -452,22 +468,22 @@ fn standing(view: &Email, talk: &Talk, mail: &Mail, look: &Look, cx: Cx) -> Opti
         let again = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
             view.send_again(id, cx);
         });
-        design::button("send-again", words::SEND_AGAIN, ladder, theme, again)
+        design::button("send-again", say!(send_again), ladder, theme, again)
             .kind(design::Kind::Outline)
             .busy(busy)
     };
     let column = div().flex().flex_col().gap(design::space::XS);
     Some(match standing {
-        Standing::Sent { .. } => column.child(status(words::SENT.to_owned(), Tone::Good)),
+        Standing::Sent { .. } => column.child(status(say!(sent).to_owned(), Tone::Good)),
         Standing::Waiting | Standing::Taken => {
-            column.child(design::under_way("standing", words::SENDING, theme))
+            column.child(design::under_way("standing", say!(sending), theme))
         }
         Standing::NotTaken => column
-            .child(status(words::NOT_TAKEN.to_owned(), Tone::Danger))
-            .child(quiet(words::NOT_TAKEN_SAID, look))
+            .child(status(say!(not_sent).to_owned(), Tone::Danger))
+            .child(quiet(say!(mail_server_outside_could_not), look))
             .child(verb(look).child(again(cx))),
         Standing::Unknown => column
-            .child(status(words::UNKNOWN.to_owned(), Tone::Warning))
+            .child(status(say!(we_cant_tell_if_this).to_owned(), Tone::Warning))
             .child(quiet(words::unknown_said(&twice(talk, mail)), look))
             .child(verb(look).child(again(cx))),
         Standing::Refused { why } => {
@@ -475,11 +491,11 @@ fn standing(view: &Email, talk: &Talk, mail: &Mail, look: &Look, cx: Cx) -> Opti
             let change = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
                 view.write_over(id, cx);
             });
-            let change = design::button("change", words::CHANGE, ladder, theme, change)
+            let change = design::button("change", say!(change), ladder, theme, change)
                 .kind(design::Kind::Outline)
                 .enabled(talk.opened(id).is_some());
             column
-                .child(status(words::NOT_SENT.to_owned(), Tone::Danger))
+                .child(status(say!(not_sent).to_owned(), Tone::Danger))
                 .children(why.map(|why| quiet(why, look)))
                 .child(verb(look).child(change))
         }
@@ -488,5 +504,5 @@ fn standing(view: &Email, talk: &Talk, mail: &Mail, look: &Look, cx: Cx) -> Opti
 
 /// Whom a letter sent twice reaches twice.
 fn twice(talk: &Talk, mail: &Mail) -> String {
-    outside(talk, mail).unwrap_or_else(|| words::ITS_READER.to_owned())
+    outside(talk, mail).unwrap_or_else(|| say!(its_reader).to_owned())
 }

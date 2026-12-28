@@ -111,15 +111,18 @@ impl Batch {
         match self.is_out() {
             true => words::sending(verb, turns),
             false => words::tally(&[
-                (self.landed(Verb::Approve), words::APPROVED),
-                (self.landed(Verb::Decline), words::DECLINED),
-                (self.landed(Verb::PassOn), words::PASSED_ON),
-                (self.over(), words::OVER_ALREADY),
-                (self.stopped(Stands::NeedsAnother), words::NEEDS_ANOTHER),
-                (self.stopped(Stands::Refused), words::REFUSED),
-                (self.stopped(Stands::NeedsPress), words::NEED_PRESS),
-                (self.stopped(Stands::Unrecorded), words::UNRECORDED),
-                (self.stopped(Stands::Unknown), words::NOT_KNOWN),
+                (self.landed(Verb::Approve), say!(approved_in_text)),
+                (self.landed(Verb::Decline), say!(declined_in_text)),
+                (self.landed(Verb::PassOn), say!(passed_on)),
+                (self.over(), say!(over_already)),
+                (self.stopped(Stands::NeedsAnother), say!(needs_someone_else)),
+                (self.stopped(Stands::Refused), say!(refused_in_text)),
+                (
+                    self.stopped(Stands::NeedsPress),
+                    say!(waiting_for_your_press),
+                ),
+                (self.stopped(Stands::Unrecorded), say!(ran_not_recorded)),
+                (self.stopped(Stands::Unknown), say!(not_known_yet)),
             ]),
         }
     }

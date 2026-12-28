@@ -19,5 +19,8 @@ gpui.workspace = true
 rusty-mermaid-core = { path = "../../vendor/rusty-mermaid-core" }
 rusty-mermaid-diagrams = { path = "../../vendor/rusty-mermaid-diagrams" }
 
+[build-dependencies]
+sentences = { path = "../sentences" }
+
 [dev-dependencies]
 serde.workspace = true

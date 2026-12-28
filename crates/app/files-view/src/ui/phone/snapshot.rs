@@ -14,12 +14,12 @@ pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement 
     let shown = view.snapshot_at(id);
     let title = match shown.and_then(|snapshot| snapshot.row.as_ref()) {
         Some(row) => words::snapshot(row.seq),
-        None => words::SNAPSHOT.to_owned(),
+        None => say!(snapshot).to_owned(),
     };
     let body = match shown {
         Some(snapshot) => match &snapshot.row {
             Some(row) => found(view, row, snapshot, cx, k),
-            None => quiet("files-no-snapshot", words::NO_SUCH_SNAPSHOT, k),
+            None => quiet("files-no-snapshot", say!(files_names_no_such_snapshot), k),
         },
         None => match view.snapshot.failed() {
             Some(refusal) => refused("files-snapshot", refusal, cx, k),
@@ -45,21 +45,21 @@ fn found(view: &Files, row: &SnapshotRow, snapshot: &Snapshot, cx: Cx, k: &Kit) 
                         .child(words::message_or_none(&row.message).to_owned()),
                 )
                 .child(key_value(
-                    words::AUTHOR,
+                    say!(by),
                     words::author(&row.author, view.accounts.names()),
                     k,
                 ))
-                .child(key_value(words::TIME, date(row.time), k))
-                .child(key_value(words::BLOCK, data(grouped(row.height), k), k))
+                .child(key_value(say!(time), date(row.time), k))
+                .child(key_value(say!(block), data(grouped(row.height), k), k))
                 .child(key_value(
-                    words::SNAPSHOT,
+                    say!(snapshot),
                     crate::ui::history::snapshot_id(view, row.id, cx, k),
                     k,
                 )),
         )
         .child(design::section_head(
             "files/changes-head",
-            words::CHANGES,
+            say!(changes),
             &k.ladder,
             &k.theme,
         ))

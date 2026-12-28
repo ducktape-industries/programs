@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
 use harness_contract::{Gist, GistPart, GistTold, ToolKind};
-use view::says;
 
 /// One call it made, in its tool's words. `over` once it came back, with the duck:// links it
 /// answered where it writes.
@@ -51,10 +50,7 @@ impl Did {
         let doing = view::design::capital(&self.doing);
         match self.times {
             1 => doing,
-            times => says!(
-                format!("{doing}, {times} times"),
-                format!("{doing}, {times}번")
-            ),
+            times => say!(doing_times_times, doing, times),
         }
     }
 }

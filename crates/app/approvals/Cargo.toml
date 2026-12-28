@@ -20,11 +20,16 @@ notifications-contract = { path = "../attribution/contract" }
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
+# what a panel says in English and in each other language it brings
+sentence = { path = "../../sdk/sentence" }
 # `#[derive(program::Ask)]`: each query asked alone, typed by its reply
 store = { path = "../../sdk/store" }
 # each request is announced at the subscriptions role as it is asked and as it is over
 subscriptions-contract = { path = "../subscriptions/contract" }
 valset-contract = { path = "../../system/valset/contract" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 # the program that brings an asker's call its end

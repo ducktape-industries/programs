@@ -9,7 +9,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use view::accounts::Names;
 use view::design::Ladder;
-use view::particle;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -17,7 +16,7 @@ use crate::Conversation;
 use crate::message::{ChatMessage, Origin};
 use crate::words;
 
-const INBOX: Words = Words::new("inbox", "받은함");
+const INBOX: Words = crate::sentences::inbox;
 
 /// The title each place's program answered for it, by its resource's key: none where it gives none.
 pub(crate) type PlaceTitles = BTreeMap<String, Option<String>>;
@@ -123,17 +122,14 @@ pub(crate) fn origin(
     names: &Names,
     titles: &PlaceTitles,
 ) -> Origin {
-    let conversation = says!(
-        format!("conversation {}", facts.conversation),
-        format!("대화 {}", facts.conversation)
-    );
+    let conversation = say!(conversation_conversation, conversation = facts.conversation);
     let room = |channel: &str| room_label(channel, author, names, titles);
     let (label, title) = match &facts.bound {
         _ if facts.current => (Some(INBOX.to_owned()), None),
         None => (Some(conversation.clone()), None),
         Some(Place::Channel { channel }) => (room(channel), None),
         Some(Place::Thread { channel, .. }) => {
-            let thread = |room| says!(format!("{room} thread"), format!("{room} 스레드"));
+            let thread = |room| say!(room_thread, room);
             (room(channel).map(thread), None)
         }
         Some(place @ (Place::Resource { .. } | Place::Part { .. })) => {
@@ -162,10 +158,7 @@ fn room_label(
             false => one,
         };
         let peer = names.member(&Principal::Account(peer));
-        return Some(says!(
-            format!("DM {peer}"),
-            format!("{}의 대화", particle::with(&peer))
-        ));
+        return Some(say!(dm_peer, peer));
     }
     let title = titles.get(&chat_contract::room(channel).key())?.clone();
     Some(title.unwrap_or_else(|| words::UNNAMED_ROOM.to_owned()))

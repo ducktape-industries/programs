@@ -20,9 +20,9 @@ pub(super) fn page(
 ) -> AnyElement {
     let draft = &view.draft;
     let caption = match (draft.again, draft.created) {
-        (true, _) => "its prompt, file and lists; the setup edits its front matter",
-        (false, None) => "one confirmation makes its account and its file",
-        (false, Some(_)) => "one confirmation writes its file; its account stays as it is",
+        (true, _) => say!(its_prompt_file_and_lists),
+        (false, None) => say!(one_confirmation_makes_its_account),
+        (false, Some(_)) => say!(one_confirmation_writes_its_file),
     };
     let advance = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.advance(cx));
     let body = div()
@@ -79,26 +79,26 @@ fn fields(
     if draft.created.is_none() {
         form = form.child(
             design::field(
-                Input::new("create-name", &draft.name, "Name").placeholder("Scout"),
+                Input::new("create-name", &draft.name, say!(name)).placeholder(say!(scout)),
                 ladder,
                 theme,
             )
-            .label("Name")
-            .caption("Chat shows it with the agent badge.")
+            .label(say!(name))
+            .caption(say!(chat_shows_it_with_agent))
             .when_some(At::Name.says(sent, &draft.name), design::Field::problem),
         );
     }
     let proposed = proposed_path(&draft.name.text());
     form.child(
         design::field(
-            Input::new("create-path", &draft.path, "Configuration file").placeholder(proposed),
+            Input::new("create-path", &draft.path, say!(configuration_file)).placeholder(proposed),
             ladder,
             theme,
         )
-        .label("Configuration file")
+        .label(say!(configuration_file))
         .caption(match draft.again {
-            true => "Read at each model call.",
-            false => "Read at each model call. Only you may change it.",
+            true => say!(read_at_each_model_call),
+            false => say!(read_at_each_model_call_only),
         }),
     )
     .when(!draft.again, |form| {
@@ -106,11 +106,15 @@ fn fields(
         form.children(answers.map(|part| answering(part, theme, ladder)))
             .child(
                 design::field(
-                    Input::new("create-max-tokens", &draft.max_tokens, "Max output tokens"),
+                    Input::new(
+                        "create-max-tokens",
+                        &draft.max_tokens,
+                        say!(max_output_tokens),
+                    ),
                     ladder,
                     theme,
                 )
-                .label("Max output tokens")
+                .label(say!(max_output_tokens))
                 .when_some(
                     At::MaxTokens.says(sent, &draft.max_tokens),
                     design::Field::problem,
@@ -119,14 +123,14 @@ fn fields(
     })
     .child(
         design::field(
-            Textarea::new("create-system", &draft.system, "System prompt")
+            Textarea::new("create-system", &draft.system, say!(system_prompt))
                 .min_h(ladder.control * 3.)
                 .disabled(draft.sending.is_some())
-                .placeholder("What this agent does, and how"),
+                .placeholder(say!(what_this_agent_does_and)),
             ladder,
             theme,
         )
-        .label("System prompt"),
+        .label(say!(system_prompt)),
     )
     .child(answers(view, cx, theme, ladder))
     .when(draft.again, |form| {
@@ -138,7 +142,7 @@ fn fields(
 fn choice<T: Copy + PartialEq + 'static>(
     id: &'static str,
     label: &'static str,
-    choices: &'static [(T, &'static str)],
+    choices: &'static [(T, Words)],
     picked: Option<T>,
     listed: Option<impl IntoElement>,
     set: impl Fn(&mut Agents, T) + 'static,
@@ -179,15 +183,15 @@ fn choice<T: Copy + PartialEq + 'static>(
     )
 }
 
-const ANSWERS: &[(Answers, &str)] = &[
-    (Answers::Manager, "Only me"),
-    (Answers::Anyone, "Anyone"),
-    (Answers::Listed, "Listed…"),
+const ANSWERS: &[(Answers, Words)] = &[
+    (Answers::Manager, crate::sentences::only_me),
+    (Answers::Anyone, crate::sentences::anyone),
+    (Answers::Listed, crate::sentences::listed),
 ];
 
-const CHANGERS: &[(Changers, &str)] = &[
-    (Changers::Manager, "Only me"),
-    (Changers::Listed, "Listed…"),
+const CHANGERS: &[(Changers, Words)] = &[
+    (Changers::Manager, crate::sentences::only_me),
+    (Changers::Listed, crate::sentences::listed),
 ];
 
 fn answers(
@@ -202,17 +206,17 @@ fn answers(
             Input::new(
                 "create-accounts",
                 &draft.listed,
-                "Account numbers and programs",
+                say!(account_numbers_and_programs),
             )
-            .placeholder("7, 12, forge"),
+            .placeholder(say!(n7_12_forge)),
             ladder,
             theme,
         )
-        .caption("Its manager always.")
+        .caption(say!(its_manager_always))
     });
     choice(
         "create-answers",
-        "Who it answers",
+        say!(who_it_answers),
         ANSWERS,
         Some(draft.answers),
         listed,
@@ -235,24 +239,23 @@ fn changers(
             Input::new(
                 "create-changers-listed",
                 &draft.changers_listed,
-                "Account numbers and programs",
+                say!(account_numbers_and_programs),
             )
             .placeholder("7, 12"),
             ladder,
             theme,
         )
-        .caption("Its manager always.")
+        .caption(say!(its_manager_always))
     };
     let under = match draft.changers {
         Some(Changers::Listed) => Some(field().into_any_element()),
         Some(Changers::Manager) => None,
-        None => (draft.unpicked.as_ref()).map(|now| {
-            design::row_caption(format!("Now {now}."), ladder, theme).into_any_element()
-        }),
+        None => (draft.unpicked.as_ref())
+            .map(|now| design::row_caption(say!(now_now, now), ladder, theme).into_any_element()),
     };
     choice(
         "create-changers",
-        "Who may change the configuration",
+        say!(who_may_change_configuration),
         CHANGERS,
         draft.changers,
         under,

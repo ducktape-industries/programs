@@ -14,19 +14,22 @@ const ADDRESS: &str = "feeds-address";
 
 pub(super) fn new(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
     if view.account.is_none() {
-        let (title, hint) = (words::SIGNED_OUT, words::SIGNED_OUT_HINT);
+        let (title, hint) = (
+            say!(sign_in_to_follow_something),
+            say!(what_is_followed_here_says),
+        );
         return empty("feeds-signed-out", title, hint, look);
     }
     let submit = cx.listener(|view: &mut Feeds, _: &(), _, cx| view.read_it(cx));
-    let address = Input::new(ADDRESS, &view.address, words::ADDRESS_NAMED)
+    let address = Input::new(ADDRESS, &view.address, say!(address))
         .placeholder(words::ADDRESS_LIKE)
         .required(true)
         .on_submit(submit);
-    let address = design::field(address, look.ladder, look.theme).label(words::ADDRESS_NAMED);
+    let address = design::field(address, look.ladder, look.theme).label(say!(address));
     let read = pressed(cx, |view, cx| view.read_it(cx));
     let read = design::button(
         "feeds-read-it",
-        words::READ_IT,
+        say!(read_it),
         look.ladder,
         look.theme,
         read,
@@ -35,12 +38,15 @@ pub(super) fn new(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyEleme
     .enabled(!view.address.text().trim().is_empty())
     .busy(view.is_busy());
     column(look)
-        .children(title("feeds-new-title", words::NEW, look))
-        .child(design::quiet(words::PASTE, look.theme))
+        .children(title("feeds-new-title", say!(new_feed), look))
+        .child(design::quiet(
+            say!(paste_address_of_calendar_list_or),
+            look.theme,
+        ))
         .child(address)
         .children(refused(view, look))
         .child(verbs(look).child(read))
-        .child(design::quiet(words::WHAT_IT_MAY, look.theme).pt(design::space::XS))
+        .child(design::quiet(say!(only_what_anyone_can_open), look.theme).pt(design::space::XS))
         .into_any_element()
 }
 
@@ -51,7 +57,7 @@ pub(super) fn page(view: &Feeds, card: &Card, look: Look, cx: &mut Context<Feeds
     }
     let is_new = view.open.is_new();
     let name = match is_new {
-        true => words::NEW,
+        true => say!(new_feed),
         false => &feed.name,
     };
     let settings = opens_settings(view, look, cx).filter(|_| !look.alone);
@@ -113,8 +119,12 @@ fn why(feed: &Feed, is_new: bool, look: Look) -> Option<impl IntoElement + use<>
     let is_kept = matches!(why, Why::Gone { .. } | Why::SignIn { .. });
     let goes_on = is_kept & !is_new & (feed.things > 0);
     let said = match goes_on {
-        true => format!("{} {}", why.said(), words::STILL_HERE),
-        false => why.said(),
+        true => format!(
+            "{} {}",
+            words::why_said(why),
+            say!(what_came_before_is_still)
+        ),
+        false => words::why_said(why),
     };
     let line = div().id("feed-why").child(said);
     let line = line.text_type(look.ladder.body);
@@ -183,15 +193,15 @@ fn does(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds>) -> Vec<A
             },
             Does::ChangeAddress => {
                 let press = pressed(cx, move |view, cx| view.go(Route::Settings(id), cx));
-                verb_of("feed-address", words::CHANGE_ADDRESS, is_first, press, look)
+                verb_of("feed-address", say!(change_address), is_first, press, look)
             }
             Does::CheckTheParts => {
                 let press = pressed(cx, |view, cx| view.check_the_parts(cx));
-                verb_of("feed-check", words::CHECK_PARTS, is_first, press, look)
+                verb_of("feed-check", say!(check_parts), is_first, press, look)
             }
             Does::ReadNow => {
                 let press = pressed(cx, |view, cx| view.read_now(cx));
-                verb_of("feed-read", words::READ_NOW, is_first, press, look)
+                verb_of("feed-read", say!(read_now), is_first, press, look)
             }
         };
         has_some = true;
@@ -225,11 +235,11 @@ fn verb_of(
 fn asked_of(view: &Feeds, conversation: Option<u64>, look: Look) -> AnyElement {
     let link = conversation.and_then(|n| view.conversation_with_it(n));
     let said = match conversation {
-        Some(_) => design::quiet(words::ASKED_IT, look.theme).into_any_element(),
-        None => design::under_way("feed-asking", words::ASKING_IT, look.theme).into_any_element(),
+        Some(_) => design::quiet(say!(agent_was_asked_it_goes), look.theme).into_any_element(),
+        None => design::under_way("feed-asking", say!(asking_agent), look.theme).into_any_element(),
     };
     let opens = link.map(|link| {
-        let named = words::SEE_THE_ANSWER;
+        let named = say!(open_conversation);
         design::open_button("feed-asked", named, link, look.ladder, look.theme)
     });
     div()
@@ -249,16 +259,10 @@ pub(super) fn leaves(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyEl
         true => view.unfollow(cx),
         false => view.step_back(cx),
     });
-    design::button(
-        "feeds-cancel",
-        words::CANCEL,
-        look.ladder,
-        look.theme,
-        leave,
-    )
-    .kind(Kind::Quiet)
-    .enabled(!view.is_busy())
-    .into_any_element()
+    design::button("feeds-cancel", say!(cancel), look.ladder, look.theme, leave)
+        .kind(Kind::Quiet)
+        .enabled(!view.is_busy())
+        .into_any_element()
 }
 
 pub(super) fn opens_settings(
@@ -273,7 +277,7 @@ pub(super) fn opens_settings(
         let open = pressed(cx, move |view, cx| view.go(Route::Settings(id), cx));
         let icon = design::icon("settings-2", look.ladder.icon);
         let (ladder, theme) = (look.ladder, look.theme);
-        design::icon_button("feed-settings", icon, words::SETTINGS, ladder, theme, open)
+        design::icon_button("feed-settings", icon, say!(settings), ladder, theme, open)
             .into_any_element()
     })
 }
@@ -290,7 +294,7 @@ fn things(view: &Feeds, is_new: bool, look: Look, cx: &mut Context<Feeds>) -> An
         return nothing;
     };
     if let Some(refusal) = things.failed() {
-        let why = words::unread(words::THING_UNREAD, &design::sentence(refusal));
+        let why = words::unread(say!(this_did_not_read), &design::sentence(refusal));
         let retry = pressed(cx, |view, cx| list::reread(view.open.things.as_mut(), cx));
         return design::refused("feed-things", why, look.ladder, look.theme, retry)
             .into_any_element();
@@ -304,7 +308,7 @@ fn things(view: &Feeds, is_new: bool, look: Look, cx: &mut Context<Feeds>) -> An
     let is_followed = view.open.feed().is_some_and(|feed| feed.state.is_read_on());
     if things.rows().is_empty() {
         return match is_followed {
-            true => design::quiet(words::NOTHING_CAME, look.theme).into_any_element(),
+            true => design::quiet(say!(nothing_is_listed_there_yet), look.theme).into_any_element(),
             false => nothing,
         };
     }
@@ -340,12 +344,12 @@ fn came(
     }
     let named = Rows {
         id: "feed-things",
-        named: words::NAME,
+        named: say!(feeds),
         goes_on: things.goes_on(),
         stands: |view| &mut view.open.stand,
     };
     let more = pressed(cx, |view, cx| list::more(view.open.things.as_mut(), cx));
-    let names = ("feed-things-more", "of them");
+    let names = ("feed-things-more", say!(of_them));
     let more = design::show_more(things.further(), names, look.ladder, look.theme, more);
     div()
         .flex()

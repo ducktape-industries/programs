@@ -73,8 +73,8 @@ pub(crate) fn log(
         return empty_state(
             id(format!("{element_id}-empty")),
             "git-commit-horizontal",
-            words::NO_COMMITS,
-            words::NO_HISTORY,
+            say!(no_commits),
+            say!(this_ref_carries_no_history),
             &ladder,
             theme,
         )
@@ -92,7 +92,7 @@ pub(crate) fn log(
     let (pressed, shown) = (query.clone(), query.clone());
     let (list, items) = crate::ui::components::list(
         list_id,
-        "Commits",
+        say!(commits),
         held,
         Some(&handle),
         forge,
@@ -191,7 +191,7 @@ fn row(
     let merge = (commit.parents.len() > 1).then(|| {
         badge(
             id(format!("forge-commit-merge-{oid}")),
-            format!("{} parents", commit.parents.len()),
+            say!(parents_parents, parents = commit.parents.len()),
             ladder,
             theme.accent_foreground,
             theme.accent_soft,
@@ -205,7 +205,7 @@ fn row(
 
 pub(crate) fn commit_said(commit: &CommitInfo) -> String {
     let parents = commit.parents.len();
-    let merges = (parents > 1).then(|| format!("{parents} parents"));
+    let merges = (parents > 1).then(|| say!(parents_parents, parents));
     design::heard([
         summary_of(commit),
         String::from_utf8_lossy(&commit.author.name).into_owned(),
@@ -225,8 +225,8 @@ pub(crate) fn hashes<'a>(
         value.mono()
     };
     [
-        hash("forge-commit-copy", "commit", &commit.oid),
-        hash("forge-commit-tree-copy", "tree", &commit.tree),
+        hash("forge-commit-copy", say!(commit_in_text), &commit.oid),
+        hash("forge-commit-tree-copy", say!(tree_in_text), &commit.tree),
     ]
 }
 
@@ -239,7 +239,7 @@ pub(crate) fn parents(
 ) -> Div {
     let line = div().flex().flex_wrap().gap(design::space::SM);
     if commit.parents.is_empty() {
-        return line.child(words::ROOT_COMMIT);
+        return line.child(say!(root_commit));
     }
     let each = commit.parents.iter().map(|parent| {
         let (key, oid) = (id(format!("forge-commit-parent-{parent}")), parent.clone());
@@ -279,10 +279,10 @@ fn facts(
         .gap(design::space::XXS)
         .px(design::space::MD)
         .py(design::space::SM)
-        .child(design::fact("Commit", made, ladder, theme))
-        .child(design::fact("Tree", tree, ladder, theme))
-        .child(design::fact("Parents", parents, ladder, theme))
-        .child(fact("Author", author, theme))
+        .child(design::fact(say!(commit), made, ladder, theme))
+        .child(design::fact(say!(tree), tree, ladder, theme))
+        .child(design::fact(say!(parents), parents, ladder, theme))
+        .child(fact(say!(author), author, theme))
 }
 
 const MESSAGE_SHARE: f32 = 0.2;
@@ -292,7 +292,7 @@ fn message(commit: &CommitInfo, cx: &App, theme: &Theme) -> Option<Stateful<Div>
     let room = div()
         .id(id("forge-commit-message"))
         .role(Role::Group)
-        .aria_label(words::MESSAGE)
+        .aria_label(say!(commit_message))
         .flex_none()
         .max_h(cx.measure(|size| size.height * MESSAGE_SHARE))
         .overflow_y_scroll()
@@ -354,7 +354,7 @@ pub(crate) fn detail(
                     header.child(
                         button(
                             id("forge-commit-files-all"),
-                            words::ALL_FILES,
+                            say!(all_files),
                             ladder,
                             theme,
                             all,
@@ -364,7 +364,7 @@ pub(crate) fn detail(
                 })
                 .child(button(
                     id("forge-commit-close"),
-                    "Back",
+                    say!(back),
                     ladder,
                     theme,
                     close,

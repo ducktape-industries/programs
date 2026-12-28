@@ -67,7 +67,7 @@ async fn followed(
             reply
         })
         .map(Rc::new)
-        .ok_or_else(|| malformed("forge answered no page".into()))
+        .ok_or_else(|| malformed(say!(forge_answered_no_page).into()))
 }
 
 pub(crate) fn goes_on(reply: &Reply) -> bool {
@@ -84,7 +84,7 @@ pub(crate) async fn page<T>(
         page.after = after;
     }
     let reply = host.ask::<Forge>(query).await?;
-    rows(reply).ok_or_else(|| malformed("forge answered another listing".into()))
+    rows(reply).ok_or_else(|| malformed(say!(forge_answered_another_listing).into()))
 }
 
 fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {

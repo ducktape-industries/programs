@@ -126,27 +126,27 @@ fn tone(outcome: Outcome, theme: &Theme) -> Hsla {
 }
 
 fn clock(day: &Day, hour: usize) -> String {
-    design::clock(day.begins(hour)).replacen(":00", "", 1)
+    design::hour(day.begins(hour))
 }
 
 fn when(day: &Day, read: Option<usize>) -> String {
     match read {
-        None => "Last 24 hours".to_owned(),
-        Some(NOW) => format!("Since {}", clock(day, NOW)),
-        Some(hour) => format!("{} to {}", clock(day, hour), clock(day, hour + 1)),
+        None => say!(last_24_hours).to_owned(),
+        Some(NOW) => say!(since_day, day = clock(day, NOW)),
+        Some(hour) => say!(
+            hour_to_day,
+            hour = clock(day, hour),
+            day = clock(day, hour + 1)
+        ),
     }
 }
 
 fn model_calls(calls: u64) -> String {
-    let word = match calls {
-        1 => "model call",
-        _ => "model calls",
-    };
-    format!("{} {word}", short(calls))
+    say!(calls_model_calls, count = calls, calls = short(calls))
 }
 
 fn things(many: u64) -> String {
-    design::plural(many, "thing", "things")
+    say!(things, many)
 }
 
 /// What is said of the day or of the hour that is read.
@@ -206,7 +206,7 @@ pub(super) fn to_come(id: String, sizes: &Sizes, theme: &Theme, ladder: &Ladder)
         .child(hours);
     let shapes = div().flex().flex_col().gap(space::BLOCK);
     inset(
-        placeholder::region(id, "Reading", shapes.child(tabs).child(day)),
+        placeholder::region(id, say!(reading), shapes.child(tabs).child(day)),
         ladder,
     )
 }
@@ -219,17 +219,17 @@ impl Stage {
         let calls = read.map_or_else(|| day.calls(), |hour| day.hours[hour].calls.all());
         let words = |words: &str| Says::Words(words.to_owned(), Vec::new());
         let says = match (read, pieces.all(), day.alone()) {
-            (_, 0, _) if is_at_it => words("At work"),
-            (None, 0, _) => words("Nothing ran"),
-            (Some(_), 0, _) => words("Asleep"),
+            (_, 0, _) if is_at_it => words(say!(at_work)),
+            (None, 0, _) => words(say!(nothing_ran)),
+            (Some(_), 0, _) => words(say!(asleep)),
             (None, _, Some(alone)) => Says::Title(called(view, &alone.about, &alone.lead).0),
-            (Some(_), _, Some(_)) if pieces.failed > 0 => words("Stopped on an error"),
-            (Some(_), _, Some(_)) => words("At work"),
+            (Some(_), _, Some(_)) if pieces.failed > 0 => words(say!(stopped_on_error)),
+            (Some(_), _, Some(_)) => words(say!(at_work)),
             (_, many, None) => Says::Words(things(many), came_to(pieces, sizes)),
         };
         let calls = match (read, pieces.all()) {
             (_, 1..) => Some(model_calls(calls)),
-            (Some(_), 0) if !is_at_it => Some("nothing ran".to_owned()),
+            (Some(_), 0) if !is_at_it => Some(say!(nothing_ran_in_text).to_owned()),
             (_, 0) => None,
         };
         Stage {
@@ -315,17 +315,24 @@ fn wears(view: &Agents, day: &Day, read: Option<usize>, cx: &App) -> (Option<Rim
 
 fn came_to(pieces: Parts, sizes: &Sizes) -> Vec<(Outcome, String)> {
     let failed = match sizes.is_narrow {
-        true => "stopped",
-        false => "stopped on an error",
+        true => say!(count_stopped, count = pieces.failed),
+        false => say!(count_stopped_on_error, count = pieces.failed),
     };
     let each = [
         (Outcome::Failed, pieces.failed, failed),
-        (Outcome::Finished, pieces.finished, "finished"),
-        (Outcome::Open, pieces.open, "still open"),
+        (
+            Outcome::Finished,
+            pieces.finished,
+            say!(count_finished, count = pieces.finished),
+        ),
+        (
+            Outcome::Open,
+            pieces.open,
+            say!(count_still_open, count = pieces.open),
+        ),
     ];
     let each = each.into_iter().filter(|(_, many, _)| *many > 0);
-    each.map(|(outcome, many, said)| (outcome, format!("{} {said}", design::grouped(many))))
-        .collect()
+    each.map(|(outcome, _, said)| (outcome, said)).collect()
 }
 
 /// How tall what failed, what is open and what is finished stand in an hour's column, from its top.
@@ -367,7 +374,7 @@ impl Hours {
         let hours = day.hours.iter().enumerate();
         let named = hours.map(|(at, hour)| {
             let what = match hour.pieces.all() {
-                0 => "nothing ran".to_owned(),
+                0 => say!(nothing_ran_in_text).to_owned(),
                 many => {
                     let came_to = came_to(hour.pieces, sizes).into_iter();
                     let said = [things(many)]
@@ -388,7 +395,7 @@ impl Hours {
             cut: cut.collect(),
             marks: MARKS.map(|hour| clock(day, hour)),
             said: read.map(|hour| match hour {
-                NOW => "Now".to_owned(),
+                NOW => say!(now).to_owned(),
                 hour => clock(day, hour),
             }),
         }
@@ -446,7 +453,14 @@ impl Hours {
         let heard = cx.listener(|view: &mut Agents, hand: &Hand, _, cx| {
             view.hand_on_the_day(*hand, cx);
         });
-        let strip = under_hand("day-hours", "The last 24 hours", hand, ladder, theme, heard);
+        let strip = under_hand(
+            "day-hours",
+            say!(the_last_24_hours),
+            hand,
+            ladder,
+            theme,
+            heard,
+        );
         let strip = strip.gap(sizes.gap).at(self.read);
         let strip = (0..HOURS).fold(strip, |strip, hour| {
             let id = format!("day-hour-{}", self.from + hour as u64 * crate::tokens::HOUR);
@@ -483,7 +497,7 @@ impl Hours {
         };
         let read = self.read;
         let marks = MARKS.into_iter().zip(self.marks).take(shown);
-        let marks = marks.chain([(NOW, "Now".to_owned())]);
+        let marks = marks.chain([(NOW, say!(now).to_owned())]);
         let marks = marks.map(|(hour, said)| {
             let gives_way = read.is_some_and(|read| read.abs_diff(hour) <= room);
             let seen = match gives_way {
@@ -539,17 +553,17 @@ struct Line {
 fn stands(view: &Agents, row: &Row, theme: &Theme) -> (String, Hsla) {
     let called = view.called();
     match &row.stands {
-        Stands::Working => ("Working now".to_owned(), theme.agent),
+        Stands::Working => (say!(working_now).to_owned(), theme.agent),
         Stands::Held(hold) if shelf(&row.stands, called.names, None) == Shelf::Held => {
             let held = held_by(hold, row.lead.agent, called, &view.waits());
-            (format!("Waiting {held}"), theme.warning)
+            (say!(waiting_held, held), theme.warning)
         }
         stands => {
             let outcome = stands.outcome();
             let said = match outcome {
-                Outcome::Finished => "Done",
-                Outcome::Open => "Still open",
-                Outcome::Failed => "Stopped on an error",
+                Outcome::Finished => say!(done),
+                Outcome::Open => say!(still_open),
+                Outcome::Failed => say!(stopped_on_error),
             };
             (said.to_owned(), tone(outcome, theme))
         }
@@ -691,7 +705,7 @@ fn lines(
         Presses::of(line.id()).press(open)
     });
     let presses = presses.collect();
-    let list = view.walks(List::Day, "What it was at", presses, cx);
+    let list = view.walks(List::Day, say!(what_it_was_at), presses, cx);
     let (list, made) = design::partly(list, drawn.len() < day.pieces.all() as usize);
     let came = view.day().came.turns(drawn.iter().map(Line::id), cx);
     let lines = drawn.into_iter().enumerate().map(|(at, line)| {

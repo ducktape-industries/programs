@@ -69,13 +69,13 @@ pub(crate) fn render(
         .child(forge.told(cx));
     let (label, floating) = match forge.dropdown() {
         None => match editor::choices(forge, cx, &theme) {
-            Some(choices) => ("Definitions", Some(choices)),
+            Some(choices) => (say!(definitions), Some(choices)),
             None => ("", None),
         },
         Some(open) => {
             let (label, listed) = match open.menu {
-                Menu::Ref | Menu::Source | Menu::Target => (words::PICK_A_REF, "Refs"),
-                Menu::Head => ("Pick the default head", words::DEFAULT_HEAD),
+                Menu::Ref | Menu::Source | Menu::Target => (say!(pick_ref), say!(refs)),
+                Menu::Head => (say!(pick_default_head), say!(default_head)),
             };
             let menu = components::menu(open, listed, forge, cx, &theme, ladder);
             (label, Some(menu))
@@ -105,8 +105,8 @@ fn columns(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladde
         .size_full()
         .min_h(px(0.));
     let which = match forge.nav().repo {
-        Some(_) => "a repository",
-        None => "every repository",
+        Some(_) => say!(a_repository),
+        None => say!(every_repository),
     };
     cx.until_read(room, which, forge.is_page_read(), move |forge, _, cx| {
         let columns = div().flex().size_full().min_h(px(0.));
@@ -119,7 +119,7 @@ fn columns(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladde
             .child(repos::rail(forge, cx, &theme, &ladder))
             .child(design::divider(
                 id("forge-rail-resize"),
-                "Resize the repository list",
+                say!(resize_repository_list),
                 |forge: &Forge, _| forge.layout.tree_held(),
                 &theme,
                 cx,
@@ -165,7 +165,7 @@ fn main(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
         .when(is_short, |column| {
             column
                 .role(Role::Group)
-                .aria_label("The page")
+                .aria_label(say!(page))
                 .overflow_y_scroll()
         });
     if is_narrow(cx) && forge.nav().repo.is_some() {
@@ -229,10 +229,7 @@ pub(crate) fn session_unread(forge: &Forge, theme: &Theme) -> Option<Stateful<Di
 }
 
 fn no_account(theme: &Theme) -> Stateful<Div> {
-    stands("forge-no-account", theme).child(
-        "To create repositories, push, open changes or review, create or join an account in \
-         Account. You can read every repository without an account.",
-    )
+    stands("forge-no-account", theme).child(say!(to_create_repositories_push_open))
 }
 
 /// A line that takes its own room for as long as what it says is so.
@@ -269,17 +266,21 @@ fn repo(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
             .position(|it| *it == tab)
             .unwrap_or_default()
     };
-    let list = design::composite(id("forge-tab-list"), Role::TabList, "Repository")
-        .orientation(design::Orientation::Horizontal)
-        .wrap()
-        .active(at(active), RepoTab::ALL.len())
-        .on_move(cx.processor(|forge, index: usize, _, cx| {
-            forge.on_page.tab_cursor = Some(RepoTab::ALL[index]);
-            cx.notify();
-        }))
-        .on_press(cx.listener(|forge, press: &design::Press, _, cx| {
-            forge.open_tab(RepoTab::ALL[press.index], cx)
-        }));
+    let list = design::composite(
+        id("forge-tab-list"),
+        Role::TabList,
+        say!(repository_heading),
+    )
+    .orientation(design::Orientation::Horizontal)
+    .wrap()
+    .active(at(active), RepoTab::ALL.len())
+    .on_move(cx.processor(|forge, index: usize, _, cx| {
+        forge.on_page.tab_cursor = Some(RepoTab::ALL[index]);
+        cx.notify();
+    }))
+    .on_press(cx.listener(|forge, press: &design::Press, _, cx| {
+        forge.open_tab(RepoTab::ALL[press.index], cx)
+    }));
     let items = list.items();
     let mut list = list
         .build()
@@ -314,7 +315,7 @@ fn repo(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
         }
     });
     tabs = tabs.child(list).child(div().flex_1()).child(
-        button(id("forge-dock-about"), "About", ladder, theme, about)
+        button(id("forge-dock-about"), say!(about), ladder, theme, about)
             .selected(forge.nav().dock == Some(Dock::About))
             .kind(design::Kind::Quiet),
     );
@@ -352,7 +353,7 @@ fn title(
     ladder: &Ladder,
 ) -> AnyElement {
     let url = forge.repo_link(name);
-    let address = design::value_to_copy("forge-repo-copy", words::ADDRESS, url, ladder, theme);
+    let address = design::value_to_copy("forge-repo-copy", say!(address), url, ladder, theme);
     let mut title = div()
         .id(id("forge-repo-header"))
         .flex()
@@ -366,7 +367,7 @@ fn title(
     if forge.archived() {
         title = title.child(badge(
             id("forge-repo-archived"),
-            words::ARCHIVED,
+            say!(archived),
             ladder,
             theme.warning,
             theme.warning_soft,
@@ -391,9 +392,10 @@ fn title(
                 .gap(design::space::XS)
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted)
-                .child(format!(
-                    "owner {owner} · {} · active",
-                    design::plural(info.repo.refs_count, "ref", "refs")
+                .child(say!(
+                    owner_owner_refs_active,
+                    owner,
+                    refs_count = info.repo.refs_count
                 ))
                 .child(block_link(
                     id("forge-repo-activity"),
@@ -427,16 +429,16 @@ pub(crate) fn block_link(
 ) -> Stateful<Div> {
     let label = words::block(height);
     design::link(id, label.clone(), block_href(height), ladder, theme)
-        .aria_label(format!("Open {label} in Explorer"))
+        .aria_label(say!(open_label_in_explorer, label))
 }
 
 fn ref_picker(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> AnyElement {
     let head = forge.head_name();
     let label = match forge.is_unborn() {
-        true => words::NO_REFS_YET.to_owned(),
+        true => say!(no_refs_in_text).to_owned(),
         false => components::ref_label(&head),
     };
-    let picks = (Menu::Ref, words::BRANCH_OR_TAG);
+    let picks = (Menu::Ref, say!(branch_or_tag));
     components::dropdown(picks, label, forge, cx, theme)
 }
 
@@ -463,15 +465,27 @@ fn narrow_bar(
         .border_b_1()
         .border_color(theme.border)
         .child(
-            button(id("forge-toggle-rail"), "Repositories", ladder, theme, tree)
-                .kind(design::Kind::Outline)
-                .selected(forge.layout.tree_open),
+            button(
+                id("forge-toggle-rail"),
+                say!(repositories),
+                ladder,
+                theme,
+                tree,
+            )
+            .kind(design::Kind::Outline)
+            .selected(forge.layout.tree_open),
         )
         .when(forge.nav().change.is_some(), |bar| {
             bar.child(
-                button(id("forge-toggle-dock"), "Details", ladder, theme, details)
-                    .kind(design::Kind::Outline)
-                    .selected(forge.layout.dock_open),
+                button(
+                    id("forge-toggle-dock"),
+                    say!(details),
+                    ladder,
+                    theme,
+                    details,
+                )
+                .kind(design::Kind::Outline)
+                .selected(forge.layout.dock_open),
             )
         })
         .into_any_element()
@@ -512,7 +526,7 @@ fn panel(
                 .child(div().flex_1())
                 .child(button(
                     id("forge-dock-close"),
-                    "Close",
+                    say!(close),
                     ladder,
                     theme,
                     close,
@@ -545,18 +559,22 @@ fn about(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
         .flex_col()
         .gap(design::space::SM)
         .child(fact(
-            words::DEFAULT_HEAD,
+            say!(default_head),
             components::ref_label(&info.repo.settings.head),
             theme,
         ))
-        .child(fact("Hash", words::hash_kind(info.repo.hash), theme))
-        .child(fact("Owner", forge.principal_name(&info.repo.owner), theme))
+        .child(fact(say!(hash), words::hash_kind(info.repo.hash), theme))
         .child(fact(
-            words::LARGEST_FILE_SHOWN,
+            say!(owner),
+            forge.principal_name(&info.repo.owner),
+            theme,
+        ))
+        .child(fact(
+            say!(largest_file_shown),
             words::bytes(bounds.blob_bytes),
             theme,
         ))
-        .child(heading(id("forge-about-access"), "Access", 3, theme));
+        .child(heading(id("forge-about-access"), say!(access), 3, theme));
     let writers = match forge.writers_stage() {
         Stage::Ready(list) => Writer::rows(list),
         Stage::Loading => {
@@ -571,7 +589,7 @@ fn about(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
         }
     };
     if writers.is_empty() {
-        column = column.child(quiet(words::ONLY_THE_OWNER, theme));
+        column = column.child(quiet(say!(only_owner_writes_here), theme));
     }
     for writer in &writers {
         column = column.child(quiet(forge.writer_name(writer), theme));
@@ -637,17 +655,17 @@ pub(crate) fn pending_lines(
             .child(op.label.clone());
         let (status, tone) = match &op.progress {
             Progress::Submitting => {
-                let sign = design::spinner("waiting", words::SUBMITTING, theme);
+                let sign = design::spinner("waiting", say!(submitting), theme);
                 column = column.child(line.child(sign));
                 continue;
             }
             Progress::Refused(why) => (why.clone(), theme.danger),
-            Progress::Unanswered => (words::UNANSWERED.to_owned(), theme.muted),
+            Progress::Unanswered => (say!(not_answered_yet_check_whether).to_owned(), theme.muted),
         };
         let is_refused = matches!(op.progress, Progress::Refused(_));
         let dismiss = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.dismiss(at, cx));
         let key = id(format!("forge-pending-{at}-dismiss"));
-        let dismiss = design::button(key, words::DISMISS, ladder, theme, dismiss)
+        let dismiss = design::button(key, say!(dismiss), ladder, theme, dismiss)
             .named(words::dismiss(&op.label))
             .small();
         let shown = design::quiet(status.clone(), theme).min_w_0();

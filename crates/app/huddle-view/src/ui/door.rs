@@ -30,14 +30,14 @@ pub(super) fn screen(
     });
     let pointer = &design::POINTER;
     let asks = match door.stage {
-        DoorStage::Asking => Some(words::ASK_TO_JOIN),
+        DoorStage::Asking => Some(say!(ask_to_join)),
         DoorStage::Waiting => None,
-        DoorStage::TurnedAway | DoorStage::NoAnswer => Some(words::ASK_AGAIN),
+        DoorStage::TurnedAway | DoorStage::NoAnswer => Some(say!(ask_again)),
     };
     let leaves = match door.stage {
-        DoorStage::Asking => words::NOT_NOW,
-        DoorStage::Waiting => words::CANCEL,
-        DoorStage::TurnedAway | DoorStage::NoAnswer => words::BACK,
+        DoorStage::Asking => say!(not_now),
+        DoorStage::Waiting => say!(cancel),
+        DoorStage::TurnedAway | DoorStage::NoAnswer => say!(back),
     };
     div()
         .id("huddle-door")

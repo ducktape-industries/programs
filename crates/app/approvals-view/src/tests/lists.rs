@@ -12,7 +12,7 @@ use super::{
     Book, EDDY, NOON, ORTHORY, answered, archive, asked, hosting, one, press, rename, shows,
     sign_in, time_of,
 };
-use crate::{Requests, words};
+use crate::Requests;
 
 fn of_eddy(request: Approval) -> Approval {
     Approval {
@@ -230,8 +230,13 @@ fn the_empty_pane_speaks_of_ticks_only_where_the_rows_beside_it_take_them() {
     let mut cx = alone(&book());
     cx.simulate_resize(1000., 700.);
     cx.run_until_parked();
-    let says =
-        |cx: &TestAppContext| [words::PICK_OR_TICK, words::PICK_ONE].map(|hint| cx.has_text(hint));
+    let says = |cx: &TestAppContext| {
+        [
+            say!(pick_request_to_read_it_or),
+            say!(pick_request_to_read_it),
+        ]
+        .map(|hint| cx.has_text(hint))
+    };
     assert_eq!(says(&cx), [true, false], "{:?}", cx.texts());
     press(&mut cx, "approval-tab-history");
     assert!(shows(&cx, "approval-none-picked"), "{:?}", cx.texts());

@@ -35,11 +35,17 @@ struct Printed {
 }
 
 fn name(computer: &[u8]) -> String {
-    format!("validator {}", design::short_hex(&hex(computer)))
+    say!(
+        validator_computer,
+        computer = design::short_hex(&hex(computer))
+    )
 }
 
 pub(crate) fn command(account: u64) -> String {
-    format!("ducktape wallet consent --node-key --account {account}")
+    as_is!(
+        "ducktape wallet consent --node-key --account {account}",
+        account = account
+    )
 }
 
 /// The account made for `computer` before, so that a page left halfway goes on where it was, or a new one.
@@ -65,7 +71,9 @@ async fn account(host: Host, manager: u64, computer: Vec<u8>) -> Result<u64, Str
     let answer = host.ask::<Submit<Identity>>(Op::CreateAgent { name }).await;
     let ended = host.ended(identity_contract::PROGRAM, answer).await;
     match &ended {
-        Ended::Applied(made) => abi::decode(made).map_err(|_| words::MADE_UNREAD.to_owned()),
+        Ended::Applied(made) => {
+            abi::decode(made).map_err(|_| say!(account_was_made_for_it).to_owned())
+        }
         _ => Err(design::ended(&ended).unwrap_or_default()),
     }
 }
@@ -77,10 +85,10 @@ fn consent(pasted: &str, computer: &[u8], account: u64) -> Result<Consent, Strin
     let to = pasted.rfind('}').map_or(0, |last| last + 1);
     let printed = pasted.get(from..to).unwrap_or_default();
     let printed: Printed =
-        serde_json::from_str(printed).map_err(|_| words::NOT_WHAT_IT_PRINTS.to_owned())?;
+        serde_json::from_str(printed).map_err(|_| say!(this_is_not_what_command).to_owned())?;
     let (Some(key), Some(proof)) = (design::unhex(&printed.key), design::unhex(&printed.proof))
     else {
-        return Err(words::NOT_WHAT_IT_PRINTS.to_owned());
+        return Err(say!(this_is_not_what_command).to_owned());
     };
     if key != computer {
         return Err(words::another_computers(&design::short_hex(&printed.key)));
@@ -113,8 +121,8 @@ async fn taken(host: Host, consent: Consent) -> Result<String, String> {
     let answer = host.ask::<Submit<Valset>>(tells).await;
     let ended = host.ended(valset_contract::PROGRAM, answer).await;
     Ok(match ended {
-        Ended::Applied(_) => words::TAKEN.to_owned(),
-        _ => words::TAKEN_FROM_THE_NEXT.to_owned(),
+        Ended::Applied(_) => say!(you_vote_for_this_computer).to_owned(),
+        _ => say!(you_vote_for_this_computer_now).to_owned(),
     })
 }
 
@@ -247,7 +255,7 @@ mod tests {
             words::for_another_account(30)
         );
         for pasted in ["", "}{", "9c1e", &printed("not hex", 31)] {
-            assert_eq!(refused(pasted), words::NOT_WHAT_IT_PRINTS, "{pasted}");
+            assert_eq!(refused(pasted), say!(this_is_not_what_command), "{pasted}");
         }
     }
 }

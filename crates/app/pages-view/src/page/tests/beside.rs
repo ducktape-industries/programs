@@ -265,10 +265,7 @@ fn a_network_with_no_workspace_lists_every_page_at_the_top() {
 
 #[test]
 fn a_page_with_no_title_is_offered_in_its_readers_language_and_linked_in_one_everyone_reads() {
-    for (language, offered) in ["en-GB", "ko-KR"]
-        .into_iter()
-        .zip(words::UNTITLED.in_each())
-    {
+    for (language, offered) in words::UNTITLED.in_each() {
         let mut cx = TestAppContext::new();
         shared(&cx, EMPTY..SPACES + 1, 100, &Filed::default());
         let (pages, _session) = opened(&mut cx);

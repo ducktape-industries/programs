@@ -2,6 +2,9 @@
 //! from its own inputs and frames. A visitor only watches the public room
 //! status; opening the view never changes presence.
 
+#[macro_use(say)]
+extern crate view as _;
+
 mod controls;
 mod paint;
 mod screen;
@@ -54,13 +57,13 @@ enum Stage {
 
 fn pilot_name(id: u64, me: u64, names: &Names) -> String {
     if id == me {
-        return "You".into();
+        return say!(you).into();
     }
     if me == practice::PLAYER {
         match id {
-            1 => return "Runner".into(),
-            2 => return "Hunter".into(),
-            3 => return "Guard".into(),
+            1 => return say!(runner).into(),
+            2 => return say!(hunter).into(),
+            3 => return say!(guard).into(),
             _ => {}
         }
     }
@@ -182,6 +185,7 @@ impl View for Pulse {
     const GROUP: &'static str = "More";
     const DESCRIPTION: &'static str =
         "Shoot the core, dash in and steal it. Race to ten solo or on the public court.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/crosshair.svg";
     const TINT: Tint = Tint::Lime;
     const SHORTCUTS: &'static [view::Shortcut] = controls::SHORTCUTS;
@@ -387,7 +391,7 @@ impl Pulse {
             SessionItem::Reopening => {
                 *play = None;
                 self.ui.keys = controls::Keys::default();
-                self.ui.warning = Some("Reconnecting".into());
+                self.ui.warning = Some(say!(reconnecting).into());
             }
             SessionItem::Rejected { reason } => {
                 self.ui.warning = Some(reason);
@@ -400,7 +404,7 @@ impl Pulse {
                 let mut round = Round::default();
                 for entry in state {
                     if apply(&mut round, &entry.key, Some(&entry.value)).is_none() {
-                        return self.fail("Cannot read the new court.".into(), cx);
+                        return self.fail(say!(cannot_read_new_court).into(), cx);
                     }
                 }
                 *play = Some(Box::new(Play::new(me, tick, at_micros, round)));
@@ -431,7 +435,7 @@ impl Pulse {
                 }
                 for change in writes {
                     if apply(&mut play.received, &change.key, change.value.as_deref()).is_none() {
-                        return self.fail("Cannot read the court update.".into(), cx);
+                        return self.fail(say!(cannot_read_court_update).into(), cx);
                     }
                 }
                 play.tick = tick;
@@ -541,3 +545,5 @@ impl Pulse {
 }
 
 export_view!(Pulse);
+
+view::sentences!();

@@ -11,9 +11,7 @@ use view::prelude::*;
 
 use crate::talk::Talk;
 
-pub(crate) const READING: &str = "Reading this result from the network";
-const GONE: &str = "The network no longer holds this result";
-const NO_RESULT: &str = "This result's blob holds no read result";
+pub(crate) const READING: Words = crate::sentences::reading_this_result_from_network;
 
 #[derive(Default)]
 pub(crate) struct Results {
@@ -33,8 +31,8 @@ pub(crate) enum Kept {
 impl Kept {
     pub(crate) fn words(&self) -> &str {
         match self {
-            Kept::Reading => READING,
-            Kept::Gone => GONE,
+            Kept::Reading => READING.said(),
+            Kept::Gone => say!(network_no_longer_holds_this),
             Kept::Unread(words) | Kept::Text(words) => words,
         }
     }
@@ -50,7 +48,7 @@ fn kept(body: Option<Vec<u8>>) -> Kept {
     };
     match harness_contract::result_text(&body) {
         Some(text) => Kept::Text(text.into()),
-        None => Kept::Unread(NO_RESULT.into()),
+        None => Kept::Unread(say!(this_results_blob_holds_no).into()),
     }
 }
 
@@ -74,7 +72,7 @@ impl Results {
                 self.held.insert(blob, kept(body));
             }
             Err(error) => {
-                let why = format!("Could not read this result: {}", error.message);
+                let why = say!(could_not_read_this_result, message = error.message);
                 self.unread.insert(blob, why.into());
             }
         }

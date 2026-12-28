@@ -4,9 +4,9 @@ use view::design::{Field, Kind, Ladder};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
+use crate::Nodes;
 use crate::queries::Node;
 use crate::taking::{Taking, command};
-use crate::{Nodes, words};
 
 fn head(ladder: &Ladder) -> Stateful<Div> {
     div()
@@ -15,7 +15,7 @@ fn head(ladder: &Ladder) -> Stateful<Div> {
         .aria_level(3)
         .text_type(ladder.body)
         .font_weight(FontWeight::MEDIUM)
-        .child(words::NOBODY_ASKED)
+        .child(say!(nobody_is_asked_for_its))
 }
 
 fn starts(
@@ -30,9 +30,15 @@ fn starts(
         view.begin_taking(computer.clone(), cx);
     });
     let makes = view.taking(&node.key).is_some_and(Taking::sends);
-    let press = design::button("nodes-take-on", words::TAKE_ON, ladder, theme, press)
-        .kind(Kind::Primary)
-        .busy(makes);
+    let press = design::button(
+        "nodes-take-on",
+        say!(take_on_its_votes),
+        ladder,
+        theme,
+        press,
+    )
+    .kind(Kind::Primary)
+    .busy(makes);
     div().flex().child(press)
 }
 
@@ -46,25 +52,35 @@ fn steps(
 ) -> Vec<AnyElement> {
     let line = design::value_to_copy(
         "nodes-taking-command",
-        words::THIS_COMMAND,
+        say!(this_command),
         command(account),
         ladder,
         theme,
     )
     .mono()
     .copies(&view.answers, |view: &mut Nodes| &mut view.answers, cx);
-    let input = Input::new("nodes-taking-printed", &taking.printed, words::PRINTED)
-        .required(true)
-        .on_submit(cx.listener(|view: &mut Nodes, _: &(), _, cx| view.finish_taking(cx)));
+    let input = Input::new(
+        "nodes-taking-printed",
+        &taking.printed,
+        say!(what_it_printed),
+    )
+    .required(true)
+    .on_submit(cx.listener(|view: &mut Nodes, _: &(), _, cx| view.finish_taking(cx)));
     let press = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.finish_taking(cx));
-    let press = design::button("nodes-taking-send", words::TAKE_ON, ladder, theme, press)
-        .kind(Kind::Primary)
-        .busy(taking.sends());
+    let press = design::button(
+        "nodes-taking-send",
+        say!(take_on_its_votes),
+        ladder,
+        theme,
+        press,
+    )
+    .kind(Kind::Primary)
+    .busy(taking.sends());
     vec![
-        design::quiet(words::RUN_THERE, theme).into_any_element(),
+        design::quiet(say!(run_this_on_that_computer), theme).into_any_element(),
         line.into_any_element(),
         design::field(input, ladder, theme)
-            .label(words::PRINTED)
+            .label(say!(what_it_printed))
             .when_some(taking.misread.clone(), Field::problem)
             .into_any_element(),
         div().flex().child(press).into_any_element(),
@@ -72,7 +88,7 @@ fn steps(
 }
 
 fn of_a_resident(view: &Nodes, theme: &Theme) -> Option<Div> {
-    let hint = design::quiet(words::NOBODY_ASKED_ONCE_SEATED, theme);
+    let hint = design::quiet(say!(its_key_is_on_no), theme);
     view.voting.votes().then(|| div().child(hint))
 }
 
@@ -95,7 +111,7 @@ pub(super) fn block(
         .gap(design::space::SM)
         .pt(design::space::SM)
         .child(head(ladder))
-        .child(design::quiet(words::NOBODY_ASKED_WHY, theme));
+        .child(design::quiet(say!(this_computer_votes_for_network), theme));
     if view.storages.reader.is_none() {
         return Some(block);
     }

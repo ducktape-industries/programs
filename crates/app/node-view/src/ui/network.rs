@@ -14,11 +14,11 @@ use crate::{Nodes, is_answered, tell};
 
 const SECOND: f64 = 1_000.;
 
-type Titled = (&'static str, &'static str);
+type Titled = (&'static str, Words);
 
-const INTERVAL: Titled = ("interval", "Block interval");
-const COUNT: Titled = ("count", "Transactions per block");
-const THROUGHPUT: Titled = ("throughput", "Transactions per second");
+const INTERVAL: Titled = ("interval", crate::sentences::block_interval);
+const COUNT: Titled = ("count", crate::sentences::transactions_per_block);
+const THROUGHPUT: Titled = ("throughput", crate::sentences::transactions_per_second);
 
 pub(super) fn render(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
     if let Some(page) = storages::page(view, ladder, theme, cx) {
@@ -27,7 +27,7 @@ pub(super) fn render(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Cont
     let pane = div().id("nodes-network-pane").flex().flex_col();
     if !is_answered(&view.tip().status) {
         let id = "nodes-network-loading";
-        let network = design::coming(id, words::READING_STATUS, ladder, theme);
+        let network = design::coming(id, say!(reading_node_status), ladder, theme);
         let network = network.head(design::Lead::Icon).facts(4);
         return div().child(pane.child(network.build()));
     }
@@ -50,7 +50,7 @@ pub(super) fn render(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Cont
 fn settings(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Div {
     let open = parts::opens(view, Elsewhere::NetworkSettings, ladder, theme);
     design::section(theme)
-        .child(design::quiet(words::WHOLE_NETWORK, theme).id("nodes-whole-network"))
+        .child(design::quiet(say!(what_whole_network_agrees_on), theme).id("nodes-whole-network"))
         .children(open.map(|open| div().flex().child(open.small())))
 }
 
@@ -70,12 +70,12 @@ pub(super) fn block_time(newest: &Blocks, status: &NodeStatus) -> (String, Strin
             let mean = intervals.iter().sum::<u64>() as f64 / intervals.len() as f64;
             (
                 seconds(mean),
-                format!("mean of blocks {}", from_to(window.range)),
+                say!(mean_of_blocks_range, range = from_to(window.range)),
             )
         }
         _ => (
             seconds(status.block_time_ms as f64),
-            words::CADENCE.to_owned(),
+            say!(networks_cadence).to_owned(),
         ),
     }
 }
@@ -86,7 +86,7 @@ fn from_to(range: Range) -> String {
 }
 
 fn seconds(ms: f64) -> String {
-    format!("{:.1} s", ms / SECOND)
+    say!(ms_s, ms = format_args!("{:.1}", ms / SECOND))
 }
 
 pub(super) fn synced(view: &Nodes) -> Option<(u64, u64)> {
@@ -117,13 +117,13 @@ fn summed_up(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) 
     let epoch = EpochPlace::of(status);
     let place = epoch
         .as_ref()
-        .map(|epoch| format!("epoch {}", design::grouped(epoch.epoch)));
+        .map(|epoch| say!(epoch_epoch_in_text, epoch = epoch.epoch));
     let block = div()
         .flex()
         .flex_wrap()
         .text_type(ladder.caption)
         .text_color(theme.muted)
-        .child("block ")
+        .child(format!("{} ", say!(block_in_text)))
         .child(design::rolling(
             "nodes-pane-block",
             design::grouped(status.height),
@@ -154,17 +154,17 @@ fn summed_up(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) 
     );
     let height = design::figure(
         "nodes-status-height",
-        words::HEIGHT,
+        say!(height),
         design::grouped(status.height),
         ladder,
         theme,
     )
     .rolls();
     let height = match &epoch {
-        Some(epoch) => height.note(format!(
-            "Epoch {} · {}",
-            design::grouped(epoch.epoch),
-            epoch.next()
+        Some(epoch) => height.note(say!(
+            epoch_epoch_next,
+            epoch = epoch.epoch,
+            next = epoch.next()
         )),
         None => height,
     };
@@ -179,27 +179,19 @@ fn summed_up(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) 
             let residents = nodes.iter().filter(|node| !node.validator).count() as u64;
             design::figure(
                 "nodes-status-validators",
-                words::VALIDATORS,
-                format!(
-                    "{} of {} in sync",
-                    design::grouped(synced),
-                    design::grouped(of)
-                ),
+                say!(validators),
+                say!(synced_of_of_in_sync, synced, of),
                 ladder,
                 theme,
             )
-            .note(format!(
-                "{} quiet · {}",
-                design::grouped(quiet),
-                design::plural(residents, "resident", "residents")
-            ))
+            .note(say!(quiet_quiet_residents, quiet, residents))
         }
         None => {
             let (id, none) = ("nodes-status-validators", words::NO_VALUE);
-            let figure = design::figure(id, words::VALIDATORS, none, ladder, theme);
+            let figure = design::figure(id, say!(validators), none, ladder, theme);
             match tip.unheard() {
                 Some(why) => figure.note(words::unheard(why)),
-                None => figure.note(words::READING_MEMBERS).waiting(),
+                None => figure.note(say!(reading_members)).waiting(),
             }
         }
     };
@@ -207,7 +199,7 @@ fn summed_up(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) 
         height.into_any_element(),
         design::figure(
             "nodes-status-block-time",
-            words::BLOCK_TIME,
+            say!(block_time),
             time,
             ladder,
             theme,
@@ -226,12 +218,12 @@ fn summed_up(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) 
 fn throughput(newest: &Blocks, ladder: &Ladder, theme: &Theme) -> design::Figure {
     let figure = |rate: String| {
         let id = "nodes-status-transactions";
-        design::figure(id, words::TRANSACTIONS, rate, ladder, theme)
+        design::figure(id, say!(transactions), rate, ladder, theme)
     };
     let Some(window) = newest.series() else {
         let unknown = figure(words::NO_VALUE.to_owned());
         return match newest.is_to_come() {
-            true => unknown.note(words::READING_HISTORY).waiting(),
+            true => unknown.note(say!(reading_block_history)).waiting(),
             false => unknown,
         };
     };
@@ -252,10 +244,13 @@ fn throughput(newest: &Blocks, ladder: &Ladder, theme: &Theme) -> design::Figure
         .sum();
     let rate = match elapsed {
         0 => words::NO_VALUE.to_owned(),
-        elapsed => format!("{:.1} / s", counted as f64 * SECOND / elapsed as f64),
+        elapsed => say!(
+            rate_a_second,
+            rate = format_args!("{:.1}", counted as f64 * SECOND / elapsed as f64)
+        ),
     };
     let (total, blocks) = (design::grouped(total), from_to(window.range));
-    figure(rate).note(format!("{total} in blocks {blocks}"))
+    figure(rate).note(say!(total_in_blocks_blocks, total, blocks))
 }
 
 fn history(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Memo {
@@ -283,12 +278,17 @@ fn steps(health: &History) -> [Step; 3] {
     [
         step(
             "nodes-history-older",
-            "Older",
+            say!(older),
             health.has_older(),
             History::older,
         ),
-        step("nodes-history-newer", "Newer", is_left, History::newer),
-        step("nodes-history-live", "Latest", is_moved, History::latest),
+        step("nodes-history-newer", say!(newer), is_left, History::newer),
+        step(
+            "nodes-history-live",
+            say!(latest),
+            is_moved,
+            History::latest,
+        ),
     ]
 }
 
@@ -304,9 +304,10 @@ fn windowed(
         (None, Some(window)) => Some(window.range),
         _ => asked.range(),
     };
-    let blocks = shown.map(|range| design::quiet(format!("Blocks {}", from_to(range)), theme));
+    let blocks =
+        shown.map(|range| design::quiet(say!(blocks_range, range = from_to(range)), theme));
     let coming = health.is_coming().then(|| {
-        design::top_bar("nodes-history-reading", words::READING_HISTORY, theme)
+        design::top_bar("nodes-history-reading", say!(reading_block_history), theme)
             .motion(design::shows_if_it_lasts())
     });
     let steps = steps(health).map(|step| {
@@ -314,7 +315,7 @@ fn windowed(
             tell(&view.history, cx, step.take)
         });
         design::button(step.id, step.label, ladder, theme, press)
-            .named(format!("{} blocks", step.label))
+            .named(say!(label_blocks, label = step.label))
             .small()
             .enabled(step.leads_on)
     });
@@ -335,22 +336,26 @@ fn windowed(
         .child(design::section_bar(
             parts::title(
                 "nodes-history-title",
-                design::row_title(words::HISTORY, ladder, theme),
+                design::row_title(say!(history), ladder, theme),
             ),
             controls,
         ))
         .children(coming);
     if let Some(refusal) = asked.refusal() {
-        let why = format!("History unavailable: {}", design::sentence(refusal));
+        let why = say!(
+            history_unavailable_refusal,
+            refusal = design::sentence(refusal)
+        );
         let trying = asked.is_tried();
         return block.child(unread("nodes-history", why, trying, ladder, theme, cx));
     }
     let Some(window) = drawn.series() else {
         let coming = [INTERVAL, COUNT, THROUGHPUT].map(|(id, title)| {
             let of = format!("history-{id}");
-            let coming = design::chart_to_come(of, title, words::READING_HISTORY, ladder, theme);
+            let coming =
+                design::chart_to_come(of, title, say!(reading_block_history), ladder, theme);
             match (id, title) == INTERVAL {
-                true => coming.limit(0., "Cadence").into_any_element(),
+                true => coming.limit(0., say!(cadence)).into_any_element(),
                 false => coming.into_any_element(),
             }
         });
@@ -387,7 +392,7 @@ fn charts(
 ) -> Stateful<Div> {
     let points = &window.points;
     let (Some(first), Some(last)) = (points.first(), points.last()) else {
-        return block.child(design::quiet(words::NOTHING_RETAINED, theme));
+        return block.child(design::quiet(say!(no_retained_facts_in_this), theme));
     };
     let span = Span {
         from: first.height.min(window.range.first),
@@ -410,7 +415,7 @@ fn charts(
     let interval_top = interval.top;
     let interval = drawn(health, INTERVAL, interval, span, millis, ladder, theme, cx)
         .grid(grid(interval_top, scale))
-        .limit(cadence, format!("Cadence {}", millis(cadence)))
+        .limit(cadence, say!(cadence_cadence, cadence = millis(cadence)))
         .gaps(unknown.clone());
     let count = Series {
         points: measured(points, |point| Some(f64::from(point.transactions))),
@@ -439,7 +444,10 @@ fn charts(
         shown.push(processing.into_any_element());
     }
     placed(block, shown, cx)
-        .child(design::quiet(words::CHART_NOTE, theme))
+        .child(design::quiet(
+            say!(shaded_columns_no_measurement_pointing),
+            theme,
+        ))
         .child(selected(health, points, ladder, theme, cx))
         .child(processing::details(
             health, window, answers, ladder, theme, cx,
@@ -508,7 +516,7 @@ pub(super) fn grid(top: f64, words: fn(f64) -> String) -> [(f64, SharedString); 
 }
 
 pub(super) fn millis(value: f64) -> String {
-    format!("{} ms", design::grouped(value.round() as u64))
+    say!(value_ms, value = value.round() as u64)
 }
 
 pub(super) fn scale(value: f64) -> String {
@@ -540,9 +548,9 @@ fn drawn(
 ) -> design::Chart {
     let is_newest = health.drawn().get().follows_the_tip();
     let now = match (series.points.last(), is_newest) {
-        (Some((_, value)), true) => format!("{} now", words(*value)),
+        (Some((_, value)), true) => say!(value_now, value = words(*value)),
         (Some((height, value)), false) => {
-            format!("{} at {}", words(*value), design::grouped(*height))
+            say!(value_at_height, value = words(*value), height = *height)
         }
         (None, _) => String::new(),
     };
@@ -550,14 +558,14 @@ fn drawn(
         .picked
         .and_then(|height| design::nearest(&series, height))
     {
-        Some((height, value)) => format!("{} at {}", words(value), design::grouped(height)),
+        Some((height, value)) => say!(value_at_height, value = words(value), height),
         None => series
             .points
             .iter()
             .copied()
             .max_by(|one, other| one.1.total_cmp(&other.1))
             .map_or_else(String::new, |(height, value)| {
-                format!("peak {} at {}", words(value), design::grouped(height))
+                say!(peak_value_at_height, value = words(value), height)
             }),
     };
     let chart = design::chart(format!("history-{id}"), title, series, span, ladder, theme)
@@ -617,20 +625,22 @@ fn selected(
         })
     };
     let detail = index.map_or_else(
-        || words::NOTHING_RETAINED.to_owned(),
+        || say!(no_retained_facts_in_this).to_owned(),
         |index| {
             let point = &points[index];
             let interval = point
                 .interval_ms
-                .map_or("unknown".into(), |ms| format!("{ms} ms"));
+                .map_or(say!(unknown).into(), |ms| say!(ms_ms, ms));
             let rate = point
                 .transactions_per_second()
-                .map_or("unknown".into(), |rate| format!("{rate:.2}/s"));
-            format!(
-                "Block {} at {} · interval {interval} · {} transactions · {rate}",
-                design::grouped(point.height),
-                design::date(point.time),
-                point.transactions
+                .map_or(say!(unknown).into(), |rate| format!("{rate:.2}/s"));
+            say!(
+                block_height_at_time_interval,
+                height = point.height,
+                time = design::date(point.time),
+                interval,
+                transactions = point.transactions,
+                rate
             )
         },
     );
@@ -641,7 +651,7 @@ fn selected(
         .child(
             design::button(
                 "nodes-point-previous",
-                "Previous block",
+                say!(previous_block),
                 ladder,
                 theme,
                 choose(previous, cx),
@@ -652,7 +662,7 @@ fn selected(
         .child(
             design::button(
                 "nodes-point-next",
-                "Next block",
+                say!(next_block),
                 ladder,
                 theme,
                 choose(next, cx),

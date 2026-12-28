@@ -86,7 +86,7 @@ impl ValueToCopy<'_> {
         };
         let mark = done_icon(
             GLYPH,
-            says!("Copied", "복사됨"),
+            say!(copied),
             given.of(&self.id, cx),
             GLYPH_SIDE,
             self.theme,
@@ -108,10 +108,7 @@ impl ValueToCopy<'_> {
                 whole.hover(move |style| style.bg(hover))
             })
             .role(Role::Button)
-            .aria_label(says!(
-                format!("Copy {}", self.what),
-                format!("{} 복사", self.what)
-            ))
+            .aria_label(say!(copy_what, what = self.what))
             .aria_description(heard)
             .focusable()
             .on_click(press)

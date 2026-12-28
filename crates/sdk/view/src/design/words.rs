@@ -4,11 +4,11 @@
 
 use ::program::{Ending, Unsigned};
 
+use crate::Words;
 use crate::bulk;
 use crate::host::{Ended, Error, may_have_left};
 use crate::methods::{Submitted, refusal};
 use crate::schema::Unread;
-use crate::{Tongue, Words, says};
 
 pub fn heard(lines: impl IntoIterator<Item = String>) -> String {
     let said = lines.into_iter().map(|line| {
@@ -27,15 +27,12 @@ pub fn listed(names: &[String]) -> String {
         [name] => name.clone(),
         [names @ .., last] if names.len() < NAMED_WHOLE => {
             let names = names.join(", ");
-            says!(format!("{names} and {last}"), format!("{names}, {last}"))
+            say!(names_and_last, names, last)
         }
         names => {
             let (named, others) = names.split_at(NAMED_BEFORE_OTHERS);
             let (named, others) = (named.join(", "), others.len());
-            says!(
-                format!("{named} and {others} others"),
-                format!("{named} 외 {others}")
-            )
+            say!(named_and_others_others, named, others)
         }
     }
 }
@@ -83,23 +80,13 @@ pub fn sentence(error: &Error) -> String {
         }
         _ if bulk::is_not_run_here(error) => {
             let began = bulk::BEGAN_AT_PROTOCOL;
-            says!(
-                format!(
-                    "This network can’t take these changes as one yet. It can from protocol {began}, once its validators vote it in."
-                ),
-                format!(
-                    "이 네트워크는 아직 변경 사항을 한 번에 처리할 수 없습니다. 검증인들이 투표로 프로토콜 버전 {began} 이상을 채택하면 가능합니다."
-                )
-            )
+            say!(this_network_cant_take_these, began)
         }
         _ => for_a_person(&error.message),
     }
 }
 
-const NEEDS_A_VOTE: Words = Words::new(
-    "This needs a vote of the network’s validators.",
-    "네트워크 검증인 투표가 필요합니다.",
-);
+const NEEDS_A_VOTE: Words = crate::sentences::this_needs_vote_of_networks;
 const ACCOUNT: Words = Words::as_is("account");
 
 fn for_a_person(refusal: &str) -> String {
@@ -117,10 +104,7 @@ fn for_a_person(refusal: &str) -> String {
             NEEDS_A_VOTE.to_owned()
         }
         (Unsigned::Itself | Unsigned::Instead { .. }, Some(name)) => {
-            says!(
-                format!("This needs {name}’s approval."),
-                format!("{name}의 승인이 필요합니다.")
-            )
+            say!(this_needs_name_s_approval, name)
         }
         (Unsigned::Itself | Unsigned::Instead { .. }, None) => match without_asks(ending.said) {
             "" => refusal.to_owned(),
@@ -143,10 +127,7 @@ pub fn clause(said: &str) -> &str {
 }
 
 fn no_program_called(id: &str) -> String {
-    says!(
-        format!("This network runs no program called {id}."),
-        format!("이 네트워크에는 {id} 프로그램이 없습니다.")
-    )
+    say!(this_network_runs_no_program, id)
 }
 
 /// Why the interface of `program` did not read.
@@ -154,28 +135,12 @@ pub fn unread(program: &str, unread: &Unread) -> String {
     match unread {
         Unread::Refused(refusal) => {
             let why = sentence(refusal);
-            says!(
-                format!("Reading {program}’s code: {why}"),
-                format!("{program} 코드를 읽지 못했습니다: {why}")
-            )
+            say!(reading_program_s_code_why, program, why)
         }
         Unread::NoProgram => no_program_called(program),
-        Unread::NoCode => says!(
-            format!("This node doesn’t hold {program}’s code."),
-            format!("이 노드에는 {program} 코드가 없습니다.")
-        ),
-        Unread::NoSchema => says!(
-            format!(
-                "{program}’s code carries no schema, so nothing can ask or write to it by name: rebuild the program with its schema."
-            ),
-            format!(
-                "{program} 코드에 스키마가 없어 이름으로 조회하거나 쓸 수 없습니다. 스키마를 포함해 프로그램을 다시 빌드하세요."
-            )
-        ),
-        Unread::BadSchema => says!(
-            format!("{program}’s schema doesn’t read."),
-            format!("{program} 스키마를 읽지 못했습니다.")
-        ),
+        Unread::NoCode => say!(this_node_doesnt_hold_program, program),
+        Unread::NoSchema => say!(program_s_code_carries_no, program),
+        Unread::BadSchema => say!(program_s_schema_doesnt_read, program),
     }
 }
 
@@ -214,70 +179,37 @@ pub fn ended(ended: &Ended) -> Option<String> {
 /// Why a page has nothing to show while the network of `chain` is away
 /// ([`host::unreached`](crate::host::unreached)), then what comes next, in the words the app's own shell
 /// says it in where it has no programs to list.
-pub fn away(chain: &str, tongue: Tongue) -> (String, &'static str) {
+pub fn away(chain: &str) -> (String, Words) {
     let network = chain.split('#').next().unwrap_or(chain);
-    says!(
-        tongue;
-        (
-            format!("Can't connect to {network} right now"),
-            "It opens by itself once it connects.",
-        ),
-        (
-            format!("지금 {network}에 연결할 수 없습니다"),
-            "연결되면 자동으로 열립니다.",
-        )
+    (
+        say!(cant_connect_to_network_right_now, network),
+        crate::sentences::it_opens_by_itself_once_it,
     )
 }
 
-const IN_DOUBT: Words = Words::new(
-    "This may have gone through: no answer came back. What you see is read again from the node.",
-    "응답이 없어 반영됐는지 알 수 없습니다. 화면 내용은 노드에서 다시 불러왔습니다.",
-);
+const IN_DOUBT: Words = crate::sentences::this_may_have_gone_through;
 
-const NO_BLOCK: Words = Words::new(
-    "That didn’t go through: the network didn’t take it in time. Try again.",
-    "반영되지 않았습니다. 네트워크가 제때 받지 못했습니다. 다시 시도하세요.",
-);
+const NO_BLOCK: Words = crate::sentences::that_didnt_go_through_network;
 
-const NOT_APPROVED: Words = Words::new(
-    "Nothing was done: it wasn’t approved.",
-    "승인하지 않아 아무것도 바뀌지 않았습니다.",
-);
+const NOT_APPROVED: Words = crate::sentences::nothing_was_done_it_wasnt;
 
-const NOT_ASKED: Words = Words::new(
-    "Nothing was done: the app couldn’t ask you to approve it. Answer what it asks first, then try again.",
-    "승인을 요청하지 못해 아무것도 바뀌지 않았습니다. 앱이 먼저 묻는 것에 답한 뒤 다시 시도하세요.",
-);
+const NOT_ASKED: Words = crate::sentences::nothing_was_done_app_couldnt;
 
 fn did_not_go_through(error: &Error) -> String {
     let why = sentence(error);
-    says!(
-        format!("That didn’t go through: {why}"),
-        format!("반영되지 않았습니다: {why}")
-    )
+    say!(that_didnt_go_through_why, why)
 }
 
 fn unsent(error: &Error) -> String {
     match error.code.as_str() {
         refusal::CONSENT_REFUSED => NOT_APPROVED.to_owned(),
         refusal::NOT_ASKED => NOT_ASKED.to_owned(),
-        refusal::RPC_CLIENT => says!(
-            "Not sent: the node can’t be reached. Check the connection, then try again.",
-            "보내지 못했습니다. 노드에 연결할 수 없습니다. 연결을 확인한 뒤 다시 시도하세요."
-        )
-        .to_owned(),
-        refusal::NOT_CONNECTED => says!(
-            "Not sent: not connected to a node.",
-            "보내지 못했습니다. 노드에 연결되어 있지 않습니다."
-        )
-        .to_owned(),
+        refusal::RPC_CLIENT => say!(not_sent_node_cant_be).to_owned(),
+        refusal::NOT_CONNECTED => say!(not_sent_not_connected_to).to_owned(),
         _ if may_have_left(error) => IN_DOUBT.to_owned(),
         code if refusal::ALL.contains(&code) => {
             let why = sentence(error);
-            says!(
-                format!("Not sent: {why}"),
-                format!("보내지 못했습니다: {why}")
-            )
+            say!(not_sent_why, why)
         }
         _ => did_not_go_through(error),
     }
@@ -364,17 +296,9 @@ mod tests {
 
     #[test]
     fn a_network_that_is_away_is_named_without_its_salt() {
-        assert_eq!(
-            away("testpond#0a1b2c3d", Tongue::English),
-            (
-                "Can't connect to testpond right now".to_owned(),
-                "It opens by itself once it connects."
-            )
-        );
-        assert_eq!(
-            away("testpond#0a1b2c3d", Tongue::Korean).0,
-            "지금 testpond에 연결할 수 없습니다"
-        );
+        let (title, note) = away("testpond#0a1b2c3d");
+        assert_eq!(title, "Can't connect to testpond right now");
+        assert_eq!(note, crate::sentences::it_opens_by_itself_once_it);
     }
 
     #[test]

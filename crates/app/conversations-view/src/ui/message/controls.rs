@@ -103,7 +103,7 @@ pub(super) fn reaction_button(
             who,
         } => {
             let control = control
-                .aria_label(says!(format!("{emoji} reaction"), format!("{emoji} 반응")))
+                .aria_label(say!(emoji_reaction, emoji))
                 .aria_description(match who.is_empty() {
                     true => count.to_string(),
                     false => format!("{count}: {who}"),

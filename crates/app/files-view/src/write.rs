@@ -247,7 +247,10 @@ impl Form {
         if let Write::Upload { .. } = self.write {
             return words::uploads(&upload::sent(&self.upload));
         }
-        built(self).map_or_else(|_| words::MESSAGE_LEFT.to_owned(), |(message, _)| message)
+        built(self).map_or_else(
+            |_| say!(says_what_was_done_if).to_owned(),
+            |(message, _)| message,
+        )
     }
 
     pub(crate) fn pick_list(&mut self, choice: ListChoice, cx: &mut Context<Self>) {
@@ -298,7 +301,9 @@ impl Form {
         let typed = names_in(&self.listed.text());
         let problem = match built(self) {
             Err(problem) => Some(problem),
-            Ok(_) => typed.is_empty().then(|| words::LIST_SOMEONE.to_owned()),
+            Ok(_) => typed
+                .is_empty()
+                .then(|| say!(type_who_can_edit_it).to_owned()),
         };
         if let Some(problem) = problem {
             return self.stop(problem);
@@ -740,7 +745,9 @@ impl Files {
                 self.read_all(cx);
             }
             Wrote::RefusedUnseen(problem) => self.note = Some(Note::Refused(problem.clone())),
-            Wrote::Stopped => self.note = Some(Note::Refused(words::STOPPED.into())),
+            Wrote::Stopped => {
+                self.note = Some(Note::Refused(say!(stopped_before_it_was_sent).into()))
+            }
         }
         cx.notify();
     }
@@ -801,7 +808,7 @@ pub(crate) fn built(form: &Form) -> Result<(String, Vec<Change>), String> {
             let to = form.name.text().trim().to_owned();
             checked(&to)?;
             if to == *path {
-                return Err(words::SAME_PATH.into());
+                return Err(say!(it_is_at_that_path).into());
             }
             Change::Move {
                 from: path.clone(),
@@ -863,10 +870,10 @@ fn message(form: &Form, said: String) -> String {
 pub(crate) fn path_in(folder: &str, name: &str) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() {
-        return Err(words::NAME_IT.into());
+        return Err(say!(name_it).into());
     }
     if name.contains('/') {
-        return Err(words::ONE_NAME.into());
+        return Err(say!(name_has_no_rename_it).into());
     }
     let path = child_of(folder, name);
     checked(&path)?;

@@ -100,7 +100,7 @@ fn used(view: &Agents, shown: &Transcript, look: &Look, cx: &mut Context<Agents>
     let measured = measured(view, row);
     let words = match measured {
         Some(context) => context_words(context, window),
-        None if view.is_context_told() => "Not measured yet".to_owned(),
+        None if view.is_context_told() => say!(not_measured_yet).to_owned(),
         None => crate::ui::work::NOT_TOLD_YET.to_owned(),
     };
     let meter =
@@ -111,9 +111,12 @@ fn used(view: &Agents, shown: &Transcript, look: &Look, cx: &mut Context<Agents>
         .gap(space::XS)
         .child(words)
         .children(meter);
-    let summaries = design::plural(shown.tally.summaries, "summary", "summaries");
+    let summaries = say!(count_of_summaries, summaries = shown.tally.summaries);
     let fills = crate::ui::context::panel(cx, theme, ladder);
-    let turns_head = format!("Turns in the last {} frames", crate::turns::FRAMES_READ);
+    let turns_head = say!(
+        turns_in_last_turns_frames,
+        turns = crate::turns::FRAMES_READ
+    );
     let turns_head = look
         .inset(div().id("usage-turns"))
         .pt(space::LG)
@@ -131,17 +134,17 @@ fn used(view: &Agents, shown: &Transcript, look: &Look, cx: &mut Context<Agents>
         .children(held(view, shown, look))
         .child(fact(
             "thread-context",
-            "Context at the last model call",
+            say!(context_at_last_model_call),
             context,
             look,
         ))
         .child(fact(
             "thread-usage",
-            "Tokens",
+            say!(tokens),
             usage_words(&shown.tally.usage),
             look,
         ))
-        .child(fact("thread-summaries", "Summaries", summaries, look))
+        .child(fact("thread-summaries", say!(summaries), summaries, look))
         .child(look.inset(div()).py(space::LG).child(fills))
         .child(turns_head)
         .children(turns(view, look))
@@ -210,8 +213,8 @@ fn acts(view: &Agents, shown: &Transcript, look: &Look, cx: &mut Context<Agents>
         let copy = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
             view.copy(copied.clone(), cx)
         });
-        design::button("thread-copy", "Copy link", ladder, theme, copy)
-            .result("Copied", view.answers.of(&link, cx))
+        design::button("thread-copy", say!(copy_link), ladder, theme, copy)
+            .result(say!(copied), view.answers.of(&link, cx))
             .kind(design::Kind::Quiet)
     });
     let may_close = view.me == Some(row.manager) && !row.closed;
@@ -219,7 +222,8 @@ fn acts(view: &Agents, shown: &Transcript, look: &Look, cx: &mut Context<Agents>
         let arm = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
             view.arm(Arm::Close(id), window, cx)
         });
-        design::button("thread-close", "Close…", ladder, theme, arm).kind(design::Kind::Quiet)
+        design::button("thread-close", say!(close_ellipsis), ladder, theme, arm)
+            .kind(design::Kind::Quiet)
     });
     div()
         .flex()
@@ -247,11 +251,11 @@ fn closing(
         cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.act(Arm::Close(id), cx));
     let cancel =
         cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| view.disarm(window, cx));
-    let label = "Close conversation";
+    let label = say!(close_conversation);
     let confirm = design::button("thread-close-confirm", label, ladder, theme, confirm)
         .kind(design::Kind::Primary)
         .busy(view.acting.is_some());
-    let cancel = design::button("thread-close-cancel", "Cancel", ladder, theme, cancel)
+    let cancel = design::button("thread-close-cancel", say!(cancel), ladder, theme, cancel)
         .kind(design::Kind::Outline);
     let asks = panel("thread-closing", theme.danger_soft, theme)
         .child(closes(shown))
@@ -339,7 +343,7 @@ fn stands(view: &Agents, shown: &Transcript, look: &Look) -> Stateful<Div> {
         .child(line)
         .children(wait)
         .children(under_way);
-    fact("thread-strip", "Now", stands, look)
+    fact("thread-strip", say!(now), stands, look)
 }
 
 fn held(view: &Agents, shown: &Transcript, look: &Look) -> Option<Stateful<Div>> {
@@ -369,7 +373,7 @@ fn held(view: &Agents, shown: &Transcript, look: &Look) -> Option<Stateful<Div>>
         .gap(space::XS)
         .children(lines)
         .children(held_rest(shown).map(|rest| small(rest, look)));
-    let label = "Waiting · they follow when the turn ends";
+    let label = say!(waiting_they_follow_when_turn);
     Some(fact("thread-held", label, lines, look))
 }
 

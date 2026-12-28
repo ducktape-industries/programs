@@ -1,6 +1,10 @@
 //! Tasks: what waits on the reader, what is under way and who is at it now, what waits, what is not
 //! started and what was finished in the last day; and the task opened or being made. An opened one
 //! says whose turn it is over one flow of all that was told of it, answered in the same place.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod answering;
 mod card;
 mod day;
@@ -43,6 +47,7 @@ mod whom;
 mod words;
 
 use std::collections::BTreeMap;
+use view::sentence;
 
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Found};
@@ -131,7 +136,7 @@ pub struct Tasks {
     #[serde(skip)]
     pub(crate) card_refused: Option<stages::Refused>,
     #[serde(skip)]
-    spoken: Tongue,
+    spoken: sentence::Spoken,
 }
 
 /// One task as the list shows it.
@@ -209,10 +214,10 @@ impl View for Tasks {
     const NAME: &'static str = "Tasks";
     const DESCRIPTION: &'static str =
         "What waits on you, what is being done now and by whom, and each task as one conversation.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/list-checks.svg";
     const TINT: Tint = Tint::Green;
     const TAKES: &'static [&'static str] = &["ducktape-industries/task/task"];
-    const SPEAKS: &'static [Tongue] = &[Tongue::Korean];
     const CREATES: &'static [&'static str] = &["Task"];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
@@ -420,10 +425,7 @@ impl Tasks {
         let word = read::status_word(task.status);
         let said = match refused {
             Some(refused) => Tells::alert(refused.clone()),
-            None => Tells::polite(says!(
-                format!("{word}. Owner: {}", self.who(task.owner)),
-                format!("{word}. 담당자: {}", self.who(task.owner))
-            )),
+            None => Tells::polite(say!(word_owner_owner, word, owner = self.who(task.owner))),
         };
         (place, Some(said))
     }
@@ -474,7 +476,7 @@ impl Tasks {
     }
 
     fn settle_spoken(&mut self, cx: &mut Context<Self>) {
-        let spoken = Tongue::spoken();
+        let spoken = sentence::spoken();
         if std::mem::replace(&mut self.spoken, spoken) == spoken {
             return;
         }
@@ -488,7 +490,7 @@ impl Tasks {
             (Some(_), Some(task)) => tab_title(task.status, task.id, &task.title),
             (Some(id), None) => format!("T-{id}"),
             (None, _) if self.drafted().is_some() => making::NEW.to_owned(),
-            (None, _) => says!("Tasks", "할 일").to_owned(),
+            (None, _) => say!(tasks).to_owned(),
         };
         cx.set_title(title);
         let showing = self.shown().map(|id| id.to_string()).unwrap_or_default();
@@ -546,3 +548,5 @@ impl Tasks {
         self.accounts.faces().of(account)
     }
 }
+
+view::sentences!();

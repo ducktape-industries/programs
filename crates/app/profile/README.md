@@ -1,6 +1,6 @@
 # profile
 
-`ducktape-industries/profile` is a network's own profile: named entries, each a text or a blob the program holds, such as the network's logo. Every ducktape network founds it under the same id (`crates/sdk/founding/founding.toml`), so an app reads any network's logo the way it reads its own. The members of the network's owners group (ownership's `Owners`) write it; anyone reads it.
+`ducktape-industries/profile` is a network's own profile: named entries, each a text or a blob the program holds, such as the network's logo. Every ducktape network founds it under the same id (`crates/sdk/founding/founding.toml`), so an app reads any network's logo the way it reads its own. It also keeps the network's own words for what its screens say, in any language. The members of the network's owners group (ownership's `Owners`) write the entries, and with whom they let in the words; anyone reads both.
 
 ## The network mark
 
@@ -21,6 +21,20 @@ A profile takes the names `kinds()` lists (lib.rs), each with the kind of value 
   another names the pond room it shares with it.
 
 A new kind of information is a new name added at the end of that table. A name is never renamed, given another kind or removed, and `Value` (a text, or a blob with its media type) and `Kind` never gain a variant.
+
+## The network's own words
+
+A view brings what it says in the languages of its crate's `pack/` folder (view SDK README, "The language a view speaks"). A network puts its own line for any of those sentences, in any language Unicode's CLDR knows, and every view says it from then on: a language is added, or a sentence worded better, with no build and no update of the app.
+
+A line is kept by its language, the crate whose pack has the sentence, the sentence's name there and the English it was put for. The English is part of the place, so a changed sentence is never said with the translation of the old one, and lines for both stand side by side while views built from either run. What a running view says, in English and by name, is the section `ducktape.words` of its code, which programs' `Carried` answers.
+
+`Say` takes only lines that can be said: `language::fits` holds each to its English, and refuses one that takes a value the English does not give or leaves out one it shows. Whether a sentence may be worded at all is not known here: a view never says a network's line for a sentence its crate closed.
+
+A view asks `Spoken` with its reader's languages and hears it as a standing question. The answer is the language it speaks and, for each crate it says sentences of, the revision that crate's lines were last changed at, so the view reads `Said` only for what moved. The first crate asked is the view's own: a language is spoken once that crate has a line in it, and what the network has no line for is said as the view brings it, else in English. `Spoken` carries the language's plural forms and digits with it (`Numbers`, from CLDR), so a view built before the language was put counts in it rightly.
+
+The app's own sentences, its menus and Settings, are worded the same way, with no update of it. `profile-view`'s headless half (`words.rs`) hears from the app which languages it has none of its own in and which of its crates speak (`host.words_wanted`), asks `Languages` for what Settings offers and `Spoken` and `Said` for the lines, and hands both to the app (`host.network_words`). The app checks each itself, and knows nothing of this program. Each sentence of its own that a network may word, in English, by its crate and its name, is in `/app/sentences.json` of a node that serves the web app; one of its crate `ducktape-app` names the language itself (`this_language`), and that crate has a line in each language Settings offers.
+
+Who may put lines is ownership's to say, not this program's: one owned row, `say`, stands for them all. A member of the owners group sends the first `Say`, which gives the row to the group. From then on the row's policy judges, and an owner lets an account, a program or a group in with ownership's `AmendItem` on the key `say`.
 
 ## Linked networks
 
@@ -46,11 +60,15 @@ The profile carries no version number. What keeps every app and every network re
 - `told/` (link) → `Told { revision, offered, taken }`: the revision of this network's logo that link was told, the picture offered to it, and whether it took it.
 - `logo_revision` → how many times this network's logo has changed.
 - `owners` → the group the vote named here before ownership kept the network's owners, read only while ownership names none.
+- `wording/` (language, crate, sentence, English) → the network's line for that sentence.
+- `worded/` (crate, language) → the revision its lines were last changed at, while it has any.
+- `say` → `Say { revision }`, owned: how many times the network's words have changed, and the row whose policy says who changes them.
 
 ## Ops
 
 - `Set { name, value }`, a member of the owners group: sets one entry, a logo of at most 1 MB. The group that owns the network is ownership's one fact, named by the validators' vote with ownership's `NameOwners`, and the profile asks it at each write. While ownership names none, the group a vote named here before still writes it; where none was, no one does, and the refusal says which vote is missing. Of two that set it the later stands, and one that names the value it holds writes nothing. A name the profile does not take, or a value not of its kind, is refused. A blob value names a blob the network holds, which the profile holds on the entry's line, letting go of the blob that line held; a blob the network does not hold is refused.
 - `Clear { name }`, a member of the owners group: removes one entry and lets go of the blob on its line. A name the profile does not take is refused, and an entry with no value writes nothing.
+- `Say { language, lines }`, a member of the owners group, and from the first one on whom the row `say` lets in: puts the network's line for each sentence named, or takes it away where the line is empty. All of an op's lines are kept or none, and a refusal names every line that does not fit. A tag not written as Unicode writes it is refused with the right one. Lines that stand already write nothing.
 - `Linked { link }`, crosspond alone: tells that link the logo it lacks, or every link where it names none.
 - `Exchange { after }`, any account: does by hand what `Linked` does, for a network that refused before: tells each link the logo it lacks, asks again for a picture that did not come, and answers the page's links whose other end has not confirmed them, over which nothing is sent. A network that refused the logo and never took one, as one where no program fills the role, is told it again.
 - `Answered` and `Carried`, crosspond alone: how a told logo was answered, and how a picture's request ended.
@@ -62,6 +80,9 @@ The profile carries no version number. What keeps every app and every network re
 - `Owners`: the owners group that writes the profile now, or null.
 - `Kinds`: every name the profile takes and its kind, in the order they were added.
 - `LinkedLogos { links }`: the logo of the network over each asked link, in the order asked; null while its other end has told none.
+- `Spoken { languages, own, of }`: the language a view speaks to a reader of `languages`, given the ones it brings itself (`own`), with its `Numbers` and the revision of each asked crate that has lines in it.
+- `Said { language, of, page }`: a page of one crate's lines in one language, by sentence and then by the English each was put for.
+- `Worded { page }`: a page of the crates the network has lines for, in each language, with the revision.
 
 ## Blob lines
 

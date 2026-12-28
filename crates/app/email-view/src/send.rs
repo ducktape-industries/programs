@@ -32,8 +32,11 @@ pub(crate) async fn unasked(host: &Host, op: Op) -> Result<(), Error> {
     match ended(&host.unfelt(), op).await {
         Ended::Applied(_) => Ok(()),
         Ended::Refused(refused) | Ended::Unsent(refused) => Err(refused),
-        Ended::Lost => Err(Error::new("wrong_state", words::NO_BLOCK)),
-        Ended::Unknown => Err(Error::new(refusal::NODE_FAILED, words::NO_BLOCK)),
+        Ended::Lost => Err(Error::new("wrong_state", say!(network_did_not_take_it))),
+        Ended::Unknown => Err(Error::new(
+            refusal::NODE_FAILED,
+            say!(network_did_not_take_it),
+        )),
     }
 }
 
@@ -55,7 +58,7 @@ pub(crate) struct Leaving {
 }
 
 fn unsealed(_: impl std::fmt::Debug) -> Error {
-    Error::new("invalid_input", words::UNSEALED)
+    Error::new("invalid_input", say!(it_could_not_be_sealed))
 }
 
 async fn carrier(host: &Host, address: &str) -> Result<Carrier, Error> {
@@ -69,7 +72,7 @@ async fn carrier(host: &Host, address: &str) -> Result<Carrier, Error> {
 async fn drawn<const N: usize>(host: &Host) -> Result<[u8; N], Error> {
     let drawn = host.ask::<HostRandom>(N as u32).await?;
     let drawn = <[u8; N]>::try_from(drawn);
-    drawn.map_err(|_| Error::new("host_fault", words::TOO_FEW_BYTES))
+    drawn.map_err(|_| Error::new("host_fault", say!(this_device_gave_too_few)))
 }
 
 fn envelope(letter: &Letter) -> Envelope {
@@ -92,7 +95,7 @@ async fn sealed(host: &Host, leaving: &Leaving) -> Result<Op, Error> {
         letter,
     } = leaving;
     let key = mailbox.key.as_ref();
-    let key = key.ok_or_else(|| Error::new("wrong_state", words::NO_KEY_YET))?;
+    let key = key.ok_or_else(|| Error::new("wrong_state", say!(this_address_has_no_lock)))?;
     let carrier = carrier(host, &mailbox.address).await?;
     let kept = Kept {
         network: &opens.network,
@@ -108,7 +111,7 @@ async fn sealed(host: &Host, leaving: &Leaving) -> Result<Op, Error> {
     let wrap = drawn::<WRAP>(host).await?;
     let body = abi::encode(letter);
     if body.len() as u64 > LARGEST {
-        return Err(Error::new("invalid_input", words::TOO_LARGE));
+        return Err(Error::new("invalid_input", say!(these_files_are_too_large)));
     }
     let made = kept.mail(to, &envelope(letter), body, &random);
     let made = made.map_err(unsealed)?;
@@ -143,7 +146,7 @@ pub(crate) async fn letter(host: Host, leaving: Leaving, in_doubt: Option<Op>) -
     match ended {
         Ended::Applied(output) => match abi::decode::<MailId>(&output) {
             Ok(mail) => Went::Kept(mail),
-            Err(_) => Went::Refused(words::NO_NUMBER.to_owned()),
+            Err(_) => Went::Refused(say!(network_took_it_and_named).to_owned()),
         },
         Ended::Unknown => Went::InDoubt(op, said),
         Ended::Refused(_) | Ended::Unsent(_) | Ended::Lost => Went::Refused(said),
@@ -155,7 +158,8 @@ pub(crate) async fn letter(host: Host, leaving: Leaving, in_doubt: Option<Op>) -
 pub(crate) async fn again(host: Host, opens: Opens, mail: Mail) -> Result<Vec<u8>, String> {
     let rewrapped = async {
         let content = opens.content(&mail.sealed);
-        let content = content.ok_or_else(|| Error::new("unauthorized", words::UNOPENED))?;
+        let content = content
+            .ok_or_else(|| Error::new("unauthorized", say!(this_device_cant_open_this_mail)))?;
         let carrier = carrier(&host, &opens.address).await?;
         let kept = Kept {
             network: &opens.network,

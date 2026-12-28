@@ -12,9 +12,11 @@ use notifications_contract::{
     Panel, PanelAbout, PanelMark, PanelPress, PanelRoom, PanelRow, PanelTongue, PanelsAsk,
     PanelsFor, for_the_seat,
 };
+use sentence::say;
 use store::PageRequest;
 use store::progress::ProgressAsk;
 
+use crate::sentences::PACK;
 use crate::state::{AWAITED, SHELVES, TASKS};
 use crate::{AccountNumber, Query, Reply, Status, TaskId, TaskRow, Wait};
 
@@ -144,14 +146,15 @@ fn agents(ctx: &QueryCtx, of: PanelsFor) -> Result<Panel, Error> {
             ..row(ctx, task, mark(task.status))
         })
     });
+    let (title, titles) = PanelTongue::each(&PACK, || say!(agents));
     Ok(Panel {
         name: "agents".into(),
-        title: "Agents".into(),
+        title,
         room: PanelRoom::Wide,
         count: Some(counted(working, more_open)),
         rows: rows.collect(),
         link: ducklink::path(&ctx.env().program, &[]),
-        titles: Later(PanelTongue::korean("에이전트")),
+        titles: Later(titles),
         about: Later(Some(PanelAbout::Work)),
         progress: Later(Some(progress())),
         drawn: Later(Vec::new()),
@@ -234,14 +237,15 @@ fn own(ctx: &QueryCtx, of: PanelsFor) -> Result<Panel, Error> {
             None => row(ctx, task, mark),
         }));
     }
+    let (title, titles) = PanelTongue::each(&PACK, || say!(my_tasks));
     Ok(Panel {
         name: "own".into(),
-        title: "My tasks".into(),
+        title,
         room: PanelRoom::Square,
         count: Some(count),
         rows,
         link: ducklink::path(&ctx.env().program, &[]),
-        titles: Later(PanelTongue::korean("내 작업")),
+        titles: Later(titles),
         about: Later(Some(PanelAbout::Asks)),
         progress: Later(Some(progress())),
         drawn: Later(Vec::new()),

@@ -10,7 +10,7 @@ use view::{Div, Point, Rems, Stateful, relative};
 use crate::workspace::{Holder, Refused};
 use crate::{Longer, words};
 
-const NOTHING: Words = Words::new("Nothing here", "비어 있습니다");
+const NOTHING: Words = crate::sentences::nothing_here;
 const DESK_GROUP: &str = "desk-group-";
 const FOLDER: &str = "folder-";
 
@@ -265,10 +265,7 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
                 theme,
             );
             match kept {
-                true => row.aria_description(says!(
-                    "Only you can read what is here",
-                    "여기 있는 내용은 나만 읽을 수 있습니다"
-                )),
+                true => row.aria_description(say!(only_you_can_read_what)),
                 false => row,
             }
         }
@@ -301,8 +298,8 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
                     .id(SharedString::from(format!("{id}-folds")))
                     .role(view::Role::Button)
                     .aria_label(match unfolded {
-                        true => says!("Fold", "접기"),
-                        false => says!("Unfold", "펼치기"),
+                        true => say!(fold),
+                        false => say!(unfold),
                     })
                     .consumes_click()
                     .child(design::sidebar_fold(
@@ -369,10 +366,7 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
     let name = match line {
         Line::Group {
             hides_unread: true, ..
-        } => says!(
-            format!("{}, unread inside", line.name()),
-            format!("{}, 읽지 않은 항목이 있는 그룹", line.name())
-        ),
+        } => say!(line_unread_inside, line = line.name()),
         Line::Filed { .. } | Line::Entry { .. } => said(&line.name(), wears.unread),
         _ => line.name(),
     };
@@ -398,7 +392,7 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
 
 pub(crate) fn said(title: &str, unread: bool) -> String {
     match unread {
-        true => says!(format!("{title}, unread"), format!("{title}, 읽지 않음")),
+        true => say!(title_unread, title),
         false => title.to_owned(),
     }
 }
@@ -495,7 +489,7 @@ fn gear(id: &str, name: &str, ladder: &Ladder, theme: &Theme, raise: &Raise) -> 
     end_mark(
         format!("{id}-gear"),
         glyph,
-        says!(format!("{name} options"), format!("{name} 메뉴")),
+        say!(name_options, name),
         ladder,
     )
     .on_click(

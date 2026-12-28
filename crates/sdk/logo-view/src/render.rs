@@ -32,10 +32,10 @@ impl Logo {
             let tile = design::placeholder::bar(theme.surface_raised).size(ladder.control * 2.);
             let tile = div().child(tile);
             let id = "profile-loading";
-            return page.child(design::placeholder::region(id, "Reading the logo", tile));
+            return page.child(design::placeholder::region(id, say!(reading_logo), tile));
         };
         if *access == Access::Unsupported {
-            return page.child(design::quiet("This network does not support logos.", theme));
+            return page.child(design::quiet(say!(this_network_does_not_support), theme));
         }
         let tile = div()
             .id("profile-mark")
@@ -50,8 +50,8 @@ impl Logo {
             .flat_map(char::to_uppercase)
             .collect::<String>();
         let sees = match self.takes_it_off() {
-            true => format!("Everyone on this network will see the letter {letter} in its place."),
-            false => "Everyone on this network sees this logo.".to_owned(),
+            true => say!(everyone_will_see_letter, letter),
+            false => say!(everyone_on_this_network_sees).to_owned(),
         };
         let tile = match logo {
             Some(id) => {
@@ -61,14 +61,12 @@ impl Logo {
                     None => standing(&letter),
                 };
                 tile.role(Role::Image)
-                    .aria_label(format!("The logo of {name}"))
+                    .aria_label(say!(logo_of_name, name))
                     .child(picture(id).with_loading(comes))
             }
             None => tile
                 .role(Role::Image)
-                .aria_label(format!(
-                    "{name} has no logo, and the letter {letter} stands for it"
-                ))
+                .aria_label(say!(name_has_no_logo_and, name, letter))
                 .child(letter),
         };
         let problem = match &self.edit {
@@ -80,16 +78,10 @@ impl Logo {
         };
         let page = page.child(tile).children(problem);
         if *access == Access::Unowned {
-            return page.child(design::quiet(
-                "Nobody may change the logo yet: this network has named no owners. Its validators' vote names them.",
-                theme,
-            ));
+            return page.child(design::quiet(say!(nobody_may_change_logo_yet), theme));
         }
         if !matches!(access, Access::Membership { member: true, .. }) {
-            return page.child(design::quiet(
-                "Only the network’s owners can change the logo.",
-                theme,
-            ));
+            return page.child(design::quiet(say!(only_networks_owners_can_change), theme));
         }
         let row = div().flex().flex_wrap().gap(space::SM);
         let row = match self.takes_it_off() {
@@ -123,8 +115,8 @@ impl Logo {
 
     fn removes(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let clear = cx.listener(|editor, _: &ClickEvent, _, cx| editor.save(None, cx));
-        design::button("remove-yes", "Remove", ladder, theme, clear)
-            .named("Remove the network logo")
+        design::button("remove-yes", say!(remove), ladder, theme, clear)
+            .named(say!(remove_network_logo))
             .kind(Kind::Danger)
             .busy(matches!(self.edit, Edit::Saving { .. }))
             .into_any_element()
@@ -132,8 +124,8 @@ impl Logo {
 
     fn keeps(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let keep = cx.listener(|editor, _: &ClickEvent, _, cx| editor.cancel(cx));
-        design::button("remove-no", "Keep", ladder, theme, keep)
-            .named("Keep the network logo")
+        design::button("remove-no", say!(keep), ladder, theme, keep)
+            .named(say!(keep_network_logo))
             .kind(Kind::Quiet)
             .enabled(matches!(self.edit, Edit::AskingToRemove(_)))
             .into_any_element()
@@ -149,19 +141,19 @@ impl Logo {
     ) -> AnyElement {
         let pick = cx.listener(|editor, _: &ClickEvent, _, cx| editor.pick(cx));
         let (rests, named) = match has_a_logo {
-            true => ("Change…", "Change the network logo"),
-            false => ("Choose image…", "Choose image for the network logo"),
+            true => (say!(change), say!(change_network_logo)),
+            false => (say!(choose_image), say!(choose_image_for_network_logo)),
         };
         let goes = match &self.edit {
-            Edit::Picking { .. } => Some("Choosing"),
-            Edit::Uploading { .. } => Some("Uploading"),
-            Edit::Saving { removes: false, .. } => Some("Saving"),
+            Edit::Picking { .. } => Some(say!(choosing)),
+            Edit::Uploading { .. } => Some(say!(uploading)),
+            Edit::Saving { removes: false, .. } => Some(say!(saving)),
             _ => None,
         };
         design::button("change", goes.unwrap_or(rests), ladder, theme, pick)
             .named(goes.unwrap_or(named))
             .kind(Kind::Outline)
-            .turns([rests, "Choosing", "Uploading", "Saving"])
+            .turns([rests, say!(choosing), say!(uploading), say!(saving)])
             .busy(goes.is_some())
             .enabled(self.is_free() | goes.is_some())
             .into_any_element()
@@ -182,14 +174,14 @@ impl Logo {
         );
         if goes_up {
             let cancel = cx.listener(|editor, _: &ClickEvent, _, cx| editor.cancel(cx));
-            let cancel = design::button("cancel", "Cancel", ladder, theme, cancel)
+            let cancel = design::button("cancel", say!(cancel), ladder, theme, cancel)
                 .kind(Kind::Outline)
                 .enabled(matches!(self.edit, Edit::Uploading { .. }));
             return Some(cancel.into_any_element());
         }
         let ask = cx.listener(|editor, _: &ClickEvent, _, cx| editor.ask_to_remove(cx));
-        let remove = design::button("remove", "Remove", ladder, theme, ask)
-            .named("Remove the network logo")
+        let remove = design::button("remove", say!(remove), ladder, theme, ask)
+            .named(say!(remove_network_logo))
             .kind(Kind::Outline)
             .enabled(self.is_free());
         has_a_logo.then(|| remove.into_any_element())

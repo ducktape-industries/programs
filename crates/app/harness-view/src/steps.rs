@@ -11,7 +11,6 @@ use crate::slot::Slot;
 
 pub(crate) const BY_NOW: u64 = u64::MAX;
 const PAGE: u64 = 100;
-const POSTING: &str = "posting a message";
 
 /// The way from one moment of a conversation to a later one: its steps, and the frames they lie in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -149,7 +148,9 @@ impl Kinds {
         for told in gist.told.iter().filter_map(Open::read) {
             let (doing, kind) = match told {
                 GistTold::Called { doing, kind, .. } => (doing, kind),
-                GistTold::Posted { .. } => (POSTING.to_owned(), Some(ToolKind::Writes)),
+                GistTold::Posted { .. } => {
+                    (say!(posting_message).to_owned(), Some(ToolKind::Writes))
+                }
                 _ => continue,
             };
             match self.did.iter_mut().find(|did| did.doing == doing) {

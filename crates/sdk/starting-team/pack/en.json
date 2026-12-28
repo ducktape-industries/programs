@@ -1,0 +1,9 @@
+{
+  "a_network_may_word": {
+    "no_account_came_back_for": "No account came back for {member}.",
+    "nobody_has_asked_yet": "Nobody has asked it for anything yet.",
+    "pack_names_no_team": "The pack's onboarding names no team.",
+    "team_was_just_set_up": "This network's team was just set up"
+  },
+  "no_network_may_word": {}
+}

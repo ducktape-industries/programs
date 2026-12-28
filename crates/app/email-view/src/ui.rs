@@ -10,7 +10,7 @@ use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use crate::route::Route;
-use crate::{Email, people, words};
+use crate::{Email, people};
 
 pub(crate) use list::row_id;
 pub(crate) use parts::{coming, framed, icon_button, quiet, refused, verb};
@@ -60,7 +60,7 @@ pub(crate) fn render(view: &Email, window: &mut Window, cx: Cx) -> Stateful<Div>
     div()
         .id("email")
         .role(Role::Group)
-        .aria_label(words::NAME)
+        .aria_label(say!(email))
         .relative()
         .size_full()
         .flex()
@@ -87,8 +87,8 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
     if nobody {
         let signed_out = empty(
             "email-signed-out",
-            words::SIGNED_OUT,
-            words::SIGNED_OUT_HINT,
+            say!(sign_in_to_read_mail),
+            say!(address_is_read_by_accounts),
             look,
         );
         return page_or_bare(view, signed_out.into_any_element(), look, cx);
@@ -97,7 +97,7 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         let retry = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| view.read_addresses(cx));
         let unread = refused(
             "email-addresses",
-            words::ADDRESSES_UNREAD,
+            say!(your_addresses_did_not_read),
             refusal,
             look,
             retry,
@@ -133,7 +133,14 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
             page_or_bare(view, list, look, cx)
         }
         (false, detail) => {
-            let pick = || empty("email-pick", words::PICK, words::PICK_HINT, look);
+            let pick = || {
+                empty(
+                    "email-pick",
+                    say!(pick_mail),
+                    say!(it_opens_here_with_everything),
+                    look,
+                )
+            };
             let detail = detail.unwrap_or_else(|| pick().into_any_element());
             beside(list::pane(view, look, cx), detail, look)
         }
@@ -164,8 +171,8 @@ fn beside(list: AnyElement, detail: AnyElement, look: &Look) -> AnyElement {
 
 fn no_address(view: &Email, look: &Look, cx: Cx) -> AnyElement {
     let hint = match view.owns() {
-        true => words::NO_ADDRESS_OWNER_HINT,
-        false => words::NO_ADDRESS_HINT,
+        true => say!(add_one_like_support_example),
+        false => say!(people_who_own_this_network),
     };
     let add = view.owns().then(|| {
         let add = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| {
@@ -173,14 +180,14 @@ fn no_address(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         });
         design::button(
             "email-add",
-            words::ADD_ADDRESS,
+            say!(add_address),
             &look.ladder,
             &look.theme,
             add,
         )
         .kind(design::Kind::Primary)
     });
-    empty("email-no-address", words::NO_ADDRESS, hint, look)
+    empty("email-no-address", say!(no_address_yet), hint, look)
         .children(add)
         .into_any_element()
 }
@@ -191,10 +198,10 @@ fn page_or_bare(view: &Email, held: AnyElement, look: &Look, cx: Cx) -> AnyEleme
         return held;
     }
     let title = match &view.route {
-        Route::First | Route::Inbox(_) => words::NAME.to_owned(),
-        Route::AddAddress => words::ADD_ADDRESS.to_owned(),
-        Route::Archive(_) => words::ARCHIVE.to_owned(),
-        Route::Write(..) => words::NEW_MAIL.to_owned(),
+        Route::First | Route::Inbox(_) => say!(email).to_owned(),
+        Route::AddAddress => say!(add_address).to_owned(),
+        Route::Archive(_) => say!(archive).to_owned(),
+        Route::Write(..) => say!(new_mail).to_owned(),
         Route::People(_) => (view.at()).map_or_else(String::new, |at| at.address.clone()),
         Route::Thread(..) => thread::title(view),
     };
@@ -207,7 +214,7 @@ fn page_or_bare(view: &Email, held: AnyElement, look: &Look, cx: Cx) -> AnyEleme
                 true => {
                     let show =
                         cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| view.show_list(cx));
-                    design::Nav::landed(depth, back, words::NAME, show)
+                    design::Nav::landed(depth, back, say!(email), show)
                 }
                 false => design::Nav::back(depth, back),
             }

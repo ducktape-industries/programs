@@ -97,8 +97,8 @@ impl Kit {
                 v.answers.give(COPY, cx);
             })
         });
-        design::button(COPY, "Copy", &self.l, &self.t, tap)
-            .result("Copied", answer)
+        design::button(COPY, say!(copy), &self.l, &self.t, tap)
+            .result(say!(copied), answer)
             .enabled(enabled)
             .small()
             .into_any_element()
@@ -151,14 +151,14 @@ impl Kit {
         let tap = cx.listener(|v: &mut Sketches, pressed: &ClickEvent, w, cx| {
             v.presses(pressed, w, cx, Sketches::create)
         });
-        design::button("create", "New board", &self.l, &self.t, tap)
+        design::button("create", say!(new_board), &self.l, &self.t, tap)
             .enabled(view.can_create() | is_on_its_way)
             .busy(is_on_its_way)
             .small()
             .into_any_element()
     }
     fn retry(&self, what: Unread, cx: Cx) -> AnyElement {
-        self.button("retry", "Retry", true, cx, move |v, cx| {
+        self.button("retry", say!(retry), true, cx, move |v, cx| {
             v.read_again(what, cx)
         })
     }
@@ -205,7 +205,6 @@ impl Kit {
         strip
     }
 }
-const MY_BOARDS: &str = "My boards";
 const COPY_LINK: &str = "control-link";
 const COPY: &str = "copy";
 
@@ -232,7 +231,7 @@ impl Render for Sketches {
         let ladder = w.ladder();
         let pane = self.pane(w, cx);
         if self.session.route.board.is_none() {
-            return design::page("sketch-page", MY_BOARDS, Nav::Child, &ladder, &theme)
+            return design::page("sketch-page", say!(my_boards), Nav::Child, &ladder, &theme)
                 .child(pane)
                 .into_any_element();
         }
@@ -244,13 +243,13 @@ impl Render for Sketches {
                 v.presses(pressed, w, cx, |v, cx| v.label(Label::Title, cx))
             });
             let glyph = design::icon("pencil", ladder.icon);
-            design::icon_button("title", glyph, "Rename board", &ladder, &theme, start)
+            design::icon_button("title", glyph, say!(rename_board), &ladder, &theme, start)
         });
         let nav = match self.visits.landed_on(1) {
             true => {
                 let show =
                     cx.listener(|v: &mut Sketches, _: &ClickEvent, _, cx| v.show_my_boards(cx));
-                Nav::landed(1, back, MY_BOARDS, show)
+                Nav::landed(1, back, say!(my_boards), show)
             }
             false => Nav::back(1, back),
         };
@@ -318,11 +317,11 @@ impl Sketches {
             let board = &self.editor.board;
             let is_refused = board.failed().is_some();
             let refusal = match board.is_missing() {
-                true => Some(said::NOT_FOUND),
+                true => Some(say!(board_not_found)),
                 false => board.failed(),
             };
             let Some(why) = refusal else {
-                let opening = design::reading("opening", "Opening drawing", &k.t);
+                let opening = design::reading("opening", say!(opening_drawing), &k.t);
                 let middle = div().id("unopened").size_full().flex();
                 let middle = middle.items_center().justify_center();
                 return root.child(sheet(middle.child(opening)));
@@ -335,7 +334,9 @@ impl Sketches {
             if is_refused {
                 empty = empty.child(k.retry(Unread::Board, cx));
             }
-            let boards = k.button("list", MY_BOARDS, true, cx, |v, cx| v.show_my_boards(cx));
+            let boards = k.button("list", say!(my_boards), true, cx, |v, cx| {
+                v.show_my_boards(cx)
+            });
             return root.child(sheet(empty.child(boards)));
         }
         let readonly = !self.editable();
@@ -344,7 +345,7 @@ impl Sketches {
             .id("paper")
             .role(Role::Group)
             .aria_label(e.paper_said())
-            .aria_description("Enter finds an object, or edits the chosen one")
+            .aria_description(say!(enter_finds_object_or_edits))
             .relative()
             .size_full()
             .overflow_hidden()
@@ -355,7 +356,7 @@ impl Sketches {
             let mut body = root;
             if self.offers_editing() {
                 body = body.child(div().absolute().right(space::SM).bottom(space::SM).child(
-                    k.button("edit", "Edit here", true, cx, |v, _| {
+                    k.button("edit", say!(edit_here), true, cx, |v, _| {
                         v.editor.inline_edit = true
                     }),
                 ));
@@ -440,27 +441,27 @@ impl Sketches {
             .gap(space::XXS)
             .child(k.icon(
                 "undo-2",
-                &cx.tip("Undo", "secondary-z"),
+                &cx.tip(say!(undo), "secondary-z"),
                 e.can_reverse(false),
                 cx,
                 |v, cx| v.reverse(false, cx),
             ))
             .child(k.icon(
                 "redo-2",
-                &cx.tip("Redo", "secondary-shift-z"),
+                &cx.tip(say!(redo), "secondary-shift-z"),
                 e.can_reverse(true),
                 cx,
                 |v, cx| v.reverse(true, cx),
             ))
-            .child(k.icon("trash", "Delete", has, cx, |v, cx| v.erase(cx)))
+            .child(k.icon("trash", say!(delete), has, cx, |v, cx| v.erase(cx)))
             .child(k.icon(
                 "copy",
-                &DUPLICATE.tip("Duplicate", cx),
+                &DUPLICATE.tip(say!(duplicate), cx),
                 has,
                 cx,
                 Self::duplicate,
             ))
-            .child(k.icon("ellipsis", "More", true, cx, |v, _| {
+            .child(k.icon("ellipsis", say!(more), true, cx, |v, _| {
                 v.editor.panel = Panel::More
             }))
     }
@@ -468,7 +469,7 @@ impl Sketches {
         let e = &self.editor;
         let mut bar = k.island();
         if self.session.inline {
-            bar = bar.child(k.button("finish", "Finish editing", true, cx, |v, _| {
+            bar = bar.child(k.button("finish", say!(finish_editing), true, cx, |v, _| {
                 let e = &mut v.editor;
                 e.cancel();
                 e.inline_edit = false;
@@ -476,7 +477,7 @@ impl Sketches {
                 e.panel = Panel::None;
             }));
         } else if !k.l.touch {
-            bar = bar.child(k.icon("chevron-left", MY_BOARDS, true, cx, |v, cx| {
+            bar = bar.child(k.icon("chevron-left", say!(my_boards), true, cx, |v, cx| {
                 v.show_my_boards(cx)
             }));
         }
@@ -515,8 +516,8 @@ impl Sketches {
         let share = stands_alone.then(|| {
             k.press(
                 COPY_LINK.into(),
-                design::done_icon("link", "Board link copied", answer, k.l.icon, &k.t),
-                "Copy board link",
+                design::done_icon("link", say!(board_link_copied), answer, k.l.icon, &k.t),
+                say!(copy_board_link),
                 Press::Act(true),
                 cx,
                 Self::share,
@@ -526,7 +527,7 @@ impl Sketches {
             div()
                 .bg(k.t.agent_soft)
                 .rounded(design::rem(5.))
-                .child(k.button("ask", "Ask agent", true, cx, Self::compose))
+                .child(k.button("ask", say!(ask_the_agent), true, cx, Self::compose))
         });
         let mut corner = div()
             .absolute()
@@ -551,7 +552,7 @@ impl Sketches {
         let e = &self.editor;
         let mut tools = k.tools(e, false, cx);
         if k.compact {
-            tools = tools.child(k.icon("palette", "Styles", true, cx, |v, _| {
+            tools = tools.child(k.icon("palette", say!(styles), true, cx, |v, _| {
                 v.editor.panel = match v.editor.panel {
                     Panel::Style => Panel::None,
                     _ => Panel::Style,
@@ -580,7 +581,7 @@ impl Sketches {
             .island()
             .child(k.icon(
                 "zoom-out",
-                &ZOOM_OUT.tip("Zoom out", cx),
+                &ZOOM_OUT.tip(say!(zoom_out), cx),
                 true,
                 cx,
                 |v, _| v.editor.lens.zoom(0.5),
@@ -592,14 +593,16 @@ impl Sketches {
                 cx,
                 |v, _| v.editor.lens.zoom(v.editor.lens.camera.scale.recip()),
             ))
-            .child(
-                k.icon("zoom-in", &ZOOM_IN.tip("Zoom in", cx), true, cx, |v, _| {
-                    v.editor.lens.zoom(2.)
-                }),
-            )
+            .child(k.icon(
+                "zoom-in",
+                &ZOOM_IN.tip(say!(zoom_in), cx),
+                true,
+                cx,
+                |v, _| v.editor.lens.zoom(2.),
+            ))
             .child(k.icon(
                 "maximize",
-                &WHOLE.tip("Zoom to fit", cx),
+                &WHOLE.tip(say!(zoom_to_fit), cx),
                 true,
                 cx,
                 |v, _| v.editor.fit_to(None),
@@ -636,7 +639,7 @@ impl Sketches {
             Some(o) => drawing::words(&k.t, o, k.t.foreground),
             None => k.t.foreground,
         };
-        let field = Textarea::new("label", &typing.words, "Text")
+        let field = Textarea::new("label", &typing.words, say!(text))
             .w_full()
             .text_size(px(size))
             .line_height(px(size * 1.35))
@@ -651,7 +654,7 @@ impl Sketches {
             k.over_the_paper(place)
                 .id("text-editor")
                 .role(Role::Group)
-                .aria_label("Edit text")
+                .aria_label(say!(edit_text))
                 .on_mouse_down_out(cx.listener(|v: &mut Self, _, _, cx| v.finish_text(cx)))
                 .on_key_down(cx.listener(|v: &mut Self, key: &KeyDownEvent, w, cx| {
                     if key.keystroke.key.as_str() == "escape" {
@@ -675,11 +678,11 @@ impl Sketches {
                 cx.notify();
             }
         });
-        let field = Input::new("label", &typing.words, "Board name").on_submit(named);
+        let field = Input::new("label", &typing.words, say!(board_name)).on_submit(named);
         div()
             .id("board-name")
             .role(Role::Group)
-            .aria_label("Renaming the board")
+            .aria_label(say!(renaming_board))
             .on_key_down(leaves)
             .w(widths::SIDE)
             .min_w_0()
@@ -692,7 +695,7 @@ impl Sketches {
             .flex_wrap()
             .gap(space::SM)
             .child(div().text_color(k.t.danger).child(text.clone()))
-            .child(k.icon("x", "Dismiss", true, cx, |v, _| v.elsewhere = None));
+            .child(k.icon("x", say!(dismiss), true, cx, |v, _| v.elsewhere = None));
         if board.is_some() {
             return line.into_any_element();
         }
@@ -743,40 +746,40 @@ impl Sketches {
             if let Some((_, text)) = self.conflict() {
                 strip = strip.child(text).child(k.button(
                     "reedit",
-                    "Edit again",
+                    say!(edit_again),
                     self.editable(),
                     cx,
                     Self::reedit,
                 ));
             }
-            strip.child(k.button("discard", "Discard", true, cx, |v, _| {
+            strip.child(k.button("discard", say!(discard), true, cx, |v, _| {
                 v.editor.rejected.pop();
             }))
         } else if !e.paper.pending.is_empty() {
             strip.child(design::spinner_after(
-                div().id("saving").child("Saving"),
+                div().id("saving").child(say!(saving)),
                 &k.t,
             ))
         } else if let Some(notice) = &e.notice {
             strip.child(self.notice_line(notice, cx)).child(k.icon(
                 "x",
-                "Dismiss",
+                say!(dismiss),
                 true,
                 cx,
                 |v, _| v.editor.notice = None,
             ))
         } else if e.question.opened.is_some() {
             strip
-                .child(k.button("chat", "Open conversation", true, cx, Self::open_chat))
-                .child(k.icon("x", "Dismiss", true, cx, |v, _| {
+                .child(k.button("chat", say!(open_conversation), true, cx, Self::open_chat))
+                .child(k.icon("x", say!(dismiss), true, cx, |v, _| {
                     v.editor.question.opened = None
                 }))
         } else if e.hand.join.is_some() {
-            strip.child("Choose the other end")
+            strip.child(say!(choose_other_end))
         } else if update {
-            strip.child("Update the app for freehand drawing and dragging.")
+            strip.child(say!(update_app_for_freehand_drawing))
         } else if hint {
-            strip.child("Press and hold, then drag.")
+            strip.child(say!(press_and_hold_then_drag))
         } else {
             return None;
         };

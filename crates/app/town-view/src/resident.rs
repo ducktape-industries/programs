@@ -27,25 +27,23 @@ pub struct Manifest {
 impl Manifest {
     pub fn validate_structure(&self, owner: u64) -> Result<(), String> {
         if self.format_version != 1 {
-            return Err("Unsupported resident version".into());
+            return Err(say!(unsupported_resident_version).into());
         }
         if owner == 0 || owner != self.owner {
-            return Err("Resident owner mismatch".into());
+            return Err(say!(resident_owner_mismatch).into());
         }
         if self
             .greeting
             .as_ref()
             .is_some_and(|g| g.len() > MAX_GREETING_BYTES || g.chars().any(char::is_control))
         {
-            return Err(
-                "Authored greeting exceeds 512 bytes or contains control characters".into(),
-            );
+            return Err(say!(authored_greeting_exceeds_512_bytes).into());
         }
         Ok(())
     }
     pub fn parse(bytes: &[u8], owner: u64) -> Result<Self, String> {
         if bytes.len() > MAX_MANIFEST_BYTES {
-            return Err("Resident manifest exceeds 4 KiB".into());
+            return Err(say!(resident_manifest_exceeds_4_kib).into());
         }
         let manifest: Self = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         manifest.validate_structure(owner)?;

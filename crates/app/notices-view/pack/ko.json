@@ -1,0 +1,102 @@
+{
+  "age_ago": [
+    "{age} ago",
+    "{age} 전"
+  ],
+  "all_read": [
+    "All read",
+    "모두 읽음"
+  ],
+  "clear_read": [
+    "Clear read",
+    "읽은 알림 지우기"
+  ],
+  "count_more": [
+    "{more} more",
+    "{more}개 더 보기"
+  ],
+  "count_more_in_thing": [
+    "{more} more in {thing}",
+    "{more}개 더 보기, {thing}"
+  ],
+  "count_notifications": [
+    "{count} notifications",
+    "알림 {count}개"
+  ],
+  "count_unread": [
+    "{count} unread",
+    "읽지 않음 {count}개"
+  ],
+  "earlier": [
+    "Earlier",
+    "이전"
+  ],
+  "i_will_be_here": [
+    "I’ll be here.",
+    "전 여기 있을게요."
+  ],
+  "mark_all_read": [
+    "Mark all read",
+    "모두 읽음으로 표시"
+  ],
+  "nights_d": [
+    "{nights}d",
+    "{nights}일"
+  ],
+  "no_new_notifications": [
+    "No new notifications",
+    "새 알림이 없어요"
+  ],
+  "not_listed_here": [
+    "Your notifications aren’t listed here",
+    "알림은 이 화면에 나오지 않아요"
+  ],
+  "notification_settings": [
+    "Notification settings",
+    "알림 설정"
+  ],
+  "notifications": [
+    "Notifications",
+    "알림"
+  ],
+  "now": [
+    "now",
+    "방금"
+  ],
+  "read_notifications_cleared": [
+    "Read notifications cleared",
+    "읽은 알림을 지웠습니다"
+  ],
+  "reconnecting": [
+    "reconnecting",
+    "다시 연결하는 중"
+  ],
+  "show_less": [
+    "Show less",
+    "접기"
+  ],
+  "show_less_in_thing": [
+    "Show less in {thing}",
+    "접기, {thing}"
+  ],
+  "today": [
+    "Today",
+    "오늘"
+  ],
+  "unread_title": [
+    "Unread. {title}",
+    "읽지 않음. {title}"
+  ],
+  "where_they_are": [
+    "They are under the bell, or in the Notifications tab on a phone.",
+    "종 아래에 있고, 폰에서는 알림 탭에 있어요."
+  ],
+  "yesterday": [
+    "Yesterday",
+    "어제"
+  ],
+  "yesterday_in_text": [
+    "yesterday",
+    "어제"
+  ]
+}

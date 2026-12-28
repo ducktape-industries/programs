@@ -71,7 +71,7 @@ fn nav(view: &Agents, cx: &mut Context<Agents>) -> Nav {
 
 fn arriving(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     const LINK: &str = "agents-link";
-    let page = page("agents-link-page", "Agents", view, cx, theme, ladder);
+    let page = page("agents-link-page", say!(agents), view, cx, theme, ladder);
     let Some(arriving) = &view.arriving else {
         return page.into_any_element();
     };
@@ -83,7 +83,7 @@ fn arriving(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Lad
     let unread = waiting_as(placeholders::rows, LINK, nowhere, cx, theme, ladder);
     let why = nowhere.ready().map(|why| {
         let id = "agents-link-nowhere";
-        design::empty_state(id, "bot", "Nothing to open", why.clone(), ladder, theme)
+        design::empty_state(id, "bot", say!(nothing_to_open), why.clone(), ladder, theme)
     });
     page.children(unread).children(why).into_any_element()
 }

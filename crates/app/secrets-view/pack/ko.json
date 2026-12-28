@@ -1,0 +1,390 @@
+{
+  "account_number": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "agent_opens_with_a_key_of_its_own": [
+    "Agent. It opens this only with a key of its own",
+    "에이전트입니다. 자기 열쇠가 있어야 열 수 있습니다"
+  ],
+  "agent_with_a_key_of_its_own": [
+    "Agent, only with a key of its own",
+    "에이전트, 자기 열쇠가 있어야 함"
+  ],
+  "another_network_has_no_device": [
+    "Another network, has no device here",
+    "다른 네트워크, 여기 기기 없음"
+  ],
+  "approve_or_decline_it_in": [
+    "Approve or decline it in Approvals",
+    "‘승인’에서 승인하거나 거절하세요"
+  ],
+  "approved_waiting_for_vault": [
+    "Approved. Waiting for the vault",
+    "승인했습니다. 보관소를 기다리는 중"
+  ],
+  "ask_to_take_who_off": [
+    "Take {who} off?",
+    "{who, particle, 을/를} 뺄까요?"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "copied": [
+    "Copied",
+    "복사됨"
+  ],
+  "copy": [
+    "Copy",
+    "복사"
+  ],
+  "declined": [
+    "Declined",
+    "거절함"
+  ],
+  "done": [
+    "Done",
+    "완료"
+  ],
+  "from_another_network_it_has": [
+    "From another network. It has no device here to open it on",
+    "다른 네트워크에서 왔습니다. 여기에는 열어 볼 기기가 없습니다"
+  ],
+  "from_now_on_name_lets": [
+    "From now on {name} lets nobody open it. Whoever opened it before may still have the value. To end that, change it where it is used, then put the new value here.",
+    "이제부터 {name, particle, 은/는} 아무도 열지 못하게 합니다. 전에 연 사람은 값을 아직 가지고 있을 수 있습니다. 그것까지 막으려면 값을 쓰는 곳에서 값을 바꾼 뒤 새 값을 여기에 넣으세요."
+  ],
+  "from_owner": [
+    "From {owner}",
+    "{owner}의 비밀"
+  ],
+  "from_owner_label": [
+    "From {owner}. {label}",
+    "{owner}의 비밀. {label}"
+  ],
+  "get_it_on_this_device": [
+    "Get it on this device",
+    "이 기기로 받기"
+  ],
+  "hide": [
+    "Hide",
+    "숨기기"
+  ],
+  "host_random_answered_another_length": [
+    "host.random answered another length",
+    "host.random이 다른 길이로 답했습니다"
+  ],
+  "host_random_answered_too_few": [
+    "host.random answered too few bytes",
+    "host.random이 준 바이트가 모자랍니다"
+  ],
+  "it_was_removed_or_never": [
+    "It was removed, or never made.",
+    "지워졌거나 만든 적이 없습니다."
+  ],
+  "its_asker_closed_it_or": [
+    "Its asker closed it, or the secret was removed.",
+    "물은 사람이 닫았거나 비밀이 지워졌습니다."
+  ],
+  "its_value_and_who_can": [
+    "Its value and who can open it show here.",
+    "값과 열 수 있는 사람이 여기에 보입니다."
+  ],
+  "its_value_came_to_this": [
+    "Its value came to this device",
+    "값이 이 기기로 왔습니다"
+  ],
+  "kept_by_vault": [
+    "Kept by the vault",
+    "보관소에 있음"
+  ],
+  "let_someone_open_it": [
+    "Let someone open it",
+    "다른 사람이 열게 하기"
+  ],
+  "make_one_then_put_its": [
+    "Make one, then put its value in. The vault keeps it until you ask for it on a device.",
+    "비밀을 만들고 값을 넣으세요. 기기에서 달라고 할 때까지 보관소가 지킵니다."
+  ],
+  "make_secret": [
+    "Make secret",
+    "비밀 만들기"
+  ],
+  "more_secrets": [
+    "More secrets",
+    "비밀 더 보기"
+  ],
+  "more_secrets_did_not_read": [
+    "More secrets did not read",
+    "나머지 비밀을 읽을 수 없습니다"
+  ],
+  "name_is_asked_for_on": [
+    "{name} is asked for on a device",
+    "한 기기가 {name, particle, 을/를} 달라고 합니다"
+  ],
+  "name_isnt_shared_with_you": [
+    "{name} isn't shared with you",
+    "{name, particle, 은/는} 나와 공유되지 않았습니다"
+  ],
+  "name_like_github": [
+    "Name, like github",
+    "이름, 예: github"
+  ],
+  "new_secret": [
+    "New secret",
+    "새 비밀"
+  ],
+  "no_node_runs_vault_yet": [
+    "No node runs the vault yet, so there is nowhere to put a value.",
+    "아직 보관소를 돌리는 노드가 없어 값을 넣을 곳이 없습니다."
+  ],
+  "no_secrets_yet": [
+    "No secrets yet",
+    "아직 비밀 없음"
+  ],
+  "no_value_in_vault": [
+    "No value in the vault",
+    "보관소에 값 없음"
+  ],
+  "no_value_in_vault_yet": [
+    "No value in the vault yet. It comes here once {owner} puts one in.",
+    "아직 보관소에 값이 없습니다. {owner, particle, 이/가} 넣으면 여기로 옵니다."
+  ],
+  "no_value_in_vault_yet_it": [
+    "No value in the vault yet. It comes here once you put one in.",
+    "아직 보관소에 값이 없습니다. 값을 넣으면 여기로 옵니다."
+  ],
+  "nodes_key_is_other_than": [
+    "a node's key is {bytes} bytes",
+    "노드의 키는 {bytes}바이트입니다"
+  ],
+  "on_this_device": [
+    "On this device",
+    "이 기기에"
+  ],
+  "only_this_device_can_open": [
+    "Only this device can open it. Done closes the ask; asking again needs your approval again.",
+    "이 기기에서만 열 수 있습니다. ‘완료’를 누르면 이 요청이 닫히고, 다시 받으려면 내 승인이 다시 필요합니다."
+  ],
+  "only_this_device_can_open_it": [
+    "Only this device can open it. If {owner} puts in a new value, press Done and get it again.",
+    "이 기기에서만 열 수 있습니다. {owner, particle, 이/가} 새 값을 넣으면 ‘완료’를 누르고 다시 받으세요."
+  ],
+  "only_you": [
+    "Only you",
+    "나만"
+  ],
+  "open_approvals": [
+    "Open Approvals",
+    "‘승인’ 열기"
+  ],
+  "owner_can_let_you_open": [
+    "{owner} can let you open it.",
+    "{owner, particle, 이/가} 열게 해 줄 수 있습니다."
+  ],
+  "paste_value": [
+    "Paste the value",
+    "값 붙여넣기"
+  ],
+  "permission_id": [
+    "Permission {id}",
+    "권한 {id}"
+  ],
+  "permission_you_made_earlier": [
+    "A permission you made earlier",
+    "전에 만든 권한"
+  ],
+  "pick_secret": [
+    "Pick a secret",
+    "비밀 고르기"
+  ],
+  "put_a_value": [
+    "Put a value",
+    "값 넣기"
+  ],
+  "put_its_value_in_first": [
+    "Put its value in first. Then you can get it here.",
+    "먼저 값을 넣으세요. 그러면 여기서 받을 수 있습니다."
+  ],
+  "put_new_value": [
+    "Put a new value",
+    "새 값 넣기"
+  ],
+  "put_value": [
+    "Put value",
+    "값 넣기"
+  ],
+  "reading": [
+    "Reading",
+    "불러오는 중"
+  ],
+  "reading_more_secrets": [
+    "Reading more secrets",
+    "비밀 더 불러오는 중"
+  ],
+  "search_people_and_agents": [
+    "Search people and agents",
+    "사람과 에이전트 찾기"
+  ],
+  "secret_belongs_to_account_that": [
+    "A secret belongs to the account that makes it.",
+    "비밀은 만든 계정의 것입니다."
+  ],
+  "secrets": [
+    "Secrets",
+    "비밀"
+  ],
+  "see_who": [
+    "See who",
+    "누구인지 보기"
+  ],
+  "shared_with_you": [
+    "Shared with you",
+    "나와 공유됨"
+  ],
+  "show": [
+    "Show",
+    "보이기"
+  ],
+  "sign_in_to_keep_secrets": [
+    "Sign in to keep secrets",
+    "비밀을 보관하려면 로그인하세요"
+  ],
+  "take_off": [
+    "Take off",
+    "빼기"
+  ],
+  "take_who_off": [
+    "Take {who} off",
+    "{who} 빼기"
+  ],
+  "they_find_it_on_this": [
+    "They find it on this page, under Shared with you, and open it on their own device.",
+    "그 사람은 이 화면의 ‘나와 공유됨’에서 찾아 자기 기기에서 엽니다."
+  ],
+  "this_ask_is_answered_or": [
+    "This ask is answered or gone",
+    "이 요청은 답을 받았거나 없어졌습니다"
+  ],
+  "this_secret_did_not_read": [
+    "This secret did not read",
+    "이 비밀을 읽을 수 없습니다"
+  ],
+  "value_is_not_text": [
+    "the value is not text",
+    "값이 글자가 아닙니다"
+  ],
+  "value_is_shown": [
+    "The value is shown",
+    "값이 보입니다"
+  ],
+  "value_not_shown": [
+    "The value, not shown",
+    "값이 가려져 있습니다"
+  ],
+  "vault_could_not_answer_why": [
+    "The vault could not answer: {why}",
+    "보관소가 답하지 못했습니다: {why}"
+  ],
+  "vault_does_not_have_value": [
+    "The vault does not have the value you put in: {why}. Put it in again.",
+    "넣은 값이 보관소에 없습니다: {why}. 다시 넣으세요."
+  ],
+  "waiting_for_owner_to_approve": [
+    "Waiting for {owner} to approve",
+    "{owner}의 승인을 기다리는 중"
+  ],
+  "waiting_for_vault_it_comes": [
+    "Waiting for the vault. It comes here by itself.",
+    "보관소를 기다리는 중입니다. 저절로 여기로 옵니다."
+  ],
+  "waiting_for_vault_to_take": [
+    "Waiting for the vault to take it",
+    "보관소가 받기를 기다리는 중"
+  ],
+  "waiting_for_you": [
+    "Waiting for you",
+    "나를 기다림"
+  ],
+  "waiting_for_your_approval_on": [
+    "Waiting for your approval on another device",
+    "다른 기기에서 내 승인을 기다리는 중"
+  ],
+  "what_it_is_in_few": [
+    "What it is, in a few words",
+    "무엇인지 짧게"
+  ],
+  "what_others_share_with_you": [
+    "What others share with you did not read",
+    "다른 사람이 공유한 것을 읽을 수 없습니다"
+  ],
+  "what_this_device_asked_for": [
+    "What this device asked for did not read",
+    "이 기기가 달라고 한 것을 읽을 수 없습니다"
+  ],
+  "what_waits_for_you_did": [
+    "What waits for you did not read",
+    "나를 기다리는 것을 읽을 수 없습니다"
+  ],
+  "where_its_value_stands_did": [
+    "Where its value stands did not read",
+    "값이 어디 있는지 읽을 수 없습니다"
+  ],
+  "whether_you_can_open_this": [
+    "Whether you can open this secret did not read",
+    "이 비밀을 열 수 있는지 읽을 수 없습니다"
+  ],
+  "who_asked_for_it_and": [
+    "{who} asked for it and gets it once you put a value in",
+    "{who, particle, 이/가} 달라고 했고, 값을 넣으면 받습니다"
+  ],
+  "who_asks_for_name_on": [
+    "{who} asks for {name} on a device",
+    "{who, particle, 이/가} 한 기기에서 {name, particle, 을/를} 달라고 합니다"
+  ],
+  "who_can_open_it": [
+    "Who can open it",
+    "열 수 있는 사람"
+  ],
+  "who_can_open_it_did": [
+    "Who can open it did not read",
+    "누가 열 수 있는지 읽을 수 없습니다"
+  ],
+  "who_can_open_it_only": [
+    "From now on {who} can open it only if {policy} lets them. If {who} opened it before, {who} may still have the value. To end that, change it where it is used, then put the new value here.",
+    "이제부터 {who, particle, 은/는} {policy, particle, 이/가} 허용할 때만 열 수 있습니다. {who, particle, 이/가} 전에 열었다면 값을 아직 가지고 있을 수 있습니다. 그것까지 막으려면 값을 쓰는 곳에서 값을 바꾼 뒤 새 값을 여기에 넣으세요."
+  ],
+  "who_cant_open_it": [
+    "From now on {who} can't open it. If {who} opened it before, {who} may still have the value. To end that, change it where it is used, then put the new value here.",
+    "이제부터 {who, particle, 은/는} 열 수 없습니다. {who, particle, 이/가} 전에 열었다면 값을 아직 가지고 있을 수 있습니다. 그것까지 막으려면 값을 쓰는 곳에서 값을 바꾼 뒤 새 값을 여기에 넣으세요."
+  ],
+  "who_was_not_added_why": [
+    "{who} was not added: {why}",
+    "{who, particle, 을/를} 넣지 못했습니다: {why}"
+  ],
+  "who_was_not_taken_off": [
+    "{who} was not taken off: {why}",
+    "{who, particle, 을/를} 빼지 못했습니다: {why}"
+  ],
+  "working": [
+    "Working",
+    "처리하는 중"
+  ],
+  "you_already_have_secret_named": [
+    "You already have a secret named {name}.",
+    "이름이 {name}인 비밀이 이미 있습니다."
+  ],
+  "you_have_no_secret_of": [
+    "You have no secret of this name",
+    "이 이름의 비밀이 없습니다"
+  ],
+  "your_secrets": [
+    "Your secrets",
+    "내 비밀"
+  ],
+  "your_secrets_did_not_read": [
+    "Your secrets did not read",
+    "내 비밀을 읽을 수 없습니다"
+  ]
+}

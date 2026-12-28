@@ -60,7 +60,7 @@ pub(super) fn render(
                         .busy(sending),
                 )
                 .child(
-                    design::button("create-cancel", "Cancel", ladder, theme, cancel)
+                    design::button("create-cancel", say!(cancel), ladder, theme, cancel)
                         .kind(design::Kind::Quiet),
                 ),
         );
@@ -92,11 +92,13 @@ fn steps(draft: &Draft, theme: &Theme) -> view::Div {
         .flex()
         .flex_col()
         .gap(space::SM)
-        .child(design::heading("create-sends", "What this sends", 2, theme))
-        .child(caption(
-            "You confirm them together on one card, and they land together or not at all.",
+        .child(design::heading(
+            "create-sends",
+            say!(what_this_sends),
+            2,
             theme,
         ))
+        .child(caption(say!(you_confirm_them_together_on), theme))
         .children(draft.steps().into_iter().enumerate().map(|(index, what)| {
             let mark = (index + 1).to_string();
             div()
@@ -171,21 +173,22 @@ fn fields(
     if !named {
         form = form.child(marked(
             "create-name",
-            "Name",
-            "Chat shows it with the agent badge.",
-            input(Input::new("create-name", &draft.name, "Name"), theme).placeholder("Scout"),
+            say!(name),
+            say!(chat_shows_it_with_agent),
+            input(Input::new("create-name", &draft.name, say!(name)), theme)
+                .placeholder(say!(scout)),
             At::Name.says(sent, &draft.name),
             theme,
         ));
     }
     form.child(labelled(
-        "Configuration file",
+        say!(configuration_file),
         match draft.again {
-            true => "Harness reads it at each model call.",
-            false => "Harness reads it at each model call. Only you may change it.",
+            true => say!(harness_reads_it_at_each),
+            false => say!(harness_reads_it_at_each_model),
         },
         input(
-            Input::new("create-path", &draft.path, "Configuration file"),
+            Input::new("create-path", &draft.path, say!(configuration_file)),
             theme,
         )
         .placeholder(proposed_path(&draft.name.text())),
@@ -198,10 +201,14 @@ fn fields(
                 div().flex().flex_wrap().gap(space::LG).child(
                     marked(
                         "create-max-tokens",
-                        "Max output tokens",
-                        "The most one answer writes.",
+                        say!(max_output_tokens),
+                        say!(most_one_answer_writes),
                         input(
-                            Input::new("create-max-tokens", &draft.max_tokens, "Max output tokens"),
+                            Input::new(
+                                "create-max-tokens",
+                                &draft.max_tokens,
+                                say!(max_output_tokens),
+                            ),
                             theme,
                         ),
                         At::MaxTokens.says(sent, &draft.max_tokens),
@@ -212,17 +219,17 @@ fn fields(
             )
     })
     .child(labelled(
-        "System prompt",
-        "Each paragraph is its own system block; harness adds its ducktape manual after them.",
+        say!(system_prompt),
+        say!(each_paragraph_is_its_own),
         design::field_box(
-            Textarea::new("create-system", &draft.system, "System prompt")
+            Textarea::new("create-system", &draft.system, say!(system_prompt))
                 .disabled(draft.sending.is_some()),
             ladder,
             theme,
         )
         .min_h(size::CONTROL * 4.)
         .w_full()
-        .placeholder("What this agent does, and how"),
+        .placeholder(say!(what_this_agent_does_and)),
         theme,
     ))
     .child(answers(draft, cx, theme, ladder))
@@ -261,16 +268,16 @@ fn answers(
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
     let choices = [
-        (Answers::Manager, "Only me"),
-        (Answers::Anyone, "Anyone"),
-        (Answers::Listed, "These accounts…"),
+        (Answers::Manager, say!(only_me)),
+        (Answers::Anyone, say!(anyone)),
+        (Answers::Listed, say!(these_accounts)),
     ];
     let picked = choices
         .iter()
         .position(|(answers, _)| *answers == draft.answers);
     let segmented = design::segmented(
         "create-answers",
-        "Who it answers",
+        say!(who_it_answers),
         ladder,
         theme,
         picked,
@@ -286,8 +293,8 @@ fn answers(
         }),
     );
     labelled(
-        "Who it answers",
-        "Its manager always.",
+        say!(who_it_answers),
+        say!(its_manager_always),
         div()
             .flex()
             .flex_col()
@@ -299,11 +306,11 @@ fn answers(
                         Input::new(
                             "create-accounts",
                             &draft.listed,
-                            "Account numbers and programs",
+                            say!(account_numbers_and_programs),
                         ),
                         theme,
                     )
-                    .placeholder("7, 12, forge"),
+                    .placeholder(say!(n7_12_forge)),
                 )
             }),
         theme,
@@ -317,15 +324,15 @@ fn changers(
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
     let choices = [
-        (Changers::Manager, "Only me"),
-        (Changers::Listed, "These accounts…"),
+        (Changers::Manager, say!(only_me)),
+        (Changers::Listed, say!(these_accounts)),
     ];
     let picked = choices
         .iter()
         .position(|(changers, _)| Some(*changers) == draft.changers);
     let segmented = design::segmented(
         "create-changers",
-        "Who may change the configuration",
+        say!(who_may_change_configuration),
         ladder,
         theme,
         picked,
@@ -342,9 +349,9 @@ fn changers(
     );
     let stands = draft.unpicked.as_ref().filter(|_| draft.changers.is_none());
     labelled(
-        "Who may change the configuration",
-        stands.map_or("Its manager always.".to_owned(), |now| {
-            format!("Now {now}.")
+        say!(who_may_change_configuration),
+        stands.map_or(say!(its_manager_always).to_owned(), |now| {
+            say!(now_now, now)
         }),
         div()
             .flex()
@@ -357,7 +364,7 @@ fn changers(
                         Input::new(
                             "create-changers-listed",
                             &draft.changers_listed,
-                            "Account numbers and programs",
+                            say!(account_numbers_and_programs),
                         ),
                         theme,
                     )

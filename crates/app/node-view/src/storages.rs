@@ -189,7 +189,7 @@ pub(crate) fn gathering(motion: &Motion) -> Option<Storage> {
 }
 
 pub(crate) fn unexpected() -> Error {
-    Error::new("unexpected_reply", "blobs answered another question")
+    Error::new("unexpected_reply", say!(blobs_answered_another_question))
 }
 
 async fn readers(host: &Host) -> Result<Vec<String>, Error> {

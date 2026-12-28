@@ -11,7 +11,7 @@ use super::{
     Book, ORTHORY, archive, asked, hosting, in_another_view, one, opened, page, press, shows,
     sign_in,
 };
-use crate::{Requests, words};
+use crate::Requests;
 
 const LAUNCH: &str = "duck://example-0a1b2c3d/@ducktape-industries/chat/launch/42";
 const TIDY: &str = "duck://example-0a1b2c3d/@ducktape-industries/chat/tidy/7";
@@ -44,7 +44,7 @@ fn tells_its_lines(cx: &TestAppContext) {
         "Nobody has written there since the launch.",
         "You can open it again at any time.",
         "#launch 42",
-        words::CAME_FROM,
+        say!(where_this_came_from),
     ] {
         assert!(cx.has_text(said), "{said}: {texts:?}");
     }

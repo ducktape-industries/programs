@@ -1,6 +1,10 @@
 //! Canvas: the .grida canvases in files, newest created first; Grida's editor as a web page, whose
 //! room sockets this view serves as Grida's room server, each room's document kept whole as one
 //! file in files; and a viewer of the same rooms.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod aloud;
 mod document;
 mod protocol;
@@ -24,7 +28,6 @@ use crate::viewer::{Asked, Told, VIEWS};
 pub use canvas_files::{EXTENSION, room_at};
 
 pub const ROOMS: &str = "wss://live.grida.co/room/";
-const CANVASES: &str = "Canvases";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Piece {
@@ -101,6 +104,7 @@ impl View for Canvas {
     const ORDER: Option<u32> = Some(7);
     const DESCRIPTION: &'static str =
         "A shared Grida canvas, each room's document kept as a file in files.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Host,
@@ -202,22 +206,17 @@ impl Render for Canvas {
 
 fn said(kept: Kept, file: &str) -> String {
     match kept {
-        Kept::Unsaved(why) => format!("Your changes aren't saved. {why}"),
-        Kept::Unsure => "Your changes may not be saved: no answer came back.".to_owned(),
-        Kept::Unread(why) => format!("This canvas couldn't be read. {why}"),
-        Kept::Adrift { by, unsaved: true } => {
-            let why = match by {
-                Unshown::NoFile => {
-                    "was moved, renamed or removed. Trying again saves the whole canvas there."
-                }
-                Unshown::NoDocument | Unshown::Unread(_) => "holds something that is no canvas.",
-            };
-            format!("Your changes aren't saved. {file} {why}")
-        }
+        Kept::Unsaved(why) => say!(your_changes_arent_saved_why, why),
+        Kept::Unsure => say!(your_changes_may_not_be).to_owned(),
+        Kept::Unread(why) => say!(this_canvas_couldnt_be_read, why),
+        Kept::Adrift { by, unsaved: true } => match by {
+            Unshown::NoFile => say!(changes_not_saved_file_gone, file),
+            Unshown::NoDocument | Unshown::Unread(_) => say!(changes_not_saved_no_canvas, file),
+        },
         Kept::Adrift { by, unsaved: false } => match by {
-            Unshown::NoFile => format!("{file} was moved, renamed or removed."),
+            Unshown::NoFile => say!(file_was_moved_renamed_or, file),
             Unshown::NoDocument | Unshown::Unread(_) => {
-                format!("{file} holds something that is no canvas.")
+                say!(file_holds_something_that_is, file)
             }
         },
     }
@@ -404,7 +403,7 @@ impl Canvas {
         let shelf = self.shelf.as_ref().filter(|shelf| !shelf.is_loading());
         let body = match (failed, shelf) {
             (None, None) => {
-                let reading = "Reading the canvases in files";
+                let reading = say!(reading_canvases_in_files);
                 let reading = design::coming("canvas-reading", reading, &ladder, &theme);
                 let reading = reading.rows(design::Lead::Icon, design::placeholder::PAGE);
                 let (list, _) = self.canvases_list(&[], cx);
@@ -425,8 +424,8 @@ impl Canvas {
             (None, Some(shelf)) if shelf.rows().is_empty() => design::empty_state(
                 "canvas/none",
                 "pen-tool",
-                "No canvases yet",
-                format!("A .{EXTENSION} file made in files shows here, newest first."),
+                say!(no_canvases_yet),
+                say!(file_made_in_files, extension = EXTENSION),
                 &ladder,
                 &theme,
             )
@@ -440,7 +439,7 @@ impl Canvas {
                 });
                 let rows: Vec<Stateful<Div>> = rows.collect();
                 let press = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.more(cx));
-                let names = ("canvas/more", "canvases");
+                let names = ("canvas/more", say!(canvases_in_text));
                 let more = design::show_more(shelf.further(), names, &ladder, &theme, press);
                 div()
                     .flex()
@@ -458,7 +457,7 @@ impl Canvas {
             .child(body);
         if ladder.touch {
             let nav = design::Nav::Child;
-            return design::page("canvas/page", CANVASES, nav, &ladder, &theme)
+            return design::page("canvas/page", say!(canvases), nav, &ladder, &theme)
                 .child(rows)
                 .into_any_element();
         }
@@ -468,7 +467,7 @@ impl Canvas {
             .py(design::space::MD)
             .border_b_1()
             .border_color(theme.border)
-            .child(design::heading("canvas/heading", CANVASES, 1, &theme));
+            .child(design::heading("canvas/heading", say!(canvases), 1, &theme));
         div()
             .id("canvas/canvases")
             .size_full()
@@ -493,7 +492,7 @@ impl Canvas {
             _ => false,
         };
         if gone {
-            let said = format!("This frame is no longer in {}", file_of(&self.room));
+            let said = say!(this_frame_is_no_longer, room = file_of(&self.room));
             return div()
                 .id("canvas/gone")
                 .w_full()
@@ -570,7 +569,7 @@ impl Canvas {
             design::icon_button(
                 "canvas/list",
                 design::icon("layout-list", ladder.icon),
-                CANVASES,
+                say!(canvases),
                 &ladder,
                 &theme,
                 shelve,
@@ -588,18 +587,18 @@ impl Canvas {
                 cx.notify();
             });
             let glyph = design::icon("pencil", ladder.icon);
-            design::icon_button("canvas/edit", glyph, "Edit", &ladder, &theme, press)
+            design::icon_button("canvas/edit", glyph, say!(edit), &ladder, &theme, press)
         });
         let whole = design::icon_button(
             "canvas/whole",
             design::icon("maximize", ladder.icon),
-            "The whole canvas",
+            say!(whole_canvas),
             &ladder,
             &theme,
             whole,
         );
-        let previous = step("canvas/previous", "chevron-left", "Previous frame", -1);
-        let next = step("canvas/next", "chevron-right", "Next frame", 1);
+        let previous = step("canvas/previous", "chevron-left", say!(previous_frame), -1);
+        let next = step("canvas/next", "chevron-right", say!(next_frame), 1);
         let said = div().min_w_0().child(design::quiet(said, &theme));
         let acts = div().flex().items_center().gap(design::space::XS);
         let bar = div()
@@ -633,7 +632,7 @@ impl Canvas {
                     let show = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
                         view.show_canvases(cx)
                     });
-                    design::Nav::landed(1, back, CANVASES, show)
+                    design::Nav::landed(1, back, say!(canvases), show)
                 }
                 false => design::Nav::back(1, back),
             };
@@ -675,7 +674,7 @@ impl Canvas {
             .border_t_1()
             .border_color(theme.border)
             .child(div().flex_1().min_w_0().truncate().child(file))
-            .child(design::button("canvas/done", "Done", &ladder, &theme, press).small())
+            .child(design::button("canvas/done", say!(done), &ladder, &theme, press).small())
     }
 
     fn kept(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
@@ -820,7 +819,7 @@ impl Canvas {
         match protocol::parse(text) {
             Ok(message) => self.step(&room, Input::Message(at, message), cx),
             Err(_) => {
-                let said = Outbound::error("invalid_message", "The message did not parse.");
+                let said = Outbound::error("invalid_message", say!(message_did_not_parse));
                 self.send(at, &said, cx);
             }
         }
@@ -961,7 +960,7 @@ impl Canvas {
                     }
                     return view.save(&named, write, content, over, cx);
                 }
-                Ok(None) => "The node took none of it.".to_owned(),
+                Ok(None) => say!(node_took_none_of_it).to_owned(),
                 Err(refusal) => design::sentence(&refusal),
             };
             let written = Written::Unsent(why);
@@ -1024,7 +1023,7 @@ async fn read_room(host: Host, path: String, known: Known) -> Result<Result<Foun
             }));
         }
         Some(files_contract::NodeRow::File { file, .. }) => file,
-        Some(_) => return Ok(Err(format!("{path} is no file"))),
+        Some(_) => return Ok(Err(say!(path_is_no_file, path))),
     };
     let found = known.found.unwrap_or_default();
     let is_read = found.object == Some(object);
@@ -1039,7 +1038,7 @@ async fn read_room(host: Host, path: String, known: Known) -> Result<Result<Foun
         None => {
             let file = file_reads::held(&host, &spans).await?;
             let Ok(document) = Document::read(&file, &found.document) else {
-                return Ok(Err(format!("{path} holds no canvas document")));
+                return Ok(Err(say!(path_holds_no_canvas_document, path)));
             };
             document
         }
@@ -1056,7 +1055,7 @@ async fn take(
     document: Document,
 ) -> Result<Option<(u64, Vec<BlobId>)>, Error> {
     let bytes = serde_json::to_vec(&document)
-        .map_err(|_| view::host::malformed(format!("{path}: the document did not encode")))?;
+        .map_err(|_| view::host::malformed(say!(path_document_did_not_encode, path)))?;
     let blobs = (bytes.chunks(files_contract::CHUNK_SIZE as usize))
         .map(|chunk| NewBlob {
             kind: files_contract::CHUNK.into(),
@@ -1125,7 +1124,7 @@ async fn save_room(
     if stands != over {
         return Ok(Written::Overtaken);
     }
-    let message = format!("Canvas: {path}");
+    let message = say!(canvas_path, path);
     let ended = commit(&host, base, message, vec![put(path, content)]).await;
     Ok(ended)
 }
@@ -1134,3 +1133,5 @@ export_view!(Canvas);
 
 #[cfg(test)]
 mod tests;
+
+view::sentences!();

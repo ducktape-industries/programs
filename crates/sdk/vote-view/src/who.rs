@@ -21,7 +21,7 @@ impl Who {
     }
 
     pub fn owner(&self) -> &str {
-        self.manager.as_deref().unwrap_or("its owner")
+        self.manager.as_deref().unwrap_or(say!(its_owner))
     }
 
     pub fn person(&self) -> &str {
@@ -32,7 +32,7 @@ impl Who {
 pub async fn name(host: &Host, number: u64) -> Result<String, Error> {
     let profile = identity_contract::ask::Profile { number };
     let profile = host.query(profile).await?;
-    Ok(profile.map_or_else(|| format!("account {number}"), |profile| profile.name))
+    Ok(profile.map_or_else(|| say!(account_number, number), |profile| profile.name))
 }
 
 pub async fn read(host: &Host, key: &[u8]) -> Result<Who, Error> {

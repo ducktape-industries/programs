@@ -15,7 +15,7 @@ use crate::Forge;
 use crate::id;
 use crate::state::{ReviewRefusal, ReviewSession, verdict_label};
 use crate::ui::change::submit_kind;
-use crate::words::{self, VERDICTS};
+use crate::words::VERDICTS;
 use view::design::short_hex;
 
 pub(super) fn render(
@@ -26,19 +26,19 @@ pub(super) fn render(
     theme: &Theme,
 ) -> AnyElement {
     let close = cx.listener(|forge, _: &(), _, cx| forge.finishing(false, cx));
-    let staged = design::plural(
-        review.comments.len() as u64,
-        "line comment",
-        "line comments",
-    );
+    let staged = say!(line_comments_count, comments = review.comments.len());
     let head = design::sheet_title(
         id("forge-finish-head"),
-        words::FINISH_YOUR_REVIEW,
+        say!(finish_your_review),
         ladder,
         theme,
     )
     .child(parts::caption(
-        format!("{staged} staged against {}", short_hex(&review.commit)),
+        say!(
+            staged_staged_against_commit,
+            staged,
+            commit = short_hex(&review.commit)
+        ),
         ladder,
         theme,
     ));
@@ -54,7 +54,7 @@ pub(super) fn render(
         .child(actions(forge, review, cx, ladder, theme));
     design::sheet(
         id("forge-finish-sheet"),
-        words::FINISH_YOUR_REVIEW,
+        say!(finish_your_review),
         ladder,
         theme,
     )
@@ -65,15 +65,15 @@ pub(super) fn render(
 
 pub(super) fn refusal(review: &ReviewSession) -> &'static str {
     match review.refused {
-        Some(ReviewRefusal::EmptyComment) => "Say something, or discard.",
+        Some(ReviewRefusal::EmptyComment) => say!(say_something_or_discard),
         None => "",
     }
 }
 
 fn overall(review: &ReviewSession, ladder: &Ladder, theme: &Theme) -> Div {
-    let field = Textarea::new(id("forge-review-body"), &review.body, words::REVIEW_BODY)
+    let field = Textarea::new(id("forge-review-body"), &review.body, say!(review_body))
         .required(review.needs_words())
-        .placeholder(words::REVIEW_PROMPT);
+        .placeholder(say!(what_this_review_says_overall));
     let refused = refusal(review);
     div().p(design::space::BLOCK).pb(design::space::XS).child(
         design::field(field, ladder, theme).when(!refused.is_empty(), |field| {
@@ -92,7 +92,7 @@ fn verdicts(
         .iter()
         .position(|(verdict, ..)| review.picked() == *verdict)
         .unwrap_or_default();
-    let group = design::composite(id("forge-verdicts"), Role::RadioGroup, "Verdict")
+    let group = design::composite(id("forge-verdicts"), Role::RadioGroup, say!(verdict))
         .active(at, VERDICTS.len())
         .wrap()
         .on_move(cx.processor(|forge, index: usize, _, cx| {
@@ -138,7 +138,7 @@ fn actions(
             1.,
             design::button(
                 id("forge-discard-review-sheet"),
-                "Discard",
+                say!(discard),
                 ladder,
                 theme,
                 discard,
@@ -150,7 +150,7 @@ fn actions(
             2.,
             design::button(
                 id("forge-submit-review"),
-                words::SUBMIT_REVIEW,
+                say!(submit_review),
                 ladder,
                 theme,
                 submit,

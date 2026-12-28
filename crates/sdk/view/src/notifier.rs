@@ -64,9 +64,9 @@ pub trait Notifier: 'static + Sized {
     /// or `web`: what runs with no one looking signs nothing and opens
     /// nothing.
     const CAPABILITIES: &'static [Capability] = &[];
-    /// The languages its words are written in, as a view's [`View::SPEAKS`](crate::View::SPEAKS): it
-    /// says each in the person's (`host.locale`), and in its own where the host tells none.
-    const SPEAKS: &'static [crate::Tongue] = &[];
+    /// What it says, as a view's [`View::PACK`](crate::View::PACK): each sentence in the person's
+    /// language (`host.locale`), and in English where the host tells none.
+    const PACK: Option<&'static crate::sentence::Pack> = None;
     /// Starts it: its state, and every follower and read it keeps running.
     /// Called once per run; a new deployment, a reconnect or a relaunch
     /// starts a new one, which finds what it kept in its store.
@@ -89,16 +89,17 @@ impl<N: Notifier> NotifierDriver<N> {
     pub(crate) fn new() -> Self {
         let mut app = App::for_driver();
         let entity = Entity::reserve(&app);
-        app.inner.speaks.set(N::SPEAKS);
+        app.inner.pack.set(N::PACK);
+        app.inner.asks_its_network.set(N::PACK.is_some());
         app.update(|app| {
             let mut cx = Context {
                 app,
                 entity: entity.clone(),
             };
-            if !N::SPEAKS.is_empty() {
+            if N::PACK.is_some() {
                 cx.follow::<HostLocale>((), |_: &mut N, languages, cx| {
                     if let Ok(languages) = languages {
-                        cx.app.inner.is_read_in(languages);
+                        cx.app.is_read_in(languages);
                     }
                 })
                 .detach();
@@ -110,13 +111,14 @@ impl<N: Notifier> NotifierDriver<N> {
     }
 
     pub(crate) fn tick(&mut self, answers: Vec<Answer>) -> Turn {
-        self.app.inner.tongue.get().speak();
+        self.app.inner.speech.borrow().speak();
         executor::begin_tick(&mut self.app.inner.tasks.borrow_mut());
         let mut busy = self.app.settle();
         for Answer { id, result, done } in answers {
             self.app.host().fulfill(id, result, done);
             busy |= self.app.settle();
         }
+        self.app.asks_for_what_it_said();
         busy |= self.app.settle_once_every_answer_is_heard()
             || executor::ready(&self.app.inner.tasks.borrow());
         let host = self.app.host();
@@ -162,7 +164,9 @@ macro_rules! export_notifier {
 #[cfg(test)]
 mod tests {
     use crate::prelude::*;
+    use crate::sentence::Pack;
     use crate::testing::TestNotifier;
+    use crate::tests::speech;
     use crate::{Manifested, Notifier};
 
     struct Counter {
@@ -208,6 +212,44 @@ mod tests {
         notices.read(|counter| assert_eq!(counter.seen, 2));
         cx.stop();
         assert!(!blocks.subscribed());
+    }
+
+    struct Teller;
+    impl Notifier for Teller {
+        const NAME: &'static str = "Teller";
+        const CAPABILITIES: &'static [Capability] = &[Capability::Host, Capability::Notify];
+        const PACK: Option<&'static Pack> = Some(&speech::OURS);
+        fn new(cx: &mut Context<Self>) -> Self {
+            cx.follow::<HostSession>((), |_, session, cx| {
+                if session.is_ok() {
+                    cx.host().notify::<NotifyPost>(Notification {
+                        title: speech::SEND.said().to_owned(),
+                        ..Notification::default()
+                    });
+                }
+            })
+            .detach();
+            Teller
+        }
+    }
+
+    #[test]
+    fn a_notifier_says_a_sentence_in_the_persons_language_and_one_its_network_put() {
+        let mut cx = TestNotifier::<Teller>::new();
+        let sessions = cx.host().stream::<HostSession>();
+        let languages = cx.host().stream::<HostLocale>();
+        cx.start();
+        for read in ["en", "ko-KR", "ja-JP"] {
+            let network = (read == "ja-JP").then(speech::Network::in_japanese);
+            let _stands = network.map(|network| network.answers(&cx.host(), "ja"));
+            languages.send(vec![read.to_owned()]);
+            cx.run_until_parked();
+            sessions.send(Session::default());
+            cx.run_until_parked();
+        }
+        let told = cx.host().requests::<NotifyPost>();
+        let titles: Vec<&str> = told.iter().map(|told| told.title.as_str()).collect();
+        assert_eq!(titles, ["Send", "보내기", "送信"]);
     }
 
     struct Ring;

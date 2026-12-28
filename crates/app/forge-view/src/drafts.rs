@@ -14,7 +14,6 @@ use crate::state::{
     ChangeForm, ChangeTab, Forge, NewRepo, Pending, Progress, RepoTab, ReviewSession, Scope,
     change_key,
 };
-use crate::words;
 
 /// Who wrote a draft, in which repository, and about which change: none for a new one.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -90,8 +89,8 @@ impl Written {
     fn sending_as(&self) -> String {
         match self {
             Self::Form(_, form) => form.sending_as(),
-            Self::Review(..) => words::REVIEWING.to_owned(),
-            Self::Reply(..) => words::REPLYING.to_owned(),
+            Self::Review(..) => say!(submitting_this_review).to_owned(),
+            Self::Reply(..) => say!(replying).to_owned(),
             Self::Edit(_) => String::new(),
         }
     }

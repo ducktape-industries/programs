@@ -30,19 +30,19 @@ pub(super) fn screen(
     let caller = view.name(door.caller);
     let (title, line) = words::at_the_door(door.stage, &caller);
     let asks = match door.stage {
-        DoorStage::Asking => Some(words::ASK_TO_JOIN),
+        DoorStage::Asking => Some(say!(ask_to_join)),
         DoorStage::Waiting => None,
-        DoorStage::TurnedAway | DoorStage::NoAnswer => Some(words::ASK_AGAIN),
+        DoorStage::TurnedAway | DoorStage::NoAnswer => Some(say!(ask_again)),
     };
     let leaves = match door.stage {
-        DoorStage::Asking => words::NOT_NOW,
-        DoorStage::Waiting => words::CANCEL,
-        DoorStage::TurnedAway | DoorStage::NoAnswer => words::BACK,
+        DoorStage::Asking => say!(not_now),
+        DoorStage::Waiting => say!(cancel),
+        DoorStage::TurnedAway | DoorStage::NoAnswer => say!(back),
     };
     let ask = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.ask_to_join(cx));
     let leave = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.leave_door(cx));
     let nav = super::super::entry::nav(cx);
-    design::page("huddle-door", words::HUDDLE, nav, ladder, theme)
+    design::page("huddle-door", say!(huddle), nav, ladder, theme)
         .child(parts::centred(
             "huddle-door-caller",
             div()

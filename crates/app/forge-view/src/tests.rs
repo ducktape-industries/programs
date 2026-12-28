@@ -1090,7 +1090,7 @@ fn an_empty_program_explains_how_a_repository_begins() {
 fn an_unborn_repo_says_so_instead_of_resolving_forever() {
     let (cx, _) = opened("unborn");
     assert!(cx.has_text("No commits yet"), "{:?}", cx.texts());
-    assert!(!cx.is_reading(words::READING_README.said));
+    assert!(!cx.is_reading(&words::READING_README.said));
 }
 
 #[test]
@@ -1142,12 +1142,19 @@ fn creating_a_repository_validates_its_name_then_shows_the_submission() {
     let (mut cx, view) = booted("default");
     cx.simulate_click("forge-new-repo");
     assert!(cx.has_text("New repository"));
-    assert!(cx.has_text(words::NAME_RULE), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(letters_digits_dot_dash_underscore)),
+        "{:?}",
+        cx.texts()
+    );
     cx.simulate_click("forge-new-repo-submit");
     cx.run_until_parked();
     let nameless = "Give the repository a name.";
     assert!(cx.has_text(nameless), "{:?}", cx.texts());
-    assert!(!cx.has_text(words::NAME_RULE), "in the place of the rule");
+    assert!(
+        !cx.has_text(say!(letters_digits_dot_dash_underscore)),
+        "in the place of the rule"
+    );
     cx.simulate_input("forge-new-repo-name", "not a name");
     cx.run_until_parked();
     assert!(!cx.has_text(nameless), "{:?}", cx.texts());
@@ -2063,7 +2070,7 @@ fn settings_shows_only_what_the_contract_exposes_and_grants_by_account() {
     cx.run_until_parked();
     let sent = amended_lists(&cx).len();
     assert_eq!(sent, 2, "a writer is granted nothing more");
-    assert!(cx.has_text(words::WRITES_ALREADY));
+    assert!(cx.has_text(say!(they_can_write_here_already)));
     cx.simulate_click("forge-settings-revoke-acct-9");
     cx.run_until_parked();
     assert_eq!(amended_lists(&cx)[2], (vec![], vec![9]));

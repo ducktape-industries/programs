@@ -11,3 +11,6 @@ ducklink = { workspace = true }
 ownership-contract = { path = "../../system/ownership/contract" }
 profile-contract = { path = "../../app/profile/contract" }
 view = { path = "../view" }
+
+[build-dependencies]
+sentences = { path = "../sentences" }

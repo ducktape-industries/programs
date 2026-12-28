@@ -45,40 +45,28 @@ impl Called<'_> {
 
 pub(crate) fn asking(asking: Asking) -> String {
     match asking {
-        Asking::Idle => "Idle".into(),
-        Asking::Learning => "Learning the model’s context window".into(),
-        Asking::Compacting { through } => format!("Summarizing through frame {through}"),
-        Asking::Asked { .. } => "Waiting for the model".into(),
-        Asking::Running => "Running tool calls".into(),
+        Asking::Idle => say!(idle).into(),
+        Asking::Learning => say!(learning_models_context_window).into(),
+        Asking::Compacting { through } => say!(summarizing_through_frame_through, through),
+        Asking::Asked { .. } => say!(waiting_for_model).into(),
+        Asking::Running => say!(running_tool_calls).into(),
     }
-}
-
-pub(crate) fn asking_lower(state: Asking) -> String {
-    lower(&asking(state))
-}
-
-pub(crate) fn lower(words: &str) -> String {
-    let mut chars = words.chars();
-    chars
-        .next()
-        .map(|first| first.to_lowercase().chain(chars).collect())
-        .unwrap_or_default()
 }
 
 pub(crate) fn stop_words(stop: Stop) -> &'static str {
     match stop {
-        Stop::EndTurn => "answered",
-        Stop::ToolUse => "asked for tool calls",
-        Stop::MaxTokens => "hit max tokens",
-        Stop::StopSequence => "hit a stop sequence",
-        Stop::Pause => "paused",
-        Stop::Refusal => "refused",
+        Stop::EndTurn => say!(answered_in_text),
+        Stop::ToolUse => say!(asked_for_tool_calls),
+        Stop::MaxTokens => say!(hit_max_tokens),
+        Stop::StopSequence => say!(hit_stop_sequence),
+        Stop::Pause => say!(paused),
+        Stop::Refusal => say!(refused_in_text),
     }
 }
 
 pub(crate) fn conversation_label(thread: &ThreadRow, called: Called) -> String {
     match Place::of_key(&thread.place) {
-        None => format!("Conversation {}", thread.id),
+        None => say!(conversation_id, id = thread.id),
         Some(place) => {
             let place = place_label(thread.agent, &place, called);
             format!("{} · {}", design::capital(&place), thread.id)
@@ -107,11 +95,11 @@ fn room_label(agent: u64, channel: &str, called: Called) -> String {
         Some((a, b)) => {
             let other = if a == agent { b } else { a };
             let name = called.name(other);
-            format!("DM · {name}")
+            say!(dm_name, name)
         }
         None => called
             .room(channel)
-            .map_or_else(|| "a chat room".to_owned(), |name| format!("#{name}")),
+            .map_or_else(|| say!(chat_room).to_owned(), |name| format!("#{name}")),
     }
 }
 
@@ -130,9 +118,9 @@ fn sentence(card: &Card, called: Called, waits: &Waits, with_topic: bool) -> Str
             return configured.problem(&card.setup.path).unwrap_or_default();
         }
         (State::NoNode, Some(model)) => {
-            return format!("No node holds a ready {} account", model.provider);
+            return say!(no_node_holds_ready_provider, provider = model.provider);
         }
-        (State::NoNode, None) => return "No node holds a ready account of its model".to_owned(),
+        (State::NoNode, None) => return say!(no_node_holds_ready_account).to_owned(),
         (State::Stuck, _) => match card.failing.iter().find(|failing| !failing.goes_on) {
             Some(failing) => (
                 stuck_words(failing, called),
@@ -143,7 +131,7 @@ fn sentence(card: &Card, called: Called, waits: &Waits, with_topic: bool) -> Str
         (State::Working, _) => {
             let asks_again = card.failing.first();
             let doing = match (card.at_work.first(), asks_again) {
-                (None, Some(_)) => "asking its model again".to_owned(),
+                (None, Some(_)) => say!(asking_its_model_again_in_text).to_owned(),
                 _ => doing_words(card, called),
             };
             (doing, asks_again.map(|failing| failing.error.text.clone()))
@@ -160,24 +148,27 @@ fn sentence(card: &Card, called: Called, waits: &Waits, with_topic: bool) -> Str
 fn doing_words(card: &Card, called: Called) -> String {
     if let Some(said) = card.asking.first() {
         let thread = &said.thread;
-        return format!(
-            "in {} · {} since {}",
-            conversation_place(thread, called),
-            asking_lower(thread.asking),
-            design::clock(thread.last_time)
+        return say!(
+            in_called_asking_since_last_time,
+            called = conversation_place(thread, called),
+            asking = asking(thread.asking),
+            last_time = design::clock(thread.last_time)
         );
     }
     if let Some(Working { now, does }) = card.at_work.first() {
         let place = match &now.place {
             Some(place) => place_label(now.agent, place, called),
-            None => format!("Conversation {}", now.conversation),
+            None => say!(conversation_conversation, conversation = now.conversation),
         };
         let does = does.as_ref().map(|does| format!(" · {}", does.act()));
-        return format!("in {place}{}", does.unwrap_or_default());
+        return say!(in_place_does, place, does = does.unwrap_or_default());
     }
     match card.newest.as_ref() {
-        Some(newest) => format!("last in {}", conversation_place(&newest.thread, called)),
-        None => "no conversation yet".to_owned(),
+        Some(newest) => say!(
+            last_in_called,
+            called = conversation_place(&newest.thread, called)
+        ),
+        None => say!(no_conversation_yet).to_owned(),
     }
 }
 
@@ -185,9 +176,9 @@ fn stuck_words(failing: &crate::stats::Failing, called: Called) -> String {
     match failing.place() {
         Some(place) => {
             let label = place_label(failing.agent, &place, called);
-            format!("stuck in {label}")
+            say!(stuck_in_label, label)
         }
-        None => format!("stuck in conversation {}", failing.error.thread),
+        None => say!(stuck_in_conversation_thread, thread = failing.error.thread),
     }
 }
 
@@ -252,15 +243,15 @@ pub(crate) fn last_moved(card: &Card) -> Option<u64> {
 pub(crate) fn lasted(millis: u64) -> String {
     let minutes = millis / 60_000;
     match (minutes / 60, minutes % 60) {
-        (0, 0) => format!("{} s", millis / 1_000),
-        (0, minutes) => format!("{minutes} min"),
-        (hours, 0) => format!("{hours} h"),
-        (hours, minutes) => format!("{hours} h {minutes} min"),
+        (0, 0) => say!(millis_s, millis = millis / 1_000),
+        (0, minutes) => say!(minutes_min, minutes),
+        (hours, 0) => say!(hours_h, hours),
+        (hours, minutes) => say!(hours_h_minutes_min, hours, minutes),
     }
 }
 
 pub(crate) fn steps(count: u64) -> String {
-    design::plural(count, "step", "steps")
+    say!(steps, count)
 }
 
 /// When something was: its clock time on the reader's day, `yesterday` as it is given, else its day.
@@ -275,7 +266,7 @@ pub(crate) fn when(now: u64, then: u64, yesterday: &str) -> String {
 }
 
 pub(crate) fn age(now: u64, then: u64) -> String {
-    format!("{} ago", design::ago(now, then))
+    say!(then_ago, then = design::ago(now, then))
 }
 
 pub(crate) fn mentions(text: &str, called: Called) -> String {
@@ -306,45 +297,45 @@ pub(crate) fn mentions(text: &str, called: Called) -> String {
 
 pub(crate) fn context_words(context: harness_contract::Context, window: Option<u64>) -> String {
     match (context, window) {
-        (harness_contract::Context::Measured(tokens), Some(window)) if window > 0 => format!(
-            "{} / {} tokens · {}%",
-            design::grouped(tokens),
-            design::grouped(window),
-            tokens.saturating_mul(100) / window
+        (harness_contract::Context::Measured(tokens), Some(window)) if window > 0 => say!(
+            tokens_window_tokens_saturating_mul,
+            tokens,
+            window,
+            saturating_mul = tokens.saturating_mul(100) / window
         ),
         (harness_contract::Context::Measured(tokens), _) => {
-            format!("{} tokens", design::grouped(tokens))
+            say!(tokens_tokens, tokens)
         }
-        (harness_contract::Context::Overflowed, _) => "over the model’s window".to_owned(),
+        (harness_contract::Context::Overflowed, _) => say!(over_models_window).to_owned(),
     }
 }
 
 pub(crate) fn thinking_words(thinking: Option<Thinking>) -> &'static str {
     match thinking {
-        None => "Model's default",
-        Some(Thinking::Off) => "Off",
-        Some(Thinking::Low) => "Low",
-        Some(Thinking::Medium) => "Medium",
-        Some(Thinking::High) => "High",
-        Some(Thinking::Xhigh) => "Xhigh",
-        Some(Thinking::Max) => "Max",
+        None => say!(models_default),
+        Some(Thinking::Off) => say!(off),
+        Some(Thinking::Low) => say!(low),
+        Some(Thinking::Medium) => say!(medium),
+        Some(Thinking::High) => say!(high),
+        Some(Thinking::Xhigh) => say!(xhigh),
+        Some(Thinking::Max) => say!(max),
     }
 }
 
 pub(crate) fn thinking_short(thinking: Option<Thinking>) -> &'static str {
     match thinking {
-        None => "Auto",
-        Some(Thinking::Medium) => "Med",
-        Some(Thinking::Xhigh) => "Xhi",
+        None => say!(auto),
+        Some(Thinking::Medium) => say!(med),
+        Some(Thinking::Xhigh) => say!(xhi),
         thinking => thinking_words(thinking),
     }
 }
 
 pub(crate) fn window_words(window: Window) -> String {
     match window {
-        Window::Unasked => "not asked yet".to_owned(),
-        Window::Unreported => "not reported".to_owned(),
-        Window::Tokens(tokens) => format!("{} tokens", design::grouped(tokens)),
+        Window::Unasked => say!(not_asked_yet).to_owned(),
+        Window::Unreported => say!(not_reported).to_owned(),
+        Window::Tokens(tokens) => say!(tokens_tokens, tokens),
     }
 }
 
@@ -355,7 +346,7 @@ pub(crate) fn snapshot_words(snapshot: &harness_contract::BlobId) -> String {
         .take(6)
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    format!("snapshot {short}")
+    say!(snapshot_short, short)
 }
 
 pub(crate) fn all_tokens(usage: &Usage) -> u64 {
@@ -364,13 +355,13 @@ pub(crate) fn all_tokens(usage: &Usage) -> u64 {
 
 pub(crate) fn usage_words(usage: &Usage) -> String {
     let all = all_tokens(usage);
-    format!(
-        "input {} · output {} · cache read {} · cache write {} · all {}",
-        design::grouped(usage.input),
-        design::grouped(usage.output),
-        design::grouped(usage.cache_read),
-        design::grouped(usage.cache_write),
-        design::grouped(all),
+    say!(
+        input_input_output_output_cache,
+        input = usage.input,
+        output = usage.output,
+        cache_read = usage.cache_read,
+        cache_write = usage.cache_write,
+        all
     )
 }
 
@@ -383,7 +374,7 @@ pub(crate) fn reach(view: &Agents, detail: &Detail, agent: u64) -> Reach {
     let place = detail.opening.as_ref();
     let dm = view.me.filter(|me| *me != agent).and_then(|me| {
         let room = Opening::room(&chat_contract::dm_channel_id(me, agent), None);
-        Some(("Send a DM".to_owned(), room.link(&view.chain)?))
+        Some((say!(send_dm).to_owned(), room.link(&view.chain)?))
     });
     Reach {
         place: place.and_then(|opening| opening.offered(&view.chain)),
@@ -392,24 +383,20 @@ pub(crate) fn reach(view: &Agents, detail: &Detail, agent: u64) -> Reach {
 }
 
 pub(crate) fn about(setup: &AgentSetup, detail: &Detail, called: Called) -> String {
-    let mut about = format!(
-        "account {} · managed by {}",
-        setup.agent,
-        called.name(setup.manager)
+    let mut about = say!(
+        account_agent_managed_by_manager,
+        agent = setup.agent,
+        manager = called.name(setup.manager)
     );
     if let Some((_, config)) = setup.configured.config() {
         about.push_str(&format!(" · {}", config.model));
     }
     about.push_str(&format!(
         " · {}",
-        design::plural(detail.tools.len() as u64, "tool", "tools")
+        say!(count_of_tools, tools = detail.tools.len())
     ));
     about
 }
-
-pub(crate) const PROBLEM_CAPTION: &str = "Harness says so in a thread once for each message that reaches the agent, and asks no model until the file is fixed.";
-
-pub(crate) const KEPT_OUTSIDE: &str = "Kept outside harness: its agent runs its own loop and records its conversations here, and harness asks no model for it";
 
 pub(crate) fn runs_here(configured: &Configured) -> bool {
     !matches!(configured, Configured::External)
@@ -426,12 +413,15 @@ pub(crate) fn problem_of(setup: &AgentSetup) -> Option<String> {
 
 pub(crate) fn read_at(configured: &Configured) -> String {
     match configured {
-        Configured::External => "recorded by its agent".to_owned(),
-        Configured::Unreadable { .. } => "read at each model call".to_owned(),
+        Configured::External => say!(recorded_by_its_agent).to_owned(),
+        Configured::Unreadable { .. } => say!(read_at_each_model_call_in_text).to_owned(),
         Configured::Malformed { snapshot, .. }
         | Configured::Provided { snapshot, .. }
         | Configured::Unprovided { snapshot, .. } => {
-            format!("read at each model call · {}", snapshot_words(snapshot))
+            say!(
+                read_at_each_model_call_snapshot,
+                snapshot = snapshot_words(snapshot)
+            )
         }
     }
 }
@@ -441,29 +431,26 @@ pub(crate) fn model_served(setup: &AgentSetup, serving: Option<usize>) -> Option
     Some(match serving.filter(|_| asks_a_model(setup)) {
         None => provider.to_owned(),
         Some(serving) => {
-            let ready = design::plural(serving as u64, "account", "accounts");
-            format!("{provider} · {ready} ready")
+            let ready = say!(count_of_accounts, count = serving);
+            say!(provider_ready_ready, provider, ready)
         }
     })
 }
 
 pub(crate) fn configured_words(setup: &AgentSetup) -> String {
     match &setup.configured {
-        Configured::Provided { .. } => "Ready".to_owned(),
-        Configured::Unprovided { .. } if !asks_a_model(setup) => "No provider".to_owned(),
-        Configured::Unprovided { .. } => {
-            "No provider: it names none, so harness asks no model; pick one in its front matter"
-                .to_owned()
-        }
-        Configured::Malformed { malformed, .. } => format!("Malformed: {malformed}"),
-        Configured::Unreadable { reason } => format!("Unreadable: {reason}"),
-        Configured::External => KEPT_OUTSIDE.to_owned(),
+        Configured::Provided { .. } => say!(ready).to_owned(),
+        Configured::Unprovided { .. } if !asks_a_model(setup) => say!(no_provider).to_owned(),
+        Configured::Unprovided { .. } => say!(no_provider_it_names_none).to_owned(),
+        Configured::Malformed { malformed, .. } => say!(malformed_malformed, malformed),
+        Configured::Unreadable { reason } => say!(unreadable_reason, reason),
+        Configured::External => say!(kept_outside_harness_its_agent).to_owned(),
     }
 }
 
 pub(crate) fn server_tools_words(tools: &[ServerTool]) -> String {
     match tools {
-        [] => "None".to_owned(),
+        [] => say!(none).to_owned(),
         tools => {
             let words: Vec<&str> = tools.iter().map(|tool| tool.word()).collect();
             words.join(", ")
@@ -481,7 +468,7 @@ pub(crate) fn listen_words(listen: &[String], called: Called) -> String {
         })
         .collect();
     match rooms.is_empty() {
-        true => "None, only what is said to it".to_owned(),
+        true => say!(none_only_what_is_said).to_owned(),
         false => rooms.join(", "),
     }
 }
@@ -489,13 +476,18 @@ pub(crate) fn listen_words(listen: &[String], called: Called) -> String {
 pub(crate) fn tools_words(detail: &Detail, name: &str) -> String {
     let writes = |tool: &&ToolOf| tool.kind == Some(ToolKind::Writes);
     let writes = detail.tools.iter().filter(writes).count();
-    format!("{} · {writes} write as {name}", detail.tools.len())
+    say!(
+        tools_writes_write_as_name,
+        tools = detail.tools.len(),
+        writes,
+        name
+    )
 }
 
 pub(crate) fn tool_does(tool: &ToolOf, name: &str) -> Option<String> {
     match tool.kind {
-        Some(ToolKind::Writes) => Some(format!("writes as {name}")),
-        Some(ToolKind::Runs) => Some("runs on a computer".to_owned()),
+        Some(ToolKind::Writes) => Some(say!(writes_as_name, name)),
+        Some(ToolKind::Runs) => Some(say!(runs_on_computer).to_owned()),
         Some(ToolKind::Looks | ToolKind::Other(_)) | None => None,
     }
 }
@@ -511,10 +503,10 @@ pub(crate) fn models_link(chain: &str) -> Option<String> {
 
 pub(crate) fn prompt_words(configured: &Configured) -> String {
     match prompt(configured) {
-        Ok("") => "No system prompt: harness sends its ducktape resource manual alone.".to_owned(),
+        Ok("") => say!(no_system_prompt_harness_sends).to_owned(),
         Ok(prompt) => format!(
             "{} · “{}”",
-            design::plural(prompt.lines().count() as u64, "line", "lines"),
+            say!(lines, prompt = prompt.lines().count()),
             first_words(prompt)
         ),
         Err(unread) => unread.to_owned(),
@@ -527,9 +519,9 @@ pub(crate) fn prompt(configured: &Configured) -> Result<&str, &'static str> {
             Ok(&config.system)
         }
         Configured::Unreadable { .. } | Configured::Malformed { .. } => {
-            Err("No system prompt is read until the file is fixed.")
+            Err(say!(no_system_prompt_is_read))
         }
-        Configured::External => Err("Its loop runs outside harness, with a prompt of its own."),
+        Configured::External => Err(say!(its_loop_runs_outside_harness)),
     }
 }
 
@@ -542,16 +534,18 @@ pub(crate) fn first_words(text: &str) -> String {
 
 pub(crate) fn no_sessions(closed: bool) -> &'static str {
     match closed {
-        true => "No closed conversation yet.",
-        false => "No open conversation: a mention or a direct message opens one.",
+        true => say!(no_closed_conversation_yet),
+        false => say!(no_open_conversation_mention_or),
     }
 }
 
 pub(crate) fn answers(ownership: &Ownership, called: Called) -> String {
     match ownership {
-        Ownership::Owner => "Its manager only".into(),
-        Ownership::Anyone => "Anyone".into(),
-        Ownership::Listed(parties) => format!("Its manager, {}", named_parties(parties, called)),
+        Ownership::Owner => say!(its_manager_only).into(),
+        Ownership::Anyone => say!(anyone).into(),
+        Ownership::Listed(parties) => {
+            say!(its_manager_called, called = named_parties(parties, called))
+        }
     }
 }
 
@@ -566,8 +560,15 @@ pub(crate) fn named_parties(parties: &[identity_contract::Party], called: Called
 fn party_name(party: &Party, called: Called) -> String {
     match party {
         Party::Account(number) => called.name(*number),
-        Party::Program(program) => format!("the {program} program"),
+        Party::Program(program) => say!(program_program, program),
         Party::Group(_) | Party::Vote => policy_view::party(party, called.names),
+    }
+}
+
+fn anyone_may_change(is_its_own: bool, at: &str) -> String {
+    match is_its_own {
+        true => say!(anyone_may_change_it).to_owned(),
+        false => say!(anyone_may_change_it_by, at),
     }
 }
 
@@ -576,25 +577,25 @@ pub(crate) fn may_change(changing: &Changing, config: &str, called: Called) -> S
         Changing::Guarded { at, owner, write } => {
             let owner = party_name(owner, called);
             let who = match write {
-                Writers::Owner => format!("only {owner}"),
+                Writers::Owner => say!(only_owner, owner),
                 Writers::Listed(parties) => {
                     let named = parties.iter().map(|party| party_name(party, called));
                     let all: Vec<String> = [owner].into_iter().chain(named).collect();
                     all.join(", ")
                 }
-                Writers::Anyone => "anyone".into(),
+                Writers::Anyone => return anyone_may_change(at == config, at),
             };
             match at == config {
-                true => format!("{who} may change it"),
-                false => format!("{who} may change it, by the list on {at}"),
+                true => say!(who_may_change_this, who),
+                false => say!(who_may_change_it_by, who, at),
             }
         }
-        Changing::Anyone => "anyone may change it".into(),
+        Changing::Anyone => say!(anyone_may_change_it).into(),
     }
 }
 
 pub(crate) fn renames(name: &str) -> String {
-    format!("Rename {name}")
+    say!(rename_name, name)
 }
 
 pub(crate) struct Status {
@@ -629,7 +630,7 @@ fn at_work_words(row: &ThreadRow, does: &Doing) -> String {
 
 pub(crate) fn status(shown: &Transcript, serving: Option<usize>, does: Option<&Doing>) -> Status {
     let row = &shown.thread;
-    let frames = design::plural(row.frames, "frame", "frames");
+    let frames = say!(frames, frames = row.frames);
     let turns_since_a_post = shown
         .frames
         .iter()
@@ -649,10 +650,11 @@ pub(crate) fn status(shown: &Transcript, serving: Option<usize>, does: Option<&D
     if row.closed {
         return Status {
             state: None,
-            words: "Closed".to_owned(),
-            caption: format!(
-                "{frames} · closed at block {}",
-                design::grouped(row.last_height)
+            words: say!(closed).to_owned(),
+            caption: say!(
+                frames_closed_at_block_last_height,
+                frames,
+                last_height = row.last_height
             ),
         };
     }
@@ -661,25 +663,24 @@ pub(crate) fn status(shown: &Transcript, serving: Option<usize>, does: Option<&D
         Some(does) => (
             match row.held {
                 0 => at_work_words(row, does),
-                held => format!(
-                    "{} · {} waiting",
-                    at_work_words(row, does),
-                    design::plural(held, "message", "messages")
-                ),
+                held => say!(does_messages_waiting, does = at_work_words(row, does), held),
             },
             match turns {
                 0 => frames,
-                turns => format!(
-                    "{frames} · {} since the last message from a person",
-                    design::plural(turns, "turn", "turns")
-                ),
+                turns => say!(frames_turns_since_last_message, frames, turns),
             },
         ),
         None => {
-            let last = moved_at(row.last_time).map_or_else(String::new, |last| {
-                format!(" · last at {}, {}", design::clock(last), design::day(last))
-            });
-            (idle_words(shown), format!("{frames}{last}"))
+            let caption = match moved_at(row.last_time) {
+                None => frames,
+                Some(last) => say!(
+                    frames_last_at_day,
+                    frames,
+                    last = design::clock(last),
+                    day = design::day(last)
+                ),
+            };
+            (idle_words(shown), caption)
         }
     };
     Status {
@@ -693,30 +694,33 @@ fn idle_words(shown: &Transcript) -> String {
     let was_answered = shown.tally.usage != Usage::default();
     match (shown.thread.last_stop, was_answered) {
         (Some(stop), _) => design::capital(stop_words(stop)),
-        (None, true) => "At rest".to_owned(),
-        (None, false) => "Nothing asked yet".to_owned(),
+        (None, true) => say!(at_rest).to_owned(),
+        (None, false) => say!(nothing_asked_yet).to_owned(),
     }
 }
 
 pub(crate) fn opened_words(shown: &Transcript, called: Called) -> String {
     let agent = called.name(shown.thread.agent);
-    let day = shown
-        .first
-        .map(|time| format!(" {}", design::day(time)))
-        .unwrap_or_default();
     let asks = match shown.reach() {
         Some(reached) => reached.name.to_owned(),
-        None => "asks no model until its configuration is fixed".to_owned(),
+        None => say!(asks_no_model_until_its).to_owned(),
     };
-    format!(
-        "{agent} · opened{day} at block {} · {asks}",
-        design::grouped(shown.thread.opened)
-    )
+    let opened = shown.thread.opened;
+    match shown.first {
+        Some(time) => say!(
+            agent_opened_day_at_block,
+            agent,
+            day = design::day(time),
+            opened,
+            asks
+        ),
+        None => say!(agent_opened_at_block, agent, opened, asks),
+    }
 }
 
 pub(crate) fn held_rest(shown: &Transcript) -> Option<String> {
     let rest = shown.thread.held.saturating_sub(shown.held.len() as u64);
-    (rest > 0).then(|| format!("and {rest} more"))
+    (rest > 0).then(|| say!(and_rest_more, rest))
 }
 
 pub(crate) fn first_line(text: &str) -> String {
@@ -724,11 +728,11 @@ pub(crate) fn first_line(text: &str) -> String {
 }
 
 pub(crate) fn frame_meta(frame: &Frame) -> String {
-    let mut meta = format!(
-        "#{} · block {} · {}",
-        frame.seq,
-        design::grouped(frame.height),
-        design::date(frame.time)
+    let mut meta = say!(
+        seq_block_height_time,
+        seq = frame.seq,
+        height = frame.height,
+        time = design::date(frame.time)
     );
     if let Body::Turn { config, .. } = &frame.body {
         meta.push_str(&format!(" · {}", snapshot_words(config)));
@@ -741,12 +745,15 @@ pub(crate) fn moment_meta(moment: &harness_contract::Moment) -> String {
 }
 
 pub(crate) fn flow_words(partial: &Partial) -> (String, Option<String>) {
-    let events = design::plural(partial.next_seq, "event", "events");
+    let events = say!(events, next_seq = partial.next_seq);
     match &partial.flow {
-        Flow::Open => ("is answering".to_owned(), Some(format!("{events} so far"))),
-        Flow::Ended => ("finished answering".to_owned(), Some(events)),
-        Flow::Overflowed => ("ran out of context as it answered".to_owned(), None),
-        Flow::Broken { reason } => (format!("the reply broke: {reason}"), None),
+        Flow::Open => (
+            say!(is_answering).to_owned(),
+            Some(say!(events_so_far, events)),
+        ),
+        Flow::Ended => (say!(finished_answering).to_owned(), Some(events)),
+        Flow::Overflowed => (say!(ran_out_of_context_as).to_owned(), None),
+        Flow::Broken { reason } => (say!(reply_broke_reason, reason), None),
         Flow::Failed { text } | Flow::Pictures { text } => (text.clone(), None),
     }
 }
@@ -760,14 +767,8 @@ pub(crate) fn flow_failed(partial: &Partial) -> bool {
 
 pub(crate) fn serving_words(serving: usize, theme: &Theme) -> (String, Hsla) {
     match serving {
-        0 => ("no account is ready".to_owned(), theme.danger),
-        serving => (
-            format!(
-                "{} ready",
-                design::plural(serving as u64, "account", "accounts")
-            ),
-            theme.success,
-        ),
+        0 => (say!(no_account_is_ready).to_owned(), theme.danger),
+        serving => (say!(accounts_ready, serving), theme.success),
     }
 }
 
@@ -777,14 +778,15 @@ pub(crate) fn closes(shown: &Transcript) -> String {
         .as_ref()
         .is_some_and(|setup| setup.current == Some(shown.thread.id));
     let mut cost = match current {
-        true => "Close this conversation? It is the agent's current one, so the next message to the agent opens a new conversation with fresh context.",
-        false => "Close this conversation? It is not the agent's current one, so nothing more reaches it.",
+        true => say!(close_this_conversation_it_is),
+        false => say!(close_this_conversation_it_is_not),
     }
     .to_owned();
     if shown.thread.held > 0 {
-        cost.push_str(&format!(
-            " The {} waiting here do not carry over.",
-            design::plural(shown.thread.held, "message", "messages")
+        cost.push(' ');
+        cost.push_str(&say!(
+            messages_waiting_here_do_not,
+            held = shown.thread.held
         ));
     }
     cost
@@ -795,23 +797,22 @@ pub(crate) fn network(chain: &str) -> &str {
 }
 
 pub(crate) fn no_node_words(provider: &str) -> String {
-    format!(
-        "No node holds a ready {provider} account. The model is not asked, and the agent stays silent in chat."
-    )
+    say!(no_node_holds_ready_provider_account, provider)
 }
 
 fn request_words(wait: &Wait) -> String {
     let place = match &wait.node {
         Some(node) => {
             let node: String = node.iter().map(|byte| format!("{byte:02x}")).collect();
-            format!("at node {node}")
+            say!(at_node_node, node)
         }
-        None => "in the queue, taken by no node yet".to_owned(),
+        None => say!(in_queue_taken_by_no).to_owned(),
     };
-    format!(
-        "model call {} since block {} {place}",
-        wait.id,
-        design::grouped(wait.made)
+    say!(
+        model_call_id_since_block,
+        id = wait.id,
+        made = wait.made,
+        place
     )
 }
 
@@ -826,12 +827,9 @@ pub(crate) fn waiting_words(shown: &Transcript) -> Option<(String, bool)> {
     }
     let waits = shown.waits.as_ref()?;
     Some(match waits.first() {
-        Some(wait) => (format!("Waiting on {}", request_words(wait)), false),
+        Some(wait) => (say!(waiting_on_wait, wait = request_words(wait)), false),
         None => (
-            format!(
-                "No model call is open for it · it last moved at block {}",
-                design::grouped(row.last_height)
-            ),
+            say!(no_model_call_is_open, last_height = row.last_height),
             true,
         ),
     })
@@ -839,13 +837,13 @@ pub(crate) fn waiting_words(shown: &Transcript) -> Option<(String, bool)> {
 
 pub(crate) fn compacts_words(threshold: Option<u64>) -> String {
     match threshold {
-        Some(tokens) => format!("{} tokens", design::grouped(tokens)),
-        None => "When the window fills".to_owned(),
+        Some(tokens) => say!(tokens_tokens, tokens),
+        None => say!(when_window_fills).to_owned(),
     }
 }
 
 pub(crate) fn threshold_source(threshold: Option<u64>) -> Option<String> {
-    threshold.map(|_| "the agent's configuration".to_owned())
+    threshold.map(|_| say!(agents_configuration).to_owned())
 }
 
 pub(crate) fn compacts_line(threshold: Option<u64>) -> String {
@@ -857,21 +855,25 @@ pub(crate) fn compacts_line(threshold: Option<u64>) -> String {
 
 pub(crate) fn failing_words(failing: &harness_contract::FinalError) -> String {
     match failing.count {
-        1 => format!(
-            "Its last model ask got no answer at block {}: {}",
-            failing.height, failing.text
+        1 => say!(
+            its_last_model_ask_got,
+            height = failing.height,
+            text = failing.text
         ),
-        count => format!(
-            "Its last {count} model asks got no answer since block {}, the newest at block {}: {}",
-            failing.since, failing.height, failing.text
+        count => say!(
+            its_last_count_model_asks,
+            count,
+            since = failing.since,
+            height = failing.height,
+            text = failing.text
         ),
     }
 }
 
 pub(crate) fn called_lately(calls: u64, days: u64) -> String {
     let calls = match calls {
-        1 => "1 call".to_owned(),
-        calls => format!("{} calls", design::grouped(calls)),
+        1 => say!(n1_call).to_owned(),
+        calls => say!(count_of_calls, calls),
     };
-    format!("{calls} in the last {days} days")
+    say!(calls_in_last_days_days, calls, days)
 }

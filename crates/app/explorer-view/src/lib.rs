@@ -1,6 +1,10 @@
 //! Explorer: the chain as this node lists it. Block facts come from the window (`chain.facts`, the
 //! last [`WINDOW`] blocks, followed at the head), a list's transactions a range at a time from
 //! `chain.txs`, one transaction whole from `chain.tx`, the rest from activity and the system programs.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod account;
 mod accounts;
 mod acting;
@@ -39,6 +43,7 @@ impl View for Explorer {
     const NAME: &'static str = "Explorer";
     const DESCRIPTION: &'static str =
         "The chain as this node keeps it: blocks, transactions, accounts and programs.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/compass.svg";
     const TINT: Tint = Tint::Lime;
     const GROUP: &'static str = "Monitor";
@@ -84,3 +89,5 @@ export_view!(Explorer);
 
 #[cfg(test)]
 mod tests;
+
+view::sentences!();

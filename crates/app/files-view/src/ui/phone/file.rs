@@ -3,6 +3,7 @@
 //! or that it is neither; nearest Expo screen `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx`.
 use std::sync::Arc;
 
+use crate::ui::EDIT_IN_PAGES;
 use files_contract::NodeRow;
 use view::Div;
 use view::design::space;
@@ -39,12 +40,12 @@ fn code_rows(view: &Files, path: &str, code: &Arc<Code>, cx: Cx, k: &Kit) -> Lis
     let rows = view.code_rows(code.parts() + 1);
     let row = cx.processor(move |view: &mut Files, at: usize, _, cx| {
         let Some(part) = at.checked_sub(1) else {
-            let over = over(view, &path, cx, &k).pb(space::BLOCK);
+            let over = over(view, &path, cx, &k).pb(design::space::BLOCK);
             return over.into_any_element();
         };
         data(code.part(part).to_owned(), &k)
-            .px(space::BLOCK)
-            .when(at == code.parts(), |last| last.pb(space::BLOCK))
+            .px(design::space::BLOCK)
+            .when(at == code.parts(), |last| last.pb(design::space::BLOCK))
             .into_any_element()
     });
     list("files-page", rows, row).flex_1().min_h(px(0.))
@@ -66,11 +67,11 @@ fn over(view: &Files, path: &str, cx: Cx, k: &Kit) -> Div {
     let kind = words::kind(&entry.node, file.holds(view.shows));
     let size = view::design::byte_size(file.size());
     let facts = design::section(&k.theme)
-        .child(key_value(words::KIND, kind, k))
-        .child(key_value(words::SIZE, size, k));
+        .child(key_value(say!(kind), kind, k))
+        .child(key_value(say!(size), size, k));
     let shown_as = shown_as(view, file, cx, k);
     over.child(facts)
-        .children(shown_as.map(|shown| shown.px(space::BLOCK).pt(space::SM)))
+        .children(shown_as.map(|shown| shown.px(design::space::BLOCK).pt(space::SM)))
 }
 
 fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
@@ -91,7 +92,7 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
 /// What the file holds, with no room around it.
 pub(crate) fn held(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> AnyElement {
     if let NodeRow::Symlink { target } = node {
-        return key_value(words::TARGET, data(target.clone(), k), k).into_any_element();
+        return key_value(say!(points_to), data(target.clone(), k), k).into_any_element();
     }
     if let Some(link) = view.page_link(file) {
         return (artifact("files-html", link).open().w_full()).into_any_element();
@@ -181,7 +182,7 @@ fn edit_in_pages(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> Option<Div> {
         cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.edit_in_pages(&path, cx));
     let edit = design::button(
         EDIT_IN_PAGES,
-        words::EDIT_IN_PAGES,
+        say!(edit_in_pages),
         &k.ladder,
         &k.theme,
         edit,
@@ -194,7 +195,7 @@ fn gone(path: &str, cx: Cx, k: &Kit) -> AnyElement {
         "files-gone",
         "file-question-mark",
         name_of(path).to_owned(),
-        words::GONE,
+        say!(nothing_is_at_this_path),
         &k.ladder,
         &k.theme,
     );
@@ -203,7 +204,7 @@ fn gone(path: &str, cx: Cx, k: &Kit) -> AnyElement {
         cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.open_folder_of(&path, cx));
     let open = design::button(
         "files-gone-folder",
-        words::OPEN_ITS_FOLDER,
+        say!(open_folder_it_was_in),
         &k.ladder,
         &k.theme,
         open,

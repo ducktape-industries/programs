@@ -391,7 +391,11 @@ fn an_undo_overlapped_by_later_work_says_so_and_the_next_press_undoes_the_one_be
     cx.simulate_click("Undo (Ctrl Z)");
     cx.run_until_parked();
     refuse(&mut cx, "stale", "action 4 overlaps later work on object 4");
-    assert!(cx.has_text(writes::CANNOT_UNDO), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(this_change_cant_be_undone)),
+        "{:?}",
+        cx.texts()
+    );
     cx.host().never::<Submit<sketch::Sketch>>();
     cx.simulate_click("Undo (Ctrl Z)");
     cx.run_until_parked();
@@ -431,7 +435,7 @@ fn an_undo_whose_history_moved_goes_again_at_the_newest() {
     cx.host().answer_held::<Submit<sketch::Sketch>>();
     cx.run_until_parked();
     assert_eq!(reversals(&cx), [Reversal::Latest(1), Reversal::Latest(2)]);
-    assert!(!cx.has_text(writes::CANNOT_UNDO));
+    assert!(!cx.has_text(say!(this_change_cant_be_undone)));
 }
 
 #[test]

@@ -45,10 +45,9 @@ impl Shortcut {
     pub const FIND: Self = Self::of(Act::Find);
 
     const fn of(act: Act) -> Self {
-        let [(_, english), (_, korean)] = act.names();
         Self {
             id: Id::Act(act),
-            name: Words::new(english, korean),
+            name: Words::of(act.name()),
             part: None,
             keys: act.keys(),
             mac: None,
@@ -186,9 +185,9 @@ impl Shortcut {
             Id::Act(act) => Declared::of_act(act),
             Id::Own(id) => Declared {
                 which: Which::Own(id.to_owned()),
-                names: (self.name.each())
-                    .map(|(tongue, name)| (tongue.tag().to_owned(), name.to_owned()))
-                    .into(),
+                names: (self.name.in_each())
+                    .map(|(language, name)| (language.to_owned(), name.to_owned()))
+                    .collect(),
                 part: self.part.map(str::to_owned),
                 keys: owned(self.keys),
                 mac: self.mac.map(owned),
@@ -296,15 +295,14 @@ impl Line<'_> {
         self.put(b",");
         self.member("name");
         self.put(b"[");
-        let names = shortcut.name.each();
         let mut i = 0;
-        while i < names.len() {
-            let (tongue, name) = names[i];
+        while i < shortcut.name.languages() {
+            let (language, name) = shortcut.name.brought(i);
             if i > 0 {
                 self.put(b",");
             }
             self.put(b"[");
-            self.quoted(tongue.tag());
+            self.quoted(language);
             self.put(b",");
             self.quoted(name);
             self.put(b"]");
@@ -425,11 +423,12 @@ mod tests {
     use super::*;
     use crate::prelude::*;
     use crate::testing::TestAppContext;
+    use crate::tests::speech::in_both;
     use crate::wire::keyboard::KeyState;
     use crate::wire::manifest;
 
     const PEN: Shortcut =
-        Shortcut::new("tool/pen", Words::new("Pen, \"fine\"", "펜"), &["d", "\\"])
+        Shortcut::new("tool/pen", in_both(&["Pen, \"fine\"", "펜"]), &["d", "\\"])
             .on_a_mac(&["shift-d"])
             .while_not_typing()
             .in_part("paper");

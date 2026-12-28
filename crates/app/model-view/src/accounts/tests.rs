@@ -334,7 +334,7 @@ fn a_sign_in_is_over_once_model_says_so_or_let_it_go_for_newer_ones() {
     let why = "The code was refused".to_owned();
     assert_eq!(draft.served.ended(1), Some(Err(why)));
     let let_go = draft.served.ended(0);
-    assert_eq!(let_go, Some(Err(LET_GO.to_owned())));
+    assert_eq!(let_go, Some(Err(say!(newer_sign_ins_took_this).to_owned())));
 }
 
 #[test]

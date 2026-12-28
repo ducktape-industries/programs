@@ -26,6 +26,9 @@ identity-contract = { path = "../../system/identity/contract" }
 # a ring's link (`duck://<chain>/huddle/call/<id>`)
 ducklink = { workspace = true }
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 huddle = { path = "../huddle" }
 chat = { path = "../chat" }

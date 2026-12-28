@@ -22,7 +22,7 @@ pub(super) fn page(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyE
         let agent = agent.map(|agent| view.agent_name(agent));
         let page = super::page(
             PAGE,
-            agent.unwrap_or_else(|| "Conversation".to_owned()),
+            agent.unwrap_or_else(|| say!(conversation).to_owned()),
             view,
             cx,
             &theme,
@@ -45,7 +45,7 @@ pub(super) fn usage(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Any
     const PAGE: &str = "usage-page";
     let (theme, ladder) = (*theme, *ladder);
     let page = cx.part(PAGE, move |view, _, cx| {
-        let page = super::page(PAGE, "Usage and context", view, cx, &theme, &ladder);
+        let page = super::page(PAGE, say!(usage_and_context), view, cx, &theme, &ladder);
         page.child(conversation::used::page(cx, &theme, &ladder))
     });
     page.into_any_element()
@@ -97,11 +97,11 @@ fn actions_sheet(
             div()
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
-                .child(format!(
-                    "{} · {} · opened at block {}",
-                    view.agent_name(row.agent),
-                    design::plural(row.frames, "frame", "frames"),
-                    design::grouped(row.opened)
+                .child(say!(
+                    agent_frames_opened_at_block,
+                    agent = view.agent_name(row.agent),
+                    frames = row.frames,
+                    opened = row.opened
                 )),
         );
     let body = match view.arming == Some(Arm::Close(id)) {
@@ -115,11 +115,11 @@ fn actions_sheet(
                 "thread-closing",
                 closes(shown),
                 design::form_verbs(
-                    design::button("thread-close-cancel", "Cancel", ladder, theme, cancel)
+                    design::button("thread-close-cancel", say!(cancel), ladder, theme, cancel)
                         .kind(design::Kind::Quiet),
                     design::button(
                         "thread-close-confirm",
-                        "Close conversation",
+                        say!(close_conversation),
                         ladder,
                         theme,
                         confirm,
@@ -161,40 +161,40 @@ fn actions_sheet(
                     let copy = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
                         view.copy(copied.clone(), cx)
                     });
-                    design::sheet_row("thread-sheet-copy", "Copy link", ladder, theme, copy)
+                    design::sheet_row("thread-sheet-copy", say!(copy_link), ladder, theme, copy)
                         .icon("link")
-                        .done("Link copied", view.answers.of(&link, cx))
+                        .done(say!(link_copied), view.answers.of(&link, cx))
                         .hint(short_link(&link))
                 }))
                 .child(
                     design::sheet_row(
                         "thread-sheet-usage",
-                        "Usage and context",
+                        say!(usage_and_context),
                         ladder,
                         theme,
                         usage,
                     )
                     .icon("info")
-                    .hint(format!("{} tokens", design::grouped(total))),
+                    .hint(say!(total_tokens, total)),
                 )
                 .when(manages && !row.closed, |rows| {
                     rows.child(
                         design::sheet_row(
                             "thread-sheet-close",
-                            "Close conversation",
+                            say!(close_conversation),
                             ladder,
                             theme,
                             arm,
                         )
                         .icon("x")
-                        .hint("second press confirms")
+                        .hint(say!(second_press_confirms))
                         .danger(),
                     )
                 })
                 .into_any_element()
         }
     };
-    design::sheet("thread-sheet", "Conversation actions", ladder, theme)
+    design::sheet("thread-sheet", say!(conversation_actions), ladder, theme)
         .on_dismiss(dismiss)
         .child(
             div()

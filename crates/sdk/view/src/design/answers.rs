@@ -96,7 +96,7 @@ impl<S: Into<SharedString>> From<S> for AnswerWords {
     fn from(done: S) -> Self {
         Self {
             done: done.into(),
-            refused: says!("Failed", "실패").into(),
+            refused: say!(failed).into(),
         }
     }
 }

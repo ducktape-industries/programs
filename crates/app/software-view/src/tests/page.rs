@@ -86,7 +86,6 @@ const RANK: &str = "ducktape-industries/rank";
 const CHAT: &str = "ducktape-industries/chat";
 const MESSAGING: &str = "crosspond/messaging";
 const OLDER_APP: &str = "This app is older than this view. Update the app to see everything.";
-const PRESS_AGAIN: &str = "Everything is ready. Press once more to go on.";
 const CHANGED: &str = "What this network runs or is offered has changed since this page read it, so nothing was sent. Press again.";
 
 mod old {

@@ -613,7 +613,7 @@ fn the_place_it_names_opens_this_computers_page_once_it_is_the_readers() {
         "{:?}",
         cx.texts()
     );
-    assert!(shows(&cx, words::THIS_COMPUTER));
+    assert!(shows(&cx, "this computer"));
     click(&mut cx, &row(STUDIO));
     halo.moved();
     cx.run_until_parked();
@@ -696,8 +696,8 @@ fn where_the_app_can_make_no_invite_the_network_makes_the_line_and_its_computer_
     });
     click(&mut cx, "nodes-add-computer");
     assert!(!shows(&cx, browser), "{:?}", cx.texts());
-    assert!(shows(&cx, words::WORKS_ONCE_AND_ASKS));
-    assert!(!shows(&cx, words::WORKS_ONCE));
+    assert!(shows(&cx, say!(line_works_once_and_asks)));
+    assert!(!shows(&cx, say!(line_works_once_first_computer)));
     click(&mut cx, "nodes-line-copy");
     assert_eq!(copied(&cx).as_deref(), Some(LINE));
     world.borrow_mut().machines.push(studio());
@@ -766,9 +766,9 @@ fn where_a_full_nodes_line_is_made_is_said_before_the_press_and_a_refusal_leaves
     cx.host().refuse::<InviteCreate>("invite_unsupported", here);
     click(&mut cx, "nodes-add-computer");
     let kept = cx.host().requests::<Submit<identity::Identity>>().len();
-    assert!(shows(&cx, crate::words::FULL_NODE_MADE_AT));
+    assert!(shows(&cx, say!(its_line_is_made_in)));
     click(&mut cx, "nodes-full");
-    assert!(shows(&cx, crate::words::FULL_NODE_MADE_AT));
+    assert!(shows(&cx, say!(its_line_is_made_in)));
     assert!(shows(&cx, here), "{:?}", cx.texts());
     let after = cx.host().requests::<Submit<identity::Identity>>().len();
     assert_eq!(after, kept, "an invite nobody will use is not made");
@@ -780,7 +780,11 @@ fn the_computer_that_runs_the_line_opens_by_itself_and_nothing_runs_on_it() {
     world.borrow_mut().starts = None;
     let halo = cx.host().stand::<Halo>();
     click(&mut cx, "nodes-add-computer");
-    assert!(shows(&cx, words::NOTHING_RUNS_YET), "{:?}", cx.texts());
+    assert!(
+        shows(&cx, say!(nothing_runs_on_that_computer)),
+        "{:?}",
+        cx.texts()
+    );
     world.borrow_mut().machines.push(shed());
     halo.moved();
     cx.run_until_parked();
@@ -1245,7 +1249,7 @@ fn a_computer_is_removed_whole_after_a_yes() {
     click(&mut cx, &row(SHED));
     click(&mut cx, "nodes-computer-remove");
     assert!(cx.has_text("Remove shed from Workshop?"));
-    assert!(cx.has_text(words::REMOVE_THEN));
+    assert!(cx.has_text(&words::REMOVE_THEN));
     assert!(!shows(&cx, "Its copy"), "{:?}", cx.texts());
     click(&mut cx, "nodes-remove-no");
     assert!(sent(&cx).is_empty() && cx.find("nodes-computer-remove").is_some());
@@ -1277,7 +1281,7 @@ fn removing_one_that_keeps_the_network_says_what_goes_and_what_stays() {
         click(&mut cx, "nodes-computer-remove");
         assert_eq!(cx.has_text(ends), votes, "{:?}", cx.texts());
         assert!(shows(&cx, "Its copy of Workshop stays on it"));
-        assert!(!cx.has_text(words::REMOVE_THEN));
+        assert!(!cx.has_text(&words::REMOVE_THEN));
         click(&mut cx, "nodes-remove-yes");
         let out = Op::TakeOut {
             node: SHED.to_vec(),
@@ -1299,7 +1303,7 @@ fn the_only_validator_says_why_it_stays_in_place_of_the_press() {
     cx.host().stand::<Valset>().moved();
     cx.run_until_parked();
     assert!(cx.find("nodes-computer-remove").is_none());
-    assert!(cx.has_text(words::STAYS), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::STAYS), "{:?}", cx.texts());
 }
 
 #[test]
@@ -1361,12 +1365,12 @@ fn the_computer_in_use_asks_with_no_key_to_compare() {
     cx.run_until_parked();
     let shown = texts_of(&cx, &row(STUDIO));
     assert_eq!(shown[1], "Asks to be yours");
-    assert!(shown[2].starts_with(words::THIS_COMPUTER), "{shown:?}");
+    assert!(shown[2].starts_with("this computer"), "{shown:?}");
     assert!(!shown[2].contains("Key"), "{shown:?}");
     click(&mut cx, &row(STUDIO));
     assert!(cx.find("nodes-asks-key").is_none());
     assert!(shows(&cx, "the computer you are using now"));
-    assert!(shows(&cx, words::THEN_YOU_SWITCH_ON));
+    assert!(shows(&cx, say!(once_it_is_yours_you)));
     assert!(
         !shows(&cx, "is then on"),
         "nobody pasted a line for it, so nothing starts by itself"

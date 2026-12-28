@@ -5,8 +5,8 @@ use blobs_contract::{Contract as Blobs, Query as Asks, Reply};
 use view::methods::Query;
 use view::prelude::*;
 
+use crate::log_refused;
 use crate::storages::unexpected;
-use crate::{log_refused, words};
 
 #[derive(Default)]
 pub(crate) struct Stowed {
@@ -62,7 +62,7 @@ async fn stowage(host: Host, is_shown: bool) -> Result<Stowage, Error> {
         Err(refusal) => Err(refusal),
     };
     if let Some(refusal) = answer.as_ref().err().filter(|_| is_shown) {
-        log_refused(&host, words::STOWAGE_READ, refusal);
+        log_refused(&host, "what this node let go of", refusal);
     }
     answer
 }

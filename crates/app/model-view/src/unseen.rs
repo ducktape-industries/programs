@@ -5,7 +5,7 @@ use view::prelude::*;
 
 use crate::accounts::Served;
 use crate::form::{Asks, Form};
-use crate::{Models, login, registered, ui, words};
+use crate::{Models, login, registered, words};
 
 /// The newest thing a person did on the page, told once it has come to something.
 pub(crate) enum News {
@@ -20,10 +20,10 @@ pub(crate) enum News {
 impl Form {
     pub(crate) fn done(&self) -> &'static str {
         match &self.asks {
-            Asks::Add(adding) if adding.again.is_some() => "Account updated",
-            Asks::Add(_) => "Account added",
-            Asks::Rename(..) => "Account renamed",
-            Asks::Remove(_) => "Account removed",
+            Asks::Add(adding) if adding.again.is_some() => say!(account_updated),
+            Asks::Add(_) => say!(account_added),
+            Asks::Rename(..) => say!(account_renamed),
+            Asks::Remove(_) => say!(account_removed),
         }
     }
 
@@ -33,7 +33,7 @@ impl Form {
         }
         let signs_in = matches!(&self.asks, Asks::Add(adding) if adding.page(served).is_some());
         let waits_for_a_code = signs_in & !self.is_busy(served);
-        waits_for_a_code.then(|| design::Said::polite(ui::SIGN_IN))
+        waits_for_a_code.then(|| design::Said::polite(say!(open_sign_in_page_and)))
     }
 }
 
@@ -60,7 +60,7 @@ impl Models {
             News::Moved { account, was } => {
                 let (at, of) = self.place_of(account).filter(|(at, _)| at != was)?;
                 let title = words::title(self.told(account)?);
-                format!("{title} is now {at} of {of}")
+                say!(title_is_now_at_of, title, at, of)
             }
         };
         Some(design::Said::polite(said))

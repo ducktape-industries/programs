@@ -14,7 +14,7 @@ pub fn bytes(program: &str, payload: &[u8]) -> Description {
     Description {
         title: view::described::sized(program, payload.len() as u64),
         fields: vec![Field {
-            label: "bytes".into(),
+            label: say!(bytes_in_text).into(),
             value: Value::bytes(payload),
         }],
     }
@@ -23,9 +23,12 @@ pub fn bytes(program: &str, payload: &[u8]) -> Description {
 /// Bytes as a person reads a size: `12 bytes`, `450 KB`, `1.8 MB`.
 pub fn size(bytes: u64) -> String {
     match bytes {
-        0..=1023 => plural(bytes, "byte", "bytes"),
-        1024..=1_048_575 => format!("{} KB", bytes / 1024),
-        _ => format!("{:.1} MB", bytes as f64 / 1_048_576.0),
+        0..=1023 => say!(bytes, bytes),
+        1024..=1_048_575 => say!(bytes_kb, bytes = bytes / 1024),
+        _ => say!(
+            megabytes,
+            megabytes = format_args!("{:.1}", bytes as f64 / 1_048_576.0)
+        ),
     }
 }
 
@@ -35,9 +38,13 @@ pub const PREVIEW: usize = 32;
 
 pub fn preview(len: u64, preview: &[u8]) -> String {
     match len {
-        0 => "0 bytes".into(),
+        0 => say!(n0_bytes).into(),
         len if len <= PREVIEW as u64 => short_hex(&abi::hex(preview)),
-        _ => format!("{len} bytes · {}", short_hex(&abi::hex(preview))),
+        _ => say!(
+            bytes_and_preview,
+            bytes = len,
+            preview = short_hex(&abi::hex(preview))
+        ),
     }
 }
 
@@ -79,7 +86,7 @@ pub fn short(raw: &[u8]) -> String {
     short_hex(&abi::hex(raw))
 }
 
-pub use view::design::{ago, date, grouped, plural, short_hex};
+pub use view::design::{ago, date, grouped, short_hex};
 
 /// How long `blocks` take at the node's block time, in whole minutes.
 pub fn minutes(blocks: u64, block_time_ms: u64) -> u64 {

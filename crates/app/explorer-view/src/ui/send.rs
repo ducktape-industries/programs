@@ -11,7 +11,7 @@ const OP_W: Pixels = px(560.);
 pub(super) fn opener(cx: Cx, theme: &Theme) -> AnyElement {
     press(
         "explorer-send-open",
-        words::SEND_AN_OP,
+        say!(send_op),
         cx,
         theme,
         |view, window, cx| {
@@ -26,12 +26,12 @@ pub(super) fn form(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> O
     let sending = sending.get();
     let reread = cx.listener(|view: &mut Explorer, _: &TextChange, _, cx| view.read_op(cx));
     let field = design::field_box(
-        Input::new("explorer-send-op", &sending.op, words::OP),
+        Input::new("explorer-send-op", &sending.op, say!(op)),
         &design::POINTER,
         theme,
     )
     .w(OP_W)
-    .placeholder(words::OP_HINT)
+    .placeholder(say!(json_as_network_schema_shows_it))
     .on_change(reread);
     let send = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.send_op(cx));
     let close = cx.listener(|view: &mut Explorer, _: &ClickEvent, window, cx| {
@@ -43,9 +43,9 @@ pub(super) fn form(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> O
             view.copy(link.clone(), COPY_SENT, cx)
         });
         let answer = view.here.answers.of(COPY_SENT, cx);
-        design::button(COPY_SENT, "Copy link", ladder, theme, copy)
+        design::button(COPY_SENT, say!(copy_link), ladder, theme, copy)
             .kind(design::Kind::Outline)
-            .result(words::LINK_COPIED, answer)
+            .result(say!(link_copied), answer)
     });
     Some(
         div()
@@ -77,13 +77,13 @@ pub(super) fn form(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> O
                     .flex()
                     .gap(design::space::SM)
                     .child(
-                        design::button("explorer-send-submit", words::SEND, ladder, theme, send)
+                        design::button("explorer-send-submit", say!(send), ladder, theme, send)
                             .kind(design::Kind::Primary)
                             .enabled(sending.ready()),
                     )
                     .children(copy)
                     .child(
-                        design::button("explorer-send-close", "Close", ladder, theme, close)
+                        design::button("explorer-send-close", say!(close), ladder, theme, close)
                             .kind(design::Kind::Outline),
                     ),
             )
@@ -102,7 +102,7 @@ fn said(view: &Explorer, sending: &Sending, cx: Cx, theme: &Theme) -> Option<Any
     match &sending.read {
         Read::Empty => None,
         Read::Reading => {
-            Some(design::reading("explorer-send-read", words::READING_OP, theme).into_any_element())
+            Some(design::reading("explorer-send-read", say!(reading_op), theme).into_any_element())
         }
         Read::Unread(why) => Some(quiet(why.clone(), theme.danger)),
         Read::Op { said, .. } => Some(described(view, said, cx, theme)),

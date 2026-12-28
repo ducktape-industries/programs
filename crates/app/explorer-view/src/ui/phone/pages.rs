@@ -11,7 +11,6 @@ use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use crate::accounts::AccountList;
-use crate::decode::plural;
 use crate::state::landed;
 use crate::words::{self, unindexed};
 use crate::{Cx, Explorer, Route, TxList};
@@ -48,12 +47,9 @@ pub(super) fn chain_gate(view: &Explorer, cx: Cx, k: &Look) -> Option<AnyElement
     }
     Some(match &view.chain.failed {
         Some(sentence) => refused(sentence, cx, k),
-        None => crate::ui::rows_to_come(
-            "explorer-loading",
-            words::READING_CHAIN,
-            &k.theme,
-            &k.ladder,
-        ),
+        None => {
+            crate::ui::rows_to_come("explorer-loading", say!(reading_chain), &k.theme, &k.ladder)
+        }
     })
 }
 
@@ -76,14 +72,14 @@ fn overview(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
     };
     let all_blocks = more_link(
         "explorer-all-blocks",
-        words::ALL_BLOCKS,
+        say!(all_blocks),
         Route::Blocks,
         cx,
         k,
     );
     let all_txs = more_link(
         "explorer-all-txs",
-        words::ALL_TRANSACTIONS,
+        say!(all_transactions),
         Route::Transactions(None),
         cx,
         k,
@@ -92,7 +88,7 @@ fn overview(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         .child(facts("explorer-stats", view.overview_facts(), k))
         .child(section(
             "explorer-latest-blocks-heading",
-            "Latest activity",
+            say!(latest_activity),
             Some(all_blocks),
             k,
         ))
@@ -102,7 +98,7 @@ fn overview(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         ))
         .child(section(
             "explorer-latest-txs-heading",
-            "Latest transactions",
+            say!(latest_transactions),
             Some(all_txs),
             k,
         ))
@@ -119,7 +115,7 @@ fn blocks(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
     scroller("explorer-page")
         .child(section(
             "explorer-blocks-heading",
-            "Blocks",
+            say!(blocks),
             Some(aside(words::last_blocks(held(view)), k)),
             k,
         ))
@@ -137,7 +133,7 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
             TxList::To(program.to_owned()),
             words::transactions_to(program),
         ),
-        None => (TxList::Window, "Transactions".to_owned()),
+        None => (TxList::Window, say!(transactions).to_owned()),
     };
     let matching = view.shown_count(&of);
     let reading = view.shown_goes_on(&of);
@@ -205,7 +201,7 @@ fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         Err(None) => {
             return crate::ui::rows_to_come(
                 "explorer-accounts-loading",
-                words::READING_ACCOUNTS,
+                say!(reading_accounts),
                 &k.theme,
                 &k.ladder,
             );
@@ -231,7 +227,7 @@ fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
                 |index| match list.accounts.rows().get(index) {
                     Some(account) => account_line(view, &list, account, cx, &look),
                     None => account_row("explorer-accounts-more".into(), &look).child(
-                        design::reading("reading", words::READING_ACCOUNTS, &look.theme),
+                        design::reading("reading", say!(reading_accounts), &look.theme),
                     ),
                 };
             range.map(row).collect::<Vec<_>>()
@@ -246,7 +242,12 @@ fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         .min_h_0()
         .flex()
         .flex_col()
-        .child(section("explorer-accounts-heading", "Accounts", counted, k))
+        .child(section(
+            "explorer-accounts-heading",
+            say!(accounts),
+            counted,
+            k,
+        ))
         .children(refusal)
         .child(rows)
         .into_any_element()
@@ -269,7 +270,7 @@ fn account_line(
     let about = format!(
         "#{number} · {} · {}",
         view.kind_of(account),
-        plural(account.keys().len() as u64, "device", "devices")
+        say!(devices, account = account.keys().len())
     );
     let says = about.replace(" · ", ", ");
     let row = account_row(format!("explorer-account-{number}"), k);

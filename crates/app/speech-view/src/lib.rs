@@ -1,6 +1,10 @@
 //! Speech: a person talks to an agent through the speech program's model, the app's own microphone
 //! and speaker on a WebRTC call (`voice.*`). This is the screen: whom to call, the language, the
 //! budget. The call itself is `call.rs`'s, one value from Talk to the next Talk.
+
+#[macro_use(as_is, say)]
+extern crate view as _;
+
 use std::cell::Ref;
 use std::fmt::Display;
 use std::rc::Rc;
@@ -31,7 +35,6 @@ use call::{Call, Told, With};
 export_view!(Voice);
 
 pub const CENTS_PER_MINUTE: u64 = 5;
-const CUT: &str = "this screen was closed or updated during the call";
 
 /// The language the voice model answers in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,17 +50,17 @@ impl Language {
 
     pub fn label(self) -> &'static str {
         match self {
-            Language::Auto => "Auto",
-            Language::Korean => "한국어",
-            Language::English => "English",
+            Language::Auto => say!(auto),
+            Language::Korean => as_is!("한국어"),
+            Language::English => say!(english),
         }
     }
 
     fn told(self) -> &'static str {
         match self {
-            Language::Auto => "From now on, answer in the language the person speaks.",
-            Language::Korean => "From now on, speak Korean.",
-            Language::English => "From now on, speak English.",
+            Language::Auto => as_is!("From now on, answer in the language the person speaks."),
+            Language::Korean => as_is!("From now on, speak Korean."),
+            Language::English => as_is!("From now on, speak English."),
         }
     }
 }
@@ -130,6 +133,7 @@ impl View for Voice {
     const NAME: &'static str = "Speech";
     const GROUP: &'static str = "More";
     const DESCRIPTION: &'static str = "Talk to an agent by voice: the voice model answers what it can and hands the rest to the agent, whose reply it speaks. Every step shows live, with what the call costs.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/audio-lines.svg";
     const TINT: Tint = Tint::Violet;
     const CAPABILITIES: &'static [Capability] = &[
@@ -183,7 +187,7 @@ impl View for Voice {
             let names = self.accounts.names().clone();
             call.update(cx, |call, cx| {
                 call.attach(names, cx);
-                call.finish(CUT.to_owned(), cx);
+                call.finish(say!(this_screen_was_closed_or).to_owned(), cx);
             });
         }
     }
@@ -265,7 +269,7 @@ async fn barred(host: Host, channel: String, agent: u64) -> Result<Option<String
         channel_id: channel.clone(),
     };
     let Some(room) = host.query(asked).await? else {
-        return Ok(Some("the huddle's room is gone".to_owned()));
+        return Ok(Some(say!(huddles_room_is_gone).to_owned()));
     };
     let principal = Principal::Account(agent);
     let seats = chat_contract::ask::Seated {
@@ -274,14 +278,12 @@ async fn barred(host: Host, channel: String, agent: u64) -> Result<Option<String
     };
     let seated = !host.query(seats).await?.is_empty();
     let admitted = room.channel.admits(&principal, seated);
-    Ok((!admitted).then(|| {
-        "only this room's members post here, and its owner hasn't seated the agent".to_owned()
-    }))
+    Ok((!admitted).then(|| say!(only_this_rooms_members_post).to_owned()))
 }
 
 fn called(names: &Names, account: u64) -> String {
     let face = names.face(&view::accounts::Principal::Account(account));
-    face.map_or_else(|| format!("Account {account}"), |face| face.name.clone())
+    face.map_or_else(|| say!(account_account, account), |face| face.name.clone())
 }
 
 pub fn cents(billed_ms: u64) -> f64 {
@@ -372,7 +374,7 @@ impl Voice {
 
     pub fn agent_name(&self) -> String {
         let other = self.other();
-        other.map_or_else(|| "Agent".to_owned(), |other| self.name(other))
+        other.map_or_else(|| say!(agent).to_owned(), |other| self.name(other))
     }
 
     fn list_rooms(&mut self, cx: &mut Context<Self>) {
@@ -419,15 +421,15 @@ impl Voice {
 
     pub(crate) fn unread_words(&self) -> Option<String> {
         let why = design::sentence(self.unread()?);
-        Some(format!("Couldn't read who these rooms are with: {why}"))
+        Some(say!(couldnt_read_who_these_rooms, why))
     }
 
     pub(crate) fn mute(&mut self, cx: &mut Context<Self>) {
         self.on_call(cx, Call::mute);
         let is_muted = self.shown().is_some_and(|call| call.muted);
         self.telling.results.say(match is_muted {
-            true => "Muted",
-            false => "Unmuted",
+            true => say!(muted),
+            false => say!(unmuted),
         });
         cx.notify();
     }
@@ -504,11 +506,15 @@ impl Voice {
         match (self.barred.ready(), unread) {
             (Some(why), _) => {
                 let why = why.as_ref()?;
-                Some(format!("{} can't answer here: {why}.", self.agent_name()))
+                Some(say!(
+                    agent_name_cant_answer_here_why,
+                    agent_name = self.agent_name(),
+                    why
+                ))
             }
             (None, Some(refusal)) => {
                 let why = design::sentence(refusal);
-                Some(format!("Couldn't read who may post in this room: {why}"))
+                Some(say!(couldnt_read_who_may_post, why))
             }
             (None, None) => None,
         }
@@ -550,8 +556,8 @@ impl Voice {
         match told {
             Told::Closed if is_the_last => cx.host().farewell::<SpeechProgram>(None),
             Told::Unposted(why) if !is_the_last => {
-                let why = format!("the last call's asks may not have reached the agent: {why}");
-                self.on_call(cx, |call, cx| call.problem("Chat", why, cx));
+                let why = say!(last_calls_asks_may_not, why);
+                self.on_call(cx, |call, cx| call.problem(say!(chat), why, cx));
             }
             Told::Closed | Told::Unposted(_) => {}
         }
@@ -653,7 +659,7 @@ impl Voice {
     }
 
     fn budget_saved(&mut self, saving: &Rc<()>, saved: &Ended, cx: &mut Context<Self>) {
-        let why = why_not(&cx.host(), "the budget", saved);
+        let why = why_not(&cx.host(), say!(the_budget), saved);
         let waits = |budget: &Budget| {
             let out = budget.saving.as_ref();
             out.is_some_and(|out| Rc::ptr_eq(out, saving))
@@ -665,7 +671,7 @@ impl Voice {
             (Some(why), Some(budget)) => budget.problem = Some(design::capital(&why)),
             (_, budget) => {
                 *budget = None;
-                self.telling.results.say("Budget saved");
+                self.telling.results.say(say!(budget_saved));
             }
         }
         cx.notify();
@@ -679,10 +685,10 @@ pub fn budget_cents(typed: &str) -> Result<Option<u64>, String> {
     }
     let dollars: f64 = typed
         .parse()
-        .map_err(|_| format!("“{typed}” is not an amount in dollars, like 10 or 12.50"))?;
+        .map_err(|_| say!(typed_is_not_amount_in, typed))?;
     let usable = dollars.is_finite() && dollars >= 0.;
     if !usable {
-        return Err("The top-up is an amount of zero dollars or more.".to_owned());
+        return Err(say!(top_up_is_amount_of).to_owned());
     }
     Ok(Some((dollars * 100.).round() as u64))
 }
@@ -705,10 +711,12 @@ fn why_not(host: &Host, what: &str, ended: &Ended) -> Option<String> {
     match ended {
         Ended::Applied(_) => None,
         Ended::Refused(refusal) | Ended::Unsent(refusal) => Some(refused(host, what, refusal)),
-        Ended::Lost => Some(failed(host, what, "the network didn’t take it in time")),
+        Ended::Lost => Some(failed(host, what, say!(network_didnt_take_it_in))),
         Ended::Unknown => {
-            let why = "no answer came back, so it may or may not have gone through";
+            let why = say!(no_answer_came_back_so);
             Some(failed(host, what, why))
         }
     }
 }
+
+view::sentences!();

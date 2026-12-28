@@ -200,7 +200,7 @@ impl Listed {
         let lately = self.lately.as_ref()?;
         Some(match &lately.calls {
             Some(calls) => crate::words::called_lately(calls.iter().sum(), DAYS),
-            None => "Reading its last days".to_owned(),
+            None => say!(reading_its_last_days).to_owned(),
         })
     }
 

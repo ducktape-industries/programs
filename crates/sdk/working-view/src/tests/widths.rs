@@ -1,7 +1,7 @@
 //! Where a line's words fall at a phone's widths, in each language, laid out as the app lays it.
 use store::standings::Tone;
+use view::sentence::Speech;
 use view::testing::laid::{LETTER, laid as laid_out};
-use view::{Tongue, says};
 
 use super::*;
 
@@ -40,8 +40,8 @@ fn laid(line: &Line, title: Option<&str>, width: f32) -> Vec<Cell> {
 }
 
 fn in_each_language(reads: impl Fn()) {
-    for tongue in [Tongue::English, Tongue::Korean] {
-        tongue.saying(&reads);
+    for language in ["en", "ko"] {
+        Speech::brought(language).saying(&reads);
     }
 }
 
@@ -74,7 +74,7 @@ fn whom_a_thing_waits_on_is_whole_beside_a_title_cut_short() {
             panic!("{cells:#?}");
         };
         let said = [&state.says, &whom.says, &title.says, &ago.says];
-        let waits = says!("Waiting on", "기다리는 중:");
+        let waits = say!(waiting_on);
         assert_eq!(said, [waits, "tech", LONG, &design::ago(780_000, 0)]);
         assert!(
             state.is_whole() && whom.is_whole() && ago.is_whole(),

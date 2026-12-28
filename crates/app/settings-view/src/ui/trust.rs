@@ -85,7 +85,7 @@ fn running(
         return Vec::new();
     };
     let open = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.open_reports(cx));
-    let lines = design::row_words(design::row_title(words::REPORTS, ladder, theme)).child(said(
+    let lines = design::row_words(design::row_title(say!(reports), ladder, theme)).child(said(
         words::runs(others, new),
         ladder,
         theme,
@@ -93,7 +93,7 @@ fn running(
     let reports = row("settings/running/reports".into(), ladder, theme)
         .child(lines)
         .child(
-            design::button("settings/running/open", words::REPORTS, ladder, theme, open)
+            design::button("settings/running/open", say!(reports), ladder, theme, open)
                 .kind(Kind::Outline)
                 .leads_to(view.reports_link()),
         );
@@ -128,7 +128,7 @@ fn blocked(
     };
     let mut section = vec![head(
         "settings/blocked",
-        words::BLOCKED_ACCOUNTS.into(),
+        say!(blocked_accounts).into(),
         Some(count),
         ladder,
         theme,
@@ -165,7 +165,7 @@ fn blocked(
         std::iter::once(row).chain(refused)
     }));
     let show = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.more_blocked(cx));
-    let names = ("settings/blocked/more", "blocked accounts");
+    let names = ("settings/blocked/more", say!(blocked_accounts_in_text));
     let more = design::show_more(blocked.further(), names, ladder, theme, show);
     section.extend(more.map(IntoElement::into_any_element));
     section
@@ -183,7 +183,7 @@ fn deleting(
     vec![
         head(
             "settings/delete",
-            words::DELETE_ACCOUNT.into(),
+            say!(delete_account).into(),
             None,
             ladder,
             theme,
@@ -193,7 +193,7 @@ fn deleting(
             .child(
                 design::button(
                     "settings/delete/begin",
-                    words::DELETE_ACCOUNT,
+                    say!(delete_account),
                     ladder,
                     theme,
                     begin,
@@ -214,13 +214,13 @@ pub(crate) fn over(
     let open = view.governed.deleting.as_ref().zip(view.person());
     let dialog = open.map(|(deleting, account)| {
         let keep = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.keep_account(cx));
-        let keep = design::button("settings/delete/keep", words::CANCEL, ladder, theme, keep)
+        let keep = design::button("settings/delete/keep", say!(cancel), ladder, theme, keep)
             .kind(Kind::Quiet)
             .enabled(!deleting.busy());
         let end = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.delete_account(cx));
         let end = design::button(
             "settings/delete/confirm",
-            words::DELETE_ACCOUNT,
+            say!(delete_account),
             ladder,
             theme,
             end,
@@ -239,7 +239,7 @@ pub(crate) fn over(
             theme,
         )
         .says(ends, ladder, theme)
-        .says(words::WHAT_A_DELETE_LEAVES, ladder, theme)
+        .says(say!(your_name_and_what_you), ladder, theme)
         .holds(design::field(typed, ladder, theme).label(label))
         .refused(
             deleting.problem.as_ref(),

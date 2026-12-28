@@ -1,0 +1,14 @@
+{
+  "a_network_may_word": {
+    "enum_variants": "enum · {variants, plural, one {# variant} other {# variants}}",
+    "field_in_within": "{field}, in {within}",
+    "fields": "{fields, plural, one {# field} other {# fields}}",
+    "name_tag_no_fields": "{name}, {tag}, no fields",
+    "no_fields": "no fields",
+    "record_what_each_field_holds": "{record}, what each field holds",
+    "struct_fields": "struct · {fields, plural, one {# field} other {# fields}}",
+    "types": "{record, plural, one {# type} other {# types}}",
+    "variants": "{variants, plural, one {# variant} other {# variants}}"
+  },
+  "no_network_may_word": {}
+}

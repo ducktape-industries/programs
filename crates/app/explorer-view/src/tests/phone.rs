@@ -684,11 +684,7 @@ fn an_accounts_activity_says_reading_then_why_it_was_refused() {
         cx.simulate_touch(touch);
         cx.run_until_parked();
         shows(&cx, "laptop");
-        assert!(
-            !cx.has_text(crate::words::NOT_USED_LATELY),
-            "{:?}",
-            cx.texts()
-        );
+        assert!(!cx.has_text(say!(not_used_lately)), "{:?}", cx.texts());
     }
     let cx = opened_over("account/3", |cx| {
         cx.host()
@@ -696,11 +692,7 @@ fn an_accounts_activity_says_reading_then_why_it_was_refused() {
     });
     shows(&cx, "This network runs no program called activity.");
     assert!(has_a_dash(&cx), "{:?}", cx.texts());
-    assert!(
-        !cx.has_text(crate::words::NOT_USED_LATELY),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(!cx.has_text(say!(not_used_lately)), "{:?}", cx.texts());
 }
 
 #[test]

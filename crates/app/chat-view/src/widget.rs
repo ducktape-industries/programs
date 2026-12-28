@@ -10,7 +10,7 @@ use chat_contract::Principal;
 use serde::Deserialize;
 use serde_json::Value;
 use view::accounts::{Names, unnamed};
-use view::{Hsla, Theme, says};
+use view::{Hsla, Theme};
 
 pub(crate) use live::{Shown, Text, Widgets};
 pub(crate) use schema::check;
@@ -204,15 +204,7 @@ pub(crate) fn tone(theme: &Theme, name: Option<&str>) -> Option<Hsla> {
 pub(crate) fn parse(text: &str) -> Result<Widget, String> {
     let widget: Widget = toml::from_str(text).map_err(|error| error.to_string())?;
     let shape = &widget.view;
-    let needs = |field: &str| {
-        says!(
-            format!("a {} widget needs `{field}`", shape.kind.name()),
-            format!(
-                "{} 위젯에는 `{field}` 값이 있어야 합니다",
-                shape.kind.name()
-            )
-        )
-    };
+    let needs = |field: &str| say!(kind_widget_needs_field, kind = shape.kind.name(), field);
     let unknown = shape.tone_names().find(|name| !TONES.contains(name));
     let unknown = unknown.map(str::to_owned);
     match shape.kind {
@@ -222,19 +214,11 @@ pub(crate) fn parse(text: &str) -> Result<Widget, String> {
         Kind::Table if shape.columns.is_empty() => Err(needs("columns")),
         Kind::Stat if shape.value.is_none() => Err(needs("value")),
         Kind::Text if widget.source.text.is_none() => Err(needs("[source.text]")),
-        _ if widget.source.cursor.is_some() && widget.source.rows.is_empty() => Err(says!(
-            "`cursor` needs `rows` to name the list beside the reply's `next`",
-            "`cursor`를 쓰려면 응답에서 `next`와 같은 단계에 있는 목록의 경로를 `rows`에 지정하세요"
-        )
-        .into()),
+        _ if widget.source.cursor.is_some() && widget.source.rows.is_empty() => {
+            Err(say!(cursor_needs_rows_to_name).into())
+        }
         _ => match unknown {
-            Some(name) => Err(says!(
-                format!("`{name}` is no tone; a tone is one of {}", TONES.join(", ")),
-                format!(
-                    "지원하지 않는 톤: `{name}`. 사용 가능한 톤: {}",
-                    TONES.join(", ")
-                )
-            )),
+            Some(name) => Err(say!(name_is_no_tone_tone, name, join = TONES.join(", "))),
             None => Ok(widget),
         },
     }
@@ -396,10 +380,7 @@ pub(crate) fn put(query: &mut Value, path: &str, value: Value) -> Result<(), Str
     let mut steps = path.split('.').peekable();
     while let Some(step) = steps.next() {
         let Value::Object(fields) = here else {
-            return Err(says!(
-                format!("the query has no object at `{step}` of `{path}`"),
-                format!("쿼리 경로 `{path}`의 `{step}`에 객체가 없습니다")
-            ));
+            return Err(say!(query_has_no_object_at, step, path));
         };
         if steps.peek().is_none() {
             fields.insert(step.to_owned(), value);
@@ -409,11 +390,7 @@ pub(crate) fn put(query: &mut Value, path: &str, value: Value) -> Result<(), Str
             .entry(step.to_owned())
             .or_insert_with(|| Value::Object(Default::default()));
     }
-    Err(says!(
-        "the cursor names no field",
-        "커서가 가리키는 필드가 없습니다"
-    )
-    .into())
+    Err(say!(cursor_names_no_field).into())
 }
 
 pub(crate) fn next_beside(rows: &str) -> String {

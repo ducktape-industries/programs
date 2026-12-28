@@ -12,7 +12,6 @@ use crate::Settings;
 use crate::actions::ended;
 use crate::photo::Photo;
 use crate::state::{Form, Problem};
-use crate::words;
 use identity_contract::Op;
 
 const KIND: &str = "avatar";
@@ -112,7 +111,7 @@ impl Settings {
                 Err(refusal) => return Ended::Unsent(refusal),
             };
             let Some(digest) = held.first().copied() else {
-                let nothing = "the host held no blob for the picture".into();
+                let nothing = say!(host_held_no_blob_for).into();
                 return Ended::Unsent(view::host::malformed(nothing));
             };
             let op = Op::SetAvatar {
@@ -121,7 +120,7 @@ impl Settings {
             };
             ended(host, op).await
         };
-        self.set_avatar(set, |view| &mut view.change_photo, words::PHOTO_SAVED, cx);
+        self.set_avatar(set, |view| &mut view.change_photo, say!(photo_changed), cx);
     }
 
     pub(crate) fn remove_photo(&mut self, number: u64, cx: &mut Context<Self>) {
@@ -135,7 +134,7 @@ impl Settings {
         self.photo_of = Some(number);
         self.change_photo.problem = None;
         let set = ended(cx.host(), op);
-        self.set_avatar(set, |view| &mut view.remove_photo, words::PHOTO_REMOVED, cx);
+        self.set_avatar(set, |view| &mut view.remove_photo, say!(photo_removed), cx);
     }
 
     fn set_avatar(

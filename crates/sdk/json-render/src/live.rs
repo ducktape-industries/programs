@@ -21,9 +21,6 @@ use crate::pointer;
 use crate::spec::{Element, Spec};
 use crate::surface::{Drawn, Surface, Surfaces, notify_all};
 
-const NOT_VISIBLE: &str = "Not visible to you";
-const NOT_READ_YET: &str = "Not read yet";
-const NOT_READ: &str = "Not read";
 const WAITS: &str = "…";
 const UNREAD: &str = "–";
 
@@ -53,16 +50,16 @@ impl Absent {
         match self {
             Self::Waits => WAITS,
             Self::Unread => UNREAD,
-            Self::Hidden => NOT_VISIBLE,
+            Self::Hidden => say!(not_visible_to_you),
         }
     }
 
     /// The same in the place of a name, which is heard as well as seen.
     pub(crate) fn name(self) -> &'static str {
         match self {
-            Self::Waits => NOT_READ_YET,
-            Self::Unread => NOT_READ,
-            Self::Hidden => NOT_VISIBLE,
+            Self::Waits => say!(not_read_yet),
+            Self::Unread => say!(not_read),
+            Self::Hidden => say!(not_visible_to_you),
         }
     }
 }
@@ -442,24 +439,24 @@ impl Surface {
             return None;
         }
         let as_written = match written {
-            Some(at) => format!("As written · {}", design::date(at)),
-            None => "As written".to_owned(),
+            Some(at) => say!(as_written_at, at = design::date(at)),
+            None => say!(as_written).to_owned(),
         };
         let mut said: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut why: BTreeSet<String> = BTreeSet::new();
         for (path, question) in &spec.queries {
             let heard = question.as_ref().map(|it| self.heard(path, it));
             let words = match heard {
-                Ok(Some(Heard::Live)) if !self.asks().away => "Live".to_owned(),
-                Ok(Some(Heard::Live)) => "As last read".to_owned(),
+                Ok(Some(Heard::Live)) if !self.asks().away => say!(live).to_owned(),
+                Ok(Some(Heard::Live)) => say!(as_last_read).to_owned(),
                 Ok(Some(Heard::Before(refusal))) => {
                     why.extend(refusal.clone());
-                    "As last read".to_owned()
+                    say!(as_last_read).to_owned()
                 }
-                Ok(Some(Heard::Hidden)) => NOT_VISIBLE.to_owned(),
+                Ok(Some(Heard::Hidden)) => say!(not_visible_to_you).to_owned(),
                 _ if self.is_written(path) => as_written.clone(),
-                Ok(None) => NOT_READ_YET.to_owned(),
-                Ok(Some(Heard::Refused(_))) | Err(_) => NOT_READ.to_owned(),
+                Ok(None) => say!(not_read_yet).to_owned(),
+                Ok(Some(Heard::Refused(_))) | Err(_) => say!(not_read).to_owned(),
             };
             match heard {
                 Ok(Some(Heard::Refused(refusal))) => why.extend([refusal.clone()]),
@@ -469,13 +466,13 @@ impl Surface {
             said.entry(words).or_default().push(path.clone());
         }
         let one = said.len() == 1;
-        let is_live_in_part = said.remove("Live").is_some_and(|_| !one);
+        let is_live_in_part = said.remove(say!(live)).is_some_and(|_| !one);
         let mut line = Vec::new();
         match (one, is_live_in_part) {
-            (true, _) if said.is_empty() => line.push("Live".to_owned()),
+            (true, _) if said.is_empty() => line.push(say!(live).to_owned()),
             (true, _) => line.extend(said.into_keys()),
             (false, live) => {
-                line.extend(live.then(|| "Live in part".to_owned()));
+                line.extend(live.then(|| say!(live_in_part).to_owned()));
                 let parts = said.into_iter();
                 line.extend(parts.map(|(words, paths)| {
                     let titles = paths.iter().map(|path| title_of(&spec, path));

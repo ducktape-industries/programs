@@ -23,13 +23,18 @@ const LABEL: f64 = 72.;
 const NEAR: usize = 6;
 
 pub(super) fn hour_said(time: u64) -> String {
-    design::clock(time).replace(":00", "")
+    design::hour(time)
+}
+
+fn is_midnight(time: u64) -> bool {
+    const DAY: u64 = 86_400_000;
+    design::local(time).is_multiple_of(DAY)
 }
 
 fn mark(time: u64) -> String {
-    match hour_said(time).as_str() {
-        "12 AM" => "midnight".to_owned(),
-        hour => hour.to_owned(),
+    match is_midnight(time) {
+        true => say!(midnight).to_owned(),
+        false => hour_said(time),
     }
 }
 
@@ -120,15 +125,15 @@ impl Strip {
             }
         };
         let is_near = |one: usize, other: usize| one.abs_diff(other) * NEAR <= last;
-        let midnight = (1..last).find(|column| mark(self.hours.begins(*column)) == "midnight");
+        let midnight = (1..last).find(|column| is_midnight(self.hours.begins(*column)));
         let midnight = midnight.filter(|column| !is_near(*column, 0) && !is_near(*column, last));
         let ends = match self.hours.goes_on {
-            true => "now".to_owned(),
+            true => say!(now_in_text).to_owned(),
             false => mark(self.hours.begins(last)),
         };
         let marks = [
             Some((0, mark(self.hours.begins(0)))),
-            midnight.map(|column| (column, "midnight".to_owned())),
+            midnight.map(|column| (column, say!(midnight).to_owned())),
             Some((last, ends)),
         ];
         let marks = marks.into_iter().flatten().map(|(column, said)| {
@@ -167,7 +172,7 @@ impl Strip {
         let heard = cx.listener(|view: &mut Agents, hand: &Hand, _, cx| {
             view.hand_on_the_hours(*hand, cx);
         });
-        let strip = under_hand(UNDER_HAND, "The hours it ran", hand, ladder, theme, heard);
+        let strip = under_hand(UNDER_HAND, say!(hours_it_ran), hand, ladder, theme, heard);
         let strip = strip.gap(sizes.gap).at(self.read);
         let columns = 0..self.hours.steps.len();
         let strip = columns.fold(strip, |strip, column| {

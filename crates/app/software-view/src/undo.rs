@@ -20,30 +20,30 @@ pub struct Undo {
     pub no_way_back: Option<NoWayBack>,
 }
 
+fn named(roles: &[String]) -> String {
+    let roles: Vec<&str> = roles.iter().map(String::as_str).collect();
+    joined(&roles)
+}
+
 pub fn why_not(title: &str, why: &NoWayBack, is_done: bool) -> String {
-    let (changes, takes, the_older) = match is_done {
-        true => ("changed", "took", "the version before it"),
-        false => ("changes", "takes", "the version that runs now"),
-    };
-    let because = match why {
-        NoWayBack::Unsaid => {
-            format!("{the_older} does not say how it keeps its records")
+    let because = match (why, is_done) {
+        (NoWayBack::Unsaid, true) => say!(version_before_it_does_not_say).to_owned(),
+        (NoWayBack::Unsaid, false) => say!(version_that_runs_now_does_not).to_owned(),
+        (NoWayBack::Moves(_) | NoWayBack::Keeps(_), true) => {
+            say!(it_changed_how_title_keeps, title)
         }
-        NoWayBack::Moves(_) | NoWayBack::Keeps(_) => format!(
-            "it {changes} how {title} keeps its records, and the version before it cannot read them"
-        ),
-        NoWayBack::Fills(roles) => {
-            let role = match roles.len() {
-                1 => "role",
-                _ => "roles",
-            };
-            let roles: Vec<&str> = roles.iter().map(String::as_str).collect();
-            let roles = joined(&roles);
-            format!("it {takes} on the {roles} {role}, which the version before it does not fill")
+        (NoWayBack::Moves(_) | NoWayBack::Keeps(_), false) => {
+            say!(it_changes_how_title_keeps, title)
         }
-        NoWayBack::Unread(_) => "its code could not be checked".to_owned(),
+        (NoWayBack::Fills(roles), true) => {
+            say!(it_took_on_roles, roles = named(roles), count = roles.len())
+        }
+        (NoWayBack::Fills(roles), false) => {
+            say!(it_takes_on_roles, roles = named(roles), count = roles.len())
+        }
+        (NoWayBack::Unread(_), _) => say!(its_code_could_not_be).to_owned(),
     };
-    format!("This update cannot be undone: {because}.")
+    say!(this_update_cannot_be_undone, because)
 }
 
 fn reason(title: &str, why: &NoWayBack) -> Reason {
@@ -140,10 +140,8 @@ async fn relied_on(
         };
         let needs = pack.title(&id);
         reasons.push(Reason::says(match could_go_back {
-            true => format!(
-                "{needs} needs this version. Undo the last update of {needs} first, then this one."
-            ),
-            false => format!("This update cannot be undone: {needs} needs this version."),
+            true => say!(needs_needs_this_version_undo, needs),
+            false => say!(this_update_cannot_be_undone_needs, needs),
         }));
     }
     reasons
@@ -157,7 +155,7 @@ async fn relies_on_the_newer(
     caller: &str,
 ) -> bool {
     let calls = codes.section(caller, CALLS_SECTION).await;
-    let calls = judge::calls(calls, "the code that runs").unwrap_or_default();
+    let calls = judge::calls(calls, say!(code_that_runs)).unwrap_or_default();
     calls.iter().any(|(named, built_against)| {
         let callee = judge::callee(named, |role| pack.filled_by(role, set));
         let calls_it = callee.is_ok_and(|callee| callee == versions.app);
@@ -181,7 +179,7 @@ pub(crate) async fn undo(
     let is_as_shown = pack.may_go_back(&app) == was_shown.as_ref();
     let can_be_sent = is_as_shown && !pack.is_to_change(&app);
     if !can_be_sent {
-        return Ok(Prepared::refused(CHANGED));
+        return Ok(Prepared::refused(CHANGED.said()));
     }
     pack.turn_back(&app);
     let asked = Asked::App(app.clone());
@@ -198,15 +196,13 @@ pub(crate) async fn undo(
     let others: Vec<&str> = others.map(|id| pack.title(id)).collect();
     if !others.is_empty() {
         let others = joined(&others);
-        return Ok(Prepared::refused(&format!(
-            "The version before it needs a newer {others} than runs here. Update {others} first, then undo this."
+        return Ok(Prepared::refused(&say!(
+            version_before_it_needs_newer,
+            others
         )));
     }
     let update = asking::update(&host, &pack, &checked).await?;
-    let says = format!(
-        "This undoes the last update of {}: the version before it comes back.",
-        pack.title(&app)
-    );
+    let says = say!(this_undoes_last_update_of, app = pack.title(&app));
     Ok(match Prepared::of(&update, &says) {
         Prepared::Asks(ask) => Prepared::Asks(asking::Ask {
             judged: Some(checked),

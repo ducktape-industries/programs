@@ -68,7 +68,7 @@ pub(crate) fn short(number: u64) -> String {
 
 pub(crate) fn took(ms: u64) -> String {
     match ms {
-        0..1_000 => format!("{ms} ms"),
+        0..1_000 => say!(ms_ms, ms),
         1_000..60_000 => format!("{:.1}s", ms as f64 / 1e3),
         60_000..3_600_000 => format!("{}m", ms / 60_000),
         _ => format!("{:.1}h", ms as f64 / 3.6e6),
@@ -116,7 +116,7 @@ pub(crate) fn tabs(
     };
     let shown = view.look.tabs();
     let at = shown.iter().position(|tab| *tab == picked);
-    let bar = design::composite("agent-tabs", Role::TabList, "Agent")
+    let bar = design::composite("agent-tabs", Role::TabList, say!(agent))
         .orientation(Orientation::Horizontal)
         .wrap()
         .active(at.unwrap_or(0), shown.len())
@@ -131,9 +131,9 @@ pub(crate) fn tabs(
         .enumerate()
         .map(|(index, tab)| {
             let label = match (tab, calls) {
-                (Tab::Conversations, _) => format!("Conversations · {conversations}"),
+                (Tab::Conversations, _) => say!(conversations_conversations, conversations),
                 (Tab::Record, _) => view.look.record().to_owned(),
-                (Tab::Calls, Some(calls)) => format!("Calls · {}", design::grouped(calls)),
+                (Tab::Calls, Some(calls)) => say!(calls_and_count, calls),
                 _ => tab.label().to_owned(),
             };
             let click = items.click(index);
@@ -162,7 +162,7 @@ fn range_bar(
     });
     let spans = design::segmented(
         "usage-span",
-        "Range",
+        say!(range),
         ladder,
         theme,
         picked,
@@ -171,14 +171,14 @@ fn range_bar(
     );
     let refresh = design::button(
         REFRESH,
-        "Refresh",
+        say!(refresh),
         ladder,
         theme,
         cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.usage_refresh(cx)),
     )
     .kind(design::Kind::Quiet)
     .busy(state.refreshes)
-    .result("Up to date", state.answers.of(REFRESH, cx))
+    .result(say!(up_to_date), state.answers.of(REFRESH, cx))
     .flush();
     let stale = state.data.refused().map(|why| {
         let again = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.usage_refresh(cx));
@@ -196,11 +196,21 @@ fn range_bar(
             .flex_wrap()
             .items_end()
             .gap(space::SM)
-            .child(date("usage-from", "Start date", &state.from, "Start · UTC"))
-            .child(date("usage-to", "End date", &state.to, "End · excluded"))
+            .child(date(
+                "usage-from",
+                say!(start_date),
+                &state.from,
+                say!(start_utc),
+            ))
+            .child(date(
+                "usage-to",
+                say!(end_date),
+                &state.to,
+                say!(end_excluded),
+            ))
             .child(design::button(
                 "usage-apply",
-                "Apply",
+                say!(apply),
                 ladder,
                 theme,
                 cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.usage_apply(cx)),
@@ -232,10 +242,10 @@ fn range_bar(
 
 fn before_words(span: Span) -> &'static str {
     match span {
-        Span::Day => "the 24 hours before",
-        Span::Week => "the 7 days before",
-        Span::Month => "the 30 days before",
-        Span::Custom => "the range before",
+        Span::Day => say!(n24_hours_before),
+        Span::Week => say!(n7_days_before),
+        Span::Month => say!(n30_days_before),
+        Span::Custom => say!(range_before),
     }
 }
 
@@ -243,9 +253,13 @@ fn change(now: u64, before: u64, span: Span) -> String {
     match share(now, before) {
         Some(ratio) => {
             let moved = (ratio - 1.) * 100.;
-            format!("{moved:+.0}% on {}", before_words(span))
+            say!(
+                moved_on_span,
+                moved = format_args!("{:+.0}", moved),
+                span = before_words(span)
+            )
         }
-        None => format!("none in {}", before_words(span)),
+        None => say!(none_in_span, span = before_words(span)),
     }
 }
 
@@ -267,7 +281,7 @@ fn reasons_note(data: &Dashboard) -> String {
         .take(2)
         .collect();
     match retried.is_empty() {
-        true => "model calls tried again".into(),
+        true => say!(model_calls_tried_again).into(),
         false => retried.join(" · "),
     }
 }
@@ -285,67 +299,70 @@ fn figures(
     let hit_moved = share(hit, read)
         .zip(share(hit_before, read_before))
         .map_or_else(
-            || "of input tokens".to_owned(),
-            |(now, before)| format!("{:+.1} pts of input tokens", (now - before) * 100.),
+            || say!(of_input_tokens).to_owned(),
+            |(now, before)| {
+                say!(
+                    before_pts_of_input_tokens,
+                    before = format_args!("{:+.1}", (now - before) * 100.)
+                )
+            },
         );
     let calls = whole.calls();
     let compactions_note = match whole.untokened_summaries {
-        0 => "compaction summaries".to_owned(),
-        count => format!("{} without a token count", design::grouped(count)),
+        0 => say!(compaction_summaries).to_owned(),
+        count => say!(count_without_token_count, count),
     };
     let mut shown = vec![
         (
             "tokens",
-            "Tokens",
+            say!(tokens),
             short(whole.tokens()),
             change(whole.tokens(), data.before.tokens(), span),
         ),
         (
             "response",
-            "Response time",
+            say!(response_time),
             quantile(&whole.response_time, 950),
-            format!("p95 · p50 {}", quantile(&whole.response_time, 500)),
+            say!(
+                p95_p50_response_time,
+                response_time = quantile(&whole.response_time, 500)
+            ),
         ),
         (
             "failure",
-            "Failure rate",
+            say!(failure_rate),
             percent(whole.failures(), calls),
-            format!(
-                "{} of {} model and tool {}",
-                design::grouped(whole.failures()),
-                design::grouped(calls),
-                if calls == 1 { "call" } else { "calls" }
-            ),
+            say!(whole_of_calls_model_and, whole = whole.failures(), calls),
         ),
-        ("cache", "Cache hit", percent(hit, read), hit_moved),
+        ("cache", say!(cache_hit), percent(hit, read), hit_moved),
     ];
     if !ladder.touch {
         let each = whole.tokens().checked_div(whole.responses).map_or_else(
             || "–".to_owned(),
-            |each| format!("{} tokens each", short(each)),
+            |each| say!(each_tokens_each, each = short(each)),
         );
         shown.extend([
             (
                 "responses",
-                "Responses",
+                say!(responses),
                 design::grouped(whole.responses),
                 each,
             ),
             (
                 "tools",
-                "Tool runs",
+                say!(tool_runs),
                 design::grouped(whole.tool_runs),
-                format!("{} running", took(whole.run_time.ms)),
+                say!(ms_running, ms = took(whole.run_time.ms)),
             ),
             (
                 "retries",
-                "Retries",
+                say!(retries),
                 design::grouped(whole.retries),
                 reasons_note(data),
             ),
             (
                 "compactions",
-                "Compactions",
+                say!(compactions),
                 design::grouped(whole.summaries),
                 compactions_note,
             ),
@@ -408,16 +425,16 @@ fn plots(data: &Dashboard, theme: &Theme) -> Vec<Plot> {
             ];
             let lines = vec![
                 when(at),
-                format!("{} tokens", short(stat.tokens())),
-                format!(
-                    "output {} · input {}",
-                    short(usage.output),
-                    short(usage.input)
+                say!(stat_tokens, stat = short(stat.tokens())),
+                say!(
+                    output_output_input_input,
+                    output = short(usage.output),
+                    input = short(usage.input)
                 ),
-                format!(
-                    "cache write {} · cache read {}",
-                    short(usage.cache_write),
-                    short(usage.cache_read)
+                say!(
+                    cache_write_cache_write_cache_read,
+                    cache_write = short(usage.cache_write),
+                    cache_read = short(usage.cache_read)
                 ),
             ];
             (*at, layers, lines)
@@ -433,10 +450,10 @@ fn plots(data: &Dashboard, theme: &Theme) -> Vec<Plot> {
                 vec![(p50, shade(1.)), ((p95 - p50).max(0.), shade(0.25))],
                 vec![
                     when(at),
-                    format!(
-                        "p50 {} · p95 {}",
-                        quantile(&stat.response_time, 500),
-                        quantile(&stat.response_time, 950)
+                    say!(
+                        p50_response_time_p95_stat,
+                        response_time = quantile(&stat.response_time, 500),
+                        stat = quantile(&stat.response_time, 950)
                     ),
                 ],
             )
@@ -452,11 +469,7 @@ fn plots(data: &Dashboard, theme: &Theme) -> Vec<Plot> {
                 vec![(failed as f64, theme.danger), (fine as f64, shade(0.7))],
                 vec![
                     when(at),
-                    format!(
-                        "{} calls · {} failed",
-                        design::grouped(stat.calls()),
-                        design::grouped(failed)
-                    ),
+                    say!(stat_calls_failed_failed, stat = stat.calls(), failed),
                 ],
             )
         })
@@ -468,7 +481,7 @@ fn plots(data: &Dashboard, theme: &Theme) -> Vec<Plot> {
             (
                 *at,
                 vec![(share(hit, read).unwrap_or(0.), shade(0.6))],
-                vec![when(at), format!("{} cache hit", percent(hit, read))],
+                vec![when(at), say!(read_cache_hit, read = percent(hit, read))],
             )
         })
         .collect();
@@ -483,44 +496,50 @@ fn plots(data: &Dashboard, theme: &Theme) -> Vec<Plot> {
     vec![
         Plot {
             key: "tokens",
-            label: "Tokens",
+            label: say!(tokens),
             now: short(whole.tokens()),
             top: height(&tokens),
             columns: tokens,
             keys: vec![
-                ("output", shade(1.)),
-                ("input", shade(0.6)),
-                ("cache write", shade(0.4)),
-                ("cache read", shade(0.18)),
+                (say!(output_in_text), shade(1.)),
+                (say!(input_in_text), shade(0.6)),
+                (say!(cache_write_in_text), shade(0.4)),
+                (say!(cache_read_in_text), shade(0.18)),
             ],
         },
         Plot {
             key: "response",
-            label: "Response time",
-            now: format!("p95 {}", quantile(&whole.response_time, 950)),
+            label: say!(response_time),
+            now: say!(
+                p95_response_time,
+                response_time = quantile(&whole.response_time, 950)
+            ),
             top: height(&times),
             columns: times,
             keys: vec![("p50", shade(1.)), ("p95", shade(0.25))],
         },
         Plot {
             key: "calls",
-            label: "Model and tool calls",
-            now: format!(
-                "{} · {} failed",
-                design::grouped(whole.calls()),
-                design::grouped(whole.failures())
+            label: say!(model_and_tool_calls),
+            now: say!(
+                whole_failures_failed,
+                whole = whole.calls(),
+                failures = whole.failures()
             ),
             top: height(&calls),
             columns: calls,
-            keys: vec![("calls", shade(0.7)), ("failed", theme.danger)],
+            keys: vec![
+                (say!(calls_in_text), shade(0.7)),
+                (say!(failed_in_text), theme.danger),
+            ],
         },
         Plot {
             key: "cache",
-            label: "Cache hit",
+            label: say!(cache_hit),
             now: percent(hit, read),
             top: 1.,
             columns: hits,
-            keys: vec![("share of input tokens read from cache", shade(0.6))],
+            keys: vec![(say!(share_of_input_tokens_read), shade(0.6))],
         },
     ]
 }
@@ -560,16 +579,16 @@ pub(super) fn between(over: Interval) -> String {
         true => design::clock(over.to),
         false => said(over.to),
     };
-    format!("from {} to {to}", said(over.from))
+    say!(from_from_to_to, from = said(over.from), to)
 }
 
 fn every_call(state: &State) -> String {
     let over = match (state.span, state.interval) {
         (Span::Custom, Some(interval)) => between(interval),
-        (Span::Custom, None) => "in the range".to_owned(),
-        (span, _) => format!("in the last {}", span.label()),
+        (Span::Custom, None) => say!(in_range).to_owned(),
+        (span, _) => say!(in_last_span, span = span.label()),
     };
-    format!("Every call {over}, newest first")
+    say!(every_call_over_newest_first, over)
 }
 
 fn column_id(chart: &str, from: u64) -> SharedString {
@@ -597,7 +616,7 @@ fn chart(
         let filter = Filter {
             facet: None,
             interval: *at,
-            label: format!("Calls {}", between(*at)),
+            label: say!(calls_at, at = between(*at)),
         };
         let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
             view.usage_filter(Some(filter.clone()), cx)
@@ -842,19 +861,19 @@ fn statuses(stat: &UsageStat) -> String {
 
 fn cause_words(cause: UsageCause) -> &'static str {
     match cause {
-        UsageCause::ModelFailure => "model call failed",
-        UsageCause::Retry => "model call retried",
-        UsageCause::ToolFailed => "tool failed",
-        UsageCause::ToolRefused => "tool refused",
-        UsageCause::RequestFailed => "egress request failed",
+        UsageCause::ModelFailure => say!(model_call_failed),
+        UsageCause::Retry => say!(model_call_retried),
+        UsageCause::ToolFailed => say!(tool_failed),
+        UsageCause::ToolRefused => say!(tool_refused),
+        UsageCause::RequestFailed => say!(egress_request_failed),
     }
 }
 
 fn label_of(facet: &UsageFacet, detail: Option<&Detail>, called: Called) -> String {
     match facet {
-        UsageFacet::Whole => "Every call".into(),
+        UsageFacet::Whole => say!(every_call).into(),
         UsageFacet::Model { model, summary } => match summary {
-            true => format!("{model} · compaction summaries"),
+            true => say!(model_compaction_summaries, model),
             false => model.clone(),
         },
         UsageFacet::Tool { name } => name.clone(),
@@ -873,7 +892,7 @@ fn label_of(facet: &UsageFacet, detail: Option<&Detail>, called: Called) -> Stri
             .flat_map(|detail| &detail.threads)
             .find(|row| row.id == *conversation)
             .map_or_else(
-                || format!("Conversation {conversation}"),
+                || say!(conversation_conversation, conversation),
                 |row| conversation_label(row, called),
             ),
     }
@@ -926,7 +945,7 @@ fn row_cells(table: Table, row: &UsageStatRow, most: u64, label: String, app: &A
             };
             vec![
                 cell(label)
-                    .note(design::plural(runs, "run", "runs"))
+                    .note(say!(runs, runs))
                     .share(share(runs, most).unwrap_or(0.)),
                 cell(failed).bad(stat.tool_failed > 0),
                 cell(or_dash(stat.tool_refused))
@@ -976,55 +995,59 @@ fn header(table: Table) -> (&'static str, Vec<Cell>) {
     };
     match table {
         Table::Models => (
-            "Models",
+            say!(models),
             named(&[
-                ("Model", false),
-                ("Responses", false),
-                ("Input", true),
-                ("Cache write", true),
-                ("Cache read", true),
-                ("Output", true),
-                ("Per response", true),
+                (say!(model), false),
+                (say!(responses), false),
+                (say!(input), true),
+                (say!(cache_write), true),
+                (say!(cache_read), true),
+                (say!(output), true),
+                (say!(per_response), true),
                 ("p50", true),
                 ("p95", false),
                 ("Output/s", true),
             ]),
         ),
         Table::Tools => (
-            "Tools",
+            say!(tools),
             named(&[
-                ("Tool · runs", false),
-                ("Failed", false),
-                ("Refused", true),
+                (say!(tool_and_runs), false),
+                (say!(failed), false),
+                (say!(refused), true),
                 ("p50", true),
                 ("p95", true),
-                ("Time running", true),
+                (say!(time_running), true),
             ]),
         ),
         Table::Egress => (
-            "Network",
+            say!(network),
             named(&[
-                ("Service · method", false),
-                ("Requests", false),
-                ("Errors", false),
+                (say!(service_method), false),
+                (say!(requests), false),
+                (say!(errors), false),
                 ("p50", true),
                 ("p95", true),
             ]),
         ),
         Table::Reasons => (
-            "Failures and retries",
-            named(&[("Reason · where", false), ("Count", false), ("Last", true)]),
+            say!(failures_and_retries),
+            named(&[
+                (say!(reason_where), false),
+                (say!(count), false),
+                (say!(last), true),
+            ]),
         ),
         Table::Conversations => (
-            "Conversations",
+            say!(conversations),
             named(&[
-                ("Conversation", false),
-                ("Responses", true),
-                ("Tokens", false),
-                ("Tool runs", true),
-                ("Failed", false),
-                ("Compactions", true),
-                ("Last", true),
+                (say!(conversation), false),
+                (say!(responses), true),
+                (say!(tokens), false),
+                (say!(tool_runs), true),
+                (say!(failed), false),
+                (say!(compactions), true),
+                (say!(last), true),
             ]),
         ),
     }
@@ -1146,11 +1169,11 @@ fn rows_ranked(
     });
     let empty = walked
         .is_none()
-        .then(|| caption("None in this range.", theme));
+        .then(|| caption(say!(none_in_this_range), theme));
     let more = ranked.more.then(|| {
         design::button(
             SharedString::from(format!("usage-{key}-more")),
-            "More",
+            say!(more),
             ladder,
             theme,
             cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.usage_more(table, cx)),
@@ -1232,12 +1255,12 @@ fn measured(
     };
     let mut notes = Vec::new();
     if !data.complete {
-        notes.push("Older calls are still being counted into these figures.".to_owned());
+        notes.push(say!(older_calls_are_still_being).to_owned());
     }
     if data.whole.unattributed > 0 {
-        notes.push(format!(
-            "{} without attribution are left out.",
-            design::plural(data.whole.unattributed, "event", "events")
+        notes.push(say!(
+            events_without_attribution_are_left,
+            unattributed = data.whole.unattributed
         ));
     }
     let notes = notes.into_iter().map(|note| {
@@ -1282,16 +1305,16 @@ fn kind_words(record: &UsageRecord) -> (String, String, bool) {
         UsageKind::Model { model, usage, .. } => {
             let all = usage.input + usage.output + usage.cache_read + usage.cache_write;
             (
-                format!("Model response · {model}"),
-                format!("{} tokens", short(all)),
+                say!(model_response_model, model),
+                say!(all_tokens, all = short(all)),
                 false,
             )
         }
         UsageKind::Summary { usage, .. } => (
-            "Compaction summary".into(),
+            say!(compaction_summary).into(),
             usage.map_or_else(
-                || "tokens not recorded".into(),
-                |usage| format!("{} tokens", short(usage.input + usage.output)),
+                || say!(tokens_not_recorded).into(),
+                |usage| say!(output_tokens, output = short(usage.input + usage.output)),
             ),
             false,
         ),
@@ -1301,26 +1324,27 @@ fn kind_words(record: &UsageRecord) -> (String, String, bool) {
                 .zip(record.finished)
                 .map(|(from, to)| took(to.saturating_sub(from)));
             let outcome = match failed {
-                Some(true) => "failed",
+                Some(true) => say!(failed_in_text),
                 Some(false) => "ok",
-                None => "no outcome yet",
+                None => say!(no_outcome_yet),
             };
             let words = timing.map_or(outcome.to_owned(), |timing| format!("{outcome} · {timing}"));
-            (format!("Tool · {name}"), words, *failed == Some(true))
+            (say!(tool_name, name), words, *failed == Some(true))
         }
         UsageKind::ToolRefusal { name, .. } => {
-            (format!("Refused · {name}"), "refused".into(), true)
+            (say!(refused_name, name), say!(refused_in_text).into(), true)
         }
-        UsageKind::Retry { reason } => ("Retry".into(), reason.clone(), false),
-        UsageKind::ModelFailure { reason } => ("Model failure".into(), reason.clone(), true),
+        UsageKind::Retry { reason } => (say!(retry).into(), reason.clone(), false),
+        UsageKind::ModelFailure { reason } => (say!(model_failure).into(), reason.clone(), true),
         UsageKind::Egress { request, .. } => (
             format!(
                 "{} · {} {}",
                 request.service, request.method, request.target
             ),
-            request
-                .status
-                .map_or_else(|| "no answer".into(), |status| format!("HTTP {status}")),
+            request.status.map_or_else(
+                || say!(no_answer).into(),
+                |status| say!(http_status, status),
+            ),
             request.failed == Some(true),
         ),
     }
@@ -1331,30 +1355,30 @@ fn call_id(record: &UsageRecord) -> SharedString {
 }
 
 fn facts(record: &UsageRecord) -> Vec<String> {
-    let mut facts = vec![format!(
-        "Event {} · block {} · frame {} · execution {}",
-        record.event,
-        record.height,
-        record
+    let mut facts = vec![say!(
+        event_event_block_height_frame,
+        event = record.event,
+        height = record.height,
+        frame = record
             .frame
-            .map_or_else(|| "unavailable".into(), |frame| frame.to_string()),
-        record.execution.as_deref().unwrap_or("unavailable")
+            .map_or_else(|| say!(unavailable).into(), |frame| frame.to_string()),
+        execution = record.execution.as_deref().unwrap_or(say!(unavailable))
     )];
     facts.push(record.started.zip(record.finished).map_or_else(
-        || "Execution timing unavailable".into(),
-        |(from, to)| format!("Took {}", took(to.saturating_sub(from))),
+        || say!(execution_timing_unavailable).into(),
+        |(from, to)| say!(took_from, from = took(to.saturating_sub(from))),
     ));
     if !record.attribution_known {
-        facts.push("Attribution unavailable: left out of the figures.".into());
+        facts.push(say!(attribution_unavailable_left_out_of).into());
     }
     if let UsageKind::Model { usage, tools, .. } = &record.kind {
-        facts.push(format!(
-            "{} input · {} output · {} cache read · {} cache write · {} asked",
-            design::grouped(usage.input),
-            design::grouped(usage.output),
-            design::grouped(usage.cache_read),
-            design::grouped(usage.cache_write),
-            design::plural(tools.len() as u64, "tool call", "tool calls")
+        facts.push(say!(
+            input_input_output_output_cache_read,
+            input = usage.input,
+            output = usage.output,
+            cache_read = usage.cache_read,
+            cache_write = usage.cache_write,
+            tools = tools.len()
         ));
     }
     facts
@@ -1370,7 +1394,10 @@ fn call_row(
 ) -> Stateful<Div> {
     let (kind, figure, bad) = kind_words(record);
     let time = design::date(record.time);
-    let of = format!("Conversation {}", record.conversation);
+    let of = say!(
+        conversation_conversation,
+        conversation = record.conversation
+    );
     let facts = match open {
         true => facts(record),
         false => Vec::new(),
@@ -1425,7 +1452,7 @@ fn call_row(
     let row = row.when(open, |row| {
         let conversation = design::button(
             SharedString::from(format!("usage-conversation-{}", record.event)),
-            "Open conversation",
+            say!(open_conversation),
             ladder,
             theme,
             made.click(at, 1),
@@ -1476,7 +1503,7 @@ fn behind(
     let clear = state.filter.as_ref().map(|_| {
         design::button(
             "usage-clear-filter",
-            "Every call",
+            say!(every_call),
             ladder,
             theme,
             cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.usage_filter(None, cx)),
@@ -1544,7 +1571,7 @@ fn calls_listed(
     });
     let presses: Vec<Presses> = presses.collect();
     let rows = (!presses.is_empty()).then(|| {
-        let list = view.walks(List::Calls, "Calls", presses, cx);
+        let list = view.walks(List::Calls, say!(calls), presses, cx);
         let (list, made) = design::partly(list, calls.next.is_some());
         let drawn = state.drawn(calls, made.stands_at()).min(shown.len());
         let rows = shown.iter().enumerate().take(drawn).map(|(at, record)| {
@@ -1562,14 +1589,14 @@ fn calls_listed(
         list.flex().flex_col().children(rows).child(last)
     });
     let none = match (rows.is_none(), calls.next.is_some()) {
-        (true, true) => Some("None among these calls; older ones may hold some."),
-        (true, false) => Some("No calls."),
+        (true, true) => Some(say!(none_among_these_calls_older)),
+        (true, false) => Some(say!(no_calls)),
         _ => None,
     };
     let older = calls.next.as_ref().map(|_| {
         design::button(
             "usage-older",
-            "Older",
+            say!(older),
             ladder,
             theme,
             cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.usage_older(cx)),
@@ -1579,7 +1606,7 @@ fn calls_listed(
     let newest = (!state.walked.is_empty()).then(|| {
         design::button(
             "usage-newest",
-            "Newest",
+            say!(newest),
             ladder,
             theme,
             cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.usage_newest(cx)),

@@ -1,0 +1,13 @@
+# What a line of a language says: the pattern it is written in, and its words once the values are in.
+[package]
+name = "language"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# Every language Unicode's CLDR has rules for, for who reads a pack in and never for who says its lines.
+known = []
+
+[dependencies]

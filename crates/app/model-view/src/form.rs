@@ -52,7 +52,7 @@ pub(crate) enum AskedBy {
 }
 
 fn numbered(output: &[u8]) -> Result<u64, String> {
-    borsh::from_slice(output).map_err(|_| "Model answered no sign-in's number.".to_owned())
+    borsh::from_slice(output).map_err(|_| say!(model_answered_no_sign_ins).to_owned())
 }
 
 fn refused_as_gone(ended: &Ended) -> bool {

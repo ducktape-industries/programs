@@ -36,7 +36,7 @@ impl Now {
         let on_hand = cx.listener(move |view, hand: &Hand, _, cx| {
             view.hand_on_the_asleep(&held, *hand, cx);
         });
-        let label = "Agents asleep";
+        let label = say!(agents_asleep);
         let over = &self.asleep.over;
         let whole = Whole {
             wide: rem(SLEEPER),
@@ -92,7 +92,7 @@ impl Now {
                 div()
                     .text_type(measures.title)
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child("Everyone is asleep"),
+                    .child(say!(everyone_is_asleep)),
             )
             .child(div().mt(space::XL).child(strip));
         let said = self.last_words(asleep[place], look, cx);

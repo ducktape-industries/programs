@@ -377,7 +377,7 @@ pub(crate) async fn write(
     let went = pressed_below(&host, device, &folder, on, message, changes).await;
     match went.unwrap_or_else(|refusal| Went::Ended(Ended::Unsent(refusal))) {
         Went::Ended(Ended::Refused(refusal)) if refusal.code == "wrong_state" => {
-            Went::Held(Held::Moved(words::SEALED_MOVED_AS_SENT))
+            Went::Held(Held::Moved(say!(who_may_read_this_folder)))
         }
         went => went,
     }
@@ -391,15 +391,15 @@ async fn pressed_below(
     message: String,
     changes: Vec<(Change, Option<Source>)>,
 ) -> Result<Went, Error> {
-    let device = device.ok_or_else(|| Error::new("wrong_state", words::SEALED_SET_UP))?;
+    let device = device.ok_or_else(|| Error::new("wrong_state", say!(set_this_device_up_for)))?;
     let sealed = up_to_date(host, &device, folder)
         .await?
-        .ok_or_else(|| Error::new("wrong_state", words::SEALED_GONE))?;
+        .ok_or_else(|| Error::new("wrong_state", say!(this_folder_is_in_no)))?;
     let ready = sealed.prepare(host, Some(&device)).await?;
     let writing = ready
         .open(host)
         .await?
-        .map_err(|_| Error::new("wrong_state", words::SEALED_WAITING))?;
+        .map_err(|_| Error::new("wrong_state", say!(waiting_for_reader_to_add)))?;
     let public = match sealed {
         Protection::Group(_) => message.as_str(),
         Protection::Personal(_) | Protection::Earlier(..) | Protection::Account(..) => {
@@ -424,14 +424,15 @@ async fn pressed_below(
 fn clear_below(changes: Vec<(Change, Option<Source>)>) -> Result<Vec<Below<Source>>, Error> {
     let below = |(change, source): (Change, Option<Source>)| match change {
         Change::Put { path, .. } => {
-            let plain = source.ok_or_else(|| Error::new("invalid", words::SEALED_NO_BYTES))?;
+            let plain =
+                source.ok_or_else(|| Error::new("invalid", say!(sealed_file_was_sent_with)))?;
             Ok(Below::Put { path, plain })
         }
         Change::Mkdir { path } => Ok(Below::Mkdir { path }),
         Change::Remove { path } => Ok(Below::Remove { path }),
         Change::Move { from, to } => Ok(Below::Move { from, to }),
         Change::Symlink { .. } | Change::SetOwnership { .. } => {
-            Err(Error::new("invalid", words::SEALED_NO_LINKS))
+            Err(Error::new("invalid", say!(sealed_folder_holds_no_links)))
         }
     };
     changes.into_iter().map(below).collect()
@@ -439,8 +440,8 @@ fn clear_below(changes: Vec<(Change, Option<Source>)>) -> Result<Vec<Below<Sourc
 
 fn unwritten(why: Unwritten) -> Error {
     match why {
-        Unwritten::NotBelow => Error::new("invalid", words::SEALED_ITSELF),
-        Unwritten::Gone(path) => Error::new("not_found", format!("{path} is not there any more")),
+        Unwritten::NotBelow => Error::new("invalid", say!(write_below_sealed_folder_not)),
+        Unwritten::Gone(path) => Error::new("not_found", say!(path_is_not_there_any, path)),
         Unwritten::Refused(refusal) => refusal,
     }
 }
@@ -605,7 +606,7 @@ impl Files {
                 if is_shown {
                     self.seal_form = None;
                 }
-                self.did(Note::Committed(words::SEALED_DONE.into()), cx);
+                self.did(Note::Committed(say!(sealed_folder).into()), cx);
             }
             Err(why) if !is_shown => self.note = Some(Note::Refused(why.clone())),
             Err(_) => {}
@@ -630,7 +631,7 @@ pub(crate) fn seal_button(
     let path = path.to_owned();
     let press = cx
         .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.begin_seal(path.clone(), cx));
-    let button = design::button("files/seal/begin", words::SEAL_FOLDER, ladder, theme, press)
+    let button = design::button("files/seal/begin", say!(seal_folder), ladder, theme, press)
         .kind(design::Kind::Outline);
     Some(
         div()
@@ -653,7 +654,7 @@ pub(crate) fn badge(
     view.folder_at(path)?.sealed.as_ref()?;
     Some(design::badge(
         "files/sealed",
-        words::SEALED,
+        say!(sealed),
         ladder,
         theme.accent,
         theme.accent_soft,
@@ -722,54 +723,54 @@ fn card(view: &Files, path: &str, seal: &Seal) -> Option<Card> {
     let card = match &seal.stands {
         Stands::Open => {
             let started = words::started_beside(name_of(newer?));
-            Card::new("folder-open", started, words::BOTH_OPEN).opens(newer)
+            Card::new("folder-open", started, say!(both_folders_open_now_each)).opens(newer)
         }
         Stands::Unpublished => Card::new(
             "smartphone",
-            words::SEALED_UNPUBLISHED,
-            words::SEALED_UNPUBLISHED_CAPTION,
+            say!(this_device_cant_open_sealed),
+            say!(set_it_up_once_your),
         )
-        .acts(Act::Press(Press::SetUp), words::SEALED_SET_UP_VERB),
+        .acts(Act::Press(Press::SetUp), say!(set_up_this_device)),
         Stands::Waiting => waiting_card(
-            words::SEALED_WAITING,
-            words::SEALED_WAITING_CAPTION,
-            words::SEALED_WAITING_OR_START,
+            say!(waiting_for_reader_to_add),
+            say!(once_another_readers_device_opens),
+            say!(once_another_readers_device_opens_this),
             newer,
         ),
         Stands::Adding(readers) => Card::new(
             "user-plus",
             words::sealed_adding(*readers),
-            words::SEALED_ADDING_CAPTION,
+            say!(nothing_new_is_written_here),
         )
-        .acts(Act::Press(Press::BringUp), words::SEALED_ADD_VERB),
+        .acts(Act::Press(Press::BringUp), say!(add_them)),
         Stands::Behind => Card::new(
             "user-minus",
-            words::SEALED_BEHIND,
-            words::SEALED_BEHIND_CAPTION,
+            say!(reader_or_device_left),
+            say!(their_keys_are_taken_out),
         )
-        .acts(Act::Press(Press::BringUp), words::SEALED_BEHIND_VERB),
+        .acts(Act::Press(Press::BringUp), say!(update_readers)),
         Stands::FolderKey if no_device_opens_it => Card::new(
             "key-round",
-            words::PERSONAL_LOST,
-            words::PERSONAL_LOST_CAPTION,
+            say!(none_of_your_devices_can),
+            say!(devices_that_held_their_key),
         )
-        .acts(Act::Start(Start::Beside), words::KEEP_AND_START)
-        .deletes(Act::Start(Start::Over), words::PERSONAL_LOST_DELETE),
+        .acts(Act::Start(Start::Beside), say!(keep_files_start_new_folder))
+        .deletes(Act::Start(Start::Over), say!(delete_them_and_start_again)),
         Stands::FolderKey => waiting_card(
-            words::PERSONAL_WAITING,
-            words::PERSONAL_WAITING_CAPTION,
-            words::PERSONAL_WAITING_OR_START,
+            say!(waiting_for_folder_key),
+            say!(open_ducktape_on_device_that),
+            say!(open_ducktape_on_device_that_has),
             newer,
         ),
         Stands::Settings => Card::new(
             "lock",
-            words::SETTINGS_FOLDER,
-            words::SETTINGS_FOLDER_CAPTION,
+            say!(app_keeps_your_settings_here),
+            say!(they_are_sealed_for_your),
         ),
         Stands::Anothers => Card::new(
             "lock",
-            words::ANOTHERS_FOLDER,
-            words::ANOTHERS_FOLDER_CAPTION,
+            say!(sealed_for_someones_own_devices),
+            say!(only_person_who_keeps_this),
         ),
         Stands::Lost { key, reads } => lost(view, path, seal, key, *reads),
     };
@@ -787,25 +788,25 @@ fn waiting_card(title: &str, ends: &str, or_start: &str, newer: Option<&String>)
 fn lost(view: &Files, path: &str, seal: &Seal, key: &[u8], reads: bool) -> Card {
     let (title, caption, delete) = match seal.personal {
         true => (
-            words::PERSONAL_LOST,
-            words::PERSONAL_LOST_CAPTION,
-            words::PERSONAL_DELETE,
+            say!(none_of_your_devices_can),
+            say!(devices_that_held_their_key),
+            say!(delete_these_files),
         ),
         false => (
-            words::SEALED_LOST,
-            words::SEALED_LOST_CAPTION,
-            words::SEALED_DELETE,
+            say!(no_readers_device_can_open),
+            say!(devices_that_held_its_key),
+            say!(delete_this_folder),
         ),
     };
     let writes = view.closes(path);
     let card = match &seal.newer {
         Some(newer) => {
             let started = words::kept_beside(name_of(newer));
-            Card::new("key-round", started, words::STAYS_LOCKED).opens(Some(newer))
+            Card::new("key-round", started, say!(these_files_stay_here_locked)).opens(Some(newer))
         }
         None if reads && writes && !seal.personal => Card::new("key-round", title, caption).acts(
             Act::Press(Press::Beside(key.to_vec())),
-            words::KEEP_AND_START,
+            say!(keep_files_start_new_folder),
         ),
         None => Card::new("key-round", title, caption),
     };
@@ -833,7 +834,7 @@ pub(crate) fn boxed(
 ) -> Option<AnyElement> {
     let seal = view.folder_at(path)?.sealed.as_ref()?;
     if finds_its_key(view, path, seal) {
-        let folder = design::coming("files-key-reading", words::READING_FOLDER, ladder, theme);
+        let folder = design::coming("files-key-reading", say!(reading_folder), ladder, theme);
         let folder = folder.names(design::Lead::Icon, design::placeholder::PAGE);
         return Some(folder.build().into_any_element());
     }
@@ -937,8 +938,8 @@ fn deletes(
             .into_any_element();
     }
     let says = design::Says {
-        slide: words::SLIDE_TO_DELETE,
-        done: words::DELETING,
+        slide: say!(slide_to_delete),
+        done: say!(deleting),
         glyph: "trash",
     };
     let track = design::slide_to(
@@ -956,7 +957,7 @@ fn deletes(
         window.focus(DELETE);
         cx.notify();
     });
-    let keep = design::button(KEEP, words::CANCEL, ladder, theme, keep)
+    let keep = design::button(KEEP, say!(cancel), ladder, theme, keep)
         .kind(design::Kind::Quiet)
         .enabled(!is_sent);
     design::slide_verbs(track, keep, ladder).into_any_element()
@@ -969,7 +970,7 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
     let dismiss = cx.listener(|view: &mut Files, _: &(), _, cx| view.close_seal(cx));
     let body = div().flex().flex_col().gap(space::LG).child(
         design::sheet_title("files/seal/head", title.clone(), ladder, theme)
-            .child(design::quiet(words::SEALED_FOR_GOOD, theme)),
+            .child(design::quiet(say!(for_good_from_now_on), theme)),
     );
     let picks: Vec<AnyElement> = match &form.holdings {
         Loadable::Ready(holdings) | Loadable::Reloading(holdings, _) => ROLES
@@ -981,7 +982,7 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
         }
         Loadable::Idle | Loadable::Loading(_) => {
             let id = "files-policies-reading";
-            let lists = design::coming(id, words::READING_POLICIES, ladder, theme).inset();
+            let lists = design::coming(id, say!(reading_your_lists), ladder, theme).inset();
             let lists = lists.names(design::Lead::Nothing, design::placeholder::ROWS);
             vec![lists.build().into_any_element()]
         }
@@ -1000,7 +1001,7 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
     let pressed = shown.clone();
     let layout = design::segmented(
         "files/seal/layout",
-        words::SEARCH_RUNS_ON,
+        say!(search_runs_on),
         ladder,
         theme,
         picked,
@@ -1021,7 +1022,7 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
     let told = (form.refusal_told).tells("files/seal/refused-told", refusal, cx);
     let cancel = design::button(
         "files/seal/cancel",
-        words::CANCEL,
+        say!(cancel),
         ladder,
         theme,
         cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.close_seal(cx)),
@@ -1030,7 +1031,7 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
     let pressed = shown.clone();
     let seal = design::button(
         "files/seal/seal",
-        words::SEAL_FOR_GOOD,
+        say!(seal_for_good),
         ladder,
         theme,
         cx.listener(move |_: &mut Files, _: &ClickEvent, _, cx| pressed.update(cx, SealForm::seal)),
@@ -1045,7 +1046,7 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
         .px(space::BLOCK)
         .pb(space::BLOCK)
         .child(layout)
-        .child(design::quiet(words::SEALED_EMPTY_ONLY, theme))
+        .child(design::quiet(say!(readers_whose_devices_are_not), theme))
         .children(refused)
         .child(told)
         .child(design::form_verbs(cancel, seal));

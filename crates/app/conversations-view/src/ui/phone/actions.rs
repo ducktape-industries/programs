@@ -65,7 +65,7 @@ pub(super) fn reactors(
     let further = crate::ui::further(shown);
     let more = design::show_more(
         further,
-        ("chat-reactors-more", says!("names", "이름")),
+        ("chat-reactors-more", say!(names)),
         ladder,
         theme,
         press,
@@ -139,7 +139,7 @@ pub(super) fn quick(
         .items_center()
         .justify_center()
         .role(Role::Button)
-        .aria_label(says!("All reactions", "모든 반응"))
+        .aria_label(say!(all_reactions))
         .aria_has_popup(view::accesskit::HasPopup::Dialog)
         .focusable()
         .on_click(all)
@@ -279,7 +279,7 @@ pub(super) fn cells(
             let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
                 cx.notify();
                 chat.close_menu();
-                chat.copy_text(text.clone(), says!("message text", "메시지 본문"), cx);
+                chat.copy_text(text.clone(), say!(message_text), cx);
             });
             cells.push(
                 "chat-actions-copy",
@@ -347,7 +347,7 @@ pub(super) fn about(
     let about = [
         Some(message.author.clone()),
         when,
-        block.map(|height| says!(format!("block {height}"), format!("블록 {height}"))),
+        block.map(|height| say!(block_height, height)),
     ];
     let about = about.into_iter().flatten().collect::<Vec<_>>().join(" · ");
     let line = div()
@@ -636,10 +636,7 @@ fn delete_dialog(
             div()
                 .text_type(ladder.small)
                 .text_color(theme.muted)
-                .child(says!(
-                    "It leaves the room for everyone. What stays is its place in the timeline.",
-                    "모두의 화면에서 메시지 내용이 사라지고 대화방에는 자리만 남습니다."
-                )),
+                .child(say!(it_leaves_room_and_its_place_stays)),
         )
         .child(design::slide_verbs(track, cancel, ladder).mt(design::space::BLOCK))
 }

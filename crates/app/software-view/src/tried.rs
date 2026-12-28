@@ -11,8 +11,6 @@ use view::prelude::*;
 use crate::pack::{becomes, brought_by};
 
 const VOTES: u64 = 10;
-/// valset names a change that was left out, and programs, which says why, may be older than the question.
-const UNSAID: &str = "no reason was given";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tried {
@@ -33,7 +31,10 @@ async fn left_out(host: &Host) -> Result<BTreeMap<String, Tried>, Error> {
                 _ => None,
             };
             for (app, code) in brought_by(&motion) {
-                let left_out = vote.left_out.contains(&app).then_some(UNSAID);
+                let left_out = vote
+                    .left_out
+                    .contains(&app)
+                    .then_some(say!(no_reason_was_given));
                 match refused.or(left_out) {
                     Some(why) => {
                         let (at, why) = (vote.at, why.to_owned());

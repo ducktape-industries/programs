@@ -355,7 +355,7 @@ fn a_table_of_one_page_has_no_turns() {
 fn a_node_without_traffic_or_storage_shows_them_unreported_not_zero() {
     let (mut cx, _) = ready();
     click(&mut cx, "nodes-row-0");
-    assert!(shows(&cx, crate::words::NO_TRAFFIC));
-    assert!(shows(&cx, crate::words::NO_STORAGE));
+    assert!(shows(&cx, say!(this_node_does_not_report)));
+    assert!(shows(&cx, say!(this_node_does_not_report_its)));
     assert!(!shows(&cx, "0 B"));
 }

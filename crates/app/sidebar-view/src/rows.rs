@@ -66,8 +66,8 @@ impl Sidebar {
     pub(crate) fn described(&self, item: &OpenItem, within: Option<&str>) -> String {
         let of = self.is_of(&item.program, &item.item);
         let now = self.glance_on_desk(item).map(|glance| glance.words.clone());
-        let within = within.map(|folder| says!(format!("in {folder}"), format!("{folder} 안")));
-        let starred = item.favourite.then(|| says!("starred", "별표").to_owned());
+        let within = within.map(|folder| say!(in_folder, folder));
+        let starred = item.favourite.then(|| say!(starred).to_owned());
         let said = std::iter::once(of).chain(now).chain(within);
         said.chain(starred).collect::<Vec<_>>().join(", ")
     }

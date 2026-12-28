@@ -41,12 +41,12 @@ pub(crate) fn told(view: &Huddle, touch: bool, cx: &App) -> [Stateful<Div>; 11] 
         (telling.door).tells("huddle-told-door", polite(at_the_door(view)), cx),
         (telling.sharing).tells(
             "huddle-told-sharing",
-            is_shared.then(|| Said::polite(words::SHARING_YOURS)),
+            is_shared.then(|| Said::polite(say!(youre_sharing_your_screen))),
             cx,
         ),
         (telling.recording).tells(
             "huddle-told-recording",
-            is_recording.then(|| Said::polite(words::RECORDS)),
+            is_recording.then(|| Said::polite(say!(recording))),
             cx,
         ),
         (telling.rooms).tells("huddle-told-rooms", polite(rooms(view)), cx),
@@ -144,7 +144,7 @@ fn rooms(view: &Huddle) -> Option<String> {
     let is_reading = rooms.is_loading() || rooms.is_reading_more();
     let is_refused = rooms.failed().or(rooms.refused()).is_some();
     match (is_reading, is_refused) {
-        (true, _) => Some(words::READING_ROOMS.to_owned()),
+        (true, _) => Some(say!(reading_public_huddles).to_owned()),
         (false, true) => None,
         (false, false) => Some(words::public_rooms(rooms.count())),
     }

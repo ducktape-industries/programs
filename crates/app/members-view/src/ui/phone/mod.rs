@@ -13,8 +13,8 @@
 use view::design::{Ladder, Nav};
 use view::prelude::*;
 
+use crate::Members;
 use crate::owned::{Owned, group_page, policy_page_of};
-use crate::{Members, words};
 
 mod member;
 mod members;
@@ -27,7 +27,7 @@ pub(crate) fn over_the_roster(view: &Members, cx: &Context<Members>) -> Nav {
         return Nav::back(depth, back);
     }
     let show = cx.listener(|view: &mut Members, _: &ClickEvent, _, cx| view.show_roster(cx));
-    Nav::landed(depth, back, words::MEMBERS, show)
+    Nav::landed(depth, back, say!(members), show)
 }
 
 pub(crate) fn render(view: &Members, ladder: &Ladder, cx: &mut Context<Members>) -> AnyElement {

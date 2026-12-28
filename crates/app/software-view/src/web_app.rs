@@ -46,8 +46,8 @@ pub async fn offered(host: &Host) -> Result<Option<Offered>, Error> {
 pub fn row(code: String, code_len: u64) -> Offered {
     Offered {
         id: ID.to_owned(),
-        title: "Web app".to_owned(),
-        summary: "what this network shows in a browser".to_owned(),
+        title: say!(web_app).to_owned(),
+        summary: say!(what_this_network_shows_in).to_owned(),
         view: true,
         code,
         code_len,

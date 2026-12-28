@@ -19,5 +19,8 @@ halo-contract = { path = "../../system/halo/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 
+[build-dependencies]
+sentences = { path = "../sentences" }
+
 [dev-dependencies]
 halo = { path = "../../system/halo" }

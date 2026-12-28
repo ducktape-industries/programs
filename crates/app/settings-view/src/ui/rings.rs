@@ -24,7 +24,7 @@ pub(crate) fn pane(
     }
     if kept.ready().is_none() {
         let id = format!("{ID}/loading");
-        let steps = design::coming(id, words::READING_NOTIFICATIONS, ladder, theme);
+        let steps = design::coming(id, say!(reading_what_rings_you), ladder, theme);
         let steps = steps.rows(Lead::Nothing, Step::ALL.len());
         return steps.build().into_any_element();
     }
@@ -40,10 +40,10 @@ pub(crate) fn pane(
         .id(ID)
         .flex()
         .flex_col()
-        .child(said(words::WHAT_RINGS, ladder, theme))
+        .child(said(say!(what_rings_your_phone_and), ladder, theme))
         .child(steps(view, cx, ladder, theme))
         .children(refused)
-        .child(said(words::WHAT_STAYS_QUIET, ladder, theme))
+        .child(said(say!(room_you_turned_off_stays), ladder, theme))
         .into_any_element()
 }
 
@@ -65,19 +65,15 @@ fn steps(
     let stands = view.rings.step();
     let picked = Step::ALL.iter().position(|step| Some(*step) == stands);
     let at = view.rings.at.or(picked).unwrap_or_default();
-    let radios = design::composite(
-        format!("{ID}/steps"),
-        Role::RadioGroup,
-        words::NOTIFICATIONS,
-    )
-    .active(at, Step::ALL.len())
-    .wrap()
-    .on_move(cx.processor(|v: &mut Settings, index: usize, _, cx| v.stand_at_step(index, cx)))
-    .on_press(
-        cx.listener(|v: &mut Settings, press: &design::Press, _, cx| {
-            v.pick_step(Step::ALL[press.index], cx);
-        }),
-    );
+    let radios = design::composite(format!("{ID}/steps"), Role::RadioGroup, say!(notifications))
+        .active(at, Step::ALL.len())
+        .wrap()
+        .on_move(cx.processor(|v: &mut Settings, index: usize, _, cx| v.stand_at_step(index, cx)))
+        .on_press(
+            cx.listener(|v: &mut Settings, press: &design::Press, _, cx| {
+                v.pick_step(Step::ALL[press.index], cx);
+            }),
+        );
     let items = radios.items();
     let rows = Step::ALL.into_iter().enumerate().map(|(index, step)| {
         let on = stands == Some(step);

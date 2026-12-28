@@ -430,7 +430,7 @@ impl Forge {
     pub(crate) fn writer_name(&self, writer: &Writer) -> String {
         match writer {
             Writer::Party(party) => policy_view::party(party, self.names()),
-            Writer::Everyone => words::EVERYONE.to_owned(),
+            Writer::Everyone => say!(everyone).to_owned(),
         }
     }
 
@@ -751,7 +751,7 @@ impl Forge {
             Stage::Ready(Reply::MergeStanding(standing)) => Some(
                 standing
                     .read()
-                    .ok_or_else(|| words::MERGES_ANOTHER_WAY.to_owned()),
+                    .ok_or_else(|| say!(this_repository_merges_in_way).to_owned()),
             ),
             Stage::Failed(refusal) => Some(Err(design::sentence(refusal))),
             Stage::Ready(_) | Stage::Loading => None,
@@ -776,7 +776,7 @@ impl Forge {
     pub(crate) fn merges_by_others(&self) -> Option<&'static str> {
         let merges = self.merge_standing()?.is_ok() & self.merge_said().is_none();
         let is_out_of_reach = merges & self.is_left_to_writers();
-        is_out_of_reach.then_some(words::MERGED_BY_WRITERS)
+        is_out_of_reach.then_some(words::MERGED_BY_WRITERS.said())
     }
 
     /// The op a press of Merge sends: the one forge names, for a reader who may send it and has
@@ -829,8 +829,8 @@ impl Forge {
     pub(crate) fn reviews_weigh(&self) -> Option<&'static str> {
         let standing = self.merge_standing()?.ok()?;
         Some(match standing.review_required {
-            true => words::REQUIRED,
-            false => words::ADVISORY,
+            true => say!(required),
+            false => say!(advisory),
         })
     }
 
@@ -915,7 +915,7 @@ impl Forge {
 
     pub(crate) fn said(&self, row: &MsgRow) -> Vec<::markdown::Block> {
         if row.deleted {
-            return ::markdown::parse(words::MESSAGE_DELETED);
+            return ::markdown::parse(say!(message_deleted));
         }
         let mentions = conversations_contract::document::Mentions::NameOnly;
         conversations_contract::document::read(&row.blocks, self.names(), mentions)
@@ -1181,7 +1181,7 @@ impl Forge {
     pub(crate) fn standing(&self, name: &[u8]) -> Option<String> {
         let head = self.head_name();
         if name == head {
-            return Some(words::BROWSING.to_owned());
+            return Some(say!(browsing).to_owned());
         }
         if !name.starts_with(BRANCHES) {
             return None;

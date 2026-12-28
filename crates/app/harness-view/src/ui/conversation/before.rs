@@ -19,7 +19,6 @@ use crate::way::{Moment, What, With};
 use crate::words::{lasted, steps, when};
 
 const PART: &str = "conversation-before";
-const TO_COME: &str = "What was said and done here is still being read through, and shows once that is done. Record has every step now.";
 const DAY: u64 = 24 * 60 * 60 * 1000;
 const FACE: Face = Face::of(32.);
 const AMONG: Face = Face::of(18.);
@@ -92,42 +91,43 @@ struct Row {
 
 pub(super) fn day(now: u64, time: u64) -> String {
     match design::day(time) {
-        day if day == design::day(now) => "Today".to_owned(),
-        day if day == design::day(now.saturating_sub(DAY)) => "Yesterday".to_owned(),
+        day if day == design::day(now) => say!(today).to_owned(),
+        day if day == design::day(now.saturating_sub(DAY)) => say!(yesterday).to_owned(),
         day => day,
     }
 }
 
 fn among(view: &Agents, record: &State, with: &With, said: &[Moment]) -> (Option<Wearer>, String) {
-    let count = design::plural(said.len() as u64, "message", "messages");
+    let count = say!(count_of_messages, count = said.len());
     match with {
         With::Agent(agent) => {
             let theirs = said
                 .iter()
                 .filter(|moment| moment.by == Some(*agent))
                 .count();
-            let way = match theirs {
-                0 => "to",
-                theirs if theirs == said.len() => "from",
-                _ => "with",
-            };
             let name = view.called().name(*agent);
-            let wearer = view.faces().of(*agent);
-            (Some(wearer), format!("{count} {way} {name}"))
+            let words = match theirs {
+                0 => say!(messages_to, count, name),
+                theirs if theirs == said.len() => say!(messages_from, count, name),
+                _ => say!(messages_with, count, name),
+            };
+            (Some(view.faces().of(*agent)), words)
         }
         With::At(at) => {
             let by = said.first().and_then(|moment| moment.by);
             let wearer = by.map(|by| view.faces().of(by));
-            let place = at.as_ref().map(|at| said_in(view, record, at));
-            let said = [Some(count), place].into_iter().flatten();
-            (wearer, said.collect::<Vec<_>>().join(" "))
+            let words = match at {
+                Some(at) => say!(messages_at, count, place = said_in(view, record, at)),
+                None => count,
+            };
+            (wearer, words)
         }
     }
 }
 
 fn voice(view: &Agents, record: &State, moment: &Moment) -> Option<Voice> {
     let text = |words| Text::of(words, &record.labels, view.called().names);
-    let time = when(record.now, moment.time, "yesterday");
+    let time = when(record.now, moment.time, say!(yesterday_in_text));
     let (name, aside, words) = match &moment.what {
         What::Line(_) | What::Among { .. } => return None,
         What::Asked { name, at, words } => {
@@ -135,7 +135,7 @@ fn voice(view: &Agents, record: &State, moment: &Moment) -> Option<Voice> {
             (name.as_ref(), place, words)
         }
         What::Posted { to, at, words } => {
-            let to = to.map(|to| format!("to {}", view.called().name(to)));
+            let to = to.map(|to| say!(to_to, to = view.called().name(to)));
             let place = at.as_ref().map(|at| said_in(view, record, &at.resource()));
             let told = [to, place].into_iter().flatten().collect::<Vec<_>>();
             (None, (!told.is_empty()).then(|| told.join(" ")), words)
@@ -350,7 +350,7 @@ impl Row {
                 told.child(self.margin(look)).child(said).into_any_element()
             }
             (true, _) => {
-                let foot = press(self.foot(led.unwrap_or("Show less"), look));
+                let foot = press(self.foot(led.unwrap_or(say!(show_less)), look));
                 let said = said.child(foot);
                 told.child(self.margin(look)).child(said).into_any_element()
             }
@@ -430,8 +430,8 @@ impl Row {
             });
             let taken = stretch.leg.steps;
             let label = match taken {
-                1 => "See this step".to_owned(),
-                taken => format!("See these {}", steps(taken)),
+                1 => say!(see_this_step).to_owned(),
+                taken => say!(see_these_taken, taken = steps(taken)),
             };
             let see = div()
                 .id(SharedString::from(format!("{}-steps", self.id())))
@@ -517,7 +517,7 @@ pub(super) fn part(cx: &Context<Agents>, look: Look) -> Memo {
         let more = more.then(|| {
             let earlier =
                 cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.record_earlier(cx));
-            let label = "Show earlier";
+            let label = say!(show_earlier);
             let button = design::button("conversation-earlier", label, &ladder, &theme, earlier);
             let button = button.kind(design::Kind::Outline).busy(reads);
             div().pb(space::BLOCK).flex().child(button)
@@ -528,13 +528,13 @@ pub(super) fn part(cx: &Context<Agents>, look: Look) -> Memo {
                 .min_w_0()
                 .text_type(look.sizes.words)
                 .text_color(theme.muted)
-                .child(TO_COME)
+                .child(say!(what_was_said_and_done_here))
         });
         before
             .pt(look.sizes.apart)
             .pb(space::BLOCK)
             .child(
-                look.section("conversation-before-head", "Before that")
+                look.section("conversation-before-head", say!(before_that))
                     .pb(space::MD),
             )
             .children(rows)

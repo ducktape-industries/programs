@@ -32,15 +32,15 @@ impl From<SlowBlocksPage> for Processing {
 
 pub(crate) fn phases(block: &SlowBlock) -> Option<[(&'static str, u64); 9]> {
     let mut parts = [
-        ("Executing", block.executing_ms),
-        ("Committing", block.committing_ms),
-        ("Verifying", block.verifying_ms),
-        ("Publishing", block.publishing_ms),
-        ("Recording", block.recording_ms),
-        ("Receipting", block.receipting_ms),
-        ("Seating", block.seating_ms),
-        ("Snapshot", block.snapshot_ms),
-        ("Other / rounding", 0),
+        (say!(executing), block.executing_ms),
+        (say!(committing), block.committing_ms),
+        (say!(verifying), block.verifying_ms),
+        (say!(publishing), block.publishing_ms),
+        (say!(recording), block.recording_ms),
+        (say!(receipting), block.receipting_ms),
+        (say!(seating), block.seating_ms),
+        (say!(snapshot), block.snapshot_ms),
+        (say!(other_rounding), 0),
     ];
     let measured = parts
         .iter()

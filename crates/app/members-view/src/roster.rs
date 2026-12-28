@@ -220,23 +220,23 @@ impl Members {
         if self.count() == Some(0) {
             return Instead::Nobody {
                 id: "members-empty",
-                title: words::NO_ACCOUNTS,
-                detail: words::NO_ACCOUNTS_WHY.into(),
+                title: say!(no_accounts),
+                detail: say!(people_and_agents_show_here).into(),
             };
         }
         let leaves_some_unread = self.finds() & self.found.goes_on();
         if leaves_some_unread {
             return Instead::Nobody {
                 id: "members-no-match-yet",
-                title: words::NOTHING_MATCHES_YET,
-                detail: words::LEFT_UNREAD.into(),
+                title: say!(nothing_matches_so_far),
+                detail: say!(more_accounts_match_than_could).into(),
             };
         }
         let only = self.only.map(Group::label);
         let is_filtered = !self.filter.text().trim().is_empty();
         Instead::Nobody {
             id: "members-no-match",
-            title: words::NOTHING_MATCHES,
+            title: say!(nothing_matches),
             detail: words::no_match(is_filtered, only),
         }
     }

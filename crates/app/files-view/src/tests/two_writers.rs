@@ -5,7 +5,6 @@ use view::methods::{Haptic, HostHaptic, OpPut, Putting, Submit};
 use view::testing::refused;
 
 use super::*;
-use crate::words;
 
 const PATH: &str = "/home/dev/notes.txt";
 
@@ -106,7 +105,11 @@ fn a_file_removed_meanwhile_is_said_and_the_next_commit_puts_it_back() {
     let elsewhere = theirs(&net, Change::Remove { path: PATH.into() });
     save(&mut cx, "mine");
     assert_eq!(head(&net), Some(elsewhere), "nothing was written");
-    assert!(cx.has_text(words::REMOVED_SINCE), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(someone_removed_this_file_while)),
+        "{:?}",
+        cx.texts()
+    );
     press(&mut cx, "files/write/submit");
     assert_eq!(stands(&net).as_deref(), Some("mine"));
 }
@@ -143,6 +146,10 @@ fn a_form_closed_while_its_text_goes_up_commits_nothing() {
     cx.run_until_parked();
     assert!(cx.host().requests::<Submit<files::Files>>().is_empty());
     assert_eq!(head(&net), stood, "nothing was written");
-    assert!(shows(&cx, words::STOPPED), "{:?}", cx.texts());
+    assert!(
+        shows(&cx, say!(stopped_before_it_was_sent)),
+        "{:?}",
+        cx.texts()
+    );
     assert!(cx.find("files/write").is_none(), "{:?}", cx.texts());
 }

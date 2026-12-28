@@ -26,7 +26,7 @@ fn title(work: &Work) -> String {
     match &work.on {
         Some(On::Words { words, .. }) => format!("“{words}”"),
         Some(on) => on.words().to_owned(),
-        None => "Work with no name yet".to_owned(),
+        None => say!(work_with_no_name_yet).to_owned(),
     }
 }
 
@@ -35,7 +35,7 @@ fn card_name(work: &Work, tool: &Tool) -> String {
 }
 
 fn things_name(work: &Work, count: usize) -> String {
-    format!("{}: {count} at once", title(work))
+    say!(work_count_at_once, work = title(work), count)
 }
 
 fn along(share: f64) -> Div {
@@ -150,7 +150,7 @@ impl Now {
         let lines = design::unfolded("lines", lines).w_auto().mx(-space::SM);
         row.py(rem(measures.above))
             .role(Role::Group)
-            .aria_label(format!("{who}, at work"))
+            .aria_label(say!(who_at_work, who))
             .text_color(theme.foreground)
             .child(
                 self.opens_the_agent(
@@ -202,7 +202,7 @@ impl Now {
         let part = part
             .resource(link.clone())
             .role(Role::Button)
-            .aria_label(format!("Open {who}"))
+            .aria_label(say!(open_who, who))
             .focusable()
             .on_click(opens(&link, cx));
         design::pressed(part, &look.ladder)
@@ -242,10 +242,10 @@ impl Now {
             );
         }
         let does = match is_laid {
-            true => "Gather them",
-            false => "Lay them out",
+            true => say!(gather_them),
+            false => say!(lay_them_out),
         };
-        let count = format!("{} things at once", hands.works.len());
+        let count = say!(works_things_at_once, works = hands.works.len());
         let lays =
             cx.listener(move |view, _: &ClickEvent, _, cx| view.lay_out_or_gather(agent, cx));
         let count = small
@@ -271,9 +271,9 @@ impl Now {
         };
         let by = by.map(|by| self.accounts.names().member(&Principal::Account(by)));
         match (by, room) {
-            (Some(by), Some(room)) => Some(format!("{by} asked in {room}")),
-            (Some(by), None) => Some(format!("{by} asked")),
-            (None, Some(room)) => Some(format!("in {room}")),
+            (Some(by), Some(room)) => Some(say!(by_asked_in_room, by, room)),
+            (Some(by), None) => Some(say!(by_asked, by)),
+            (None, Some(room)) => Some(say!(in_room, room)),
             (None, None) => None,
         }
     }
@@ -385,7 +385,7 @@ impl Now {
             view.hand_on_work(agent, *hand, cx);
         });
         let spread = over.spread(count, hands.place, measures.card(), *cards_room);
-        let label = format!("What {who} is at");
+        let label = say!(what_who_is_at, who);
         let strip = format!("now-strip-{agent}");
         let mut strip = design::under_hand(strip, label, &over, ladder, theme, on_hand)
             .spread(spread.clone())

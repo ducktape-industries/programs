@@ -1,0 +1,174 @@
+{
+  "about_block": [
+    "about {block}",
+    "{block}쯤"
+  ],
+  "act_tool_nth": [
+    "{act} · tool {nth}",
+    "{act} · 도구 {nth}"
+  ],
+  "answer": [
+    "Answer",
+    "답하기"
+  ],
+  "answer_place": [
+    "Answer {place}",
+    "{place}에 답하기"
+  ],
+  "answer_title": [
+    "Answer {title}",
+    "{title}에 답하기"
+  ],
+  "change_to_name": [
+    "a change to {name}",
+    "{name} 변경"
+  ],
+  "check_check_in_repo": [
+    "the check {check} in {repo}",
+    "{repo}의 {check} 검사"
+  ],
+  "checks_in_repo": [
+    "the checks in {repo}",
+    "{repo}의 검사"
+  ],
+  "count_at_clock": [
+    "{count} at {clock}",
+    "{clock}에 {count}개"
+  ],
+  "doing_times_times": [
+    "{doing}, {times} times",
+    "{doing}, {times}번"
+  ],
+  "from_s_answer": [
+    "{from}’s answer",
+    "{from}의 답"
+  ],
+  "hours": [
+    "{hours, plural, one {# hour} other {# hours}}",
+    "{hours}시간"
+  ],
+  "many_things_wait_on_you": [
+    "{many} things wait on you",
+    "내 답을 기다리는 일 {many}개"
+  ],
+  "message": [
+    "a message",
+    "메시지"
+  ],
+  "message_in": [
+    "{message} in",
+    "{message} ·"
+  ],
+  "minutes": [
+    "{minutes, plural, one {# minute} other {# minutes}}",
+    "{minutes}분"
+  ],
+  "n1_thing_waits_on_you": [
+    "1 thing waits on you",
+    "내 답을 기다리는 일 1개"
+  ],
+  "nothing_at_clock": [
+    "Nothing at {clock}",
+    "{clock}에는 없음"
+  ],
+  "nothing_says_what_this_waits": [
+    "Nothing says what this waits on.",
+    "무엇을 기다리는지 알 수 없습니다."
+  ],
+  "on_what": [
+    "on {what}",
+    "{what}"
+  ],
+  "open_full_log": [
+    "Open the full log",
+    "전체 기록 열기"
+  ],
+  "pod_name": [
+    "the pod {name}",
+    "{name} 파드"
+  ],
+  "push_to_branch_in_repo": [
+    "a push to {branch} in {repo}",
+    "{repo}의 {branch}에 푸시"
+  ],
+  "received_waiting_its_turn": [
+    "received, waiting its turn",
+    "접수됨 · 순서 대기 중"
+  ],
+  "retrying": [
+    "retrying",
+    "다시 시도하는 중"
+  ],
+  "running_tool": [
+    "running a tool",
+    "도구 실행 중"
+  ],
+  "set_time": [
+    "a set time",
+    "정해진 시각"
+  ],
+  "show_them_all": [
+    "Show them all",
+    "모두 보기"
+  ],
+  "show_them_one_at_time": [
+    "Show them one at a time",
+    "하나씩 보기"
+  ],
+  "steps": [
+    "{taken, plural, one {# step} other {# steps}}",
+    "{taken}단계"
+  ],
+  "steps_in_took": [
+    "{steps} in {took}",
+    "{steps}, {took}"
+  ],
+  "still_being_read": [
+    "Still being read",
+    "아직 불러오는 중"
+  ],
+  "stopped": [
+    "Stopped",
+    "멈춤"
+  ],
+  "stopped_in_text": [
+    "stopped",
+    "멈춤"
+  ],
+  "thinking": [
+    "thinking",
+    "생각하는 중"
+  ],
+  "until_time": [
+    "until {time}",
+    "{time}"
+  ],
+  "waiting": [
+    "waiting",
+    "기다리는 중"
+  ],
+  "waiting_for_ai_account": [
+    "waiting for an AI account",
+    "AI 계정을 기다리는 중"
+  ],
+  "waiting_on": [
+    "Waiting on",
+    "기다리는 중:"
+  ],
+  "waiting_until": [
+    "Waiting until",
+    "기다리는 중:"
+  ],
+  "what_waits_on_you": [
+    "What waits on you",
+    "내 답을 기다리는 일"
+  ],
+  "working": [
+    "Working",
+    "작업 중"
+  ],
+  "writing": [
+    "writing",
+    "쓰는 중"
+  ]
+}

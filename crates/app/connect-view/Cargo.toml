@@ -25,6 +25,9 @@ halo-contract = { path = "../../system/halo/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 serde.workspace = true
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 program = { path = "../../sdk/program" }
 valset-contract = { path = "../../system/valset/contract" }

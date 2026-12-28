@@ -37,6 +37,9 @@ releaser = { path = "../../sdk/releaser" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
 profile-contract = { path = "../profile/contract" }
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 # where the reader is asked for their vote
 approvals-contract = { path = "../approvals/contract" }

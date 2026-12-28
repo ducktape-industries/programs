@@ -10,11 +10,9 @@ use notifications_contract::{
     PanelsFor, for_the_seat,
 };
 
+use crate::sentences::PACK;
 use crate::status::AccountStatus;
 use crate::{ACCOUNTS, Query, Reply, State, UsageWindow, ordered, status};
-
-const TITLE: &str = "AI accounts";
-const TITLE_IN_KOREAN: &str = "AI 계정";
 
 pub(crate) fn register(ctx: &ExecCtx) {
     let Some(seat) = notifications_contract::seated(ctx.env()) else {
@@ -168,8 +166,8 @@ fn drawn(seen: &[Seen], count: &str) -> Vec<Open<PanelDrawn>> {
         of: Some(PanelPiece::words(&on_average, PanelStyle::sized(size).bold()).into()),
     };
     let head = || {
-        let in_korean = PanelTongue::korean(TITLE_IN_KOREAN);
-        let title = PanelPiece::said(TITLE, in_korean, PanelStyle::sized(13).bold().quiet());
+        let (title, also) = PanelTongue::each(&PACK, || say!(ai_accounts));
+        let title = PanelPiece::said(title, also, PanelStyle::sized(13).bold().quiet());
         let count = PanelPiece::words(count, PanelStyle::sized(13).bold());
         PanelPiece::across(6, vec![title, PanelPiece::Space, count])
     };
@@ -177,8 +175,8 @@ fn drawn(seen: &[Seen], count: &str) -> Vec<Open<PanelDrawn>> {
         .iter()
         .filter(|seen| seen.left.is_some_and(|left| left.part == 0));
     let next = empty.filter_map(Seen::fills).min().map(|at| {
-        let in_korean = PanelTongue::korean("다음 충전");
-        let said = PanelPiece::said("Next full", in_korean, PanelStyle::sized(11).quiet());
+        let (said, also) = PanelTongue::each(&PACK, || say!(next_full));
+        let said = PanelPiece::said(said, also, PanelStyle::sized(11).quiet());
         let at = PanelPiece::time(at, PanelStyle::sized(11));
         PanelPiece::across(6, vec![said, PanelPiece::Space, at])
     });
@@ -244,13 +242,14 @@ pub(crate) fn panels(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Open<Panel>>, 
     });
     let answers = seen.iter().filter(|seen| seen.mark == PanelMark::Works);
     let count = format!("{}/{}", answers.count(), seen.len());
+    let (title, titles) = PanelTongue::each(&PACK, || say!(ai_accounts));
     let panel = Panel {
         name: "accounts".into(),
-        title: TITLE.into(),
+        title,
         room: PanelRoom::Square,
         rows: seen.iter().take(of.rows.into()).map(Seen::row).collect(),
         link: ducklink::path(&ctx.env().program, &[]),
-        titles: Later(PanelTongue::korean(TITLE_IN_KOREAN)),
+        titles: Later(titles),
         about: Later(Some(PanelAbout::Levels)),
         progress: Later(None),
         drawn: Later(drawn(&seen, &count)),

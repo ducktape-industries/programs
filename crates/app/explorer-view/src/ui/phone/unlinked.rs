@@ -11,9 +11,9 @@ use super::parts::gone;
 pub(super) fn unlinked(note: &Note, cx: Cx, k: &Look) -> AnyElement {
     gone(
         "explorer-unlinked",
-        "Explorer",
+        say!(explorer),
         "link-2-off",
-        "Nothing to show",
+        say!(nothing_to_show),
         note,
         cx,
         k,

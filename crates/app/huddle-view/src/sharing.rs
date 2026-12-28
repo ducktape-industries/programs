@@ -44,7 +44,7 @@ pub(crate) fn yours(view: &Huddle, touch: bool, cx: &mut Context<Huddle>) -> Sta
         .top(px(0.))
         .left(px(0.))
         .size_full()
-        .child(says(words::SHARING_YOURS.into()))
+        .child(says(say!(youre_sharing_your_screen).into()))
         .children(points)
 }
 

@@ -8,54 +8,41 @@ pub use vote_view::ui::Shown;
 
 use crate::{Choice, Meeting, Meets, ask, reads_choices_anew, reads_way_anew};
 
-pub(crate) const ASKED: &str = "The validators are asked for the server";
-const TITLE: &str = "No phone or computer can come in with an invite yet";
-const NONE: &str = "Name a server";
-const NONE_KNOWN: &str = "No network linked to this one is known to use one. Ask an agent here to put one to the validators, by its address and its key. Anyone can run one on a computer that others can reach from outside.";
-const CANNOT_ASK: &str =
-    "The validators can't be asked for it from here yet. Update this network in Software first.";
-const READING: &str = "Reading which server this network could name";
-const PRESS: &str = "Ask the validators";
-const HERE: &str = "this network";
-
 fn why(network: Option<&str>) -> String {
-    let here = network.unwrap_or(HERE);
-    let named = network.unwrap_or("This network");
-    format!(
-        "An invite leads a device here through a small server that introduces it to one of {here}'s computers. {named} names no such server, so an invite made now brings nobody in, at home or away."
-    )
+    match network {
+        Some(network) => say!(invite_needs_a_server, network),
+        None => say!(invite_needs_a_server_here).to_owned(),
+    }
 }
 
 fn does(network: &str) -> String {
-    format!(
-        "Such a server tells a new device and a computer of {network} where the other is, so they can connect. It sees their keys and outside addresses, and nothing they say to each other. While it is down, new devices can't find {network}. The same kind of vote takes it off again."
-    )
+    say!(such_server_tells_new_device, network)
 }
 
 pub(crate) fn title(servers: usize, used_by: &[String]) -> String {
     let networks = design::listed(used_by);
     match (servers, used_by.len()) {
-        (1, 0) => "Use this server".to_owned(),
-        (_, 0) => "Use these servers".to_owned(),
-        (1, 1) => format!("Use the server {networks} uses"),
-        (_, 1) => format!("Use the servers {networks} uses"),
-        (1, _) => format!("Use the server {networks} use"),
-        _ => format!("Use the servers {networks} use"),
+        (1, 0) => say!(use_this_server).to_owned(),
+        (_, 0) => say!(use_these_servers).to_owned(),
+        (1, count) => say!(use_the_server_of, networks, count),
+        (_, count) => say!(use_the_servers_of, networks, count),
     }
 }
 
 pub(crate) fn note(choice: &Choice, network: &str) -> String {
     let at: Vec<String> = choice.servers.iter().map(|it| it.at.clone()).collect();
     let at = design::listed(&at);
-    let too = match choice.used_by.as_slice() {
-        [] => String::new(),
-        [one] => format!(", which {one} uses too"),
-        several => format!(", which {} use too", design::listed(several)),
+    let leads = match choice.used_by.as_slice() {
+        [] => say!(invite_then_leads_through, at),
+        used_by => {
+            let (networks, count) = (design::listed(used_by), used_by.len());
+            say!(invite_then_leads_through_shared, at, networks, count)
+        }
     };
     let does = does(network);
-    format!(
-        "New phones and computers can come in with an invite, at home or away.\nAn invite then leads them through {at}{too}. {does}\nInvites made before this still bring nobody in: make new ones after it."
-    )
+    let anywhere = say!(invites_can_bring_anyone_in);
+    let earlier = say!(earlier_invites_bring_nobody);
+    format!("{anywhere}\n{leads} {does}\n{earlier}")
 }
 
 fn group() -> Div {
@@ -132,7 +119,7 @@ fn press<V: Meets>(
     });
     let asking = meeting.asking.as_ref();
     let id = format!("meeting/ask/{at}");
-    let press = design::button(id, PRESS, shown.ladder, shown.theme, pressed)
+    let press = design::button(id, say!(ask_validators), shown.ladder, shown.theme, pressed)
         .kind(Kind::Primary)
         .enabled(asking.is_none())
         .busy(asking.is_some_and(|asking| asking.motion == choice.motion));
@@ -149,12 +136,18 @@ fn choices<V: Meets>(
     let Some(choices) = meeting.choices.ready() else {
         let slot = ("meeting/choices", &meeting.choices);
         let unread = unread(slot, reads_choices_anew, shown, cx);
-        let reading = || div().child(design::reading("meeting/reading", READING, theme));
+        let reading = || {
+            div().child(design::reading(
+                "meeting/reading",
+                say!(reading_which_server_this_network),
+                theme,
+            ))
+        };
         return vec![unread.unwrap_or_else(reading)];
     };
     if choices.each.is_empty() {
-        let none = headed("meeting/none".to_owned(), NONE, ladder);
-        return vec![none.child(design::quiet(NONE_KNOWN, theme))];
+        let none = headed("meeting/none".to_owned(), say!(name_server), ladder);
+        return vec![none.child(design::quiet(say!(no_network_linked_to_this), theme))];
     }
     let each = choices.each.iter().enumerate();
     each.map(|(at, choice)| {
@@ -171,7 +164,7 @@ fn choices<V: Meets>(
                 let press = press(meeting, (at, choice), network, shown, cx);
                 headed.child(vote_view::ui::starts(press, shown))
             }
-            None => headed.child(design::quiet(CANNOT_ASK, theme)),
+            None => headed.child(design::quiet(say!(validators_cant_be_asked_for), theme)),
         }
     })
     .collect()
@@ -207,8 +200,14 @@ pub fn missing<V: Meets>(
     if !meeting.leads_nobody() {
         return unread(("meeting", &meeting.way), reads_way_anew, shown, cx);
     }
-    let warned = warned("meeting/missing", TITLE, why(network), ladder, theme);
-    let network = network.unwrap_or(HERE);
+    let warned = warned(
+        "meeting/missing",
+        say!(no_phone_or_computer_can),
+        why(network),
+        ladder,
+        theme,
+    );
+    let network = network.unwrap_or(say!(this_network_in_text));
     let does = div()
         .id("meeting/does")
         .text_type(ladder.secondary)

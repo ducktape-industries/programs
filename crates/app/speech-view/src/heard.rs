@@ -1,18 +1,12 @@
 //! What a call tells a person who does not see it: where it stands and what went wrong, each once.
 //! That the voice speaks, listens or thinks is not told: a reader's voice goes into the call.
-use view::design::{Results, Said, Told, plural};
+use view::design::{Results, Said, Told};
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::Voice;
 use crate::call::{Call, Stage};
 use crate::talk::Step;
-
-pub(crate) const READING_AGENTS: &str = "Reading the agents you can call";
-pub(crate) const NO_AGENTS: &str =
-    "No agents to call yet: write to an agent first, then call them here.";
-
-pub(crate) const TO_CALL: &str = "the agents you can call";
 
 /// What the view has told so far, and the result of the reader's last act.
 #[derive(Default)]
@@ -45,13 +39,13 @@ pub(crate) fn told(view: &Voice, call: Option<&Call>, cx: &App) -> [Stateful<Div
 fn stage(call: &Call) -> Option<Said> {
     let has_no_speaker = !call.speaker_problem.is_empty();
     match &call.stage {
-        Stage::Offering | Stage::Connecting => Some(Said::polite("Calling")),
-        Stage::Live if call.reconnecting => Some(Said::polite("Reconnecting")),
+        Stage::Offering | Stage::Connecting => Some(Said::polite(say!(calling))),
+        Stage::Live if call.reconnecting => Some(Said::polite(say!(reconnecting))),
         Stage::Live if has_no_speaker => Some(Said::alert(call.speaker_problem.clone())),
-        Stage::Live => Some(Said::polite("Connected")),
+        Stage::Live => Some(Said::polite(say!(connected))),
         Stage::Ending => None,
         Stage::Ended(_) if call.with.framed => None,
-        Stage::Ended(reason) => Some(Said::polite(format!("Call ended: {reason}"))),
+        Stage::Ended(reason) => Some(Said::polite(say!(call_ended_reason, reason))),
     }
 }
 
@@ -77,13 +71,13 @@ fn agents(view: &Voice) -> Option<Said> {
         return Some(Said::alert(unread));
     }
     let Some(rooms) = view.rooms() else {
-        return Some(Said::polite(READING_AGENTS));
+        return Some(Said::polite(say!(reading_agents_you_can_call)));
     };
     Some(Said::polite(
         match (rooms.is_loading(), rooms.rows().len()) {
-            (true, _) => READING_AGENTS.to_owned(),
-            (false, 0) => NO_AGENTS.to_owned(),
-            (false, count) => plural(count as u64, "agent to call", "agents to call"),
+            (true, _) => say!(reading_agents_you_can_call).to_owned(),
+            (false, 0) => say!(no_agents_to_call_yet).to_owned(),
+            (false, count) => say!(agents_to_call, count),
         },
     ))
 }

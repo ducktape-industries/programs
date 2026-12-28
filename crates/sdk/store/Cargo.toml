@@ -18,5 +18,9 @@ abi = { workspace = true }
 borsh = { workspace = true }
 lz4_flex = { workspace = true }
 program = { path = "../program", features = ["serde"] }
+sentence = { path = "../sentence" }
 serde = { workspace = true }
 serde_json = { workspace = true, optional = true }
+
+[build-dependencies]
+sentences = { path = "../sentences" }

@@ -51,7 +51,7 @@ fn more(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.read_more(&repos_query(), cx));
-    let named = (element_id, "repositories");
+    let named = (element_id, say!(repositories_in_text));
     let more = design::show_more(cards.further(), named, ladder, theme, press);
     Some(more?.into_any_element())
 }
@@ -82,24 +82,24 @@ fn table_header(theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
         .id(id("forge-repos-columns"))
         .mx(design::space::BLOCK)
         .role(Role::Row)
-        .child(cell("Name").flex_1().min_w(NAME_MIN_W))
-        .child(cell("Owner").flex_none().w(OWNER_W))
+        .child(cell(say!(name)).flex_1().min_w(NAME_MIN_W))
+        .child(cell(say!(owner)).flex_none().w(OWNER_W))
         .child(
-            cell("Branches")
+            cell(say!(branches))
                 .flex_none()
                 .w(BRANCHES_W)
                 .flex()
                 .justify_end(),
         )
         .child(
-            cell("Changes")
+            cell(say!(changes))
                 .flex_none()
                 .w(CHANGES_W)
                 .flex()
                 .justify_end(),
         )
         .child(
-            cell("Last active")
+            cell(say!(last_active))
                 .flex_none()
                 .w(ACTIVITY_W)
                 .flex()
@@ -108,7 +108,6 @@ fn table_header(theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
 }
 
 const CELLS: usize = 3;
-const COPIED: &str = "Copied";
 
 #[allow(
     clippy::too_many_arguments,
@@ -172,7 +171,7 @@ pub(crate) fn repo_said(card: &RepoCard, owner: &str) -> String {
     let checks = head.and_then(|head| words::checks(head.checks));
     let checks = checks.map(
         |(word, _)| match word.starts_with(|first: char| first.is_numeric()) {
-            true => format!("checks {word}"),
+            true => say!(checks_word, word),
             false => word,
         },
     );
@@ -180,15 +179,15 @@ pub(crate) fn repo_said(card: &RepoCard, owner: &str) -> String {
         .map(|head| words::commit_line(&head.summary, &String::from_utf8_lossy(&head.author.name)));
     design::heard([
         checks.unwrap_or_default(),
-        newest.unwrap_or_else(|| words::NO_COMMITS_YET.to_owned()),
+        newest.unwrap_or_else(|| say!(no_commits_yet).to_owned()),
         format!(
             "{} {}",
-            words::DEFAULT_HEAD,
+            say!(default_head),
             ref_label(&card.repo.settings.head)
         ),
-        format!("owner {owner}"),
-        design::plural(card.branches, "branch", "branches"),
-        design::plural(card.open_changes, "open change", "open changes"),
+        say!(owner_owner, owner),
+        say!(branches_count, branches = card.branches),
+        say!(open_changes, open_changes = card.open_changes),
         head.and_then(|head| head.about.clone()).unwrap_or_default(),
     ])
 }
@@ -232,7 +231,7 @@ fn repo_title(
                     .text_color(theme.muted)
                     .child(short_hex(&head.oid)),
             ),
-        None => quiet().child(words::NO_COMMITS_YET),
+        None => quiet().child(say!(no_commits_yet)),
     };
     div()
         .flex_1()
@@ -280,7 +279,7 @@ fn copy_button(
     let answer = forge.on_page.answers.of(name, cx);
     let button = div()
         .id(id(format!("forge-repo-{name}-copy")))
-        .aria_label(format!("Copy the address of {name}"))
+        .aria_label(say!(copy_address_of_name, name))
         .block_mouse_except_scroll()
         .min_w(PRESS_TARGET)
         .min_h(PRESS_TARGET)
@@ -293,7 +292,7 @@ fn copy_button(
         .text_size(design::text::CAPTION)
         .text_color(theme.muted)
         .hover(|style| style.text_color(theme.foreground))
-        .child(design::done_words("Copy", COPIED, answer, theme));
+        .child(design::done_words(say!(copy), say!(copied), answer, theme));
     items.cell(index, 1, button, Role::Button)
 }
 
@@ -333,7 +332,7 @@ fn repo_facts(
                 .justify_end()
                 .child(match table {
                     true => info.branches.to_string(),
-                    false => design::plural(info.branches, "branch", "branches"),
+                    false => say!(branches_count, branches = info.branches),
                 }),
         )
         .child(
@@ -405,11 +404,15 @@ pub(crate) fn overview(
     }
     if rows.is_empty() {
         let (glyph, title, detail) = match forge.search.is_blank() {
-            true => ("hammer", words::NO_REPOSITORIES_YET, words::CREATE_ONE),
+            true => (
+                "hammer",
+                say!(no_repositories_yet),
+                say!(create_one_with_new_repository),
+            ),
             false => (
                 "search",
-                words::NOTHING_MATCHES,
-                words::NO_REPOSITORY_MATCHES,
+                say!(nothing_matches),
+                say!(no_repository_here_has_this),
             ),
         };
         return column
@@ -435,7 +438,7 @@ pub(crate) fn overview(
     let moved = names.clone();
     let stepped = names.clone();
     let pressed = names.clone();
-    let list = design::composite(id("forge-repos-list"), Role::Grid, "Repositories")
+    let list = design::composite(id("forge-repos-list"), Role::Grid, say!(repositories))
         .active(at, names.len())
         .cells(cell)
         .on_move(cx.processor(move |forge, index: usize, _, cx| {
@@ -536,11 +539,12 @@ fn summary(
             theme,
         )
     };
-    let mut cells = vec![figure("open", "Open changes", at_least(open, cards)).into_any_element()];
+    let mut cells =
+        vec![figure("open", say!(open_changes_heading), at_least(open, cards)).into_any_element()];
     if !checked.is_empty() {
         let mut checks = figure(
             "checks",
-            "Checks on default branches",
+            say!(checks_on_default_branches),
             words::passing(passing, checked.len()),
         );
         if !failing.is_empty() {
@@ -549,14 +553,17 @@ fn summary(
         cells.push(checks.into_any_element());
     }
     cells.push(
-        figure("branches", "Branches", at_least(branches, cards))
-            .note(design::plural(tags, "tag", "tags"))
+        figure("branches", say!(branches), at_least(branches, cards))
+            .note(say!(tags_count, tags))
             .into_any_element(),
     );
     if let Some(newest) = rows.iter().max_by_key(|info| info.repo.last_activity) {
-        let at = format!("block {}", design::grouped(newest.repo.last_activity));
+        let at = say!(
+            block_last_activity,
+            last_activity = newest.repo.last_activity
+        );
         cells.push(
-            figure("newest", "Last active", newest.name.clone())
+            figure("newest", say!(last_active), newest.name.clone())
                 .note(at)
                 .into_any_element(),
         );
@@ -590,7 +597,7 @@ pub(crate) fn rail(
         .collect();
     let nothing_matches = names.is_empty() && !forge.search.is_blank() && !cards.goes_on();
     if nothing_matches {
-        let said = design::quiet(words::NO_REPOSITORY_MATCHES, theme);
+        let said = design::quiet(say!(no_repository_here_has_this), theme);
         let said = said.id(id("forge-rail-none")).px(design::space::LG);
         return column.child(said).into_any_element();
     }
@@ -603,7 +610,7 @@ pub(crate) fn rail(
         .unwrap_or(0);
     let moved = names.clone();
     let pressed = names.clone();
-    let list = design::composite(id("forge-rail-list"), Role::ListBox, "Repositories")
+    let list = design::composite(id("forge-rail-list"), Role::ListBox, say!(repositories))
         .active(at, names.len())
         .on_move(cx.processor(move |forge, index: usize, _, cx| {
             forge.on_page.rail_cursor = Some(moved[index].clone());
@@ -664,7 +671,7 @@ fn rail_home(cx: &mut Context<Forge>, theme: &Theme) -> Stateful<Div> {
         .child(
             design::back_to(
                 id("forge-rail-home"),
-                words::ALL_REPOSITORIES,
+                say!(all_repositories),
                 &design::POINTER,
                 theme,
                 home,
@@ -679,12 +686,12 @@ fn rail_search(forge: &Forge, theme: &Theme) -> Div {
             Input::new(
                 id("forge-rail-search"),
                 &forge.search,
-                "Filter repositories",
+                say!(filter_repositories),
             ),
             &design::POINTER,
             theme,
         )
-        .placeholder("Search repositories"),
+        .placeholder(say!(search_repositories)),
     )
 }
 
@@ -704,7 +711,12 @@ fn header(
         .gap(design::space::LG)
         .px(crate::ui::PAGE_X)
         .py(design::space::BLOCK)
-        .child(heading(id("forge-repos-title"), "Repositories", 1, theme))
+        .child(heading(
+            id("forge-repos-title"),
+            say!(repositories),
+            1,
+            theme,
+        ))
         .children(count.map(|count| {
             div()
                 .child(count)
@@ -716,20 +728,20 @@ fn header(
                 Input::new(
                     id(search_id.to_owned()),
                     &forge.search,
-                    "Filter repositories",
+                    say!(filter_repositories),
                 ),
                 &design::POINTER,
                 theme,
             )
             .ml(design::space::LG)
             .w(SEARCH_W)
-            .placeholder(words::FILTER_BY_NAME),
+            .placeholder(say!(filter_by_name)),
         )
         .child(div().flex_1())
         .child(
             button(
                 id("forge-new-repo"),
-                words::NEW_REPOSITORY,
+                say!(new_repository),
                 ladder,
                 theme,
                 new,
@@ -755,7 +767,7 @@ fn dialog(
     });
     let formats = design::segmented(
         id("forge-new-repo-format"),
-        words::OBJECT_FORMAT,
+        say!(object_format),
         ladder,
         theme,
         Some(usize::from(form.sha1)),
@@ -788,14 +800,14 @@ fn dialog(
             .text_color(theme.muted)
             .child(text)
     };
-    let name = Input::new(id("forge-new-repo-name"), &form.name, "Name")
-        .placeholder(words::REPOSITORY_NAME)
+    let name = Input::new(id("forge-new-repo-name"), &form.name, say!(name))
+        .placeholder(say!(repository_name))
         .disabled(sending)
         .on_change(typed)
         .on_submit(submit);
     let name = design::field(name, ladder, theme)
-        .label("Name")
-        .caption(words::NAME_RULE)
+        .label(say!(name))
+        .caption(say!(letters_digits_dot_dash_underscore))
         .when_some(form.problem(), design::Field::problem);
     div()
         .id(id("forge-new-repo-card"))
@@ -811,7 +823,7 @@ fn dialog(
         .bg(theme.surface)
         .child(heading(
             id("forge-new-repo-title"),
-            words::NEW_REPOSITORY,
+            say!(new_repository),
             2,
             theme,
         ))
@@ -828,24 +840,36 @@ fn dialog(
                         .flex_col()
                         .items_start()
                         .gap(design::space::XS)
-                        .child(caption(words::OBJECT_FORMAT))
+                        .child(caption(say!(object_format)))
                         .child(formats),
                 ),
         )
-        .child(caption(words::FORMAT_RULE))
+        .child(caption(say!(pick_sha_1_to_push)))
         .child(
             div()
                 .flex()
                 .justify_end()
                 .gap(design::space::SM)
                 .child(
-                    button(id("forge-new-repo-cancel"), "Cancel", ladder, theme, cancel)
-                        .kind(design::Kind::Quiet),
+                    button(
+                        id("forge-new-repo-cancel"),
+                        say!(cancel),
+                        ladder,
+                        theme,
+                        cancel,
+                    )
+                    .kind(design::Kind::Quiet),
                 )
                 .child(
-                    button(id("forge-new-repo-submit"), "Create", ladder, theme, create)
-                        .kind(design::Kind::Primary)
-                        .busy(sending),
+                    button(
+                        id("forge-new-repo-submit"),
+                        say!(create),
+                        ladder,
+                        theme,
+                        create,
+                    )
+                    .kind(design::Kind::Primary)
+                    .busy(sending),
                 ),
         )
         .into_any_element()

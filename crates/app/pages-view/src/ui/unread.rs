@@ -11,7 +11,7 @@ pub(crate) fn title(view: &Pages) -> (String, bool) {
     match (view.listed_title(), view.unopened()) {
         (Some(title), _) => (title, false),
         (None, None) => (words::READING_PAGE.to_owned(), true),
-        (None, Some(_)) => (says!("Page", "페이지").to_owned(), false),
+        (None, Some(_)) => (say!(page).to_owned(), false),
     }
 }
 

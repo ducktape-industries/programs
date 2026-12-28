@@ -2,6 +2,10 @@
 //! them: each one's standing, the usage its provider told and what happened since, and its place
 //! in its provider's order. `accounts` reads them, `form` writes them, `linked` opens the form a link
 //! names, `login` asks which login one is, `ui` draws.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod accounts;
 mod form;
 mod linked;
@@ -130,6 +134,7 @@ impl View for Models {
     const NAME: &'static str = "Models";
     const DESCRIPTION: &'static str =
         "The model accounts agents are served with: each one's limits, usage and order.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/gauge.svg";
     const GROUP: &'static str = "Monitor";
     const CAPABILITIES: &'static [Capability] = &[
@@ -243,16 +248,16 @@ impl Models {
         let mut acts = Vec::new();
         let is_mine = self.is_mine(told);
         if touch & is_mine {
-            acts.push(("rename", "Rename…", Act::Rename, false));
+            acts.push(("rename", say!(rename_ellipsis), Act::Rename, false));
         }
         if up.is_some() {
-            acts.push(("up", "Move up", Act::Up, false));
+            acts.push(("up", say!(move_up), Act::Up, false));
         }
         if down.is_some() {
-            acts.push(("down", "Move down", Act::Down, false));
+            acts.push(("down", say!(move_down), Act::Down, false));
         }
         if is_mine {
-            acts.push(("remove", "Remove…", Act::Remove, true));
+            acts.push(("remove", say!(remove_ellipsis), Act::Remove, true));
         }
         acts
     }
@@ -475,3 +480,5 @@ impl Render for Models {
         ui::render(self, window, cx)
     }
 }
+
+view::sentences!();

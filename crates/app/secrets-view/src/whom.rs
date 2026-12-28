@@ -1,6 +1,6 @@
 //! Who else may open a secret: the picker its owner finds people and agents in by name, and under it
 //! each one let in, with a cross that asks before it takes them off. Every account a name finds can be
-//! picked; one with no device here to open a value on says so.
+//! picked; an agent, which opens one only with a key of its own, and one with no device here say so.
 use identity_contract::{Category, Kind};
 use view::accounts::{Found, Principal};
 use view::design::{Ladder, PickerList};
@@ -28,7 +28,7 @@ impl Picking {
     }
 }
 
-/// Why an account has no device here to open a value on.
+/// Why an account may have nothing here to open a value with.
 #[derive(Clone, Copy)]
 enum NoDevice {
     Agent,
@@ -38,15 +38,15 @@ enum NoDevice {
 impl NoDevice {
     fn found(self) -> &'static str {
         match self {
-            NoDevice::Agent => words::AGENT,
-            NoDevice::Afar => words::AFAR,
+            NoDevice::Agent => say!(agent_with_a_key_of_its_own),
+            NoDevice::Afar => say!(another_network_has_no_device),
         }
     }
 
     fn reads(self) -> &'static str {
         match self {
-            NoDevice::Agent => words::AGENT_READS,
-            NoDevice::Afar => words::AFAR_READS,
+            NoDevice::Agent => say!(agent_opens_with_a_key_of_its_own),
+            NoDevice::Afar => say!(from_another_network_it_has),
         }
     }
 }
@@ -162,10 +162,17 @@ fn anchor(view: &Secrets, cx: &mut Context<Secrets>) -> Option<impl IntoElement 
 fn control(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<Secrets>) -> Div {
     let toggled = cx.listener(|view: &mut Secrets, _: &(), _, cx| view.toggle_whom(cx));
     let toggled = move |window: &mut Window, app: &mut App| toggled(&(), window, app);
-    let control = design::picker(LET_IN, words::LET_IN, words::LET_IN, ladder, theme, toggled)
-        .open(view.picking.is_some());
+    let control = design::picker(
+        LET_IN,
+        say!(let_someone_open_it),
+        say!(let_someone_open_it),
+        ladder,
+        theme,
+        toggled,
+    )
+    .open(view.picking.is_some());
     let control = match view.out.is_some() {
-        true => control.note(words::LETTING_IN),
+        true => control.note(say!(working)),
         false => control,
     };
     let list = list(view, ladder, theme, cx);
@@ -192,14 +199,14 @@ fn list(
     });
     let mut list = design::picker_list(
         LET_IN,
-        words::LET_IN,
+        say!(let_someone_open_it),
         over,
         &open.search,
         &open.scroll,
         ladder,
         theme,
     )
-    .placeholder(words::SEARCH)
+    .placeholder(say!(search_people_and_agents))
     .active(open.active)
     .sought(view.people.is_of(&open.typed()), move |window, app| {
         entered(&(), window, app);
@@ -226,7 +233,7 @@ fn list(
 fn note(view: &Secrets, reader: Opener) -> Option<&'static str> {
     match reader {
         Opener::Account(account) => view.no_device(account).map(NoDevice::reads),
-        Opener::Policy(_) => Some(words::POLICY_READS),
+        Opener::Policy(_) => Some(say!(permission_you_made_earlier)),
     }
 }
 
@@ -263,8 +270,7 @@ fn row(
         .children(note);
     let policy = address.map(|address| {
         let id = SharedString::from(format!("{key}-open"));
-        design::open_button(id, words::POLICY_OPEN, address, ladder, theme)
-            .kind(design::Kind::Quiet)
+        design::open_button(id, say!(see_who), address, ladder, theme).kind(design::Kind::Quiet)
     });
     let secret = secret.clone();
     let asks = cx.listener(move |_: &mut Secrets, pressed: &ClickEvent, window, cx| {
@@ -323,10 +329,10 @@ fn question(
             window.focus(format!("{}-off", key(reader)));
         }
     });
-    let take = design::button(TAKE_OFF, words::TAKE_OFF, ladder, theme, take)
+    let take = design::button(TAKE_OFF, say!(take_off), ladder, theme, take)
         .kind(design::Kind::Primary)
         .busy(busy);
-    let leave = design::button("reader-keep", words::CANCEL, ladder, theme, leave)
+    let leave = design::button("reader-keep", say!(cancel), ladder, theme, leave)
         .kind(design::Kind::Quiet)
         .enabled(!busy);
     div()
@@ -352,14 +358,13 @@ pub(crate) fn readers(
     theme: &Theme,
     cx: &mut Context<Secrets>,
 ) -> Div {
-    let mut column = div()
-        .flex()
-        .flex_col()
-        .gap(design::space::XS)
-        .child(design::section_head("secret-readers", words::WHO, ladder, theme).px_0());
+    let mut column =
+        div().flex().flex_col().gap(design::space::XS).child(
+            design::section_head("secret-readers", say!(who_can_open_it), ladder, theme).px_0(),
+        );
     match (open.who_opens(), open.readers.failed()) {
         (Some(readers), _) if readers.is_empty() => {
-            column = column.child(words::ONLY_YOU);
+            column = column.child(say!(only_you));
         }
         (Some(readers), _) => {
             for reader in readers {
@@ -373,17 +378,17 @@ pub(crate) fn readers(
         }
         (None, Some(refusal)) => {
             let retry = crate::ui::asks(secret, OpenSecret::read_readers);
-            let why = words::unread(words::WHO_UNREAD, &refusal.message);
+            let why = words::unread(say!(who_can_open_it_did), &refusal.message);
             let refused = design::refused("readers", why, ladder, theme, retry);
             column = column.child(refused.px_0());
         }
         (None, None) => {
-            let readers = design::coming("readers-read", words::READING, ladder, theme).inset();
+            let readers = design::coming("readers-read", say!(reading), ladder, theme).inset();
             let readers = readers.names(design::Lead::Face, design::placeholder::ROWS);
             column = column.child(readers.build());
         }
     }
     column
         .child(control(view, ladder, theme, cx))
-        .child(design::quiet(words::HOW, theme))
+        .child(design::quiet(say!(they_find_it_on_this), theme))
 }

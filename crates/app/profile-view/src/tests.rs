@@ -19,7 +19,7 @@ fn entries(digest: Option<Digest>) -> profile::Reply {
 
 #[test]
 fn the_unopened_view_publishes_replacements_and_removal_to_a_capable_host() {
-    let mut cx = TestNotifier::<Mark>::new();
+    let mut cx = TestNotifier::<Headless>::new();
     let host = cx.host();
     host.handle::<HostMethods>(|_| {
         Ok(Hosted {
@@ -55,13 +55,119 @@ fn the_unopened_view_publishes_replacements_and_removal_to_a_capable_host() {
 
 #[test]
 fn an_older_host_is_not_asked_for_a_mark() {
-    let mut cx = TestNotifier::<Mark>::new();
+    let mut cx = TestNotifier::<Headless>::new();
     let host = cx.host();
     host.handle::<HostMethods>(|_| Ok(Hosted::default()));
     cx.start();
     cx.run_until_parked();
     assert!(host.requests::<HostNetworkMark>().is_empty());
     assert!(host.requests::<Query<Profile>>().is_empty());
+}
+
+const APP: &str = "ducktape-app";
+
+fn said(line: &str) -> profile::Wording {
+    profile::Wording {
+        of: APP.into(),
+        name: "save".into(),
+        english: "Save".into(),
+        line: line.into(),
+    }
+}
+
+/// The network has `line` for the app in Japanese, or nothing.
+fn words_answer(host: &FakeHost, line: Rc<Cell<Option<&'static str>>>) {
+    host.handle::<Query<Profile>>(move |query| {
+        Ok(match query {
+            profile::Query::Spoken { languages, own, of } => {
+                assert_eq!(
+                    (languages, own, of),
+                    (vec!["ja".to_owned()], vec![], vec![APP.to_owned()])
+                );
+                let speaks = line.get().is_some();
+                profile::Reply::Spoken(profile::Spoken {
+                    language: if speaks { "ja" } else { "en" }.into(),
+                    numbers: Some(profile::Numbers {
+                        plurals: String::new(),
+                        between: ",".into(),
+                        zero: "0".into(),
+                        last: 3,
+                        others: 3,
+                        least: 1,
+                    }),
+                    worded: line
+                        .get()
+                        .map(|line| (APP.to_owned(), line.len() as u64))
+                        .into_iter()
+                        .collect(),
+                })
+            }
+            profile::Query::Languages { of, name } => {
+                assert_eq!((&*of, &*name), (APP, "this_language"));
+                let offered = line
+                    .get()
+                    .map(|_| ("ja".to_owned(), Some("日本語".to_owned())));
+                profile::Reply::Languages(offered.into_iter().collect())
+            }
+            profile::Query::Said { .. } => profile::Reply::Said(profile::PageResponse {
+                height: 1,
+                items: line.get().map(said).into_iter().collect(),
+                next: None,
+            }),
+            other => panic!("{other:?}"),
+        })
+    });
+}
+
+#[test]
+fn the_app_is_handed_what_its_network_says_for_it_in_the_language_it_wants() {
+    let mut cx = TestNotifier::<Headless>::new();
+    let host = cx.host();
+    host.handle::<HostMethods>(|_| {
+        Ok(Hosted {
+            kinds: vec![HostNetworkWords::KIND.into()],
+            ..Default::default()
+        })
+    });
+    host.handle::<HostNetworkWords>(|_| Ok(()));
+    let line = Rc::new(Cell::new(Some("保存")));
+    words_answer(&host, line.clone());
+    let wants = host.stream::<HostWordsWanted>();
+    let changes = host.stream::<Changes<Profile>>();
+    cx.start();
+    cx.run_until_parked();
+    let of = vec![APP.to_owned()];
+    let wanted = |languages: Vec<String>| WordsWanted {
+        languages,
+        of: of.clone(),
+        language: "this_language".into(),
+    };
+    wants.send(wanted(vec![]));
+    cx.run_until_parked();
+    wants.send(wanted(vec!["ja".into()]));
+    cx.run_until_parked();
+    for next in [Some("書き留める"), None] {
+        line.set(next);
+        changes.send(None);
+        cx.run_until_parked();
+    }
+    let handed = host.requests::<HostNetworkWords>().into_iter();
+    let handed: Vec<(usize, Vec<String>)> = handed
+        .map(|words| {
+            let lines = words.said.into_iter().flat_map(|said| said.lines);
+            (words.languages.len(), lines.map(|line| line.line).collect())
+        })
+        .collect();
+    let says = |lines: &[&str]| lines.iter().map(|line| (*line).to_owned()).collect();
+    assert_eq!(
+        handed,
+        [
+            (1, says(&[])),
+            (1, says(&["保存"])),
+            (1, says(&["書き留める"])),
+            (0, says(&[]))
+        ]
+    );
 }
 
 fn applied() -> Submitted {

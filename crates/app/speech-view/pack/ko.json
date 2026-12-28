@@ -1,0 +1,522 @@
+{
+  "account_account": [
+    "Account {account}",
+    "계정 {account}"
+  ],
+  "agent": [
+    "Agent",
+    "에이전트"
+  ],
+  "agent_answered_at_ms_first": [
+    "{agent} answered, {at_ms}: {first}",
+    "{agent} 답함, {at_ms}: {first}"
+  ],
+  "agent_hung_up": [
+    "{agent} hung up",
+    "{agent, particle, 이/가} 전화를 끊었습니다"
+  ],
+  "agent_name_cant_answer_here_why": [
+    "{agent_name} can't answer here: {why}.",
+    "{agent_name, particle, 은/는} 여기서 답할 수 없습니다: {why}."
+  ],
+  "agents_answer_broke_off_before": [
+    "the agent's answer broke off before it was posted",
+    "에이전트의 답이 게시되기 전에 끊겼습니다"
+  ],
+  "agents_answer_failed_to_post": [
+    "the agent's answer failed to post",
+    "에이전트의 답을 게시하지 못했습니다"
+  ],
+  "agents_answer_was_withdrawn": [
+    "the agent's answer was withdrawn",
+    "에이전트의 답이 취소됐습니다"
+  ],
+  "agents_in_text": [
+    "agents",
+    "에이전트"
+  ],
+  "agents_replies_werent_read_why": [
+    "the agent's replies weren't read: {why}",
+    "에이전트의 답을 읽을 수 없습니다: {why}"
+  ],
+  "agents_to_call": [
+    "{count, plural, one {# agent to call} other {# agents to call}}",
+    "부를 수 있는 에이전트 {count}개"
+  ],
+  "agents_you_can_call": [
+    "the agents you can call",
+    "부를 수 있는 에이전트"
+  ],
+  "answered": [
+    "Answered",
+    "답함"
+  ],
+  "app_lost_touch_with_this": [
+    "The app lost touch with this call: {why}",
+    "앱이 이 통화를 놓쳤습니다: {why}"
+  ],
+  "ask_may_not_have_reached": [
+    "an ask may not have reached the agent",
+    "질문이 에이전트에게 닿지 않았을 수 있습니다"
+  ],
+  "asked": [
+    "Asked",
+    "물음"
+  ],
+  "asked_agent_at_ms_ask": [
+    "Asked {agent}, {at_ms}: {ask}",
+    "{agent}에게 물음, {at_ms}: {ask}"
+  ],
+  "auto": [
+    "Auto",
+    "자동"
+  ],
+  "bill": [
+    "the bill",
+    "요금"
+  ],
+  "billing": [
+    "Billing",
+    "요금"
+  ],
+  "budget": [
+    "Budget",
+    "예산"
+  ],
+  "budget_saved": [
+    "Budget saved",
+    "예산이 저장됨"
+  ],
+  "call_ended": [
+    "Call ended",
+    "통화 종료"
+  ],
+  "call_ended_reason": [
+    "Call ended: {reason}",
+    "통화 종료: {reason}"
+  ],
+  "call_ended_reason_at_ms": [
+    "Call ended: {reason}, {at_ms}",
+    "통화 종료: {reason}, {at_ms}"
+  ],
+  "call_never_reached_network": [
+    "the call never reached the network",
+    "전화가 네트워크에 닿지 않았습니다"
+  ],
+  "call_was_closed": [
+    "the call was closed",
+    "통화가 닫혔습니다"
+  ],
+  "call_was_opened_before_answers": [
+    "the call was opened before answers were sealed",
+    "답을 봉인하기 전에 열린 통화입니다"
+  ],
+  "calling": [
+    "Calling",
+    "전화하는 중"
+  ],
+  "calls_connection": [
+    "the call's connection",
+    "통화 연결"
+  ],
+  "calls_ending_may_not_be": [
+    "the call's ending may not be posted",
+    "통화가 끝났다는 글이 게시되지 않을 수 있습니다"
+  ],
+  "calls_offer": [
+    "the call's offer",
+    "통화 제안"
+  ],
+  "calls_posts": [
+    "the call's posts",
+    "통화 글"
+  ],
+  "calls_thread": [
+    "the call's thread",
+    "통화 스레드"
+  ],
+  "calls_thread_wasnt_posted_so": [
+    "the call's thread wasn't posted, so no ask reaches the agent",
+    "통화 스레드가 게시되지 않아 질문이 에이전트에게 닿지 않습니다"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "chat": [
+    "Chat",
+    "채팅"
+  ],
+  "chat_has_no_such_message": [
+    "chat has no such message",
+    "채팅에 그런 메시지가 없습니다"
+  ],
+  "closing": [
+    "Closing",
+    "닫는 중"
+  ],
+  "closing_this_window_wont_end": [
+    "closing this window won't end the call",
+    "이 창을 닫아도 통화는 끝나지 않습니다"
+  ],
+  "connected": [
+    "Connected",
+    "연결됨"
+  ],
+  "connecting": [
+    "Connecting",
+    "연결하는 중"
+  ],
+  "connection_was_lost": [
+    "The connection was lost",
+    "연결이 끊겼습니다"
+  ],
+  "couldnt_read_who_may_post": [
+    "Couldn't read who may post in this room: {why}",
+    "이 방에 누가 쓸 수 있는지 읽을 수 없습니다: {why}"
+  ],
+  "couldnt_read_who_these_rooms": [
+    "Couldn't read who these rooms are with: {why}",
+    "이 방들에 누가 있는지 읽을 수 없습니다: {why}"
+  ],
+  "counts_calls_made_in_voice": [
+    "Counts calls made in voice only, at $0.05 a minute of audio.",
+    "‘음성’에서 건 통화만 셉니다. 소리 1분에 $0.05입니다."
+  ],
+  "debug": [
+    "Debug",
+    "디버그"
+  ],
+  "earpiece": [
+    "Earpiece",
+    "수화기"
+  ],
+  "ended": [
+    "Ended",
+    "끝남"
+  ],
+  "english": [
+    "English",
+    "영어"
+  ],
+  "event_to_voice": [
+    "an event to the voice",
+    "음성으로 보낸 이벤트"
+  ],
+  "hang_up": [
+    "Hang up",
+    "끊기"
+  ],
+  "hanging_up": [
+    "Hanging up",
+    "끊는 중"
+  ],
+  "huddles_program": [
+    "the huddle's program",
+    "허들 프로그램"
+  ],
+  "huddles_room_is_gone": [
+    "the huddle's room is gone",
+    "허들의 방이 없어졌습니다"
+  ],
+  "jump_to_live": [
+    "Jump to live",
+    "실시간으로 가기"
+  ],
+  "last_calls_asks_may_not": [
+    "the last call's asks may not have reached the agent: {why}",
+    "지난 통화의 질문이 에이전트에게 닿지 않았을 수 있습니다: {why}"
+  ],
+  "left": [
+    "Left",
+    "남음"
+  ],
+  "listening": [
+    "Listening",
+    "듣는 중"
+  ],
+  "live_billed_call": [
+    "Live · {billed} · {call}",
+    "통화 중 · {billed} · {call}"
+  ],
+  "low": [
+    "Low",
+    "부족"
+  ],
+  "microphone": [
+    "Microphone",
+    "마이크"
+  ],
+  "mute": [
+    "Mute",
+    "음소거"
+  ],
+  "muted": [
+    "Muted",
+    "음소거됨"
+  ],
+  "name_isnt_agent_voice_calls": [
+    "{name} isn't an agent: Voice calls agents only.",
+    "{name, particle, 은/는} 에이전트가 아닙니다. ‘음성’에서는 에이전트만 부를 수 있습니다."
+  ],
+  "name_talk_by_voice": [
+    "{name}, talk by voice",
+    "{name, particle, 과/와} 음성으로 말하기"
+  ],
+  "network_didnt_take_it_in": [
+    "the network didn’t take it in time",
+    "네트워크가 제때 받지 못했습니다"
+  ],
+  "no_agents_to_call_yet": [
+    "No agents to call yet: write to an agent first, then call them here.",
+    "아직 부를 에이전트가 없습니다. 먼저 에이전트에게 글을 쓴 뒤 여기서 부르세요."
+  ],
+  "no_answer_came_back_so": [
+    "no answer came back, so it may or may not have gone through",
+    "답이 오지 않아 처리됐는지 알 수 없습니다"
+  ],
+  "no_node_opens_speech_sessions": [
+    "no node opens speech sessions yet",
+    "아직 음성 세션을 여는 노드가 없습니다"
+  ],
+  "not_json": [
+    "(not JSON)",
+    "(JSON 아님)"
+  ],
+  "only_this_rooms_members_post": [
+    "only this room's members post here, and its owner hasn't seated the agent",
+    "이 방에는 구성원만 쓸 수 있는데, 소유자가 이 에이전트를 넣지 않았습니다"
+  ],
+  "open_in_thread": [
+    "Open in thread",
+    "스레드에서 열기"
+  ],
+  "openai_session": [
+    "OpenAI session",
+    "OpenAI 세션"
+  ],
+  "opening_voice_session": [
+    "opening the voice session",
+    "음성 세션 열기"
+  ],
+  "out": [
+    "Out",
+    "나감"
+  ],
+  "plays_on": [
+    "Plays on",
+    "소리가 나올 곳"
+  ],
+  "reading_agents_you_can_call": [
+    "Reading the agents you can call",
+    "부를 수 있는 에이전트 불러오는 중"
+  ],
+  "ready": [
+    "Ready",
+    "준비됨"
+  ],
+  "received": [
+    "received",
+    "받음"
+  ],
+  "reconnecting": [
+    "Reconnecting",
+    "다시 연결하는 중"
+  ],
+  "reply_in": [
+    "Reply in",
+    "답할 곳"
+  ],
+  "retrying": [
+    "retrying",
+    "다시 시도하는 중"
+  ],
+  "room": [
+    "Room",
+    "방"
+  ],
+  "room_no_longer_reads_this": [
+    "the room no longer reads this call",
+    "방이 이 통화를 더는 읽지 않습니다"
+  ],
+  "safety_filter_stopped_it": [
+    "The safety filter stopped it",
+    "안전 필터가 통화를 멈췄습니다"
+  ],
+  "save": [
+    "Save",
+    "저장"
+  ],
+  "sending": [
+    "Sending",
+    "보내는 중"
+  ],
+  "sent": [
+    "sent",
+    "보냄"
+  ],
+  "session": [
+    "Session",
+    "세션"
+  ],
+  "session_may_not_be_billed": [
+    "the session may not be billed and closed",
+    "세션의 요금 계산과 종료가 되지 않을 수 있습니다"
+  ],
+  "session_reached_its_time_limit": [
+    "The session reached its time limit",
+    "세션의 시간 제한에 닿았습니다"
+  ],
+  "sessions_answer": [
+    "the session's answer",
+    "세션의 답"
+  ],
+  "show_less": [
+    "Show less",
+    "접기"
+  ],
+  "show_whole_answer": [
+    "Show the whole answer",
+    "답 전체 보기"
+  ],
+  "someone": [
+    "Someone",
+    "누군가"
+  ],
+  "speaker": [
+    "Speaker",
+    "스피커"
+  ],
+  "speaking": [
+    "Speaking",
+    "말하는 중"
+  ],
+  "speech": [
+    "Speech",
+    "음성"
+  ],
+  "spent": [
+    "Spent",
+    "사용"
+  ],
+  "spent_of_budget": [
+    "{spent} of {budget}",
+    "{budget} 중 {spent} 사용"
+  ],
+  "spent_of_top_up": [
+    "Spent of the top-up",
+    "충전액 중 사용한 금액"
+  ],
+  "talk": [
+    "Talk",
+    "말하기"
+  ],
+  "the_budget": [
+    "the budget",
+    "예산"
+  ],
+  "thinking": [
+    "Thinking",
+    "생각하는 중"
+  ],
+  "thinking_in_text": [
+    "thinking",
+    "생각하는 중"
+  ],
+  "this_call_voice_audio": [
+    "This call (voice audio)",
+    "이 통화(음성)"
+  ],
+  "this_network_runs_no_huddle": [
+    "This network runs no huddle",
+    "이 네트워크에는 허들이 없습니다"
+  ],
+  "this_screen_was_closed_or": [
+    "this screen was closed or updated during the call",
+    "통화 중에 이 화면이 닫혔거나 업데이트됐습니다"
+  ],
+  "thread": [
+    "Thread",
+    "스레드"
+  ],
+  "top_up_in_dollars": [
+    "Top-up, in dollars",
+    "충전액(달러)"
+  ],
+  "top_up_is_amount_of": [
+    "The top-up is an amount of zero dollars or more.",
+    "충전액은 0달러 이상입니다."
+  ],
+  "transcript": [
+    "Transcript",
+    "받아쓴 내용"
+  ],
+  "try_again": [
+    "Try again",
+    "다시 시도"
+  ],
+  "typed_is_not_amount_in": [
+    "“{typed}” is not an amount in dollars, like 10 or 12.50",
+    "“{typed}”은 10이나 12.50 같은 달러 금액이 아닙니다"
+  ],
+  "unmute": [
+    "Unmute",
+    "음소거 해제"
+  ],
+  "unmuted": [
+    "Unmuted",
+    "음소거 해제됨"
+  ],
+  "voice_in_huddle_with_agent": [
+    "Voice in the huddle · with {agent}",
+    "허들의 음성 · {agent}"
+  ],
+  "voice_model": [
+    "Voice model",
+    "음성 모델"
+  ],
+  "voice_model_handed_on_ask": [
+    "the voice model handed on an ask without a question",
+    "음성 모델이 질문 없이 요청을 넘겼습니다"
+  ],
+  "voice_model_refused": [
+    "the voice model refused",
+    "음성 모델이 거절했습니다"
+  ],
+  "voice_session": [
+    "the voice session",
+    "음성 세션"
+  ],
+  "voice_with_agent": [
+    "Voice · with {agent}",
+    "음성 · {agent}"
+  ],
+  "waiting": [
+    "waiting",
+    "기다리는 중"
+  ],
+  "where_call_plays": [
+    "where the call plays",
+    "소리가 나올 곳"
+  ],
+  "who_should_join_this_call": [
+    "Who should join this call?",
+    "이 통화에 누가 참여할까요?"
+  ],
+  "working": [
+    "Working",
+    "일하는 중"
+  ],
+  "writing_text": [
+    "writing: {text}",
+    "쓰는 중: {text}"
+  ],
+  "you": [
+    "You",
+    "나"
+  ],
+  "you_hung_up": [
+    "You hung up",
+    "내가 전화를 끊었습니다"
+  ]
+}

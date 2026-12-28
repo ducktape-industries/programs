@@ -180,7 +180,7 @@ struct Suggested {
 impl Suggested {
     fn gone() -> Suggested {
         let gone = Said::Unread(Raw {
-            why: words::GONE_HINT.to_owned(),
+            why: say!(this_network_holds_no_approval).to_owned(),
             ..Raw::default()
         });
         Suggested {

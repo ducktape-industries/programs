@@ -27,6 +27,9 @@ serde_json.workspace = true
 # the blob town's own page is held as
 abi.workspace = true
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [package.metadata.ducktape]
 ships = true
 rides = "town"

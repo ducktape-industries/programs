@@ -37,42 +37,42 @@ pub(super) fn render(
         None => format!("#{n}"),
     };
     let key = change_key(&forge.repo_name(), n);
-    let page = match &path {
-        None => design::page("forge-page-file", words::ALL_FILES, nav, ladder, theme).caption(
-            format!("{title} · {}", design::plural(total, "file", "files")),
-        ),
-        Some(path) => {
-            let at = files
-                .iter()
-                .position(|file| path_of(file).as_ref() == Some(path));
-            let caption = match at {
-                Some(at) => format!("{title} · {} of {total}", at + 1),
-                None => title,
-            };
-            let name = path_text(path);
-            let name = name.rsplit('/').next().unwrap_or_default().to_owned();
-            design::page("forge-page-file", name, nav, ladder, theme)
-                .caption(caption)
-                .trailing(walk(
-                    "forge-file-previous",
-                    ("chevron-left", "Previous file"),
-                    at.and_then(|at| at.checked_sub(1)),
-                    files,
-                    cx,
-                    ladder,
-                    theme,
-                ))
-                .trailing(walk(
-                    "forge-file-next",
-                    ("chevron-right", "Next file"),
-                    at.map(|at| at + 1),
-                    files,
-                    cx,
-                    ladder,
-                    theme,
-                ))
-        }
-    };
+    let page =
+        match &path {
+            None => design::page("forge-page-file", say!(all_files), nav, ladder, theme)
+                .caption(say!(title_total_files, title, total)),
+            Some(path) => {
+                let at = files
+                    .iter()
+                    .position(|file| path_of(file).as_ref() == Some(path));
+                let caption = match at {
+                    Some(at) => say!(title_at_of_total, title, at = at + 1, total),
+                    None => title,
+                };
+                let name = path_text(path);
+                let name = name.rsplit('/').next().unwrap_or_default().to_owned();
+                design::page("forge-page-file", name, nav, ladder, theme)
+                    .caption(caption)
+                    .trailing(walk(
+                        "forge-file-previous",
+                        ("chevron-left", say!(previous_file)),
+                        at.and_then(|at| at.checked_sub(1)),
+                        files,
+                        cx,
+                        ladder,
+                        theme,
+                    ))
+                    .trailing(walk(
+                        "forge-file-next",
+                        ("chevron-right", say!(next_file)),
+                        at.map(|at| at + 1),
+                        files,
+                        cx,
+                        ladder,
+                        theme,
+                    ))
+            }
+        };
     let mut under = parts::notices(forge, cx, ladder, theme);
     let scope = Scope::Change(key.clone());
     under.extend(parts::pending(forge, &scope, cx, ladder, theme));
@@ -80,7 +80,7 @@ pub(super) fn render(
     let is_reviewed = forge.diff_query().is_some() & forge.offers_review();
     under.extend(is_reviewed.then(|| review_bar(forge, cx, ladder, theme).into_any_element()));
     page.children(parts::under_the_title(
-        ("forge-file-whole", "The file"),
+        ("forge-file-whole", say!(file)),
         under,
         ladder,
     ))
@@ -213,13 +213,11 @@ fn review_bar(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &T
         let start = cx.listener(|forge, _: &ClickEvent, _, cx| forge.start_review(cx));
         let startable = forge.me_principal().is_some() && forge.reviewable();
         return bar
-            .child(said(
-                "Comment on any line by pressing its number.".to_owned(),
-            ))
+            .child(said(say!(comment_on_any_line_by_pressing).to_owned()))
             .child(
                 design::button(
                     id("forge-start-review"),
-                    words::START_REVIEW,
+                    say!(start_review),
                     ladder,
                     theme,
                     start,
@@ -230,14 +228,14 @@ fn review_bar(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &T
     };
     let discard = cx.listener(|forge, _: &ClickEvent, _, cx| forge.cancel_review(cx));
     let finish = cx.listener(|forge, _: &ClickEvent, _, cx| forge.finishing(true, cx));
-    bar.child(said(format!(
-        "Reviewing · {} staged",
-        review.comments.len()
+    bar.child(said(say!(
+        reviewing_comments_staged,
+        comments = review.comments.len()
     )))
     .child(
         design::button(
             id("forge-discard-review"),
-            "Discard",
+            say!(discard),
             ladder,
             theme,
             discard,
@@ -248,7 +246,7 @@ fn review_bar(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &T
     .child(
         design::button(
             id("forge-finish-review"),
-            "Finish review",
+            say!(finish_review),
             ladder,
             theme,
             finish,

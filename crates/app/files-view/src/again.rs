@@ -7,9 +7,9 @@ use view::Ended;
 use view::file_preview::Shows;
 use view::prelude::*;
 
+use crate::queries;
 use crate::state::Opened;
 use crate::write::{Form, Write};
-use crate::{queries, words};
 
 /// What an edit was written over, and how its file was read.
 #[derive(Clone)]
@@ -70,7 +70,7 @@ impl Form {
         let Some(entry) = &stands.entry else {
             began.text = String::new();
             self.base = head;
-            return self.gives_up(words::REMOVED_SINCE.into(), cx);
+            return self.gives_up(say!(someone_removed_this_file_while).into(), cx);
         };
         let text = stands.text().filter(|_| stands.editable());
         let (NodeRow::File { exec: runs, .. }, Some(text)) = (&entry.node, text) else {

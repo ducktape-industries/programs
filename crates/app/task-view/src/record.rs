@@ -150,7 +150,7 @@ pub(crate) fn fold(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> 
     let line = Fold {
         id: "task-record",
         icon: "list",
-        said: says!("Everything that happened", "전체 진행 내역").to_owned(),
+        said: say!(everything_that_happened).to_owned(),
         is_open: view.open.unfolded.contains(RECORD),
     };
     fold_line(line, look, toggle)
@@ -206,12 +206,7 @@ fn end(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Option<Div> 
         let steps = steps.names(design::Lead::Nothing, design::placeholder::ROWS);
         return Some(div().child(steps.build()));
     };
-    let more = facts::more(
-        steps.further(),
-        ("more-record", says!("steps", "기록")),
-        look,
-        read_on,
-    )?;
+    let more = facts::more(steps.further(), ("more-record", say!(steps)), look, read_on)?;
     Some(div().pb(space::MD).child(more))
 }
 

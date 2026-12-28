@@ -7,7 +7,9 @@ use notifications_contract::{
     Panel, PanelAbout, PanelMark, PanelRoom, PanelRow, PanelTongue, PanelsAsk, PanelsFor,
     for_the_seat,
 };
+use sentence::say;
 
+use crate::sentences::PACK;
 use crate::state::{APPROVALS, MOVED, WAITING};
 use crate::{AccountNumber, Query, Reply, headline, lines};
 
@@ -43,14 +45,15 @@ pub(crate) fn panels(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Open<Panel>>, 
         })
     });
     let rows = rows.collect();
+    let (title, titles) = PanelTongue::each(&PACK, || say!(approvals));
     let panel = Panel {
         name: "waiting".into(),
-        title: "Approvals".into(),
+        title,
         room: PanelRoom::Square,
         count: Some(waiting.len().to_string()),
         rows,
         link: ducklink::path(&ctx.env().program, &[]),
-        titles: Later(PanelTongue::korean("승인")),
+        titles: Later(titles),
         about: Later(Some(PanelAbout::Asks)),
         progress: Later(None),
         drawn: Later(Vec::new()),

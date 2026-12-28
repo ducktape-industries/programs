@@ -61,7 +61,11 @@ fn what_is_asked_before_a_vote_is_said_as_the_page_opens() {
     let (mut cx, _) = shown(listing(1, 10, 10));
     pick(&mut cx, "nodes-storage-copies", 0);
     assert!(has_the_keys(&cx, "nodes-storage-no"));
-    let asked = format!("{} {}", words::BRING_BACK_ASKED, words::fetches(10 * GB));
+    let asked = format!(
+        "{} {}",
+        say!(keep_every_file_on_validators),
+        words::fetches(10 * GB)
+    );
     assert!(is_heard(&cx, &asked), "{:?}", cx.heard());
     walk(&mut cx, &[("nodes-storage-no", "nodes-storage-copies")]);
 }
@@ -78,7 +82,11 @@ fn a_rule_that_would_pass_at_once_takes_the_keys_to_its_question() {
 fn a_field_left_empty_is_said_and_takes_the_keys() {
     let (mut cx, _) = shown(empty());
     press(&mut cx, "nodes-storage-add");
-    assert!(is_heard(&cx, words::FILL_IT_IN), "{:?}", cx.heard());
+    assert!(
+        is_heard(&cx, say!(form_is_ready_to_fill)),
+        "{:?}",
+        cx.heard()
+    );
     press(&mut cx, "nodes-storage-send");
     assert!(has_the_keys(&cx, "nodes-storage-field-address"));
     let why = words::not_filled("Address");
@@ -103,7 +111,7 @@ fn a_row_says_how_its_storage_does_and_who_runs_it() {
         aria.description.map(|words| words.to_string())
     };
     let (cx, _) = shown(listing(1, 10, 10));
-    let full = format!("{}. {run_by}. Has 10.0 GiB", words::FULL);
+    let full = format!("{}. {run_by}. Has 10.0 GiB", say!(has_every_file));
     assert_eq!(says(&cx), Some(full));
 
     let mut world = listing(1, 10, 10);
@@ -112,7 +120,7 @@ fn a_row_says_how_its_storage_does_and_who_runs_it() {
         stopped: Some(REFUSED.into()),
     }));
     let (cx, _) = shown(world);
-    let stopped = format!("{}. {REFUSED}. {run_by}. Has 10.0 GiB", words::STOPPED);
+    let stopped = format!("{}. {REFUSED}. {run_by}. Has 10.0 GiB", say!(stopped));
     assert_eq!(says(&cx), Some(stopped));
 }
 

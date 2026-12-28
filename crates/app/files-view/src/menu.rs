@@ -176,8 +176,8 @@ impl Item {
 
     pub(crate) fn label(&self) -> &'static str {
         match self {
-            Item::Open(_) | Item::Place(_) => words::OPEN,
-            Item::CopyLink(_) => words::COPY_LINK,
+            Item::Open(_) | Item::Place(_) => say!(open),
+            Item::CopyLink(_) => say!(copy_link),
             Item::Write(write) => words::verb(write),
         }
     }

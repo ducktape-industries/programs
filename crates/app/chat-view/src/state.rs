@@ -5,6 +5,7 @@ use conversations_contract::MsgRow;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use view::prelude::*;
+use view::sentence;
 
 use view::Standing;
 use view::accounts::{Accounts, Found};
@@ -70,7 +71,7 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) deliveries_revised: u64,
     #[serde(skip)]
-    pub(crate) said_in: Tongue,
+    pub(crate) said_in: sentence::Spoken,
     pub(crate) search: Search,
     pub(crate) create: Option<ChannelCreate>,
     pub(crate) dm_pick: Option<DmPick>,
@@ -397,7 +398,7 @@ pub(crate) enum Unmade {
 impl Unmade {
     pub(crate) fn said(&self) -> String {
         match self {
-            Unmade::Nameless => says!("Enter a channel name", "채널 이름을 입력하세요").to_owned(),
+            Unmade::Nameless => say!(enter_channel_name).to_owned(),
             Unmade::Refused(said) => said.clone(),
         }
     }

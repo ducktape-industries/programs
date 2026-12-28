@@ -59,7 +59,7 @@ pub(super) fn page(
     let is_named = title.is_some();
     let unnamed = || match number < identity_contract::FOREIGN {
         true => words::account_title(number),
-        false => words::ACCOUNT.to_owned(),
+        false => say!(account).to_owned(),
     };
     design::page(
         "members-member",
@@ -72,7 +72,7 @@ pub(super) fn page(
         let explorer = design::icon_button(
             "members-explorer-open",
             design::icon("compass", ladder.icon),
-            words::EXPLORER,
+            say!(explorer),
             ladder,
             theme,
             opens(explorer_account(number)),
@@ -211,7 +211,7 @@ fn account_line(
             let who = (who, spoken(view.names(), manager));
             let open = cx.listener(move |view, _: &ClickEvent, _, cx| view.open(manager, cx));
             let line = view.accounts.once_named(line, [who.0.as_str()]);
-            line.child(format!("{what} · {} ", words::MANAGED_BY))
+            line.child(format!("{what} · {} ", say!(managed_by_in_text)))
                 .child(inline_link("members-manager", who, open, ladder, theme))
                 .child(devices)
         }
@@ -257,11 +257,11 @@ fn actions(view: &Members, row: &Row, explorer: String, ladder: &Ladder, theme: 
         .px(space::BLOCK)
         .pb(space::LG)
         .children(
-            dm.map(|link| small_button("members-open-dm", words::OPEN_DM, link, ladder, theme)),
+            dm.map(|link| small_button("members-open-dm", say!(open_dm), link, ladder, theme)),
         )
         .child(small_button(
             "members-explorer",
-            words::EXPLORER,
+            say!(explorer),
             explorer,
             ladder,
             theme,
@@ -277,16 +277,11 @@ fn devices(
     theme: &Theme,
 ) -> Vec<AnyElement> {
     let count = row.devices.len();
-    let head = design::section_head("members-devices", words::DEVICES, ladder, theme)
+    let head = design::section_head("members-devices", say!(devices), ladder, theme)
         .child(count.to_string());
     let mut section = vec![head.into_any_element()];
     if row.devices.is_empty() {
-        section.push(quiet(
-            "members-no-devices",
-            words::NO_DEVICES,
-            ladder,
-            theme,
-        ));
+        section.push(quiet("members-no-devices", say!(no_devices), ladder, theme));
     }
     let rows = row.devices.iter().enumerate();
     section.extend(rows.map(|(index, device)| device_row(view, index, device, cx, ladder, theme)));
@@ -342,7 +337,7 @@ fn manages(
         return Vec::new();
     }
     let agents: Vec<&Face> = managed.rows().iter().collect();
-    let head = design::section_head("members-manages", words::MANAGES, ladder, theme)
+    let head = design::section_head("members-manages", say!(manages), ladder, theme)
         .child(crate::known(&agents, managed.goes_on()));
     let mut shown = vec![head.into_any_element()];
     for (id, agent) in view::keyed(agents, |agent| format!("members-manages-{}", agent.number)) {
@@ -350,7 +345,7 @@ fn manages(
         shown.push(managed_row(id, agent, wearer, cx, ladder, theme));
     }
     shown.extend(crate::owned::more(
-        ("members-manages-more", "agents"),
+        ("members-manages-more", say!(agents_in_text)),
         managed.further(),
         member,
         crate::member::managed_slot,
@@ -397,11 +392,11 @@ fn activity(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    let head = design::section_head("members-activity", words::RECENT_ACTIVITY, ladder, theme);
+    let head = design::section_head("members-activity", say!(recent_activity), ladder, theme);
     let body = match recent {
         Loadable::Idle | Loadable::Loading(_) => {
             let id = "members-activity-loading";
-            let acts = design::coming(id, words::READING_ACTIVITY, ladder, theme);
+            let acts = design::coming(id, say!(reading_activity), ladder, theme);
             let acts = acts.rows(design::Lead::Nothing, design::placeholder::ROWS);
             vec![acts.build().into_any_element()]
         }
@@ -413,7 +408,7 @@ fn activity(
         Loadable::Ready(recent) | Loadable::Reloading(recent, _) if recent.items.is_empty() => {
             vec![quiet(
                 "members-no-activity",
-                words::NO_ACTIVITY,
+                say!(no_activity_recorded),
                 ladder,
                 theme,
             )]

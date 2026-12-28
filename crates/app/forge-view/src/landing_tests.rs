@@ -142,7 +142,7 @@ fn a_link_to_a_message_opens_the_change_at_it() {
                 let reviewer = forge.principal_name(&reviews.items[0].author);
                 match seq {
                     REVIEWED => reviewer,
-                    OPENED => words::OPENED_IT.to_owned(),
+                    OPENED => "opened this change".to_owned(),
                     _ => "Reading it now".to_owned(),
                 }
             });
@@ -247,7 +247,7 @@ fn the_page_goes_to_a_message_once_every_name_above_it_is_read() {
 fn a_link_to_no_message_of_the_change_opens_it_and_says_so() {
     for size in [PHONE, WINDOW] {
         let (cx, view) = opened_at(size, "project/change/1/99999");
-        assert!(cx.has_text(words::NO_SUCH_MESSAGE), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::NO_SUCH_MESSAGE), "{:?}", cx.texts());
         assert!(cx.has_text("Reading it now"), "{:?}", cx.texts());
         assert!(cx.find("forge-linked-message").is_none());
         view.read(|forge| assert_eq!(forge.nav().change, Some(1)));

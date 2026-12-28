@@ -15,8 +15,6 @@ use crate::sends::{self, Sent, Undone};
 use crate::ui::model_pick::{Picked, newest};
 use crate::{Agents, Screen, read, words};
 
-pub(crate) const TITLE: &str = "Set up the team";
-
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct State {
@@ -30,10 +28,12 @@ pub(crate) struct State {
 }
 
 impl State {
-    pub const VERBS: [&str; 3] = [TITLE, "Try again", "Setting up…"];
+    pub fn verbs() -> [&'static str; 3] {
+        [say!(set_up_team), say!(try_again), say!(setting_up)]
+    }
 
     pub fn verb(&self) -> &'static str {
-        let [rests, again, goes] = Self::VERBS;
+        let [rests, again, goes] = Self::verbs();
         match (&self.sending, &self.problem) {
             (Some(_), _) => goes,
             (None, Some(_)) => again,
@@ -105,9 +105,11 @@ fn sent(step: abi::bulk::Step) -> BulkStep {
 type Made = Vec<(&'static str, u64)>;
 
 async fn set_up(host: &Host, asked: Asked) -> Result<Made, Undone> {
-    const DOUBTED: &str = " Look for chief among the agents before you try again.";
     let steps = bundle(host, asked).await?;
-    let outputs = sends::output(sends::steps(host, steps).await, DOUBTED)?;
+    let outputs = sends::output(
+        sends::steps(host, steps).await,
+        say!(look_for_chief_among_agents),
+    )?;
     let outputs: Vec<Vec<u8>> = decode(&outputs)?;
     Ok(starting_team::made(&outputs)?)
 }
@@ -161,7 +163,7 @@ impl Agents {
         cx.notify();
     }
 
-    pub(crate) fn set_up_team(&mut self, languages: Vec<String>, cx: &mut Context<Self>) {
+    pub(crate) fn set_up_team(&mut self, cx: &mut Context<Self>) {
         if self.team.sending.is_some() {
             return;
         }
@@ -184,7 +186,7 @@ impl Agents {
         };
         self.team.problem = None;
         let sent = Rc::new(Sent {
-            doing: "Setting up the team".to_owned(),
+            doing: say!(setting_up_team).to_owned(),
             from: self.screen,
             asks: None,
         });
@@ -192,7 +194,7 @@ impl Agents {
         let host = cx.host();
         let work = async move { set_up(&host, asked).await };
         cx.hear(work, move |view, made, cx| {
-            view.team_answered(&sent, made, founder, &languages, cx);
+            view.team_answered(&sent, made, founder, cx);
         })
         .detach();
         cx.notify();
@@ -203,7 +205,6 @@ impl Agents {
         sent: &Rc<Sent>,
         made: Result<Made, Undone>,
         founder: u64,
-        languages: &[String],
         cx: &mut Context<Self>,
     ) {
         let is_open = sends::ends(&mut self.team.sending, sent);
@@ -217,7 +218,7 @@ impl Agents {
                     self.visits.replaces();
                     self.go(Screen::List, cx);
                 }
-                self.greet(&made, founder, languages, cx);
+                self.greet(&made, founder, cx);
             }
             Err(undone) => {
                 let why = undone.why();
@@ -233,26 +234,18 @@ impl Agents {
         cx.notify();
     }
 
-    fn greet(
-        &mut self,
-        made: &[(&'static str, u64)],
-        founder: u64,
-        languages: &[String],
-        cx: &mut Context<Self>,
-    ) {
+    fn greet(&mut self, made: &[(&'static str, u64)], founder: u64, cx: &mut Context<Self>) {
         let Some(&(name, chief)) = made.first() else {
             return;
         };
-        let greeting = starting_team::first_greeting(chief, founder, languages);
+        let greeting = starting_team::first_greeting(chief, founder);
         let host = cx.host();
         let told =
             async move { sends::op::<conversations_contract::Contract>(&host, greeting).await };
         cx.hear(told, move |view, told, cx| {
             if let Err(Undone::Because(problem)) = told {
                 let room = starting_team::ONBOARDING.room;
-                view.notice = Some(format!(
-                    "The team is set up, but {name} was not told: {problem} Say hello to it in #{room}."
-                ));
+                view.notice = Some(say!(team_is_set_up_but, name, problem, room));
                 cx.notify();
             }
         })

@@ -1066,7 +1066,7 @@ pub(crate) fn citation_spans(
             },
             marks: vec![Mark::Link(source.url.clone())],
         },
-        None => Span::plain(says!("Source unavailable", "출처를 볼 수 없음")),
+        None => Span::plain(say!(source_unavailable)),
     });
     spans
 }

@@ -166,7 +166,10 @@ fn waits_past_delivery_and_model_output_until_the_welcome_is_posted() {
 fn reports_the_failed_model_request_to_the_founder() {
     let fake = Fake::default();
     fake.chain.borrow_mut().welcome = Welcome::Failed;
-    assert_eq!(run(&fake, new()).unwrap_err(), "No model account available");
+    assert_eq!(
+        run(&fake, new()).unwrap_err(),
+        "The AI didn't answer: No model account available"
+    );
     let shown = fake.shown.borrow();
     assert_eq!(shown[1].progress, Progress::Failed);
     assert_eq!(shown[1].caption, "chief hasn't greeted you yet");

@@ -29,10 +29,10 @@ pub(super) fn places(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         .id("files-places")
         .flex()
         .flex_col()
-        .child(heading("files/places-head", words::PLACES, None, k))
+        .child(heading("files/places-head", say!(places), None, k))
         .child(home(view, cx, k))
         .children(places)
-        .child(heading("files/latest-head", words::LATEST, None, k).children(newer))
+        .child(heading("files/latest-head", say!(latest_snapshots), None, k).children(newer))
         .child(latest(view, cx, k))
         .into_any_element()
 }
@@ -40,18 +40,18 @@ pub(super) fn places(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
 fn home(view: &Files, cx: Cx, k: &Kit) -> Stateful<Div> {
     match view.reader.home() {
         Ok(path) => {
-            let row = place_row("home", HOME_GLYPH, words::HOME, &path, &path, cx, k);
+            let row = place_row("home", HOME_GLYPH, say!(home), &path, &path, cx, k);
             place_menu(view, row, "home", &path, cx)
         }
         Err(why) => {
             let aside = match why {
                 NoHome::Asking => {
                     let id = "files/place/home/reading";
-                    design::reading(id, words::FINDING_HOME, &k.theme).into_any_element()
+                    design::reading(id, say!(finding_your_home), &k.theme).into_any_element()
                 }
                 _ => words::no_home(&why).into_any_element(),
             };
-            let home = words::HOME.to_owned();
+            let home = say!(home).to_owned();
             row_look("files/place/home", HOME_GLYPH, home, aside, k)
         }
     }
@@ -98,8 +98,8 @@ fn latest(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         return design::empty_state(
             "files-no-snapshots",
             "history",
-            words::NO_SNAPSHOTS,
-            words::NO_SNAPSHOTS_DETAIL,
+            say!(no_snapshot_yet),
+            say!(first_commit_to_files_makes),
             &k.ladder,
             &k.theme,
         )

@@ -11,34 +11,23 @@ use crate::setting::Setting;
 use crate::votes::Vote;
 use crate::web::{State, Web};
 
-const NONE: &str = "Egress, which opens web pages for agents, does not run here.";
-const IS_ON: &str = "Agents here can open public web pages.";
-const IS_OFF: &str = "Agents here cannot open public web pages.";
-const NEEDS_NODE: &str = "Web access is on, but no computer here answers for it yet. One that runs egress with the web permission, and not for its owner alone, does.";
-const NEEDS_UPDATE: &str = "Egress, which opens web pages for agents here, is too old for this. Update it in Software first.";
-const PAGE_TOO_OLD: &str = "Egress asks for something this page is too old to name, so web access cannot be turned on from here. Update Operations in Software first.";
-const THROUGH: &str = "They go through every computer that runs egress with the web permission, and not for its owner alone, other people’s among them.";
-const SERVICES: &str = "Services someone registered still reach the web. Taking a computer’s web permission away on the Nodes page stops them there.";
-const COMMANDS: &str =
-    "Commands an agent runs on a computer still reach the web through that computer.";
-const SEARCH: &str =
-    "An agent’s own web search is separate: open the agent in Agents, then Setup, Server tools.";
+const NONE: Words = crate::sentences::egress_which_opens_web_pages_for;
 
 pub fn state(state: State) -> Stands {
     match state {
-        State::On => Stands::plain("On"),
-        State::NeedsNode => Stands::marked("Needs a node"),
-        State::Off | State::NeedsUpdate | State::PageTooOld => Stands::plain("Off"),
+        State::On => Stands::plain(say!(on)),
+        State::NeedsNode => Stands::marked(say!(needs_node)),
+        State::Off | State::NeedsUpdate | State::PageTooOld => Stands::plain(say!(off)),
     }
 }
 
 fn means(state: State) -> &'static str {
     match state {
-        State::On => IS_ON,
-        State::NeedsNode => NEEDS_NODE,
-        State::Off => IS_OFF,
-        State::NeedsUpdate => NEEDS_UPDATE,
-        State::PageTooOld => PAGE_TOO_OLD,
+        State::On => say!(agents_here_can_open_public),
+        State::NeedsNode => say!(web_access_is_on_but),
+        State::Off => say!(agents_here_cannot_open_public),
+        State::NeedsUpdate => say!(egress_which_opens_web_pages),
+        State::PageTooOld => say!(egress_asks_for_something_this),
     }
 }
 
@@ -47,8 +36,8 @@ fn turns(on: On, web: &Web, cx: &mut Context<Operations>) -> Option<Div> {
     let turn = web.turn.as_ref();
     let turn = turn.filter(|turn| !on.network.is_open(&turn.motion))?;
     let label = match web.is_on() {
-        true => "Start a vote to turn it off",
-        false => "Start a vote to turn it on",
+        true => say!(start_vote_to_turn_it),
+        false => say!(start_vote_to_turn_it_on),
     };
     let allows = turn.allows.iter().map(|allows| quiet(allows.clone(), on));
     let id = "network-web-turn".to_owned();
@@ -67,7 +56,9 @@ pub fn sections(on: On, cx: &mut Context<Operations>) -> Vec<Div> {
         Ok(None) => return vec![quiet(NONE, on)],
         Err(waits) => return vec![waits],
     };
-    let through = web.is_on().then(|| quiet(THROUGH, on));
+    let through = web
+        .is_on()
+        .then(|| quiet(say!(they_go_through_every_computer), on));
     let elsewhere = match web.state {
         State::On | State::Off => None,
         State::NeedsNode => opens(on, Elsewhere::Nodes),
@@ -85,10 +76,10 @@ pub fn sections(on: On, cx: &mut Context<Operations>) -> Vec<Div> {
     let votes = on.network.votes.iter().filter(is_for_it);
     let votes: Vec<Div> = votes.map(|open| vote::open(on, open)).collect();
     let beside = group()
-        .child(heading("What this does not reach", on))
-        .child(quiet(SERVICES, on))
-        .child(quiet(COMMANDS, on))
-        .child(quiet(SEARCH, on));
+        .child(heading(say!(what_this_does_not_reach), on))
+        .child(quiet(say!(services_someone_registered_still_reach), on))
+        .child(quiet(say!(commands_agent_runs_on_computer), on))
+        .child(quiet(say!(agents_own_web_search_is), on));
     let turns = turns(on, web, cx);
     let first = std::iter::once(top).chain(votes);
     first.chain(turns).chain([beside]).collect()

@@ -45,7 +45,7 @@ pub(crate) fn uploads(folder: &str, picked: Vec<Picked>, listed: &[EntryRow]) ->
                 Some(node @ (NodeRow::Dir { .. } | NodeRow::Symlink { .. })) => {
                     Err(words::held_by(node))
                 }
-                _ if named.contains(&path) => Err(words::PICKED_TWICE.into()),
+                _ if named.contains(&path) => Err(say!(picked_twice_only_first_goes).into()),
                 _ => Ok(path),
             });
             if let Ok(path) = &path {
@@ -93,7 +93,7 @@ pub(crate) fn puts(
         })
         .collect();
     match puts.is_empty() {
-        true => Err(words::NOTHING_TO_UPLOAD.into()),
+        true => Err(say!(none_of_these_files_can).into()),
         false => Ok(puts),
     }
 }
@@ -134,7 +134,7 @@ impl Files {
             return;
         }
         let Some(listed) = self.folder_at(&folder) else {
-            return self.give_back(picked, words::FOLDER_LEFT.into(), cx);
+            return self.give_back(picked, say!(folder_closed_while_you_picked).into(), cx);
         };
         let base = listed.base;
         if !listed.goes_on {
@@ -150,7 +150,9 @@ impl Files {
         cx.land(ask, move |view, stand, cx| {
             view.picking = false;
             let why = match stand {
-                Ok(_) if view.folder_at(&folder).is_none() => words::FOLDER_LEFT.to_owned(),
+                Ok(_) if view.folder_at(&folder).is_none() => {
+                    say!(folder_closed_while_you_picked).to_owned()
+                }
                 Ok(stand) => {
                     let stand: Vec<EntryRow> = stand.into_iter().flatten().collect();
                     let uploads = uploads(&folder, picked, &stand);

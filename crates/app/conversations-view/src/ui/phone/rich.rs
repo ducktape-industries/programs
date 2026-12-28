@@ -199,7 +199,7 @@ fn block_view(
                 .border_color(theme.border)
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
-                .child(says!("Sources", "출처"))
+                .child(say!(sources))
                 .children(rows)
                 .into_any_element()
         }

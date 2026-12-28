@@ -1,5 +1,9 @@
 //! Operations: the votes that are open on a network, and Network settings, what has one value for the
 //! whole of it and what starts a vote to change one (README).
+
+#[macro_use(say)]
+extern crate view as _;
+
 use crosspond_contract::Contract as Crosspond;
 use logo_view::Logo;
 use schedule_view::Reader;
@@ -32,8 +36,7 @@ use web::Web;
 const VOTE_ROUTE: &str = "vote/";
 const SETTINGS_ROUTE: &str = "settings";
 const NODES_ROUTE: &str = "here";
-const IS_OPEN: &str = "A vote for exactly this is open already.";
-const OVER: &str = "This vote is over";
+const OVER: Words = crate::sentences::this_vote_is_over;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Screen {
@@ -117,13 +120,14 @@ pub struct Operations {
 impl View for Operations {
     const NAME: &'static str = "Operations";
     const DESCRIPTION: &'static str = "The votes that are open on this network, what each would change and who agreed, and the settings that have one value for the whole of it.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/vote.svg";
     const TINT: Tint = Tint::Blue;
     const GROUP: &'static str = "Monitor";
     const PLACES: &'static [view::Place] = &[view::Place {
         route: SETTINGS_ROUTE,
         icon: "icons/settings.svg",
-        name: ui::SETTINGS,
+        name: "Network settings",
     }];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
@@ -396,7 +400,7 @@ impl Operations {
         let wrong = match values::entered(setting, &self.entries) {
             Ok(Some(motion)) if is_open(&motion) => Wrong {
                 field: values::first_field(setting).unwrap_or_default(),
-                why: IS_OPEN.to_owned(),
+                why: say!(vote_for_exactly_this_is).to_owned(),
             },
             Ok(Some(motion)) => {
                 return self.ask(ui::START.to_owned(), (motion, String::new()), cx);
@@ -464,8 +468,8 @@ impl Operations {
         let about = self.place().map(|place| self.title(&place));
         let about = about.unwrap_or_default();
         match act {
-            Busy::Asking(_) => format!("The validators are asked: {about}"),
-            Busy::TakingBack => format!("Your vote is taken back: {about}"),
+            Busy::Asking(_) => say!(validators_are_asked_about, about),
+            Busy::TakingBack => say!(your_vote_is_taken_back, about),
             Busy::Following { whom, act } => {
                 let following = self.following.ready().and_then(Option::as_ref);
                 let mut networks = following.into_iter().flat_map(|each| &each.networks);
@@ -477,8 +481,8 @@ impl Operations {
                     matches!(press, Some(Press::Asks(_)))
                 });
                 match is_asked {
-                    true => format!("The validators are asked: {does}"),
-                    false => format!("Sent: {does}"),
+                    true => say!(validators_are_asked_does, does),
+                    false => say!(sent_does, does),
                 }
             }
         }
@@ -573,3 +577,5 @@ async fn has_a_logo(host: Host) -> Result<bool, Error> {
 }
 
 export_view!(Operations);
+
+view::sentences!();

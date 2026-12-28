@@ -1,4 +1,6 @@
-//! The manifests a view's module carries, which the packer lifts beside the view in its program's
-//! code under the same names: a reader lists the program without the view's code.
+//! What a view's module carries for a reader without its code: its manifests, and the names of its sentences with their
+//! English, a line of JSON for each crate it draws with. The packer lifts each beside the view in its program's code
+//! under the same name.
 pub const MANIFEST_SECTION: &str = "ducktape.view.manifest";
 pub const NOTIFIER_MANIFEST_SECTION: &str = "ducktape.notify.manifest";
+pub const WORDS_SECTION: &str = "ducktape.words";

@@ -35,7 +35,7 @@ fn moves(
 fn network(view: &Nodes) -> String {
     let tip = view.tip();
     let network = tip.status.ready().map(|status| status.chain_id.clone());
-    network.unwrap_or_else(|| "this network".to_owned())
+    network.unwrap_or_else(|| say!(this_network).to_owned())
 }
 
 fn toned(
@@ -100,11 +100,10 @@ fn refusal(
 fn status(key: &[u8], read: &Read, theme: &Theme) -> AnyElement {
     let id = ElementId::Name(format!("nodes-computer-status-{}", abi::hex(key)).into());
     let Some(computer) = read.computers.of(key) else {
-        return design::status(id, words::ASKS_TO_BE_YOURS, Tone::Warning, theme)
-            .into_any_element();
+        return design::status(id, say!(asks_to_be_yours), Tone::Warning, theme).into_any_element();
     };
     let word = match computer.runs() {
-        0 => words::NOTHING_ON.to_owned(),
+        0 => say!(nothing_on_yet).to_owned(),
         runs => words::runs(runs),
     };
     let word = div().id(id).flex_none().child(word);
@@ -113,8 +112,8 @@ fn status(key: &[u8], read: &Read, theme: &Theme) -> AnyElement {
 
 fn state_heard(key: &[u8], read: &Read) -> String {
     match read.computers.of(key).map(Computer::runs) {
-        None => words::ASKS_TO_BE_YOURS.to_owned(),
-        Some(0) => words::NOTHING_ON.to_owned(),
+        None => say!(asks_to_be_yours).to_owned(),
+        Some(0) => say!(nothing_on_yet).to_owned(),
         Some(runs) => words::runs(runs),
     }
 }
@@ -129,7 +128,7 @@ pub(super) fn rows(
     if view.storages.reader.is_none() {
         return Vec::new();
     }
-    let head = design::section_head("nodes-computers", words::YOUR_COMPUTERS, ladder, theme);
+    let head = design::section_head("nodes-computers", say!(your_computers), ladder, theme);
     let read = match &*view.owned.read {
         Loadable::Ready(read) | Loadable::Reloading(read, _) => read,
         Loadable::Failed(refusal) => {
@@ -140,7 +139,7 @@ pub(super) fn rows(
         }
         Loadable::Idle | Loadable::Loading(_) => {
             let id = "nodes-computers-loading";
-            let reads = design::coming(id, words::READING_COMPUTERS, ladder, theme);
+            let reads = design::coming(id, say!(reading_your_computers), ladder, theme);
             let reads = reads.rows(design::Lead::Icon, 1).build();
             return vec![head.into_any_element(), reads.into_any_element()];
         }
@@ -173,7 +172,7 @@ fn row(
     let known_by_name = read.computers.of(&key).filter(|_| name_tells);
     let runs = known_by_name.filter(|computer| computer.runs() > 0);
     let (which, then) = match (read.is_here(&key), known_by_name) {
-        (true, _) => (Some(words::THIS_COMPUTER.to_owned()), words::joined(day)),
+        (true, _) => (Some(say!(this_computer).to_owned()), words::joined(day)),
         (false, Some(_)) => (None, words::added(day)),
         (false, None) => (Some(words::key(&short(&key))), words::joined(day)),
     };
@@ -221,10 +220,10 @@ fn adds(
         .child(design::lead(
             design::icon("plus", ladder.icon_row).text_color(theme.muted),
         ))
-        .child(design::row_title(words::ADD_COMPUTER, ladder, theme));
+        .child(design::row_title(say!(add_computer), ladder, theme));
     let row = design::pressed(row, ladder)
         .role(Role::Button)
-        .aria_label(words::ADD_COMPUTER)
+        .aria_label(say!(add_computer))
         .focusable()
         .on_click(opens);
     match picked {
@@ -254,7 +253,7 @@ fn starts(view: &Nodes) -> Option<String> {
     };
     let lent = called(view, &view.owned()?.computers.lent);
     let starts = words::starts(starts, &lent);
-    Some(starts.unwrap_or_else(|| words::NOTHING_RUNS_YET.to_owned()))
+    Some(starts.unwrap_or_else(|| say!(nothing_runs_on_that_computer).to_owned()))
 }
 
 fn called(view: &Nodes, accounts: &[u64]) -> Vec<String> {
@@ -278,7 +277,7 @@ fn line(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -
             return vec![refused.into_any_element()];
         }
         Line::None | Line::Waits { .. } | Line::Making { .. } | Line::Made { .. } => {
-            let making = design::under_way("nodes-line-making", words::MAKING_LINE, theme);
+            let making = design::under_way("nodes-line-making", say!(making_line), theme);
             return vec![making.into_any_element()];
         }
     };
@@ -292,12 +291,12 @@ fn line(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -
     let copies = cx.listener(move |_: &mut Nodes, _: &ClickEvent, _, cx| {
         design::copies(made.clone(), COPY, |view: &mut Nodes| &mut view.answers, cx);
     });
-    let copy = design::button(COPY, words::COPY_LINE, ladder, theme, copies)
+    let copy = design::button(COPY, say!(copy_line), ladder, theme, copies)
         .kind(Kind::Primary)
-        .result(words::COPIED, view.answers.of(COPY, cx));
+        .result(say!(copied), view.answers.of(COPY, cx));
     let comes = match view.owned.line.is_full() {
-        true => words::FULL_COMES,
-        false => words::WAITING_FOR_IT,
+        true => say!(waiting_for_computer_it_shows_up),
+        false => say!(waiting_for_computer_it_shows),
     };
     let mut parts = vec![
         shown.into_any_element(),
@@ -338,21 +337,21 @@ pub(super) fn adding(
             .children(line(view, ladder, theme, cx));
         let notes = design::section(theme)
             .children(starts(view).map(|starts| design::quiet(starts, theme)))
-            .child(quiet(words::FULL_NODE_ONCE));
+            .child(quiet(say!(line_works_once_in_next)));
         return page.child(lead).child(notes);
     }
     let lead = design::section(theme)
         .children(title)
-        .child(quiet(words::PASTE_THERE))
+        .child(quiet(say!(open_terminal_on_computer_you)))
         .children(line(view, ladder, theme, cx));
     let once = match view.owned.line.asks() {
-        true => words::WORKS_ONCE_AND_ASKS,
-        false => words::WORKS_ONCE,
+        true => say!(line_works_once_and_asks),
+        false => say!(line_works_once_first_computer),
     };
     let notes = design::section(theme)
         .children(starts(view).map(|starts| design::quiet(starts, theme)))
         .child(quiet(once))
-        .child(quiet(words::THIS_ONE));
+        .child(quiet(say!(for_computer_you_are_using)));
     let above = match one_page {
         true => "nodes-picked-back",
         false => list::ADD_ROW,
@@ -360,7 +359,7 @@ pub(super) fn adding(
     let instead = moves(Some(above), cx, |view, cx| view.add_computer(true, cx));
     let instead = goes_on(
         "nodes-full",
-        words::FULL_NODE_INSTEAD,
+        say!(make_it_full_node_instead),
         words::full_node_keeps(&network),
         instead,
         ladder,
@@ -373,8 +372,8 @@ pub(super) fn adding(
 
 pub(super) fn adding_title(view: &Nodes) -> &'static str {
     match view.owned.line.is_full() {
-        true => words::ADD_FULL_NODE,
-        false => words::ADD_COMPUTER,
+        true => say!(add_full_node),
+        false => say!(add_computer),
     }
 }
 
@@ -420,18 +419,20 @@ pub(super) fn computer(
     let page = div().id("nodes-computer").flex().flex_col();
     let Some(read) = view.owned() else {
         if view.storages.reader.is_none() {
-            let not_yours = design::quiet(words::NOT_YOURS, theme);
+            let not_yours = design::quiet(say!(this_computer_is_not_one), theme);
             return page.child(design::section(theme).child(not_yours));
         }
         let id = "nodes-computer-loading";
-        let comes = design::coming(id, words::READING_COMPUTERS, ladder, theme);
+        let comes = design::coming(id, say!(reading_your_computers), ladder, theme);
         let comes = comes.head(design::Lead::Icon).facts(3);
         return page.child(comes.rows(design::Lead::Nothing, 2).build());
     };
     let Some(computer) = read.computers.of(key) else {
         return page.child(match read.computers.asks(key) {
             Some(_) => asks(view, read, key, one_page, ladder, theme, cx),
-            None => design::section(theme).child(design::quiet(words::NOT_YOURS, theme)),
+            None => {
+                design::section(theme).child(design::quiet(say!(this_computer_is_not_one), theme))
+            }
         });
     };
     match &view.owned.asked {
@@ -459,7 +460,7 @@ fn named(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
-    let here = read.is_here(key).then(|| words::THIS_COMPUTER.to_owned());
+    let here = read.is_here(key).then(|| say!(this_computer).to_owned());
     let since: Vec<String> = since.into_iter().chain([here]).flatten().collect();
     let since = (!since.is_empty()).then(|| design::quiet(since.join(" · "), theme));
     let (title, below) = match one_page {
@@ -508,7 +509,7 @@ fn may_do(
     cx: &mut Context<Nodes>,
 ) -> Div {
     let mut section =
-        design::section(theme).child(head("nodes-computer-may", words::WHAT_IT_MAY_DO, ladder));
+        design::section(theme).child(head("nodes-computer-may", say!(what_it_may_do), ladder));
     for (index, does) in computer.does.iter().enumerate() {
         section = section.child(may(view, read, computer, index, does, ladder, theme, cx));
     }
@@ -553,7 +554,7 @@ fn at_work(
         .child(design::fold_mark(is_open, ladder.icon_row).text_color(theme.faint));
     let held = is_open.then(|| {
         let apps = others.iter().map(|app| works(view, app, ladder, theme));
-        let lead = design::quiet(words::OTHERS_OPEN_IN_SOFTWARE, theme);
+        let lead = design::quiet(say!(each_opens_in_software), theme);
         let rows = div().flex().flex_col().children(apps);
         div()
             .flex()
@@ -670,7 +671,7 @@ fn allows(
     let places = words::network_places(computer.rules.network_places).to_owned();
     let network = (network, places);
     let command = words::any_command(computer);
-    let command = (words::LET_RUN_ANY_COMMAND.to_owned(), command);
+    let command = (say!(let_apps_run_any_command).to_owned(), command);
     let rules = [
         (Rule::NetworkPlaces, "nodes-allow-network", network),
         (Rule::AnyCommand, "nodes-allow-command", command),
@@ -679,7 +680,7 @@ fn allows(
         ruled(view, computer, rule, id, words, ladder, theme, cx).into_any_element()
     });
     design::section(theme)
-        .child(head("nodes-computer-allows", words::WHAT_YOU_ALLOW, ladder))
+        .child(head("nodes-computer-allows", say!(what_you_allow), ladder))
         .children(rules)
         .children(refusal(view, &computer.key, true, ladder, theme))
 }
@@ -749,10 +750,10 @@ fn whom(
             view.ask_who(&asked, cx)
         });
         let id = ElementId::Name(format!("nodes-may-{index}-change").into());
-        design::button(id, words::CHANGE, ladder, theme, change)
+        design::button(id, say!(change), ladder, theme, change)
             .kind(Kind::Quiet)
             .small()
-            .named(format!("{}: {}", words::CHANGE, does.title))
+            .named(format!("{}: {}", say!(change), does.title))
             .enabled(view.owned.sending.is_none())
     });
     let line = div().flex().items_center().gap(design::space::SM);
@@ -824,7 +825,7 @@ fn cancels(
     cx: &mut Context<Nodes>,
 ) -> AnyElement {
     let cancel = moves(Some(back_to), cx, |view, cx| view.back(cx));
-    button(id, words::CANCEL, Kind::Outline, cancel, ladder, theme).into_any_element()
+    button(id, say!(cancel), Kind::Outline, cancel, ladder, theme).into_any_element()
 }
 
 fn box_of(
@@ -859,7 +860,7 @@ fn who(
     let answers_the_owners = does.for_owners || all_mine;
     if answers_the_owners {
         let id = "nodes-who-mine".to_owned();
-        let label = words::ALL_MY_AGENTS.to_owned();
+        let label = say!(all_my_agents_new_ones).to_owned();
         let tick = moves(None, cx, |view, cx| view.tick_all_mine(cx));
         section = section.child(box_of(view, id, label, all_mine, tick, ladder, theme));
     }
@@ -868,10 +869,18 @@ fn who(
         true => {
             let only_here = (!boxes.is_empty()).then(|| words::only_on(&name));
             section = section
-                .child(design::section_head("nodes-lent", words::LENT, ladder, theme).px_0())
+                .child(
+                    design::section_head(
+                        "nodes-lent",
+                        say!(also_on_all_your_computers),
+                        ladder,
+                        theme,
+                    )
+                    .px_0(),
+                )
                 .children(lent_boxes(view, then, ladder, theme, cx))
                 .child(lending::picks(view, ladder, theme, cx))
-                .child(design::quiet(words::LENDS, theme))
+                .child(design::quiet(say!(whoever_is_let_in_here), theme))
                 .children(only_here.map(|words| {
                     design::section_head("nodes-only-here", words, ladder, theme).px_0()
                 }))
@@ -887,7 +896,7 @@ fn who(
     let save = moves(None, cx, move |view, cx| view.save_who(saved.clone(), cx));
     let save = button(
         "nodes-who-save",
-        words::SAVE,
+        say!(save),
         Kind::Primary,
         save,
         ladder,
@@ -949,7 +958,7 @@ fn remove(
     let seat = view.seat(computer);
     let press = button(
         "nodes-remove-yes",
-        words::REMOVE,
+        say!(remove),
         Kind::Danger,
         press,
         ladder,
@@ -970,7 +979,7 @@ fn remove(
     let then = then.into_iter().flatten();
     design::section(theme)
         .child(head("nodes-remove-title", asked, ladder))
-        .child(design::quiet(words::REMOVE_WHAT, theme))
+        .child(design::quiet(say!(what_runs_on_it_now), theme))
         .children(then.map(|line| design::quiet(line, theme)))
         .child(verbs([press.into_any_element(), cancel]))
         .children(refusal(view, &computer.key, false, ladder, theme))
@@ -993,7 +1002,7 @@ fn asks(
     let sends = view.owned.sending.is_some();
     let take = button(
         "nodes-take",
-        words::MAKE_IT_MINE,
+        say!(make_it_mine),
         Kind::Primary,
         take,
         ladder,
@@ -1001,7 +1010,7 @@ fn asks(
     );
     let away = button(
         "nodes-turn-away",
-        words::TURN_IT_AWAY,
+        say!(turn_it_away),
         Kind::Outline,
         away,
         ladder,
@@ -1011,7 +1020,7 @@ fn asks(
     let since = [words::added(read.day(key))];
     let starts = read.computers.asks(key).is_some_and(|asks| asks.starts);
     let starts = starts.then(|| words::starts(&read.starts, &called(view, &read.computers.lent)));
-    let then = (starts.flatten()).unwrap_or_else(|| words::THEN_YOU_SWITCH_ON.to_owned());
+    let then = (starts.flatten()).unwrap_or_else(|| say!(once_it_is_yours_you).to_owned());
     let elsewhere = (!read.is_here(key)).then(|| {
         div()
             .id("nodes-asks-key")

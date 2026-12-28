@@ -85,7 +85,7 @@ fn section(key: &str, title: &str, note: Option<String>, theme: &Theme) -> State
 fn reviews(forge: &Forge, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     let mut section = section(
         "forge-reviews",
-        "Reviews",
+        say!(reviews),
         forge.reviews_weigh().map(str::to_owned),
         theme,
     );
@@ -97,7 +97,7 @@ fn reviews(forge: &Forge, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
         return section;
     };
     if latest.is_empty() && waiting.is_empty() {
-        return section.child(quiet(words::NOBODY_REVIEWED, theme));
+        return section.child(quiet(say!(nobody_has_reviewed_this_change), theme));
     }
     for (index, answered) in latest.into_iter().enumerate() {
         let Answered {
@@ -131,7 +131,7 @@ fn reviews(forge: &Forge, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
             forge.faces().by(who),
             badge(
                 id(format!("forge-reviewer-asked-{index}")),
-                words::ASKED,
+                say!(asked),
                 ladder,
                 theme.muted,
                 theme.surface_raised,
@@ -161,7 +161,7 @@ fn person(name: String, wearer: Wearer, verdict: impl IntoElement, theme: &Theme
 /// Whether the change can merge, how far apart its endpoints are, and the
 /// two heads.
 fn merge_status(forge: &Forge, cx: &Context<Forge>, theme: &Theme) -> Stateful<Div> {
-    let mut section = section("forge-merge-status", words::MERGE_STATUS, None, theme);
+    let mut section = section("forge-merge-status", say!(merge_status), None, theme);
     let Some((change, _, target, _)) = forge.change() else {
         return section;
     };
@@ -172,14 +172,14 @@ fn merge_status(forge: &Forge, cx: &Context<Forge>, theme: &Theme) -> Stateful<D
         let source = head(forge, "source", source, cx, ladder, theme);
         let target = head(forge, "target", target, cx, ladder, theme);
         section
-            .child(fact(words::SOURCE_HEAD, source, theme))
-            .child(fact(words::TARGET_HEAD, target, theme))
+            .child(fact(say!(source_head), source, theme))
+            .child(fact(say!(target_head), target, theme))
     };
     if change.state != ChangeState::Open {
         let merged = change.merge_oid.as_deref();
         let merged =
             merged.map(|oid| head(forge, "merged", Some(oid), cx, &design::POINTER, theme));
-        return ends(section.children(merged.map(|merged| fact(words::MERGED_AS, merged, theme))));
+        return ends(section.children(merged.map(|merged| fact(say!(merged_as), merged, theme))));
     }
     let comparison = forge.compare();
     let verdict = words::mergeability(comparison, forge.is_comparing());
@@ -194,11 +194,19 @@ fn merge_status(forge: &Forge, cx: &Context<Forge>, theme: &Theme) -> Stateful<D
         Some(verdict) => div().id(verdict_id).text_color(tone).child(verdict),
         None => design::reading(verdict_id, words::COMPARING, theme),
     };
-    section = section.child(fact("Mergeability", said, theme));
+    section = section.child(fact(say!(mergeability), said, theme));
     if let Some(comparison) = comparison {
-        section = section.child(fact("Distance", words::distance(comparison), theme));
+        section = section.child(fact(say!(distance), words::distance(comparison), theme));
     }
     ends(section)
+}
+
+fn head_named(end: &str) -> &'static str {
+    match end {
+        "source" => say!(source_head_in_text),
+        "target" => say!(target_head_in_text),
+        _ => say!(merged_head),
+    }
 }
 
 pub(crate) fn head(
@@ -210,9 +218,9 @@ pub(crate) fn head(
     theme: &Theme,
 ) -> Div {
     let Some(oid) = oid else {
-        return div().child(words::GONE);
+        return div().child(say!(gone));
     };
-    let (key, what) = (format!("forge-{end}-head"), format!("{end} head"));
+    let (key, what) = (format!("forge-{end}-head"), head_named(end));
     let value = design::value_to_copy(key, what, oid, ladder, theme);
     copied(value.shown(short_hex(oid)).mono(), forge, cx)
 }
@@ -225,7 +233,7 @@ fn fact(label: &str, value: impl IntoElement, theme: &Theme) -> Div {
 /// its file in the Files tab.
 fn comments(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> Stateful<Div> {
     let Some((_, _, _, reviews)) = forge.change() else {
-        return section("forge-comments", words::LINE_COMMENTS, None, theme);
+        return section("forge-comments", say!(line_comments), None, theme);
     };
     let mut rows = Vec::new();
     if let Some(review) = forge.review() {
@@ -253,12 +261,12 @@ fn comments(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> Stateful<D
     let count = rows.len();
     let section = section(
         "forge-comments",
-        words::LINE_COMMENTS,
+        say!(line_comments),
         (count > 0).then(|| count.to_string()),
         theme,
     );
     match count {
-        0 => section.child(quiet(words::NOBODY_ON_A_LINE, theme)),
+        0 => section.child(quiet(say!(nobody_has_written_on_line), theme)),
         _ => section.child(comment_list(
             forge,
             (rows, reviews.next.is_some()),
@@ -296,7 +304,7 @@ fn comment_list(
     });
     let stand = &forge.on_page.comments;
     let list = "forge-comments-list";
-    let list = design::options(list, words::LINE_COMMENTS, stand, presses, moved);
+    let list = design::options(list, say!(line_comments), stand, presses, moved);
     let (list, made) = design::partly(list, goes_on);
     let theme = *theme;
     let rows = rows.into_iter().enumerate().map(|(at, comment)| {

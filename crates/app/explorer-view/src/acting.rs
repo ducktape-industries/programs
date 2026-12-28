@@ -21,22 +21,22 @@ pub(crate) enum Path {
 impl Path {
     pub(crate) fn upgrade_word(self) -> &'static str {
         match self {
-            Path::Account => "Upgrade",
-            Path::Vote => "Propose upgrade",
+            Path::Account => say!(upgrade),
+            Path::Vote => say!(propose_upgrade),
         }
     }
 
     pub(crate) fn remove_word(self) -> &'static str {
         match self {
-            Path::Account => "Remove",
-            Path::Vote => "Propose removal",
+            Path::Account => say!(remove),
+            Path::Vote => say!(propose_removal),
         }
     }
 
     pub(crate) fn cancel_word(self) -> &'static str {
         match self {
-            Path::Account => "Cancel",
-            Path::Vote => "Propose cancellation",
+            Path::Account => say!(cancel),
+            Path::Vote => say!(propose_cancellation),
         }
     }
 }
@@ -158,10 +158,10 @@ impl FormField {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            FormField::Name => "Name",
-            FormField::Code => "Code id",
-            FormField::Params => "Params",
-            FormField::Height => "At block",
+            FormField::Name => say!(name),
+            FormField::Code => say!(code_id),
+            FormField::Params => say!(params),
+            FormField::Height => say!(at_block),
         }
     }
 
@@ -218,42 +218,40 @@ impl Form {
 
     pub(crate) fn title(&self) -> String {
         match (&self.edit, self.path) {
-            (Edit::Upgrade { name, .. }, Path::Account) => format!("Upgrade {name}"),
-            (Edit::Upgrade { name, .. }, Path::Vote) => format!("Propose upgrade · {name}"),
-            (Edit::Remove { name, .. }, Path::Account) => format!("Remove {name}"),
-            (Edit::Remove { name, .. }, Path::Vote) => format!("Propose removal · {name}"),
-            (Edit::Add, _) => "Add a program".into(),
+            (Edit::Upgrade { name, .. }, Path::Account) => say!(upgrade_name, name),
+            (Edit::Upgrade { name, .. }, Path::Vote) => say!(propose_upgrade_name, name),
+            (Edit::Remove { name, .. }, Path::Account) => say!(remove_name, name),
+            (Edit::Remove { name, .. }, Path::Vote) => say!(propose_removal_name, name),
+            (Edit::Add, _) => say!(add_program).into(),
         }
     }
 
     pub(crate) fn verb(&self) -> &'static str {
         match self.path {
-            Path::Account => "Schedule",
-            Path::Vote => "Propose",
+            Path::Account => say!(schedule),
+            Path::Vote => say!(propose),
         }
     }
 
     pub(crate) fn caption(&self, field: FormField, tip: u64) -> String {
         match field {
-            FormField::Name => "The name the network runs it by.".into(),
-            FormField::Code => "sha256: and 64 hex digits, of code the network holds.".into(),
-            FormField::Params => "Hex digits, or nothing.".into(),
+            FormField::Name => say!(name_network_runs_it_by).into(),
+            FormField::Code => say!(sha256_and_64_hex_digits).into(),
+            FormField::Params => say!(hex_digits_or_nothing).into(),
             FormField::Height => {
                 let soonest = match self.path {
                     Path::Account => earliest(tip),
                     Path::Vote => tip + 1,
                 };
-                format!("Block {} or later.", design::grouped(soonest))
+                say!(block_soonest_or_later, soonest)
             }
         }
     }
 
     pub(crate) fn notes(&self, network: &Network) -> Vec<String> {
         let lands = match self.path {
-            Path::Account => format!(
-                "The validators get {NOTICE} blocks to look, and can cancel it by vote until it lands."
-            ),
-            Path::Vote => "It lands at this block once the validators carry the vote.".into(),
+            Path::Account => say!(validators_get_blocks_to_look, blocks = NOTICE),
+            Path::Vote => say!(it_lands_at_this_block).into(),
         };
         let kept = match &self.edit {
             Edit::Upgrade { name, view: false } => network
@@ -261,12 +259,7 @@ impl Form {
                 .iter()
                 .find(|entry| &entry.program == name)
                 .filter(|entry| !entry.params.is_empty())
-                .map(|entry| {
-                    format!(
-                        "Params kept: {}, as {name} runs now.",
-                        design::plural(entry.params.len() as u64, "byte", "bytes")
-                    )
-                }),
+                .map(|entry| say!(params_kept_bytes_as_name, params = entry.params.len(), name)),
             _ => None,
         };
         std::iter::once(lands).chain(kept).collect()
@@ -473,7 +466,7 @@ impl Explorer {
                     let answer = host.ask::<Submit<Programs>>(op).await;
                     match design::failure(&answer) {
                         Some(problem) => Err(problem),
-                        None => Ok(format!("Sent to the programs role: {title}.")),
+                        None => Ok(say!(sent_to_programs_role_title, title)),
                     }
                 }
                 Path::Vote => {
@@ -570,7 +563,7 @@ pub(crate) fn built(
             .programs
             .iter()
             .find(|entry| entry.program == name)
-            .ok_or_else(|| Problem::whole(format!("{name} no longer runs here.")))
+            .ok_or_else(|| Problem::whole(say!(name_no_longer_runs_here, name)))
     };
     let listed = |name: &str| {
         network
@@ -578,7 +571,7 @@ pub(crate) fn built(
             .iter()
             .find(|view| view.name == name)
             .map(|view| view.view)
-            .ok_or_else(|| Problem::whole(format!("{name} is no longer listed here.")))
+            .ok_or_else(|| Problem::whole(say!(name_is_no_longer_listed, name)))
     };
     Ok(match &form.edit {
         Edit::Upgrade { name, view: false } => {
@@ -615,7 +608,7 @@ pub(crate) fn built(
         Edit::Add => {
             let name = form.name.text().trim().to_owned();
             if name.is_empty() {
-                return Err(Problem::at(FormField::Name, "Name the program."));
+                return Err(Problem::at(FormField::Name, say!(name_program)));
             }
             let code = release_code_id(form)?;
             let change = if form.view {
@@ -624,7 +617,7 @@ pub(crate) fn built(
                 let params = form.params.text();
                 let params = params.trim().trim_start_matches("0x");
                 let params = design::unhex(params).ok_or_else(|| {
-                    Problem::at(FormField::Params, "Params are hex digits, or nothing.")
+                    Problem::at(FormField::Params, say!(params_are_hex_digits_or))
                 })?;
                 Change::Set(programs_contract::Entry {
                     program: name,
@@ -644,7 +637,7 @@ fn release_code_id(form: &Form) -> Result<abi::BlobId, Problem> {
     let digest: Option<[u8; 32]> = design::unhex(digits).and_then(|bytes| bytes.try_into().ok());
     digest
         .map(abi::BlobId::Sha256)
-        .ok_or_else(|| Problem::at(FormField::Code, "A code id is sha256: and 64 hex digits."))
+        .ok_or_else(|| Problem::at(FormField::Code, say!(code_id_is_sha256_and)))
 }
 
 fn height_after_tip(form: &Form, tip: u64) -> Result<u64, Problem> {
@@ -654,14 +647,11 @@ fn height_after_tip(form: &Form, tip: u64) -> Result<u64, Problem> {
         .trim()
         .replace(',', "")
         .parse()
-        .map_err(|_| Problem::at(FormField::Height, "The height is a block number."))?;
+        .map_err(|_| Problem::at(FormField::Height, say!(height_is_block_number)))?;
     if height <= tip {
         return Err(Problem::at(
             FormField::Height,
-            format!(
-                "Block {} has passed: pick a later one.",
-                design::grouped(height)
-            ),
+            say!(block_height_has_passed_pick, height),
         ));
     }
     Ok(height)

@@ -1,6 +1,10 @@
 //! Conversations: one conversation of any program's place, opened by its conversations link, with
 //! its messages, threads below them and composer, in a pane of its own or framed by the view whose
 //! place it is (`read.rs` and `conversations_contract::frame` say what the two hand each other).
+
+#[macro_use(as_is, say)]
+extern crate view as _;
+
 mod accessories;
 mod account_drafts;
 mod account_reads;
@@ -91,10 +95,10 @@ use view::prelude::*;
 impl View for Conversation {
     const NAME: &'static str = "Conversations";
     const DESCRIPTION: &'static str = "One conversation of a page, a block, a change or a room: its messages, threads and composer.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/messages-square.svg";
     const TINT: Tint = Tint::Blue;
     const DOORLESS: bool = true;
-    const SPEAKS: &'static [Tongue] = &[Tongue::Korean];
     const SHORTCUTS: &'static [view::Shortcut] = shortcuts::SHORTCUTS;
     const CAPABILITIES: &'static [Capability] = &[
         // the heads' time: which day "Today" is
@@ -240,3 +244,5 @@ view::export_notifier!(account_reads::AccountReads);
 
 #[cfg(test)]
 mod tests;
+
+view::sentences!();

@@ -1,15 +1,21 @@
 //! Network profile: the network's own picture, and its owners' actions to replace or remove it.
+
+#[macro_use(as_is, say)]
+extern crate view as _;
+
+mod headless;
 mod mark;
 mod render;
 #[cfg(test)]
 mod tests;
+mod words;
 
 use logo_view::Logo;
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
-pub use mark::Mark;
-export_notifier!(Mark);
+pub use headless::Headless;
+export_notifier!(Headless);
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Editor {
@@ -20,6 +26,7 @@ pub struct Editor {
 impl View for Editor {
     const NAME: &'static str = "Network profile";
     const DESCRIPTION: &'static str = "See this network’s logo. Owners can change or remove it.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const DOORLESS: bool = true;
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
@@ -44,3 +51,5 @@ impl View for Editor {
 }
 
 export_view!(Editor);
+
+view::sentences!();

@@ -409,7 +409,7 @@ fn marks(
     let new = (unread == Some(message.seq)).then(|| {
         separator(
             "chat-unread-marker".into(),
-            says!("New", "새 메시지").into(),
+            say!(new_since_you_read).into(),
             true,
             theme,
             ladder,

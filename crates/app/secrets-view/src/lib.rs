@@ -2,6 +2,10 @@
 //! the asks waiting for its owner, who answers them in approvals; those others shared with it; and a
 //! secret asked for and opened on this device. A value typed here leaves it only sealed to the
 //! vault's node.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod act;
 mod aloud;
 mod mine;
@@ -113,9 +117,10 @@ pub struct Secrets {
 }
 
 impl View for Secrets {
-    const NAME: &'static str = words::NAME;
+    const NAME: &'static str = "Secrets";
     const DESCRIPTION: &'static str = "Your secrets and those shared with you: put a value in the vault, pick who else can open \
          it, get it on a device of yours, and answer who asks.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/lock.svg";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
@@ -490,3 +495,5 @@ impl Render for Secrets {
         ui::render(self, window, cx)
     }
 }
+
+view::sentences!();

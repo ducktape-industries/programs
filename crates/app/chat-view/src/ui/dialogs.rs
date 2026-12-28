@@ -39,7 +39,7 @@ pub fn channel_create(
         .enabled(!busy);
     let submit = design::button(
         "chat-create-submit",
-        says!("Create channel", "채널 만들기"),
+        say!(create_channel),
         ladder,
         theme,
         submit,
@@ -82,17 +82,12 @@ pub fn channel_create(
         .flex_col()
         .child(design::sheet_title(
             "chat-create-head",
-            says!("Create a channel", "채널 만들기"),
+            say!(create_a_channel),
             ladder,
             theme,
         ))
         .child(form);
-    let sheet = design::sheet(
-        "chat-create-sheet",
-        says!("Create a channel", "채널 만들기"),
-        ladder,
-        theme,
-    );
+    let sheet = design::sheet("chat-create-sheet", say!(create_a_channel), ladder, theme);
     let sheet = match busy {
         true => sheet,
         false => sheet.on_dismiss(dismiss),
@@ -227,12 +222,8 @@ fn name_field(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let input = Input::new(
-        CREATE_NAME_FIELD,
-        &create.name,
-        says!("Name the new channel", "새 채널 이름"),
-    )
-    .disabled(create.busy);
+    let input =
+        Input::new(CREATE_NAME_FIELD, &create.name, say!(name_new_channel)).disabled(create.busy);
     let input = match can_submit {
         true => input.on_submit(cx.listener(|chat, _: &(), _window, cx| {
             cx.notify();
@@ -242,7 +233,7 @@ fn name_field(
     };
     let problem = create.problem.as_ref().map(crate::Unmade::said);
     design::field(input, ladder, theme)
-        .label(says!("Channel name", "채널 이름"))
+        .label(say!(channel_name))
         .when_some(problem, design::Field::problem)
         .into_element()
 }
@@ -441,7 +432,7 @@ pub(crate) fn more_people(
     let press = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.show_more_people(cx));
     let (further, name) = (
         chat.people.further(),
-        ("chat-people-more", says!("people", "사람")),
+        ("chat-people-more", say!(people_in_text)),
     );
     super::show_more(further, name, sides, ladder, theme, press).map(IntoElement::into_any_element)
 }

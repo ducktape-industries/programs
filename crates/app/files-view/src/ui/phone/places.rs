@@ -11,7 +11,7 @@ use crate::state::{HISTORY_GLYPH, HOME_GLYPH, NoHome, Place};
 pub(super) fn places(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
     let history = match history_caption(view) {
         Some(words) => caption(words, k),
-        None => caption_to_come(words::READING_HISTORY, k),
+        None => caption_to_come(say!(reading_history), k),
     };
     let places = Place::ALL.map(|place| {
         let (title, caption) = words::place(place);
@@ -30,7 +30,7 @@ pub(super) fn places(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         .flex_col()
         .child(design::section_head(
             "files/places-head",
-            words::PLACES,
+            say!(places),
             &k.ladder,
             &k.theme,
         ))
@@ -38,14 +38,14 @@ pub(super) fn places(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         .children(places)
         .child(design::section_head(
             "files/history-head",
-            words::HISTORY,
+            say!(history),
             &k.ladder,
             &k.theme,
         ))
         .child(opening_row(
             "files/place/history",
             HISTORY_GLYPH,
-            words::HISTORY,
+            say!(history),
             history,
             k,
             cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.open(Route::History, cx)),
@@ -54,7 +54,7 @@ pub(super) fn places(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
 }
 
 pub(super) fn over(view: &Files, body: AnyElement, cx: Cx, k: &Kit) -> AnyElement {
-    let (page, room) = bare("files-places", words::TITLE, view, cx, k).shrinks("files-page");
+    let (page, room) = bare("files-places", say!(files), view, cx, k).shrinks("files-page");
     let scroller = scroller("files-page")
         .children(room)
         .children(find(view, cx, k))
@@ -66,13 +66,13 @@ pub(super) fn over(view: &Files, body: AnyElement, cx: Cx, k: &Kit) -> AnyElemen
 
 fn home(view: &Files, cx: Cx, k: &Kit) -> Stateful<Div> {
     match view.reader.home() {
-        Ok(path) => place_row("home", HOME_GLYPH, words::HOME, &path, &path, cx, k),
+        Ok(path) => place_row("home", HOME_GLYPH, say!(home), &path, &path, cx, k),
         Err(why) => {
             let caption = match why {
-                NoHome::Asking => caption_to_come(words::FINDING_HOME, k),
+                NoHome::Asking => caption_to_come(say!(finding_your_home), k),
                 _ => caption(words::no_home(&why), k),
             };
-            still_row("files/place/home", HOME_GLYPH, words::HOME, caption, k)
+            still_row("files/place/home", HOME_GLYPH, say!(home), caption, k)
         }
     }
 }
@@ -107,6 +107,6 @@ fn history_caption(view: &Files) -> Option<String> {
         (Some(refusal), _) => Some(design::sentence(refusal)),
         (None, Some(newest)) => Some(words::message_or_none(&newest.message).to_owned()),
         (None, None) if history.is_loading() => None,
-        (None, None) => Some(words::NO_SNAPSHOTS.to_owned()),
+        (None, None) => Some(say!(no_snapshot_yet).to_owned()),
     }
 }

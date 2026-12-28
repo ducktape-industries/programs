@@ -76,12 +76,12 @@ impl Agent {
         match self.standing() {
             Standing::Suspended => (
                 "resume",
-                "Resume",
+                say!(resume),
                 identity_contract::Op::Resume { account },
             ),
             Standing::Active | Standing::Revoked => (
                 "suspend",
-                "Suspend",
+                say!(suspend),
                 identity_contract::Op::Suspend { account },
             ),
         }
@@ -123,7 +123,7 @@ pub(crate) async fn account(
         return Ok(None);
     }
     let key = design::unhex(&signer)
-        .ok_or_else(|| malformed("the session's signer is not hexadecimal".into()))?;
+        .ok_or_else(|| malformed(say!(sessions_signer_is_not_hexadecimal).into()))?;
     let Some(number) = number else {
         // the host resolves no account for a suspended agent's key, which
         // identity still holds (and so refuses to create an account with)
@@ -133,10 +133,7 @@ pub(crate) async fn account(
         return Ok(Some(match held {
             Some((agent, note)) => Seat::Stopped(Stopped {
                 key,
-                note: format!(
-                    "This key belongs to {}, {note} by its manager.",
-                    agent.card.name
-                ),
+                note: say!(this_key_belongs_to_name, name = agent.card.name, note),
                 number: agent.number,
                 name: agent.card.name,
             }),
@@ -209,9 +206,9 @@ async fn agents(host: &Host, manager: u64) -> Result<Vec<Agent>, Error> {
     let mut agents = Vec::new();
     for agent in listed.into_iter().filter(|agent| !agent.revoked()) {
         let kind @ Kind::Program { .. } = agent.kind() else {
-            return Err(malformed(format!(
-                "identity lists account {} as managed, and it is not",
-                agent.number
+            return Err(malformed(say!(
+                identity_lists_account_number_as,
+                number = agent.number
             )));
         };
         let on_harness = match &kind {

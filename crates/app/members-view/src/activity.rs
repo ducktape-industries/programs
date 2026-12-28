@@ -92,14 +92,14 @@ async fn said(host: &Host, frame: &Frame) -> Said {
         most: described::MOST_READ_FOR_A_ROW,
     };
     let located = host.ask::<ChainTx>(at).await;
-    let Some(located) = read(host, "a transaction", located).flatten() else {
+    let Some(located) = read_logged(host, "a transaction", located).flatten() else {
         return Said::Nothing;
     };
     let tx = located.tx;
     let said = match tx.payload {
         Some(payload) => {
             let said = described::op(host, &tx.target, payload, tx.receipt.as_ref()).await;
-            read(host, "a description", said).flatten()
+            read_logged(host, "a description", said).flatten()
         }
         None => None,
     };
@@ -107,7 +107,7 @@ async fn said(host: &Host, frame: &Frame) -> Said {
     title.map_or_else(|| Said::Sized(tx.size.into()), Said::Described)
 }
 
-fn read<T>(host: &Host, what: &str, answer: Result<T, Error>) -> Option<T> {
+fn read_logged<T>(host: &Host, what: &str, answer: Result<T, Error>) -> Option<T> {
     match answer {
         Ok(read) => Some(read),
         Err(refusal) => {

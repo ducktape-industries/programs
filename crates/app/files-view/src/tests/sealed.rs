@@ -132,7 +132,7 @@ fn a_folder_sealed_at_a_press_holds_only_envelopes_that_another_readers_device_o
         "{state:?}"
     );
     assert_eq!(state.group.leaves.iter().flatten().count(), 2);
-    assert!(cx.has_text(words::SEALED), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(sealed)), "{:?}", cx.texts());
 
     press(&mut cx, "files/begin/new-file");
     cx.simulate_input("files/write/name", "budget.md");
@@ -219,17 +219,17 @@ fn a_readers_device_set_up_after_the_last_commit_is_offered_to_add_and_added() {
     let state = sealed_state(&net, FOLDER);
     let leaves = state.group.leaves.iter().flatten().count();
     assert_eq!((state.behind.clone(), leaves), (None, 1), "{state:?}");
-    assert!(!cx.has_text(words::SEALED_ADD_VERB), "{:?}", cx.texts());
+    assert!(!cx.has_text(say!(add_them)), "{:?}", cx.texts());
 
     let _theirs = phone(&net, ada);
     press(&mut cx, "files/crumb:/shared");
     press(&mut cx, "files/entry/finance");
-    assert!(cx.has_text(words::SEALED_ADD_VERB), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(add_them)), "{:?}", cx.texts());
     assert!(cx.has_text(&words::sealed_adding(1)), "{:?}", cx.texts());
     press(&mut cx, "files/sealed/act");
     let state = sealed_state(&net, FOLDER);
     assert_eq!(state.group.leaves.iter().flatten().count(), 2, "{state:?}");
-    assert!(!cx.has_text(words::SEALED_ADD_VERB), "{:?}", cx.texts());
+    assert!(!cx.has_text(say!(add_them)), "{:?}", cx.texts());
 }
 
 #[test]
@@ -252,15 +252,23 @@ fn a_reader_who_waits_to_be_added_is_told_what_ends_the_wait_and_what_can_be_sta
     let mut cx = rigged(&net);
     press(&mut cx, "files/place/shared");
     press(&mut cx, "files/entry/ops");
-    assert!(cx.has_text(words::SEALED_UNPUBLISHED), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(this_device_cant_open_sealed)),
+        "{:?}",
+        cx.texts()
+    );
     press(&mut cx, "files/sealed/act");
-    assert!(cx.has_text(words::SEALED_WAITING), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(waiting_for_reader_to_add)),
+        "{:?}",
+        cx.texts()
+    );
     assert!(
         cx.find("files/begin/new-file").is_none(),
         "no write until a commit adds it"
     );
     assert!(
-        cx.has_text(words::SEALED_WAITING_OR_START),
+        cx.has_text(say!(once_another_readers_device_opens_this)),
         "{:?}",
         cx.texts()
     );
@@ -268,7 +276,11 @@ fn a_reader_who_waits_to_be_added_is_told_what_ends_the_wait_and_what_can_be_sta
     let _instead = phone(&net, ada);
     press(&mut cx, "files/crumb:/shared");
     press(&mut cx, "files/entry/ops");
-    assert!(cx.has_text(words::SEALED_LOST), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(no_readers_device_can_open)),
+        "{:?}",
+        cx.texts()
+    );
 
     let start = Op::SealFolderBeside {
         path: ops.into(),
@@ -279,9 +291,13 @@ fn a_reader_who_waits_to_be_added_is_told_what_ends_the_wait_and_what_can_be_sta
     enters(&net, ada, &theirs);
     press(&mut cx, "files/crumb:/shared");
     press(&mut cx, "files/entry/ops");
-    assert!(cx.has_text(words::SEALED_WAITING), "{:?}", cx.texts());
     assert!(
-        cx.has_text(words::SEALED_WAITING_CAPTION),
+        cx.has_text(say!(waiting_for_reader_to_add)),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(
+        cx.has_text(say!(once_another_readers_device_opens)),
         "no other is started beside ops-2: {:?}",
         cx.texts()
     );
@@ -304,7 +320,7 @@ fn sealed_finance(net: &Network) -> TestAppContext {
     press(&mut cx, &format!("files/seal/recover/{read}"));
     press(&mut cx, &format!("files/seal/audit/{read}"));
     press(&mut cx, "files/seal/seal");
-    assert!(cx.has_text(words::SEALED), "{:?}", cx.texts());
+    assert!(cx.has_text(say!(sealed)), "{:?}", cx.texts());
     cx
 }
 
@@ -396,18 +412,26 @@ fn a_group_folder_no_device_can_open_is_removed_at_a_press() {
     press(&mut laptop, "files/place/shared");
     press(&mut laptop, "files/entry/finance");
     assert!(
-        laptop.has_text(words::SEALED_UNPUBLISHED),
+        laptop.has_text(say!(this_device_cant_open_sealed)),
         "{:?}",
         laptop.texts()
     );
     press(&mut laptop, "files/sealed/act");
-    assert!(laptop.has_text(words::SEALED_LOST), "{:?}", laptop.texts());
+    assert!(
+        laptop.has_text(say!(no_readers_device_can_open)),
+        "{:?}",
+        laptop.texts()
+    );
     press(&mut laptop, "files/sealed/delete");
     laptop.simulate_slide_to("files/sealed/delete-confirm");
     laptop.run_until_parked();
     let left = listed(&net, "/shared");
     assert!(left.iter().all(|entry| entry.path != FOLDER), "{left:?}");
-    assert!(!laptop.has_text(words::SEALED_LOST), "{:?}", laptop.texts());
+    assert!(
+        !laptop.has_text(say!(no_readers_device_can_open)),
+        "{:?}",
+        laptop.texts()
+    );
 }
 
 #[test]
@@ -419,7 +443,11 @@ fn a_folder_sealed_again_while_its_page_asks_to_delete_it_is_not_the_one_asked_a
     press(&mut laptop, "files/place/shared");
     press(&mut laptop, "files/entry/finance");
     press(&mut laptop, "files/sealed/act");
-    assert!(laptop.has_text(words::SEALED_LOST), "{:?}", laptop.texts());
+    assert!(
+        laptop.has_text(say!(no_readers_device_can_open)),
+        "{:?}",
+        laptop.texts()
+    );
     press(&mut laptop, "files/sealed/delete");
     let slides =
         |laptop: &TestAppContext| laptop.find("files/sealed/delete-confirm-grip").is_some();
@@ -468,7 +496,11 @@ fn a_network_that_runs_no_bulk_yet_starts_no_folder_beside_a_lost_one_and_says_s
     press(&mut laptop, "files/place/shared");
     press(&mut laptop, "files/entry/finance");
     press(&mut laptop, "files/sealed/act");
-    assert!(laptop.has_text(words::SEALED_LOST), "{:?}", laptop.texts());
+    assert!(
+        laptop.has_text(say!(no_readers_device_can_open)),
+        "{:?}",
+        laptop.texts()
+    );
     press(&mut laptop, "files/sealed/act");
     let texts = laptop.texts();
     assert!(texts.iter().any(|text| text.contains(&why)), "{texts:?}");
@@ -487,9 +519,13 @@ fn a_group_folder_no_device_can_open_is_kept_at_a_press_beside_a_new_one() {
     press(&mut laptop, "files/place/shared");
     press(&mut laptop, "files/entry/finance");
     press(&mut laptop, "files/sealed/act");
-    assert!(laptop.has_text(words::SEALED_LOST), "{:?}", laptop.texts());
     assert!(
-        !laptop.has_text(words::EMPTY_FOLDER),
+        laptop.has_text(say!(no_readers_device_can_open)),
+        "{:?}",
+        laptop.texts()
+    );
+    assert!(
+        !laptop.has_text(say!(nothing_here_yet)),
         "{:?}",
         laptop.texts()
     );
@@ -516,7 +552,7 @@ fn a_group_folder_no_device_can_open_is_kept_at_a_press_beside_a_new_one() {
     press(&mut lost, "files/crumb:/shared");
     press(&mut lost, "files/entry/finance");
     assert!(
-        lost.has_text(words::SEALED_UNPUBLISHED),
+        lost.has_text(say!(this_device_cant_open_sealed)),
         "{:?}",
         lost.texts()
     );
@@ -526,7 +562,11 @@ fn a_group_folder_no_device_can_open_is_kept_at_a_press_beside_a_new_one() {
         "the device that kept the key opens the old one: {:?}",
         lost.texts()
     );
-    assert!(lost.has_text(words::SEALED_BEHIND), "{:?}", lost.texts());
+    assert!(
+        lost.has_text(say!(reader_or_device_left)),
+        "{:?}",
+        lost.texts()
+    );
     press(&mut lost, "files/sealed/act");
     assert!(
         lost.has_text(&words::started_beside("finance-2")),
@@ -565,7 +605,11 @@ fn a_reader_who_writes_another_persons_lost_folder_starts_one_both_of_them_write
     press(&mut cx, "files/place/shared");
     press(&mut cx, "files/entry/ops");
     press(&mut cx, "files/sealed/act");
-    assert!(cx.has_text(words::SEALED_LOST), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(no_readers_device_can_open)),
+        "{:?}",
+        cx.texts()
+    );
     press(&mut cx, "files/sealed/act");
     let next = sealed_state(&net, "/shared/ops-2");
     assert_eq!(next.sealed.read, read);
@@ -734,14 +778,18 @@ fn a_company_folder_with_no_node_device_says_so_and_searches_nowhere_else() {
     press(&mut cx, &format!("files/seal/audit/{read}"));
     press(&mut cx, "files/seal/seal");
     assert!(
-        cx.has_text(words::SEARCH_COMPANY_CAPTION),
+        cx.has_text(say!(searched_on_your_companys_node)),
         "{:?}",
         cx.texts()
     );
     cx.simulate_input("files/sealed/search", "budget");
     cx.simulate_submit("files/sealed/search");
     cx.run_until_parked();
-    assert!(cx.has_text(words::NO_NODE), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(say!(no_company_node_reads_this)),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 fn asked_of_files(cx: &TestAppContext) -> String {
@@ -851,7 +899,7 @@ fn a_save_in_a_sealed_folder_writes_over_nobody_and_brings_no_file_back() {
     let unopened = "changed since the base snapshot";
     for (change, said) in [
         (theirs as fn(&Network) -> Change, unopened),
-        (removed, words::REMOVED_SINCE),
+        (removed, say!(someone_removed_this_file_while)),
     ] {
         let net = seeded();
         let mut cx = sealed_finance(&net);

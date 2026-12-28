@@ -18,8 +18,8 @@ use crate::render::pressable;
 use crate::{Reader, Sidebar};
 
 const SHOWN: usize = 3;
-const NOW: Words = Words::new("Now", "지금");
-const SEE_ALL: Words = Words::new("See all", "모두 보기");
+const NOW: Words = crate::sentences::now;
+const SEE_ALL: Words = crate::sentences::see_all;
 const EACH: Rems = design::rem(34.);
 const FACE: design::Face = design::Face::of(20.);
 
@@ -166,12 +166,8 @@ impl Sidebar {
             let shapes = shapes(self.now.room, is_one_row, ladder, theme);
             match is_read {
                 true => shapes.invisible().into_any_element(),
-                false => placeholder::region(
-                    "sidebar-now-reading",
-                    says!("Reading Now…", "지금 하는 일을 불러오는 중…"),
-                    shapes,
-                )
-                .into_any_element(),
+                false => placeholder::region("sidebar-now-reading", say!(reading_now), shapes)
+                    .into_any_element(),
             }
         });
         design::unfolded("sidebar-now-room", room)
@@ -268,10 +264,7 @@ impl Sidebar {
             .flex_none()
             .aria_expanded(true)
             .on_click(folds);
-        let fold = design::pressed(
-            pressable(fold, says!("Fold Now", "지금 하는 일 접기")),
-            ladder,
-        );
+        let fold = design::pressed(pressable(fold, say!(fold_now)), ladder);
         (div().flex().items_center())
             .id("now-head")
             .min_h(ladder.hit)

@@ -1,0 +1,374 @@
+{
+  "account_cannot_vote_yet": [
+    "Your account can't vote yet",
+    "내 계정에 아직 투표권이 없습니다"
+  ],
+  "account_not_there_yet": [
+    "Your account isn't there yet",
+    "내 계정이 아직 없습니다"
+  ],
+  "accounts_do_not_answer": [
+    "No {provider} account answers: {why}",
+    "{provider} 계정이 답하지 않습니다: {why}"
+  ],
+  "agents_cannot_work_on_this_node_yet": [
+    "Your agents can't work on this node yet",
+    "에이전트가 아직 이 노드에서 일할 수 없습니다"
+  ],
+  "agents_have_no_folders_yet": [
+    "Your agents have no folders on this node yet",
+    "에이전트의 폴더가 아직 없습니다"
+  ],
+  "agents_have_no_place_yet": [
+    "Your agents have no place to work yet",
+    "에이전트가 일할 자리가 아직 없습니다"
+  ],
+  "agents_not_set_up_yet": [
+    "{names} aren't set up yet",
+    "{names} 에이전트가 아직 만들어지지 않았습니다"
+  ],
+  "agents_work_on_your_account": [
+    "Sign in with an account you already use, and your agents work on it.",
+    "쓰던 계정으로 로그인하면 에이전트가 그 계정으로 일합니다."
+  ],
+  "ai_did_not_answer": [
+    "The AI didn't answer: {why}",
+    "AI의 답을 받지 못했습니다: {why}"
+  ],
+  "another_number_of_blobs": [
+    "The node put another number of blobs than the pack's one web app.",
+    "팩의 웹 앱은 하나인데 노드가 다른 개수를 올렸습니다."
+  ],
+  "answer_not_read": [
+    "{program}'s answer didn't read: {why}",
+    "{program} 프로그램의 답을 읽지 못했습니다: {why}"
+  ],
+  "answer_this_founding_does_not_read": [
+    "The node sent an answer this founding does not read.",
+    "이 팩이 읽지 못하는 답을 노드가 보냈습니다."
+  ],
+  "answered_before_the_start": [
+    "The node answered before the founding started.",
+    "만드는 일을 시작하기도 전에 노드가 답했습니다."
+  ],
+  "api_key": [
+    "API key",
+    "API 키"
+  ],
+  "checking_the_model_account": [
+    "Checking the team's model account",
+    "팀이 쓸 AI 계정을 확인하는 중"
+  ],
+  "checking_what_the_network_runs": [
+    "Checking what the network runs",
+    "네트워크에서 돌 프로그램을 확인하는 중"
+  ],
+  "choose_later": [
+    "Choose later",
+    "나중에 고르기"
+  ],
+  "configure_outgoing_links": [
+    "configure outgoing links",
+    "바깥 네트워크와 잇기"
+  ],
+  "conversation_closed": [
+    "The team's conversation in #{room} closed.",
+    "#{room}에서 팀의 대화가 닫혔습니다."
+  ],
+  "creating_the_network": [
+    "Creating the network",
+    "네트워크를 만드는 중"
+  ],
+  "crosspond_answered_another_question": [
+    "crosspond answered another question than its halos",
+    "crosspond 프로그램이 묻지 않은 것에 답했습니다"
+  ],
+  "files_has_no_home_for": [
+    "files has no home for {name}.",
+    "files에 {name}의 폴더가 없습니다."
+  ],
+  "finding_agents_a_place": [
+    "Finding your agents a place to work",
+    "에이전트가 일할 자리를 찾는 중"
+  ],
+  "finding_your_account": [
+    "Finding your account",
+    "내 계정을 찾는 중"
+  ],
+  "first_message_of": [
+    "{lead}'s first message",
+    "{lead}의 인사"
+  ],
+  "giving_your_account_a_vote": [
+    "Giving your account the validator vote",
+    "내 계정에 투표권을 주는 중"
+  ],
+  "lead_has_not_greeted_yet": [
+    "{lead} hasn't greeted you yet",
+    "{lead}의 인사가 아직 오지 않았습니다"
+  ],
+  "lead_is_writing": [
+    "{lead} is writing in #{room}",
+    "#{room}에서 {lead}의 인사를 기다리는 중"
+  ],
+  "let_updates_install_themselves": [
+    "install updates by themselves",
+    "업데이트가 저절로 설치되게 하기"
+  ],
+  "letting_agents_work_on_this_node": [
+    "Letting your agents work on this node",
+    "에이전트가 이 노드에서 일하게 하는 중"
+  ],
+  "limited_no_reset_given": [
+    "All {provider} accounts are limited. The provider gave no reset time.",
+    "{provider} 계정이 모두 한도에 걸렸습니다. 언제 풀리는지는 알려 주지 않았습니다."
+  ],
+  "limited_reset_not_read": [
+    "All {provider} accounts are limited. The reset time is unavailable.",
+    "{provider} 계정이 모두 한도에 걸렸습니다. 언제 풀리는지 읽을 수 없습니다."
+  ],
+  "limited_until": [
+    "All {provider} accounts are limited until {reset}.",
+    "{provider} 계정이 모두 한도에 걸렸습니다. {reset}에 풀립니다."
+  ],
+  "link_with": [
+    "link with {name}",
+    "{name}에 잇기"
+  ],
+  "making_each_agent_a_folder": [
+    "Making each agent a folder on this node",
+    "에이전트마다 이 노드에 폴더를 만드는 중"
+  ],
+  "making_your_network": [
+    "Making your network",
+    "네트워크를 만들고 있습니다"
+  ],
+  "making_your_team": [
+    "Making your team",
+    "팀을 만들고 있습니다"
+  ],
+  "model_left_the_sign_in_at": [
+    "model left the sign-in at {stage}",
+    "model이 로그인을 끝내지 않았습니다: {stage}"
+  ],
+  "name_the_owners": [
+    "name this network's owners",
+    "네트워크 소유자 정하기"
+  ],
+  "network_not_made_yet": [
+    "The network isn't made yet",
+    "네트워크가 아직 만들어지지 않았습니다"
+  ],
+  "network_not_running_yet": [
+    "The network isn't running yet",
+    "네트워크가 아직 돌고 있지 않습니다"
+  ],
+  "no_account_for_releases": [
+    "identity holds no account for Releases, which installs updates.",
+    "업데이트를 설치하는 Releases의 계정이 없습니다."
+  ],
+  "no_account_for_this_key": [
+    "identity founded no account for this device's key",
+    "이 기기의 키로 만들어진 계정이 없습니다"
+  ],
+  "no_account_in_the_pool": [
+    "The model pool holds no {provider} account.",
+    "이 네트워크에 {provider} 계정이 없습니다."
+  ],
+  "no_model_listed_yet": [
+    "{provider} lists no model yet.",
+    "{provider}에서 쓸 수 있는 모델이 아직 없습니다."
+  ],
+  "no_welcome_posted": [
+    "The team did not post a welcome in #{room}.",
+    "팀이 #{room}에 인사를 올리지 않았습니다."
+  ],
+  "node_answered_something_else": [
+    "The node was asked for {asked} and answered something else: {answer}",
+    "노드에 {asked, particle, 을/를} 물었는데 다른 답이 왔습니다: {answer}"
+  ],
+  "node_cannot_write": [
+    "This node is yours now, but it cannot write to the network: {why}",
+    "이 노드는 이제 내 것이지만, 네트워크에 쓰지 못합니다: {why}"
+  ],
+  "node_could_not": [
+    "The node couldn't do this: {why}",
+    "노드가 이 일을 하지 못했습니다: {why}"
+  ],
+  "node_keeps_the_key_sealed": [
+    "The network's node keeps the key sealed.",
+    "키는 네트워크의 노드에 암호화해 보관합니다."
+  ],
+  "not_one_of_the_ways": [
+    "That is not one of the ways listed. Choose one of these.",
+    "나온 방법에 없는 것을 골랐습니다. 이 가운데 하나를 고르세요."
+  ],
+  "opening_rooms": [
+    "Opening {rooms}",
+    "{rooms} 방을 여는 중"
+  ],
+  "opening_your_network": [
+    "Opening your network",
+    "네트워크를 열고 있습니다"
+  ],
+  "opens_once_greeted": [
+    "The network opens once {lead} writes the first message.",
+    "{lead}의 인사가 오면 들어갑니다."
+  ],
+  "opens_without_agents": [
+    "The network opens with its rooms and no agents. Add an AI in Models, then set up your team in Agents, whenever you like.",
+    "에이전트 없이 방과 문서만 열립니다. AI는 Models에서, 팀은 Agents에서 언제든 더합니다."
+  ],
+  "pack_names_no_team": [
+    "The pack's onboarding names no team.",
+    "이 팩에는 만들 팀이 적혀 있지 않습니다."
+  ],
+  "paste_the_code": [
+    "Paste the code the sign-in page showed.",
+    "로그인 페이지에 나온 코드를 붙여 넣으세요."
+  ],
+  "paste_the_key": [
+    "Paste the key to go on.",
+    "키를 붙여 넣어야 이어집니다."
+  ],
+  "place_on_this_node": [
+    "place {program} on this node",
+    "이 노드에 {program} 두기"
+  ],
+  "program_answered_another_question": [
+    "{program} answered another question than {asked}",
+    "{program} 프로그램이 묻지 않은 것에 답했습니다. 물은 것: {asked}"
+  ],
+  "program_refused": [
+    "{program} refused this: {why}",
+    "{program} 프로그램이 받아들이지 않았습니다: {why}"
+  ],
+  "rooms_not_open_yet": [
+    "{rooms} aren't open yet",
+    "{rooms} 방이 아직 열리지 않았습니다"
+  ],
+  "serve_the_web_app": [
+    "serve the pack's web app",
+    "팩의 웹 앱 올리기"
+  ],
+  "setting_up_agents": [
+    "Setting up {names}",
+    "{names} 에이전트를 만드는 중"
+  ],
+  "sign_in_and_paste_the_code": [
+    "Sign in on the page, and paste the code it shows.",
+    "열린 페이지에서 로그인하고, 나오는 코드를 붙여 넣으세요."
+  ],
+  "sign_in_by": [
+    "Sign in: {way}",
+    "로그인: {way}"
+  ],
+  "sign_in_failed": [
+    "The sign-in failed: {why}",
+    "로그인하지 못했습니다: {why}"
+  ],
+  "sign_in_on_the_page": [
+    "Sign in on the page.",
+    "열린 페이지에서 로그인하세요."
+  ],
+  "sign_in_to": [
+    "Sign in to {product}",
+    "{product}에 로그인하세요"
+  ],
+  "starting_what_the_network_runs_on": [
+    "Starting what the network runs on",
+    "네트워크가 쓸 프로그램을 켜는 중"
+  ],
+  "step_answer_not_read": [
+    "The answer to one of the steps sent didn't read: {why}",
+    "보낸 작업의 답을 읽지 못했습니다: {why}"
+  ],
+  "step_answered_nothing": [
+    "One of the steps sent got no answer",
+    "보낸 작업 하나에 답이 없습니다"
+  ],
+  "subscription": [
+    "Subscription",
+    "구독"
+  ],
+  "subscription_or_api_key": [
+    "Subscription or API key",
+    "구독 또는 API 키"
+  ],
+  "take_updates_from": [
+    "take updates from {name}",
+    "{name}에서 업데이트 받기"
+  ],
+  "team_has_no_ai_yet": [
+    "Your team has no AI yet",
+    "팀이 쓸 AI가 아직 없습니다"
+  ],
+  "team_made_but_not_shown": [
+    "The team was made, but the network does not show it.",
+    "팀을 만들었지만 네트워크에 보이지 않습니다."
+  ],
+  "team_not_made": [
+    "The team wasn't made: {why}",
+    "팀을 만들지 못했습니다: {why}"
+  ],
+  "they_can_restart_your_nodes": [
+    "They can also restart the node on any computer of yours. If that computer alone runs the network, the network stops for those few seconds.",
+    "내 컴퓨터에서 도는 노드를 다시 시작할 수도 있습니다. 네트워크를 돌리는 컴퓨터가 그 한 대뿐이면 몇 초 동안 네트워크도 멈춥니다."
+  ],
+  "they_run_commands_for_anyone": [
+    "They run commands for anyone who can write to them, only inside an empty folder. Those can't see your own files, but can use the network of the computer they run on.",
+    "말을 걸 수 있는 사람이면 누가 부탁해도 명령을 실행합니다. 명령은 빈 폴더 안에서만 실행하고 내 파일은 보지 못하지만, 실행하는 컴퓨터의 네트워크는 쓸 수 있습니다."
+  ],
+  "they_run_them_the_same_way": [
+    "They run them the same way on each computer you add later.",
+    "나중에 추가하는 컴퓨터에서도 똑같이 실행합니다."
+  ],
+  "this_computer_runs_no_commands": [
+    "This network's computer can't run their commands, so they run them on each computer you add later.",
+    "이 네트워크의 컴퓨터에서는 명령을 실행할 수 없어서, 나중에 추가하는 컴퓨터에서 실행합니다."
+  ],
+  "too_many_random_bytes": [
+    "{len, number} random bytes are too many",
+    "난수 {len, number}바이트는 너무 많습니다"
+  ],
+  "try_again": [
+    "Try again",
+    "다시 해 보기"
+  ],
+  "updates_install_by_themselves": [
+    "Updates come from {from} and install by themselves. You can turn that off in Network settings.",
+    "업데이트는 {from}에서 저절로 받아 설치됩니다. 네트워크 설정에서 끌 수 있습니다."
+  ],
+  "vote_is_counted": [
+    "Your vote for “{about}” is counted, {votes, number} of the {needed, number} it needs: it holds once the other validators vote for it.",
+    "‘{about}’ 투표에 내 표를 냈습니다. 필요한 {needed, number}표 가운데 {votes, number}표가 모였고, 다른 검증인도 찬성해야 통과됩니다."
+  ],
+  "vote_not_answered_yet": [
+    "The validators' vote for “{about}” passed, but it has not been answered yet.",
+    "‘{about}’ 투표는 통과됐지만 아직 답이 오지 않았습니다."
+  ],
+  "vote_was_refused": [
+    "The validators' vote for “{about}” passed, but it was refused: {why}",
+    "‘{about}’ 투표는 통과됐지만 받아들여지지 않았습니다: {why}"
+  ],
+  "waited_on_nothing": [
+    "The founding waited on nothing it asked for.",
+    "만드는 일이 묻지도 않은 답을 기다리고 있습니다."
+  ],
+  "what_the_network_runs_is_not_known": [
+    "What the network runs isn't known yet",
+    "네트워크에서 무엇이 도는지 아직 모릅니다"
+  ],
+  "which_ai": [
+    "Which AI will you work with?",
+    "어떤 AI와 일할까요?"
+  ],
+  "with_the_account_it_has": [
+    "With the account this network already has",
+    "이 네트워크가 이미 가진 계정으로"
+  ],
+  "your_team": [
+    "Your team",
+    "팀"
+  ]
+}

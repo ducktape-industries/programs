@@ -51,6 +51,9 @@ toml.workspace = true
 borsh.workspace = true
 borsh-json = { workspace = true }
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 forge = { path = "../forge" }
 huddle = { path = "../huddle" }

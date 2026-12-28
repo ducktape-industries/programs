@@ -2,7 +2,7 @@
 //! the vote that brings it or its start, and a change already to come with taking that back.
 use std::collections::{BTreeMap, BTreeSet};
 
-use hosting_view::{ON_A_NODE, Row};
+use hosting_view::Row;
 use program::schema::judge::{NoWayBack, Reason};
 use view::Div;
 use view::design::Kind;
@@ -11,37 +11,25 @@ use view::prelude::*;
 use super::detail::checked;
 use super::undo::goes_back_to;
 use super::unread::Part;
-use super::words::{UNTIL_THEN, joined, when};
+use super::words::{joined, when};
 use super::{On, danger, group, heading, unread, verb, vote, warning, went};
 use crate::linked;
-use crate::pack::{Asked, BEGIN_NEWER_RULES, Checked, Stands, TakeBack};
+use crate::pack::{Asked, Checked, Stands, TakeBack};
 use crate::undo::why_not;
 use crate::{Busy, Place, Software, is_on_its_way, old_page, web_app};
-
-const FITS_FIRST: &str = "The new code is checked against what runs here first. If more has to change than this app, you are asked once more.";
-const THE_OLD_PAGE: &str =
-    "This page adds, updates and takes back every app, so the old one, which could only add, goes.";
-const DOES_NOT_FIT: &str =
-    "The new code does not fit what runs here, so this app stays on the code it runs.";
-const STAYS_ON_THE_NEWER: &str =
-    "The version before cannot come back, so this app stays on the code it runs.";
-const THE_NODES_WEB_APP: &str = "It comes with the ducktape this node runs: if that ducktape is an old one, so is this web app.";
-const VOTE_BACK: &str = "In a vote to take it back";
-const NOT_UPDATED: &str = "It was not updated, and runs as it did before.";
-const NOT_ADDED: &str = "It was not added.";
 
 fn together(on: On, checked: &Checked, app: &str) -> Option<Div> {
     let pack = &on.shelf.pack;
     let head = match checked.later.contains_key(app) {
-        true => "Updates first",
-        false => "Updates together",
+        true => say!(updates_first),
+        false => say!(updates_together),
     };
     let others = checked.apps.iter().filter(|id| *id != app);
     let others = others.filter_map(|id| pack.offer(id));
     let each = others.map(|offer| {
         let words = match on.shelf.runs(&offer.id) {
             true => offer.summary.clone(),
-            false => format!("{}, added new", offer.summary),
+            false => say!(summary_added_new, summary = offer.summary),
         };
         design::fact(offer.title.clone(), words, on.ladder, on.theme)
     });
@@ -54,26 +42,17 @@ fn waits_words(on: On, app: &str) -> Option<String> {
     let firsts: Vec<&str> = firsts.into_iter().map(|id| on.shelf.title(id)).collect();
     Some(match firsts.as_slice() {
         [] => return None,
-        [first] => format!(
-            "It changes once {first} has. If {first} stays on its old version, so does this."
-        ),
-        firsts => format!(
-            "It changes once {} have. If one of them stays on its old version, so does this.",
-            joined(firsts)
-        ),
+        [first] => say!(it_changes_once_first_has, first),
+        firsts => say!(it_changes_once_firsts_have, firsts = joined(firsts)),
     })
 }
 
 fn as_one_words(on: On, set: &BTreeSet<String>) -> String {
     let apps: Vec<&str> = set.iter().map(|app| on.shelf.title(app)).collect();
-    let (all, one, stay) = match apps.len() {
-        2 => ("both", "either", "both"),
-        _ => ("all", "one of them", "all of them"),
-    };
-    format!(
-        "{} need each other, so {all} change at once. If {one} cannot start its new version, {stay} stay as they are.",
-        joined(&apps)
-    )
+    match apps.as_slice() {
+        [one, other] => say!(two_apps_need_each_other, one, other),
+        apps => say!(apps_need_each_other_so, apps = joined(apps)),
+    }
 }
 
 /// The app's last change was refused, and why.
@@ -90,10 +69,10 @@ pub fn did_not_change(on: On, app: &str) -> Option<Div> {
     });
     let titled: Vec<String> = titled.collect();
     let says = match on.shelf.runs(app) {
-        true => NOT_UPDATED,
-        false => NOT_ADDED,
+        true => say!(it_was_not_updated_and),
+        false => say!(it_was_not_added),
     };
-    let why = design::quiet(format!("Why: {}", titled.join(" ")), on.theme);
+    let why = design::quiet(say!(why_titled, titled = titled.join(" ")), on.theme);
     let says = danger(says, on).id("apps-did-not-change");
     Some(group().child(design::alerted(says)).child(why))
 }
@@ -103,20 +82,20 @@ pub fn taking_back(on: On, app: &str, cx: &mut Context<Software>) -> Div {
     let pack = &on.shelf.pack;
     let made = pack.coming(app).map(|coming| {
         let by = pack.made_by(coming);
-        design::fact("Made by", by, on.ladder, on.theme)
+        design::fact(say!(made_by), by, on.ladder, on.theme)
     });
     let open = pack.vote_back(app);
-    let open = open.map(|open| vote::open(on, VOTE_BACK, open, pack.needed));
+    let open = open.map(|open| vote::open(on, say!(in_vote_to_take_it), open, pack.needed));
     let press = pack.take_back(&on.view.reader, app).map(|next| match next {
         TakeBack::Own(_) => {
             let pressed =
                 cx.listener(|view: &mut Software, _: &ClickEvent, _, cx| view.take_back(cx));
-            let id = ("apps-take-back", "Take back".to_owned());
+            let id = ("apps-take-back", say!(take_back).to_owned());
             verb(on, id, Kind::Outline, Busy::TakingBack, pressed)
         }
         TakeBack::Asks(_) => vote::start(
             on,
-            ("apps-take-back", "Start a vote to take it back"),
+            ("apps-take-back", say!(start_vote_to_take_it)),
             Kind::Outline,
             Busy::TakingBack,
             Software::take_back,
@@ -134,25 +113,22 @@ pub fn taking_back(on: On, app: &str, cx: &mut Context<Software>) -> Div {
 fn lands(on: On, app: &str, at: u64, cx: &mut Context<Software>) -> Div {
     let pack = &on.shelf.pack;
     let comes = match (app, goes_back_to(on, app)) {
-        (old_page::ID, _) => "Goes".to_owned(),
-        (_, Some(to)) => format!("Goes back to {to}"),
-        (_, None) => "Updates".to_owned(),
+        (old_page::ID, _) => say!(goes).to_owned(),
+        (_, Some(to)) => say!(goes_back_to_to, to),
+        (_, None) => say!(updates).to_owned(),
     };
     let listed = pack.listed_with(app);
     let is_alone = listed.len() < 2;
     let says = match is_alone {
-        true => UNTIL_THEN.to_owned(),
-        false => format!(
-            "These {} apps change together then. Until then everything runs as it does now.",
-            design::grouped(listed.len() as u64)
-        ),
+        true => say!(until_then_it_runs_as).to_owned(),
+        false => say!(these_listed_apps_change_together, listed = listed.len()),
     };
     let as_one = pack.lands_as_one(app).map(|set| as_one_words(on, &set));
     let says = [says].into_iter().chain(as_one);
     let says = says.chain(waits_words(on, app));
     let rows = listed.iter().filter(|_| !is_alone).map(|offer| {
         let words = match pack.stands(&offer.id) {
-            Stands::Lands(other) if other != at => format!("updates {}", when(on, other)),
+            Stands::Lands(other) if other != at => say!(updates_other, other = when(on, other)),
             _ => offer.summary.clone(),
         };
         design::fact(offer.title.clone(), words, on.ladder, on.theme)
@@ -167,36 +143,34 @@ fn lands(on: On, app: &str, at: u64, cx: &mut Context<Software>) -> Div {
 /// A change to come that is not to the version offered here.
 fn changes_otherwise(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
     let coming = on.shelf.pack.coming(app)?;
-    let does = coming.does.unwrap_or("Changes to another version");
-    let head = format!("{does} {}", when(on, coming.at));
+    let does = coming.does.unwrap_or(say!(changes_to_another_version));
+    let head = say!(does_at, does, at = when(on, coming.at));
     Some(
         group()
             .child(heading(head, on))
-            .child(design::quiet(UNTIL_THEN, on.theme))
+            .child(design::quiet(say!(until_then_it_runs_as), on.theme))
             .child(taking_back(on, app, cx)),
     )
 }
 
 fn in_a_vote(on: On, app: &str) -> Option<Div> {
     let pack = &on.shelf.pack;
-    let open = vote::open(on, "In a vote", pack.vote_for(app)?, pack.needed);
-    let to = goes_back_to(on, app).map(|to| format!("The vote is to go back to {to}."));
+    let open = vote::open(on, say!(in_vote), pack.vote_for(app)?, pack.needed);
+    let to = goes_back_to(on, app).map(|to| say!(vote_is_to_go_back, to));
     let to = to.map(|words| design::quiet(words, on.theme));
     Some(open.children(to))
 }
 
 pub fn allows(on: On, asks: &BTreeMap<String, Row>) -> Div {
     let (ladder, theme) = (on.ladder, on.theme);
-    let lead = format!(
-        "{ON_A_NODE} The new code does more there. Whoever approves the vote allows it too:"
-    );
+    let lead = say!(new_code_does_more_on_node);
     let each = asks.iter().map(|(app, row)| {
         let asks = div().flex().flex_col().children(row.asks());
         let asks = asks.children(row.unnamed());
         design::fact(on.shelf.title(app).to_owned(), asks, ladder, theme)
     });
     group()
-        .child(heading("Newly allowed on a node", on))
+        .child(heading(say!(newly_allowed_on_node), on))
         .child(design::quiet(lead, theme))
         .children(each)
 }
@@ -208,23 +182,22 @@ fn stays_behind(on: On, app: &str, why: &[Reason], cx: &mut Context<Software>) -
     });
     let again = verb(
         on,
-        ("apps-try-again", "Try again".to_owned()),
+        ("apps-try-again", say!(try_again).to_owned()),
         Kind::Primary,
         Busy::Checking,
         again,
     );
-    let begins_rules = why.iter().any(|why| why.says == BEGIN_NEWER_RULES);
-    let to_the_core = begins_rules.then(|| {
+    let to_the_core = on.view.needs_rules(app).then(|| {
         let pressed = cx.listener(|view: &mut Software, _: &ClickEvent, _, cx| {
             view.select(Place::Core, cx);
         });
-        let id = ("apps-to-the-core", "Open Core".to_owned());
+        let id = ("apps-to-the-core", say!(open_core).to_owned());
         verb(on, id, Kind::Outline, Busy::AskingForTheCore, pressed)
     });
     let why = why.iter().map(|why| why.says.clone());
     let stays = match on.shelf.pack.goes_back(app) {
-        true => STAYS_ON_THE_NEWER,
-        false => DOES_NOT_FIT,
+        true => say!(version_before_cannot_come_back),
+        false => say!(new_code_does_not_fit),
     };
     group()
         .child(design::alerted(danger(stays, on).id("apps-does-not-fit")))
@@ -233,31 +206,19 @@ fn stays_behind(on: On, app: &str, why: &[Reason], cx: &mut Context<Software>) -
         .child(again)
 }
 
-fn why_it_waits(first: &str, waits: usize) -> &'static str {
-    match (first, waits) {
-        (programs_contract::PROGRAM, 1) => "may refuse a change made for the new one",
-        (programs_contract::PROGRAM, _) => "may refuse changes made for the new one",
-        _ => "does not know the vote for it yet",
-    }
-}
-
 fn later_words(on: On, checked: &Checked) -> Vec<String> {
     let firsts: BTreeSet<&String> = checked.later.values().collect();
     let each = firsts.into_iter().map(|first| {
         let later = checked.later.iter().filter(|(_, after)| *after == first);
         let apps: Vec<&str> = later.map(|(app, _)| on.shelf.title(app)).collect();
-        let why = why_it_waits(first, apps.len());
+        let may_refuse = first == programs_contract::PROGRAM;
         let first = on.shelf.title(first);
-        let (goes, them) = match apps.as_slice() {
-            [app] => (format!("{app} goes"), (*app).to_owned()),
-            apps => {
-                let count = design::grouped(apps.len() as u64);
-                (format!("{count} more apps go"), "them".to_owned())
-            }
-        };
-        format!(
-            "{goes} after {first}: the {first} this network runs now {why}. Start a vote for {them} once {first} has changed."
-        )
+        match (apps.as_slice(), may_refuse) {
+            ([app], true) => say!(app_goes_after_first_refuses, app, first),
+            ([app], false) => say!(app_goes_after_first_no_vote, app, first),
+            (apps, true) => say!(apps_go_after_first_refuses, count = apps.len(), first),
+            (apps, false) => say!(apps_go_after_first_no_vote, count = apps.len(), first),
+        }
     });
     each.collect()
 }
@@ -268,30 +229,27 @@ fn left_behind_words(on: On, checked: &Checked) -> Option<String> {
     Some(match apps.as_slice() {
         [] => return None,
         [app] => {
-            format!("{app} stays behind: it does not fit what runs here, and its pane says why.")
+            say!(app_stays_behind_it_does, app)
         }
-        apps => format!(
-            "{} stay behind: they do not fit what runs here, and their panes say why.",
-            joined(apps)
-        ),
+        apps => say!(apps_stay_behind_they_do, apps = joined(apps)),
     })
 }
 
 fn may_be_older_words(on: On, apps: &[&str], app: Option<&str>) -> Option<String> {
     let older = apps.iter().copied();
     let older: Vec<&str> = older.filter(|id| on.shelf.may_be_older(id)).collect();
-    let (these, them) = match older.as_slice() {
+    Some(match older.as_slice() {
         [] => return None,
-        [one] if Some(*one) == app => ("This".to_owned(), "it"),
-        [one] => (on.shelf.title(one).to_owned(), "it"),
+        [one] if Some(*one) == app => say!(this_may_be_older_than).to_owned(),
         several => {
             let named: Vec<&str> = several.iter().map(|id| on.shelf.title(id)).collect();
-            (joined(&named), "them")
+            say!(
+                these_may_be_older_than,
+                these = joined(&named),
+                count = named.len()
+            )
         }
-    };
-    Some(format!(
-        "{these} may be older than what runs here: the network that sent {them} does not say it ever released that on this channel. An older version may not read what a newer one wrote."
-    ))
+    })
 }
 
 fn for_good_words(on: On, checked: Option<&Checked>, app: Option<&str>) -> Vec<String> {
@@ -308,10 +266,7 @@ fn for_good_words(on: On, checked: Option<&Checked>, app: Option<&str>) -> Vec<S
     let others = match others.as_slice() {
         several @ [_, _, ..] => {
             let named: Vec<&str> = several.iter().map(|(id, _)| on.shelf.title(id)).collect();
-            vec![format!(
-                "The updates of {} cannot be undone. Each app's own page says why.",
-                joined(&named)
-            )]
+            vec![say!(updates_of_named_cannot_be, named = joined(&named))]
         }
         one => {
             let words = one.iter().map(|(id, why)| {
@@ -346,10 +301,10 @@ pub fn notes(on: On, checked: Option<&Checked>, apps: &[&str], app: Option<&str>
 fn before_words(on: On, app: &str) -> Option<&'static str> {
     let is_the_nodes = !on.shelf.pack.is_brought(app);
     match app {
-        old_page::ID => Some(THE_OLD_PAGE),
-        web_app::ID if is_the_nodes => Some(THE_NODES_WEB_APP),
+        old_page::ID => Some(say!(this_page_adds_updates_and)),
+        web_app::ID if is_the_nodes => Some(say!(it_comes_with_ducktape_this)),
         web_app::ID => None,
-        _ => Some(FITS_FIRST),
+        _ => Some(say!(new_code_is_checked_against)),
     }
 }
 
@@ -382,7 +337,7 @@ fn starts(on: On, app: &str, cx: &mut Context<Software>) -> Div {
         let asked = Asked::App(app.to_owned());
         let start = vote::start(
             on,
-            ("apps-update", "Start a vote"),
+            ("apps-update", say!(start_a_vote)),
             Kind::Primary,
             Busy::Checking,
             move |view, cx| view.check(asked.clone(), cx),
@@ -392,12 +347,9 @@ fn starts(on: On, app: &str, cx: &mut Context<Software>) -> Div {
         return group.children(before).child(start).children(said);
     }
     let label = match goes.as_slice() {
-        [one] if *one == app => "Start a vote".to_owned(),
-        [one] => format!("Start a vote for {}", on.shelf.title(one)),
-        several => format!(
-            "Start a vote for {} apps",
-            design::grouped(several.len() as u64)
-        ),
+        [one] if *one == app => say!(start_a_vote).to_owned(),
+        [one] => say!(start_vote_for_one, one = on.shelf.title(one)),
+        several => say!(start_vote_for_several_apps, several = several.len()),
     };
     let start = vote::start(
         on,
@@ -414,7 +366,7 @@ fn unplanned(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
     let pack = &on.shelf.pack;
     let refusal = pack.unread.as_ref()?;
     let why = design::sentence(refusal);
-    let words = format!("Whether it can be updated could not be read: {why}");
+    let words = say!(whether_it_can_be_updated, why);
     let is_unread = pack.stands(app) == Stands::Unread;
     is_unread.then(|| match on.one_page {
         true => {

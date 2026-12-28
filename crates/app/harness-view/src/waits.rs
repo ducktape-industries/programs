@@ -86,10 +86,10 @@ pub(crate) fn newest_words(card: &Card, called: Called, waits: &Waits) -> Option
     let newest = card.under_way.newest.as_ref()?;
     let held = held_by(&hold_of(newest), card.setup.agent, called, waits);
     Some(match card.under_way.count.saturating_sub(1) {
-        0 => format!("waits {held}"),
+        0 => say!(waits_held_in_text, held),
         more => {
-            let more = design::plural(more, "more wait", "more waits");
-            format!("waits {held} · {more}")
+            let more = say!(more_waits, more);
+            say!(waits_held_more, held, more)
         }
     })
 }
@@ -102,5 +102,5 @@ pub(crate) fn under_way_words(shown: &Transcript, called: Called, waits: &Waits)
     let each: Vec<String> = (shown.under_way.iter())
         .map(|work| held_by(&hold_of(work), work.agent, called, waits))
         .collect();
-    Some(format!("Waits {}", each.join(" · ")))
+    Some(say!(waits_each, each = each.join(" · ")))
 }

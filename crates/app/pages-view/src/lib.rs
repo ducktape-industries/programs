@@ -1,6 +1,10 @@
 //! Pages: the program's pages, edited block by block, with history, versions and conversations.
 //! The page shown is its words (`doc.rs`, sent by `unsent.rs`) and all else of it (`open_page.rs`);
 //! `settle` brings what follows from them up to date, and a drawing only reads.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod aloud;
 mod block;
 mod blocks;
@@ -289,10 +293,10 @@ impl View for Pages {
     const NAME: &'static str = "Pages";
     const ORDER: Option<u32> = Some(4);
     const DESCRIPTION: &'static str = "The network's pages, edited together block by block, with their history, versions and comments.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/file-text.svg";
     const TINT: Tint = Tint::Amber;
     const CREATES: &'static [&'static str] = &["Page"];
-    const SPEAKS: &'static [Tongue] = &[Tongue::Korean];
     const SHORTCUTS: &'static [view::Shortcut] = keys::SHORTCUTS;
     const TAKES: &'static [&'static str] = &["ducktape-industries/pages/page"];
     const CAPABILITIES: &'static [Capability] = &[
@@ -382,3 +386,5 @@ pub use lists::PagesLists;
 view::export_notifier!(PagesLists);
 
 export_view!(Pages);
+
+view::sentences!();

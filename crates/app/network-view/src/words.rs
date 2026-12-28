@@ -8,42 +8,47 @@ use crate::network::Network;
 use crate::values::{self, Change};
 use crate::votes::{Carried, Line, Vote, What};
 
-pub const UNREAD: &str = "A vote this page cannot read";
-const NO_WAY_BACK: &str = "This cannot be undone.";
 const NAMED: usize = 2;
 
 pub fn joined(words: &[String]) -> String {
     match words {
         [] => String::new(),
         [one] => one.clone(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        [rest @ .., last] => say!(rest_and_last, rest = rest.join(", "), last),
     }
 }
 
 fn source(source: &Open<Source>) -> Option<String> {
     let source = source.read()?;
     let commit = design::short_hex(&hex(source.commit.digest()));
-    Some(format!("Built from {} at {commit}", source.repository))
+    Some(say!(
+        built_from_repository_at_commit,
+        repository = source.repository,
+        commit
+    ))
 }
 
 fn nodes(built: &[Platform], from: Option<String>) -> Line {
     let named: Vec<String> = built.iter().map(|each| each.name.clone()).collect();
-    let runs_on = (!named.is_empty()).then(|| format!("For {}", joined(&named)));
+    let runs_on = (!named.is_empty()).then(|| say!(for_named, named = joined(&named)));
     let detail = [from, runs_on].into_iter().flatten();
     let detail = detail.collect::<Vec<_>>().join(" · ");
-    Line::of(What::Nodes, "New version of Core and Halo", detail)
+    Line::of(What::Nodes, say!(new_version_of_core_and), detail)
 }
 
 fn begins(change: &Upgrade) -> Line {
-    let title = format!("The rules of version {} begin", change.next.version);
+    let title = say!(
+        rules_of_version_version_begin,
+        version = change.next.version
+    );
     let at = design::grouped(change.next.from);
-    Line::of(What::Other, title, format!("At block {at}. {NO_WAY_BACK}"))
+    Line::of(What::Other, title, say!(at_block_at_this_cannot, at))
 }
 
 fn web_app(archive: &abi::BlobId) -> Line {
     let code = design::short_hex(&hex(archive.digest()));
-    let title = "New version of the web app";
-    Line::of(What::WebApp, title, format!("Code {code}"))
+    let title = say!(new_version_of_web_app);
+    Line::of(What::WebApp, title, say!(code_code, code))
 }
 
 fn line(network: &Network, motion: &Motion) -> Line {
@@ -54,7 +59,7 @@ fn line(network: &Network, motion: &Motion) -> Line {
             proposed,
         } = change;
         let title = format!("{}: {proposed}", setting.title());
-        return Line::of(What::Setting, title, format!("Now: {now}"));
+        return Line::of(What::Setting, title, say!(now_now, now));
     }
     match motion {
         Motion::CoreUpdate(update) => match update.read() {
@@ -69,20 +74,20 @@ fn line(network: &Network, motion: &Motion) -> Line {
         Motion::Web { archive } => web_app(archive),
         Motion::Upgrade(change) | Motion::UpgradeVouched(change) => begins(change),
         Motion::Begin(begin) => {
-            let title = format!("The rules of version {} begin", begin.version);
-            Line::of(What::Other, title, NO_WAY_BACK)
+            let title = say!(rules_of_version_version_begin, version = begin.version);
+            Line::of(What::Other, title, say!(this_cannot_be_undone))
         }
         Motion::ImportProtocol(import) => {
-            let title = "How this network began is recorded";
-            let starts = format!(
-                "Version {} starts from block {}. {}",
-                import.founding.version,
-                design::grouped(import.requested),
-                import.terms()
+            let title = say!(how_this_network_began_is);
+            let starts = say!(
+                version_version_starts_from_block,
+                version = import.founding.version,
+                requested = import.requested,
+                import = import.terms()
             );
             Line::of(What::Other, title, starts)
         }
-        _ => Line::of(What::Other, UNREAD, ""),
+        _ => Line::of(What::Other, say!(vote_this_page_cannot_read), ""),
     }
 }
 
@@ -102,15 +107,15 @@ pub fn lines(network: &Network, vote: &Vote) -> Vec<Line> {
 fn few(names: Vec<String>) -> Vec<String> {
     match names.len() {
         ..=NAMED => names,
-        many => vec![design::plural(many as u64, "program", "programs")],
+        many => vec![say!(programs, many)],
     }
 }
 
 /// What new code goes under, as `Update Core and Halo, the web app and 3 programs`.
 fn software(lines: &[Line]) -> Option<String> {
     let has = |what: What| lines.iter().any(|line| line.what == what);
-    let nodes = has(What::Nodes).then(|| "Core and Halo".to_owned());
-    let web = has(What::WebApp).then(|| "the web app".to_owned());
+    let nodes = has(What::Nodes).then(|| say!(core_and_halo).to_owned());
+    let web = has(What::WebApp).then(|| say!(web_app).to_owned());
     let (mut updated, mut added) = (Vec::new(), Vec::new());
     for line in lines {
         match &line.what {
@@ -120,8 +125,8 @@ fn software(lines: &[Line]) -> Option<String> {
         }
     }
     let updated: Vec<String> = nodes.into_iter().chain(web).chain(few(updated)).collect();
-    let updates = (!updated.is_empty()).then(|| format!("update {}", joined(&updated)));
-    let adds = (!added.is_empty()).then(|| format!("add {}", joined(&few(added))));
+    let updates = (!updated.is_empty()).then(|| say!(update_updated, updated = joined(&updated)));
+    let adds = (!added.is_empty()).then(|| say!(add_added, added = joined(&few(added))));
     let does: Vec<String> = updates.into_iter().chain(adds).collect();
     (!does.is_empty()).then(|| design::capital(&joined(&does)))
 }
@@ -138,13 +143,13 @@ pub fn title(lines: &[Line]) -> String {
     let (title, says) = match (software(lines), named) {
         (Some(software), _) => (software, brought),
         (None, Some(named)) => (named.title.clone(), 1),
-        (None, None) => return UNREAD.to_owned(),
+        (None, None) => return say!(vote_this_page_cannot_read).to_owned(),
     };
     match lines.len() - says {
         0 => title,
         more => {
-            let more = design::plural(more as u64, "other change", "other changes");
-            format!("{title}, with {more}")
+            let more = say!(other_changes, more);
+            say!(title_with_more, title, more)
         }
     }
 }

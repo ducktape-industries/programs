@@ -146,10 +146,7 @@ async fn post(host: &Host, link: String, message_id: String, lines: Vec<String>)
     let at = match host.query(LinkedAt { link }).await {
         Ok(Some((at, _))) => at,
         Ok(None) => {
-            let gone = says!(
-                "what asked this is not there any more",
-                "질문이 올라온 곳이 이제 없습니다"
-            );
+            let gone = say!(what_asked_this_is_not);
             return Ended::Unsent(Error::new(NOT_FOUND, gone));
         }
         Err(refusal) => return Ended::Unsent(refusal),

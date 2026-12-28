@@ -30,7 +30,6 @@ use view::prelude::*;
 use crate::Forge;
 use crate::id;
 use crate::state::{Menu, Overlay, Page, Sheet};
-use crate::words;
 
 pub(crate) use lines::Block;
 pub(crate) use parts::reading_on;
@@ -87,7 +86,7 @@ fn page(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
     };
     if let Some(absent) = crate::ui::code::absent(forge, cx, theme, ladder) {
         let name = forge.repo_name();
-        let whole = ("forge-absent-whole", "The page");
+        let whole = ("forge-absent-whole", say!(page));
         let absent = parts::under_the_title(whole, [absent], ladder);
         return design::page("forge-page-absent", name, nav, ladder, theme)
             .children(absent)
@@ -116,10 +115,10 @@ fn sheet(
     Some(match overlay {
         Overlay::Menu(menu) => {
             let title = match menu {
-                Menu::Ref => words::PICK_A_REF,
-                Menu::Head => words::DEFAULT_HEAD,
-                Menu::Source => "Source",
-                Menu::Target => "Target",
+                Menu::Ref => say!(pick_ref),
+                Menu::Head => say!(default_head),
+                Menu::Source => say!(source),
+                Menu::Target => say!(target),
             };
             parts::ref_sheet(forge.dropdown()?, title, forge, cx, ladder, theme)
         }

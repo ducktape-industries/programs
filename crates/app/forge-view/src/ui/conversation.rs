@@ -144,7 +144,7 @@ fn review_card(
     if outdated {
         head = head.child(badge(
             id(format!("forge-review-outdated-{}", review.id)),
-            words::OUTDATED,
+            say!(outdated),
             ladder,
             theme.warning,
             theme.warning_soft,
@@ -198,9 +198,9 @@ fn line(
         ChangeEvent::Reply => return Some(message(forge, row, cx, ladder, theme)),
         ChangeEvent::Review(review) => return Some(review_card(forge, review, cx, theme, ladder)),
         ChangeEvent::Told => (Some(&row.author), row.notice()?.detail.clone()),
-        ChangeEvent::Opened => (Some(&change.author), words::OPENED_IT.to_owned()),
+        ChangeEvent::Opened => (Some(&change.author), say!(opened_this_change).to_owned()),
         ChangeEvent::Merged { by, oid } => (by, words::merged_into(&change.into, oid)),
-        ChangeEvent::Closed { by } => (by, words::CLOSED_IT.to_owned()),
+        ChangeEvent::Closed { by } => (by, say!(closed_this_change).to_owned()),
     };
     let who = by.map(|by| forge.principal_name(by));
     let wearer = by.map_or_else(Wearer::unknown, |by| forge.faces().by(by));
@@ -227,7 +227,7 @@ fn message(
     let part = format!("message-{}", message.message_id);
     let drawn_as = format!("forge-message-body-{}", message.message_id);
     let when = words::block(message.height);
-    let said = design::heard([format!("{author} {}", words::REPLIED), when.clone()]);
+    let said = design::heard([say!(author_replied, author), when.clone()]);
     div()
         .id(id(format!("forge-message-{}", message.message_id)))
         .role(Role::Group)
@@ -238,7 +238,7 @@ fn message(
         .child(timeline_head(
             design::face(wearer, design::size::AVATAR, theme),
             Some(author),
-            words::REPLIED,
+            say!(replied),
             when,
             theme,
         ))
@@ -270,8 +270,8 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
         return empty_state(
             id("forge-conversation-empty"),
             "message-square",
-            "No replies yet",
-            "This change's channel is quiet.",
+            say!(no_replies_yet),
+            say!(this_changes_channel_is_quiet),
             ladder,
             theme,
         )
@@ -282,7 +282,7 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
         return reading("forge-conversation", forge.talk_to_come(), theme, ladder);
     }
     let earlier = cx.listener(|forge, _: &ClickEvent, _, cx| forge.show_earlier_lines(cx));
-    let named = ("forge-conversation-earlier", "messages");
+    let named = ("forge-conversation-earlier", say!(messages));
     let earlier = design::show_earlier(lines.further(), named, ladder, theme, earlier);
     let mut column = div()
         .id(id("forge-conversation-messages"))
@@ -312,7 +312,7 @@ fn composer(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
     design::reply_box(
         "forge",
         reply,
-        words::REPLY_IN_CHANGE,
+        say!(reply_in_this_change),
         forge.may_write() && !replying,
         ladder,
         theme,
@@ -346,7 +346,7 @@ fn checks(
                 .aria_level(2)
                 .text_size(design::text::SECONDARY)
                 .text_color(theme.foreground)
-                .child(words::CHECKS),
+                .child(say!(checks)),
         );
     for group in &groups {
         block = block.child(check_group(forge, group, theme, ladder, cx));
@@ -421,7 +421,7 @@ fn check_group(
         }
         Stage::Ready(Reply::Statuses { page, .. }) if page.items.is_empty() => {
             let unsaid = forge.ci_shown().is_none();
-            let none = unsaid.then(|| quiet(words::NO_CHECKS, theme));
+            let none = unsaid.then(|| quiet(say!(nothing_has_reported_on_this), theme));
             none.into_iter().collect()
         }
         Stage::Ready(Reply::Statuses { page, .. }) => {
@@ -483,7 +483,7 @@ fn check_row(
         }))
         .children(log.map(|log| {
             let key = id(format!("{row_id}-log"));
-            design::link(key, words::OPEN_LOG, log, ladder, theme)
+            design::link(key, say!(open_log), log, ladder, theme)
                 .text_color(theme.link)
                 .aria_label(words::open_log_of(&status.context))
         }))

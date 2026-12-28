@@ -71,8 +71,8 @@ fn create_button(
 ) -> Stateful<Div> {
     let enabled = account && !create.name.is_blank() && !create.busy;
     let label = match create.busy {
-        true => says!("Creating", "만드는 중"),
-        false => says!("Create", "만들기"),
+        true => say!(creating),
+        false => say!(create),
     };
     let button = div()
         .id("create")
@@ -93,7 +93,7 @@ fn create_button(
         .aria_disabled(!enabled)
         .aria_busy(create.busy)
         .child(design::said_in_turn(
-            [says!("Create", "만들기"), says!("Creating", "만드는 중")],
+            [say!(create), say!(creating)],
             create.busy,
             ladder.body.size,
             theme.muted,
@@ -140,10 +140,7 @@ fn policy(create: &ChannelCreate, cx: &mut Context<Chat>, theme: &Theme, ladder:
         cx.notify();
     });
     let choices = [
-        (
-            ElementId::from("chat-new-anyone"),
-            says!("Anyone", "누구나").into(),
-        ),
+        (ElementId::from("chat-new-anyone"), say!(anyone).into()),
         (
             ElementId::from("chat-new-members-only"),
             words::MEMBERS_ONLY.into(),

@@ -43,6 +43,9 @@ seal = { path = "../../lib/seal" }
 borsh.workspace = true
 futures.workspace = true
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 access = { path = "../../system/access" }
 files = { path = "../files" }

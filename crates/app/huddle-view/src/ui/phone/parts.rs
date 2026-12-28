@@ -90,8 +90,8 @@ pub(super) fn chip(view: &Huddle, speaking: bool, ladder: &Ladder, theme: &Theme
         false => (theme.danger, theme.foreground),
     };
     let mark = match (view.muted, speaking) {
-        (true, _) => Some(("huddle-mark-muted", MIC_OFF, words::MUTED, danger)),
-        (false, true) => Some(("huddle-mark-speaking", SPEAKING, words::SPEAKING, tone)),
+        (true, _) => Some(("huddle-mark-muted", MIC_OFF, say!(muted), danger)),
+        (false, true) => Some(("huddle-mark-speaking", SPEAKING, say!(speaking), tone)),
         (false, false) => None,
     };
     let tagged = view.camera_placed() && !view.camera_opening() && view.mirrored();
@@ -121,13 +121,13 @@ pub(super) fn chip(view: &Huddle, speaking: bool, ladder: &Ladder, theme: &Theme
                 .aria_label(name)
                 .child(design::icon(glyph, MARK).text_color(color))
         }))
-        .child(words::YOU)
+        .child(say!(you))
         .when(tagged, |chip| {
             chip.child(
                 div()
                     .font_family(design::fonts::FAMILY_MONO)
                     .opacity(0.7)
-                    .child(words::MIRRORED),
+                    .child(words::MIRRORED.said()),
             )
         })
 }
@@ -187,10 +187,10 @@ fn opening(ladder: &Ladder) -> Stateful<Div> {
                 .justify_center()
                 .gap(design::space::XS)
                 .map(|title| design::wraps(title, ladder))
-                .child(words::OPENING_CAMERA)
+                .child(say!(waiting_for_camera))
                 .child(design::spinner_toned(
                     "opening",
-                    words::OPENING_CAMERA,
+                    say!(waiting_for_camera),
                     white(),
                 )),
         )
@@ -199,7 +199,7 @@ fn opening(ladder: &Ladder) -> Stateful<Div> {
                 .max_w(CARD_TEXT)
                 .text_type(ladder.secondary)
                 .opacity(0.7)
-                .child(words::ALLOW_CAMERA),
+                .child(say!(allow_camera_when_your_phone)),
         )
 }
 
@@ -252,7 +252,7 @@ pub(super) fn fixes(
         .when(view.settings_page(device).is_some(), |row| {
             let open = design::button(
                 id("settings"),
-                words::OPEN_SETTINGS,
+                say!(open_settings),
                 ladder,
                 theme,
                 open_settings,
@@ -260,7 +260,7 @@ pub(super) fn fixes(
             row.child(open.named(words::open_settings(device)).small())
         })
         .child(
-            design::button(id("retry"), words::TRY_AGAIN, ladder, theme, try_again)
+            design::button(id("retry"), say!(try_again), ladder, theme, try_again)
                 .named(words::try_again(device))
                 .small(),
         )
@@ -275,7 +275,7 @@ pub(super) fn fixes(
             row.child(join.small().kind(ButtonKind::Quiet))
         })
         .when(view.screen == Screen::Room, |row| {
-            let off = design::button(id("off"), words::KEEP_OFF, ladder, theme, keep_off);
+            let off = design::button(id("off"), say!(keep_it_off), ladder, theme, keep_off);
             row.child(
                 off.named(words::keep_off(device))
                     .small()

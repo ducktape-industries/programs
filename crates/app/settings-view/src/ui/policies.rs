@@ -13,22 +13,7 @@ use crate::state::{Choice, Form, PolicySheet};
 use crate::words;
 
 const SHEET: &str = "settings/policies/sheet";
-const HELP: &str = "A policy says who may change what you own: your channels, messages, \
-    repositories, changes, reviews, models and agents' conversations. You always may.";
-const READING: &str = "Reading your policies";
-const COUNTING: &str = "Counting the items on it";
-const NONE_YET: &str = "No policies yet: what you own is open to anyone until you make one.";
-const DEFAULTS_HELP: &str =
-    "What each new item of yours links to. A row left on Inherit takes the wider one's.";
-const NAME: &str = "Name";
-const NAME_EMPTY: &str = "Name the policy.";
-const WHO_WRITES: &str = "Who may change items on it, besides you";
-const PERSON: &str = "Add someone it lets write";
-const KEPT: &str = "Removed, it still governs the items on it, nothing new links to it, and \
-    your defaults that name it are cleared. To move its items too, use Move everything on it \
-    to… instead.";
-const MOVED: &str = "Pick the policy they move to. This one is removed once they have moved.";
-const NOWHERE: &str = "You have no other policy to move them to. Make one first.";
+const READING: Words = crate::sentences::reading_your_policies;
 
 pub(crate) fn pane(
     view: &Settings,
@@ -78,18 +63,27 @@ fn listed(
         .into_iter()
         .map(|scope| default_row(holdings, scope, cx, ladder, theme))
         .collect();
-    let none = holdings
-        .policies
-        .is_empty()
-        .then(|| line("settings/policies/none", NONE_YET, ladder, theme));
+    let none = holdings.policies.is_empty().then(|| {
+        line(
+            "settings/policies/none",
+            say!(no_policies_yet_what_you),
+            ladder,
+            theme,
+        )
+    });
     div()
         .id("settings/policies")
         .flex()
         .flex_col()
         .w_full()
-        .child(line("settings/policies/help", HELP, ladder, theme))
+        .child(line(
+            "settings/policies/help",
+            say!(policy_says_who_may_change),
+            ladder,
+            theme,
+        ))
         .child(
-            design::section_head("settings/policies/list", "Your policies", ladder, theme)
+            design::section_head("settings/policies/list", say!(your_policies), ladder, theme)
                 .child(holdings.policies.len().to_string()),
         )
         .children(none)
@@ -102,7 +96,7 @@ fn listed(
                 .on_click(new)
                 .child(design::lead(glyph("plus", ladder, theme)))
                 .child(design::row_words(design::row_title(
-                    "New policy",
+                    say!(new_policy),
                     ladder,
                     theme,
                 )))
@@ -110,13 +104,13 @@ fn listed(
         )
         .child(design::section_head(
             "settings/policies/defaults",
-            "New items use",
+            say!(new_items_use),
             ladder,
             theme,
         ))
         .child(line(
             "settings/policies/defaults/help",
-            DEFAULTS_HELP,
+            say!(what_each_new_item_of),
             ladder,
             theme,
         ))
@@ -135,14 +129,14 @@ fn policy_row(
     let open = holdings.open == Some(id);
     let built_in = open || holdings.only_me == Some(id);
     let title = match built_in {
-        true => format!("{} (built in)", policy.name),
+        true => say!(name_built_in, name = policy.name),
         false => policy.name.clone(),
     };
     let who = holdings.writers(policy);
     let caption = match (built_in, policy.switched_to) {
-        (true, _) => format!("{who} · never changes"),
-        (false, Some(to)) => format!("Removed · its items are on {}", name_of(holdings, Some(to))),
-        (false, None) if policy.retired => format!("{who} · removed, its items keep it"),
+        (true, _) => say!(who_never_changes, who),
+        (false, Some(to)) => say!(removed_its_items_are_on, to = name_of(holdings, Some(to))),
+        (false, None) if policy.retired => say!(who_removed_its_items_keep, who),
         (false, None) => who,
     };
     let row = design::row(row_id, ladder, theme)
@@ -205,9 +199,9 @@ fn default_row(
 ) -> Stateful<Div> {
     let caption = match holdings.default_of(&scope) {
         Some(id) => name_of(holdings, Some(id)),
-        None => format!(
-            "Inherit · {}",
-            name_of(holdings, holdings.inherited(&scope))
+        None => say!(
+            inherit_scope,
+            scope = name_of(holdings, holdings.inherited(&scope))
         ),
     };
     let title = policy_view::scope(&scope);
@@ -256,21 +250,21 @@ pub(crate) fn sheet(
                 None => None,
             };
             let title = match policy {
-                Some(policy) => format!("Edit {}", policy.name),
-                None => "New policy".to_owned(),
+                Some(policy) => say!(edit_name, name = policy.name),
+                None => say!(new_policy).to_owned(),
             };
             let body = edit(view, (&open, policy), &title, cx, ladder, theme);
             (title, body)
         }
         PolicySheet::Remove(id) => {
             let policy = holdings.policy(*id)?;
-            let title = format!("Remove {}", policy.name);
+            let title = say!(remove_name, name = policy.name);
             let body = remove(&open, policy, &title, cx, ladder, theme);
             (title, body)
         }
         PolicySheet::Move(id) => {
             let policy = holdings.policy(*id)?;
-            let title = format!("Move everything on {}", policy.name);
+            let title = say!(move_everything_on_name, name = policy.name);
             let body = switch(&open, holdings, policy, &title, cx, ladder, theme);
             (title, body)
         }
@@ -305,7 +299,7 @@ fn actions(
         .child(note(holdings.writers(policy), theme.muted, ladder));
     let edit = design::sheet_row(
         format!("settings/policies/{id}/edit"),
-        "Edit",
+        say!(edit),
         ladder,
         theme,
         to(PolicySheet::Edit(Some(id))),
@@ -313,7 +307,7 @@ fn actions(
     .icon("pencil");
     let switch = design::sheet_row(
         format!("settings/policies/{id}/move"),
-        "Move everything on it to…",
+        say!(move_everything_on_it_to),
         ladder,
         theme,
         to(PolicySheet::Move(id)),
@@ -321,7 +315,7 @@ fn actions(
     .icon("arrow-right-left");
     let remove = design::sheet_row(
         format!("settings/policies/{id}/remove"),
-        words::REMOVE,
+        say!(remove),
         ladder,
         theme,
         to(PolicySheet::Remove(id)),
@@ -352,9 +346,9 @@ fn edit(
     let name = Input::new(
         "settings/policies/edit/name".to_owned(),
         &form.text,
-        NAME.to_owned(),
+        say!(name).to_owned(),
     )
-    .placeholder("Team")
+    .placeholder(say!(team))
     .disabled(busy);
     let name = match busy {
         true => name,
@@ -364,7 +358,7 @@ fn edit(
     let picked = Choice::ALL.iter().position(|choice| *choice == grant);
     let grants = design::segmented(
         "settings/policies/edit/write",
-        WHO_WRITES,
+        say!(who_may_change_items_on),
         ladder,
         theme,
         picked,
@@ -381,8 +375,8 @@ fn edit(
     let save = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.save_policy(cx));
     let cancel = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.close_policy_sheet(cx));
     let verb = match policy {
-        Some(_) => "Save",
-        None => "Create policy",
+        Some(_) => say!(save),
+        None => say!(create_policy),
     };
     div()
         .flex()
@@ -402,15 +396,18 @@ fn edit(
                 .p(design::space::BLOCK)
                 .child(
                     design::field(name, ladder, theme)
-                        .label(NAME)
-                        .when_some(problem_text(form, NAME_EMPTY), design::Field::problem),
+                        .label(say!(name))
+                        .when_some(
+                            problem_text(form, say!(name_policy)),
+                            design::Field::problem,
+                        ),
                 )
-                .child(note(WHO_WRITES, theme.muted, ladder))
+                .child(note(say!(who_may_change_items_on), theme.muted, ladder))
                 .child(grants)
                 .children(people)
                 .child(verbs(
                     "settings/policies/edit",
-                    [verb, words::SAVING],
+                    [verb, say!(saving)],
                     busy,
                     save,
                     cancel,
@@ -455,12 +452,12 @@ fn people(
             .child(
                 design::button(
                     format!("settings/policies/edit/people/{id}/remove"),
-                    words::REMOVE,
+                    say!(remove),
                     ladder,
                     theme,
                     remove,
                 )
-                .named(words::acts_on(words::REMOVE, &name))
+                .named(words::acts_on(say!(remove), &name))
                 .kind(ButtonKind::Quiet)
                 .small(),
             )
@@ -469,9 +466,9 @@ fn people(
     let input = Input::new(
         "settings/policies/edit/person".to_owned(),
         &open.person.text,
-        PERSON.to_owned(),
+        say!(add_someone_it_lets_write).to_owned(),
     )
-    .placeholder(words::ADD_PERSON.prompt)
+    .placeholder(words::ADD_PERSON.prompt.said())
     .disabled(busy);
     let input = match busy {
         true => input,
@@ -481,8 +478,8 @@ fn people(
     };
     let add = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.add_policy_person(cx));
     let label = match busy {
-        true => words::ADD_PERSON.busy,
-        false => words::ADD_PERSON.verb,
+        true => words::ADD_PERSON.busy.said(),
+        false => words::ADD_PERSON.verb.said(),
     };
     div()
         .id("settings/policies/edit/people")
@@ -491,12 +488,16 @@ fn people(
         .gap(design::space::SM)
         .children(rows)
         .when(listed.is_empty(), |people| {
-            people.child(note(words::NOBODY_LISTED, theme.muted, ladder))
+            people.child(note(say!(add_people_by_name_or), theme.muted, ladder))
         })
-        .child(design::field(input, ladder, theme).label(PERSON).when_some(
-            problem_text(&open.person, words::ADD_PERSON.empty),
-            design::Field::problem,
-        ))
+        .child(
+            design::field(input, ladder, theme)
+                .label(say!(add_someone_it_lets_write))
+                .when_some(
+                    problem_text(&open.person, words::ADD_PERSON.empty.said()),
+                    design::Field::problem,
+                ),
+        )
         .child(
             div().flex().child(
                 design::button(
@@ -507,7 +508,7 @@ fn people(
                     add,
                 )
                 .kind(ButtonKind::Outline)
-                .turns([words::ADD_PERSON.verb, words::ADD_PERSON.busy])
+                .turns([words::ADD_PERSON.verb.said(), words::ADD_PERSON.busy.said()])
                 .busy(busy),
             ),
         )
@@ -526,10 +527,12 @@ fn items(open: &OpenSheet, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let line = |said: String| note(said, theme.foreground, ladder).id("items");
     match &*open.items {
         Loadable::Ready(items) | Loadable::Reloading(items, _) => {
-            design::announced(line(format!("On it now: {}.", items.said())))
+            design::announced(line(say!(on_it_now_items, items = items.said())))
         }
         Loadable::Failed(refusal) => design::alerted(line(design::sentence(refusal))),
-        Loadable::Idle | Loadable::Loading(_) => design::reading("items", COUNTING, theme),
+        Loadable::Idle | Loadable::Loading(_) => {
+            design::reading("items", say!(counting_items_on_it), theme)
+        }
     }
 }
 
@@ -563,11 +566,15 @@ fn remove(
                 .gap(design::space::LG)
                 .p(design::space::BLOCK)
                 .child(items(open, ladder, theme))
-                .child(note(KEPT, theme.muted, ladder))
+                .child(note(
+                    say!(removed_it_still_governs_items),
+                    theme.muted,
+                    ladder,
+                ))
                 .children(refused(&open.form, ladder, theme))
                 .child(verbs(
                     "settings/policies/remove",
-                    [words::REMOVE, words::REMOVING],
+                    [say!(remove), say!(removing)],
                     busy,
                     submit,
                     cancel,
@@ -627,12 +634,16 @@ fn switch(
                 .py(design::space::LG)
                 .child(items(open, ladder, theme))
                 .child(note(
-                    if nowhere { NOWHERE } else { MOVED },
+                    if nowhere {
+                        say!(you_have_no_other_policy)
+                    } else {
+                        say!(pick_policy_they_move_to)
+                    },
                     theme.muted,
                     ladder,
                 ))
                 .when(busy, |about| {
-                    let line = note(words::WORKING, theme.muted, ladder).id("working");
+                    let line = note(say!(working), theme.muted, ladder).id("working");
                     about.child(design::spinner_after(line, theme))
                 }),
         )
@@ -658,12 +669,12 @@ fn default(
         })
     };
     let in_use = |shown: bool, hint: String| match shown {
-        true => format!("In use · {hint}"),
+        true => say!(in_use_hint, hint),
         false => hint,
     };
     let inherit = design::sheet_row(
         "settings/policies/default/inherit",
-        "Inherit",
+        say!(inherit),
         ladder,
         theme,
         pick(None),
@@ -673,7 +684,7 @@ fn default(
         name_of(holdings, holdings.inherited(scope)),
     ));
     let saving = open.form.busy().then(|| {
-        let line = line("saving", words::SAVING, ladder, theme);
+        let line = line("saving", say!(saving), ladder, theme);
         design::spinner_after(line, theme)
     });
     let rows: Vec<_> = holdings
@@ -754,7 +765,7 @@ fn verbs(
     design::form_verbs(
         design::button(
             format!("{base}/cancel"),
-            words::CANCEL,
+            say!(cancel),
             ladder,
             theme,
             cancel,

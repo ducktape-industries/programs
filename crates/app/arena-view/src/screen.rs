@@ -8,53 +8,49 @@ use arena_contract::relays::Power;
 use design::{Ladder, WidthClass, space, text};
 use view::{Div, Stateful};
 
-const CHECKING: &str = "Checking the court";
-
 impl Pulse {
     fn prompt(&self) -> Prompt {
         let ui = &self.ui;
         let Some(seat) = &ui.seat else {
-            return Prompt::Waits(CHECKING, None);
+            return Prompt::Waits(say!(checking_court), None);
         };
         if !seat.connected {
-            return Prompt::Says("Offline", None);
+            return Prompt::Says(say!(offline), None);
         }
         if seat.account.is_none() {
-            return Prompt::Says("Sign in to fly", None);
+            return Prompt::Says(say!(sign_in_to_fly), None);
         }
         if self.lobby_refused().is_some() {
-            return Prompt::Says("Court unavailable", Some("Check court"));
+            return Prompt::Says(say!(court_unavailable), Some(say!(check_court)));
         }
         let Some(lobby) = ui.lobby.ready() else {
-            return Prompt::Waits(CHECKING, None);
+            return Prompt::Waits(say!(checking_court), None);
         };
         let is_opening = ui.opening.is_some() && lobby.court != Court::Ready;
         if is_opening {
-            return Prompt::Waits("Opening the court", None);
+            return Prompt::Waits(say!(opening_court), None);
         }
         if let Some(failure) = &lobby.failure {
             return Prompt::Fails(cause(failure));
         }
         match lobby.court {
-            Court::Closed => {
-                Prompt::Says("Open a public court for this network", Some("Open court"))
-            }
+            Court::Closed => Prompt::Says(say!(open_public_court_for_this), Some(say!(open_court))),
             Court::Opening => Prompt::Waits(
-                "Waiting for a computer to host the court",
-                Some("It opens here by itself. Play solo meanwhile."),
+                say!(waiting_for_computer_to_host),
+                Some(say!(it_opens_here_by_itself)),
             ),
-            Court::Recovering => Prompt::Waits("Replaying the court before play resumes", None),
-            Court::Ready => Prompt::Says("Public court open", Some("Join public")),
+            Court::Recovering => Prompt::Waits(say!(replaying_court_before_play_resumes), None),
+            Court::Ready => Prompt::Says(say!(public_court_open), Some(say!(join_public))),
         }
     }
 }
 
 fn cause(failure: &Failure) -> String {
     match failure.reason.as_str() {
-        unled::CODE_MISSING => "This network no longer holds the game's code".into(),
-        unled::CODE_REFUSED => "The game's code cannot run".into(),
-        unled::COMMIT_REFUSED => "The network refused to save the game".into(),
-        unled::TOO_LARGE => "The game grew too large to save".into(),
+        unled::CODE_MISSING => say!(this_network_no_longer_holds).into(),
+        unled::CODE_REFUSED => say!(games_code_cannot_run).into(),
+        unled::COMMIT_REFUSED => say!(network_refused_to_save_game).into(),
+        unled::TOO_LARGE => say!(game_grew_too_large_to).into(),
         _ => failure.detail.clone(),
     }
 }
@@ -65,7 +61,7 @@ fn outcome(win: Victory, me: u64, names: &Names) -> String {
         Victory::Core(_) => "core",
         Victory::Knockout(_) => "KO",
     };
-    format!("{name} won by {by}")
+    say!(name_won_by_by, name, by)
 }
 
 /// The score as it is drawn, and as it is read.
@@ -85,20 +81,20 @@ fn race(round: &Round, me: u64, names: &Names) -> Option<Race> {
         .max();
     let rival = rival.map(|(other, id)| format!("{} {other}", pilot_name(id, me, names)));
     let of = |goal: String, between: &str| match &rival {
-        Some(rival) => format!("You {goal}{between}{rival}"),
-        None => format!("You {goal}"),
+        Some(rival) => say!(you_goal_between_rival, goal, between, rival),
+        None => say!(you_goal, goal),
     };
     Some(Race {
         shown: of(format!("{score}/{GOAL}"), "   "),
-        read: of(format!("{score} of {GOAL}"), ", "),
+        read: of(say!(score_of_goal, score, goal = GOAL), ", "),
     })
 }
 
 pub(super) fn power_name(power: Power) -> &'static str {
     match power {
-        Power::Rail => "Rail",
-        Power::Twin => "Twin",
-        Power::Warp => "Warp",
+        Power::Rail => say!(rail),
+        Power::Twin => say!(twin),
+        Power::Warp => say!(warp),
     }
 }
 
@@ -110,39 +106,35 @@ fn equipment(round: &Round, me: u64) -> String {
         .map(|(_, power, _)| power_name(power))
         .collect();
     if held.is_empty() {
-        return "Step on a ring alone to steal its power".into();
+        return say!(step_on_ring_alone_to).into();
     }
-    format!("Yours: {}", held.join(" + "))
+    say!(yours_held, held = held.join(" + "))
 }
 
 impl Stage {
     pub(super) fn cue(&self) -> Option<String> {
         if matches!(self, Stage::Practice(solo) if !solo.practice.started) {
-            return Some("Move or fire to start".into());
+            return Some(say!(move_or_fire_to_start).into());
         }
         let (round, me) = self.court()?;
         let ship = round.game.pilots.get(&me)?;
         let target = if round.rush.armor == 0 {
-            "Grab the core"
+            say!(grab_core)
         } else {
-            "Shoot the core"
+            say!(shoot_core)
         };
         let charge = if round.landing(me).is_some() {
-            "Release to dash".into()
+            say!(release_to_dash).into()
         } else if ship.remaining > 0 {
-            format!("Charging {}/{SALVOS}", SALVOS - ship.remaining)
+            say!(charging, remaining = SALVOS - ship.remaining, all = SALVOS)
         } else if ship.control.pressed {
-            "Release to reload".into()
+            say!(release_to_reload).into()
         } else {
-            format!("Hold for {SALVOS} shots")
+            say!(hold_for_shots, shots = SALVOS)
         };
         Some(format!("{target}   /   {charge}"))
     }
 }
-
-const NAMED: &str =
-    "Pulse Arena, a shooter played by eye. The score and who won are said as they come.";
-const ENTERS: &str = "Enter for public play or a solo rematch. Escape to leave.";
 
 const STAGE: view::Rems = design::rem(200.);
 
@@ -208,7 +200,7 @@ impl Pulse {
             v.leave(cx);
             w.focus("arena");
         });
-        design::button("leave", "Leave", ladder, t, leave)
+        design::button("leave", say!(leave), ladder, t, leave)
     }
 
     fn arena(
@@ -226,8 +218,10 @@ impl Pulse {
             false => is_compact,
         };
         let solo = controls::PRACTICE.said(cx);
-        let solo = solo.map(|key| format!(" {key} for solo."));
-        let named = format!("{NAMED}{} {ENTERS}", solo.unwrap_or_default());
+        let named = match solo {
+            Some(key) => say!(arena_heard_with_solo_key, key),
+            None => say!(arena_heard).to_owned(),
+        };
         let mut body = div()
             .id("arena")
             .focusable()
@@ -274,7 +268,7 @@ impl Pulse {
                 .text_color(t.success);
             let standing = match score {
                 Some(score) => design::read_as(standing, score.read).child(score.shown),
-                None => design::spinner_after(standing.child("Joining"), t),
+                None => design::spinner_after(standing.child(say!(joining)), t),
             };
             bar = bar.child(standing).children(leave);
         }
@@ -309,9 +303,9 @@ impl Pulse {
             if let Some((round, _)) = self.ui.stage.standing() {
                 let kos = round.game.pilots[&me].score;
                 let cores = round.rush.captures.get(&me).copied().unwrap_or_default();
-                stage = stage.child(format!("You: {cores} cores × {VALUE} + {kos} KOs"));
+                stage = stage.child(say!(your_cores_and_kos, cores, points = VALUE, kos));
             }
-            stage = stage.child(design::button("rematch", "Play again", ladder, t, solo));
+            stage = stage.child(design::button("rematch", say!(play_again), ladder, t, solo));
         } else if joined {
             if let Some(cue) = self.ui.stage.cue() {
                 body = body.child(div().text_color(t.warning).child(cue));
@@ -325,7 +319,7 @@ impl Pulse {
                 .standing()
                 .and_then(|(round, me)| round.rush.champion.map(|win| outcome(win, me, names)));
             if let Some(last) = last {
-                body = body.child(design::quiet(format!("Last round: {last}"), t));
+                body = body.child(design::quiet(say!(last_round_last, last), t));
             }
             stage = stage.child(self.surface(t, cx));
         } else {
@@ -343,9 +337,9 @@ impl Pulse {
                 ),
                 Prompt::Fails(cause) => (
                     noted()
-                        .child("The court could not open")
+                        .child(say!(court_could_not_open))
                         .child(design::quiet(cause, t)),
-                    Some("Try again"),
+                    Some(say!(try_again)),
                 ),
             };
             let lobby = div()
@@ -358,19 +352,19 @@ impl Pulse {
                 .child(
                     div()
                         .font_weight(t.strong)
-                        .child(format!("First to {GOAL}")),
+                        .child(say!(first_to_points, points = GOAL)),
                 )
-                .child(format!("Break and grab the core +{VALUE}   /   KO +1"))
+                .child(say!(break_and_grab_core, points = VALUE))
                 .child(
                     div()
                         .flex()
                         .flex_col()
                         .gap(space::XS)
-                        .child("Stand alone in a ring to steal it")
-                        .child(design::quiet("Rail   Fast shots through walls", t))
-                        .child(design::quiet("Twin   Two parallel shots", t))
-                        .child(design::quiet("Warp   Double dash, clear nearby shots", t))
-                        .child("Lose powers on death or a core pickup"),
+                        .child(say!(stand_alone_in_ring_to))
+                        .child(design::quiet(say!(rail_fast_shots_through_walls), t))
+                        .child(design::quiet(say!(twin_two_parallel_shots), t))
+                        .child(design::quiet(say!(warp_double_dash_clear_nearby), t))
+                        .child(say!(lose_powers_on_death_or)),
                 )
                 .child(design::announced(title));
             let mut choices = div().flex().flex_wrap().justify_center().gap(space::SM);
@@ -378,7 +372,7 @@ impl Pulse {
                 let go = cx.listener(|v: &mut Pulse, _: &ClickEvent, w, cx| v.participate(w, cx));
                 choices = choices.child(design::button("play", label, ladder, t, go));
             }
-            let practice = design::button("practice", "Play solo", ladder, t, solo);
+            let practice = design::button("practice", say!(play_solo), ladder, t, solo);
             stage = stage.bg(t.surface).child(
                 div()
                     .id("lobby")
@@ -396,10 +390,7 @@ impl Pulse {
             return body;
         }
         if w.touch() {
-            body = body.child(design::quiet(
-                format!("Drag to aim · Lift after {SALVOS} shots to dash"),
-                t,
-            ));
+            body = body.child(design::quiet(say!(drag_to_aim_and_lift, shots = SALVOS), t));
             if joined {
                 body = body.child(self.pad(cx));
             }

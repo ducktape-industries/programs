@@ -10,7 +10,7 @@ use crate::{Div, Fitted, Stateful, deferred, fitted};
 use std::rc::Rc;
 use std::time::Duration;
 
-pub const DISMISS: Words = Words::new("Dismiss", "닫기");
+pub const DISMISS: Words = crate::sentences::dismiss;
 const OF_THE_PANE_AT_MOST: f32 = 0.35;
 const ROOM_FOR_A_FEW_LINES: Pixels = px(120.);
 const REFUSED_STANDS_MS: u32 = 5000;

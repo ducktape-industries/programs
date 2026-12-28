@@ -48,7 +48,7 @@ pub(super) fn screen(
     });
     let nav = super::super::entry::nav(cx);
     design::page("huddle-check", view.way_in_drawn(), nav, ladder, theme)
-        .caption(words::CHECK_CAPTION)
+        .caption(say!(check_your_camera_and_microphone))
         .child(
             div()
                 .id("huddle-check-body")
@@ -67,7 +67,7 @@ pub(super) fn screen(
                 .child(monitor(view, cx, ladder, theme))
                 .child(design::section_head(
                     "huddle-picture-head",
-                    words::PICTURE,
+                    say!(picture),
                     ladder,
                     theme,
                 ))
@@ -119,7 +119,7 @@ fn preview(
                         div()
                             .text_type(ladder.secondary)
                             .text_color(theme.muted)
-                            .child(words::CAMERA_IS_OFF),
+                            .child(say!(your_camera_is_off)),
                     ),
             )
         })
@@ -170,7 +170,7 @@ fn mic_toggle(
     let off = view.is_off(Device::Microphone);
     let glyph = design::struck_icon(MIC, off, GLASS_GLYPH);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_mute(cx));
-    let name = words::MICROPHONE;
+    let name = say!(microphone);
     let button = design::icon_button("huddle-mic", glyph, name, ladder, theme, toggle);
     over_picture(button.toggled(!off), off, view, theme)
 }
@@ -184,7 +184,7 @@ fn camera_toggle(
     let off = view.is_off(Device::Camera);
     let glyph = design::struck_icon(VIDEO, off, GLASS_GLYPH);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_camera(cx));
-    let name = words::CAMERA;
+    let name = say!(camera);
     let button = design::icon_button("huddle-camera", glyph, name, ladder, theme, toggle);
     over_picture(button.toggled(!off), off, view, theme)
 }
@@ -261,15 +261,15 @@ fn sound(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
     let test = design::button(
         "huddle-sound-test",
         if view.chiming {
-            words::PLAYING
+            say!(playing)
         } else {
-            words::TEST
+            say!(test)
         },
         ladder,
         theme,
         cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.chime(cx)),
     )
-    .turns([words::TEST, words::PLAYING])
+    .turns([say!(test), say!(playing)])
     .busy(view.chiming)
     .small()
     .enabled(view.can_test());
@@ -308,7 +308,7 @@ fn meter(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div
         .w_full()
         .bg(theme.surface_raised)
         .role(Role::Meter)
-        .aria_label(words::MICROPHONE_LEVEL)
+        .aria_label(say!(microphone_level))
         .aria_value(words::level(view.speaking()))
         .when(view.mic_placed(), |meter| {
             meter.child(
@@ -386,7 +386,7 @@ fn monitor(
     let route = view.speaker_in_use().map(|speaker| speaker.kind);
     let switch = design::switch(
         "huddle-monitor",
-        words::HEAR_MYSELF,
+        say!(hear_myself_live),
         view.monitor && !loops,
         view.mic_live() && !loops,
         ladder,
@@ -403,7 +403,7 @@ fn monitor(
         (false, false) => theme.muted,
     };
     switch_row(
-        ("huddle-monitor-row", words::HEAR_MYSELF),
+        ("huddle-monitor-row", say!(hear_myself_live)),
         (words::hear_myself_line(route), tone),
         switch,
         ladder,
@@ -421,7 +421,7 @@ fn mirror(
 ) -> Stateful<Div> {
     let switch = design::switch(
         "huddle-mirror",
-        words::MIRROR,
+        say!(mirror_my_picture),
         !view.unmirrored,
         !view.facing_away(),
         ladder,
@@ -432,8 +432,8 @@ fn mirror(
         }),
     );
     switch_row(
-        ("huddle-mirror-row", words::MIRROR),
-        (words::MIRROR_LINE, theme.muted),
+        ("huddle-mirror-row", say!(mirror_my_picture)),
+        (say!(front_camera_only_back_camera), theme.muted),
         switch,
         ladder,
         theme,

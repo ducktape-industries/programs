@@ -28,16 +28,11 @@ pub struct Naming {
     pub dated: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Said {
-    pub english: &'static str,
-    pub korean: &'static str,
-}
-
 #[derive(Debug, PartialEq, Eq)]
 pub struct Way {
     pub id: &'static str,
-    pub name: Said,
+    /// What the account it gives is of, as its provider calls it: a `Claude` subscription, an `OpenAI` key.
+    pub brand: &'static str,
     pub base: &'static str,
     pub entry: Entry,
 }

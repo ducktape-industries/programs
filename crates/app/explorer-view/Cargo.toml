@@ -34,6 +34,10 @@ base64.workspace = true
 
 # What a test needs to play the node: the borsh replies the program would
 # write, and the envelope the host method would open.
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }

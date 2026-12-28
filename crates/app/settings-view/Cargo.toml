@@ -33,6 +33,9 @@ futures.workspace = true
 # view-gpui (RenderImage) already links into every view
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 # an agent's card laid out as the app lays it
 view = { path = "../../sdk/view", features = ["laid"] }

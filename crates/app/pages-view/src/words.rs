@@ -1,26 +1,25 @@
 //! Every word Pages shows, in one place.
 use pages_contract::Kind;
+use view::Words;
 use view::design;
 use view::host::Ended;
-use view::{Words, particle, says};
 
 use crate::history::Content;
 
-pub(crate) const PAGES: Words = Words::new("Pages", "페이지");
-pub(crate) const NEW_PAGE: Words = Words::new("New page", "새 페이지");
-pub(crate) const SEARCH: Words = Words::new("Search pages", "페이지 검색");
-pub(crate) const CLEAR_SEARCH: Words = Words::new("Clear search", "검색어 지우기");
-pub(crate) const SHARED: Words = Words::new("Shared", "공유 페이지");
-pub(crate) const MINE: Words = Words::new("Mine", "내 페이지");
-pub(crate) const NONE_YET: Words = Words::new("No pages here yet", "아직 페이지가 없습니다");
-pub(crate) const READING_PAGES: Words =
-    Words::new("Reading the pages", "페이지 목록을 불러오는 중");
-pub(crate) const READING_PAGE: Words = Words::new("Reading the page", "페이지를 불러오는 중");
-pub(crate) const SEARCHING: Words = Words::new("Searching", "찾는 중");
-pub(crate) const NO_PAGES_MATCH: Words = Words::new("No pages match", "일치하는 페이지가 없습니다");
-pub(crate) const MORE_PAGES: Words = Words::new("Show more pages", "페이지 더 보기");
-pub(crate) const TRY_AGAIN: Words = Words::new("Try again", "다시 시도");
-pub(crate) const UNTITLED: Words = Words::new(pages_contract::UNTITLED, "제목 없음");
+pub(crate) const PAGES: Words = crate::sentences::pages;
+pub(crate) const NEW_PAGE: Words = crate::sentences::new_page;
+pub(crate) const SEARCH: Words = crate::sentences::search_pages;
+pub(crate) const CLEAR_SEARCH: Words = crate::sentences::clear_search;
+pub(crate) const SHARED: Words = crate::sentences::shared;
+pub(crate) const MINE: Words = crate::sentences::mine;
+pub(crate) const NONE_YET: Words = crate::sentences::no_pages_here_yet;
+pub(crate) const READING_PAGES: Words = crate::sentences::reading_pages;
+pub(crate) const READING_PAGE: Words = crate::sentences::reading_page;
+pub(crate) const SEARCHING: Words = crate::sentences::searching;
+pub(crate) const NO_PAGES_MATCH: Words = crate::sentences::no_pages_match;
+pub(crate) const MORE_PAGES: Words = crate::sentences::show_more_pages;
+pub(crate) const TRY_AGAIN: Words = crate::sentences::try_again;
+pub(crate) const UNTITLED: Words = crate::sentences::untitled;
 
 pub(crate) fn shown_title(title: &str) -> String {
     match title.trim().is_empty() {
@@ -29,100 +28,67 @@ pub(crate) fn shown_title(title: &str) -> String {
     }
 }
 
-pub(crate) const SAVED: Words = Words::new("Saved", "저장됨");
-pub(crate) const EDITED: Words = Words::new("Edited", "수정됨");
-pub(crate) const SAVING: Words = Words::new("Saving", "저장 중");
-pub(crate) const COMMENTS: Words = Words::new("Comments", "댓글");
-pub(crate) const CLOSE: Words = Words::new("Close", "닫기");
-pub(crate) const REMOVED: Words = Words::new("Removed", "지워짐");
-pub(crate) const ADDED: Words = Words::new("Added", "추가됨");
-pub(crate) const ADDED_AND_REMOVED: Words = Words::new("Added, then removed", "추가 후 지워짐");
-pub(crate) const COMMENT: Words = Words::new("Comment", "댓글");
-pub(crate) const HISTORY: Words = Words::new("History", "기록");
-pub(crate) const NO_HISTORY: Words = Words::new("No edits yet", "아직 수정 기록이 없습니다");
-pub(crate) const FREEZE_NOTE: Words = Words::new(
-    "What this version is, @name to tell someone",
-    "버전 설명 입력 · @이름으로 멘션",
-);
-pub(crate) const NEW: Words = Words::new("New", "새 변경 사항");
-pub(crate) const BACK: Words = Words::new("Back", "뒤로");
-pub(crate) const TURN_INTO: Words = Words::new("Turn into", "블록 종류 바꾸기");
-pub(crate) const BOLD: Words = Words::new("Bold", "굵게");
-pub(crate) const ITALIC: Words = Words::new("Italic", "기울임");
-pub(crate) const STRIKE: Words = Words::new("Strikethrough", "취소선");
-pub(crate) const CODE: Words = Words::new("Code", "코드");
-pub(crate) const LINK: Words = Words::new("Link", "링크");
-pub(crate) const LINK_ADDRESS: Words = Words::new("Link address", "링크 주소");
-pub(crate) const COPY_LINK: Words = Words::new("Copy link address", "링크 주소 복사");
-pub(crate) const CHANGE_LINK: Words = Words::new("Change link", "링크 바꾸기");
-pub(crate) const UNLINK: Words = Words::new("Remove link", "링크 해제");
-pub(crate) const LIST: Words = Words::new("Bulleted list", "글머리 기호 목록");
-pub(crate) const TODO: Words = Words::new("To-do", "할 일");
-pub(crate) const ADD_BLOCK: Words = Words::new("Add a block", "블록 추가");
-pub(crate) const ADD_ROW: Words = Words::new("Add row", "행 추가");
-pub(crate) const ADD_COLUMN: Words = Words::new("Add column", "열 추가");
-pub(crate) const DELETE_ROW: Words = Words::new("Delete row", "행 지우기");
-pub(crate) const DELETE_COLUMN: Words = Words::new("Delete column", "열 지우기");
-pub(crate) const UNDO_DELETE: Words = Words::new("Undo delete", "지우기 취소");
-pub(crate) const UNDO: Words = Words::new("Undo", "실행 취소");
-pub(crate) const BLOCKS: Words = Words::new("Blocks", "블록");
-pub(crate) const DRAG_TO_CHOOSE: Words = Words::new(
-    "Drag from here to choose blocks",
-    "여기서 드래그해 블록 선택",
-);
-pub(crate) const PAGES_TO_LINK: Words = Words::new("Pages to link", "연결할 페이지");
-pub(crate) const PEOPLE: Words = Words::new("People", "사람");
-pub(crate) const NO_MATCH: Words = Words::new("Nothing matches", "일치하는 항목이 없습니다");
-pub(crate) const TYPE_HERE: Words = Words::new(
-    "Type / for blocks, @ for people, [[ for pages",
-    "/ 블록 추가 · @ 사람 멘션 · [[ 페이지 연결",
-);
-pub(crate) const IN_YOUR_OWN_WORDS: Words = Words::new("In your own words", "요청 내용 직접 쓰기");
+pub(crate) const SAVED: Words = crate::sentences::saved;
+pub(crate) const EDITED: Words = crate::sentences::edited;
+pub(crate) const SAVING: Words = crate::sentences::saving;
+pub(crate) const COMMENTS: Words = crate::sentences::comments;
+pub(crate) const CLOSE: Words = crate::sentences::close;
+pub(crate) const REMOVED: Words = crate::sentences::removed;
+pub(crate) const ADDED: Words = crate::sentences::added;
+pub(crate) const ADDED_AND_REMOVED: Words = crate::sentences::added_then_removed;
+pub(crate) const COMMENT: Words = crate::sentences::comment;
+pub(crate) const HISTORY: Words = crate::sentences::history;
+pub(crate) const NO_HISTORY: Words = crate::sentences::no_edits_yet;
+pub(crate) const FREEZE_NOTE: Words = crate::sentences::what_this_version_is_name;
+pub(crate) const NEW: Words = crate::sentences::new;
+pub(crate) const BACK: Words = crate::sentences::back;
+pub(crate) const TURN_INTO: Words = crate::sentences::turn_into;
+pub(crate) const BOLD: Words = crate::sentences::bold;
+pub(crate) const ITALIC: Words = crate::sentences::italic;
+pub(crate) const STRIKE: Words = crate::sentences::strikethrough;
+pub(crate) const CODE: Words = crate::sentences::code;
+pub(crate) const LINK: Words = crate::sentences::link;
+pub(crate) const LINK_ADDRESS: Words = crate::sentences::link_address;
+pub(crate) const COPY_LINK: Words = crate::sentences::copy_link_address;
+pub(crate) const CHANGE_LINK: Words = crate::sentences::change_link;
+pub(crate) const UNLINK: Words = crate::sentences::remove_link;
+pub(crate) const LIST: Words = crate::sentences::bulleted_list;
+pub(crate) const TODO: Words = crate::sentences::to_do;
+pub(crate) const ADD_BLOCK: Words = crate::sentences::add_block;
+pub(crate) const ADD_ROW: Words = crate::sentences::add_row;
+pub(crate) const ADD_COLUMN: Words = crate::sentences::add_column;
+pub(crate) const DELETE_ROW: Words = crate::sentences::delete_row;
+pub(crate) const DELETE_COLUMN: Words = crate::sentences::delete_column;
+pub(crate) const UNDO_DELETE: Words = crate::sentences::undo_delete;
+pub(crate) const UNDO: Words = crate::sentences::undo;
+pub(crate) const BLOCKS: Words = crate::sentences::blocks;
+pub(crate) const DRAG_TO_CHOOSE: Words = crate::sentences::drag_from_here_to_choose;
+pub(crate) const PAGES_TO_LINK: Words = crate::sentences::pages_to_link;
+pub(crate) const PEOPLE: Words = crate::sentences::people;
+pub(crate) const NO_MATCH: Words = crate::sentences::nothing_matches;
+pub(crate) const TYPE_HERE: Words = crate::sentences::type_for_blocks_for_people;
+pub(crate) const IN_YOUR_OWN_WORDS: Words = crate::sentences::in_your_own_words;
 
 pub(crate) fn ask_to_write_it(agent: &str) -> String {
-    says!(
-        format!("Or ask {agent} to write it"),
-        format!("{agent}에게 페이지 작성을 요청해 보세요")
-    )
+    say!(or_ask_agent_to_write, agent)
 }
 
 pub(crate) fn say_what_to_keep(agent: &str) -> String {
-    says!(
-        format!("Write @{agent} and what you want on this page."),
-        format!("@{agent} 뒤에 이 페이지에 담을 내용을 적으세요.")
-    )
+    say!(write_agent_and_what_you, agent)
 }
 
-pub(crate) const TITLE: Words = Words::new("Title", "제목");
-pub(crate) const RESIZE_COLUMN: Words = Words::new("Resize the column", "열 너비 조절");
-pub(crate) const SCROLL_TABLE: Words =
-    Words::new("Scroll the table sideways", "표를 옆으로 스크롤");
-pub(crate) const GONE: Words =
-    Words::new("This page no longer exists", "페이지를 찾을 수 없습니다");
-pub(crate) const NOTHING_WRITTEN: Words =
-    Words::new("Nothing is written here yet", "아직 작성된 내용이 없습니다");
-pub(crate) const GONE_HINT: Words = Words::new(
-    "It was deleted, or its link is wrong.",
-    "페이지가 지워졌거나 링크가 잘못됐습니다.",
-);
-pub(crate) const NEVER_LANDED: Words = Words::new(
-    "The last edit never reached the network",
-    "마지막 수정 내용이 네트워크에 전달되지 않았습니다",
-);
-pub(crate) const MAY_HAVE_LANDED: Words = Words::new(
-    "Someone changed the same words before it was known whether yours were saved, so look first",
-    "내 수정 내용이 저장됐는지 확인하기 전에 다른 사람이 같은 부분을 고쳤습니다. 먼저 변경 사항을 확인하세요",
-);
+pub(crate) const TITLE: Words = crate::sentences::title;
+pub(crate) const RESIZE_COLUMN: Words = crate::sentences::resize_column;
+pub(crate) const SCROLL_TABLE: Words = crate::sentences::scroll_table_sideways;
+pub(crate) const GONE: Words = crate::sentences::this_page_no_longer_exists;
+pub(crate) const NOTHING_WRITTEN: Words = crate::sentences::nothing_is_written_here_yet;
+pub(crate) const GONE_HINT: Words = crate::sentences::it_was_deleted_or_its;
+pub(crate) const NEVER_LANDED: Words = crate::sentences::last_edit_never_reached_network;
+pub(crate) const MAY_HAVE_LANDED: Words = crate::sentences::someone_changed_same_words_before;
 
 pub(crate) fn left_unsaved(title: &str, why: &str) -> String {
     let why = design::clause(why);
-    says!(
-        format!("{title} was not saved: {why}. Open it to find what you wrote and save it again."),
-        format!(
-            "{} 저장되지 않았습니다: {why}. 페이지를 열어 작성한 내용을 찾은 뒤 다시 저장하세요.",
-            particle::subject(title)
-        )
-    )
+    say!(title_was_not_saved_why, title, why)
 }
 
 /// Why what was asked of a program was not done, or that nobody can tell.
@@ -134,164 +100,106 @@ pub(crate) fn not_done(ended: &Ended) -> Option<String> {
 }
 
 pub(crate) fn opens(name: &str) -> String {
-    says!(format!("Open {name}"), format!("{name} 열기"))
+    say!(open_name, name)
 }
 
-pub(crate) const SUB_PAGE: Words = Words::new("Sub-page", "하위 페이지");
-pub(crate) const EMBED: Words = Words::new("Embed", "임베드");
-pub(crate) const COPY_MARKDOWN: Words = Words::new("Copy as markdown", "마크다운으로 복사");
-pub(crate) const COPIED: Words = Words::new("Copied", "복사했습니다");
-pub(crate) const NOTHING_TO_PASTE: Words = Words::new(
-    "The clipboard gave no text or picture to paste",
-    "클립보드에 붙여넣을 텍스트나 이미지가 없습니다",
-);
-pub(crate) const COPY_CODE: Words = Words::new("Copy code", "코드 복사");
-pub(crate) const MORE_ACTIONS: Words = Words::new("More actions", "메뉴 더 보기");
-pub(crate) const PAGE_ACTIONS: Words = Words::new("Page actions", "페이지 메뉴");
+pub(crate) const SUB_PAGE: Words = crate::sentences::sub_page;
+pub(crate) const EMBED: Words = crate::sentences::embed;
+pub(crate) const COPY_MARKDOWN: Words = crate::sentences::copy_as_markdown;
+pub(crate) const COPIED: Words = crate::sentences::copied;
+pub(crate) const NOTHING_TO_PASTE: Words = crate::sentences::clipboard_gave_no_text_or;
+pub(crate) const COPY_CODE: Words = crate::sentences::copy_code;
+pub(crate) const MORE_ACTIONS: Words = crate::sentences::more_actions;
+pub(crate) const PAGE_ACTIONS: Words = crate::sentences::page_actions;
 
-pub(crate) const WIDE: Words = Words::new("Wide page", "페이지 넓게 보기");
-pub(crate) const DELETE_PAGE: Words = Words::new("Delete page", "페이지 지우기");
-pub(crate) const DELETE_ASK: Words = Words::new(
-    "Delete this page? You can bring it back later from Deleted pages. The pages under it are not deleted.",
-    "이 페이지를 지울까요? 지운 뒤에도 ‘지운 페이지’에서 되살릴 수 있습니다. 하위 페이지는 지워지지 않습니다.",
-);
-pub(crate) const SLIDE_TO_DELETE: Words = Words::new("Slide to delete", "밀어서 지우기");
-pub(crate) const DELETING: Words = Words::new("Deleting", "지우는 중");
-pub(crate) const CANCEL: Words = Words::new("Cancel", "취소");
-pub(crate) const DELETED_PAGES: Words = Words::new("Deleted pages", "지운 페이지");
-pub(crate) const BRING_BACK: Words = Words::new("Bring back", "되살리기");
-pub(crate) const OPEN: Words = Words::new("Open", "열기");
+pub(crate) const WIDE: Words = crate::sentences::wide_page;
+pub(crate) const DELETE_PAGE: Words = crate::sentences::delete_page;
+pub(crate) const DELETE_ASK: Words = crate::sentences::delete_this_page_you_can;
+pub(crate) const SLIDE_TO_DELETE: Words = crate::sentences::slide_to_delete;
+pub(crate) const DELETING: Words = crate::sentences::deleting;
+pub(crate) const CANCEL: Words = crate::sentences::cancel;
+pub(crate) const DELETED_PAGES: Words = crate::sentences::deleted_pages;
+pub(crate) const BRING_BACK: Words = crate::sentences::bring_back;
+pub(crate) const OPEN: Words = crate::sentences::open;
 
 pub(crate) fn page_deleted(title: &str) -> String {
-    says!(
-        format!("“{title}” was deleted"),
-        format!("‘{title}’ 페이지를 지웠습니다")
-    )
+    say!(title_was_deleted, title)
 }
 
 pub(crate) fn page_is_back(title: &str) -> String {
-    says!(
-        format!("“{title}” is back"),
-        format!("‘{title}’ 페이지를 되살렸습니다")
-    )
+    say!(title_is_back, title)
 }
 
 pub(crate) fn brings_back(title: &str) -> String {
-    says!(format!("Bring back {title}"), format!("{title} 되살리기"))
+    say!(bring_back_title, title)
 }
 
 pub(crate) fn deleted_at(time: u64) -> String {
     let (day, clock) = (design::day(time), design::clock(time));
-    says!(
-        format!("Deleted {day}, {clock}"),
-        format!("{day} {clock}에 지움")
-    )
+    say!(deleted_day_clock, day, clock)
 }
 
 pub(crate) fn kind(kind: &Kind) -> String {
     match kind {
         Kind::Title => TITLE.to_owned(),
-        Kind::Paragraph => says!("Text", "텍스트").to_owned(),
-        Kind::Heading(level) => says!(format!("Heading {level}"), format!("제목 {level}")),
+        Kind::Paragraph => say!(text).to_owned(),
+        Kind::Heading(level) => say!(heading_level, level),
         Kind::Bullet { .. } => LIST.to_owned(),
-        Kind::Numbered { number, .. } => says!(
-            format!("Numbered list, {number}"),
-            format!("번호 목록, {number}")
-        ),
+        Kind::Numbered { number, .. } => say!(numbered_list_number, number),
         Kind::Todo { .. } => TODO.to_owned(),
-        Kind::Quote => says!("Quote", "인용").to_owned(),
-        Kind::Callout(kind) if kind == "NOTE" => says!("Callout", "콜아웃").to_owned(),
-        Kind::Callout(kind) => says!(
-            format!("Callout, {}", kind.to_lowercase()),
-            format!("콜아웃, {}", kind.to_lowercase())
-        ),
-        Kind::Toggle { .. } => says!("Toggle", "토글").to_owned(),
+        Kind::Quote => say!(quote).to_owned(),
+        Kind::Callout(kind) if kind == "NOTE" => say!(callout).to_owned(),
+        Kind::Callout(kind) => say!(callout_kind, kind = kind.to_lowercase()),
+        Kind::Toggle { .. } => say!(toggle).to_owned(),
         Kind::Code { lang } if lang.is_empty() => CODE.to_owned(),
         Kind::Code { lang } => format!("{CODE}, {lang}"),
-        Kind::Divider => says!("Divider", "구분선").to_owned(),
+        Kind::Divider => say!(divider).to_owned(),
         Kind::Table { .. } | Kind::SizedTable { .. } | Kind::Row | Kind::Cell => TABLE.to_owned(),
         Kind::Image { .. } => IMAGE.to_owned(),
-        Kind::Raw => says!("Markdown", "마크다운").to_owned(),
+        Kind::Raw => say!(markdown).to_owned(),
         Kind::Embed { .. } => EMBED.to_owned(),
     }
 }
 
-const TABLE: Words = Words::new("Table", "표");
-pub(crate) const IMAGE: Words = Words::new("Image", "이미지");
-pub(crate) const NOT_SHOWN: Words = Words::new(
-    "This picture can't be shown here",
-    "여기서는 이미지를 표시할 수 없습니다",
-);
-pub(crate) const NO_PICTURE_YET: Words =
-    Words::new("No picture here yet", "아직 이미지가 없습니다");
-pub(crate) const CHOOSE_PICTURE: Words = Words::new("Choose a picture", "이미지 선택");
-pub(crate) const PUT_CLOSED: Words = Words::new(
-    "The upload stopped before the network held the picture",
-    "네트워크에 이미지가 저장되기 전에 업로드가 중단됐습니다",
-);
-pub(crate) const NO_PICTURE_HERE: Words = Words::new(
-    "Pictures can't go in this page yet. Only you can open it, but everyone on the network could open the picture.",
-    "이 페이지에는 아직 이미지를 넣을 수 없습니다. 페이지는 나만 열 수 있지만, 이미지를 넣으면 같은 네트워크에 있는 누구나 그 이미지를 열 수 있기 때문입니다.",
-);
-pub(crate) const NOT_YOUR_PAGE: Words = Words::new(
-    "Only the person whose page this is can put a picture in it.",
-    "이 페이지의 소유자만 이미지를 넣을 수 있습니다.",
-);
+const TABLE: Words = crate::sentences::table;
+pub(crate) const IMAGE: Words = crate::sentences::image;
+pub(crate) const NOT_SHOWN: Words = crate::sentences::this_picture_cant_be_shown;
+pub(crate) const NO_PICTURE_YET: Words = crate::sentences::no_picture_here_yet;
+pub(crate) const CHOOSE_PICTURE: Words = crate::sentences::choose_picture;
+pub(crate) const PUT_CLOSED: Words = crate::sentences::upload_stopped_before_network_held;
+pub(crate) const NO_PICTURE_HERE: Words = crate::sentences::pictures_cant_go_in_this;
+pub(crate) const NOT_YOUR_PAGE: Words = crate::sentences::only_person_whose_page_this;
 const PUT: Words = Words::as_is("Put");
 const IN_A_PAGE: Words = Words::as_is("in a page");
 const TAKE_OUT: Words = Words::as_is("Take out");
 const PLACE_GONE: Words = Words::as_is("whose place in its page is gone");
 
 pub(crate) fn going_up(name: &str) -> String {
-    says!(format!("{name} is going up"), format!("{name} 업로드 중"))
+    say!(name_is_going_up, name)
 }
 
 pub(crate) fn did_not_go_up(name: &str, why: &str) -> String {
     let why = design::clause(why);
-    says!(
-        format!("{name} did not go up: {why}."),
-        format!("{name} 파일을 업로드하지 못했습니다. {why}.")
-    )
+    say!(name_did_not_go_up, name, why)
 }
 
 pub(crate) fn did_not_go_up_to(title: &str, name: &str, why: &str) -> String {
     let why = design::clause(why);
-    says!(
-        format!("{name} did not go up to {title}: {why}."),
-        format!("{title}에 {name} 파일을 업로드하지 못했습니다. {why}.")
-    )
+    say!(name_did_not_go_up_to, name, title, why)
 }
 
 pub(crate) fn left_before(names: &[String]) -> String {
     let names = names.join(", ");
-    says!(
-        format!("The page was left before {names} could go in."),
-        format!("페이지를 벗어나 다음 이미지를 넣지 못했습니다: {names}")
-    )
+    say!(page_was_left_before_names, names)
 }
 
 pub(crate) fn not_pictures(names: &[String]) -> String {
     let every = names.join(", ");
     let are_none = match names {
-        [name] => says!(
-            format!("{name} is not a picture a page shows"),
-            format!(
-                "{} 페이지에서 지원하지 않는 파일 형식입니다",
-                particle::topic(name)
-            )
-        ),
-        _ => says!(
-            format!("{every} are not pictures a page shows"),
-            format!(
-                "{} 페이지에서 지원하지 않는 파일 형식입니다",
-                particle::topic(&every)
-            )
-        ),
+        [name] => say!(name_is_not_picture_page, name),
+        _ => say!(every_are_not_pictures_page, every),
     };
-    says!(
-        format!("{are_none}. A page shows PNG, JPEG, GIF, WebP and BMP."),
-        format!("{are_none}. PNG, JPEG, GIF, WebP, BMP 이미지만 표시할 수 있습니다.")
-    )
+    say!(are_none_page_shows_png_jpeg, are_none)
 }
 
 pub(crate) fn put_in_a_page(name: &str) -> String {
@@ -312,13 +220,7 @@ pub(crate) fn block(kind: &str, text: &str) -> String {
 pub(crate) fn chosen(block: String, count: usize) -> String {
     match count {
         0 | 1 => block,
-        many => design::heard([
-            block,
-            says!(
-                format!("{} chosen", blocks(many)),
-                format!("{} 선택됨", blocks(many))
-            ),
-        ]),
+        many => design::heard([block, say!(many_chosen, many = blocks(many))]),
     }
 }
 
@@ -333,9 +235,9 @@ pub(crate) fn changed(before: Option<&Content>, after: Option<&Content>) -> [Str
 
 fn wordless(kind: &Kind) -> String {
     match kind {
-        Kind::Paragraph => says!("Empty line", "빈 줄").to_owned(),
-        Kind::Row => says!("Table row", "표 행").to_owned(),
-        Kind::Cell => says!("Table cell", "표 셀").to_owned(),
+        Kind::Paragraph => say!(empty_line).to_owned(),
+        Kind::Row => say!(table_row).to_owned(),
+        Kind::Cell => say!(table_cell).to_owned(),
         kind => self::kind(kind),
     }
 }
@@ -348,111 +250,69 @@ pub(crate) fn or_kind(text: &str, kind: &Kind) -> String {
 }
 
 pub(crate) fn table_row(line: usize, lines: usize) -> String {
-    says!(
-        format!("{TABLE}, row {} of {lines}", line + 1),
-        format!("{TABLE}, {lines}행 중 {}행", line + 1)
-    )
+    say!(table_row_of_rows, row = line + 1, rows = lines)
 }
 
 pub(crate) fn cell(line: usize, column: usize, head: &str) -> String {
     let (row, column) = (line + 1, column + 1);
     match (line, head.trim()) {
-        (0, _) => says!(
-            format!("Head of column {column}"),
-            format!("{column}열 머리글")
-        ),
-        (_, "") => says!(
-            format!("Row {row}, column {column}"),
-            format!("{row}행 {column}열")
-        ),
-        (_, head) => says!(format!("{head}, row {row}"), format!("{head}, {row}행")),
+        (0, _) => say!(head_of_column_column, column),
+        (_, "") => say!(row_row_column_column, row, column),
+        (_, head) => say!(head_row_row, head, row),
     }
 }
 
 pub(crate) fn moved_under(above: Option<&str>) -> String {
     match above {
-        Some(above) => says!(
-            format!("Moved under {above}"),
-            format!("{above} 아래로 옮겼습니다")
-        ),
-        None => says!("Moved to the top", "맨 위로 옮겼습니다").to_owned(),
+        Some(above) => say!(moved_under_above, above),
+        None => say!(moved_to_top).to_owned(),
     }
 }
-pub(crate) const WRITE_AT_END: Words =
-    Words::new("Write at the end of the page", "페이지 끝에 쓰기");
+pub(crate) const WRITE_AT_END: Words = crate::sentences::write_at_end_of_page;
 
 pub(crate) fn pages_under(title: &str) -> String {
-    says!(
-        format!("Pages under {title}"),
-        format!("{title}의 하위 페이지")
-    )
+    say!(pages_under_title, title)
 }
 
-pub(crate) const CONTENTS: Words = Words::new("Contents", "목차");
+pub(crate) const CONTENTS: Words = crate::sentences::contents;
 
 pub(crate) fn editing_here(name: &str) -> String {
-    says!(
-        format!("{name} is editing in this section"),
-        format!("{} 이 섹션에서 편집 중입니다", particle::subject(name))
-    )
+    say!(name_is_editing_in_this, name)
 }
 
 pub(crate) fn written_by(name: &str) -> String {
-    says!(format!("Written by {name}"), format!("{name} 작성"))
+    say!(written_by_name, name)
 }
 
 pub(crate) fn byline(author: &str, changer: Option<&str>) -> String {
     match changer {
-        Some(changer) => says!(
-            format!("Written by {author} · changed by {changer}"),
-            format!("{author} 작성 · {changer} 수정")
-        ),
+        Some(changer) => say!(written_by_author_changed_by, author, changer),
         None => written_by(author),
     }
 }
 
 pub(crate) fn said_on(name: &str, block: &str, opening: &str) -> String {
-    says!(
-        format!("{name} commented on {block}: {opening}"),
-        format!(
-            "{} {block}에 댓글을 남겼습니다: {opening}",
-            particle::subject(name)
-        )
-    )
+    say!(name_commented_on_block_opening, name, block, opening)
 }
 
 pub(crate) fn commented(name: &str) -> String {
-    says!(
-        format!("{name} commented"),
-        format!("{} 댓글을 남겼습니다", particle::subject(name))
-    )
+    say!(name_commented, name)
 }
 
 pub(crate) fn editing(name: &str) -> String {
-    says!(
-        format!("{name} is editing this block"),
-        format!("{} 이 블록을 편집 중입니다", particle::subject(name))
-    )
+    say!(name_is_editing_this_block, name)
 }
 
 pub(crate) fn reading(name: &str) -> String {
-    says!(
-        format!("{name} is reading here"),
-        format!("{} 이 부분을 읽고 있습니다", particle::subject(name))
-    )
+    say!(name_is_reading_here, name)
 }
 
 pub(crate) fn also_here(names: &[String]) -> String {
-    says!(
-        format!("Also here: {}", names.join(", ")),
-        format!("함께 보는 사람: {}", names.join(", "))
-    )
+    say!(also_here_names, names = names.join(", "))
 }
 
-pub(crate) const HIDE_MY_PLACE: Words =
-    Words::new("Hide where I am from others", "내가 보는 부분 숨기기");
-pub(crate) const SHOW_MY_PLACE: Words =
-    Words::new("Show others where I am", "내가 보는 부분 표시하기");
+pub(crate) const HIDE_MY_PLACE: Words = crate::sentences::hide_where_i_am_from;
+pub(crate) const SHOW_MY_PLACE: Words = crate::sentences::show_others_where_i_am;
 
 pub(crate) fn count(n: usize) -> String {
     n.to_string()
@@ -460,27 +320,21 @@ pub(crate) fn count(n: usize) -> String {
 
 pub(crate) fn comments(n: usize) -> String {
     match n {
-        1 => says!("1 comment", "댓글 1개").to_owned(),
-        n => says!(format!("{n} comments"), format!("댓글 {n}개")),
+        1 => say!(n1_comment).to_owned(),
+        n => say!(n_comments, n),
     }
 }
 
 pub(crate) fn new_page_in(place: &str) -> String {
-    says!(
-        format!("{NEW_PAGE} in {place}"),
-        format!("{place}에 {NEW_PAGE}")
-    )
+    say!(new_page_in_place, place)
 }
 
 pub(crate) fn again_in(place: &str) -> String {
-    says!(
-        format!("{TRY_AGAIN} to read {place}"),
-        format!("{place} 다시 불러오기")
-    )
+    say!(try_again_to_read_place, place)
 }
 
 pub(crate) fn on(says: &str, block: &str) -> String {
-    says!(format!("{says} on {block}"), format!("{block}의 {says}"))
+    say!(says_on_block, says, block)
 }
 
 pub(crate) fn version(n: u64) -> String {
@@ -488,81 +342,53 @@ pub(crate) fn version(n: u64) -> String {
 }
 
 pub(crate) fn view_version(n: u64) -> String {
-    says!(
-        format!("View {}", version(n)),
-        format!("{} 보기", version(n))
-    )
+    say!(view_n, n = version(n))
 }
 
 pub(crate) fn since_version(n: u64) -> String {
-    says!(
-        format!("Changes since {}", version(n)),
-        format!("{} 이후 변경 사항", version(n))
-    )
+    say!(changes_since_n, n = version(n))
 }
 
 pub(crate) fn reading_since(n: u64) -> String {
-    says!(
-        format!("Reading what changed since {}", version(n)),
-        format!("{} 이후 변경 사항을 불러오는 중", version(n))
-    )
+    say!(reading_what_changed_since_n, n = version(n))
 }
 
 pub(crate) fn found_since(n: u64, changed: usize, is_edited: bool) -> String {
     let version = version(n);
     match (changed, is_edited) {
-        (0, false) => says!(
-            format!("Nothing has changed since {version}"),
-            format!("{version} 이후 변경 사항이 없습니다")
-        ),
-        (0, true) => says!(
-            format!("Nothing still on the page has changed since {version}"),
-            format!("페이지에 남아 있는 내용은 {version} 이후 바뀌지 않았습니다")
-        ),
-        (some, _) => says!(
-            format!("{} changed since {version}", blocks(some)),
-            format!("{version} 이후 {} 변경됨", blocks(some))
-        ),
+        (0, false) => say!(nothing_has_changed_since_version, version),
+        (0, true) => say!(nothing_still_on_page_has, version),
+        (some, _) => say!(some_changed_since_version, some = blocks(some), version),
     }
 }
 
 pub(crate) fn open_run(who: &str, blocks: &str) -> String {
-    says!(
-        format!("{who}, {blocks}: show what changed"),
-        format!("{who}, {blocks}: 변경 사항 보기")
-    )
+    say!(who_blocks_show_what_changed, who, blocks)
 }
 
 pub(crate) fn go_to_change(said: &str) -> String {
-    says!(
-        format!("{said}: go to it in the page"),
-        format!("{said}: 페이지에서 보기")
-    )
+    say!(named_go_to_it_in_page, named = said)
 }
 
 pub(crate) fn freeze(n: u64) -> String {
-    says!(format!("Freeze as v{n}"), format!("버전 저장: v{n}"))
+    say!(freeze_as_v_n, n)
 }
 
 pub(crate) fn blocks(n: usize) -> String {
     match n {
-        1 => says!("1 block", "블록 1개").to_owned(),
-        n => says!(format!("{n} blocks"), format!("블록 {n}개")),
+        1 => say!(n1_block).to_owned(),
+        n => say!(n_blocks, n),
     }
 }
 
 pub(crate) fn on_blocks(n: usize) -> String {
     match n {
-        1 => says!("Nothing on the page yet. 1 comment on its blocks: open a block's count to read it.", "페이지 전체에 달린 댓글은 아직 없습니다. 블록에 댓글이 1개 있습니다. 해당 블록의 댓글 수를 눌러 읽어 보세요.")
-            .to_owned(),
-        n => says!(format!(
-            "Nothing on the page yet. {n} comments on its blocks: open a block's count to read them."
-        ), format!("페이지 전체에 달린 댓글은 아직 없습니다. 블록에 달린 댓글은 모두 {n}개입니다. 각 블록의 댓글 수를 눌러 읽어 보세요."
-        )),
+        1 => say!(nothing_on_page_yet_1).to_owned(),
+        n => say!(nothing_on_page_yet_n, n),
     }
 }
 
-pub(crate) const DISCUSSION: Words = Words::new("Discussion", "토론");
-pub(crate) const RESIZE_SIDE: Words = Words::new("Resize the side panel", "옆 패널 크기 조절");
-pub(crate) const RESIZE_COMMENTS: Words = Words::new("Resize the comments", "댓글 영역 높이 조절");
-pub(crate) const FIND_IN_PAGE: Words = Words::new("Find in page", "페이지에서 찾기");
+pub(crate) const DISCUSSION: Words = crate::sentences::discussion;
+pub(crate) const RESIZE_SIDE: Words = crate::sentences::resize_side_panel;
+pub(crate) const RESIZE_COMMENTS: Words = crate::sentences::resize_comments;
+pub(crate) const FIND_IN_PAGE: Words = crate::sentences::find_in_page;

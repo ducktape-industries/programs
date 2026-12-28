@@ -9,7 +9,6 @@ use view::{Paged, Task};
 use crate::Settings;
 use crate::actions::ended;
 use crate::queries::{Account, Seat};
-use crate::words;
 
 const BLOCKED: u64 = 20;
 
@@ -194,7 +193,7 @@ impl Settings {
                 }
                 (deleting, None) => {
                     *deleting = None;
-                    view.results.say(words::ACCOUNT_DELETED);
+                    view.results.say(say!(account_deleted));
                 }
                 (None, Some(_)) => {}
             }

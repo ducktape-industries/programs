@@ -37,15 +37,15 @@ pub(crate) fn is_lost(voice: &MediaState) -> bool {
 }
 
 fn unheard(voice: &MediaState) -> Option<&'static str> {
-    is_lost(voice).then_some(words::VOICE_LOST)
+    is_lost(voice).then_some(say!(cant_be_heard))
 }
 
 pub(crate) fn unseen(picture: &MediaState) -> Option<&'static str> {
     match picture.status {
         MediaStatus::Live => None,
-        MediaStatus::Gone => Some(words::PICTURE_LOST),
-        MediaStatus::Unsupported => Some(words::PICTURE_UNSUPPORTED),
-        _ => Some(words::NO_PICTURE_YET),
+        MediaStatus::Gone => Some(say!(picture_lost)),
+        MediaStatus::Unsupported => Some(say!(this_app_cant_show_picture)),
+        _ => Some(say!(no_picture_yet)),
     }
 }
 
@@ -161,7 +161,7 @@ pub(crate) fn agents(
 
 /// Before the call has `started` it stands in its place and takes no press yet.
 fn call_agent(started: bool, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
-    let (id, label) = ("huddle-call-agent", words::CALL_AGENT);
+    let (id, label) = ("huddle-call-agent", say!(call_agent));
     match started {
         true => agent_button(id, label, theme)
             .on_click(cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.call_agent(cx))),
@@ -173,8 +173,8 @@ fn call_agent(started: bool, cx: &mut Context<Huddle>, theme: &Theme) -> Statefu
 
 fn your_agent(lend: &Lend, compact: bool, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
     let let_go = match lend.stage {
-        LendStage::Picking => words::CALL_NO_AGENT,
-        LendStage::Called => words::DISMISS_AGENT,
+        LendStage::Picking => say!(cancel),
+        LendStage::Called => say!(dismiss),
     };
     let told =
         cx.listener(|view: &mut Huddle, told: &view::FrameAsked, _, cx| view.voice_told(told, cx));
@@ -220,7 +220,7 @@ fn transcript(view: &Huddle, voice: u64, fragments: &[Fragment], theme: &Theme) 
         .map(|(at, line)| {
             let names: Vec<String> = line.who.iter().map(|account| view.name(*account)).collect();
             let speaker = match names.is_empty() {
-                true => words::SOMEONE.to_owned(),
+                true => say!(someone).to_owned(),
                 false => names.join(", "),
             };
             let words = div()
@@ -239,7 +239,7 @@ fn transcript(view: &Huddle, voice: u64, fragments: &[Fragment], theme: &Theme) 
         .text_size(design::text::CAPTION)
         .text_color(theme.foreground)
         .role(Role::Group)
-        .aria_label(words::TRANSCRIPT)
+        .aria_label(say!(transcript))
         .children(lines)
 }
 
@@ -364,7 +364,7 @@ fn under(ladder: &Ladder, theme: &Theme) -> Div {
         .text_center()
         .text_type(ladder.caption)
         .text_color(theme.muted)
-        .child(words::NOT_CONNECTED)
+        .child(say!(not_connected))
 }
 
 pub(crate) fn missing(view: &Huddle, who: u64) -> Option<&'static str> {
@@ -483,7 +483,7 @@ fn named(name: &str, speaking: bool, missing: Option<&'static str>, ladder: &Lad
                     .id("huddle-mark-speaking")
                     .flex()
                     .role(Role::Image)
-                    .aria_label(words::SPEAKING)
+                    .aria_label(say!(speaking))
                     .child(design::icon(SPEAKING, design::rem(12.))),
             )
         })
@@ -571,7 +571,7 @@ pub(crate) fn here(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Stateful<Di
     let faces = view.accounts.faces();
     let seen: Vec<_> = (others.into_iter())
         .map(|who| {
-            let missing = view.is_not_connected(who).then_some(words::NOT_CONNECTED);
+            let missing = view.is_not_connected(who).then_some(say!(not_connected));
             let face = design::face(faces.of(who), ladder.avatar, theme);
             let line = line(who.to_string(), face, view.name(who), missing);
             view.once_named(line, who)
@@ -579,7 +579,7 @@ pub(crate) fn here(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Stateful<Di
         .collect();
     let yours = match view.session.account {
         Some(me) => design::face(faces.of(me), ladder.avatar, theme),
-        None => design::initialed(words::YOU, ladder.avatar, theme),
+        None => design::initialed(say!(you), ladder.avatar, theme),
     };
     div()
         .id("huddle-here")
@@ -588,5 +588,5 @@ pub(crate) fn here(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Stateful<Di
         .flex()
         .flex_col()
         .children(seen)
-        .child(line("you".to_owned(), yours, words::YOU.to_owned(), None))
+        .child(line("you".to_owned(), yours, say!(you).to_owned(), None))
 }

@@ -5,7 +5,7 @@ use view::accounts::Names;
 use view::prelude::*;
 
 use crate::member::Member;
-use crate::{Members, Told, words};
+use crate::{Members, Told};
 
 const INPUT: &str = "members-status-input";
 
@@ -130,8 +130,8 @@ impl Member {
         };
         let clears = text.is_none();
         let landed = match text {
-            Some(_) => words::STATUS_SAVED,
-            None => words::STATUS_CLEARED,
+            Some(_) => say!(status_saved),
+            None => say!(status_cleared),
         };
         let sent = cx.hear(ended, move |member, (ended, is), cx| {
             if let Some((shown, is)) = member.status.ready_mut().zip(is) {
@@ -190,11 +190,12 @@ pub(crate) fn section(
             .px(design::space::BLOCK)
             .pb(design::space::LG)
             .child(
-                design::section_head("members-status-head", "Custom status", ladder, theme).px_0(),
+                design::section_head("members-status-head", say!(custom_status), ladder, theme)
+                    .px_0(),
             ),
         false => design::section(theme)
             .id("members-status")
-            .child(design::row_title("Custom status", ladder, theme)),
+            .child(design::row_title(say!(custom_status), ladder, theme)),
     };
     section = section.relative().child(read.results.told(cx));
     let status = match &*read.status {
@@ -207,7 +208,7 @@ pub(crate) fn section(
             return section
                 .child(design::reading(
                     "members-status-reading",
-                    "Reading status",
+                    say!(reading_status),
                     theme,
                 ))
                 .into_any_element();
@@ -225,7 +226,7 @@ pub(crate) fn section(
                     .text_color(theme.muted)
                     .child(setter(status, view.names())),
             ),
-        None => section.child(design::quiet("No status set", theme)),
+        None => section.child(design::quiet(say!(no_status_set), theme)),
     };
     let Some(draft) = &read.draft else {
         if !may_edit(view, &read) {
@@ -236,14 +237,20 @@ pub(crate) fn section(
             edited(click, window, cx);
             window.focus(INPUT);
         };
-        let edit =
-            design::button("members-status-edit", "Edit status", ladder, theme, edit).small();
+        let edit = design::button(
+            "members-status-edit",
+            say!(edit_status),
+            ladder,
+            theme,
+            edit,
+        )
+        .small();
         return section.child(div().flex().child(edit)).into_any_element();
     };
     let (busy, clearing) = (draft.is_out(), draft.is_clearing());
     let entered = member.clone();
     let enter = move |_: &(), _: &mut Window, cx: &mut App| entered.update(cx, Member::save_status);
-    let input = Input::new(INPUT, &draft.text, "Custom status")
+    let input = Input::new(INPUT, &draft.text, say!(custom_status))
         .disabled(busy)
         .on_submit(enter);
     let field = design::field(input, ladder, theme)
@@ -258,18 +265,30 @@ pub(crate) fn section(
         .flex_wrap()
         .gap(design::space::SM)
         .child(
-            design::button("members-status-save", "Save status", ladder, theme, save)
-                .kind(design::Kind::Primary)
-                .enabled(!busy)
-                .busy(busy && !clearing),
+            design::button(
+                "members-status-save",
+                say!(save_status),
+                ladder,
+                theme,
+                save,
+            )
+            .kind(design::Kind::Primary)
+            .enabled(!busy)
+            .busy(busy && !clearing),
         )
         .child(
-            design::button("members-status-clear", "Clear status", ladder, theme, clear)
-                .enabled(!busy)
-                .busy(clearing),
+            design::button(
+                "members-status-clear",
+                say!(clear_status),
+                ladder,
+                theme,
+                clear,
+            )
+            .enabled(!busy)
+            .busy(clearing),
         )
         .child(
-            design::button("members-status-cancel", "Cancel", ladder, theme, cancel)
+            design::button("members-status-cancel", say!(cancel), ladder, theme, cancel)
                 .kind(design::Kind::Quiet)
                 .enabled(!busy),
         );
@@ -286,7 +305,7 @@ fn setter(status: &Status, names: &Names) -> String {
         })
         .collect();
     match parties.is_empty() {
-        true => "Set by network authority".into(),
-        false => format!("Set by {}", parties.join(", ")),
+        true => say!(set_by_network_authority).into(),
+        false => say!(set_by_parties, parties = parties.join(", ")),
     }
 }

@@ -631,7 +631,7 @@ impl Agents {
             let about = About::of(place.as_ref(), conversation);
             let at = match &place {
                 Some(place) => place_label(failing.agent, place, self.called()),
-                None => format!("conversation {conversation}"),
+                None => say!(conversation_conversation_in_text, conversation),
             };
             stopped.entry(about).or_insert_with(|| Stopped {
                 conversation,

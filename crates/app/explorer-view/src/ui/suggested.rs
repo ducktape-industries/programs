@@ -26,7 +26,7 @@ pub(super) fn suggested(view: &Explorer, cx: Cx, theme: &Theme) -> Option<impl I
         return None;
     }
     let shown = suggestions.len().min(LATEST);
-    let mut list = rows(SUGGESTIONS, words::SUGGESTIONS, view);
+    let mut list = rows(SUGGESTIONS, say!(suggestions_heading), view);
     list.scroll = view.suggested.clone();
     let list = list.goes_on(view.found.goes_on()).ranged(
         suggestions.len(),

@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use crate::oauth::{
     Meant, confirm_code, drawn, keys, meant, own_page, register, sent_back, server, standing,
 };
-use crate::pages::{Naming, Waiting, Words, naming, stopped, waiting};
+use crate::pages::{Naming, Waiting, language, naming, stopped, waiting};
 use crate::wire::{Answer, Asked, decoded, encoded, escaped};
 use halo_http::framed;
 
@@ -100,8 +100,8 @@ fn a_page_speaks_the_language_the_browser_wants_most() {
         carried: &[("state", "s\"1")],
     };
     let page = |wanted: &str| {
-        let words = Words::of(&door(&[("accept-language", wanted)]));
-        text(naming(words, "http://127.0.0.1:53211", &shown))
+        let language = language(&door(&[("accept-language", wanted)]));
+        text(naming(language, "http://127.0.0.1:53211", &shown))
     };
     let korean = page("en;q=0.4,ko-KR,ko;q=0.9");
     assert!(korean.contains("<h1>Claude &lt;Code&gt; 연결<small>claude.ai</small></h1>"));
@@ -112,8 +112,8 @@ fn a_page_speaks_the_language_the_browser_wants_most() {
 
 #[test]
 fn a_page_that_stops_shows_no_reason_a_person_cannot_use() {
-    let words = Words::of(&door(&[("accept-language", "ko")]));
-    let page = text(stopped(words, "no client --> is registered"));
+    let language = language(&door(&[("accept-language", "ko")]));
+    let page = text(stopped(language, "no client --> is registered"));
     let (seen, _) = page.split_once("<!-- ").unwrap();
     assert!(seen.contains("연결하려던 제품에서 다시 시작하세요."));
     assert!(!seen.contains("no client"));
@@ -228,15 +228,15 @@ fn a_product_is_told_its_declined_request_was_denied() {
         client: &id,
         redirect_uri: &client.redirect_uris[0],
     };
-    let words = Words::of(&door(&[]));
+    let language = language(&door(&[]));
     let base = "https://pond.example.org/lane";
-    let page = text(waiting(words, base, &asked, "428913"));
+    let page = text(waiting(language, base, &asked, "428913"));
     assert!(page.contains("<output>428913</output>"));
     assert!(page.contains(&format!("{base}/authorize/standing?request=4")));
     assert!(page.contains(&format!("client_id={id}")));
     assert!(page.contains("redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback"));
     assert_eq!(
-        redirected(standing(words, base, None, &asked)),
+        redirected(standing(language, base, None, &asked)),
         "https://claude.ai/api/mcp/auth_callback?error=access_denied&state=s1"
     );
 }

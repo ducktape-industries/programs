@@ -61,7 +61,7 @@ pub(super) fn page(
     let reader = view.me.map_or_else(Wearer::unknown, |me| faces.of(me));
     let page = design::page(
         "members-roster",
-        words::MEMBERS,
+        say!(members),
         Nav::root(reader),
         ladder,
         theme,
@@ -74,7 +74,7 @@ pub(super) fn page(
     page.trailing(design::icon_button(
         FILTER_OPEN,
         design::icon("search", ladder.icon),
-        words::FILTER,
+        say!(filter),
         ladder,
         theme,
         open_filter,
@@ -96,8 +96,8 @@ fn filter_row(
         window.focus(FILTER_OPEN);
         cx.notify();
     });
-    let input =
-        Input::new(FILTER_ID, &view.filter, words::FILTER_LABEL).placeholder(words::FILTER_HINT);
+    let input = Input::new(FILTER_ID, &view.filter, say!(filter_members))
+        .placeholder(say!(filter_by_name_or_number));
     let field = design::field(input, ladder, theme).lead("search");
     let row = design::TitleRow::default();
     design::title_row("members-roster-title", row, ladder, theme)
@@ -105,7 +105,7 @@ fn filter_row(
         .child(design::icon_button(
             "members-filter-close",
             design::icon("x", ladder.icon),
-            words::CLOSE_FILTER,
+            say!(close_filter),
             ladder,
             theme,
             close,
@@ -210,7 +210,7 @@ fn list(view: &Members, cx: &mut Context<Members>, ladder: &Ladder, theme: &Them
     }
     let shown = view.laid.members().count();
     let cursor = view.cursor.filter(|place| *place < shown);
-    let list = design::composite("members-list", Role::ListBox, words::MEMBERS)
+    let list = design::composite("members-list", Role::ListBox, say!(members))
         .active(cursor.unwrap_or(0), shown)
         .on_move(cx.processor(|view: &mut Members, place: usize, _, cx| {
             view.laid.reveal(place);
@@ -287,7 +287,7 @@ fn member_row(
     let number = row.number;
     let me = view.me == Some(number);
     let manager = (row.manager()).map(|manager| name_or_number(view.names(), manager));
-    let managed_by = (manager.as_ref()).map(|name| format!("{} {name}", words::MANAGED_BY));
+    let managed_by = (manager.as_ref()).map(|name| say!(managed_by_name, name));
     let (tail, what) = match standing_badge("members-row-standing", row, ladder, theme) {
         Some(badge) => (badge.into_any_element(), row.life()),
         None => {
@@ -296,7 +296,7 @@ fn member_row(
             (tail.into_any_element(), word)
         }
     };
-    let description = [me.then_some(words::YOU), managed_by.as_deref(), Some(what)]
+    let description = [me.then_some(say!(you)), managed_by.as_deref(), Some(what)]
         .into_iter()
         .flatten()
         .collect::<Vec<_>>()

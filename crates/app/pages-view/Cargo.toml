@@ -41,6 +41,9 @@ fence-view = { path = "../../sdk/fence-view" }
 # a frozen version drawn as the document it is
 markdown = { path = "../../sdk/markdown" }
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 chat = { path = "../chat" }
 conversations = { path = "../conversations" }

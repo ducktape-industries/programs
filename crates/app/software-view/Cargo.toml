@@ -43,6 +43,9 @@ release-contract = { path = "../release/contract" }
 updates-contract = { path = "../updates/contract" }
 serde.workspace = true
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 # a code's rows laid out as the app lays them
 view = { path = "../../sdk/view", features = ["laid"] }

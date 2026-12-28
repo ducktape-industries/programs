@@ -76,7 +76,7 @@ impl Files {
         }
         self.linked_in_the_card()?;
         let reading =
-            || to_come::few_lines("files-card-reading", words::READING, k).into_any_element();
+            || to_come::few_lines("files-card-reading", say!(reading), k).into_any_element();
         let shown = match self.page().clone() {
             Route::File(path) => self.file_card(&path, cx, k),
             Route::Folder(path) => {
@@ -116,12 +116,12 @@ impl Files {
         let Some(file) = self.file_at(path) else {
             return match self.file_shown().failed() {
                 Some(refusal) => to_the_sides(vec![ui::refused("files-file", refusal, cx, k)]),
-                None => to_come::few_lines("files-file-reading", words::READING_FILE, k)
+                None => to_come::few_lines("files-file-reading", say!(reading_file), k)
                     .into_any_element(),
             };
         };
         let Some(entry) = file.file() else {
-            let gone = design::quiet(words::GONE, &k.theme).id("files-gone");
+            let gone = design::quiet(say!(nothing_is_at_this_path), &k.theme).id("files-gone");
             return gone.into_any_element();
         };
         let refusal = self.file_shown().refused();

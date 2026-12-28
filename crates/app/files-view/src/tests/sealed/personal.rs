@@ -106,12 +106,12 @@ fn at_a_lost_folder(net: &Network) -> (TestAppContext, TestAppContext) {
     laptop.run_until_parked();
     open(&mut laptop);
     assert!(
-        laptop.has_text(words::PERSONAL_LOST),
+        laptop.has_text(say!(none_of_your_devices_can)),
         "{:?}",
         laptop.texts()
     );
     assert!(
-        !laptop.has_text(words::EMPTY_FOLDER),
+        !laptop.has_text(say!(nothing_here_yet)),
         "a folder it cannot open is not said to be empty: {:?}",
         laptop.texts()
     );
@@ -172,13 +172,13 @@ fn a_personal_folder_no_device_can_open_is_deleted_and_started_again_at_a_press(
     press(&mut laptop, "files/sealed/delete");
     assert_eq!(folder(&net).personal.verifier, first, "a press only asks");
     press(&mut laptop, "files/sealed/delete-cancel");
-    assert!(laptop.has_text(words::PERSONAL_LOST_DELETE));
+    assert!(laptop.has_text(say!(delete_them_and_start_again)));
     slides(&mut laptop);
     let now = folder(&net);
     assert_eq!(now.folder, "/home/dev/Personal");
     assert_ne!(now.personal.verifier, first);
     assert!(
-        !laptop.has_text(words::PERSONAL_LOST),
+        !laptop.has_text(say!(none_of_your_devices_can)),
         "{:?}",
         laptop.texts()
     );
@@ -204,7 +204,7 @@ fn keeping_the_files_shows_that_press_alone_until_the_new_folder_stands() {
     lets_its_ops_go(&laptop, &net);
     let next = words::kept_beside("Personal-2");
     for drawn in drawn_until_it_rests(&mut laptop) {
-        let stands = [words::PERSONAL_LOST, next.as_str()];
+        let stands = [say!(none_of_your_devices_can), next.as_str()];
         let shown = drawn.iter().filter(|text| stands.contains(&text.as_str()));
         assert_eq!(shown.count(), 1, "{drawn:?}");
     }
@@ -217,16 +217,16 @@ fn starting_over_says_it_deletes_until_the_new_folder_is_open() {
     let (_, mut laptop) = at_a_lost_folder(&net);
     holds_its_ops(&laptop);
     slides(&mut laptop);
-    assert!(laptop.has_text(words::DELETING), "{:?}", laptop.texts());
+    assert!(laptop.has_text(say!(deleting)), "{:?}", laptop.texts());
     assert!(!is_busy(&laptop, "files/sealed/act"));
     assert!(is_off(&laptop, "files/sealed/act"));
     lets_its_ops_go(&laptop, &net);
     for drawn in drawn_until_it_rests(&mut laptop) {
-        let stands = [words::DELETING, words::EMPTY_FOLDER];
+        let stands = [say!(deleting), say!(nothing_here_yet)];
         let shown = drawn.iter().filter(|text| stands.contains(&text.as_str()));
         assert_eq!(shown.count(), 1, "{drawn:?}");
     }
-    assert!(laptop.has_text(words::EMPTY_FOLDER));
+    assert!(laptop.has_text(say!(nothing_here_yet)));
 }
 
 #[test]
@@ -265,11 +265,11 @@ fn a_folder_an_app_keeps_settings_in_is_listed_as_sealed_and_says_what_it_is() {
     press(&mut laptop, "files/place/home");
     let row = laptop.interactivity("files/entry/Personal-sidebar");
     let said = row.aria.label.clone().expect("a row says what it draws");
-    assert!(said.contains(words::SEALED), "{said}");
+    assert!(said.contains(say!(sealed)), "{said}");
     assert!(!said.contains("item"), "{said}");
     press(&mut laptop, "files/entry/Personal-sidebar");
     assert!(
-        laptop.has_text(words::SETTINGS_FOLDER),
+        laptop.has_text(say!(app_keeps_your_settings_here)),
         "{:?}",
         laptop.texts()
     );
@@ -286,7 +286,7 @@ fn a_folder_an_app_keeps_settings_in_is_listed_as_sealed_and_says_what_it_is() {
     });
     laptop.run_until_parked();
     assert!(
-        laptop.has_text(words::ANOTHERS_FOLDER),
+        laptop.has_text(say!(sealed_for_someones_own_devices)),
         "{:?}",
         laptop.texts()
     );

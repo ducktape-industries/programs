@@ -8,8 +8,6 @@ use std::mem::discriminant;
 use view::Modifiers;
 
 pub const OBJECTS: &str = "objects";
-const NOTHING_TO_JOIN: &str = "Connecting needs two shapes on the board.";
-const NEEDS_A_POINTER: &str = "Drawing by hand and the eraser need a pointer. Enter places shapes.";
 
 fn facing(scene: &Scene, id: u64, there: Point) -> End {
     let area = scene.area(id).unwrap_or(Area {
@@ -95,11 +93,13 @@ impl Sketches {
                 e.panel = Panel::Ends;
                 if e.listed().len() < 2 {
                     e.panel = Panel::None;
-                    e.notice = Some(Notice::Said(NOTHING_TO_JOIN.to_owned()));
+                    e.notice = Some(Notice::Said(
+                        say!(connecting_needs_two_shapes_on).to_owned(),
+                    ));
                 }
             }
             Tool::Draw(Kind::Stroke) | Tool::Erase => {
-                e.notice = Some(Notice::Said(NEEDS_A_POINTER.to_owned()));
+                e.notice = Some(Notice::Said(say!(drawing_by_hand_and_eraser).to_owned()));
             }
             Tool::Draw(kind) => {
                 let at = e.free_place();

@@ -448,8 +448,8 @@ impl Huddle {
                 Err(refusal) => return view.call_failed(&refusal.message, cx),
             };
             match call {
-                None => view.no_call_behind(words::NO_SUCH_CALL, cx),
-                Some(call) if call.ended.is_some() => view.no_call_behind(words::CALL_ENDED, cx),
+                None => view.no_call_behind(say!(there_is_no_such_call), cx),
+                Some(call) if call.ended.is_some() => view.no_call_behind(say!(call_ended), cx),
                 Some(call) => view.arrive_known(id, call, me, cx),
             }
         });
@@ -803,7 +803,7 @@ impl Huddle {
         match call {
             None | Some(huddle_contract::Call { ended: Some(_), .. }) => {
                 self.door = None;
-                self.say(words::CALL_ENDED.into(), About::Press);
+                self.say(say!(call_ended).into(), About::Press);
             }
             Some(call) if call.asked(me) => {
                 self.door = None;
@@ -1288,7 +1288,7 @@ impl Huddle {
         if let Some(ringing) = self.ringing.ready_mut() {
             ringing.retain(|listed| listed.id != id);
         }
-        self.telling.results.say(words::DECLINED);
+        self.telling.results.say(say!(declined));
         self.send(Op::Decline { call: id }, cx);
         cx.notify();
     }
@@ -1490,7 +1490,7 @@ impl Huddle {
         }
         self.leave(cx);
         let said = match refusal.code == ::program::code::WRONG_STATE {
-            true => words::CALL_ENDED.to_owned(),
+            true => say!(call_ended).to_owned(),
             false => words::stands(&refusal.message),
         };
         self.tell(said, About::Press, cx);
@@ -1667,13 +1667,13 @@ impl Huddle {
     fn awaits(&self) -> Option<&'static str> {
         let call = self.call.as_ref()?;
         if self.away() {
-            return Some(words::RECONNECTING);
+            return Some(say!(reconnecting));
         }
         if matches!(self.mic_state.track, TrackState::Ended { .. }) {
-            return Some(words::NO_WAY_IN);
+            return Some(say!(call_cant_be_reached_through));
         }
         let camera = self.camera_placed() && down(&self.camera_state);
-        (self.out(call) || camera || call.connecting()).then_some(words::CONNECTING)
+        (self.out(call) || camera || call.connecting()).then_some(say!(connecting))
     }
 
     /// Whether the room's line waits on a track, and so spins.
@@ -1766,8 +1766,8 @@ impl Huddle {
                 Err(_) => false,
             };
             let said = match ended {
-                true => words::CALL_ENDED,
-                false => words::OUT_OF_IT,
+                true => say!(call_ended),
+                false => say!(you_are_no_longer_in),
             };
             view.tell(said.into(), About::Press, cx);
         })
@@ -1876,7 +1876,7 @@ fn start_post(call: &str) -> String {
 
 /// The key of the node this app is connected to, or why it does not read.
 fn node_key(status: NodeStatus) -> Result<[u8; 32], String> {
-    <[u8; 32]>::try_from(status.identity).map_err(|_| words::NO_ANSWER.into())
+    <[u8; 32]>::try_from(status.identity).map_err(|_| say!(no_answer_came_back).into())
 }
 
 /// Sends `op` at once, so ops and the farewell leave in the order they were asked, and lands how it
@@ -1908,8 +1908,8 @@ fn refused(ended: &Ended) -> Option<String> {
     match ended {
         Ended::Applied(_) => None,
         Ended::Refused(refusal) | Ended::Unsent(refusal) => Some(refusal.message.clone()),
-        Ended::Lost => Some(words::NO_BLOCK.into()),
-        Ended::Unknown => Some(words::NO_ANSWER.into()),
+        Ended::Lost => Some(say!(network_didnt_take_it_in).into()),
+        Ended::Unknown => Some(say!(no_answer_came_back).into()),
     }
 }
 

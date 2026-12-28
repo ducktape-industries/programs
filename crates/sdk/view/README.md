@@ -1552,8 +1552,8 @@ naming one the app lacks), `TINT` (the colour of its tile
 where a list of programs shows it: a `Tint` by name, `Tint::Blue`, whose light
 and dark values are `design::tile`'s, which a view reads as `theme.tile(tint)`
 and the app reads too; `Tint::None` by default, the neutral
-tile), `SPEAKS` (the languages it is written in beside English, `&[]` by default,
-"The language a view speaks"), `CAPABILITIES` (the `methods::Capability`
+tile), `PACK` (what it says, in every language it brings; `None` by default, for a view written in
+English alone, "The language a view speaks"), `CAPABILITIES` (the `methods::Capability`
 halves of the kinds it asks through, `&[]` by default: a method whose
 capability is not listed is refused `undeclared_capability`; a view lists no
 programs: it addresses any one by its `Program`'s `NAME` with `op.submit`,
@@ -1612,7 +1612,7 @@ A key that does something of the view's own is a `Shortcut`, a const named once 
 another key or none there, with no word of the view in the app:
 
 ```rust
-const PEN: Shortcut = Shortcut::new("tool/pen", Words::new("Pen", "펜"), &["d"]).while_not_typing();
+const PEN: Shortcut = Shortcut::new("tool/pen", sentences::pen, &["d"]).while_not_typing();
 impl View for Board {
     const SHORTCUTS: &'static [Shortcut] = &[Shortcut::BOLD, PEN];
 }
@@ -1719,48 +1719,98 @@ and only then lets the host answer; another opens the view anew over the same st
 
 ## The language a view speaks
 
-**A new view is written in English alone**: its words are plain strings and `SPEAKS` stays at its default. The way
-below writes every language into the view's own code, so each language more is an edit of every sentence of
-every view, and a new build of each. So it is not spread: no further view takes Korean by it, and no view a
-third language, until translations have a place outside a view's code, which is not designed yet. Only a
-shortcut's name is a `Words` in every view, since the app says it (The person's shortcuts). What follows is for
-a view that has its Korean already and keeps it: there every sentence, a new one too, is in both languages.
+A view says each sentence by its name, and what the sentence says is data. So a language is added, and a line worded
+better, with no edit of a view: the lines we bring stand in the crate's `pack/`, and those a network puts stand in its
+`profile`.
 
-Such a view says so: `const SPEAKS: &'static [Tongue] = &[Tongue::Korean];`.
-From then on it speaks its reader's language (`src/tongue.rs`, over the design crate's): the first of those they read, as the host
-tells them, that the view is written in, and English where it is written in none. The language stands
-for the whole tick, from its first event to its frame, and nothing hands it along: a helper ten calls down
-from a render says its words as the render does. When the reader changes their language the view is drawn
-again whole, with nothing `cx.memo` or a child kept.
+**What a crate says is in its `pack/` folder.** `pack/en.json` holds the English of each sentence by its name, under
+whether a network may word it, and a file beside it each other language, today `pack/ko.json`, where a name has two texts:
+the English it was translated from and its line. A letter of another script in `en.json` stops the build, since every
+language is translated from it.
 
-- **Words are written in both languages where they are said.** `says!("Nothing here yet", "아직 아무것도
-  없습니다")` gives the one spoken; its two sides are expressions of one type, and only the one spoken is
-  run: `says!(format!("{count} rooms"), format!("방 {count}개"))`. A name that is a constant, or that more
-  than one place says, is a `Words`: `const DESK: Words = Words::new("Desk", "데스크")`. It goes wherever a label or a
-  child does, reads as a `&str` (`&DESK`) and is written into a sentence (`format!("{DESK} · {n}")`), each time in
-  the language spoken then. `Words::as_is(..)` is the same to everyone: a product's name, a command, words an
-  agent is sent. What is sent to be kept, and so read by everyone alike (a post, a commit's message, a policy's
-  name, a link's words in a page), is worded in one of them:
-  `Tongue::English.saying(|| design::sentence(&refusal))`.
-- **A Korean sentence is not the English one with its words changed.** What a count, a name and a verb do
-  to each other differs, so a sentence is written whole on each side and never joined from translated parts. The
-  particle after a word the sentence is given follows how that word ends: `particle::object(&name)` is
-  `구름을` and `오리를`, and `subject`, `topic`, `with` and `toward` are 이/가, 은/는, 과/와 and 으로/로.
-- **State keeps what happened, not the sentence about it**: an enum, a count, a `Words`. A sentence kept as a
-  `String` stays in the language it was made in.
-- **What is not the view's own is not translated**: what people wrote, a program's name, a refusal a program worded.
-  The manifest (`NAME`, `DESCRIPTION`, `GROUP`, `CREATES`) has one language, since the host reads it once for everyone.
-- **The SDK's own words follow the view.** An age, a day, Try again, what a screen reader hears of a list
-  are Korean in a view that speaks Korean and English in one that does not, so no screen is half of each.
-- **A sentence cannot lose its Korean unseen.** Whatever takes words takes a bare string, so no type refuses one.
-  `tools/check-tongues.py` does, on every change (`lint`): in a crate that speaks both languages, a string of
-  words outside a pair is red, by file and line. It passes over what no reader sees: a test, a panic, a log (`log_..`,
-  `.._logged`) and the manifest. It takes a lone small word for an id unless a number counts it (`design::plural`), and does not read a view whose `SPEAKS` says English alone (its shortcuts are named in both all the same, for the app's own page), nor a crate without a view that pairs nothing yet; the view's own test finds those on a frame: `cx.simulate_locale(&["ko-KR"])`, then
-  `cx.left_in_english(&[..])` is every text and name the frame still says in Latin letters beside those given,
-  the test's own names and the ones a Korean sentence keeps (a key, a program, `@channel`), and it is empty (`crates/app/sidebar-view/src/tests/korean.rs`).
+```json
+{
+  "a_network_may_word": { "left_the_room": "{who} left {rooms, plural, one {# room} other {# rooms}}" },
+  "no_network_may_word": { "approve": "Approve" }
+}
+```
+```json
+{ "left_the_room": ["{who} left {rooms, plural, one {# room} other {# rooms}}", "{who, particle, 이/가} 방 {rooms}개에서 나갔습니다"] }
+```
 
-A piece that says something of its own whatever view it stands in, as the page of a network that is away, asks
-its reader's language itself, `view::read_in(window)`, and says it by `says!(tongue; english, korean)`.
+A line is ICU MessageFormat: `{name}` for a value, `{count, plural, one {# room} other {# rooms}}` for a count, whose forms
+are the language's own by Unicode's CLDR, `{count, number}` for one grouped by thousands, `{name, particle, 이/가}` for
+the particle a Korean word takes, and `{name, lower}` for a label an English sentence writes small (`crates/lib/language`).
+A value takes one of these at a time. A sentence that takes no value stands as it is read, with no sign quoted. None begins
+or ends with a space, which a translation loses: a space between two sentences stands in the code.
+
+**Its build script reads the pack.** The crate names `sentences` in `[build-dependencies]`, and its whole `build.rs` is one
+call. `lib.rs` opens with the macros and ends with the pack.
+
+```rust
+fn main() {
+    sentences::build();
+}
+```
+```rust
+#[macro_use(as_is, say)]
+extern crate view as _;
+..
+view::sentences!();
+```
+
+A crate that draws nothing (a program that words its answers, the founding) does the same with `design`, and says what it
+says in its reader's language: `sentences::PACK.speech(&languages).saying(|| say!(..))`.
+
+The build fails, naming every line at once, where a language leaves a sentence out, has one that is no more, translates an
+English that has changed, takes a value the English does not give or leaves out one it shows. So whoever changes a sentence
+changes it in each language we bring, in the same change.
+
+**Code says a sentence by its name.** `say!(save)` is its text, and `say!(left_the_room, who, rooms = left.len())` one with
+values. A name or a value that is wrong does not compile, nor does a count that is no number, and a name nothing says is a
+warning. Where a name is held rather than said, as in a constant or a shortcut, it is a `Words`: `crate::sentences::save`.
+`Words` goes wherever a label or a child does, reads as a `&str` and says itself in the language spoken then.
+
+- **The view names its pack**: `const PACK: Option<&'static Pack> = Some(&crate::sentences::PACK);`. A crate with a pack
+  does not compile without it. The view then speaks the first of its reader's languages, as the host tells them, that its
+  pack has or its network has put, and English where there is none (`src/speech.rs`). The language stands for the whole tick,
+  and nothing hands it along: a helper ten calls down from a render says its words as the render does. When the language or
+  a line moves, the view is drawn again whole, with nothing `cx.memo` or a child kept.
+- **The network's lines are asked for by the kit.** A view with a pack reaches `program` and `store` for them without
+  declaring either. It asks `profile` which of the crates it said sentences of have lines, reads those whose revision moved,
+  and keeps them on the device, so it opens the next time in the words it closed in. A sentence with no line of the network's
+  is said as the crate brings it. Where the reader's first language is none the view brings, nothing is drawn until the
+  network says whether it has it; a refusal and an unreachable node are such an answer. The view that lays out the
+  person's search window (`Capability::Spotlight`) asks no network and says what its pack brings: it is told what every
+  network found, so it may declare nothing that could pass any of it on.
+- **A sentence no network may word** (`no_network_may_word`) says what its crate brings, whatever a network puts: what a
+  person signs, votes for, allows, installs, deletes, leaves, stops, shows of a secret or gives away, the question before
+  it, and what tells them who may. Whoever could word that button could have a person press it for another. Which it is
+  stands with the sentence, so it holds on every screen that says it, and the build refuses one that stands under neither.
+  Where in doubt, no network may word it. The crates of a program that answers with words, which read no network's lines,
+  have all of theirs there.
+- **A sentence is whole.** What a count, a name and a verb do to each other differs by language, so a sentence is never
+  joined from translated parts. One that differs by a case is a sentence for each case.
+- **State keeps what happened, not the sentence about it**: an enum, a count, a `Words`. A sentence kept as a `String` stays
+  in the language it was made in. Text a view keeps for speed is kept under `sentence::spoken()`, which is another whenever
+  any sentence says something else.
+- **What no reader is to read otherwise is `as_is!`**: `as_is!("git push {to}", to = address)`. A command to type, a prompt,
+  what is sent to an agent and a language's own name stand the same for every reader, since a translated command does not
+  run. An id, a glyph's name, a key and what is compared with data are no sentence either: one that followed the language
+  would lose the focus or the link that hangs on it. A log and a panic are for who builds, in English.
+- **What is not the view's own is not translated**: what people wrote, a program's name, a refusal a program worded. The
+  manifest (`NAME`, `DESCRIPTION`, `GROUP`, `CREATES`) is English, since the host reads it once for everyone. What is sent
+  to be kept, and so read by everyone alike (a post, a commit's message, a policy's name), is said in English:
+  `sentence::in_english(|| say!(..))`.
+- **A sentence cannot stay out of the pack unseen.** `tools/check-sentences.py` refuses, on every change (`lint`), a string of
+  words in the code of a crate that has a pack, by file and line. It passes over what no reader sees: a test, a panic, a log
+  (`log_..`, `.._logged`) and the manifest.
+- **A test reads what a reader does.** `cx.simulate_locale(&["ko-KR"])` before the view opens has it speak Korean, and
+  `cx.left_in_english(&[..])` is every text and name the frame still says in Latin letters beside those given. A network that
+  puts lines is a handler for `Query<profile_contract::Contract>` (`src/tests/speech.rs`); with none, no line is put.
+
+A view with no `pack/` is written in English in its own code and speaks English to everyone. That is what a program made
+elsewhere may do; every view in this repository has a pack.
 
 ## Child entities
 
@@ -2270,6 +2320,10 @@ followed by a comma, or empty for none (`manifest::shared_lanes`, since level 12
 `/` each, or the build fails); the line list is
 `manifest::LINES`, part of `schema.txt`).
 
+What the view says rides in its code too. Each crate that has a pack writes its sentences, by name with their
+English, as a line of JSON into the section `ducktape.words`, which the packer puts beside the manifests. Whoever
+translates what a network runs reads it there (`programs`' `Carried`), and puts lines with `profile`'s `Say`.
+
 `export_view!(View, dress)` exports a view that several crates draw differently: `dress` is a
 `fn(&mut View)` run on the view as it is made and as it is restored, before anything reads or draws,
 so a crate of one line names its own look of a view a library keeps (`agents-work-view`,
@@ -2526,9 +2580,10 @@ NOTIFIER (`src/notifier.rs`), not in its pane's view: the app runs one per
 program on the network in hand, whatever panes are open, so a notice is
 posted once however many panes there are, and with none.
 
-A notifier is a `Notifier` (`NAME`, `CAPABILITIES`, `new`)
+A notifier is a `Notifier` (`NAME`, `CAPABILITIES`, `PACK`, `new`)
 built with the view's own `Context`: it follows, lands, asks the host and
-keeps a store as a view does, and draws nothing. `export_notifier!(N)`,
+keeps a store as a view does, and draws nothing. One with a `PACK` says each sentence in the person's language
+(`host.locale`), as a view does ("The language a view speaks"). `export_notifier!(N)`,
 called beside `export_view!` in the view's crate, writes its two exports
 (`notify_init`/`notify_tick`: borsh answers in, a borsh `Turn` out,
 `view-wire/src/notifier.rs`) and its manifest (`ducktape.notify.manifest`)

@@ -41,6 +41,9 @@ serde.workspace = true
 # a tool call's input is JSON: the file a files_write names
 serde_json.workspace = true
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [dev-dependencies]
 harness = { path = "../harness" }
 halo-contract = { path = "../../system/halo/contract" }

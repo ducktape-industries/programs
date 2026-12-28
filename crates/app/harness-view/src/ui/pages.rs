@@ -69,7 +69,7 @@ impl Agents {
 
     pub(in crate::ui) fn agents_tab_that_stands(&self) -> &'static str {
         match (self.usage().tab, self.setup_draft.agent) {
-            (Tab::Setup, Some(_)) => "Setup to change",
+            (Tab::Setup, Some(_)) => say!(setup_to_change),
             (tab, _) => tab.label(),
         }
     }

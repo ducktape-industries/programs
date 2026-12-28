@@ -5,6 +5,10 @@
 //! Words: the host is the app that runs the view. A program is the code on
 //! the node the view talks to, here identity. The reader is whoever looks
 //! at the view. A refusal is an `Error` in place of an answer.
+
+#[macro_use(say)]
+extern crate view as _;
+
 use identity_contract::{Contract as Identity, Kind};
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
@@ -32,6 +36,7 @@ struct Agent {
 impl View for Agents {
     const NAME: &'static str = "Agents";
     const DESCRIPTION: &'static str = "The agents your account manages.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const CAPABILITIES: &'static [Capability] =
         &[Capability::Host, Capability::Program, Capability::Op];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
@@ -114,23 +119,27 @@ impl Render for Agents {
         let ladder = &window.ladder();
         let creating = self.creating.is_some();
         let name = design::field_box(
-            Input::new("name", &self.name, "Name of the new agent"),
+            Input::new("name", &self.name, say!(name_of_new_agent)),
             ladder,
             &theme,
         )
         .flex_1()
-        .placeholder("Agent name")
+        .placeholder(say!(agent_name))
         .disabled(creating)
         .on_submit(cx.listener(|view: &mut Agents, _: &(), _, cx| view.create(cx)));
         let pressed = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.create(cx));
-        let label = if creating { "Creating" } else { "Create" };
+        let label = if creating {
+            say!(creating)
+        } else {
+            say!(create)
+        };
         let create = design::button("create", label, ladder, &theme, pressed)
             .kind(design::Kind::Primary)
-            .turns(["Create", "Creating"])
+            .turns([say!(create), say!(creating)])
             .busy(creating);
         let agents = match &*self.agents {
             Loadable::Idle | Loadable::Loading(_) => {
-                design::coming("example-reading", "Reading", ladder, &theme)
+                design::coming("example-reading", say!(reading), ladder, &theme)
                     .inset()
                     .names(design::Lead::Nothing, design::placeholder::PAGE)
                     .build()
@@ -145,8 +154,8 @@ impl Render for Agents {
                 design::empty_state(
                     "no-agents",
                     "bot",
-                    "No agents yet",
-                    "Name one above.",
+                    say!(no_agents_yet),
+                    say!(name_one_above),
                     ladder,
                     &theme,
                 )
@@ -348,3 +357,5 @@ mod tests {
         assert!(!cx.has_text("Scout"), "{:?}", cx.texts());
     }
 }
+
+view::sentences!();

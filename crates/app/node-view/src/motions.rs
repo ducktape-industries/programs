@@ -4,7 +4,7 @@ use view::design::Kind;
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use crate::{Nodes, words};
+use crate::Nodes;
 use view::design::Ladder;
 
 const WORDS: Rems = design::rem(200.);
@@ -51,13 +51,13 @@ pub(crate) fn confirm(
                     .child(
                         div()
                             .text_size(design::text::SECONDARY)
-                            .child(words::ENACTS_NOW),
+                            .child(say!(your_vote_reaches_quorum_this)),
                     ),
             )
             .child(
                 design::button(
                     "nodes-confirm-yes",
-                    words::VOTE_AND_ENACT,
+                    say!(vote_and_enact),
                     ladder,
                     theme,
                     yes,
@@ -65,7 +65,7 @@ pub(crate) fn confirm(
                 .kind(Kind::Primary),
             )
             .child(
-                design::button("nodes-confirm-no", words::NOT_NOW, ladder, theme, no)
+                design::button("nodes-confirm-no", say!(not_now), ladder, theme, no)
                     .kind(Kind::Outline),
             ),
     )
@@ -73,7 +73,7 @@ pub(crate) fn confirm(
 
 pub(crate) fn sending(view: &Nodes, theme: &Theme) -> Option<Div> {
     view.voting.sends().then(|| {
-        let line = design::under_way("nodes-voting", words::VOTING, theme)
+        let line = design::under_way("nodes-voting", say!(sending_your_vote), theme)
             .px(design::space::BLOCK)
             .min_h(design::size::CONTROL)
             .bg(theme.surface);
@@ -118,7 +118,7 @@ pub(crate) fn outcome(
             .child(design::icon_button(
                 "nodes-outcome-dismiss",
                 design::icon("x", ladder.icon),
-                words::DISMISS,
+                say!(dismiss),
                 ladder,
                 theme,
                 put_away,

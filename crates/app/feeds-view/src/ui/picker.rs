@@ -86,20 +86,14 @@ pub(super) fn button(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> Div {
     let toggled = cx.listener(move |view: &mut Feeds, _: &ClickEvent, _, cx| {
         view.toggle_picker(what, 0, cx);
     });
-    let button = design::button(
-        what.id(),
-        words::ASK_AGENT,
-        look.ladder,
-        look.theme,
-        toggled,
-    )
-    .kind(design::Kind::Primary)
-    .drops(view.picks(what).is_some());
+    let button = design::button(what.id(), say!(ask_agent), look.ladder, look.theme, toggled)
+        .kind(design::Kind::Primary)
+        .drops(view.picks(what).is_some());
     let control = div()
         .relative()
         .child(button)
         .children(anchor(view, what, cx));
-    let list = list(view, what, words::ASK_AGENT, look, cx);
+    let list = list(view, what, say!(ask_agent), look, cx);
     design::picker_with(control, list)
 }
 
@@ -140,7 +134,7 @@ fn choices(view: &Feeds, what: What, look: Look, cx: &mut Context<Feeds>) -> Vec
             let offered = view.rooms_offered().into_iter().enumerate();
             let rooms = offered.map(|(index, room)| {
                 let said = room.as_ref().map(|room| format!("#{}", room.name));
-                let said = said.unwrap_or_else(|| words::NO_ROOM.to_owned());
+                let said = said.unwrap_or_else(|| say!(no_room).to_owned());
                 let is_picked = room.as_ref().map(|room| &room.id) == picked.as_ref();
                 let pick = move |view: &mut Feeds, cx: &mut Context<Feeds>| {
                     view.pick_room(room.clone(), cx);
@@ -198,9 +192,9 @@ fn list(
     });
     let closed = cx.listener(|view: &mut Feeds, _: &(), _, cx| view.close_picker(cx));
     let placeholder = match what {
-        What::Tells => words::SEARCH_ROOMS,
-        What::Agent => words::SEARCH_AGENTS,
-        What::Part(_) | What::Reads => words::SEARCH,
+        What::Tells => say!(search_rooms),
+        What::Agent => say!(search_agents),
+        What::Part(_) | What::Reads => say!(search),
     };
     let list = design::picker_list(
         what.id(),

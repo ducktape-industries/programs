@@ -8,7 +8,6 @@ use serde_json::Value;
 use crate::spoken::Words;
 
 const GATHER: &str = "gather";
-const POSTING: &str = "posting a message";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Call {
@@ -96,7 +95,7 @@ fn does(tool: &str, part: &GistPart, told: &[GistTold]) -> (String, Option<ToolK
             kind,
         } if of == part => Some((doing.clone(), *kind)),
         GistTold::Posted { part: of, .. } if of == part => {
-            Some((POSTING.to_owned(), Some(ToolKind::Writes)))
+            Some((say!(posting_message).to_owned(), Some(ToolKind::Writes)))
         }
         _ => None,
     });
@@ -165,7 +164,7 @@ impl Wrote {
         let from = sources(&cited);
         let text = match from.is_empty() {
             true => text,
-            false => format!("{text}\n\nSources: {}", from.join(", ")),
+            false => say!(text_sources_from, text, from = from.join(", ")),
         };
         (!text.trim().is_empty()).then(|| Entry::said(Voice::Wrote, &text))
     }

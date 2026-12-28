@@ -11,7 +11,7 @@ use view::methods::HostRandom;
 use view::prelude::*;
 
 use crate::member::{Held, Mailboxes, Slot, place};
-use crate::{send, words};
+use crate::send;
 
 pub(crate) type Secrets = BTreeSet<(u32, [u8; mail::sealing::KEY])>;
 
@@ -275,7 +275,10 @@ async fn post(host: &Host, held: &Held, ring: Keyring) -> Result<(), Error> {
     let place = place(ring.mailbox);
     match conversations_sealed::post::<Mailboxes>(host, held, &place, false, post).await? {
         Posted::Sent(sent) => sent.taken(),
-        Posted::Unseated => Err(Error::new("wrong_state", words::DEVICE_WAITS)),
+        Posted::Unseated => Err(Error::new(
+            "wrong_state",
+            say!(this_device_waits_for_another),
+        )),
     }
 }
 
@@ -305,7 +308,7 @@ async fn done(
         Act::Make { n, .. } => {
             let drawn = host.ask::<HostRandom>(mail::sealing::KEY as u32).await?;
             let made = <[u8; mail::sealing::KEY]>::try_from(drawn.as_slice())
-                .map_err(|_| Error::new("host_fault", words::TOO_FEW_BYTES))?;
+                .map_err(|_| Error::new("host_fault", say!(this_device_gave_too_few)))?;
             secrets.insert((n, made));
             post(&host, &held, Keyring { mailbox, secrets }).await
         }

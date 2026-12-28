@@ -99,8 +99,8 @@ pub(super) fn copy_link(view: &Explorer, route: &Route, cx: Cx, k: &Look) -> Opt
     Some(
         design::icon_button(
             COPY_LINK,
-            design::done_icon("link", words::LINK_COPIED, answer, side, theme),
-            "Copy link",
+            design::done_icon("link", say!(link_copied), answer, side, theme),
+            say!(copy_link),
             &k.ladder,
             &k.theme,
             copy,
@@ -174,7 +174,7 @@ pub(super) fn note(view: &Explorer, cx: Cx, k: &Look) -> Option<Div> {
     let line = |press: design::PutAway| {
         let dismiss = Act {
             id: "explorer-note-dismiss",
-            label: "Dismiss",
+            label: say!(dismiss),
             press,
         };
         notice("explorer-note", words, tone, Some(dismiss), k)
@@ -492,8 +492,14 @@ fn block_line(block: &BlockRow, cx: Cx, k: &Look) -> Stateful<Div> {
         words::tx_count(block.txs as u64),
         spoken_ago(block.time, cx)
     );
-    let row =
-        opens(row, format!("Block {height}"), Route::Block(height), cx, k).aria_description(says);
+    let row = opens(
+        row,
+        say!(block_height_plain, height),
+        Route::Block(height),
+        cx,
+        k,
+    )
+    .aria_description(says);
     let words = title_and_caption(
         mono(grouped(height))
             .text_type(k.ladder.body)
@@ -604,7 +610,7 @@ fn reading_line(index: usize, k: &Look) -> Stateful<Div> {
     let caption = design::placeholder::caption_at(index);
     let words = design::row_words(design::placeholder::line(k.ladder.body, title, fill))
         .child(design::placeholder::line(k.ladder.caption, caption, fill));
-    let shapes = design::placeholder::region("reading", words::READING_TX, words);
+    let shapes = design::placeholder::region("reading", say!(reading_transaction), words);
     tx_row(format!("explorer-tx-reading-{index}"), k).child(shapes.flex_1())
 }
 
@@ -637,7 +643,7 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
         .child(div().min_w_0().truncate().child(did.clone()));
     let beside = match who {
         Who::Signer => signer_words(view, &tx.signer),
-        Who::Block => format!("block {}", grouped(tx.height)),
+        Who::Block => say!(block_height_in_text, height = tx.height),
     };
     let beside = match k.ladder.narrow | beside.is_empty() {
         true => beside,
@@ -689,10 +695,11 @@ fn ran_line(
         Some(applied) => {
             activity_contract::view::label(ran.target, applied, &grouped(height), position)
         }
-        None => format!(
-            "{}, block {} · {position}",
-            abi::shown_name(ran.target),
-            grouped(height)
+        None => say!(
+            target_block_height_position,
+            target = abi::shown_name(ran.target),
+            height,
+            position
         ),
     };
     let signed = words::signed_by(&signer_words(view, ran.signer), spoken_ago(ran.time, cx));

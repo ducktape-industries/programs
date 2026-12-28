@@ -31,7 +31,7 @@ pub(crate) fn quiet_line(text: &'static str, theme: &Theme) -> Div {
         .child(design::quiet(text, theme))
 }
 
-pub(crate) const READING: Words = Words::new("Reading", "불러오는 중");
+pub(crate) const READING: Words = crate::sentences::reading;
 
 pub(crate) fn count(read: usize, goes_on: bool) -> String {
     match goes_on {
@@ -56,7 +56,7 @@ fn open_head(
         }
         Some(count) => {
             let count = design::grouped(count);
-            let said = says!(format!("{count} {words}"), format!("{words} {count}개"));
+            let said = say!(count_words, count, words);
             (said, view.beside_the_count(word))
         }
         None => (design::capital(words), view.beside_the_count(word)),
@@ -123,13 +123,9 @@ pub(crate) fn heading(id: impl Into<ElementId>, level: usize) -> Stateful<Div> {
 fn find_field(view: &List, look: &Look, cx: &mut Context<List>) -> Option<Div> {
     let finding = view.finding.as_ref()?;
     let typed = cx.listener(List::find_typed);
-    let input = Input::new(
-        find::FIELD,
-        &finding.typed,
-        says!("Search tasks", "할 일 검색"),
-    )
-    .placeholder(says!("Number, title or words", "번호, 제목 또는 검색어"))
-    .on_change(typed);
+    let input = Input::new(find::FIELD, &finding.typed, say!(search_tasks))
+        .placeholder(say!(number_title_or_words))
+        .on_change(typed);
     let field = design::field(input, &look.ladder, &look.theme).lead("search");
     Some(
         div()
@@ -176,7 +172,7 @@ fn list(view: &List, room: Rems, look: &Look, cx: &mut Context<List>) -> Statefu
     let pressed = cx.listener(|view: &mut List, press: &Press, window, cx| {
         view.press(press, window, cx);
     });
-    let walked = design::composite(LIST, Role::ListBox, says!("Tasks", "할 일"))
+    let walked = design::composite(LIST, Role::ListBox, say!(tasks))
         .active(view.laid.stands_at(), view.laid.count())
         .on_move(moved)
         .on_press(pressed);
@@ -322,10 +318,7 @@ fn more(
     let pressed =
         cx.listener(move |view: &mut List, _: &ClickEvent, _, cx| view.more_in(section, cx));
     let id = section.more_id();
-    let of = says!(
-        format!("tasks {}", section.said().to_lowercase()),
-        format!("할 일({})", section.said())
-    );
+    let of = say!(tasks_of_section, section = section.said());
     let more = design::show_more(further, (id, &of), &look.ladder, &look.theme, pressed)?;
     let line = div()
         .id(format!("{id}-line"))
@@ -336,28 +329,19 @@ fn more(
     Some(line)
 }
 
-const NO_TASKS_YET: Words = Words::new(
-    "Press New task to write down something to be done, by you, someone else or an agent.",
-    "‘새 할 일’을 눌러 직접 할 일이나 다른 사람 또는 에이전트에게 맡길 일을 적어 보세요.",
-);
+const NO_TASKS_YET: Words = crate::sentences::press_new_task_to_write;
 
 fn listing(view: &List, window: &mut Window, look: &Look, cx: &mut Context<List>) -> Page {
     let Look { ladder, theme, .. } = look;
-    let page = design::page(
-        "tasks-page",
-        says!("Tasks", "할 일"),
-        Nav::Child,
-        ladder,
-        theme,
-    );
+    let page = design::page("tasks-page", say!(tasks), Nav::Child, ladder, theme);
     let makes = !view.around.has_no_reader;
     let search = view.is_listing().then(|| {
         let pressed = cx.listener(|view: &mut List, _: &ClickEvent, window, cx| {
             view.find(window, cx);
         });
         let (glyph, said) = match view.finding.is_some() {
-            true => ("x", says!("Close the search", "검색 닫기")),
-            false => ("search", says!("Search tasks", "할 일 검색")),
+            true => ("x", say!(close_search)),
+            false => ("search", say!(search_tasks)),
         };
         let glyph = design::icon(glyph, ladder.icon);
         design::icon_button("tasks-find", glyph, said, ladder, theme, pressed)
@@ -385,13 +369,10 @@ fn listing(view: &List, window: &mut Window, look: &Look, cx: &mut Context<List>
             let nothing = design::empty_scene(
                 "tasks-empty",
                 scene_view::in_a_hammock(),
-                says!("No tasks", "할 일이 없습니다"),
+                say!(no_tasks),
                 match makes {
                     true => NO_TASKS_YET.said(),
-                    false => says!(
-                        "A task shows here once someone opens one.",
-                        "누군가 할 일을 만들면 여기에 표시됩니다."
-                    ),
+                    false => say!(task_shows_here_once_someone),
                 },
                 ladder,
                 theme,
@@ -462,7 +443,7 @@ impl Render for Tasks {
         let list_edge = list_beside.then(|| {
             design::divider(
                 "tasks-list-resize",
-                says!("Resize the task list", "할 일 목록 크기 조절"),
+                say!(resize_task_list),
                 |view: &Tasks, size| Panes::of(view).list.held(size),
                 &theme,
                 cx,

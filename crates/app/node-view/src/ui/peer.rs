@@ -30,43 +30,40 @@ fn drawn(
     let signed = match (node.validator, cells.signed) {
         (false, _) => design::figure(
             "nodes-peer-signed",
-            words::SIGNED,
-            words::DOESNT_PROPOSE,
+            say!(signed),
+            say!(doesnt_propose),
             ladder,
             theme,
         ),
         (true, Some(signed)) => design::figure(
             "nodes-peer-signed",
-            words::SIGNED,
+            say!(signed),
             design::grouped(signed),
             ladder,
             theme,
         )
         .note(match cells.behind {
-            Some(0) => "at the tip".to_owned(),
-            Some(behind) => format!(
-                "{} under the tip",
-                design::plural(behind, "block", "blocks")
-            ),
+            Some(0) => say!(at_tip).to_owned(),
+            Some(behind) => say!(blocks_under_tip, behind),
             None => String::new(),
         }),
         (true, None) => design::figure(
             "nodes-peer-signed",
-            words::SIGNED,
+            say!(signed),
             words::NO_VALUE,
             ladder,
             theme,
         )
-        .note(tip.unheard().map_or("no vote seen", words::unheard)),
+        .note(tip.unheard().map_or(say!(no_vote_seen), words::unheard)),
     };
     let path = design::figure(
         "nodes-peer-path",
-        words::PATH,
+        say!(path),
         (peers.path(&node.key)).unwrap_or_else(|| words::NO_VALUE.to_owned()),
         ladder,
         theme,
     )
-    .note("as this node reaches it");
+    .note(say!(as_this_node_reaches_it));
     let counts = peers.payload(&node.key);
     let side = |id: &'static str, label: &'static str, value: Option<u64>| {
         design::figure(
@@ -76,20 +73,20 @@ fn drawn(
             ladder,
             theme,
         )
-        .note("payload, across its lanes, since this node started")
+        .note(say!(payload_across_its_lanes_since))
         .into_any_element()
     };
     let cells = vec![
         signed.into_any_element(),
         path.into_any_element(),
-        side("nodes-peer-out", words::OUT, counts.map(|(out, _)| out)),
-        side("nodes-peer-in", words::IN, counts.map(|(_, into)| into)),
+        side("nodes-peer-out", say!(out), counts.map(|(out, _)| out)),
+        side("nodes-peer-in", say!(in_), counts.map(|(_, into)| into)),
     ];
     design::section(theme)
         .id("nodes-peer")
         .child(head(view, node, ladder, theme, cx))
         .child(design::figures(cells, ladder))
-        .child(design::quiet(words::ELSEWHERE, theme).id("nodes-peer-elsewhere"))
+        .child(design::quiet(say!(node_reports_its_disk_and), theme).id("nodes-peer-elsewhere"))
         .children(taking::block(view, node, ladder, theme, cx))
         .children(motions(view, node, ladder, theme, cx))
 }
@@ -113,28 +110,28 @@ pub(super) fn head(
         ),
         false => design::status(
             "nodes-pane-status",
-            words::DOESNT_PROPOSE,
+            say!(doesnt_propose),
             design::Tone::Quiet,
             theme,
         ),
     };
     let mut caption = Vec::new();
     caption.push(match (this, node.validator) {
-        (true, _) => words::THIS_NODE.to_owned(),
-        (false, true) => words::VALIDATOR.to_lowercase(),
-        (false, false) => words::RESIDENT.to_lowercase(),
+        (true, _) => say!(this_node_in_text).to_owned(),
+        (false, true) => say!(validator).to_lowercase(),
+        (false, false) => say!(resident).to_lowercase(),
     });
     match (&cells.status, cells.signed) {
         (Status::Quiet { since: Some(since) }, _) => {
-            caption.push(format!("last signed {}", design::grouped(*since)))
+            caption.push(say!(last_signed_since, since = *since))
         }
-        (_, Some(signed)) if this => caption.push(format!("signed {}", design::grouped(signed))),
+        (_, Some(signed)) if this => caption.push(say!(signed_signed, signed)),
         _ => {}
     }
     caption.extend(view.operator(node));
     let key = abi::hex(&node.key);
     let short = design::short_hex(&key);
-    let key = design::value_to_copy("nodes-pane-key", words::NODE_KEY, key, ladder, theme)
+    let key = design::value_to_copy("nodes-pane-key", say!(node_key), key, ladder, theme)
         .shown(short)
         .mono()
         .copies(&view.answers, |view: &mut Nodes| &mut view.answers, cx);
@@ -155,7 +152,7 @@ pub(super) fn head(
             let address =
                 design::value_to_copy("nodes-pane-address", "address", address, ladder, theme)
                     .copies(&view.answers, |view: &mut Nodes| &mut view.answers, cx);
-            design::fact(words::ADDRESS, address, ladder, theme)
+            design::fact(say!(address), address, ladder, theme)
         });
     div().flex().flex_col().child(line).children(address)
 }
@@ -176,7 +173,7 @@ pub(super) fn motions(
         true => &[][..],
         false => Act::on(node),
     };
-    let stays = design::quiet(words::ONLY_VALIDATOR, theme).id("nodes-only-validator");
+    let stays = design::quiet(say!(this_is_only_validator_so), theme).id("nodes-only-validator");
     let presses = acts.iter().map(|act| {
         let asked = act.asked(node);
         let press = cx.listener(move |view: &mut Nodes, _: &ClickEvent, window, cx| {
@@ -189,7 +186,10 @@ pub(super) fn motions(
             .enabled(view.voting.pressable())
     });
     let refused = view.voting.motions.failed().map(|refusal| {
-        let why = format!("The votes can’t be read: {}", design::sentence(refusal));
+        let why = say!(
+            votes_cant_be_read_refusal,
+            refusal = design::sentence(refusal)
+        );
         let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.read_motions(cx));
         design::refused("nodes-votes", why, ladder, theme, retry)
     });

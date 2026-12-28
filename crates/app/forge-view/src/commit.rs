@@ -78,10 +78,7 @@ pub(crate) fn build(commission: &Commission) -> Result<Built, Error> {
     let hash = commission.hash;
     let names: Vec<&[u8]> = commission.path.split(|byte| *byte == b'/').collect();
     if names.len() != commission.directories.len() {
-        return Err(Error::new(
-            "invalid",
-            "a directory on the file's path was not read",
-        ));
+        return Err(Error::new("invalid", say!(directory_on_files_path_was)));
     }
     let blob = Object::new(Kind::Blob, commission.text.clone());
     let blob_id = blob.id(hash).map_err(invalid)?;
@@ -150,7 +147,7 @@ pub(crate) fn reported(report: &[u8], name: &[u8]) -> Reported {
             .strip_prefix("unpack ")
             .filter(|status| *status != "ok");
         if let Some(status) = unpack_failed {
-            return Reported::Refused(format!("unpack {status}"));
+            return Reported::Refused(say!(unpack_status, status));
         }
         if let Some(rest) = said.strip_prefix("ng ") {
             let reason = rest.strip_prefix(named.as_str()).unwrap_or(rest);
@@ -187,10 +184,7 @@ pub(crate) async fn directory(
             page: PageRequest { after, limit: None },
         };
         let Reply::Tree { page, .. } = host.ask::<Ask>(query).await? else {
-            return Err(Error::new(
-                "invalid",
-                "forge answered a tree read with something else",
-            ));
+            return Err(Error::new("invalid", say!(forge_answered_tree_read_with)));
         };
         entries.extend(page.items);
         match page.next {
@@ -231,9 +225,7 @@ async fn commit(host: Host, order: Order) -> Result<Pushed, Error> {
         (true, _) => {}
         (false, false) => return Ok(Pushed::Behind),
         (false, true) => {
-            return Ok(Pushed::Refused(
-                "the file is no longer the one this edit began from".to_owned(),
-            ));
+            return Ok(Pushed::Refused(say!(file_is_no_longer_one).to_owned()));
         }
     }
     let built = build(&Commission {
@@ -260,7 +252,7 @@ async fn commit(host: Host, order: Order) -> Result<Pushed, Error> {
         })
         .await?;
     let Some(digest) = held.first().copied() else {
-        return Err(Error::new("invalid", "the network held no pack"));
+        return Err(Error::new("invalid", say!(network_held_no_pack)));
     };
     let old = match order.new_branch {
         true => "0".repeat(order.head.len()),
@@ -280,7 +272,7 @@ async fn commit(host: Host, order: Order) -> Result<Pushed, Error> {
             },
             (Reported::Moved, false) => Pushed::Behind,
             (Reported::Moved, true) => {
-                Pushed::Refused("a branch of that name already exists".to_owned())
+                Pushed::Refused(say!(branch_of_that_name_already).to_owned())
             }
             (Reported::Refused(reason), _) => Pushed::Refused(reason),
         }),
@@ -323,7 +315,7 @@ impl Editor {
         let message = form.message.text().trim().to_owned();
         if message.is_empty() || (new_branch && branch.is_empty()) {
             form.saving = Some(Saving::Failed(
-                "A commit needs a message, and a new branch a name".to_owned(),
+                say!(commit_needs_message_and_new).to_owned(),
             ));
             return;
         }
@@ -332,9 +324,9 @@ impl Editor {
             false => by.head,
         };
         let Some(head) = onto else {
-            form.saving = Some(Saving::Failed(format!(
-                "{} was deleted since this edit began: commit it to a new branch instead",
-                crate::words::ref_label(&browsed)
+            form.saving = Some(Saving::Failed(say!(
+                browsed_was_deleted_since_this,
+                browsed = crate::words::ref_label(&browsed)
             )));
             form.destination = Destination::NewBranch;
             return;
@@ -393,13 +385,14 @@ impl Editor {
             }
             Err(error) => view::design::failure(&Err(error)).unwrap_or_default(),
             Ok(Pushed::NotTaken(why)) => why,
-            Ok(Pushed::Behind) => format!(
-                "{} has moved on since this edit began: commit it to a new branch instead",
-                crate::words::ref_label(&sent.browsed)
+            Ok(Pushed::Behind) => say!(
+                browsed_has_moved_on_since,
+                browsed = crate::words::ref_label(&sent.browsed)
             ),
-            Ok(Pushed::Refused(reason)) => format!(
-                "Pushing to {} was refused: {reason}",
-                crate::words::ref_label(&sent.target)
+            Ok(Pushed::Refused(reason)) => say!(
+                pushing_to_target_was_refused,
+                target = crate::words::ref_label(&sent.target),
+                reason
             ),
         };
         let Some(edit) = self.edit_mut(key) else {

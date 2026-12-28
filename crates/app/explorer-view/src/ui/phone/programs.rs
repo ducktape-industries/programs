@@ -11,7 +11,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::acting::{Edit, Offer, Path};
-use crate::decode::{minutes, plural};
+use crate::decode::minutes;
 use crate::state::Sheet;
 use crate::words;
 use crate::{Cx, Explorer, Network, Route};
@@ -31,14 +31,18 @@ pub(super) fn programs(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         Loadable::Idle | Loadable::Loading(_) => {
             return crate::ui::rows_to_come(
                 "explorer-programs-loading",
-                words::READING_ROLE,
+                say!(reading_programs_role),
                 &k.theme,
                 &k.ladder,
             );
         }
     };
     let listed = if network.is_empty() {
-        vec![quiet("explorer-empty", words::RUNS_NOTHING, k)]
+        vec![quiet(
+            "explorer-empty",
+            say!(programs_role_of_this_network),
+            k,
+        )]
     } else {
         [
             scheduled(view, network, cx, k),
@@ -67,7 +71,7 @@ pub(super) fn add(view: &Explorer, page: design::Page, cx: Cx, k: &Look) -> desi
     page.trailing(design::icon_button(
         "explorer-add-menu",
         design::icon("plus", k.ladder.icon),
-        words::ADD,
+        say!(add),
         &k.ladder,
         &k.theme,
         open,
@@ -76,29 +80,33 @@ pub(super) fn add(view: &Explorer, page: design::Page, cx: Cx, k: &Look) -> desi
 
 fn by_words(view: &Explorer, pending: &Pending) -> String {
     let by = match pending.by {
-        Some(by) => format!("by {}", view.name_of(by)),
-        None => words::BY_VOTE.into(),
+        Some(by) => say!(by_by, by = view.name_of(by)),
+        None => say!(by_vote).into(),
     };
     if view.waits(pending) {
-        return format!("{by} · {}", words::WAITS_TO_LAND);
+        return format!("{by} · {}", say!(due_waits_to_land));
     }
     if pending.by.is_none() {
         return by;
     }
     let tip = view.tip();
-    format!(
-        "{by} · {} to look",
-        plural(pending.height.saturating_sub(tip), "block", "blocks")
+    say!(
+        by_blocks_to_look,
+        by,
+        tip = pending.height.saturating_sub(tip)
     )
 }
 
 fn scheduled(view: &Explorer, network: &Network, cx: Cx, k: &Look) -> Vec<AnyElement> {
     let count = (!network.changes.is_empty()).then(|| aside(network.changes.len().to_string(), k));
-    let head = section("explorer-scheduled-header", "Scheduled", count, k);
-    let none = network
-        .changes
-        .is_empty()
-        .then(|| quiet("explorer-no-changes", words::NOTHING_SCHEDULED, k));
+    let head = section("explorer-scheduled-header", say!(scheduled), count, k);
+    let none = network.changes.is_empty().then(|| {
+        quiet(
+            "explorer-no-changes",
+            say!(nothing_is_scheduled_against_programs),
+            k,
+        )
+    });
     let rows = network.changes.iter().map(|pending| {
         scheduled_row(view, network, pending, k)
             .children(cancel(view, pending, cx, k))
@@ -138,7 +146,7 @@ fn cancel(view: &Explorer, pending: &Pending, cx: Cx, k: &Look) -> Option<AnyEle
     });
     let id = ElementId::Name(format!("explorer-cancel-{}", change_key(pending)).into());
     let change = &pending.change;
-    let named = format!("{label} {} {}", change.verb(), change.program());
+    let named = format!("{label}: {}", words::does(change));
     let verb = design::button(id, label, &k.ladder, &k.theme, press)
         .named(named)
         .kind(design::Kind::Quiet)
@@ -151,7 +159,7 @@ fn cancel(view: &Explorer, pending: &Pending, cx: Cx, k: &Look) -> Option<AnyEle
 fn running(network: &Network, cx: Cx, k: &Look) -> Vec<AnyElement> {
     let head = section(
         "explorer-running-header",
-        "Running",
+        say!(running),
         Some(aside(network.programs.len().to_string(), k)),
         k,
     );
@@ -175,17 +183,14 @@ fn views(network: &Network, cx: Cx, k: &Look) -> Vec<AnyElement> {
     }
     let head = section(
         "explorer-views-header",
-        "Views",
-        Some(aside(
-            plural(network.views.len() as u64, "view", "views"),
-            k,
-        )),
+        say!(views),
+        Some(aside(say!(views_count, views = network.views.len()), k)),
         k,
     );
     let rows = network.views.iter().map(|listed| {
         let caption = format!(
             "{} · {} · {}",
-            words::VIEW_ONLY,
+            say!(view_only_in_text),
             words::code_words(&listed.view),
             words::changed_by(network.fills_a_role(&listed.name))
         );
@@ -214,14 +219,14 @@ fn entry_row(
     let hook = network.is_hook(name).then(|| {
         design::badge(
             SharedString::from(format!("explorer-hook-{name}")),
-            "hook",
+            say!(hook),
             &k.ladder,
             k.theme.muted,
             k.theme.surface_raised,
         )
     });
     let says = match network.is_hook(name) {
-        true => format!("hook, {caption_words}"),
+        true => say!(hook_caption_words, caption_words),
         false => caption_words.clone(),
     };
     let says = says.replace(" · ", ", ");
@@ -246,10 +251,19 @@ fn access(view: &Explorer, k: &Look) -> Vec<AnyElement> {
         .ready()
         .map_or(UNREAD_BLOCK_MS, |status| status.block_time_ms);
     let wait = words::account_wait(Some(minutes(NOTICE, block_time)));
-    let head = section("explorer-access-header", "Access", Some(aside(wait, k)), k);
+    let head = section(
+        "explorer-access-header",
+        say!(access),
+        Some(aside(wait, k)),
+        k,
+    );
     vec![
         head.into_any_element(),
-        quiet("explorer-access-rule", words::OPEN_TO_ACCOUNTS, k),
+        quiet(
+            "explorer-access-rule",
+            say!(any_account_changes_program_that),
+            k,
+        ),
     ]
 }
 
@@ -286,14 +300,14 @@ pub(super) fn add_sheet(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         let press = opens_form(Edit::Add, Path::Account, cx);
         design::sheet_row(
             Edit::Add.press_id(),
-            "Add a program",
+            say!(add_program),
             &k.ladder,
             &k.theme,
             press,
         )
-        .hint("by your account")
+        .hint(say!(by_your_account))
     });
-    design::sheet("explorer-add-menu-sheet", words::ADD, &k.ladder, &k.theme)
+    design::sheet("explorer-add-menu-sheet", say!(add), &k.ladder, &k.theme)
         .on_dismiss(closes(cx))
         .child(
             div()
@@ -311,22 +325,22 @@ pub(super) fn program_sheet(view: &Explorer, name: &str, cx: Cx, k: &Look) -> Op
     let hook = network.is_hook(name);
     let about = design::sheet_row(
         "explorer-program-about",
-        "About",
+        say!(about),
         &k.ladder,
         &k.theme,
         leaves_for(Route::Program(name.to_owned()), cx),
     )
-    .hint("capabilities, code, scheduled");
+    .hint(say!(capabilities_code_scheduled));
     let transactions = (!listed).then(|| {
         let press = leaves_for(Route::Transactions(Some(name.to_owned())), cx);
         design::sheet_row(
             "explorer-program-txs",
-            "Transactions",
+            say!(transactions),
             &k.ladder,
             &k.theme,
             press,
         )
-        .hint(format!("to {name}"))
+        .hint(say!(to_name, name))
     });
     let edits: Vec<AnyElement> = view
         .edits(network, name, listed)
@@ -358,7 +372,7 @@ pub(super) fn program_sheet(view: &Explorer, name: &str, cx: Cx, k: &Look) -> Op
 fn sheet_head(name: &str, listed: bool, hook: bool, k: &Look) -> Stateful<Div> {
     let kind = words::entry_kind(listed);
     let kind = if hook {
-        format!("{kind} · hook")
+        say!(kind_hook, kind)
     } else {
         kind.to_owned()
     };

@@ -137,7 +137,7 @@ fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
                 "files-gone",
                 "file-question-mark",
                 name_of(path).to_owned(),
-                words::GONE,
+                say!(nothing_is_at_this_path),
                 &k.ladder,
                 &k.theme,
             ))
@@ -174,13 +174,13 @@ pub(super) fn shown_as(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> Option<D
     let is_code = view.shows_source(&file.path);
     let toggle = design::segmented(
         "files-shown-as",
-        words::SHOWN_AS,
+        say!(show_page_or_its_code),
         &k.ladder,
         &k.theme,
         Some(usize::from(is_code)),
         [
-            (ElementId::from("files-preview"), words::SHOW_PREVIEW.into()),
-            (ElementId::from("files-code"), words::SHOW_CODE.into()),
+            (ElementId::from("files-preview"), say!(preview).into()),
+            (ElementId::from("files-code"), say!(code).into()),
         ],
         pick,
     );
@@ -206,8 +206,8 @@ fn copies_the_code(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     });
     design::icon_button(
         COPIED_CODE,
-        design::done_icon("copy", words::COPIED, answer, k.ladder.icon_row, &k.theme),
-        words::COPY_CODE,
+        design::done_icon("copy", say!(copied), answer, k.ladder.icon_row, &k.theme),
+        say!(copy_code),
         &k.ladder,
         &k.theme,
         copy,
@@ -224,7 +224,7 @@ pub(crate) fn held(
     k: &Kit,
 ) -> Vec<AnyElement> {
     if let NodeRow::Symlink { target } = node {
-        return vec![line(words::TARGET, data(target.clone()), k).into_any_element()];
+        return vec![line(say!(points_to), data(target.clone()), k).into_any_element()];
     }
     if let Some(link) = view.page_link(file) {
         let page = artifact("files-html", link).open().w_full();
@@ -303,12 +303,12 @@ pub(super) fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyE
         return quiet(words::not_shown(false).to_owned());
     };
     if !view.video.is_drawn_here {
-        return quiet(words::VIDEO_UNSUPPORTED.to_owned());
+        return quiet(say!(this_device_doesnt_play_videos).to_owned());
     }
     if let Some(sentence) = view.video.refusal(content) {
         let again = cx
             .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.press_video(content, cx));
-        let play = design::button("files-video-again", words::PLAY, &k.ladder, &theme, again);
+        let play = design::button("files-video-again", say!(play), &k.ladder, &theme, again);
         return div()
             .flex()
             .flex_col()

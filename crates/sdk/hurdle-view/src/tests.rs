@@ -14,6 +14,7 @@ struct Pane {
 impl View for Pane {
     const NAME: &'static str = "Pane";
     const CAPABILITIES: &'static [Capability] = &[Capability::Clock, Capability::Host];
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
         Self::default()
     }

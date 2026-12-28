@@ -14,7 +14,6 @@ use crate::votes::{self, Line, Vote, What};
 use crate::words;
 
 const PAGE: u64 = 50;
-const UNSAID: &str = "No reason was given";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Passed {
@@ -98,7 +97,9 @@ fn left_out(program: &str, doings: &[Doing<'_>], why: Option<&String>) -> Line {
     let line = doing.and_then(|doing| votes::changed(*doing).into_iter().next());
     let unread = || Line::of(What::Other, design::program_name(program), "");
     Line {
-        detail: why.map_or(UNSAID, String::as_str).to_owned(),
+        detail: why
+            .map_or(say!(no_reason_was_given), String::as_str)
+            .to_owned(),
         ..line.unwrap_or_else(unread)
     }
 }

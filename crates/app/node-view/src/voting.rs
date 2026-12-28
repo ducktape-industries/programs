@@ -61,9 +61,9 @@ impl Act {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Promote => "Promote",
-            Self::Demote => "Demote",
-            Self::Remove => "Remove",
+            Self::Promote => say!(promote),
+            Self::Demote => say!(demote),
+            Self::Remove => say!(remove),
         }
     }
 
@@ -73,15 +73,15 @@ impl Act {
         let (motion, words) = match self {
             Self::Promote => (
                 Motion::Promote { key },
-                format!("Promote {named} to validator"),
+                say!(promote_named_to_validator, named),
             ),
             Self::Demote => (
                 Motion::Demote { key },
-                format!("Demote {named} to resident"),
+                say!(demote_named_to_resident, named),
             ),
             Self::Remove => (
                 hosting_view::motion(&halo_contract::Op::TakeOut { node: key }),
-                format!("Remove {named} from the network"),
+                say!(remove_named_from_network, named),
             ),
         };
         Asked { motion, words }
@@ -264,8 +264,8 @@ pub(crate) fn said(ended: Ended) -> Result<String, String> {
         _ => None,
     };
     Ok(match voted {
-        Some(Voted::Enacted) => "Enacted".to_owned(),
-        Some(Voted::Counted { votes, needed }) => format!("Vote counted: {votes} of {needed}"),
-        None => "Voted".to_owned(),
+        Some(Voted::Enacted) => say!(enacted).to_owned(),
+        Some(Voted::Counted { votes, needed }) => say!(vote_counted_votes_of_needed, votes, needed),
+        None => say!(voted).to_owned(),
     })
 }

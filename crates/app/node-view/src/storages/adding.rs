@@ -119,7 +119,7 @@ async fn asked(host: &Host, program: &str, query: Asks) -> Result<Reply, Error> 
 }
 
 fn not_a_storage(program: &str) -> Error {
-    let sentence = format!("{program} does not answer as a storage does");
+    let sentence = say!(program_does_not_answer_as, program);
     Error::new("unexpected_reply", sentence)
 }
 
@@ -215,10 +215,10 @@ async fn sealed(host: &Host, making: &Making, value: &str) -> Result<Setting, St
     let drawn = host.ask::<HostRandom>(Seeds::DRAWN as u32).await;
     let drawn = drawn.map_err(said)?;
     let drawn: &[u8; Seeds::DRAWN] =
-        (drawn.as_slice().try_into()).map_err(|_| "host.random answered too few bytes")?;
+        (drawn.as_slice().try_into()).map_err(|_| say!(host_random_answered_too_few))?;
     let node: [u8; KEY] = (making.node.as_slice())
         .try_into()
-        .map_err(|_| format!("a node's key is {KEY} bytes"))?;
+        .map_err(|_| say!(nodes_key_is_bytes, bytes = KEY))?;
     let plain = abi::encode(&Sealed {
         program: making.program.clone(),
         value: value.as_bytes().to_vec(),
@@ -238,12 +238,12 @@ async fn found(host: &Host, making: &Making, before: Option<u64>) -> Result<Labe
         match now.map(|now| (now.state.read(), now.label)) {
             Some((Some(State::Works), Some(label))) => return Ok(label),
             Some((Some(State::Fails(why)), _)) => return Err(why),
-            Some((None, _)) => return Err(words::UNREAD_PLACE.to_owned()),
+            Some((None, _)) => return Err(say!(node_found_something_this_page).to_owned()),
             _ => {}
         }
         match moved.next().await {
             Some(heard) => heard.map(drop).map_err(said)?,
-            None => return Err(words::UNHEARD_PLACE.to_owned()),
+            None => return Err(say!(node_stopped_answering_before_it).to_owned()),
         }
     }
 }
@@ -431,7 +431,7 @@ impl Nodes {
     fn says_the_form_is_ready(&mut self) {
         let waited = std::mem::take(&mut self.storages.draft.waits);
         if waited & !self.kinds().is_empty() {
-            self.storages.results.say(words::FILL_IT_IN);
+            self.storages.results.say(say!(form_is_ready_to_fill));
         }
     }
 
@@ -526,8 +526,8 @@ impl Nodes {
 
     fn making(&self) -> Result<Making, Wrong> {
         let draft = &self.storages.draft;
-        let target = self.draft_target().ok_or(words::NO_KIND)?;
-        let node = target.node.ok_or(words::NO_NODE_FOR_IT)?;
+        let target = self.draft_target().ok_or(say!(no_app_here_runs_storage))?;
+        let node = target.node.ok_or(say!(none_of_your_nodes_can))?;
         let settings = target.typed(&draft.fields)?;
         let lists = match draft.changes {
             Some(_) => None,
@@ -548,7 +548,7 @@ impl Nodes {
     fn listing(&self, target: &Target<'_>) -> Result<Lists, Wrong> {
         let name = self.storages.draft.name.text().trim().to_owned();
         if name.is_empty() {
-            return Err(Wrong::of(NAME, words::NAME_IT.to_owned()));
+            return Err(Wrong::of(NAME, say!(give_it_name).to_owned()));
         }
         let now = self.kept();
         if now.is_some_and(|kept| kept.named(&name).is_some()) {
@@ -658,7 +658,10 @@ impl Nodes {
             cx.land(undone(cx.host(), undo), |_, answer, cx| {
                 let problem = answer.map_err(said).unwrap_or_else(Some);
                 if let Some(problem) = problem {
-                    cx.log_refused(words::TAKING_BACK, &Error::new("refused", problem));
+                    cx.log_refused(
+                        say!(taking_back_storage_that_was),
+                        &Error::new("refused", problem),
+                    );
                 }
             })
             .detach();

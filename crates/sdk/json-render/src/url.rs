@@ -2,21 +2,24 @@
 //! address when its scheme is safe to open or it names none, with `duck` beside upstream's.
 const SCHEMES: [&str; 5] = ["http", "https", "mailto", "tel", "duck"];
 
-const NAMED: [(&str, char); 13] = [
-    ("amp", '&'),
-    ("lt", '<'),
-    ("gt", '>'),
-    ("quot", '"'),
-    ("apos", '\''),
-    ("nbsp", ' '),
-    ("colon", ':'),
-    ("sol", '/'),
-    ("period", '.'),
-    ("plus", '+'),
-    ("num", '#'),
-    ("Tab", '\t'),
-    ("NewLine", '\n'),
-];
+fn named(name: &str) -> Option<char> {
+    Some(match name {
+        "amp" => '&',
+        "lt" => '<',
+        "gt" => '>',
+        "quot" => '"',
+        "apos" => '\'',
+        "nbsp" => ' ',
+        "colon" => ':',
+        "sol" => '/',
+        "period" => '.',
+        "plus" => '+',
+        "num" => '#',
+        "Tab" => '\t',
+        "NewLine" => '\n',
+        _ => return None,
+    })
+}
 
 pub(crate) fn safe(href: &str) -> Option<String> {
     let trimmed = href.trim();
@@ -87,8 +90,8 @@ fn entity(after: &str) -> Option<(char, usize)> {
         .take_while(char::is_ascii_alphanumeric)
         .count();
     let name = &after[..length];
-    let (_, letter) = NAMED.iter().find(|(named, _)| *named == name)?;
+    let letter = named(name)?;
     after[length..]
         .starts_with(';')
-        .then_some((*letter, length + 1))
+        .then_some((letter, length + 1))
 }

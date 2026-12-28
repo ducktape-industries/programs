@@ -11,7 +11,7 @@ pub(crate) fn for_vault(
 ) -> Result<Vec<u8>, String> {
     let node: [u8; KEY] = node
         .try_into()
-        .map_err(|_| format!("a node's key is {KEY} bytes"))?;
+        .map_err(|_| say!(nodes_key_is_other_than, bytes = KEY))?;
     let to = secrets_contract::bound_to(owner, name);
     let plain = abi::encode(&Sealed {
         program: secrets_contract::PROGRAM.to_owned(),
@@ -26,5 +26,5 @@ pub(crate) fn recipient(device: &[u8; KEY]) -> [u8; KEY] {
 
 pub(crate) fn opened(device: &[u8; KEY], sealed: &[u8]) -> Result<String, String> {
     let plain = delivery::age::open(device, sealed).map_err(|refused| refused.to_string())?;
-    String::from_utf8(plain).map_err(|_| "the value is not text".to_owned())
+    String::from_utf8(plain).map_err(|_| say!(value_is_not_text).to_owned())
 }

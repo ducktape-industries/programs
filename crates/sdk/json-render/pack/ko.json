@@ -1,0 +1,282 @@
+{
+  "a_to_z": [
+    "A to Z",
+    "가나다순"
+  ],
+  "approve": [
+    "Approve",
+    "승인"
+  ],
+  "approved": [
+    "Approved",
+    "승인함"
+  ],
+  "as_last_read": [
+    "As last read",
+    "마지막으로 읽은 값"
+  ],
+  "as_written": [
+    "As written",
+    "쓴 그대로"
+  ],
+  "as_written_at": [
+    "As written · {at}",
+    "쓴 그대로 · {at}"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "cancelled": [
+    "Cancelled",
+    "취소함"
+  ],
+  "cards_side_by_side": [
+    "Cards side by side",
+    "나란히 놓인 카드"
+  ],
+  "chart_to_come": [
+    "A chart to come",
+    "곧 나올 차트"
+  ],
+  "choices": [
+    "Choices",
+    "선택지"
+  ],
+  "close": [
+    "Close",
+    "닫기"
+  ],
+  "day_in_numbers": [
+    "{month}/{day}/{year}",
+    "{year}. {month}. {day}."
+  ],
+  "days_ago": [
+    "{days}d ago",
+    "{days}일 전"
+  ],
+  "days_from_now": [
+    "{days}d from now",
+    "{days}일 후"
+  ],
+  "down_change": [
+    "down {change}",
+    "{change} 내림"
+  ],
+  "error": [
+    "Error",
+    "오류"
+  ],
+  "greatest_first": [
+    "greatest first",
+    "큰 것부터"
+  ],
+  "hours_ago": [
+    "{hours}h ago",
+    "{hours}시간 전"
+  ],
+  "hours_from_now": [
+    "{hours}h from now",
+    "{hours}시간 후"
+  ],
+  "json_names_no_root": [
+    "the JSON names no root",
+    "JSON에 root가 없습니다"
+  ],
+  "just_now": [
+    "just now",
+    "방금"
+  ],
+  "kind_needs_newer_version_of": [
+    "{kind} needs a newer version of this screen",
+    "{kind, particle, 을/를} 보려면 이 화면의 새 버전이 필요합니다"
+  ],
+  "least_first": [
+    "least first",
+    "작은 것부터"
+  ],
+  "less_label": [
+    "Less, {label}",
+    "{label} 줄이기"
+  ],
+  "live": [
+    "Live",
+    "실시간"
+  ],
+  "live_in_part": [
+    "Live in part",
+    "일부만 실시간"
+  ],
+  "loading": [
+    "Loading",
+    "불러오는 중"
+  ],
+  "minutes_ago": [
+    "{minutes}m ago",
+    "{minutes}분 전"
+  ],
+  "minutes_from_now": [
+    "{minutes}m from now",
+    "{minutes}분 후"
+  ],
+  "more_label": [
+    "More, {label}",
+    "{label} 늘리기"
+  ],
+  "next_page": [
+    "Next page",
+    "다음 쪽"
+  ],
+  "no_data_yet": [
+    "No data yet",
+    "아직 데이터 없음"
+  ],
+  "not_confirmed": [
+    "Not confirmed",
+    "확인되지 않음"
+  ],
+  "not_read": [
+    "Not read",
+    "읽지 못함"
+  ],
+  "not_read_yet": [
+    "Not read yet",
+    "아직 읽지 않음"
+  ],
+  "not_sent_it_could_tell": [
+    "Not sent: it could tell this screen’s author what only you can read.",
+    "보내지 않았습니다. 나만 읽을 수 있는 것이 이 화면을 쓴 사람에게 드러날 수 있습니다."
+  ],
+  "not_visible_to_you": [
+    "Not visible to you",
+    "나에게 보이지 않음"
+  ],
+  "note": [
+    "Note",
+    "알림"
+  ],
+  "nothing": [
+    "nothing",
+    "없음"
+  ],
+  "nothing_in_any_cell": [
+    "nothing in any cell",
+    "모든 칸이 비어 있음"
+  ],
+  "order_by_name": [
+    "Order by {name}",
+    "{name} 순으로 정렬"
+  ],
+  "ordered_by_name_turns": [
+    "Ordered by {name}, {turns}",
+    "{name} 순으로 정렬됨, {turns}"
+  ],
+  "other_is_not_action_this": [
+    "{other} is not an action this view knows",
+    "{other, particle, 은/는} 이 화면이 모르는 동작입니다"
+  ],
+  "page_number": [
+    "Page {number}",
+    "{number}쪽"
+  ],
+  "page_to_of_total": [
+    "Page {to} of {total}",
+    "{total}쪽 중 {to}쪽"
+  ],
+  "pages": [
+    "Pages",
+    "쪽"
+  ],
+  "picture": [
+    "Picture",
+    "그림"
+  ],
+  "place_of_max": [
+    "{place} of {max}",
+    "{max} 중 {place}"
+  ],
+  "previous_page": [
+    "Previous page",
+    "이전 쪽"
+  ],
+  "progress": [
+    "Progress",
+    "진행률"
+  ],
+  "reject": [
+    "Reject",
+    "거절"
+  ],
+  "row_most_at_column_value": [
+    "{row} most at {column}, {value}",
+    "{row, particle, 은/는} {column}에 가장 많음, {value}"
+  ],
+  "run_action": [
+    "Run {action}?",
+    "{action, particle, 을/를} 실행할까요?"
+  ],
+  "seconds_ago": [
+    "{seconds}s ago",
+    "{seconds}초 전"
+  ],
+  "seconds_from_now": [
+    "{seconds}s from now",
+    "{seconds}초 후"
+  ],
+  "send_as_you": [
+    "Send as you",
+    "내 이름으로 보내기"
+  ],
+  "send_op_to_program": [
+    "Send an op to {program}?",
+    "{program}에 작업을 보낼까요?"
+  ],
+  "sending": [
+    "Sending…",
+    "보내는 중…"
+  ],
+  "sends_this_op_to_program": [
+    "Sends this op to {program} as you.",
+    "이 작업을 내 이름으로 {program}에 보냅니다."
+  ],
+  "sent_to_program": [
+    "Sent to {program}.",
+    "{program}에 보냈습니다."
+  ],
+  "success": [
+    "Success",
+    "성공"
+  ],
+  "tabs": [
+    "Tabs",
+    "탭"
+  ],
+  "this_view_sends_no_ops": [
+    "This view sends no ops.",
+    "이 화면은 작업을 보내지 않습니다."
+  ],
+  "up_change": [
+    "up {change}",
+    "{change} 오름"
+  ],
+  "value": [
+    "Value",
+    "값"
+  ],
+  "value_of_max": [
+    "{value} of {max}",
+    "{max} 중 {value}"
+  ],
+  "warning": [
+    "Warning",
+    "주의"
+  ],
+  "what_is_sent": [
+    "What is sent",
+    "보내는 내용"
+  ],
+  "z_to_a": [
+    "Z to A",
+    "가나다 역순"
+  ]
+}

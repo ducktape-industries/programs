@@ -1,0 +1,19 @@
+{
+  "a_network_may_word": {
+    "account_number": "account {number}",
+    "agent": "Agent",
+    "agent_runs": "Agent · {runs}",
+    "external": "external",
+    "group_number": "group #{number}",
+    "linked_network_link_link": "Linked network · link {link}",
+    "name_group": "{name} (group)",
+    "program_program": "Program · {program}",
+    "resource": "Resource",
+    "revoked": "revoked",
+    "suspended": "suspended",
+    "system": "system",
+    "user": "User",
+    "what_managed_by_manager": "{what} · managed by {manager}"
+  },
+  "no_network_may_word": {}
+}

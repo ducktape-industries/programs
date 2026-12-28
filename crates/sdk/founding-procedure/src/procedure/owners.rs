@@ -9,7 +9,7 @@ use super::call::{self, Batch};
 use super::network::{self, Vote};
 use crate::port::{Port, Refused};
 
-const GROUP: &str = "Owners";
+const GROUP: &str = as_is!("Owners");
 
 pub async fn name(
     port: &impl Port,
@@ -26,9 +26,7 @@ pub async fn name(
         members: vec![founder],
     };
     let made = batch.add(OWNERSHIP, &create);
-    let about = port
-        .tongue()
-        .say("name this network's owners", "네트워크 소유자 정하기");
+    let about = say!(name_the_owners).to_owned();
     Ok(Some(network::voted_naming(batch, made, naming, about)))
 }
 

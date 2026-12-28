@@ -17,10 +17,9 @@ use crate::kinds::{self, Kind, Said};
 use crate::page::hex;
 use crate::reads::named;
 
-pub(crate) const NO_ROOM: Words = Words::new("A room that is gone", "사라진 대화방");
-pub(crate) const NO_MESSAGE: Words = Words::new("A message that is gone", "사라진 메시지");
-pub(crate) const KEPT_MESSAGE: Words =
-    Words::new("A message you can't read", "읽을 수 없는 메시지");
+pub(crate) const NO_ROOM: Words = crate::sentences::room_that_is_gone;
+pub(crate) const NO_MESSAGE: Words = crate::sentences::message_that_is_gone;
+pub(crate) const KEPT_MESSAGE: Words = crate::sentences::message_you_cant_read;
 
 /// A message as conversations answers it to the reader.
 pub(crate) enum Message {
@@ -148,10 +147,7 @@ impl Called {
             ..row.clone()
         };
         match first_line(&named) {
-            line if line.is_empty() => says!(
-                format!("A message by {author}"),
-                format!("{author}의 메시지")
-            ),
+            line if line.is_empty() => say!(message_by_author, author),
             line => format!("{author}: {line}"),
         }
     }

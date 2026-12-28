@@ -24,7 +24,6 @@ pub async fn from(
     }: Recommended,
     batch: &mut Batch,
 ) -> Result<Vec<Vote>, Refused> {
-    let tongue = port.tongue();
     let reach = crosspond::Op::Reach {
         network,
         origin: origin.to_owned(),
@@ -42,21 +41,15 @@ pub async fn from(
     let wanted = [
         (
             network::moved(role::CROSSPOND, &reach),
-            tongue.say(format!("link with {name}"), format!("{name}에 잇기")),
+            say!(link_with, name),
         ),
         (
             network::moved(release::ROLE, &follow),
-            tongue.say(
-                format!("take updates from {name}"),
-                format!("{name}에서 업데이트 받기"),
-            ),
+            say!(take_updates_from, name),
         ),
         (
             network::moved(role::PROGRAMS, &lets_it),
-            tongue.say(
-                "install updates by themselves",
-                "업데이트가 저절로 설치되게 하기",
-            ),
+            say!(let_updates_install_themselves).to_owned(),
         ),
     ];
     let mut votes = Vec::new();
@@ -73,12 +66,7 @@ async fn installer(port: &impl Port) -> Result<u64, Refused> {
         program: release::PROGRAM.to_owned(),
     };
     let account = call::asked(port, network::IDENTITY, of_program).await?;
-    account.ok_or_else(|| {
-        port.tongue().say(
-            "identity holds no account for Releases, which installs updates.",
-            "업데이트를 설치하는 Releases의 계정이 없습니다.",
-        )
-    })
+    account.ok_or_else(|| say!(no_account_for_releases).to_owned())
 }
 
 async fn passed_before(port: &impl Port, motion: &Motion) -> Result<bool, Refused> {

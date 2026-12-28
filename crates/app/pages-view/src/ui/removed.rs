@@ -89,7 +89,7 @@ fn rows(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let rows: Vec<Div> = (list.rows().iter())
         .map(|removed| row(view, removed, cx, k))
         .collect();
-    let names = ("pages-deleted-more", says!("deleted pages", "지운 페이지"));
+    let names = ("pages-deleted-more", say!(deleted_pages_in_text));
     let more = design::show_more(list.further(), names, ladder, theme, reads_on);
     div()
         .flex()

@@ -1,4 +1,8 @@
 //! A network's logo where a page shows it: reading it, and what its owners do to replace or remove it.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod render;
 
 use profile_contract::{BlobId, Contract as Profile, LARGEST_LOGO, Value};
@@ -138,12 +142,12 @@ impl Logo {
     fn upload(&mut self, file: Picked, cx: &mut Context<Self>) {
         let media = view::file_preview::content_type(&file.name);
         if !media.starts_with("image/") {
-            self.edit = Edit::Failed("Choose an image file.".into());
+            self.edit = Edit::Failed(say!(choose_image_file).into());
             cx.notify();
             return;
         }
         if file.size > LARGEST_LOGO {
-            self.edit = Edit::Failed("Choose an image of at most 1 MB.".into());
+            self.edit = Edit::Failed(say!(choose_image_of_at_most).into());
             cx.notify();
             return;
         }
@@ -161,7 +165,7 @@ impl Logo {
                 Ok(digests) => match digests.as_slice() {
                     [digest] => editor.save(Some((*digest, media)), cx),
                     _ => {
-                        editor.edit = Edit::Failed("The upload did not return one image.".into());
+                        editor.edit = Edit::Failed(say!(upload_did_not_return_one).into());
                         cx.notify();
                     }
                 },
@@ -173,8 +177,8 @@ impl Logo {
 
     fn save(&mut self, picture: Option<(Digest, &'static str)>, cx: &mut Context<Self>) {
         let done = match picture {
-            Some(_) => "The logo is changed.",
-            None => "The logo is removed.",
+            Some(_) => say!(logo_is_changed),
+            None => say!(logo_is_removed),
         };
         let write = write(cx.host(), picture);
         self.before = self.shown_logo();
@@ -255,3 +259,5 @@ async fn write(host: Host, picture: Option<(Digest, &'static str)>) -> Ended {
     let answer = host.ask::<Submit<Profile>>(op).await;
     host.ended(profile_contract::PROGRAM, answer).await
 }
+
+view::sentences!();

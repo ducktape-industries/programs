@@ -1,61 +1,16 @@
 //! The two pages a person passes in their browser: the name the product takes here, asked again as a
 //! choice where several of their accounts share it, then the number to compare with the request in
 //! their app, which goes on by itself once they answered it there.
+use design::sentence::{Speech, spoken};
 use design::{Color, DARK, LIGHT, Palette, height, spacing, type_scale};
 
 use crate::oauth::sent_back;
+use crate::sentences::PACK;
 use crate::wire::{Answer, Asked, escaped};
 
-pub(crate) struct Words {
-    language: &'static str,
-    connect: (&'static str, &'static str),
-    name: &'static str,
-    several: &'static str,
-    go: &'static str,
-    approve: &'static str,
-    same: &'static str,
-    itself: &'static str,
-    approved: &'static str,
-    stopped: &'static str,
-    again: &'static str,
-}
-
-const ENGLISH: Words = Words {
-    language: "en",
-    connect: ("Connect ", ""),
-    name: "Its name here",
-    several: "Several of your accounts have this name. Choose the one it goes on with.",
-    go: "Connect",
-    approve: "Approve it in your ducktape app",
-    same: "Approve only if the request there shows this same number.",
-    itself: "This page then goes on by itself.",
-    approved: "I approved it, go on",
-    stopped: "This did not connect",
-    again: "Start again from the product you are connecting.",
-};
-
-const KOREAN: Words = Words {
-    language: "ko",
-    connect: ("", " 연결"),
-    name: "여기서 쓸 이름",
-    several: "이름이 같은 계정이 여럿입니다. 이어서 쓸 계정을 고르세요.",
-    go: "연결",
-    approve: "ducktape 앱에서 승인하세요",
-    same: "앱에 뜬 요청에 같은 숫자가 보일 때만 승인하세요.",
-    itself: "승인하면 저절로 넘어갑니다.",
-    approved: "승인했으니 계속하기",
-    stopped: "연결하지 못했습니다",
-    again: "연결하려던 제품에서 다시 시작하세요.",
-};
-
-impl Words {
-    pub(crate) fn of(door: &Asked) -> &'static Words {
-        let offered = [KOREAN.language];
-        match abi::locale::pick(&door.languages(), ENGLISH.language, &offered) {
-            "ko" => &KOREAN,
-            _ => &ENGLISH,
-        }
-    }
+/// The language of the pages a browser asks for: the first it reads that they are written in, else English.
+pub(crate) fn language(door: &Asked) -> &'static str {
+    PACK.speech(&door.languages()).spoken().language()
 }
 
 pub(crate) struct Naming<'a> {
@@ -129,28 +84,29 @@ fn style() -> String {
     )
 }
 
-fn page(words: &Words, status: u16, title: &str, body: &str) -> Answer {
-    let (language, style) = (words.language, style());
+fn page(status: u16, title: &str, body: &str) -> Answer {
+    let (language, style) = (spoken().language(), style());
     let html = format!(
         "<!doctype html><html lang=\"{language}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{title}</title><style>{style}</style></head><body>{body}</body></html>"
     );
     Answer::html(status, html).with("cache-control", "no-store")
 }
 
-pub(crate) fn stopped(words: &Words, why: &str) -> Answer {
-    let title = words.stopped;
-    let body = format!(
-        "<h1>{title}</h1><p>{}</p><!-- {} -->",
-        words.again,
-        escaped(why)
-    );
-    page(words, 400, title, &body)
+pub(crate) fn stopped(language: &str, why: &str) -> Answer {
+    Speech::brought(language).saying(|| {
+        let title = say!(did_not_connect);
+        let again = say!(start_again_from_the_product);
+        let why = escaped(why);
+        page(
+            400,
+            title,
+            &format!("<h1>{title}</h1><p>{again}</p><!-- {why} -->"),
+        )
+    })
 }
 
-fn form(words: &Words, base: &str, shown: &Naming, asks: &str) -> Answer {
-    let (before, after) = words.connect;
-    let product = escaped(shown.product);
-    let title = format!("{before}{product}{after}");
+fn form(base: &str, shown: &Naming, asks: &str) -> Answer {
+    let title = say!(connect_product, product = escaped(shown.product));
     let carried: String = shown
         .carried
         .iter()
@@ -165,23 +121,25 @@ fn form(words: &Words, base: &str, shown: &Naming, asks: &str) -> Answer {
         host = escaped(shown.host),
         action = escaped(&format!("{base}/authorize")),
     );
-    page(words, 200, &title, &body)
+    page(200, &title, &body)
 }
 
-pub(crate) fn naming(words: &Words, base: &str, shown: &Naming) -> Answer {
-    let asks = format!(
-        "<label for=\"name\">{name}</label>\
-         <input id=\"name\" name=\"name\" value=\"{product}\" required>\
-         <button>{go}</button>",
-        name = words.name,
-        product = escaped(shown.product),
-        go = words.go,
-    );
-    form(words, base, shown, &asks)
+pub(crate) fn naming(language: &str, base: &str, shown: &Naming) -> Answer {
+    Speech::brought(language).saying(|| {
+        let asks = format!(
+            "<label for=\"name\">{name}</label>\
+             <input id=\"name\" name=\"name\" value=\"{product}\" required>\
+             <button>{go}</button>",
+            name = say!(its_name_here),
+            product = escaped(shown.product),
+            go = say!(connect),
+        );
+        form(base, shown, &asks)
+    })
 }
 
 pub(crate) fn choosing(
-    words: &Words,
+    language: &str,
     base: &str,
     shown: &Naming,
     name: &str,
@@ -196,12 +154,10 @@ pub(crate) fn choosing(
             )
         })
         .collect();
-    form(
-        words,
-        base,
-        shown,
-        &format!("<p>{}</p>{ones}", words.several),
-    )
+    Speech::brought(language).saying(|| {
+        let several = say!(several_have_this_name);
+        form(base, shown, &format!("<p>{several}</p>{ones}"))
+    })
 }
 
 const GOES_ON: &str = "\
@@ -213,7 +169,7 @@ const heard=()=>ask().catch(()=>by(false));\
 const blocks=new WebSocket(location.origin.replace(/^http/,'ws')+go.dataset.heads);\
 blocks.onopen=()=>{by(true);heard()};blocks.onmessage=heard;blocks.onclose=()=>by(false);";
 
-pub(crate) fn waiting(words: &Words, base: &str, asked: &Waiting, confirm: &str) -> Answer {
+pub(crate) fn waiting(language: &str, base: &str, asked: &Waiting, confirm: &str) -> Answer {
     let id = asked.request.to_string();
     let next = [
         ("request", id.as_str()),
@@ -223,17 +179,19 @@ pub(crate) fn waiting(words: &Words, base: &str, asked: &Waiting, confirm: &str)
         ("redirect_uri", asked.redirect_uri),
     ];
     let next = sent_back(&format!("{base}/authorize/continue"), &next);
-    let title = words.approve;
-    let body = format!(
-        "<h1>{title}</h1><output>{confirm}</output>\
-         <p>{same} <span id=\"itself\" hidden>{itself}</span></p>\
-         <p><a id=\"go\" href=\"{next}\" data-standing=\"{base}/authorize/standing?request={id}\" data-heads=\"/v1/heads\">{approved}</a></p>\
-         <script>{GOES_ON}</script>",
-        same = words.same,
-        itself = words.itself,
-        next = escaped(&next),
-        base = escaped(base),
-        approved = words.approved,
-    );
-    page(words, 200, title, &body)
+    Speech::brought(language).saying(|| {
+        let title = say!(approve_in_your_app);
+        let body = format!(
+            "<h1>{title}</h1><output>{confirm}</output>\
+             <p>{same} <span id=\"itself\" hidden>{itself}</span></p>\
+             <p><a id=\"go\" href=\"{next}\" data-standing=\"{base}/authorize/standing?request={id}\" data-heads=\"/v1/heads\">{approved}</a></p>\
+             <script>{GOES_ON}</script>",
+            same = say!(approve_only_the_same_number),
+            itself = say!(goes_on_by_itself),
+            next = escaped(&next),
+            base = escaped(base),
+            approved = say!(approved_go_on),
+        );
+        page(200, title, &body)
+    })
 }

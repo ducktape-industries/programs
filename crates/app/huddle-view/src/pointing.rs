@@ -397,7 +397,7 @@ impl Huddle {
         let said = match self.drawing() {
             true => {
                 self.ends(Leaves::Pointer, cx);
-                words::DRAWN
+                say!(line_drawn)
             }
             false => {
                 let Some((x, y)) = self.points_from(screen) else {
@@ -407,7 +407,7 @@ impl Huddle {
                 if !self.drawing() {
                     return;
                 }
-                words::DRAWING
+                say!(drawing)
             }
         };
         self.telling.results.say(said);
@@ -596,7 +596,7 @@ fn pictured(
         .filter(|mine| mine.by_keys & (mine.screen == screen))
         .and_then(|mine| {
             let draws = matches!(mine.hand, Hand::Drawing(_));
-            Some(pointer(me, words::YOU, mine.at()?, draws, call.ink(me, me)))
+            Some(pointer(me, say!(you), mine.at()?, draws, call.ink(me, me)))
         });
     let picture = div()
         .id("huddle-pointed-at")

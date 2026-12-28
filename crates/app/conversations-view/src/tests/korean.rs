@@ -4,6 +4,7 @@ use super::gates::with_access;
 use super::reports::{operating, reported, settled};
 use super::*;
 use conversations::Posting;
+use view::sentence::Speech;
 
 const GIVEN: [&str; 13] = [
     "hello",
@@ -93,7 +94,7 @@ fn the_reports_and_what_an_answer_did_are_korean() {
 fn what_files_keeps_of_an_attachment_reads_the_same_to_everyone() {
     for said in [words::attached, words::unattached] {
         let [english, korean] =
-            [Tongue::English, Tongue::Korean].map(|tongue| tongue.saying(|| said("van.png")));
+            ["en", "ko"].map(|language| Speech::brought(language).saying(|| said("van.png")));
         assert_eq!(korean, english);
     }
 }

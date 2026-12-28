@@ -695,6 +695,7 @@ mod resting;
 mod row_width;
 mod scopes;
 mod seen;
+pub(crate) mod speech;
 mod style_table;
 mod tells;
 mod tick_alloc;
@@ -704,7 +705,7 @@ mod until_read;
 fn the_manifest_bytes_are_what_the_view_trait_says() {
     use wire::methods::Capability;
     const PEN: crate::Shortcut =
-        crate::Shortcut::new("pen", crate::Words::new("Pen", "펜"), &["d"]).while_not_typing();
+        crate::Shortcut::new("pen", speech::in_both(&["Pen", "펜"]), &["d"]).while_not_typing();
     #[derive(Default, Serialize, Deserialize)]
     struct App;
     impl View for App {
@@ -822,6 +823,7 @@ const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
     crate::Manifested {
         name: "App",
         description: "",
+        asks_its_network: false,
         capabilities: &[],
         min_width,
         icon: "",

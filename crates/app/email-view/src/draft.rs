@@ -77,7 +77,7 @@ pub(crate) fn people(line: &str) -> Result<Vec<Person>, String> {
 pub(crate) async fn files(host: &Host, picked: Vec<Picked>, put: u64) -> Result<Vec<File>, Error> {
     let sizes = picked.iter().map(|picked| picked.size);
     if sizes.fold(put, u64::saturating_add) > LARGEST {
-        return Err(Error::new("invalid_input", words::TOO_LARGE));
+        return Err(Error::new("invalid_input", say!(these_files_are_too_large)));
     }
     let mut files = Vec::new();
     for Picked { name, size, file } in picked {
@@ -130,7 +130,7 @@ impl Draft {
     pub(crate) fn letter(&self, from: &str) -> Result<Letter, String> {
         let to = people(&self.to.text()).map_err(|wrong| words::no_address(&wrong))?;
         if to.is_empty() {
-            return Err(words::TO_WHOM.to_owned());
+            return Err(say!(say_whom_it_goes_to).to_owned());
         }
         Ok(Letter {
             from: Person {

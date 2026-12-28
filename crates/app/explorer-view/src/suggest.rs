@@ -165,8 +165,7 @@ impl Explorer {
 
     pub(crate) fn told_of_suggestions(&self) -> Option<design::Said> {
         let count = self.suggestions().len() as u64;
-        (count > 0)
-            .then(|| design::Said::polite(design::plural(count, "suggestion", "suggestions")))
+        (count > 0).then(|| design::Said::polite(say!(suggestions, count)))
     }
 
     pub(crate) fn walk_suggestions(&mut self, forward: bool, cx: &mut Context<Self>) {

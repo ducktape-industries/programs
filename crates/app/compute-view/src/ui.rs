@@ -14,12 +14,11 @@ const WHAT: Column = Column::Share(2.);
 const SINCE: Column = Column::Fixed(design::widths::NUMBER);
 
 const GUIDE: &str = "https://ducktape.industries/start.html#compute";
-const RUNS_ON: &str = "Builds and checks run on a Linux computer or a Mac.";
 
 fn add_computer(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     design::link(
         "add-computer",
-        "How to add a computer",
+        say!(how_to_add_computer),
         GUIDE,
         ladder,
         theme,
@@ -29,12 +28,12 @@ fn add_computer(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
 fn queued_runs(board: &Board) -> Runs<'_> {
     let count = design::grouped(board.queued.len() as u64);
     Runs {
-        title: "Queued",
+        title: say!(queued),
         count: match board.queued_more {
-            true => format!("the oldest {count}"),
+            true => say!(oldest_count, count),
             false => count,
         },
-        empty: "No run waits for a node.",
+        empty: say!(no_run_waits_for_node),
         listed: &board.queued,
     }
 }
@@ -62,26 +61,26 @@ struct Runs<'a> {
 
 fn running_runs(offer: &Offer) -> Runs<'_> {
     Runs {
-        title: "Running",
+        title: say!(running),
         count: counted(offer.running.len(), offer.running_more),
-        empty: "This node runs nothing now.",
+        empty: say!(this_node_runs_nothing_now),
         listed: &offer.running,
     }
 }
 
 fn caption(board: &Board) -> String {
-    format!(
-        "{} running · {} queued",
-        running_count(board),
-        counted(board.queued.len(), board.queued_more)
+    say!(
+        board_running_queued_more_queued,
+        board = running_count(board),
+        queued_more = counted(board.queued.len(), board.queued_more)
     )
 }
 
 fn placed_word(run: &Run) -> (&'static str, Tone) {
     match run.placed {
-        Placed::Running => ("Running", Tone::Good),
-        Placed::Queued => ("Queued", Tone::Quiet),
-        Placed::Ended => ("Ended", Tone::Quiet),
+        Placed::Running => (say!(running), Tone::Good),
+        Placed::Queued => (say!(queued), Tone::Quiet),
+        Placed::Ended => (say!(ended), Tone::Quiet),
     }
 }
 
@@ -90,33 +89,34 @@ fn what_runs(run: &Run) -> String {
     what.label
         .clone()
         .or_else(|| what.kept.clone())
-        .or_else(|| what.unread.as_ref().map(|why| format!("unread: {why}")))
-        .unwrap_or_else(|| "no label".to_owned())
+        .or_else(|| what.unread.as_ref().map(|why| say!(unread_why, why)))
+        .unwrap_or_else(|| say!(no_label).to_owned())
 }
 
 fn since(run: &Run) -> String {
     match run.placed {
-        Placed::Running => format!("claimed at {}", run.since),
-        Placed::Queued => format!("asked at {}", run.since),
-        Placed::Ended => "ended".to_owned(),
+        Placed::Running => say!(claimed_at_since, since = run.since),
+        Placed::Queued => say!(asked_at_since, since = run.since),
+        Placed::Ended => say!(ended_in_text).to_owned(),
     }
 }
 
 fn offer_caption(offer: &Offer) -> String {
     let labels = match offer.labels.is_empty() {
-        true => "no labels".to_owned(),
+        true => say!(no_labels).to_owned(),
         false => offer.labels.join(", "),
     };
-    format!(
-        "{labels} · {} running",
-        counted(offer.running.len(), offer.running_more)
+    say!(
+        labels_running_more_running,
+        labels,
+        running_more = counted(offer.running.len(), offer.running_more)
     )
 }
 
 fn reach(offer: &Offer) -> (&'static str, Tone) {
     match offer.reserved {
-        true => ("Reserved", Tone::Warning),
-        false => ("Open", Tone::Good),
+        true => (say!(reserved), Tone::Warning),
+        false => (say!(open), Tone::Good),
     }
 }
 
@@ -151,7 +151,7 @@ fn offer_row(offer: &Offer, picked: bool, ladder: &Ladder, theme: &Theme) -> Sta
         .justify_between()
         .gap_x(design::space::SM)
         .child(design::row_title(
-            format!("node {}", offer.short()),
+            say!(node_offer, offer = offer.short()),
             ladder,
             theme,
         ))
@@ -181,7 +181,7 @@ fn offers_pane(
         .flex_col()
         .overflow_y_scroll()
         .child(
-            design::section_head("compute-offers", "Offers", ladder, theme)
+            design::section_head("compute-offers", say!(offers), ladder, theme)
                 .child(design::grouped(board.offers.len() as u64)),
         );
     for offer in &board.offers {
@@ -196,7 +196,7 @@ fn offers_pane(
         pane = pane.child(
             design::pressed(offer_row(offer, is_picked, ladder, theme), ladder)
                 .role(Role::Button)
-                .aria_label(format!("Show node {}", offer.short()))
+                .aria_label(say!(show_node_offer, offer = offer.short()))
                 .when(!one_page, |row| row.aria_toggled(is_picked.into()))
                 .focusable()
                 .on_click(pressed),
@@ -204,7 +204,7 @@ fn offers_pane(
     }
     let further = design::Further::of(board.more, view.reads_more(), view.board.refused());
     let more = cx.listener(|view: &mut Compute, _: &ClickEvent, _, cx| view.show_more(cx));
-    let more = design::show_more(further, ("more", "nodes"), ladder, theme, more);
+    let more = design::show_more(further, ("more", say!(nodes_in_text)), ladder, theme, more);
     pane = pane.children(more);
     pane.child(
         div()
@@ -213,7 +213,7 @@ fn offers_pane(
             .items_start()
             .px(design::space::BLOCK)
             .py(design::space::SM)
-            .child(design::quiet(RUNS_ON, theme))
+            .child(design::quiet(say!(builds_and_checks_run_on), theme))
             .child(add_computer(ladder, theme)),
     )
 }
@@ -251,11 +251,11 @@ fn offer_head(
     let (word, tone) = reach(offer);
     let state = design::status("offer-reach", word, tone, theme);
     let ports = offer.connect.iter().flatten().map(u16::to_string);
-    let connect = listed(&ports.collect::<Vec<_>>(), "its node only");
+    let connect = listed(&ports.collect::<Vec<_>>(), say!(its_node_only));
     design::section(theme)
         .gap(design::space::XXS)
         .child(design::status_line(
-            design::row_title(format!("node {}", offer.short()), ladder, theme),
+            design::row_title(say!(node_offer, offer = offer.short()), ladder, theme),
             Some(state.into_any_element()),
             Some(offer_caption(offer).into()),
             None,
@@ -263,9 +263,9 @@ fn offer_head(
             theme,
         ))
         .child(fact(
-            "Node key",
+            say!(node_key),
             copied(
-                ("offer-key", "node key", &offer.node),
+                ("offer-key", say!(node_key_in_text), &offer.node),
                 view,
                 cx,
                 ladder,
@@ -275,18 +275,18 @@ fn offer_head(
             theme,
         ))
         .child(fact(
-            "Toolchains",
-            listed(&offer.toolchains, "none"),
+            say!(toolchains),
+            listed(&offer.toolchains, say!(none)),
             ladder,
             theme,
         ))
         .child(fact(
-            "Reads",
-            listed(&offer.read, "nothing outside its run"),
+            say!(reads),
+            listed(&offer.read, say!(nothing_outside_its_run)),
             ladder,
             theme,
         ))
-        .child(fact("Connects to", connect, ladder, theme))
+        .child(fact(say!(connects_to), connect, ladder, theme))
 }
 
 fn cell(column: Column, child: impl IntoElement) -> Div {
@@ -296,11 +296,11 @@ fn cell(column: Column, child: impl IntoElement) -> Div {
 fn table_head(ladder: &Ladder, theme: &Theme) -> Div {
     design::table_head(ladder, theme)
         .px(design::space::BLOCK)
-        .child(cell(NUMBER, "Run"))
-        .child(cell(STATE, "State"))
-        .child(cell(WHO, "Who asked"))
-        .child(cell(WHAT, "What it runs"))
-        .child(cell(SINCE, "Since"))
+        .child(cell(NUMBER, say!(run)))
+        .child(cell(STATE, say!(state)))
+        .child(cell(WHO, say!(who_asked)))
+        .child(cell(WHAT, say!(what_it_runs)))
+        .child(cell(SINCE, say!(since)))
 }
 
 fn run_key(id: u64) -> String {
@@ -330,10 +330,16 @@ fn run_row(
     let is_beside = !one_page(view, cx);
     let (word, _) = placed_word(run);
     let who = view.who(run.account);
-    let says = format!("{word}, asked by {who}, {}, {}", what_runs(run), since(run));
+    let says = say!(
+        word_asked_by_who_run,
+        word,
+        who,
+        run = what_runs(run),
+        since = since(run)
+    );
     design::pressed(row.when(is_open, |row| row.bg(theme.accent_soft)), ladder)
         .role(Role::Button)
-        .aria_label(format!("Open run {id}"))
+        .aria_label(say!(open_run_id, id))
         .aria_description(says)
         .when(is_beside, |row| row.aria_toggled(is_open.into()))
         .focusable()
@@ -442,12 +448,18 @@ fn kept_to(
     let link = ducklink::mint(&view.chain, files_contract::PROGRAM, &segments);
     let link = link.filter(|_| run.placed == Placed::Ended);
     let open = link.map(|link| {
-        let open = design::link("run-kept", "Open in Files", link, ladder, theme);
+        let open = design::link("run-kept", say!(open_in_files), link, ladder, theme);
         div().flex().child(open)
     });
-    let folder = copied(("run-folder", "folder", folder), view, cx, ladder, theme);
+    let folder = copied(
+        ("run-folder", say!(folder_in_text), folder),
+        view,
+        cx,
+        ladder,
+        theme,
+    );
     let kept = div().flex().flex_col().child(folder);
-    Some(fact("Kept to", kept.children(open), ladder, theme))
+    Some(fact(say!(kept_to), kept.children(open), ladder, theme))
 }
 
 fn run_panel(
@@ -461,26 +473,32 @@ fn run_panel(
     let (word, _) = placed_word(run);
     let mut panel = design::section(theme)
         .gap(design::space::XXS)
-        .child(fact("State", word, ladder, theme))
-        .child(fact("Who asked", view.who(run.account), ladder, theme))
-        .child(fact("Through", run.requester.clone(), ladder, theme));
+        .child(fact(say!(state), word, ladder, theme))
+        .child(fact(say!(who_asked), view.who(run.account), ladder, theme))
+        .child(fact(say!(through), run.requester.clone(), ladder, theme));
     if run.placed != Placed::Ended {
-        panel = panel.child(fact("Since", since(run), ladder, theme));
+        panel = panel.child(fact(say!(since), since(run), ladder, theme));
     }
     if let Some(node) = &run.node {
-        let node = copied(("run-node", "node key", node), view, cx, ladder, theme);
-        panel = panel.child(fact("Node", node, ladder, theme));
+        let node = copied(
+            ("run-node", say!(node_key_in_text), node),
+            view,
+            cx,
+            ladder,
+            theme,
+        );
+        panel = panel.child(fact(say!(node), node, ladder, theme));
     }
     if let Some(why) = &what.unread {
-        let unread = format!("unread: {why}");
+        let unread = say!(unread_why, why);
         return panel
-            .child(fact("What it runs", unread, ladder, theme))
+            .child(fact(say!(what_it_runs), unread, ladder, theme))
             .children(kept_to(view, run, cx, ladder, theme));
     }
     let mono = |text: String| design::mono(text).whitespace_normal();
     let command = what.command.join(" ");
     let command = copied(
-        ("run-command", "command", &command),
+        ("run-command", say!(command_in_text), &command),
         view,
         cx,
         ladder,
@@ -488,27 +506,29 @@ fn run_panel(
     );
     panel
         .child(fact(
-            "Label",
-            what.label.clone().unwrap_or_else(|| "none".to_owned()),
+            say!(label),
+            what.label.clone().unwrap_or_else(|| say!(none).to_owned()),
             ladder,
             theme,
         ))
         .child(fact(
-            "Toolchain",
-            what.toolchain.clone().unwrap_or_else(|| "none".to_owned()),
+            say!(toolchain),
+            what.toolchain
+                .clone()
+                .unwrap_or_else(|| say!(none).to_owned()),
             ladder,
             theme,
         ))
-        .child(fact("Command", command, ladder, theme))
+        .child(fact(say!(command), command, ladder, theme))
         .child(fact(
-            "Inputs",
-            mono(listed(&what.inputs, "none")),
+            say!(inputs),
+            mono(listed(&what.inputs, say!(none))),
             ladder,
             theme,
         ))
         .child(fact(
-            "Environment",
-            mono(listed(&what.env, "none")),
+            say!(environment),
+            mono(listed(&what.env, say!(none))),
             ladder,
             theme,
         ))
@@ -569,7 +589,7 @@ fn desktop(
                 window.focus(opener);
             }
         });
-        let named = design::row_title(format!("Run {}", run.id), ladder, theme)
+        let named = design::row_title(say!(run_id, id = run.id), ladder, theme)
             .id("run-title")
             .role(Role::Heading)
             .aria_level(2);
@@ -584,8 +604,8 @@ fn desktop(
             .border_color(theme.border)
             .child(named)
             .child(
-                design::button("run-close", "Close", ladder, theme, close)
-                    .named(format!("Close run {}", run.id))
+                design::button("run-close", say!(close), ladder, theme, close)
+                    .named(say!(close_run_id, id = run.id))
                     .small(),
             );
         body = body.child(
@@ -666,7 +686,7 @@ fn paged(
     if let Some(run) = run {
         return design::page(
             "compute-run-page",
-            format!("Run {}", run.id),
+            say!(run_id, id = run.id),
             Nav::back(2, back),
             ladder,
             theme,
@@ -684,14 +704,14 @@ fn paged(
     match offer {
         Some(offer) => design::page(
             "compute-offer-page",
-            format!("node {}", offer.short()),
+            say!(node_offer, offer = offer.short()),
             Nav::back(1, back),
             ladder,
             theme,
         )
         .caption(offer_caption(offer))
         .child(paged_offer(view, offer, ladder, theme, cx)),
-        None => design::page("compute-page", "Compute", Nav::Child, ladder, theme)
+        None => design::page("compute-page", say!(compute), Nav::Child, ladder, theme)
             .caption(caption(board))
             .child(paged_home(view, board, ladder, theme, cx)),
     }
@@ -707,7 +727,7 @@ impl Render for Compute {
             board.is_some_and(|board| board.offers.is_empty() && board.queued.is_empty());
         let page = match board {
             Some(board) if is_empty & self.run.ready().is_none() => {
-                design::page("compute-page", "Compute", Nav::Child, ladder, &theme)
+                design::page("compute-page", say!(compute), Nav::Child, ladder, &theme)
                     .caption(caption(board))
                     .child(
                         div()
@@ -721,8 +741,8 @@ impl Render for Compute {
                                 design::empty_state(
                                     "compute-empty",
                                     "server",
-                                    "No compute offered",
-                                    format!("{RUNS_ON} One shows here once it takes builds."),
+                                    say!(no_compute_offered),
+                                    say!(builds_and_checks_run_on_linux),
                                     ladder,
                                     &theme,
                                 )
@@ -732,11 +752,11 @@ impl Render for Compute {
                     )
             }
             Some(board) if one_page => paged(self, board, ladder, &theme, cx),
-            Some(board) => design::page("compute-page", "Compute", Nav::Child, ladder, &theme)
+            Some(board) => design::page("compute-page", say!(compute), Nav::Child, ladder, &theme)
                 .caption(caption(board))
                 .child(desktop(self, board, ladder, &theme, cx)),
             None => {
-                let page = design::page("compute-page", "Compute", Nav::Child, ladder, &theme);
+                let page = design::page("compute-page", say!(compute), Nav::Child, ladder, &theme);
                 match &*self.board {
                     Loadable::Failed(refusal) => {
                         let retry = cx
@@ -750,7 +770,7 @@ impl Render for Compute {
                         ))
                     }
                     _ => page.child(
-                        design::coming("compute-reading", "Reading", ladder, &theme)
+                        design::coming("compute-reading", say!(reading), ladder, &theme)
                             .rows(design::Lead::Icon, design::placeholder::PAGE)
                             .build(),
                     ),
@@ -758,7 +778,7 @@ impl Render for Compute {
             }
         };
         let ended = self.ended();
-        let ended = ended.map(|id| design::Said::polite(format!("Run {id} ended.")));
+        let ended = ended.map(|id| design::Said::polite(say!(run_id_ended, id)));
         let told = self.told.tells("compute-ended", ended, cx);
         let is_away = board.is_some() & (self.node.is_some() | self.run.ready().is_some());
         let deeper = one_page & is_away;

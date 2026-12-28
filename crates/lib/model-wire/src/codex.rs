@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use crate::budget::{self, Window, header};
-use crate::sign_in::{Entry, GRANT_HEADER, GRANT_PREFIX, Keyed, Naming, Plan, Said, Way};
+use crate::sign_in::{Entry, GRANT_HEADER, GRANT_PREFIX, Keyed, Naming, Plan, Way};
 use crate::{
     Block, Class, Event, Failure, Image, Lane, Message, Offered, Reply, Request, ServerTool, Shown,
     Stop, Thinking, Usage, UserBlock,
@@ -29,19 +29,13 @@ pub const NAMING: Naming = Naming {
 pub const WAYS: &[Way] = &[
     Way {
         id: "chatgpt",
-        name: Said {
-            english: "ChatGPT subscription",
-            korean: "ChatGPT 구독",
-        },
+        brand: "ChatGPT",
         base: "https://chatgpt.com/backend-api/codex",
         entry: Entry::Plan(&CHATGPT),
     },
     Way {
         id: "openai-key",
-        name: Said {
-            english: "OpenAI API key",
-            korean: "OpenAI API 키",
-        },
+        brand: "OpenAI",
         base: "https://api.openai.com/v1",
         entry: Entry::Key(Keyed {
             header: GRANT_HEADER,

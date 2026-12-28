@@ -26,7 +26,7 @@ fn the_transactions_page_lists_the_windows_transactions_and_reads_none_of_them_w
     );
     assert!(cx.find("explorer-tx-11-1").is_some() && cx.find("explorer-tx-11-0").is_some());
     assert!(
-        !cx.has_text(crate::words::OLDER_TRANSACTIONS),
+        !cx.has_text(say!(older_transactions_open_block_or)),
         "the window reaches the chain's start"
     );
     assert!(
@@ -76,7 +76,7 @@ fn a_transaction_older_than_the_window_is_not_listed_and_the_page_says_where_it_
         cx.texts()
     );
     assert!(
-        cx.has_text(crate::words::OLDER_TRANSACTIONS),
+        cx.has_text(say!(older_transactions_open_block_or)),
         "{:?}",
         cx.texts()
     );
@@ -428,11 +428,7 @@ fn a_device_that_signed_while_the_list_stands_is_said_to_have_been_used() {
     cx.run_until_parked();
     routes.send("account/3".into());
     cx.run_until_parked();
-    assert!(
-        cx.has_text(crate::words::NOT_USED_LATELY),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(cx.has_text(say!(not_used_lately)), "{:?}", cx.texts());
     let mut from_the_phone = recorded(6, "chat");
     from_the_phone.txs = vec![tx(6, ADAS_PHONE, "chat", Vec::new())];
     let from_the_laptop = recorded(7, "chat");
@@ -440,9 +436,5 @@ fn a_device_that_signed_while_the_list_stands_is_said_to_have_been_used() {
     blocks.borrow_mut().extend(both);
     write(&mut cx);
     assert!(cx.has_text("Show 2 new"), "{:?}", cx.texts());
-    assert!(
-        !cx.has_text(crate::words::NOT_USED_LATELY),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(!cx.has_text(say!(not_used_lately)), "{:?}", cx.texts());
 }

@@ -1,0 +1,74 @@
+{
+  "account_number": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "it_happens_by_itself_once": [
+    "It happens by itself once enough validators agree.",
+    "검증인이 충분히 동의하면 저절로 이루어집니다."
+  ],
+  "its_owner": [
+    "its owner",
+    "소유자"
+  ],
+  "nobody_is_asked_for_vote": [
+    "Nobody is asked for the vote of {one}: that computer is on no account. Whoever runs it can take its votes on in Nodes.",
+    "{one}의 표는 아무에게도 묻지 않습니다. 그 컴퓨터가 어느 계정에도 없습니다. 그 컴퓨터를 돌리는 사람이 ‘노드’에서 표를 맡을 수 있습니다."
+  ],
+  "nobody_is_asked_for_votes": [
+    "Nobody is asked for the votes of {several}: those computers are on no account. Whoever runs one can take its votes on in Nodes.",
+    "{several}의 표는 아무에게도 묻지 않습니다. 그 컴퓨터들이 어느 계정에도 없습니다. 그 컴퓨터를 돌리는 사람이 ‘노드’에서 표를 맡을 수 있습니다."
+  ],
+  "only_someone_with_account_here": [
+    "Only someone with an account here can start a vote.",
+    "여기에 계정이 있는 사람만 투표를 시작할 수 있습니다."
+  ],
+  "open_approvals": [
+    "Open Approvals",
+    "‘승인’ 열기"
+  ],
+  "open_nodes": [
+    "Open Nodes",
+    "‘노드’ 열기"
+  ],
+  "see_vote": [
+    "See the vote",
+    "투표 보기"
+  ],
+  "starting_vote_changes_nothing_yet": [
+    "Starting a vote changes nothing yet. Each validator's person gets a request in Approvals, and it happens by itself once enough of them approve.",
+    "투표를 시작해도 아직 바뀌는 것은 없습니다. 검증인마다 맡은 사람이 ‘승인’에서 요청을 받고, 충분히 승인하면 저절로 이루어집니다."
+  ],
+  "this_waits_for_your_approval": [
+    "This waits for your approval.",
+    "내 승인을 기다립니다."
+  ],
+  "vote_counted_votes_of_needed": [
+    "Vote counted, {votes} of {needed}",
+    "표가 세어짐, {needed}표 중 {votes}표"
+  ],
+  "vote_passed_change_applied": [
+    "Vote passed, change applied",
+    "투표 통과, 변경 적용됨"
+  ],
+  "vote_passed_change_refused_error": [
+    "Vote passed, change refused: {error}",
+    "투표 통과, 변경 거부됨: {error}"
+  ],
+  "vote_refused_error": [
+    "Vote refused: {error}",
+    "투표가 거부됨: {error}"
+  ],
+  "vote_sent_change_not_confirmed": [
+    "Vote sent, change not confirmed",
+    "표를 보냈지만 변경은 확인되지 않음"
+  ],
+  "votes": [
+    "Votes",
+    "표"
+  ],
+  "votes_of_needed_agreed": [
+    "{votes} of {needed} agreed",
+    "{needed}명 중 {votes}명 동의"
+  ]
+}

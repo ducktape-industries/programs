@@ -136,8 +136,8 @@ pub use names::Network;
 pub mod look;
 pub use look::Look;
 
-mod tongue;
-pub use tongue::{Tongue, particle};
+pub use ::sentence::kit as sentence;
+pub use ::sentence::{as_is, say, sentences};
 mod words;
 pub use words::{badge, kind, named, note, runner_badge, runs};
 
@@ -907,3 +907,5 @@ mod tests {
         assert_eq!(braces, json.matches('}').count());
     }
 }
+
+sentences!();

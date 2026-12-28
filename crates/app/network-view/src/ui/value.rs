@@ -11,37 +11,30 @@ use crate::setting::Setting;
 use crate::values::{self, Votable};
 use crate::{Busy, Operations};
 
-const AFTER_RULES: &str = "It stays as it was set when this network began. Changing it needs the newer rules that Core in Software begins.";
-const AFTER_VALSET: &str = "The part of this network that counts its votes is from before this could be changed. Update Operations in Software first.";
-const AGREED: &str = "The validators agreed. It changes for everyone at once.";
-
-const ONLY_PEOPLE_HERE: &str = "People with an account here and this network’s computers read what is here. New people and new computers come in by invite only.";
-const STILL_OPEN: &str = "Someone with an account can still read a private room or a personal page by asking this network’s computers directly. Only what is sealed stays hidden from them.";
-
 fn about(on: On, setting: Setting) -> &'static str {
     let is_closed = on.network.answers_its_own_alone();
     match setting {
         Setting::Door if is_closed => {
-            "Each new computer needs an invite from a validator, because only people here read this network. A new computer never votes until the validators make it one of them."
+            say!(each_new_computer_needs_invite)
         }
         Setting::Door => {
-            "By invite, each new computer needs one from a validator. Open to anyone, any computer joins without asking. A new computer never votes until the validators make it one of them."
+            say!(by_invite_each_new_computer)
         }
         Setting::MostMembers => {
-            "The most computers this network takes in, validators among them. A computer that asks to join beyond that is turned away."
+            say!(most_computers_this_network_takes)
         }
-        Setting::Reading if is_closed => ONLY_PEOPLE_HERE,
+        Setting::Reading if is_closed => say!(people_with_account_here_and),
         Setting::Reading => {
-            "Whoever can reach this network reads what is not sealed, and anyone can make an account here."
+            say!(whoever_can_reach_this_network)
         }
         Setting::BlockTime => {
-            "How often this network saves what happened. A shorter time feels quicker. A longer one asks less of each computer’s disk and connection."
+            say!(how_often_this_network_saves)
         }
         Setting::Limits => {
-            "The most work and memory one run of an app may use, and the most work one block may hold. Without limits, one long run can hold everyone up."
+            say!(most_work_and_memory_one)
         }
         Setting::Preparing => {
-            "Before new code of an app starts here, the validators’ computers prepare it. This is the most memory one may take for that. Code that needs more never starts, and the app stays as it is."
+            say!(before_new_code_of_app)
         }
         Setting::Following | Setting::Web | Setting::Logo => "",
     }
@@ -54,12 +47,12 @@ fn turns(on: On, setting: Setting) -> Vec<(&'static str, &'static str, Motion)> 
         Setting::Door => {
             let opens = (
                 "network-door-open",
-                "Start a vote to let anyone join",
+                say!(start_vote_to_let_anyone),
                 Motion::Door { open: true },
             );
             let shuts = (
                 "network-door-shut",
-                "Start a vote to join by invite only",
+                say!(start_vote_to_join_by),
                 Motion::Door { open: false },
             );
             match values.door_is_open {
@@ -71,18 +64,15 @@ fn turns(on: On, setting: Setting) -> Vec<(&'static str, &'static str, Motion)> 
         }
         Setting::Reading => {
             let (policy, label) = match on.network.answers_its_own_alone() {
-                true => (QueryPolicy::Signed, "Start a vote to let anyone read"),
-                false => (
-                    QueryPolicy::Closed,
-                    "Start a vote to let only people here read",
-                ),
+                true => (QueryPolicy::Signed, say!(start_vote_to_let_anyone_read)),
+                false => (QueryPolicy::Closed, say!(start_vote_to_let_only)),
             };
             vec![("network-reading-turn", label, Motion::Queries { policy })]
         }
         Setting::Limits => {
             let has_limits = values.limits.is_some_and(|limits| limits.now.is_some());
             let none = Motion::Setting(Voted::Limits(None));
-            let lifts = ("network-no-limits", "Start a vote for no limits", none);
+            let lifts = ("network-no-limits", say!(start_vote_for_no_limits), none);
             has_limits.then_some(lifts).into_iter().collect()
         }
         _ => Vec::new(),
@@ -124,14 +114,14 @@ fn fields(on: On, setting: Setting, cx: &mut Context<Operations>) -> Vec<Div> {
         Setting::MostMembers => vec![field(
             on,
             values::MEMBERS,
-            "New computer limit",
+            say!(new_computer_limit),
             &entries.members,
             cx,
         )],
         Setting::BlockTime => vec![field(
             on,
             values::SECONDS,
-            "New time between blocks, in seconds",
+            say!(new_time_between_blocks_in),
             &entries.seconds,
             cx,
         )],
@@ -139,21 +129,21 @@ fn fields(on: On, setting: Setting, cx: &mut Context<Operations>) -> Vec<Div> {
             field(
                 on,
                 values::RUN_WORK,
-                "Work in one run, in millions of steps",
+                say!(work_in_one_run_in),
                 &entries.run_work,
                 cx,
             ),
             field(
                 on,
                 values::RUN_MEMORY,
-                "Memory in one run, in MB",
+                say!(memory_in_one_run_in),
                 &entries.run_memory,
                 cx,
             ),
             field(
                 on,
                 values::BLOCK_WORK,
-                "Work in one block, in millions of steps",
+                say!(work_in_one_block_in),
                 &entries.block_work,
                 cx,
             ),
@@ -161,7 +151,7 @@ fn fields(on: On, setting: Setting, cx: &mut Context<Operations>) -> Vec<Div> {
         Setting::Preparing => vec![field(
             on,
             values::PREPARING_MEMORY,
-            "Memory for one, in MB",
+            say!(memory_for_one_in_mb),
             &entries.preparing_memory,
             cx,
         )],
@@ -173,7 +163,7 @@ fn asks_for_the_entry(on: On, setting: Setting, cx: &mut Context<Operations>) ->
     let pressed = cx.listener(move |view: &mut Operations, _: &ClickEvent, window, cx| {
         view.ask_for_what_is_entered(setting, window, cx);
     });
-    let label = "Start the vote";
+    let label = say!(start_vote);
     design::button(START, label, on.ladder, on.theme, pressed)
         .kind(Kind::Primary)
         .enabled(on.view.busy.is_none())
@@ -186,10 +176,7 @@ fn begins(on: On, setting: Setting) -> Option<Div> {
     let waits = values::begins_with_an_epoch(setting);
     let at = on.network.next_epoch().filter(|_| waits)?;
     let at = around(on, at);
-    Some(quiet(
-        format!("It changes for everyone at once, {at} at the earliest."),
-        on,
-    ))
+    Some(quiet(say!(it_changes_for_everyone_at, at), on))
 }
 
 fn what_changes(on: On, setting: Setting) -> Option<Div> {
@@ -198,12 +185,12 @@ fn what_changes(on: On, setting: Setting) -> Option<Div> {
     }
     let (head, words) = match on.network.answers_its_own_alone() {
         true => (
-            "Let anyone read",
-            "Whoever can reach this network then reads what is not sealed, and anyone can make an account.",
+            say!(let_anyone_read),
+            say!(whoever_can_reach_this_network_then),
         ),
         false => (
-            "Let only people here read",
-            "People with an account here and this network’s computers read. New people and new computers come in by invite only, and guests from linked networks stop reading here.",
+            say!(let_only_people_here_read),
+            say!(people_with_account_here_and_this),
         ),
     };
     Some(group().child(heading(head, on)).child(quiet(words, on)))
@@ -211,8 +198,12 @@ fn what_changes(on: On, setting: Setting) -> Option<Div> {
 
 fn still_open(on: On, setting: Setting) -> Option<Div> {
     let says_so = setting == Setting::Reading && on.network.answers_its_own_alone();
-    let head = heading("Still open to people here", on);
-    says_so.then(|| group().child(head).child(quiet(STILL_OPEN, on)))
+    let head = heading(say!(still_open_to_people_here), on);
+    says_so.then(|| {
+        group()
+            .child(head)
+            .child(quiet(say!(someone_with_account_can_still), on))
+    })
 }
 
 fn starts(on: On, setting: Setting, cx: &mut Context<Operations>) -> Option<Div> {
@@ -248,11 +239,11 @@ fn starts(on: On, setting: Setting, cx: &mut Context<Operations>) -> Option<Div>
 fn coming(on: On, setting: Setting) -> Option<Div> {
     let (next, at) = values::coming(on.network, setting)?;
     let now = values::stands(on.network, setting).unwrap_or_default();
-    let from = format!("From {}", on.network.clock.at(at));
+    let from = say!(from_at, at = on.network.clock.at(at));
     let facts = group()
-        .child(fact("Now", now, on))
+        .child(fact(say!(now), now, on))
         .child(fact(from, next, on));
-    Some(facts.child(quiet(AGREED, on)))
+    Some(facts.child(quiet(say!(validators_agreed_it_changes_for), on)))
 }
 
 pub fn sections(on: On, setting: Setting, cx: &mut Context<Operations>) -> Vec<Div> {
@@ -265,8 +256,8 @@ pub fn sections(on: On, setting: Setting, cx: &mut Context<Operations>) -> Vec<D
         .collect();
     let refuses = match values::votable(on.network, setting) {
         Votable::Yes => None,
-        Votable::AfterRules => Some(AFTER_RULES),
-        Votable::AfterValset => Some(AFTER_VALSET),
+        Votable::AfterRules => Some(say!(it_stays_as_it_was)),
+        Votable::AfterValset => Some(say!(part_of_this_network_that)),
     };
     if let Some(why) = refuses {
         let top = top.child(quiet(why, on));
@@ -278,7 +269,7 @@ pub fn sections(on: On, setting: Setting, cx: &mut Context<Operations>) -> Vec<D
         return vec![top.children(starts)];
     }
     let other = starts.map(|starts| {
-        let head = heading("Propose something else", on);
+        let head = heading(say!(propose_something_else), on);
         group().child(head).child(starts)
     });
     [top].into_iter().chain(votes).chain(other).collect()

@@ -417,11 +417,11 @@ impl RepoTab {
     pub fn label(self) -> &'static str {
         match self {
             Self::Readme => "README",
-            Self::Code => "Code",
-            Self::Commits => "Commits",
-            Self::Changes => "Changes",
-            Self::Refs => "Refs",
-            Self::Settings => "Settings",
+            Self::Code => say!(code),
+            Self::Commits => say!(commits),
+            Self::Changes => say!(changes),
+            Self::Refs => say!(refs),
+            Self::Settings => say!(settings),
         }
     }
     pub fn slug(self) -> &'static str {
@@ -448,9 +448,9 @@ impl ChangeTab {
     pub const ALL: [Self; 3] = [Self::Conversation, Self::Commits, Self::Files];
     pub fn label(self) -> &'static str {
         match self {
-            Self::Conversation => "Conversation",
-            Self::Commits => "Commits",
-            Self::Files => "Files",
+            Self::Conversation => say!(conversation),
+            Self::Commits => say!(commits),
+            Self::Files => say!(files),
         }
     }
     pub fn slug(self) -> &'static str {
@@ -470,7 +470,7 @@ pub(crate) enum Dock {
 impl Dock {
     pub fn label(self) -> &'static str {
         match self {
-            Self::About => "About",
+            Self::About => say!(about),
         }
     }
 }
@@ -511,12 +511,12 @@ pub(crate) enum Filter {
 impl Filter {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Judgment => "Needs my judgment",
-            Self::Open => "Open",
-            Self::Merged => "Merged",
-            Self::Closed => "Closed",
-            Self::Authored => "Authored by me",
-            Self::Involves => "Involves me",
+            Self::Judgment => say!(needs_my_judgment),
+            Self::Open => say!(open),
+            Self::Merged => say!(merged),
+            Self::Closed => say!(closed),
+            Self::Authored => say!(authored_by_me),
+            Self::Involves => say!(involves_me),
         }
     }
     pub fn slug(self) -> &'static str {
@@ -665,17 +665,17 @@ impl PendingComment {
 
 pub(crate) fn verdict_label(verdict: Verdict) -> &'static str {
     match verdict {
-        Verdict::Approve => "Approve",
-        Verdict::RequestChanges => "Request changes",
-        Verdict::Comment => "Comment",
+        Verdict::Approve => say!(approve),
+        Verdict::RequestChanges => say!(request_changes),
+        Verdict::Comment => say!(comment),
     }
 }
 
 pub(crate) fn verdict_verb(verdict: Verdict) -> &'static str {
     match verdict {
-        Verdict::Approve => "approved",
-        Verdict::RequestChanges => "requested changes",
-        Verdict::Comment => "commented",
+        Verdict::Approve => say!(approved),
+        Verdict::RequestChanges => say!(requested_changes),
+        Verdict::Comment => say!(commented),
     }
 }
 
@@ -760,8 +760,8 @@ impl ChangeForm {
 
     pub(crate) fn sending_as(&self) -> String {
         match self.edit {
-            Some(_) => "Saving the change".to_owned(),
-            None => format!("Opening “{}”", self.title.text().trim()),
+            Some(_) => say!(saving_change).to_owned(),
+            None => say!(opening_title, title = self.title.text().trim()),
         }
     }
 }

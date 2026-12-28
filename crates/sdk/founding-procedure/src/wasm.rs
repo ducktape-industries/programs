@@ -7,7 +7,7 @@ use abi::founding::{Answer, LEVEL, Next, Opened, Request};
 
 use crate::drive::Running;
 use crate::procedure::found;
-use crate::words::Tongue;
+use crate::sentences::PACK;
 
 thread_local! {
     static RUNNING: RefCell<Option<Running>> = const { RefCell::new(None) };
@@ -16,7 +16,7 @@ thread_local! {
 
 fn next_of(answer: Answer) -> Next {
     let start = |running: &mut Option<Running>, opened: Opened, languages: &[String]| {
-        let (started, next) = Running::start(Tongue::among(languages), opened, found);
+        let (started, next) = Running::start(PACK.speech(languages), opened, found);
         *running = Some(started);
         next
     };
@@ -26,7 +26,7 @@ fn next_of(answer: Answer) -> Next {
         (answer, Some(founding)) => founding.answer(answer),
         (_, None) => Next {
             progress: Vec::new(),
-            request: Request::Failed("The node answered before the founding started.".to_owned()),
+            request: Request::Failed(say!(answered_before_the_start).to_owned()),
         },
     })
 }
@@ -34,7 +34,7 @@ fn next_of(answer: Answer) -> Next {
 fn unread() -> Next {
     Next {
         progress: Vec::new(),
-        request: Request::Failed("The node sent an answer this founding does not read.".to_owned()),
+        request: Request::Failed(say!(answer_this_founding_does_not_read).to_owned()),
     }
 }
 

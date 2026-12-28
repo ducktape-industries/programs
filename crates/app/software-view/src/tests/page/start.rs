@@ -8,8 +8,6 @@ use crate::tests::REQUEST;
 
 const LATER: &str = "Chat goes after Programs: the Programs this network runs now may refuse a change made for the new one. Start a vote for Chat once Programs has changed.";
 const WAITS_FOR: &str = "The validators' computers take the new code first. Enough of them have to be on for this, and it can take a few minutes.";
-const DOES_NOT_FIT: &str =
-    "The new code does not fit what runs here, so this app stays on the code it runs.";
 
 #[test]
 fn an_app_goes_to_the_vote_by_one_press_and_changes_by_itself_once_the_validators_agree() {
@@ -318,7 +316,7 @@ fn new_code_that_does_not_fit_what_runs_says_why_and_offers_no_vote() {
         &cx,
         &[
             "Does not fit",
-            DOES_NOT_FIT,
+            say!(new_code_does_not_fit),
             "Crosspond has to be updated first. No update of it has come yet.",
             "Try again",
         ],
@@ -370,14 +368,18 @@ fn a_check_that_outlasts_its_press_ends_at_the_button_and_the_next_press_starts_
         press(&mut cx, "app-ducktape-industries/crosspond");
         cx.host().spends_the_press();
         press(&mut cx, "apps-update");
-        reads(&cx, &[PRESS_AGAIN]);
+        reads(&cx, &[say!(everything_is_ready_press_once)]);
         assert!(chain.borrow().asked.is_empty());
         let felt = cx.host().requests::<view::methods::HostHaptic>();
         assert!(!felt.contains(&view::methods::Haptic::Failed), "{felt:?}");
 
         press(&mut cx, "apps-update-checked");
         assert_eq!(chain.borrow().asked.len(), 1);
-        assert!(!cx.has_text(PRESS_AGAIN), "{:?}", cx.texts());
+        assert!(
+            !cx.has_text(say!(everything_is_ready_press_once)),
+            "{:?}",
+            cx.texts()
+        );
     }
 }
 

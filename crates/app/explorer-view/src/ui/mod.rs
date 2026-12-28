@@ -12,7 +12,7 @@ use view::{Div, FontWeight, Stateful};
 use crate::account::OpenAccount;
 use crate::actions::{COPY_CODE, COPY_LINK, COPY_SENT, DONE};
 use crate::chain::{Line, lines};
-use crate::decode::{ago, date, grouped, plural, short};
+use crate::decode::{ago, date, grouped, short};
 use crate::state::{blob_ref, landed};
 use crate::words::{self, unindexed};
 use crate::{BlockRow, Cx, Explorer, Note, Route, TxList, TxRow};
@@ -121,12 +121,16 @@ fn heard(line: Stateful<Div>, note: &Note) -> Stateful<Div> {
 
 fn arrived(view: &Explorer) -> Option<design::Said> {
     let words = match view.pages.top() {
-        Route::Block(height) => format!("Block {}", grouped(*height)),
+        Route::Block(height) => say!(block_height, height = *height),
         Route::Tx { height, position } => {
-            format!("Transaction {position} of block {}", grouped(*height))
+            say!(
+                transaction_position_of_block_height,
+                position,
+                height = *height
+            )
         }
-        Route::Transactions(Some(program)) => format!("Transactions to {program}"),
-        Route::Account(number) => format!("Account {}", view.name_of(*number)),
+        Route::Transactions(Some(program)) => say!(transactions_to_program, program),
+        Route::Account(number) => say!(account_number, number = view.name_of(*number)),
         Route::Program(name) => name.clone(),
         Route::Overview
         | Route::Blocks
@@ -172,7 +176,7 @@ fn proposer_key(
     (ladder, theme): (&Ladder, &Theme),
 ) -> Div {
     let (id, whole) = ("explorer-proposer-key", abi::hex(key));
-    let value = design::value_to_copy(id, "validator key", whole, ladder, theme);
+    let value = design::value_to_copy(id, say!(validator_key), whole, ladder, theme);
     copied(view, value.shown(words::validator_key(key)).mono(), cx)
 }
 
@@ -182,7 +186,7 @@ fn code_id(
     cx: &Context<Explorer>,
     (ladder, theme): (&Ladder, &Theme),
 ) -> Div {
-    let value = design::value_to_copy(COPY_CODE, "code", blob_ref(code), ladder, theme);
+    let value = design::value_to_copy(COPY_CODE, say!(code_in_text), blob_ref(code), ladder, theme);
     copied(view, value.mono(), cx)
 }
 
@@ -197,17 +201,27 @@ fn built_from(
         return div().child(words);
     };
     let commit = source.commit.clone();
-    let value = design::value_to_copy("explorer-built-from", "commit", commit, ladder, theme);
+    let value = design::value_to_copy(
+        "explorer-built-from",
+        say!(commit_in_text),
+        commit,
+        ladder,
+        theme,
+    );
     copied(view, value.shown(words).mono(), cx)
 }
 
 fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElement {
     let tabs = [
-        ("overview", "Overview", Route::Overview),
-        ("blocks", "Blocks", Route::Blocks),
-        ("transactions", "Transactions", Route::Transactions(None)),
-        ("accounts", "Accounts", Route::Accounts),
-        ("programs", "Programs", Route::Programs),
+        ("overview", say!(overview), Route::Overview),
+        ("blocks", say!(blocks), Route::Blocks),
+        (
+            "transactions",
+            say!(transactions),
+            Route::Transactions(None),
+        ),
+        ("accounts", say!(accounts), Route::Accounts),
+        ("programs", say!(programs), Route::Programs),
     ];
     let submit = cx.listener(|view: &mut Explorer, _: &(), _, cx| view.search(cx));
     let changed = cx.listener(|view: &mut Explorer, _: &TextChange, _, cx| {
@@ -227,7 +241,7 @@ fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElem
     let shown = view.pages.top().tab();
     let routes: Vec<Route> = tabs.iter().map(|(_, _, route)| route.clone()).collect();
     let pressed = routes.clone();
-    let bar = design::composite("explorer-tabs", Role::TabList, "Pages")
+    let bar = design::composite("explorer-tabs", Role::TabList, say!(pages))
         .orientation(design::Orientation::Horizontal)
         .wrap()
         .active(shown, routes.len())
@@ -285,13 +299,13 @@ fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElem
                 .items_center()
                 .child(
                     design::field_box(
-                        Input::new("explorer-search", &view.search, words::SEARCH)
+                        Input::new("explorer-search", &view.search, say!(search_chain))
                             .walks(SUGGESTIONS),
                         &design::POINTER,
                         theme,
                     )
                     .w_full()
-                    .placeholder(words::SEARCH_HINT)
+                    .placeholder(say!(search_by_height_hash_account))
                     .claims(arrows(view))
                     .on_key(walk)
                     .on_submit(submit)
@@ -314,7 +328,7 @@ fn page(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
     if view.chain.blocks.is_empty() && !without_chain {
         return match &view.chain.failed {
             Some(sentence) => failed(sentence, cx, theme, ladder),
-            None => rows_to_come("explorer-loading", words::READING_CHAIN, theme, ladder),
+            None => rows_to_come("explorer-loading", say!(reading_chain), theme, ladder),
         };
     }
     match view.pages.top().clone() {
@@ -327,7 +341,7 @@ fn page(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
             Some(list) => accounts(view, &list.get(), cx, theme, ladder),
             None => rows_to_come(
                 "explorer-accounts-loading",
-                words::READING_ACCOUNTS,
+                say!(reading_accounts),
                 theme,
                 ladder,
             ),
@@ -336,7 +350,7 @@ fn page(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
             Some(page) => account(view, &page.get(), cx, theme, ladder),
             None => page_to_come(
                 "explorer-account-loading",
-                words::READING_ACCOUNT,
+                say!(reading_account),
                 theme,
                 ladder,
             ),
@@ -677,28 +691,33 @@ fn block_row(block: &BlockRow, app: &App, theme: &Theme) -> Stateful<Div> {
         words::tx_count(block.txs as u64),
         spoken_ago(block.time, app)
     );
-    row(id, format!("Block {}", block.height), says, theme)
-        .when(block.txs == 0, |row| row.text_color(theme.muted))
-        .child(
-            mono(grouped(block.height))
-                .w(HEIGHT_W)
-                .when(block.txs > 0, |height| {
-                    height.font_weight(FontWeight::SEMIBOLD)
-                }),
-        )
-        .child(mono(short(&block.id)).flex_1().text_color(theme.muted))
-        .child(
-            div()
-                .text_color(theme.muted)
-                .child(words::tx_count(block.txs as u64)),
-        )
-        .child(
-            aged(block.time, ago)
-                .w(AGE_W)
-                .flex()
-                .justify_end()
-                .text_color(theme.muted),
-        )
+    row(
+        id,
+        say!(block_height_plain, height = block.height),
+        says,
+        theme,
+    )
+    .when(block.txs == 0, |row| row.text_color(theme.muted))
+    .child(
+        mono(grouped(block.height))
+            .w(HEIGHT_W)
+            .when(block.txs > 0, |height| {
+                height.font_weight(FontWeight::SEMIBOLD)
+            }),
+    )
+    .child(mono(short(&block.id)).flex_1().text_color(theme.muted))
+    .child(
+        div()
+            .text_color(theme.muted)
+            .child(words::tx_count(block.txs as u64)),
+    )
+    .child(
+        aged(block.time, ago)
+            .w(AGE_W)
+            .flex()
+            .justify_end()
+            .text_color(theme.muted),
+    )
 }
 
 fn line_route(line: &Line) -> Route {
@@ -778,7 +797,11 @@ fn tx_row(view: &Explorer, tx: &TxRow, app: &App, theme: &Theme) -> Stateful<Div
         Some(applied) => {
             activity_contract::view::label(&tx.target, applied, &grouped(height), position)
         }
-        None => format!("{}, block {place}", abi::shown_name(&tx.target)),
+        None => say!(
+            target_block_place,
+            target = abi::shown_name(&tx.target),
+            place
+        ),
     };
     let color = applied.map(|applied| verdict(applied, theme).1);
     let says = words::signed_by(&view.signer_name(&tx.signer), spoken_ago(tx.time, app));
@@ -842,9 +865,9 @@ fn reading_row(index: usize, theme: &Theme) -> Stateful<Div> {
         .border_b_1()
         .border_color(theme.border)
         .text_color(theme.muted)
-        .aria_label(words::READING_TX.to_owned())
+        .aria_label(say!(reading_transaction).to_owned())
         .aria_selected(false)
-        .child(design::placeholder::region("reading", words::READING_TX, words).flex_1())
+        .child(design::placeholder::region("reading", say!(reading_transaction), words).flex_1())
 }
 
 fn shown_refused(
@@ -1028,9 +1051,9 @@ fn copy_button(view: &Explorer, route: &Route, cx: Cx, theme: &Theme) -> Option<
     });
     let answer = view.here.answers.of(COPY_LINK, cx);
     Some(
-        design::button(COPY_LINK, "Copy link", &design::POINTER, theme, copy)
+        design::button(COPY_LINK, say!(copy_link), &design::POINTER, theme, copy)
             .kind(design::Kind::Outline)
-            .result(words::LINK_COPIED, answer)
+            .result(say!(link_copied), answer)
             .into_any_element(),
     )
 }

@@ -35,7 +35,7 @@ pub(super) fn screen(
     let caller = view.name(ring.call.caller);
     let with = words::huddle_with(ring.call.people().count());
     let nav = super::super::entry::nav(cx);
-    design::page("huddle-incoming", words::HUDDLE, nav, ladder, theme)
+    design::page("huddle-incoming", say!(huddle), nav, ladder, theme)
         .child(parts::centred(
             "huddle-incoming-caller",
             div()
@@ -78,7 +78,7 @@ pub(super) fn screen(
                 .gap_y(design::space::LG)
                 .py(design::space::BLOCK)
                 .child(answer_button(
-                    ("huddle-decline", LEAVE, words::DECLINE),
+                    ("huddle-decline", LEAVE, say!(decline)),
                     words::decline(&caller),
                     theme.danger,
                     ring.clone(),
@@ -87,7 +87,7 @@ pub(super) fn screen(
                     ladder,
                 ))
                 .child(answer_button(
-                    ("huddle-answer", ANSWER, words::ANSWER),
+                    ("huddle-answer", ANSWER, say!(answer)),
                     words::answer(&caller),
                     theme.success,
                     ring.clone(),

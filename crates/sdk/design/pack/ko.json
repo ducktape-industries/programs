@@ -1,0 +1,58 @@
+{
+  "account_number": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "agent": [
+    "Agent",
+    "에이전트"
+  ],
+  "agent_runs": [
+    "Agent · {runs}",
+    "에이전트 · {runs}"
+  ],
+  "external": [
+    "external",
+    "외부"
+  ],
+  "group_number": [
+    "group #{number}",
+    "그룹 #{number}"
+  ],
+  "linked_network_link_link": [
+    "Linked network · link {link}",
+    "연결된 네트워크 · 연결 {link}"
+  ],
+  "name_group": [
+    "{name} (group)",
+    "{name} (그룹)"
+  ],
+  "program_program": [
+    "Program · {program}",
+    "프로그램 · {program}"
+  ],
+  "resource": [
+    "Resource",
+    "리소스"
+  ],
+  "revoked": [
+    "revoked",
+    "폐기됨"
+  ],
+  "suspended": [
+    "suspended",
+    "정지됨"
+  ],
+  "system": [
+    "system",
+    "시스템"
+  ],
+  "user": [
+    "User",
+    "사용자"
+  ],
+  "what_managed_by_manager": [
+    "{what} · managed by {manager}",
+    "{what} · 관리자 {manager}"
+  ]
+}

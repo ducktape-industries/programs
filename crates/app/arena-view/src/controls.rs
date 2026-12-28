@@ -8,34 +8,18 @@ use view::{Div, Keystroke, Shortcut, Stateful, Words};
 pub(super) const SHORTCUTS: &[Shortcut] = &[
     MOVES[1], MOVES[0], MOVES[3], MOVES[2], AIMS[1], AIMS[0], AIMS[3], AIMS[2], PRACTICE,
 ];
-pub(super) const PRACTICE: Shortcut = game(
-    "practice",
-    Words::new("Practice alone", "혼자 연습"),
-    &["p"],
-);
+pub(super) const PRACTICE: Shortcut = game("practice", crate::sentences::practice_alone, &["p"]);
 const MOVES: [Shortcut; 4] = [
-    game(
-        "move/left",
-        Words::new("Move left", "왼쪽으로 가기"),
-        &["a"],
-    ),
-    game("move/up", Words::new("Move up", "위로 가기"), &["w"]),
-    game(
-        "move/right",
-        Words::new("Move right", "오른쪽으로 가기"),
-        &["d"],
-    ),
-    game("move/down", Words::new("Move down", "아래로 가기"), &["s"]),
+    game("move/left", crate::sentences::move_left, &["a"]),
+    game("move/up", crate::sentences::move_up, &["w"]),
+    game("move/right", crate::sentences::move_right, &["d"]),
+    game("move/down", crate::sentences::move_down, &["s"]),
 ];
 const AIMS: [Shortcut; 4] = [
-    game("aim/left", Words::new("Aim left", "왼쪽 겨누기"), &["left"]),
-    game("aim/up", Words::new("Aim up", "위 겨누기"), &["up"]),
-    game(
-        "aim/right",
-        Words::new("Aim right", "오른쪽 겨누기"),
-        &["right"],
-    ),
-    game("aim/down", Words::new("Aim down", "아래 겨누기"), &["down"]),
+    game("aim/left", crate::sentences::aim_left, &["left"]),
+    game("aim/up", crate::sentences::aim_up, &["up"]),
+    game("aim/right", crate::sentences::aim_right, &["right"]),
+    game("aim/down", crate::sentences::aim_down, &["down"]),
 ];
 
 const fn game(id: &'static str, name: Words, keys: &'static [&'static str]) -> Shortcut {
@@ -43,15 +27,19 @@ const fn game(id: &'static str, name: Words, keys: &'static [&'static str]) -> S
 }
 
 pub(super) fn help(joined: bool, cx: &App) -> String {
-    let dash = format!("Release after {SALVOS} shots to dash");
+    let dash = say!(release_after_shots, shots = SALVOS);
     let parts = if joined {
-        let moves = said(MOVES, cx).map(|keys| format!("{keys} move"));
-        let aims = said(AIMS, cx).map(|keys| format!("Hold mouse or {keys}"));
-        let rest = format!("{dash} · Core +2 · KO +1 · Esc leave");
-        [moves, aims.or(Some("Hold mouse".into())), Some(rest)]
+        let moves = said(MOVES, cx).map(|keys| say!(keys_move, keys));
+        let aims = said(AIMS, cx).map(|keys| say!(hold_mouse_or_keys, keys));
+        let rest = say!(dash_core_2_ko_1, dash);
+        [moves, aims.or(Some(say!(hold_mouse).into())), Some(rest)]
     } else {
-        let solo = PRACTICE.said(cx).map(|key| format!("{key} solo"));
-        [solo, Some("Enter public · Hold to fire".into()), Some(dash)]
+        let solo = PRACTICE.said(cx).map(|key| say!(key_solo, key));
+        [
+            solo,
+            Some(say!(enter_public_hold_to_fire).into()),
+            Some(dash),
+        ]
     };
     parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
@@ -184,7 +172,7 @@ impl Pulse {
         let ladder = design::ladder(true);
         let row = div().flex().flex_wrap().flex_none();
         let mut row = row.justify_center().gap(design::space::XS);
-        for (index, name) in ["Left", "Up", "Right", "Down", "Stop"]
+        for (index, name) in [say!(left), say!(up), say!(right), say!(down), say!(stop)]
             .into_iter()
             .enumerate()
         {
@@ -210,9 +198,7 @@ impl Pulse {
         let mut target = div()
             .id("court")
             .role(Role::Group)
-            .aria_label(
-                "Court. Hold a point or a key that aims to fire. Release after five shots to dash.",
-            )
+            .aria_label(say!(court_hold_point_or_key))
             .relative()
             .size_full()
             .overflow_hidden()

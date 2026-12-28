@@ -97,7 +97,7 @@ pub(crate) fn size_of(bytes: u64) -> String {
     const KB: f64 = 1024.;
     let value = bytes as f64;
     if value < KB {
-        return format!("{bytes} B");
+        return say!(bytes_b, bytes);
     }
     let (amount, unit) = match value < KB * KB {
         true => (value / KB, "KB"),
@@ -636,7 +636,7 @@ pub(crate) fn pending_lines(
             let dismissed = |tone| {
                 notice_action(
                     id(format!("forge-pending-{at}-dismiss")),
-                    words::DISMISS,
+                    say!(dismiss),
                     tone,
                     (ladder, theme),
                     dismiss,
@@ -646,7 +646,7 @@ pub(crate) fn pending_lines(
             match &op.progress {
                 Progress::Submitting => line(op.label.clone(), Tone::Quiet).child(design::spinner(
                     "waiting",
-                    words::SUBMITTING,
+                    say!(submitting),
                     theme,
                 )),
                 Progress::Refused(why) => {
@@ -655,9 +655,8 @@ pub(crate) fn pending_lines(
                     let dismissed = design::goes_once_read(why.clone(), dismissed, goes);
                     strip(why, Tone::Danger).child(dismissed)
                 }
-                Progress::Unanswered => {
-                    strip(words::UNANSWERED, Tone::Quiet).child(dismissed(Tone::Quiet))
-                }
+                Progress::Unanswered => strip(say!(not_answered_yet_check_whether), Tone::Quiet)
+                    .child(dismissed(Tone::Quiet)),
             }
             .into_any_element()
         })
@@ -1096,7 +1095,7 @@ pub(crate) fn change_row(
 ) -> Row {
     let across = listed == Listed::Root;
     let author = forge.principal_name(&summary.author);
-    let asks = asked.then(|| words::REVIEW_REQUESTED.to_owned());
+    let asks = asked.then(|| say!(review_requested).to_owned());
     let comments = words::comments(summary.comment_count);
     let said = crate::ui::changes::change_said(summary, &author, asked);
     let said = match across {
@@ -1147,9 +1146,10 @@ pub(crate) fn when(seconds: i64) -> String {
 /// of its own whole where the line is too short for it.
 pub(crate) fn commit_row(commit: &CommitInfo, place: Place, ladder: &Ladder, theme: &Theme) -> Row {
     let short = design::short_hex(&commit.oid);
-    let merge = match commit.parents.len() {
-        0 | 1 => String::new(),
-        parents => format!(" · {parents} parents"),
+    let written = when(commit.author.time);
+    let time = match commit.parents.len() {
+        0 | 1 => written,
+        parents => say!(written_and_parents, written, parents),
     };
     let title = match summary_of(commit) {
         summary if summary.is_empty() => short.clone(),
@@ -1157,9 +1157,7 @@ pub(crate) fn commit_row(commit: &CommitInfo, place: Place, ladder: &Ladder, the
     };
     let author = String::from_utf8_lossy(&commit.author.name);
     let who = design::one_line(div().min_w(px(0.)), ladder).child(format!("{short} · {author} ·"));
-    let time = div()
-        .when(!ladder.narrow, Styled::flex_none)
-        .child(format!("{}{merge}", when(commit.author.time)));
+    let time = div().when(!ladder.narrow, Styled::flex_none).child(time);
     let facts = div()
         .flex()
         .flex_wrap()
@@ -1223,7 +1221,7 @@ fn ref_sheet_controls(
 ) -> Div {
     let menu = open.menu;
     let key = menu.key();
-    let choices = [("branches", "Branches"), ("tags", "Tags")]
+    let choices = [("branches", say!(branches)), ("tags", say!(tags))]
         .map(|(slug, word)| (id(format!("{key}-{slug}")), SharedString::from(word)));
     let pick = cx.processor(move |forge, index: usize, _, cx| {
         forge.menu_of(index == 1, cx);
@@ -1231,7 +1229,7 @@ fn ref_sheet_controls(
     let kinds = forge.menu_offers_tags(menu).then(|| {
         design::segmented(
             id(format!("{key}-kind")),
-            words::BRANCHES_OR_TAGS,
+            say!(branches_or_tags),
             ladder,
             theme,
             Some(usize::from(open.tags)),
@@ -1239,9 +1237,9 @@ fn ref_sheet_controls(
             pick,
         )
     });
-    let filter = Input::new(id(format!("{key}-filter")), &open.search, "Filter")
+    let filter = Input::new(id(format!("{key}-filter")), &open.search, say!(filter))
         .virtual_keyboard(VirtualKeyboard::Search)
-        .placeholder("Filter")
+        .placeholder(say!(filter))
         .on_change(cx.listener(|forge, _: &view::wire::TextChange, _, cx| forge.menu_step(0, cx)));
     div()
         .flex()
@@ -1268,7 +1266,7 @@ fn ref_sheet_list(
         quiet(key, said, ladder, theme).into_any_element()
     };
     let Some(query) = forge.menu_query() else {
-        return none(words::HEAD_IS_A_BRANCH.to_owned());
+        return none(say!(default_head_is_always_branch).to_owned());
     };
     let reading = (menu.key(), words::READING_REFS);
     let read = landed(
@@ -1294,7 +1292,7 @@ fn ref_sheet_list(
     let pick = cx
         .processor(move |forge, name: Vec<u8>, window, cx| forge.menu_pick(menu, name, window, cx));
     let pressed = names.clone();
-    let composite = design::composite(id(format!("{}-menu", menu.key())), Role::Menu, "Refs")
+    let composite = design::composite(id(format!("{}-menu", menu.key())), Role::Menu, say!(refs))
         .active(active, count)
         .track_scroll(&open.scroll)
         .on_move(cx.processor(move |forge, index: usize, _, cx| {
@@ -1352,7 +1350,7 @@ fn ref_rows(
         if *name == head {
             let badge = design::badge(
                 id(format!("{}-default", menu.key())),
-                "Default",
+                say!(default),
                 &ladder,
                 theme.muted,
                 theme.surface_raised,
@@ -1395,10 +1393,10 @@ pub(crate) fn people_sheet(
     let filter = Input::new(
         id(format!("{}-filter", ask.key)),
         &forge.people_search,
-        words::SEARCH_MEMBERS,
+        say!(search_members),
     )
     .virtual_keyboard(VirtualKeyboard::Search)
-    .placeholder(words::SEARCH_MEMBERS);
+    .placeholder(say!(search_members));
     let head = design::sheet_title(id(format!("{}-head", ask.key)), ask.title, ladder, theme)
         .children(ask.caption.map(|said| caption(said, ladder, theme)));
     let body = div()
@@ -1441,12 +1439,12 @@ fn people_rows(
     }
     let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.show_more_people(cx));
     let (key, further) = (format!("{}-more", ask.key), forge.people.further());
-    let further = design::show_more(further, (&key, "people"), ladder, theme, press);
+    let further = design::show_more(further, (&key, say!(people)), ladder, theme, press);
     let none = people.is_empty() && further.is_none();
     if none {
         return quiet(
             id(format!("{}-none", ask.key)),
-            words::NO_MEMBER,
+            say!(no_member_has_this_name),
             ladder,
             theme,
         )
@@ -1489,7 +1487,10 @@ fn people_list(
     let (list, made) = design::partly(list, forge.people.goes_on());
     let rows = people.into_iter().enumerate().map(|(at, person)| {
         let name = forge.principal_name(&person);
-        let number = format!("account {}", person.account().unwrap_or_default());
+        let number = say!(
+            account_person,
+            person = person.account().unwrap_or_default()
+        );
         let said = design::heard([name.clone(), number.clone()]);
         let key = person.account().unwrap_or_default();
         let row = Row::titled(id(format!("{}-{key}", ask.key)), name)

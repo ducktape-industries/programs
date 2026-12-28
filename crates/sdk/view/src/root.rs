@@ -79,7 +79,10 @@ pub trait View: Render + Serialize + DeserializeOwned + Default {
     /// capability is not here is refused `undeclared_capability`, by the
     /// app and by `TestAppContext` alike.
     const CAPABILITIES: &'static [crate::methods::Capability] = &[];
-    const SPEAKS: &'static [crate::Tongue] = &[];
+    /// What the view says, as its build script read it from `pack/`: `Some(&crate::sentences::PACK)`. A crate with such a
+    /// build script does not compile without it. The view then speaks its reader's language, by the pack or by the lines
+    /// its network puts, for which it reaches `program` and `store` without declaring them. With none it speaks English.
+    const PACK: Option<&'static crate::sentence::Pack> = None;
     const MIN_WINDOW_WIDTH: crate::Rems = crate::design::rem(480.);
     const WINDOW_WIDTH: Option<crate::Rems> = None;
     const WINDOW_HEIGHT: Option<crate::Rems> = None;

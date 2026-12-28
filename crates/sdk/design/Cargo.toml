@@ -7,7 +7,11 @@ license.workspace = true
 publish = false
 
 [dependencies]
+sentence = { path = "../sentence" }
 identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
 program = { path = "../program" }
 sha2 = { workspace = true }
+
+[build-dependencies]
+sentences = { path = "../sentences" }

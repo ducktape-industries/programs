@@ -3,6 +3,7 @@
 //! carrying both.
 
 use serde::{Deserialize, Serialize};
+use view::sentence::Pack;
 use view::{
     ClickEvent, Context, InteractiveElement, IntoElement, Notifier, ParentElement, Render,
     StatefulInteractiveElement, View, Window, div,
@@ -13,9 +14,15 @@ pub struct Exported {
     presses: u32,
 }
 
+const NO_WORDS: Pack = Pack {
+    of: "exported",
+    languages: &[],
+};
+
 impl View for Exported {
     const NAME: &'static str = "Exported";
     const DESCRIPTION: &'static str = "export_view! wasm32 probe";
+    const PACK: Option<&'static Pack> = Some(&NO_WORDS);
 }
 
 impl Render for Exported {

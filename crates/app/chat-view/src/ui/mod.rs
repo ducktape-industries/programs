@@ -101,11 +101,8 @@ pub fn render(chat: &Chat, ladder: &Ladder, cx: &mut Context<Chat>) -> impl Into
             empty_state(
                 "chat-disconnected",
                 "wifi-off",
-                says!("Not connected", "연결되지 않음"),
-                says!(
-                    "Choose a network from the sidebar to reconnect.",
-                    "다시 연결하려면 사이드바에서 네트워크를 고르세요."
-                ),
+                say!(not_connected),
+                say!(choose_network_from_sidebar_to),
                 ladder,
                 &theme,
             )
@@ -258,7 +255,7 @@ fn topics_divider(
 ) -> view::ResizeHandle {
     design::divider(
         "chat-topics-resize",
-        says!("Resize the list of topics", "주제 목록 크기 조절"),
+        say!(resize_list_of_topics),
         move |chat: &Chat, size| {
             let beside = docked.map_or(0., |side| side.width(size.width));
             chat.layout.topics_pane(beside).held(size)
@@ -278,7 +275,7 @@ fn divider(
     match beside {
         Beside::Widget => design::divider(
             "chat-widget-resize",
-            says!("Resize the widget", "위젯 크기 조절"),
+            say!(resize_widget),
             move |chat: &Chat, size| chat.layout.details_pane(lists_topics).held(size),
             theme,
             cx,
@@ -286,7 +283,7 @@ fn divider(
         ),
         Beside::Details => design::divider(
             "chat-details-resize",
-            says!("Resize channel details", "채널 정보 창 크기 조절"),
+            say!(resize_channel_details),
             move |chat: &Chat, size| chat.layout.details_pane(lists_topics).held(size),
             theme,
             cx,
@@ -294,7 +291,7 @@ fn divider(
         ),
         Beside::Thread => design::divider(
             "chat-thread-resize",
-            says!("Resize the thread", "스레드 크기 조절"),
+            say!(resize_thread),
             |chat: &Chat, size| chat.layout.thread_pane().held(size),
             theme,
             cx,

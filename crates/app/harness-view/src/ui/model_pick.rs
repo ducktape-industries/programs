@@ -13,10 +13,7 @@ use crate::read::{Offered, Provided};
 use crate::walked::List;
 use crate::words::serving_words;
 
-const PROVIDER_HINT: &str = "Its accounts answer the agent: Models lists them.";
-const MODEL_HINT: &str = "The model as its vendor names it, like claude-opus-5-5.";
-const THINKING_HINT: &str = "How hard the model thinks before it answers.";
-const NO_MODEL: &str = "This provider lists no model yet: look at its accounts in Models.";
+const NO_MODEL: Words = crate::sentences::this_provider_lists_no_model;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Picked {
@@ -61,7 +58,8 @@ pub(crate) fn parts(
     let models = models(view, asked, set.clone(), cx, theme, ladder);
     let typed = match asked.model {
         Named::Typed(field) => {
-            let input = Input::new(asked.ids.model, field, "Model").placeholder("claude-opus-5-5");
+            let input =
+                Input::new(asked.ids.model, field, say!(model)).placeholder("claude-opus-5-5");
             Some(design::field(input, ladder, theme))
         }
         Named::Chosen(_) => None,
@@ -83,13 +81,13 @@ pub(crate) fn parts(
     };
     [
         Part {
-            label: "Provider",
-            hint: PROVIDER_HINT,
+            label: say!(provider),
+            hint: say!(its_accounts_answer_agent_models),
             held: providers,
         },
         Part {
-            label: "Model",
-            hint: MODEL_HINT,
+            label: say!(model),
+            hint: say!(model_as_its_vendor_names),
             held: div()
                 .flex()
                 .flex_col()
@@ -99,8 +97,8 @@ pub(crate) fn parts(
                 .into_any_element(),
         },
         Part {
-            label: "Thinking",
-            hint: THINKING_HINT,
+            label: say!(thinking),
+            hint: say!(how_hard_model_thinks_before),
             held: thinking.into_any_element(),
         },
     ]
@@ -128,7 +126,7 @@ fn providers(
     }
     let providers = offers.providers.ready().map_or(&[][..], Vec::as_slice);
     let row_id = |held: &Provided| SharedString::from(format!("{id}-{}", held.provider));
-    let accounts = |held: &Provided| design::plural(held.accounts as u64, "account", "accounts");
+    let accounts = |held: &Provided| say!(count_of_accounts, count = held.accounts);
     let presses = providers.iter().map(|held| {
         let (chose, set) = (held.provider.clone(), set.clone());
         let choose = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
@@ -138,7 +136,7 @@ fn providers(
     });
     let presses: Vec<Presses> = presses.collect();
     let rows = (!presses.is_empty()).then(|| {
-        let (list, made) = view.walks(List::Providers, "Provider", presses, cx);
+        let (list, made) = view.walks(List::Providers, say!(provider), presses, cx);
         let rows = providers.iter().enumerate().map(|(at, held)| {
             let (now, tone) = serving_words(held.serving, theme);
             let named = provider_name(&held.provider);
@@ -173,9 +171,7 @@ fn providers(
                 .id(SharedString::from(format!("{id}-unheld")))
                 .text_type(ladder.caption)
                 .text_color(theme.danger)
-                .child(format!(
-                    "The file names provider {provider}, which no node holds an account for: pick one above."
-                ))
+                .child(say!(file_names_provider_provider_which, provider))
         });
     div()
         .flex()
@@ -184,8 +180,13 @@ fn providers(
         .children(rows)
         .children(unheld)
         .when(providers.is_empty(), |list| {
-            const NO_ACCOUNT: &str = "No node holds a model account yet: add one in Models.";
-            list.child(mended_in_models(id, NO_ACCOUNT, view, theme, ladder))
+            list.child(mended_in_models(
+                id,
+                say!(no_node_holds_model_account),
+                view,
+                theme,
+                ladder,
+            ))
         })
         .into_any_element()
 }
@@ -213,7 +214,7 @@ fn provider_name(provider: &str) -> &str {
 
 pub(crate) fn off_the_list(provider: &str) -> String {
     let provider = provider_name(provider);
-    format!("The models {provider} lists. You can also type one that isn’t here.")
+    say!(models_provider_lists_you_can, provider)
 }
 
 fn name(words: &str, ladder: &Ladder) -> view::Div {
@@ -259,7 +260,7 @@ fn models(
     let picked = match asked.model {
         Named::Typed(field) => field.text().trim().to_owned(),
         Named::Chosen(_) if shown.is_empty() => {
-            let none = mended_in_models(id, NO_MODEL, view, theme, ladder);
+            let none = mended_in_models(id, NO_MODEL.said(), view, theme, ladder);
             return Some(none.into_any_element());
         }
         Named::Chosen(model) => model.unwrap_or_default().to_owned(),
@@ -275,7 +276,7 @@ fn models(
     });
     let presses: Vec<Presses> = presses.collect();
     let rows = (!presses.is_empty()).then(|| {
-        let (list, made) = view.walks(List::Models, "Model", presses, cx);
+        let (list, made) = view.walks(List::Models, say!(model), presses, cx);
         let rows = shown.iter().enumerate().map(|(at, row)| {
             let picked = picked == row.model.id;
             let known_by = alike(&row.label).then(|| row.model.id.to_owned());

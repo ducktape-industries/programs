@@ -37,7 +37,7 @@ pub(super) fn render(
     let body = body(forge, (&oid, dir, name), cx, ladder, theme);
     file_page("forge-page-blob", &path, forge, nav, cx, (ladder, theme))
         .children(parts::under_the_title(
-            ("forge-blob-whole", "The file"),
+            ("forge-blob-whole", say!(file)),
             [body],
             ladder,
         ))
@@ -53,7 +53,7 @@ pub(super) fn missing(
 ) -> AnyElement {
     let gone = crate::ui::code::gone(forge, cx, theme, ladder);
     if let (Some((_, path)), Some(gone)) = (forge.nav().gone.clone(), gone) {
-        let gone = parts::under_the_title(("forge-missing-whole", "The page"), [gone], ladder);
+        let gone = parts::under_the_title(("forge-missing-whole", say!(page)), [gone], ladder);
         return file_page("forge-page-missing", &path, forge, nav, cx, (ladder, theme))
             .children(gone)
             .into_any_element();
@@ -63,7 +63,7 @@ pub(super) fn missing(
         id("forge-missing-empty"),
         "file-question-mark",
         words::no_path(&path),
-        words::NOT_ON_THIS_REF,
+        say!(code_tab_has_this_refs),
         ladder,
         theme,
     );
@@ -76,7 +76,7 @@ pub(super) fn missing(
         (ladder, theme),
     )
     .children(parts::under_the_title(
-        ("forge-missing-whole", "The page"),
+        ("forge-missing-whole", say!(page)),
         [nothing.into_any_element()],
         ladder,
     ))
@@ -158,7 +158,7 @@ fn file_page(
         .caption(caption)
         .trailing(parts::copy_button(
             "forge-blob-copy-path",
-            ["copy", "Copy the path", "Path copied"],
+            ["copy", say!(copy_path), say!(path_copied)],
             Some(path.to_owned()),
             forge,
             cx,
@@ -166,7 +166,7 @@ fn file_page(
         ))
         .trailing(parts::copy_button(
             "forge-blob-copy-link",
-            ["link", "Copy link", "Link copied"],
+            ["link", say!(copy_link), say!(link_copied)],
             link,
             forge,
             cx,
@@ -205,7 +205,7 @@ pub(super) fn folder(
     design::page("forge-page-folder", format!("{name}/"), nav, ladder, theme)
         .caption(caption)
         .children(parts::under_the_title(
-            ("forge-folder-whole", "The folder"),
+            ("forge-folder-whole", say!(the_folder)),
             under,
             ladder,
         ))
@@ -288,7 +288,7 @@ fn body(
     let facts = [
         name.rsplit_once('.')
             .map(|(_, extension)| extension.to_owned()),
-        Some(design::plural(shown.rows.len() as u64, "line", "lines")),
+        Some(say!(lines, rows = shown.rows.len())),
         Some(parts::size_of(blob.size)),
     ];
     let facts = facts.into_iter().flatten().collect::<Vec<_>>().join(" · ");
@@ -356,9 +356,12 @@ fn body(
 fn unreadable(blob: &BlobView, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
     let (title, body) = match blob.content {
         Content::Text => return None,
-        Content::Binary => (words::BINARY_FILE, words::not_text(blob.size)),
-        Content::Oversize => (words::TOO_LARGE_TO_SHOW, words::too_large(blob.size)),
-        Content::Gitlink => ("Submodule", words::SUBMODULE_POINTS_AWAY.to_owned()),
+        Content::Binary => (say!(binary_file), words::not_text(blob.size)),
+        Content::Oversize => (say!(too_large_to_show), words::too_large(blob.size)),
+        Content::Gitlink => (
+            say!(submodule),
+            say!(this_entry_points_at_another).to_owned(),
+        ),
     };
     Some(
         design::empty_state(
@@ -386,7 +389,7 @@ fn toggles(
             forge.source = !forge.source;
             cx.notify();
         });
-        design::button(id("forge-source"), "Source", ladder, theme, flip)
+        design::button(id("forge-source"), say!(source), ladder, theme, flip)
             .small()
             .kind(ink(forge.source))
     });
@@ -395,7 +398,7 @@ fn toggles(
             forge.wrap = !forge.wrap;
             cx.notify();
         });
-        design::button(id("forge-wrap"), "Wrap", ladder, theme, flip)
+        design::button(id("forge-wrap"), say!(wrap), ladder, theme, flip)
             .small()
             .kind(ink(forge.wrap))
     });

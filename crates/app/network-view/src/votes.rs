@@ -150,25 +150,22 @@ pub fn changed(doing: Doing<'_>) -> Vec<Line> {
     let name = design::program_name(doing.program).to_owned();
     let code = doing.code;
     let code = code.map(|code| design::short_hex(&abi::hex(code.digest())));
-    let code = code.map(|code| format!("Code {code}")).unwrap_or_default();
+    let code = code.map(|code| say!(code_code, code)).unwrap_or_default();
     let (what, title) = match doing.does {
-        Does::Adds => (What::Added(name.clone()), format!("{name} is added")),
-        Does::Updates => (
-            What::Version(name.clone()),
-            format!("New version of {name}"),
-        ),
-        Does::Removes => (What::Other, format!("{name} is removed")),
+        Does::Adds => (What::Added(name.clone()), say!(name_is_added, name)),
+        Does::Updates => (What::Version(name.clone()), say!(new_version_of_name, name)),
+        Does::Removes => (What::Other, say!(name_is_removed, name)),
         Does::RenamesTo(to) => {
             let to = design::program_name(to);
-            (What::Other, format!("{name} is renamed to {to}"))
+            (What::Other, say!(name_is_renamed_to_to, name, to))
         }
-        Does::Hooks => (What::Other, format!("{name} is told of every op")),
-        Does::Unhooks => (What::Other, format!("{name} is no longer told of every op")),
+        Does::Hooks => (What::Other, say!(name_is_told_of_every, name)),
+        Does::Unhooks => (What::Other, say!(name_is_no_longer_told, name)),
     };
     let fills = doing.fills.map(|roles| match roles {
-        [] => format!("{name} fills no role"),
-        [role] => format!("{name} fills the role {role}"),
-        roles => format!("{name} fills the roles {}", words::joined(roles)),
+        [] => say!(name_fills_no_role, name),
+        [role] => say!(name_fills_role_role, name, role),
+        roles => say!(name_fills_roles_roles, name, roles = words::joined(roles)),
     });
     let fills = fills.map(|fills| Line::of(What::Other, fills, ""));
     std::iter::once(Line::of(what, title, code))
@@ -180,15 +177,15 @@ async fn by_programs(host: &Host, op: &Programs) -> Vec<Line> {
     match op {
         Programs::Cancel { program, .. } => {
             let name = design::program_name(program);
-            let title = format!("The change of {name} that waits is taken back");
-            vec![Line::of(What::Other, title, "It keeps what it runs now.")]
+            let title = say!(change_of_name_that_waits, name);
+            vec![Line::of(What::Other, title, say!(it_keeps_what_it_runs))]
         }
         Programs::LetUpdate { account, may } => {
             let name = who::name(host, *account).await;
-            let name = name.unwrap_or_else(|_| format!("account {account}"));
+            let name = name.unwrap_or_else(|_| say!(account_account, account));
             let title = match may {
-                true => format!("{name} may install new versions here by itself"),
-                false => format!("{name} may no longer install new versions here by itself"),
+                true => say!(name_may_install_new_versions, name),
+                false => say!(name_may_no_longer_install, name),
             };
             vec![Line::of(What::Other, title, "")]
         }
@@ -204,8 +201,8 @@ async fn as_it_says(host: &Host, roles: &abi::Roles, role: &str, op: &[u8]) -> L
         None => Ok(None),
     };
     let Some(said) = described.ok().flatten() else {
-        let title = format!("A change of what {role} does");
-        return Line::of(What::Other, title, "This page cannot say what it is.");
+        let title = say!(change_of_what_role_does, role);
+        return Line::of(What::Other, title, say!(this_page_cannot_say_what));
     };
     let fields = said.fields.iter().map(|field| {
         let value = view::described::text(&field.value);
@@ -228,8 +225,8 @@ async fn by_a_role(host: &Host, roles: &abi::Roles, role: &str, op: &[u8]) -> Ve
         }
         role::EGRESS => {
             let turned = turns_the_web(op).map(|is_on| match is_on {
-                true => "Web access: On",
-                false => "Web access: Off",
+                true => say!(web_access_on),
+                false => say!(web_access_off),
             });
             let line = turned.map(|turned| Line::of(What::Setting, turned, ""));
             line.into_iter().collect()
@@ -254,20 +251,20 @@ async fn said(host: &Host, roles: &abi::Roles, motion: &Motion) -> Result<Vec<Li
         Motion::Promote { key } => {
             let who = who::read(host, key).await?.in_full();
             other(
-                format!("{who} becomes a validator"),
-                "It then votes with the others.",
+                say!(who_becomes_validator, who),
+                say!(it_then_votes_with_others),
             )
         }
         Motion::Demote { key } => {
             let who = who::read(host, key).await?.in_full();
             other(
-                format!("{who} stops being a validator"),
-                "It stays in the network as an ordinary computer.",
+                say!(who_stops_being_validator, who),
+                say!(it_stays_in_network_as),
             )
         }
         Motion::Remove { key } => {
             let who = who::read(host, key).await?.in_full();
-            other(format!("{who} is removed from the network"), "")
+            other(say!(who_is_removed_from_network, who), "")
         }
         Motion::Role { role, op } => Ok(by_a_role(host, roles, role, op).await),
         _ => Ok(Vec::new()),

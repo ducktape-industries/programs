@@ -29,9 +29,14 @@ program = { path = "../../sdk/program" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
+# what a panel says in English and in each other language it brings
+sentence = { path = "../../sdk/sentence" }
 store = { path = "../../sdk/store" }
 # how a task's title and NOW and a search's terms are cut into words, as pages' search cuts them
 words = { path = "../../lib/words" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 # the programs a room's messages and their links go through, seated beside task on one chain

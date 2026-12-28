@@ -6,9 +6,9 @@ use view::methods::refusal::UNKNOWN_REQUEST;
 use view::prelude::*;
 
 use super::network::{self, ceiling, grid, millis, picking, scale};
+use crate::Nodes;
 use crate::health::processing::{Processing, phases};
 use crate::health::{History, Series as Window};
-use crate::{Nodes, words};
 
 pub(super) fn chart(
     health: &History,
@@ -47,17 +47,17 @@ pub(super) fn chart(
         .picked
         .and_then(|height| page.blocks.iter().find(|block| block.height == height));
     let aside = match (picked, slowest) {
-        (Some(block), _) => format!(
-            "{} at {}",
-            millis(block.total_ms as f64),
-            design::grouped(block.height)
+        (Some(block), _) => say!(
+            value_at_height,
+            value = millis(block.total_ms as f64),
+            height = block.height
         ),
-        (None, Some(block)) => format!(
-            "peak {} at {}",
-            millis(block.total_ms as f64),
-            design::grouped(block.height)
+        (None, Some(block)) => say!(
+            peak_value_at_height,
+            value = millis(block.total_ms as f64),
+            height = block.height
         ),
-        (None, None) => "no slow block in this window".to_owned(),
+        (None, None) => say!(no_slow_block_in_this).to_owned(),
     };
     let stacks = Stacks {
         columns,
@@ -71,7 +71,7 @@ pub(super) fn chart(
     };
     let chart = design::chart(
         "history-processing",
-        "Processing · slow blocks only",
+        say!(processing_slow_blocks_only),
         base,
         span,
         ladder,
@@ -80,7 +80,7 @@ pub(super) fn chart(
     .stacked(stacks)
     .reading("", aside)
     .grid(grid(top, scale))
-    .limit(cadence, format!("Cadence {}", millis(cadence)))
+    .limit(cadence, say!(cadence_cadence, cadence = millis(cadence)))
     .ticks(design::grouped);
     Some(picking(health, "processing", chart, cx))
 }
@@ -97,7 +97,7 @@ pub(super) fn details(
         Ok(page) => page,
         Err(refusal) => {
             let why = design::sentence(refusal);
-            let why = format!("Slow-block processing unavailable: {why}");
+            let why = say!(slow_block_processing_unavailable_why, why);
             if refusal.code == UNKNOWN_REQUEST {
                 return design::quiet(why, theme).into_any_element();
             }
@@ -112,7 +112,7 @@ pub(super) fn details(
         .flex_col()
         .gap(design::space::XS)
         .child(design::quiet(
-            "Processing shows only the slow blocks this node remembers; an absent block is unknown, not fast.",
+            say!(processing_shows_only_slow_blocks),
             theme,
         ))
         .child(metadata(page, theme))
@@ -123,14 +123,15 @@ pub(super) fn details(
 fn metadata(page: &Processing, theme: &Theme) -> AnyElement {
     let oldest = page
         .oldest_remembered
-        .map_or("none".into(), design::grouped);
+        .map_or(say!(none).into(), design::grouped);
     design::quiet(
-        format!(
-            "Observed {} · node started {} at block {} · oldest remembered slow block {oldest} · threshold >{} ms",
-            design::date(page.observed_at_ms),
-            design::date(page.node_started_at_ms),
-            design::grouped(page.node_started_at_height),
-            page.block_time_ms,
+        say!(
+            observed_observed_at_ms_node_started_node_started_at_ms,
+            observed_at_ms = design::date(page.observed_at_ms),
+            node_started_at_ms = design::date(page.node_started_at_ms),
+            node_started_at_height = page.node_started_at_height,
+            oldest,
+            block_time_ms = page.block_time_ms
         ),
         theme,
     )
@@ -146,10 +147,10 @@ fn inspector(
     cx: &Context<Nodes>,
 ) -> AnyElement {
     let Some(picked) = picked else {
-        return design::quiet(words::PICK_A_BLOCK, theme).into_any_element();
+        return design::quiet(say!(pick_block_to_see_how), theme).into_any_element();
     };
     let Some(block) = page.blocks.iter().find(|block| block.height == picked) else {
-        return design::quiet(words::NOT_MEASURED, theme).into_any_element();
+        return design::quiet(say!(this_node_remembers_no_processing), theme).into_any_element();
     };
     let parts = phases(block);
     let legend = parts.as_ref().map(|parts| {
@@ -166,7 +167,7 @@ fn inspector(
                             .size(design::space::SM)
                             .bg(design::shade(theme, index)),
                     )
-                    .child(format!("{name}: {ms} ms"))
+                    .child(say!(name_ms_ms, name, ms))
             })
             .collect::<Vec<_>>()
     });
@@ -175,10 +176,10 @@ fn inspector(
         .flex()
         .flex_col()
         .gap(design::space::XS)
-        .child(format!(
-            "Block {} · processing {} ms",
-            design::grouped(block.height),
-            block.total_ms
+        .child(say!(
+            block_height_processing_total_ms_ms,
+            height = block.height,
+            total_ms = block.total_ms
         ))
         .child(
             div()
@@ -188,23 +189,25 @@ fn inspector(
                 .gap_y(design::space::XXS)
                 .children(legend.unwrap_or_default()),
         )
-        .children(parts.is_none().then(|| {
-            design::quiet(
-                "Reported phases exceed the total; this measurement is not stacked.",
-                theme,
-            )
-        }))
+        .children(
+            parts
+                .is_none()
+                .then(|| design::quiet(say!(reported_phases_exceed_total_this), theme)),
+        )
         .child(design::quiet(
-            format!(
-                "Block age at delivery {} ms (outside processing) · preceding {} commands: {} ms (outside processing)",
-                block.behind_ms, block.commands, block.commands_ms,
+            say!(
+                block_age_at_delivery_behind_ms,
+                behind_ms = block.behind_ms,
+                commands = block.commands,
+                commands_ms = block.commands_ms
             ),
             theme,
         ))
         .child(design::quiet(
-            format!(
-                "Within recording: proposer {} ms · history {} ms (not added to the stack again)",
-                block.proposer_ms, block.history_ms,
+            say!(
+                within_recording_proposer_proposer_ms_ms,
+                proposer_ms = block.proposer_ms,
+                history_ms = block.history_ms
             ),
             theme,
         ))
@@ -223,14 +226,16 @@ fn slowest(
         block
             .slowest
             .as_ref()
-            .map_or("Slowest transaction unavailable".into(), |tx| {
-                format!(
-                    "Slowest transaction: {} · position {} · {} ms",
-                    tx.program, tx.position, tx.ms
+            .map_or(say!(slowest_transaction_unavailable).into(), |tx| {
+                say!(
+                    slowest_transaction_program_position_position,
+                    program = tx.program,
+                    position = tx.position,
+                    ms = tx.ms
                 )
             });
     let id = block.slowest.as_ref().map(|tx| {
-        let (id, what) = ("nodes-slowest-transaction", "transaction id");
+        let (id, what) = ("nodes-slowest-transaction", say!(transaction_id));
         design::value_to_copy(id, what, tx.tx.clone(), ladder, theme)
             .shown(design::short_hex(&tx.tx))
             .mono()
@@ -249,12 +254,12 @@ fn slowest(
         block
             .commit_step
             .as_ref()
-            .map_or("Slowest commit step unavailable".into(), |step| {
-                format!(
-                    "Slowest commit step: {} · {} · {} ms",
-                    step.step,
-                    step.program.as_deref().unwrap_or("node"),
-                    step.ms
+            .map_or(say!(slowest_commit_step_unavailable).into(), |step| {
+                say!(
+                    slowest_commit_step_step_program,
+                    step = step.step,
+                    program = step.program.as_deref().unwrap_or(say!(node)),
+                    ms = step.ms
                 )
             });
     div()

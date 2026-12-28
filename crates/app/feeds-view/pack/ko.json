@@ -1,0 +1,526 @@
+{
+  "account_number": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "address": [
+    "Address",
+    "주소"
+  ],
+  "agent_was_asked_it_goes": [
+    "The agent was asked. It goes on here once the agent has shown how.",
+    "에이전트에게 요청했습니다. 에이전트가 방법을 알려 주면 여기서 이어집니다."
+  ],
+  "april_day": [
+    "{day} Apr",
+    "4월 {day}일"
+  ],
+  "ask_agent": [
+    "Ask an agent",
+    "에이전트에게 요청"
+  ],
+  "asking_agent": [
+    "Asking the agent",
+    "에이전트에게 요청하는 중"
+  ],
+  "august_day": [
+    "{day} Aug",
+    "8월 {day}일"
+  ],
+  "brought_by_who": [
+    "Brought by {who}",
+    "{who, particle, 이/가} 가져옴"
+  ],
+  "brought_by_who_opened_it": [
+    "Brought by who opened it",
+    "만든 사람이 가져옴"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "change_address": [
+    "Change address",
+    "주소 바꾸기"
+  ],
+  "changed": [
+    "Changed",
+    "바뀐 때"
+  ],
+  "check_parts": [
+    "Check the parts",
+    "항목 확인"
+  ],
+  "computer_broke_off": [
+    "The computer that reads this broke off: {said}.",
+    "이것을 읽던 컴퓨터가 중단했습니다: {said}."
+  ],
+  "computer_has_not_answered": [
+    "The computer that reads this has not answered.",
+    "이것을 읽는 컴퓨터가 응답하지 않습니다."
+  ],
+  "computer_of_this_network_is": [
+    "A computer of this network is reading {host}",
+    "이 네트워크의 컴퓨터가 {host, particle, 을/를} 읽는 중"
+  ],
+  "created": [
+    "Created",
+    "만든 때"
+  ],
+  "date": [
+    "Date",
+    "날짜"
+  ],
+  "date_hour_repeats": [
+    "{date}, {hour}, repeats",
+    "{date}, {hour}, 반복"
+  ],
+  "date_now_hour_it_was": [
+    "{date}, now {now}. It was {before}.",
+    "{date}, 이제 {now}. 전에는 {before, particle, 이었/였}습니다."
+  ],
+  "date_repeats": [
+    "{date}, repeats",
+    "{date}, 반복"
+  ],
+  "date_with_weekday": [
+    "{weekday} {date}",
+    "{date}({weekday})"
+  ],
+  "days_ago": [
+    "{days, plural, one {# day} other {# days}} ago",
+    "{days}일 전"
+  ],
+  "december_day": [
+    "{day} Dec",
+    "12월 {day}일"
+  ],
+  "every_days": [
+    "{days, plural, one {Every day} other {Every # days}}",
+    "{days, plural, one {매일} other {#일마다}}"
+  ],
+  "every_hours": [
+    "{hours, plural, one {Every hour} other {Every # hours}}",
+    "{hours, plural, one {한 시간마다} other {#시간마다}}"
+  ],
+  "every_minutes": [
+    "{minutes, plural, one {Every minute} other {Every # minutes}}",
+    "{minutes, plural, one {1분마다} other {#분마다}}"
+  ],
+  "february_day": [
+    "{day} Feb",
+    "2월 {day}일"
+  ],
+  "feeds": [
+    "Feeds",
+    "피드"
+  ],
+  "feeds_did_not_read": [
+    "Feeds did not read",
+    "피드를 불러올 수 없습니다"
+  ],
+  "feeds_in_text": [
+    "feeds",
+    "피드"
+  ],
+  "first_of_came_that_came": [
+    "The first of {came} that came",
+    "가져온 {came}개 중 첫째"
+  ],
+  "follow": [
+    "Follow",
+    "팔로우"
+  ],
+  "fri": [
+    "Fri",
+    "금"
+  ],
+  "host_asks_not_to_be_read": [
+    "{host} asks not to be read again yet.",
+    "{host, particle, 이/가} 아직 다시 읽지 말아 달라고 합니다."
+  ],
+  "host_does_not_answer": [
+    "{host} does not answer: {said}.",
+    "{host, particle, 이/가} 응답하지 않습니다: {said}."
+  ],
+  "host_lists_nothing_here_yet": [
+    "{host} lists nothing here yet.",
+    "{host}에 아직 올라온 것이 없습니다."
+  ],
+  "host_no_longer_sends_part": [
+    "{host} no longer sends {part}. Nothing has been taken in since, so nothing here is wrong.",
+    "{host, particle, 이/가} 더는 {part, particle, 을/를} 보내지 않습니다. 그 뒤로 가져온 것이 없으니 여기 있는 내용은 틀리지 않습니다."
+  ],
+  "host_opens_this_only_to": [
+    "{host} opens this only to people who sign in. Feeds reads what anyone can open.",
+    "{host, particle, 은/는} 로그인한 사람에게만 이것을 보여 줍니다. 피드는 누구나 열 수 있는 것만 읽습니다."
+  ],
+  "host_says_there_is_nothing": [
+    "{host} says there is nothing at this address any more.",
+    "{host}에 이제 이 주소가 없다고 합니다."
+  ],
+  "hours_ago": [
+    "{hours, plural, one {# hour} other {# hours}} ago",
+    "{hours}시간 전"
+  ],
+  "is_each_part_right": [
+    "Is each part right?",
+    "항목이 모두 맞나요?"
+  ],
+  "it_has_none": [
+    "It has none",
+    "없음"
+  ],
+  "it_is_followed_but_room": [
+    "It is followed, but #{room} is not told of it: {why}.",
+    "팔로우했지만 #{room}에는 알리지 않습니다: {why}."
+  ],
+  "it_is_followed_no_more": [
+    "It is followed no more, or never was.",
+    "팔로우를 그만뒀거나 팔로우한 적이 없습니다."
+  ],
+  "it_is_no_longer_kept": [
+    "It is no longer kept, or never came.",
+    "더는 보관하지 않거나 가져온 적이 없습니다."
+  ],
+  "it_is_read_again_once": [
+    "It is read again once someone says that each part is right.",
+    "누군가 항목이 모두 맞다고 확인하면 다시 읽습니다."
+  ],
+  "january_day": [
+    "{day} Jan",
+    "1월 {day}일"
+  ],
+  "july_day": [
+    "{day} Jul",
+    "7월 {day}일"
+  ],
+  "june_day": [
+    "{day} Jun",
+    "6월 {day}일"
+  ],
+  "just_now": [
+    "just now",
+    "방금"
+  ],
+  "keep_following": [
+    "Keep following",
+    "계속 팔로우"
+  ],
+  "known_here_as_recipe": [
+    "Known here as: {recipe}",
+    "여기서 쓰는 이름: {recipe}"
+  ],
+  "link": [
+    "Link",
+    "링크"
+  ],
+  "march_day": [
+    "{day} Mar",
+    "3월 {day}일"
+  ],
+  "may_day": [
+    "{day} May",
+    "5월 {day}일"
+  ],
+  "minutes_ago": [
+    "{minutes} min ago",
+    "{minutes}분 전"
+  ],
+  "mon": [
+    "Mon",
+    "월"
+  ],
+  "name": [
+    "Name",
+    "이름"
+  ],
+  "new_feed": [
+    "New feed",
+    "새 피드"
+  ],
+  "next_one": [
+    "The next one",
+    "다음"
+  ],
+  "no_computer_reads_this_yet": [
+    "No computer of this network reads this yet.",
+    "아직 이것을 읽는 이 네트워크의 컴퓨터가 없습니다."
+  ],
+  "no_feed_is_here": [
+    "No feed is here",
+    "없는 피드입니다"
+  ],
+  "no_room": [
+    "No room",
+    "방 없음"
+  ],
+  "nobody_has_shown_how_to_read": [
+    "Nobody has shown this network how to read {host}.",
+    "이 네트워크에 {host, particle, 을/를} 읽는 방법을 알려 준 사람이 없습니다."
+  ],
+  "not_followed": [
+    "Not followed",
+    "팔로우하지 않음"
+  ],
+  "not_in_this_one": [
+    "Not in this one",
+    "이번 것에는 없음"
+  ],
+  "not_known_here_yet": [
+    "Not known here yet",
+    "아직 모르는 주소입니다"
+  ],
+  "not_read_since_now": [
+    "Not read since {now}",
+    "{now}부터 읽지 못함"
+  ],
+  "nothing_is_followed_yet": [
+    "Nothing is followed yet",
+    "아직 팔로우하는 것이 없습니다"
+  ],
+  "nothing_is_here": [
+    "Nothing is here",
+    "비어 있습니다"
+  ],
+  "nothing_is_listed_there_yet": [
+    "Nothing is listed there yet.",
+    "아직 올라온 것이 없습니다."
+  ],
+  "november_day": [
+    "{day} Nov",
+    "11월 {day}일"
+  ],
+  "now_it_was": [
+    "Now {now}. It was {before}.",
+    "이제 {now}. 전에는 {before, particle, 이었/였}습니다."
+  ],
+  "number": [
+    "Number",
+    "번호"
+  ],
+  "october_day": [
+    "{day} Oct",
+    "10월 {day}일"
+  ],
+  "of_them": [
+    "of them",
+    "항목"
+  ],
+  "one_before": [
+    "The one before",
+    "이전"
+  ],
+  "one_that_came": [
+    "The one that came",
+    "가져온 것"
+  ],
+  "only_what_anyone_can_open": [
+    "Only what anyone can open without signing in. What it brings here, everyone on this network can read.",
+    "로그인하지 않고도 누구나 열 수 있는 것만 됩니다. 여기로 가져온 내용은 이 네트워크의 누구나 읽을 수 있습니다."
+  ],
+  "open_again": [
+    "Open again.",
+    "다시 열렸습니다."
+  ],
+  "open_conversation": [
+    "Open the conversation",
+    "대화 열기"
+  ],
+  "open_on_host": [
+    "Open on {host}",
+    "{host}에서 열기"
+  ],
+  "over": [
+    "Over.",
+    "끝났습니다."
+  ],
+  "part_is_no_longer_said": [
+    "{part} is no longer said.",
+    "{part} 정보가 없어졌습니다."
+  ],
+  "part_now_it_was": [
+    "{part}: {now}. It was {before}.",
+    "{part}: {now}. 전에는 {before, particle, 이었/였}습니다."
+  ],
+  "paste_address_of_calendar_list": [
+    "Paste the address of a calendar, a list or a sheet, and what is new there comes here.",
+    "캘린더나 목록, 시트의 주소를 붙여 넣으면 새 소식이 여기로 옵니다."
+  ],
+  "paste_address_of_calendar_list_or": [
+    "Paste the address of a calendar, a list or a sheet you already look at.",
+    "평소에 보는 캘린더나 목록, 시트의 주소를 붙여 넣으세요."
+  ],
+  "pick_feed": [
+    "Pick a feed",
+    "피드를 고르세요"
+  ],
+  "please_show_this_network_how": [
+    "Please show this network how to read {address}, so that {link} can be followed.\n\nOpen the address and see what it answers and what its terms allow. A recipe is how {program} reads a service: ask it Common to see what one looks like, add one for this service with Teach, then send Again with feed {feed}, no address and the recipe's name. I'll say on that page whether each part is right. If it can only be read with a key or a sign-in, teach nothing and tell me so.",
+    "{link, particle, 을/를} 팔로우할 수 있도록 이 네트워크에 {address, particle, 을/를} 읽는 방법을 알려 주세요.\n\n주소를 열어 무엇을 보내는지, 이용 약관이 무엇을 허용하는지 확인해 주세요. {program, particle, 이/가} 서비스를 읽는 방법을 레시피라고 합니다. Common으로 레시피의 예를 보고, Teach로 이 서비스의 레시피를 추가한 다음, 피드 {feed, particle, 과/와} 레시피 이름을 넣고 주소는 비운 채 Again을 보내 주세요. 항목이 맞는지는 제가 그 페이지에서 확인합니다. 키나 로그인이 있어야만 읽을 수 있다면 아무것도 추가하지 말고 알려 주세요."
+  ],
+  "read_and_how_often": [
+    "{read}, {every, lower}",
+    "{read}, {every}"
+  ],
+  "read_it": [
+    "Read it",
+    "읽기"
+  ],
+  "read_now": [
+    "Read now",
+    "지금 읽기"
+  ],
+  "read_read": [
+    "Read {read}",
+    "{read} 읽음"
+  ],
+  "reading": [
+    "Reading",
+    "읽는 중"
+  ],
+  "reads": [
+    "Reads",
+    "읽는 주기"
+  ],
+  "reads_again_at_now": [
+    "Reads again at {now}",
+    "{now}에 다시 읽음"
+  ],
+  "sat": [
+    "Sat",
+    "토"
+  ],
+  "save": [
+    "Save",
+    "저장"
+  ],
+  "search": [
+    "Search",
+    "검색"
+  ],
+  "search_agents": [
+    "Search agents",
+    "에이전트 검색"
+  ],
+  "search_rooms": [
+    "Search rooms",
+    "방 검색"
+  ],
+  "second_of_came_that_came": [
+    "The second of {came} that came",
+    "가져온 {came}개 중 둘째"
+  ],
+  "september_day": [
+    "{day} Sep",
+    "9월 {day}일"
+  ],
+  "settings": [
+    "Settings",
+    "설정"
+  ],
+  "sign_in_to_follow_something": [
+    "Sign in to follow something",
+    "팔로우하려면 로그인하세요"
+  ],
+  "state": [
+    "State",
+    "상태"
+  ],
+  "stop": [
+    "Stop",
+    "그만두기"
+  ],
+  "stop_following": [
+    "Stop following",
+    "팔로우 그만두기"
+  ],
+  "stop_telling_room": [
+    "Stop telling #{room}",
+    "#{room}에 그만 알리기"
+  ],
+  "stopped_now": [
+    "Stopped {now}",
+    "{now} 멈춤"
+  ],
+  "sun": [
+    "Sun",
+    "일"
+  ],
+  "tell_room": [
+    "Tell a room",
+    "방에 알리기"
+  ],
+  "tells": [
+    "Tells",
+    "알리는 곳"
+  ],
+  "tells_rooms": [
+    "Tells {rooms}",
+    "{rooms}에 알림"
+  ],
+  "text": [
+    "Text",
+    "내용"
+  ],
+  "third_of_came_that_came": [
+    "The third of {came} that came",
+    "가져온 {came}개 중 셋째"
+  ],
+  "this_did_not_read": [
+    "This did not read",
+    "읽을 수 없습니다"
+  ],
+  "this_feed_did_not_read": [
+    "This feed did not read",
+    "이 피드를 불러올 수 없습니다"
+  ],
+  "thu": [
+    "Thu",
+    "목"
+  ],
+  "title": [
+    "Title",
+    "제목"
+  ],
+  "today_hour": [
+    "today, {hour}",
+    "오늘, {hour}"
+  ],
+  "tue": [
+    "Tue",
+    "화"
+  ],
+  "waits_for_yes_to_its": [
+    "Waits for a yes to its parts",
+    "항목이 맞는지 확인을 기다리는 중"
+  ],
+  "wed": [
+    "Wed",
+    "수"
+  ],
+  "what_came_before_is_still": [
+    "What came before is still here.",
+    "전에 가져온 것은 그대로 있습니다."
+  ],
+  "what_came_of_it_goes": [
+    "What came of it goes with it, for everyone here.",
+    "여기로 가져온 내용도 모두에게서 함께 사라집니다."
+  ],
+  "what_came_of_it_shows": [
+    "What came of it shows here.",
+    "가져온 내용이 여기에 나타납니다."
+  ],
+  "what_host_sends_does_not_read": [
+    "What {host} sends does not read: {said}.",
+    "{host, particle, 이/가} 보낸 내용을 읽을 수 없습니다: {said}."
+  ],
+  "what_is_followed_here_says": [
+    "What is followed here says who asked for it.",
+    "팔로우한 사람이 함께 표시됩니다."
+  ],
+  "who": [
+    "Who",
+    "사람"
+  ]
+}

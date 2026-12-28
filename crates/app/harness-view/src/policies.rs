@@ -12,10 +12,6 @@ use crate::Agents;
 use crate::words::runs_here;
 
 const CONVERSATIONS: &str = "agent-conversations-policy";
-const STARTS: &str = "Who can start its conversations";
-const UNCLAIMED: &str = "Its manager and the network's owners";
-pub(crate) const CLAIM: &str = "Claim who starts them";
-pub(crate) const CLAIM_HINT: &str = "Your policies decide it from then on.";
 
 impl Agents {
     pub(crate) fn reader(&self) -> Option<Party> {
@@ -26,7 +22,7 @@ impl Agents {
         Item {
             program: harness_contract::PROGRAM.to_owned(),
             key: harness_contract::owned_key(agent),
-            label: Label::Name(format!("{}'s conversations", self.agent_name(agent))),
+            label: Label::Name(say!(agent_s_conversations, agent = self.agent_name(agent))),
         }
     }
 
@@ -68,12 +64,23 @@ pub(crate) fn conversations_row(
 ) -> Option<Stateful<Div>> {
     let agent = view.screen.agent()?;
     if view.unclaimed(agent) {
-        let words = UNCLAIMED.to_owned();
-        let row = item::row_saying(CONVERSATIONS, STARTS, words, ladder, theme);
+        let words = say!(its_manager_and_networks_owners).to_owned();
+        let row = item::row_saying(
+            CONVERSATIONS,
+            say!(who_can_start_its_conversations),
+            words,
+            ladder,
+            theme,
+        );
         return Some(row);
     }
     let policy = &view.conversations_policy;
-    policy.row_titled(CONVERSATIONS, STARTS, ladder, theme)
+    policy.row_titled(
+        CONVERSATIONS,
+        say!(who_can_start_its_conversations),
+        ladder,
+        theme,
+    )
 }
 
 pub(crate) fn sheet(view: &Agents, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {

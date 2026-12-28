@@ -291,16 +291,10 @@ impl Conversation {
             return None;
         }
         if let Some(refusal) = &room.refusal {
-            return Some((
-                says!(
-                    format!("Couldn’t search further: {refusal}"),
-                    format!("검색을 계속할 수 없습니다: {refusal}")
-                ),
-                false,
-            ));
+            return Some((say!(couldnt_search_further_refusal, refusal), false));
         }
         if room.asking.is_some() {
-            return Some((says!("Searching", "찾는 중").to_owned(), true));
+            return Some((say!(searching).to_owned(), true));
         }
         room.find.said().map(|said| (said, false))
     }

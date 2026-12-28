@@ -21,7 +21,7 @@ pub(super) fn history(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         },
     };
     let newer = shown.and_then(|history| crate::ui::history::newer(history, cx, k));
-    page("files-history", words::HISTORY, view, cx, k)
+    page("files-history", say!(history), view, cx, k)
         .when_some(newer, |page, newer| {
             page.trailing(newer.px(design::space::SM))
         })
@@ -39,8 +39,8 @@ fn listed(view: &Files, history: &Paged<SnapshotRow, Files>, cx: Cx, k: &Kit) ->
         return design::empty_state(
             "files-no-snapshots",
             "history",
-            words::NO_SNAPSHOTS,
-            words::NO_SNAPSHOTS_DETAIL,
+            say!(no_snapshot_yet),
+            say!(first_commit_to_files_makes),
             &k.ladder,
             &k.theme,
         )

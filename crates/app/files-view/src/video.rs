@@ -6,7 +6,7 @@ use view::file_preview::Shows;
 use view::prelude::*;
 use view::wire::NodeKind;
 
-use crate::{Files, words};
+use crate::Files;
 
 struct Watching {
     content: BlobId,
@@ -80,12 +80,12 @@ impl Files {
         let refused = match &state.status {
             MediaStatus::Starting | MediaStatus::Live => return,
             MediaStatus::Gone => None,
-            MediaStatus::Unsupported => Some(words::VIDEO_UNSUPPORTED.to_owned()),
+            MediaStatus::Unsupported => Some(say!(this_device_doesnt_play_videos).to_owned()),
             MediaStatus::Failed
             | MediaStatus::Denied
             | MediaStatus::Busy
             | MediaStatus::NoDevice => Some(match state.detail.is_empty() {
-                true => words::VIDEO_FAILED.to_owned(),
+                true => say!(video_didnt_play).to_owned(),
                 false => state.detail.clone(),
             }),
         };

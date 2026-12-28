@@ -292,6 +292,8 @@ Only the app reaches the system's notices, its lock screen, and what lists thing
 | `host.card_lower` | That card taken down. |
 | `host.cards` | Which of the view's cards are up. |
 | `host.network_mark` | The picture the app draws for this network. |
+| `host.words_wanted` | Which languages the app wants its network's words in, and for which of its crates. |
+| `host.network_words` | What this network says for the app's own sentences. |
 
 At wire level 89 a view can offer acts: things a person, or an agent the person let use the
 app's windows, can run on what the view shows right now, such as unstarring one Desk row. The
@@ -323,6 +325,15 @@ bound to the network's `profile` role, not a network chosen by a view. The
 last picture can remain visible when the network is not connected. A host
 without this method keeps drawing initials. Views discover it through
 `host.methods`; its absence does not prevent reading or changing a profile.
+
+At wire level 122 a network words the app's own sentences, its menus and Settings, in a language the app has none of
+its own in. `host.words_wanted` tells the view which languages those are, the reader's most wanted first, and the crates
+whose sentences the app says; none is wanted while the app speaks the reader's first itself, and an item follows each
+change. The view answers with `host.network_words`: every language the network has for the app, by its own name, which
+Settings offers beside those the app brings, and, where one is wanted, how it writes a number and its lines, each with
+the sentence's name and the English it was put for. The app knows no program by it. What it
+is handed it checks itself: it says a line only for a sentence it has in that English, that no network is kept from
+wording, and whose values the line fits. It keeps the lines with the network, and forgets them with it.
 
 ### Files and the clipboard
 
@@ -1240,7 +1251,7 @@ ends every page above the bar.
 At wire level 87 the host tells a view the reader's languages, `Event::Locale`: BCP 47 tags,
 most wanted first, ahead of the first tick and on every change, as it tells the UTC offset. The
 host owns the fact (the OS's languages, or the one its reader chose); a view says which languages it
-is written in (the SDK's `View::SPEAKS`), and the SDK matches the tags against those in one place,
+speaks (those its pack brings, the SDK's `View::PACK`, and those its network puts), and the SDK matches the tags against those in one place,
 `locale::pick` (core's `abi::locale`), which a host's own words, a node's, a program's and a page a
 node serves to a browser pick by too: the same tag first, else the same language, in the reader's
 order. A view a host never told, a host before this level, or a reader's languages the

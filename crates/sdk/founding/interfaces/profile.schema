@@ -30,6 +30,28 @@
       }
     ],
     [
+      "(String, Option<String>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, Option<LinkedLogo>)",
       {
         "tuple": {
@@ -392,6 +414,41 @@
       }
     ],
     [
+      "Numbers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "plurals",
+                "String"
+              ],
+              [
+                "between",
+                "String"
+              ],
+              [
+                "zero",
+                "String"
+              ],
+              [
+                "last",
+                "u8"
+              ],
+              [
+                "others",
+                "u8"
+              ],
+              [
+                "least",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -426,6 +483,11 @@
               6,
               "Linked",
               "Op__Linked"
+            ],
+            [
+              7,
+              "Say",
+              "Op__Say"
             ]
           ]
         }
@@ -516,6 +578,25 @@
               [
                 "link",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Say",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "language",
+                "String"
+              ],
+              [
+                "lines",
+                "Vec<Wording>"
               ]
             ]
           }
@@ -622,6 +703,46 @@
       }
     ],
     [
+      "Option<Numbers>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Numbers"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<u8>>",
       {
         "enum": {
@@ -704,6 +825,52 @@
       }
     ],
     [
+      "PageResponse<Worded>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Worded>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Wording>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Wording>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -733,6 +900,26 @@
               4,
               "LinkedLogos",
               "Query__LinkedLogos"
+            ],
+            [
+              5,
+              "Spoken",
+              "Query__Spoken"
+            ],
+            [
+              6,
+              "Said",
+              "Query__Said"
+            ],
+            [
+              7,
+              "Worded",
+              "Query__Worded"
+            ],
+            [
+              8,
+              "Languages",
+              "Query__Languages"
             ]
           ]
         }
@@ -758,6 +945,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Languages",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -796,6 +1002,67 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Said",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "language",
+                "String"
+              ],
+              [
+                "of",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Spoken",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "languages",
+                "Vec<String>"
+              ],
+              [
+                "own",
+                "Vec<String>"
+              ],
+              [
+                "of",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Worded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -848,6 +1115,26 @@
               4,
               "LinkedLogos",
               "Reply__LinkedLogos"
+            ],
+            [
+              5,
+              "Spoken",
+              "Reply__Spoken"
+            ],
+            [
+              6,
+              "Said",
+              "Reply__Said"
+            ],
+            [
+              7,
+              "Worded",
+              "Reply__Worded"
+            ],
+            [
+              8,
+              "Languages",
+              "Reply__Languages"
             ]
           ]
         }
@@ -872,6 +1159,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<(String, Kind)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Languages",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(String, Option<String>)>"
             ]
           }
         }
@@ -914,6 +1213,42 @@
       }
     ],
     [
+      "Reply__Said",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Wording>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Spoken",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Spoken"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Worded",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Worded>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Result<Vec<u8>, Refusal>",
       {
         "enum": {
@@ -942,6 +1277,44 @@
               [
                 "Exchange",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Say",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "revision",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Spoken",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "language",
+                "String"
+              ],
+              [
+                "numbers",
+                "Option<Numbers>"
+              ],
+              [
+                "worded",
+                "Vec<(String, u64)>"
               ]
             ]
           }
@@ -1021,6 +1394,18 @@
               [
                 "told/",
                 "Told"
+              ],
+              [
+                "wording/",
+                "String"
+              ],
+              [
+                "worded/",
+                "u64"
+              ],
+              [
+                "say",
+                "Say"
               ]
             ]
           }
@@ -1128,6 +1513,32 @@
       }
     ],
     [
+      "Vec<(String, Option<String>)>",
+      {
+        "sequence": {
+          "elements": "(String, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(String, u64)>",
+      {
+        "sequence": {
+          "elements": "(String, u64)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(u64, Option<LinkedLogo>)>",
       {
         "sequence": {
@@ -1145,6 +1556,32 @@
       {
         "sequence": {
           "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Worded>",
+      {
+        "sequence": {
+          "elements": "Worded",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Wording>",
+      {
+        "sequence": {
+          "elements": "Wording",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -1176,6 +1613,56 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Worded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "String"
+              ],
+              [
+                "language",
+                "String"
+              ],
+              [
+                "revision",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Wording",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "english",
+                "String"
+              ],
+              [
+                "line",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],

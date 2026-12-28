@@ -1,6 +1,9 @@
 //! Model's network pool: each account is sealed to a node. A call goes to the first unlimited account
 //! in its provider's order, or the one whose limit ends soonest; an account another took over from
 //! goes to the end of that order. Availability counts only unlimited accounts.
+#[macro_use(say)]
+extern crate design as _;
+
 mod attempts;
 mod feeds;
 mod hand;
@@ -1968,3 +1971,5 @@ pub fn describe(op: &Op) -> describe::Description {
     };
     describe::Description { title, fields }
 }
+
+design::sentences!();

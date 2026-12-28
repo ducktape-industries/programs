@@ -1,0 +1,30 @@
+{
+  "a_network_may_word": {
+    "key_this_apps_node": "{key} · this app's node",
+    "no_node_yet_so_this": "No node yet, so this part of it is not running.",
+    "on_node": "On a node",
+    "once_title_runs_here_you": "Once {title} runs here, you choose the node it runs on.",
+    "part_of_this_app_runs": "Part of this app runs on a node, one of the computers that hold this network. There it asks to:",
+    "run_it_on_your_node": "Run it on your node",
+    "run_there": "Run there",
+    "runs_on": "Runs on",
+    "shown_and_more": "{shown} and more",
+    "shown_and_rest_more": "{shown} and {rest, number} more",
+    "you_own_no_node_here": "You own no node here. Whoever owns one can run it there.",
+    "your_node": "Your node",
+    "your_node_here": "Your node · {here}",
+    "your_nodes_computer_cannot_run": "Your node's computer cannot run it yet: {whys}. Once that is put right, start your node there again.",
+    "your_nodes_computer_does_not": "Your node's computer does not accept what this app asks for. To run it there, add {lacks} to accepts in that computer's halo-node.toml and start it again."
+  },
+  "no_network_may_word": {
+    "grant_only_where_its_owner": "{grant}, only where its owner also allows it",
+    "it_asks_for_something_this": "It asks for something this page is too old to name, so it is neither allowed nor run from here.",
+    "it_can_run_any_command": "It can run any command on the computer it is on, so it is never opened to everyone from here.",
+    "only_you_may_use_it": "Only you may use it there. The validators' vote opens it to everyone on this network.",
+    "stop_running_it_on_your": "Stop running it on your node",
+    "write_to_target_signed_as": "Write to {target}, signed as that node",
+    "you_and_all_your_agents": "You and all your agents may use it there, and whoever you lend your computers to. The validators' vote opens it to everyone on this network.",
+    "you_do_not_allow_it": "you do not allow it to {barred}. Switch it off and on again to allow that",
+    "your_node_does_not_allow": "Your node does not allow this app to {refused}. Running it there allows that, for every app on that node."
+  }
+}

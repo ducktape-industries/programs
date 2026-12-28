@@ -11,13 +11,10 @@ use crate::diagram::{Drawing, Label, Piece, Shown, Zoom};
 use crate::{Block, Fences, Picture, change};
 
 const ZOOM_STEP: f32 = 2.;
-const SHOW_SOURCE: Words = Words::new("Show source", "원문 보기");
-const ZOOM_IN: Words = Words::new("Zoom in", "확대");
-const ZOOM_OUT: Words = Words::new("Zoom out", "축소");
-const READS_AS: Words = Words::new(
-    "Diagram, its words in the order they are drawn. Show source reads how they join.",
-    "다이어그램입니다. 내용을 그려진 순서대로 읽습니다. 연결 관계는 ‘원문 보기’에서 확인하세요.",
-);
+const SHOW_SOURCE: Words = crate::sentences::show_source;
+const ZOOM_IN: Words = crate::sentences::zoom_in;
+const ZOOM_OUT: Words = crate::sentences::zoom_out;
+const READS_AS: Words = crate::sentences::diagram_its_words_in_order;
 
 impl Picture {
     fn icon(self) -> &'static str {
@@ -29,21 +26,15 @@ impl Picture {
 
     fn show(self) -> &'static str {
         match self {
-            Self::Diagram => says!("Show diagram", "다이어그램 보기"),
-            Self::Screen => says!("Show screen", "화면 보기"),
+            Self::Diagram => say!(show_diagram),
+            Self::Screen => say!(show_screen),
         }
     }
 
     fn not_drawn(self) -> &'static str {
         match self {
-            Self::Diagram => says!(
-                "This diagram could not be drawn",
-                "이 다이어그램을 그리지 못했습니다"
-            ),
-            Self::Screen => says!(
-                "This screen could not be drawn",
-                "이 화면을 그리지 못했습니다"
-            ),
+            Self::Diagram => say!(this_diagram_could_not_be),
+            Self::Screen => say!(this_screen_could_not_be),
         }
     }
 }

@@ -50,8 +50,8 @@ fn embedding_replaces_and_stripping_restores_the_program() {
 }
 
 #[test]
-fn a_views_manifests_ride_beside_it_and_go_with_it() {
-    use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
+fn a_views_manifests_and_words_ride_beside_it_and_go_with_it() {
+    use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION, WORDS_SECTION};
     let program = module("program");
     let view = |manifests: &[(&str, &str)]| {
         let mut view = Module::new();
@@ -66,16 +66,19 @@ fn a_views_manifests_ride_beside_it_and_go_with_it() {
     let notifying = view(&[
         (MANIFEST_SECTION, "face"),
         (NOTIFIER_MANIFEST_SECTION, "notices"),
+        (WORDS_SECTION, "words"),
     ]);
     let packed = pack::embed_view(&program, &notifying).unwrap();
     assert_eq!(section(&packed, MANIFEST_SECTION), [b"face"]);
     assert_eq!(section(&packed, NOTIFIER_MANIFEST_SECTION), [b"notices"]);
+    assert_eq!(section(&packed, WORDS_SECTION), [b"words"]);
     assert_eq!(pack::embed_view(&packed, &notifying).unwrap(), packed);
     let quiet = view(&[(MANIFEST_SECTION, "later face")]);
     let packed = pack::embed_view(&packed, &quiet).unwrap();
     assert_eq!(section(&packed, pack::VIEW_SECTION), [quiet]);
     assert_eq!(section(&packed, MANIFEST_SECTION), [b"later face"]);
     assert!(section(&packed, NOTIFIER_MANIFEST_SECTION).is_empty());
+    assert!(section(&packed, WORDS_SECTION).is_empty());
 }
 
 #[test]

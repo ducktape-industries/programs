@@ -1,0 +1,738 @@
+{
+  "a_code_change": [
+    "a code change",
+    "코드 변경안"
+  ],
+  "account_s_answer": [
+    "{account}’s answer",
+    "{account}의 답"
+  ],
+  "add": [
+    "Add",
+    "추가"
+  ],
+  "add_link": [
+    "Add a link",
+    "링크 추가"
+  ],
+  "after_called": [
+    "After: {called}",
+    "{called} 이후"
+  ],
+  "agent": [
+    "Agent",
+    "에이전트"
+  ],
+  "agent_record": [
+    "Agent record",
+    "에이전트 기록"
+  ],
+  "agent_starts_on_it_as": [
+    "{agent} starts on it as soon as it is made.",
+    "할 일을 만들면 {agent, particle, 이/가} 바로 시작합니다."
+  ],
+  "all_count_stages_done": [
+    "All {count} stages done",
+    "{count}단계 모두 완료"
+  ],
+  "all_finished": [
+    "All finished",
+    "완료한 일 전체"
+  ],
+  "another_task": [
+    "another task",
+    "다른 할 일"
+  ],
+  "answer": [
+    "Answer",
+    "답하기"
+  ],
+  "answer_with": [
+    "Answer “{answer}”",
+    "“{answer}”라고 답하기"
+  ],
+  "answering": [
+    "Answering",
+    "답하는 중"
+  ],
+  "approved_change": [
+    "approved {change}",
+    "{change, particle, 을/를} 승인했습니다"
+  ],
+  "asked_by": [
+    "Asked by",
+    "요청자"
+  ],
+  "asked_for_more_in_change": [
+    "asked for more in {change}",
+    "{change}의 수정을 요청했습니다"
+  ],
+  "brief": [
+    "Brief",
+    "설명"
+  ],
+  "by_began_to_wait": [
+    "{by} began to wait",
+    "{by, particle, 이/가} 기다리기 시작했습니다"
+  ],
+  "by_began_to_wait_for": [
+    "{by} began to wait for {awaited}’s answer",
+    "{by, particle, 이/가} {awaited}의 답을 기다리기 시작했습니다"
+  ],
+  "by_closed_code_change": [
+    "{by} closed the code change",
+    "{by, particle, 이/가} 코드 변경안을 닫았습니다"
+  ],
+  "by_could_not_tell_who": [
+    "{by} could not tell who does it",
+    "{by, particle, 이/가} 담당자에게 알리지 못했습니다"
+  ],
+  "by_did": [
+    "{by} {did}",
+    "{by, particle, 이/가} {did}"
+  ],
+  "by_gave_it_to_owner": [
+    "{by} gave it to {owner}",
+    "{by, particle, 이/가} {owner}에게 맡겼습니다"
+  ],
+  "by_left_it_with_no": [
+    "{by} left it with no one",
+    "{by, particle, 이/가} 담당자 지정을 해제했습니다"
+  ],
+  "by_linked": [
+    "{by} linked",
+    "{by, particle, 이/가} 링크를 추가했습니다"
+  ],
+  "by_merged_code_change": [
+    "{by} merged the code change",
+    "{by, particle, 이/가} 코드 변경안을 병합했습니다"
+  ],
+  "by_named_link_kind": [
+    "{by} named a link {kind}",
+    "{by, particle, 이/가} 링크 이름을 {kind, particle, 으로/로} 정했습니다"
+  ],
+  "by_noted": [
+    "{by} noted",
+    "{by, particle, 이/가} 메모를 남겼습니다"
+  ],
+  "by_opened_code_change": [
+    "{by} opened a code change",
+    "{by, particle, 이/가} 코드 변경안을 올렸습니다"
+  ],
+  "by_opened_task": [
+    "{by} opened the task",
+    "{by, particle, 이/가} 할 일을 만들었습니다"
+  ],
+  "by_pushed_to_code_change": [
+    "{by} pushed to the code change",
+    "{by, particle, 이/가} 코드 변경안에 푸시했습니다"
+  ],
+  "by_ran_context_ended": [
+    "{by} ran {context}: {ended}",
+    "{by, particle, 이/가} {context} 검사를 실행했습니다: {ended}"
+  ],
+  "by_renamed_it": [
+    "{by} renamed it",
+    "{by, particle, 이/가} 제목을 바꿨습니다"
+  ],
+  "by_said_where_it_stands": [
+    "{by} said where it stands",
+    "{by, particle, 이/가} 진행 상황을 적었습니다"
+  ],
+  "by_set_it_to_status": [
+    "{by} set it to {status}",
+    "{by, particle, 이/가} 상태를 {status, particle, 으로/로} 바꿨습니다"
+  ],
+  "by_stopped_waiting": [
+    "{by} stopped waiting",
+    "{by, particle, 이/가} 대기를 끝냈습니다"
+  ],
+  "by_took_link_off": [
+    "{by} took a link off",
+    "{by, particle, 이/가} 링크를 제거했습니다"
+  ],
+  "by_took_name_off_link": [
+    "{by} took the name off a link",
+    "{by, particle, 이/가} 링크 이름을 지웠습니다"
+  ],
+  "by_wrote_brief": [
+    "{by} wrote the brief",
+    "{by, particle, 이/가} 설명을 작성했습니다"
+  ],
+  "by_wrote_there": [
+    "{by} wrote there",
+    "{by, particle, 이/가} 연결된 곳에 글을 남겼습니다"
+  ],
+  "by_wrote_there_times_times": [
+    "{by} wrote there {times} times",
+    "{by, particle, 이/가} 연결된 곳에 글을 {times}개 남겼습니다"
+  ],
+  "cancel": [
+    "Cancel",
+    "취소"
+  ],
+  "cancel_task": [
+    "Cancel task",
+    "할 일 취소"
+  ],
+  "cancelled": [
+    "Cancelled",
+    "취소됨"
+  ],
+  "cant_be_undone": [
+    "Can’t be undone",
+    "되돌릴 수 없음"
+  ],
+  "change_brief": [
+    "Change the brief",
+    "설명 수정"
+  ],
+  "changes_all_merged": [
+    "{changes}, all merged",
+    "{changes}, 모두 병합됨"
+  ],
+  "changes_merged": [
+    "{changes}, merged",
+    "{changes}, 병합됨"
+  ],
+  "changes_none_merged_yet": [
+    "{changes}, none merged yet",
+    "{changes}, 아직 병합된 항목 없음"
+  ],
+  "changes_some_merged": [
+    "{changes}, {some} merged",
+    "{changes}, {some}개 병합됨"
+  ],
+  "checks": [
+    "{every, plural, one {# check} other {# checks}}",
+    "검사 {every}개"
+  ],
+  "checks_failed": [
+    "{checks} failed",
+    "{checks} 실패"
+  ],
+  "checks_passed": [
+    "{checks} passed",
+    "{checks} 통과"
+  ],
+  "checks_started": [
+    "{checks} started",
+    "{checks} 시작"
+  ],
+  "close_details": [
+    "Close the details",
+    "상세 정보 닫기"
+  ],
+  "close_search": [
+    "Close the search",
+    "검색 닫기"
+  ],
+  "code_changes": [
+    "{count, plural, one {# code change} other {# code changes}}",
+    "코드 변경안 {count}개"
+  ],
+  "commented_on_change": [
+    "commented on {change}",
+    "{change}에 댓글을 남겼습니다"
+  ],
+  "conversation": [
+    "a conversation",
+    "대화"
+  ],
+  "count_being_worked_on_now": [
+    "{count} being worked on now",
+    "지금 {count}개 작업 중"
+  ],
+  "count_finished": [
+    "{count, number} finished",
+    "완료 {count}개"
+  ],
+  "count_now": [
+    "{count} now",
+    "지금 {count}개"
+  ],
+  "count_of_sessions": [
+    "{count, plural, one {# session} other {# sessions}}",
+    "세션 {count}개"
+  ],
+  "count_words": [
+    "{count} {words}",
+    "{words} {count}개"
+  ],
+  "create": [
+    "Create",
+    "만들기"
+  ],
+  "details": [
+    "Details",
+    "상세 정보"
+  ],
+  "does_and_more_more": [
+    "{does}, and {more} more",
+    "{does} 외 {more}건"
+  ],
+  "done": [
+    "Done",
+    "완료"
+  ],
+  "every_sessions": [
+    "{every}+ sessions",
+    "세션 {every}개 이상"
+  ],
+  "everything_is_started": [
+    "Everything is started.",
+    "시작하지 않은 일이 없습니다."
+  ],
+  "everything_that_happened": [
+    "Everything that happened",
+    "전체 진행 내역"
+  ],
+  "failed": [
+    "failed",
+    "실패"
+  ],
+  "failed_of_checks_failed": [
+    "{failed} of {checks} failed",
+    "{checks} 중 {failed}개 실패"
+  ],
+  "finished": [
+    "Finished",
+    "완료"
+  ],
+  "finished_in_text": [
+    "finished",
+    "완료"
+  ],
+  "for_something_else": [
+    "for something else",
+    "내 답을 기다리는 일 제외"
+  ],
+  "found": [
+    "found",
+    "할 일 검색 결과"
+  ],
+  "in_called": [
+    "in {called}",
+    "{called}에서"
+  ],
+  "in_last_24_hours": [
+    "in the last 24 hours",
+    "최근 24시간"
+  ],
+  "just_now": [
+    "just now",
+    "방금 전"
+  ],
+  "last_active_last": [
+    "last active {last}",
+    "마지막 활동: {last}"
+  ],
+  "link_to_page_file_code": [
+    "A link to a page, a file, a code change or a message",
+    "페이지·파일·변경안·메시지 링크"
+  ],
+  "links": [
+    "Links",
+    "링크"
+  ],
+  "links_in_text": [
+    "links",
+    "링크"
+  ],
+  "making_task": [
+    "Making the task",
+    "할 일을 만드는 중"
+  ],
+  "mark_done": [
+    "Mark done",
+    "완료로 표시"
+  ],
+  "more_linked": [
+    "{more} linked",
+    "링크 {more}개"
+  ],
+  "more_more": [
+    "{more} more",
+    "{more}개 더"
+  ],
+  "name_cant_be_shown_here": [
+    "{name} can’t be shown here",
+    "여기서는 {name} 이미지를 표시할 수 없습니다"
+  ],
+  "names_helped_earlier": [
+    "{names} helped earlier",
+    "{names, particle, 이/가} 앞서 이 일을 도왔습니다"
+  ],
+  "new_task": [
+    "New task",
+    "새 할 일"
+  ],
+  "no_one": [
+    "no one",
+    "미지정"
+  ],
+  "no_one_yet": [
+    "No one yet",
+    "담당자 없음"
+  ],
+  "no_task_holds_these_words": [
+    "No task holds these words.",
+    "일치하는 할 일이 없습니다."
+  ],
+  "no_task_id": [
+    "No task {id}.",
+    "{id}번 할 일이 없습니다."
+  ],
+  "no_tasks": [
+    "No tasks",
+    "할 일이 없습니다"
+  ],
+  "not_started": [
+    "Not started",
+    "시작 전"
+  ],
+  "not_started_in_text": [
+    "not started",
+    "시작 전"
+  ],
+  "nothing_else_waits": [
+    "Nothing else waits.",
+    "그 밖에 대기 중인 일은 없습니다."
+  ],
+  "nothing_finished_in_last_24": [
+    "Nothing finished in the last 24 hours",
+    "최근 24시간 동안 완료한 일이 없습니다"
+  ],
+  "nothing_finished_in_last_24_hours": [
+    "Nothing finished in the last 24 hours.",
+    "최근 24시간 동안 완료한 일이 없습니다."
+  ],
+  "nothing_is_finished_yet": [
+    "Nothing is finished yet.",
+    "아직 완료한 일이 없습니다."
+  ],
+  "nothing_is_under_way": [
+    "Nothing is under way.",
+    "진행 중인 일이 없습니다."
+  ],
+  "nothing_says_what_it_waits": [
+    "Nothing says what it waits for.",
+    "무엇을 기다리는지 적혀 있지 않습니다."
+  ],
+  "nothing_was_cancelled": [
+    "Nothing was cancelled.",
+    "취소한 일이 없습니다."
+  ],
+  "now": [
+    "now",
+    "방금"
+  ],
+  "number": [
+    "Number",
+    "번호"
+  ],
+  "number_title_or_words": [
+    "Number, title or words",
+    "번호, 제목 또는 검색어"
+  ],
+  "on_called": [
+    "on {called}",
+    "{called}에서"
+  ],
+  "open_again": [
+    "Open again",
+    "다시 열기"
+  ],
+  "opened": [
+    "Opened",
+    "만든 시각"
+  ],
+  "opened_by": [
+    "Opened by",
+    "만든 사람"
+  ],
+  "opened_this_task": [
+    "opened this task",
+    "이 할 일을 만들었습니다"
+  ],
+  "opens_task_separately": [
+    "Opens the task separately",
+    "할 일을 따로 엽니다"
+  ],
+  "opens_where_it_was_asked": [
+    "Opens where it was asked",
+    "질문이 올라온 곳을 엽니다"
+  ],
+  "others_more_at_work": [
+    "{others} more at work",
+    "추가로 {others}명 작업 중"
+  ],
+  "page": [
+    "a page",
+    "페이지"
+  ],
+  "passed": [
+    "passed",
+    "통과"
+  ],
+  "passed_of_checks_passed_so": [
+    "{passed} of {checks} passed so far",
+    "지금까지 {checks} 중 {passed}개 통과"
+  ],
+  "people": [
+    "People",
+    "참여자"
+  ],
+  "people_in_text": [
+    "people",
+    "사람"
+  ],
+  "press_new_task_to_write": [
+    "Press New task to write down something to be done, by you, someone else or an agent.",
+    "‘새 할 일’을 눌러 직접 할 일이나 다른 사람 또는 에이전트에게 맡길 일을 적어 보세요."
+  ],
+  "reading": [
+    "Reading",
+    "불러오는 중"
+  ],
+  "rename": [
+    "Rename",
+    "제목 바꾸기"
+  ],
+  "resize_details": [
+    "Resize the details",
+    "상세 정보 창 크기 조절"
+  ],
+  "resize_task_list": [
+    "Resize the task list",
+    "할 일 목록 크기 조절"
+  ],
+  "resting": [
+    "Resting",
+    "쉬는 중"
+  ],
+  "reviewing_called": [
+    "Reviewing {called}",
+    "{called} 검토 중"
+  ],
+  "save": [
+    "Save",
+    "저장"
+  ],
+  "search_people_and_agents": [
+    "Search people and agents",
+    "사람과 에이전트 검색"
+  ],
+  "search_tasks": [
+    "Search tasks",
+    "할 일 검색"
+  ],
+  "session_conversation": [
+    "Session {conversation}",
+    "세션 {conversation}"
+  ],
+  "sessions": [
+    "sessions",
+    "세션"
+  ],
+  "sessions_and_count_working": [
+    "{sessions}, {working} working now",
+    "{sessions}, {working}개 작업 중"
+  ],
+  "sessions_and_one_working": [
+    "{sessions}, working now",
+    "{sessions}, 지금 작업 중"
+  ],
+  "show_on_lock_screen": [
+    "Show on the lock screen",
+    "잠금 화면에 표시"
+  ],
+  "show_what_changed": [
+    "Show what changed",
+    "바뀐 내용 보기"
+  ],
+  "since_since": [
+    "Since {since}",
+    "{since}부터"
+  ],
+  "slide_to_answer": [
+    "Slide to answer",
+    "밀어서 답하기"
+  ],
+  "something_it_links": [
+    "something it links",
+    "연결된 항목"
+  ],
+  "stage_at_of_count_name": [
+    "Stage {at} of {count}: {name}",
+    "{count}단계 중 {at}단계: {name}"
+  ],
+  "start": [
+    "Start",
+    "시작"
+  ],
+  "status": [
+    "Status",
+    "상태"
+  ],
+  "steps": [
+    "steps",
+    "기록"
+  ],
+  "take_off_lock_screen": [
+    "Take off the lock screen",
+    "잠금 화면에서 제거"
+  ],
+  "task": [
+    "Task",
+    "할 일"
+  ],
+  "task_shows_here_once_someone": [
+    "A task shows here once someone opens one.",
+    "누군가 할 일을 만들면 여기에 표시됩니다."
+  ],
+  "tasks": [
+    "Tasks",
+    "할 일"
+  ],
+  "tasks_of_section": [
+    "tasks {section, lower}",
+    "할 일({section})"
+  ],
+  "the_code_change": [
+    "the code change",
+    "코드 변경안"
+  ],
+  "the_number": [
+    "the number",
+    "번호"
+  ],
+  "the_task": [
+    "The task",
+    "할 일"
+  ],
+  "this_task": [
+    "this task",
+    "이 할 일"
+  ],
+  "times_messages_there": [
+    "{times} messages there",
+    "연결된 곳에 메시지 {times}개"
+  ],
+  "title": [
+    "Title",
+    "제목"
+  ],
+  "under_way": [
+    "Under way",
+    "진행 중"
+  ],
+  "under_way_in_text": [
+    "under way",
+    "진행 중"
+  ],
+  "updated_updated_clock": [
+    "Updated {updated} {clock}",
+    "{updated} {clock} 업데이트"
+  ],
+  "waiting": [
+    "Waiting",
+    "기다리는 중"
+  ],
+  "waiting_held": [
+    "waiting {held}",
+    "{held} 기다리는 중"
+  ],
+  "waiting_in_text": [
+    "waiting",
+    "기다리는 중"
+  ],
+  "waits_for_called": [
+    "Waits for {called}",
+    "{called, particle, 을/를} 기다립니다"
+  ],
+  "waits_for_names": [
+    "Waits for {names}",
+    "{names, particle, 을/를} 기다리는 중"
+  ],
+  "waits_for_who_s_answer": [
+    "Waits for {who}’s answer {there}",
+    "{there} {who}의 답을 기다립니다"
+  ],
+  "waits_for_your_answer": [
+    "Waits for your answer",
+    "내 답을 기다리는 중"
+  ],
+  "waits_for_your_answer_there": [
+    "Waits for your answer {there}",
+    "{there} 내 답을 기다립니다"
+  ],
+  "what_asked_this_is_not": [
+    "what asked this is not there any more",
+    "질문이 올라온 곳이 이제 없습니다"
+  ],
+  "what_it_is_for_and": [
+    "What it is for, and what is done when it is done",
+    "할 일의 목적과 완료 기준"
+  ],
+  "what_it_waited_for_is": [
+    "What it waited for is over, and {owner} could not be told.",
+    "기다리던 일은 끝났지만 담당자 {owner}에게 알리지 못했습니다."
+  ],
+  "what_it_waited_for_is_over": [
+    "What it waited for is over, and no one could be told.",
+    "기다리던 일은 끝났지만 담당자에게 알리지 못했습니다."
+  ],
+  "what_should_be_done": [
+    "What should be done",
+    "해야 할 일"
+  ],
+  "what_to_answer_for": [
+    "What to answer for",
+    "답할 항목"
+  ],
+  "what_was_finished_in_last": [
+    "What was finished in the last 24 hours",
+    "최근 24시간 동안 완료한 일"
+  ],
+  "who_at_work_does": [
+    "{who}, at work: {does}",
+    "{who}, 작업 중: {does}"
+  ],
+  "who_does_it": [
+    "Who does it",
+    "담당자"
+  ],
+  "word_owner_owner": [
+    "{word}. Owner: {owner}",
+    "{word}. 담당자: {owner}"
+  ],
+  "working_place": [
+    "Working {place}",
+    "{place} 작업 중"
+  ],
+  "write_brief": [
+    "Write a brief",
+    "설명 쓰기"
+  ],
+  "yesterday_clock": [
+    "Yesterday {clock}",
+    "어제 {clock}"
+  ],
+  "you": [
+    "You",
+    "나"
+  ],
+  "you_answered_this_already": [
+    "You answered this already",
+    "이미 답했습니다"
+  ],
+  "you_answered_with": [
+    "You answered “{answer}”",
+    "“{answer}”라고 답했습니다"
+  ],
+  "you_need_account_on_this": [
+    "You need an account on this network to make a task.",
+    "할 일을 만들려면 이 네트워크의 계정이 필요합니다."
+  ]
+}

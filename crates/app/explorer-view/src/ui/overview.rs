@@ -37,14 +37,14 @@ fn latest_blocks(view: &Explorer, side: bool, cx: Cx, theme: &Theme) -> impl Int
     let all = link(
         view,
         "explorer-all-blocks".into(),
-        words::ALL_BLOCKS,
+        say!(all_blocks),
         Route::Blocks,
         cx,
         theme,
     )
     .text_size(design::text::SECONDARY)
     .into_any_element();
-    let list = rows("explorer-latest-blocks-list", "Latest blocks", view);
+    let list = rows("explorer-latest-blocks-list", say!(latest_blocks), view);
     let blocks = block_lines(list, view, LATEST).whole(view, cx, theme);
     div()
         .id("explorer-latest-blocks")
@@ -58,7 +58,7 @@ fn latest_blocks(view: &Explorer, side: bool, cx: Cx, theme: &Theme) -> impl Int
         })
         .child(heading(
             "explorer-latest-blocks-heading",
-            "Latest activity",
+            say!(latest_activity),
             Some(all),
             theme,
         ))
@@ -69,21 +69,21 @@ fn latest_txs(view: &Explorer, side: bool, cx: Cx, theme: &Theme) -> impl IntoEl
     let all = link(
         view,
         "explorer-all-txs".into(),
-        words::ALL_TRANSACTIONS,
+        say!(all_transactions),
         Route::Transactions(None),
         cx,
         theme,
     )
     .text_size(design::text::SECONDARY)
     .into_any_element();
-    let list = rows("explorer-latest-txs-list", "Latest transactions", view);
+    let list = rows("explorer-latest-txs-list", say!(latest_transactions), view);
     let txs = latest(view, list, cx, theme);
     div()
         .id("explorer-latest-txs")
         .when(side, |panel| panel.flex_1().min_w(TXS_MIN_W))
         .child(heading(
             "explorer-latest-txs-heading",
-            "Latest transactions",
+            say!(latest_transactions),
             Some(all),
             theme,
         ))

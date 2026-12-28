@@ -26,9 +26,6 @@ use json_render_spec::overrun;
 pub(crate) const WITHHELD_APPROVAL: &str = "withheld-approval";
 pub(crate) const APPROVAL: &str = "approval";
 
-const CANCELLED: &str = "Cancelled";
-const NOT_SENT: &str = "Not sent: it could tell this screen’s author what only you can read.";
-
 /// The screens a view draws, one [`Surface`] by the key it gives each, whose faces they show and
 /// where this device keeps what their reader settled on them; a clone holds the same ones.
 #[derive(Clone, Default)]
@@ -409,7 +406,7 @@ impl Surface {
                 self.set(&path, outcome);
             }
             OP_ACTION => op = self.request(binding, scope),
-            other => self.tell(format!("{other} is not an action this view knows")),
+            other => self.tell(say!(other_is_not_action_this, other)),
         }
         if op.is_none() {
             self.follow_up(binding, "onSuccess", scope);
@@ -527,7 +524,7 @@ impl Surface {
             let confirm = binding.get("confirm");
             let is_op = action == OP_ACTION;
             if is_op & scope.withheld {
-                self.tell(NOT_SENT);
+                self.tell(say!(not_sent_it_could_tell));
                 return ops;
             }
             if is_op | confirm.is_some() {
@@ -559,12 +556,12 @@ impl Surface {
             .unwrap_or_default();
         let sends = self.request(binding, scope);
         let default_title = match &sends {
-            Some(op) => format!("Send an op to {}?", op.program),
-            None => format!("Run {action}?"),
+            Some(op) => say!(send_op_to_program, program = op.program),
+            None => say!(run_action, action),
         };
         let approve = match &sends {
-            Some(_) => "Send as you".to_owned(),
-            None => said("confirmLabel").unwrap_or_else(|| "Approve".to_owned()),
+            Some(_) => say!(send_as_you).to_owned(),
+            None => said("confirmLabel").unwrap_or_else(|| say!(approve).to_owned()),
         };
         Pending {
             title: said("title").unwrap_or(default_title),
@@ -618,7 +615,7 @@ impl Surface {
         }
         let issues = json_render_spec::check(source).into_iter();
         let why = issues.map(|issue| issue.message).next();
-        Some(why.unwrap_or_else(|| "the JSON names no root".to_owned()))
+        Some(why.unwrap_or_else(|| say!(json_names_no_root).to_owned()))
     }
 
     pub(crate) fn plays(&self, part: String, app: &App) -> bool {
@@ -673,7 +670,7 @@ impl Surface {
         let dialogs = spec.elements.iter().filter(|(_, element)| {
             let path = element.props.get("openPath").and_then(Value::as_str);
             let is_open = path.is_some_and(|path| expr::truthy(&expr::read(&state, path)));
-            is_open & ["Dialog", "Drawer"].contains(&element.kind.as_str())
+            is_open & matches!(element.kind.as_str(), "Dialog" | "Drawer")
         });
         cards
             .chain(dialogs.map(|(key, _)| format!("{key}-close")))
@@ -758,7 +755,7 @@ impl Surface {
         let Some(held) = self.pending.remove(&withheld) else {
             return;
         };
-        self.results.say(CANCELLED);
+        self.results.say(say!(cancelled));
         if let Some(op) = held.sends {
             self.record.settle(self.mark(&op), Settled::Cancelled);
         }
@@ -773,7 +770,7 @@ impl Surface {
         if held.map(|op| self.mark(op)) == Some(asks) {
             self.pending.remove(&scope.withheld);
         }
-        self.results.say(CANCELLED);
+        self.results.say(say!(cancelled));
         self.record.settle(asks, Settled::Cancelled);
     }
 

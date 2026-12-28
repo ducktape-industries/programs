@@ -113,9 +113,9 @@ impl Forge {
         let change = self.nav.change.map(|n| format!("#{n}"));
         match (pages.iter().rev().nth(1), change) {
             (Some(Page::Change), Some(change)) => change,
-            (Some(Page::Folder), _) => words::FOLDER.to_owned(),
+            (Some(Page::Folder), _) => say!(folder).to_owned(),
             (Some(Page::Repo), _) => self.repo_name(),
-            _ => words::REPOSITORIES.to_owned(),
+            _ => say!(repositories).to_owned(),
         }
     }
 

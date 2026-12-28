@@ -20,8 +20,8 @@ use crate::{LIST, Mode, Node, Sidebar, Spot, words};
 const MOST_ACROSS: usize = 4;
 const FACE: design::Face = design::Face::of(34.);
 const FACES: usize = 3;
-const APPS: Words = Words::new("Apps", "앱");
-const LAST_OPENED: Words = Words::new("Recently opened", "최근에 연 앱");
+const APPS: Words = crate::sentences::apps;
+const LAST_OPENED: Words = crate::sentences::recently_opened;
 
 /// Whether a press puts an app on Desk, and those on top: `Recent` as it stood when it could last move.
 #[derive(Default)]
@@ -254,7 +254,7 @@ impl Sidebar {
 
     pub(crate) fn put_word(&self) -> Words {
         match self.apps.puts_on_desk {
-            true => Words::new("Done", "완료"),
+            true => crate::sentences::done,
             false => words::PUT_ON_DESK,
         }
     }
@@ -593,20 +593,12 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let puts = self.apps.puts_on_desk;
-        let new = (row.badge > 0).then(|| {
-            says!(
-                format!("{} new", row.badge),
-                format!("새 소식 {}개", row.badge)
-            )
-        });
+        let new = (row.badge > 0).then(|| say!(badge_new, badge = row.badge));
         let said = std::iter::once(row.label.clone())
             .chain(says.map(str::to_owned))
             .chain(new);
         let said = match puts {
-            true => says!(
-                format!("Put {} on Desk", row.label),
-                format!("{} 데스크에 놓기", row.label)
-            ),
+            true => say!(put_label_on_desk, label = row.label),
             false => said.collect::<Vec<_>>().join(", "),
         };
         let on_desk = puts.then(|| self.has_on_desk(&row.program));

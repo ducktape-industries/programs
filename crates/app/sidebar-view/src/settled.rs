@@ -2,6 +2,7 @@
 //! moved, so a change costs the steps that read it and no other, however many rows stand. What a
 //! step reads is noted once it ran, so what it writes there itself doesn't run it again.
 use std::collections::BTreeMap;
+use view::sentence;
 
 use view::prelude::*;
 
@@ -29,7 +30,7 @@ pub(crate) struct Settled(BTreeMap<Step, Reads>);
 
 #[derive(Default, PartialEq, Eq)]
 struct Reads {
-    tongue: Tongue,
+    spoken: sentence::Spoken,
     stamps: Vec<u64>,
     desk_ready: bool,
     desk_is_all_there: bool,
@@ -117,7 +118,7 @@ impl Sidebar {
             fits: fits(cx),
         });
         Reads {
-            tongue: Tongue::spoken(),
+            spoken: sentence::spoken(),
             stamps,
             desk_ready,
             desk_is_all_there,

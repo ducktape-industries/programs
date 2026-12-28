@@ -20,8 +20,8 @@ pub fn is_removed_by(change: &Change) -> bool {
 pub fn replaced(offered: Vec<Offered>, runs: &BTreeMap<String, Runs>) -> Vec<Offered> {
     let listed = runs.contains_key(ID).then(|| Offered {
         id: ID.to_owned(),
-        title: "Old Apps page".to_owned(),
-        summary: "this page took its place".to_owned(),
+        title: say!(old_apps_page).to_owned(),
+        summary: say!(this_page_took_its_place).to_owned(),
         view: true,
         ..Offered::default()
     });

@@ -48,10 +48,10 @@ fn the_list_stands_until_the_repository_and_that_until_the_change_is_read() {
     press(&mut cx, "forge-change-1");
     assert_eq!(pages(&cx, columns), ["a repository"], "the rail stands");
     let shown = "forge-shown";
-    let project = "repository project";
-    assert_eq!(pages(&cx, shown), [project, "change project#1"]);
+    let project = "repo/project";
+    assert_eq!(pages(&cx, shown), [project, "change/project#1"]);
     answers(&mut cx);
-    assert_eq!(pages(&cx, shown), ["change project#1"]);
+    assert_eq!(pages(&cx, shown), ["change/project#1"]);
 }
 
 #[test]
@@ -169,9 +169,9 @@ fn a_file_stands_until_the_next_is_read() {
     cx.host().never::<Ask>();
     press(&mut cx, "forge-tree-empty.txt");
     let place = "forge-file-shown";
-    assert_eq!(pages(&cx, place), ["file README.md", "file empty.txt"]);
+    assert_eq!(pages(&cx, place), ["file/README.md", "file/empty.txt"]);
     answers(&mut cx);
-    assert_eq!(pages(&cx, place), ["file empty.txt"]);
+    assert_eq!(pages(&cx, place), ["file/empty.txt"]);
 }
 
 #[test]

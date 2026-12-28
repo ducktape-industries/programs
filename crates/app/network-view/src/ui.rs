@@ -16,14 +16,11 @@ mod value;
 mod vote;
 mod web;
 
-const VOTES: &str = "Operations";
-pub const SETTINGS: &str = "Network settings";
 const PAGE: &str = "network-page";
 pub const START: &str = "network-start";
 const PANE_PAGE: &str = "network-pane-page";
 pub const BACK: &str = "network-pane-page-back";
-const TO_NODES: &str = "This computer in Nodes";
-const READING: &str = "Reading the network's settings";
+const READING: Words = crate::sentences::reading_networks_settings;
 
 #[derive(Clone, Copy)]
 struct On<'a> {
@@ -69,10 +66,14 @@ fn opens(on: On, place: Elsewhere) -> Option<Div> {
     let (id, label, program) = match place {
         Elsewhere::Software => (
             "network-to-software",
-            "Open Software",
+            say!(open_software),
             updates_contract::PROGRAM,
         ),
-        Elsewhere::Nodes => ("network-to-the-nodes", "Open Nodes", halo_contract::PROGRAM),
+        Elsewhere::Nodes => (
+            "network-to-the-nodes",
+            say!(open_nodes),
+            halo_contract::PROGRAM,
+        ),
     };
     let link = ducklink::mint(&on.view.chain, program, &[])?;
     let open = design::open_button(id, label, link, on.ladder, on.theme);
@@ -95,7 +96,7 @@ fn fact(label: impl Into<SharedString>, value: impl IntoElement, on: On) -> Div 
 }
 
 fn around(on: On, block: u64) -> String {
-    format!("around {}", on.network.clock.at(block))
+    say!(around_block, block = on.network.clock.at(block))
 }
 
 fn waits_for<'a, T>(
@@ -110,7 +111,7 @@ fn waits_for<'a, T>(
             let retry = cx.listener(move |view: &mut Operations, _: &ClickEvent, _, cx| {
                 read_again(view, cx);
             });
-            let why = format!("This could not be read: {}", design::sentence(refusal));
+            let why = say!(this_could_not_be_read, refusal = design::sentence(refusal));
             let refused = design::refused("network-setting", why, on.ladder, on.theme, retry);
             Err(div().child(refused.px_0()))
         }
@@ -128,12 +129,12 @@ fn caption(on: On) -> String {
     let vote = match (network.votes_here(), network.is_the_readers()) {
         _ if is_short => None,
         (false, _) => None,
-        (true, true) if validators == 1 => Some("you hold its vote"),
-        (true, _) => Some("you hold a validator vote"),
+        (true, true) if validators == 1 => Some(say!(you_hold_its_vote)),
+        (true, _) => Some(say!(you_hold_validator_vote)),
     };
     let said = [
-        Some(design::plural(validators, "validator", "validators")),
-        Some(design::plural(network.computers, "computer", "computers")),
+        Some(say!(count_of_validators, validators)),
+        Some(say!(computers, computers = network.computers)),
         vote.map(str::to_owned),
     ];
     said.into_iter().flatten().collect::<Vec<_>>().join(" · ")
@@ -141,8 +142,8 @@ fn caption(on: On) -> String {
 
 fn title(view: &Operations) -> &'static str {
     match view.screen {
-        Screen::Votes => VOTES,
-        Screen::Settings => SETTINGS,
+        Screen::Votes => say!(operations),
+        Screen::Settings => say!(network_settings),
     }
 }
 
@@ -164,8 +165,12 @@ fn other_screen(
     cx: &mut Context<Operations>,
 ) -> AnyElement {
     let (id, label, screen) = match view.screen {
-        Screen::Votes => ("network-to-settings", SETTINGS, Screen::Settings),
-        Screen::Settings => ("network-to-votes", VOTES, Screen::Votes),
+        Screen::Votes => (
+            "network-to-settings",
+            say!(network_settings),
+            Screen::Settings,
+        ),
+        Screen::Settings => ("network-to-votes", say!(operations), Screen::Votes),
     };
     let pressed = cx.listener(move |view: &mut Operations, _: &ClickEvent, _, cx| {
         view.show(screen, cx);
@@ -184,10 +189,16 @@ fn page(
         let press = cx.listener(|view: &mut Operations, _: &ClickEvent, _, cx| {
             view.go_to_nodes(cx);
         });
-        design::button("network-to-nodes", TO_NODES, ladder, theme, press)
-            .kind(design::Kind::Outline)
-            .leads_to(view.nodes_link())
-            .small()
+        design::button(
+            "network-to-nodes",
+            say!(this_computer_in_nodes),
+            ladder,
+            theme,
+            press,
+        )
+        .kind(design::Kind::Outline)
+        .leads_to(view.nodes_link())
+        .small()
     });
     let other = other_screen(view, ladder, theme, cx);
     design::page(PAGE, title(view), Nav::Child, ladder, theme)

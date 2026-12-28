@@ -67,7 +67,7 @@ pub(crate) fn figures(
 
 impl Explorer {
     pub(crate) fn overview_facts(&self) -> [Fact; 4] {
-        let reads = words::READING_CHAIN;
+        let reads = say!(reading_chain);
         let status = self.status.ready();
         let is_refused = self.status.failed().is_some();
         let is_to_come = status.is_none() & !is_refused;
@@ -77,23 +77,23 @@ impl Explorer {
         [
             Fact {
                 key: "height",
-                label: "Height",
+                label: say!(height),
                 value: Value::of(status, is_refused, reads, |status| grouped(status.height)),
                 caption: status
                     .map(|status| words::block_every(status.block_time_ms))
-                    .or_else(|| to_come(words::BLOCK_TIME)),
+                    .or_else(|| to_come(say!(block_time))),
             },
             Fact {
                 key: "epoch",
-                label: "Epoch",
+                label: say!(epoch),
                 value: Value::of(epoch, !is_to_come, reads, |status| grouped(status.epoch)),
                 caption: left
                     .map(words::next_in)
-                    .or_else(|| to_come(words::NEXT_EPOCH)),
+                    .or_else(|| to_come(say!(next_epoch))),
             },
             Fact {
                 key: "validators",
-                label: "Validators",
+                label: say!(validators),
                 value: Value::of(
                     self.validators.ready(),
                     self.validators.unread().is_some(),
@@ -104,7 +104,7 @@ impl Explorer {
             },
             Fact {
                 key: "accounts",
-                label: "Accounts",
+                label: say!(accounts),
                 value: Value::of(
                     self.counts.all(),
                     self.counts.refused().is_some(),
@@ -122,18 +122,18 @@ impl OpenAccount {
         [
             Fact {
                 key: "transactions",
-                label: "Transactions",
+                label: say!(transactions),
                 value: Value::of(
                     self.sent(),
                     !self.reads_used(),
-                    words::READING_ACTIVITY,
+                    say!(reading_activity),
                     grouped,
                 ),
-                caption: Some(words::RECORDED.to_owned()),
+                caption: Some(say!(recorded).to_owned()),
             },
             Fact {
                 key: "devices",
-                label: "Devices",
+                label: say!(devices_heading),
                 value: Value::Read(grouped(account.keys().len() as u64)),
                 caption: None,
             },

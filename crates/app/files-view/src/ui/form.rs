@@ -105,7 +105,7 @@ fn text(form: &Form, k: &Kit) -> Option<Div> {
     if !form.write.takes_text() {
         return None;
     }
-    let area = Textarea::new("files/write/text", &form.text, words::TEXT)
+    let area = Textarea::new("files/write/text", &form.text, say!(text))
         .disabled(form.sending)
         .w_full()
         .h(TEXT_H)
@@ -115,7 +115,7 @@ fn text(form: &Form, k: &Kit) -> Option<Div> {
         .bg(k.theme.background)
         .font_family(design::fonts::FAMILY_MONO)
         .text_size(design::text::MONO);
-    Some(labelled(words::TEXT, area, k))
+    Some(labelled(say!(text), area, k))
 }
 
 fn list(form: &Form, cx: Cx, k: &Kit) -> Option<Div> {
@@ -125,14 +125,14 @@ fn list(form: &Form, cx: Cx, k: &Kit) -> Option<Div> {
     let choices = div().flex().child(super::list_choices(form, cx, k));
     let below = match form.list {
         ListChoice::Listed => {
-            let input = super::listed_input(form).placeholder(words::LISTED);
+            let input = super::listed_input(form).placeholder(say!(names_or_account_numbers_with));
             Some(design::field(input, &k.ladder, &k.theme).into_any_element())
         }
         ListChoice::AsItsFolder => Some(
             div()
                 .text_size(design::text::SECONDARY)
                 .text_color(k.theme.muted)
-                .child(words::AS_ITS_FOLDER_NOTE)
+                .child(say!(whoever_can_edit_its_folder))
                 .into_any_element(),
         ),
         ListChoice::OnlyMe | ListChoice::Anyone => None,
@@ -143,7 +143,7 @@ fn list(form: &Form, cx: Cx, k: &Kit) -> Option<Div> {
         .gap(space::XXS)
         .child(choices)
         .children(below);
-    Some(labelled(words::WHO_WRITES, field, k))
+    Some(labelled(say!(who_can_edit_it), field, k))
 }
 
 fn picked(form: &Form, k: &Kit) -> Option<Stateful<Div>> {
@@ -154,9 +154,10 @@ fn picked(form: &Form, k: &Kit) -> Option<Stateful<Div>> {
         let size = view::design::byte_size(file.size);
         let (aside, color) = match (&file.path, &file.refused) {
             (Err(why), _) | (Ok(_), Some(why)) => (why.clone(), k.theme.danger),
-            (Ok(_), None) if file.replaces => {
-                (format!("{size} · {}", words::REPLACES), k.theme.muted)
-            }
+            (Ok(_), None) if file.replaces => (
+                format!("{size} · {}", say!(replaces_file_there)),
+                k.theme.muted,
+            ),
             (Ok(_), None) => (size, k.theme.muted),
         };
         let name = design::one_line(design::beside(div()), &k.ladder).child(file.name.clone());
@@ -195,18 +196,26 @@ fn picked(form: &Form, k: &Kit) -> Option<Stateful<Div>> {
                     .py(space::SM)
                     .text_size(design::text::SECONDARY)
                     .text_color(k.theme.danger)
-                    .child(words::NOTHING_TO_UPLOAD)
+                    .child(say!(none_of_these_files_can))
             })),
     )
 }
 
 fn message(form: &Form, cx: Cx, k: &Kit) -> Div {
     let submit = cx.listener(|view: &mut Files, _: &(), window, cx| view.send_form(window, cx));
-    let input = Input::new("files/write/message", &form.message, words::MESSAGE)
-        .w_full()
-        .placeholder(form.placeholder())
-        .on_submit(submit);
-    labelled(words::MESSAGE, design::field(input, &k.ladder, &k.theme), k)
+    let input = Input::new(
+        "files/write/message",
+        &form.message,
+        say!(message_in_history),
+    )
+    .w_full()
+    .placeholder(form.placeholder())
+    .on_submit(submit);
+    labelled(
+        say!(message_in_history),
+        design::field(input, &k.ladder, &k.theme),
+        k,
+    )
 }
 
 fn buttons(form: &Form, cx: Cx, k: &Kit) -> Div {
@@ -222,7 +231,7 @@ fn buttons(form: &Form, cx: Cx, k: &Kit) -> Div {
         .child(
             design::button(
                 "files/write/cancel",
-                words::CANCEL,
+                say!(cancel),
                 &k.ladder,
                 &k.theme,
                 cancel,

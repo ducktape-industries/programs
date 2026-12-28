@@ -31,7 +31,7 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
 
 ## In the reader's language
 
-The view speaks Korean to whoever reads the app in Korean (view SDK README, "The language a view speaks"). State holds
+The view speaks its reader's language (view SDK README, "The language a view speaks"). State holds
 what happened and words are said as they are drawn: a post that waits to be sealed holds what it waits for (`Awaits`),
 and a channel form why it was refused (`Unmade`). What is handed on as words is said again when the language changes
 (`settle_spoken`): a widget's file is read anew, and a room's frame asks again for the rooms it may name and the marks

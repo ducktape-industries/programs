@@ -107,7 +107,10 @@ impl Forge {
             return true;
         };
         let (progress, why) = match ended {
-            Ended::Unknown => (Progress::Unanswered, words::UNANSWERED.to_owned()),
+            Ended::Unknown => (
+                Progress::Unanswered,
+                say!(not_answered_yet_check_whether).to_owned(),
+            ),
             _ => (Progress::Refused(why.clone()), why),
         };
         op.progress = progress;
@@ -155,7 +158,7 @@ impl Forge {
             },
             Scope::Repos,
             None,
-            &format!("Creating {name}"),
+            &say!(creating_name, name),
             move |forge, id| {
                 (forge.new_repos).retain(|of, form| (*of != by) | (form.sent != Some(id)));
             },
@@ -242,7 +245,7 @@ impl Forge {
             return;
         };
         if form.title.is_blank() {
-            form.error = "A change needs a title".into();
+            form.error = say!(change_needs_title).into();
             cx.notify();
             return;
         }
@@ -297,7 +300,12 @@ impl Forge {
         if !asks_to_close {
             return;
         }
-        let id = self.issue(Scope::Change(key.clone()), None, "Closing this change", cx);
+        let id = self.issue(
+            Scope::Change(key.clone()),
+            None,
+            say!(closing_this_change),
+            cx,
+        );
         self.close_sent = Some(id);
         let sent = submitted(cx.host(), Op::ChangeClose { repo, n });
         cx.hear(sent, move |forge, ended, cx| {
@@ -314,7 +322,7 @@ impl Forge {
         let (Some(op), Some(scope)) = (self.merge_op(), self.change_scope()) else {
             return;
         };
-        self.submit(op, scope, "Merging this change", cx);
+        self.submit(op, scope, say!(merging_this_change), cx);
     }
 
     pub(crate) fn configure(&mut self, cx: &mut Context<Self>) {
@@ -382,13 +390,13 @@ impl Forge {
             allow_delete: changed.allow_delete,
         };
         let scope = self.settings_scope();
-        self.submit(edit, scope, "Saving these settings", cx);
+        self.submit(edit, scope, say!(saving_these_settings), cx);
     }
 
     pub(crate) fn grant(&mut self, cx: &mut Context<Self>) {
         let form = self.settings_form_mut();
         let Some(principal) = Principal::parse(form.grant.text().trim()) else {
-            self.notice = "Grant takes an account number".into();
+            self.notice = say!(grant_takes_account_number).into();
             cx.notify();
             return;
         };
@@ -397,7 +405,7 @@ impl Forge {
 
     pub(crate) fn grant_to(&mut self, principal: Principal, cx: &mut Context<Self>) {
         let Some(number) = principal.account() else {
-            self.notice = "Grant takes an account number".into();
+            self.notice = say!(grant_takes_account_number).into();
             cx.notify();
             return;
         };
@@ -413,7 +421,7 @@ impl Forge {
             Writers::Owner => false,
         };
         if writes {
-            self.notice = words::WRITES_ALREADY.into();
+            self.notice = say!(they_can_write_here_already).into();
             let repo = self.repo_name();
             self.forget_grant(&repo, &party);
             cx.notify();
@@ -423,7 +431,7 @@ impl Forge {
             come: vec![party],
             gone: Vec::new(),
         };
-        self.set_writers(Act::Change(change), "Granting write access", cx);
+        self.set_writers(Act::Change(change), say!(granting_write_access), cx);
     }
 
     // The number typed is let go once its account writes; a refusal leaves it in the field.
@@ -446,7 +454,7 @@ impl Forge {
                 gone: vec![party],
             }),
         };
-        self.set_writers(act, "Revoking write access", cx);
+        self.set_writers(act, say!(revoking_write_access), cx);
     }
 
     fn set_writers(&mut self, act: Act, label: &str, cx: &mut Context<Self>) {
@@ -454,7 +462,7 @@ impl Forge {
         let item = policy_view::Item {
             program: self.program().to_owned(),
             key: forge_contract::owned_repo_key(&repo),
-            label: policy_view::Label::Name(format!("{repo} writers")),
+            label: policy_view::Label::Name(say!(repo_writers, repo)),
         };
         let owner = self.repo_owner_on_record();
         let let_in = match &act {
@@ -474,9 +482,7 @@ impl Forge {
                     steps.extend(act.steps(&host, item, owner, first).await?);
                 }
                 None if steps.is_empty() => {
-                    return Err(view::host::malformed(format!(
-                        "{repo} has no owner on record to set who writes it"
-                    )));
+                    return Err(view::host::malformed(say!(repo_has_no_owner_on, repo)));
                 }
                 None => {}
             }
@@ -521,7 +527,7 @@ impl Forge {
         };
         cx.haptic(Haptic::Tap);
         let at = crate::queries::change_conversation(self.program(), &talk);
-        let id = self.issue(scope, Some(of), words::REPLYING, cx);
+        let id = self.issue(scope, Some(of), say!(replying), cx);
         let host = cx.host();
         let named = async move { host.fresh_id("message").await };
         cx.hear(named, move |forge, named, cx| match named {

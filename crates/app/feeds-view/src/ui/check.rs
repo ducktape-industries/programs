@@ -22,7 +22,7 @@ pub(super) fn page(
 ) -> AnyElement {
     let again = (!view.open.is_new()).then(|| {
         design::quiet(
-            format!("{}. {}", feed.name, words::FOLLOWED_AGAIN),
+            format!("{}. {}", feed.name, say!(it_is_read_again_once)),
             look.theme,
         )
     });
@@ -32,20 +32,27 @@ pub(super) fn page(
         let from = draft.read_from(part, look.year);
         let active = from.iter().position(|one| one.path == picked);
         let shown = match draft.says(part, look.year) {
-            None => Shown::Nothing(words::IT_HAS_NONE),
-            Some(said) if said.is_empty() => Shown::Nothing(words::NOT_IN_THIS_ONE),
+            None => Shown::Nothing(say!(it_has_none)),
+            Some(said) if said.is_empty() => Shown::Nothing(say!(not_in_this_one)),
             Some(said) => Shown::Value(said),
         };
         let shown = (shown, active.unwrap_or_default());
-        lines.push(line(view, What::Part(part), part.said(), shown, look, cx));
+        lines.push(line(
+            view,
+            What::Part(part),
+            words::part_name(part),
+            shown,
+            look,
+            cx,
+        ));
     }
-    let name = Input::new(NAME, &draft.name, words::CALLED).required(true);
-    let name = design::field(name, look.ladder, look.theme).label(words::CALLED);
+    let name = Input::new(NAME, &draft.name, say!(name)).required(true);
+    let name = design::field(name, look.ladder, look.theme).label(say!(name));
     let is_named = !draft.name.text().trim().is_empty();
     let follow = pressed(cx, |view, cx| view.follow(cx));
     let follow = design::button(
         "feeds-follow",
-        words::FOLLOW,
+        say!(follow),
         look.ladder,
         look.theme,
         follow,
@@ -54,7 +61,7 @@ pub(super) fn page(
     .enabled(is_named & view.account.is_some())
     .busy(view.is_busy());
     parts::column(look)
-        .children(title("feeds-check-title", words::IS_IT_RIGHT, look))
+        .children(title("feeds-check-title", say!(is_each_part_right), look))
         .children(again)
         .child(walk(draft, look, cx))
         .child(div().flex().flex_col().children(lines))
@@ -77,8 +84,8 @@ pub(super) fn page(
 
 fn walk(draft: &Draft, look: Look, cx: &mut Context<Feeds>) -> impl IntoElement + use<> {
     let steps = [
-        ("feeds-before", "chevron-left", words::BEFORE, false),
-        ("feeds-after", "chevron-right", words::AFTER, true),
+        ("feeds-before", "chevron-left", say!(one_before), false),
+        ("feeds-after", "chevron-right", say!(next_one), true),
     ];
     let may = [draft.has_before(), draft.has_after()];
     let has_others = draft.sample.things.len() > 1;
@@ -105,7 +112,7 @@ pub(super) fn reads(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> impl I
         Shown::Value(words::every(every)),
         active.unwrap_or_default(),
     );
-    line(view, What::Reads, words::READS, shown, look, cx)
+    line(view, What::Reads, say!(reads), shown, look, cx)
 }
 
 /// The room told of a new feed. One that was followed before goes on telling those it told.
@@ -118,7 +125,7 @@ fn tells(
     let may = view.chat.runs() & view.open.is_new();
     let shown = match &draft.tells {
         Some(room) => Shown::Value(format!("#{}", room.name)),
-        None => Shown::Nothing(words::NO_ROOM),
+        None => Shown::Nothing(say!(no_room)),
     };
-    may.then(|| line(view, What::Tells, words::TELLS, (shown, 0), look, cx))
+    may.then(|| line(view, What::Tells, say!(tells), (shown, 0), look, cx))
 }

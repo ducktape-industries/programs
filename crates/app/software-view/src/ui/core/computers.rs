@@ -9,28 +9,29 @@ use crate::Place;
 use crate::core::Core;
 use crate::core::standing::{Computer, Stands, Turn};
 
-const NONE_APART: &str = "Every computer here keeps the network, so its halo is inside its node.";
-
 fn state(core: &Core, computer: &Computer) -> (String, Tone) {
     let is_moving = core.standing.stands == Stands::Moving;
     let runs = computer.runs.clone();
     match computer.turn {
-        Turn::Restarting => ("Restarting".to_owned(), Tone::Warning),
-        Turn::Updated if is_moving => ("Updated".to_owned(), Tone::Good),
-        Turn::Behind if is_moving => ("Next".to_owned(), Tone::Quiet),
+        Turn::Restarting => (say!(restarting).to_owned(), Tone::Warning),
+        Turn::Updated if is_moving => (say!(updated).to_owned(), Tone::Good),
+        Turn::Behind if is_moving => (say!(next).to_owned(), Tone::Quiet),
         Turn::Updated | Turn::Behind => (
-            runs.unwrap_or_else(|| "Its own build".to_owned()),
+            runs.unwrap_or_else(|| say!(its_own_build).to_owned()),
             Tone::Quiet,
         ),
-        Turn::Untold => (runs.unwrap_or_else(|| "Not said".to_owned()), Tone::Quiet),
+        Turn::Untold => (
+            runs.unwrap_or_else(|| say!(not_said).to_owned()),
+            Tone::Quiet,
+        ),
     }
 }
 
 fn row(on: On, core: &Core, place: &Place, (at, computer): (usize, &Computer)) -> Stateful<Div> {
     let does = match (place, computer.validates) {
-        (Place::Halo, _) => "Halo",
-        (_, true) => "Validator",
-        (_, false) => "Keeps a copy",
+        (Place::Halo, _) => say!(halo),
+        (_, true) => say!(validator),
+        (_, false) => say!(keeps_copy),
     };
     let (state, tone) = state(core, computer);
     let words = design::row_words(design::row_title(
@@ -49,15 +50,15 @@ fn row(on: On, core: &Core, place: &Place, (at, computer): (usize, &Computer)) -
 pub fn listed(on: On, core: &Core, place: &Place) -> Vec<AnyElement> {
     let computers = super::computers(core, place);
     let name = match place {
-        Place::Halo => "Computers that run only Halo",
-        _ => "Computers",
+        Place::Halo => say!(computers_that_run_only_halo),
+        _ => say!(computers),
     };
     let head = counted(on, name, computers.len()).aria_level(3);
     if computers.is_empty() {
         let is_halo = *place == Place::Halo;
         let words = match is_halo {
-            true => NONE_APART,
-            false => "None are listed.",
+            true => say!(every_computer_here_keeps_network),
+            false => say!(none_are_listed),
         };
         let none = design::quiet(words, on.theme).px(design::space::BLOCK);
         return vec![head.into_any_element(), none.into_any_element()];

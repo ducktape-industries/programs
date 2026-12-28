@@ -82,7 +82,7 @@ and threads are never pruned.
 
 ## In the reader's language
 
-The view speaks Korean to whoever reads the app in Korean (`crates/sdk/view/README.md`, "The language a view speaks").
+The view speaks its reader's language (`crates/sdk/view/README.md`, "The language a view speaks").
 The `/` menu finds a block by its name in either language, so what a hand learned in one goes on working in the other.
 Three texts are one in every language, since others read them: what the manifest names (`NAME`, `CREATES`), the words
 a link to a page with no title stands in (`pages_contract::called`), whichever menu put it there, and what the

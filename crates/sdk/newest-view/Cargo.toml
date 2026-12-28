@@ -24,3 +24,6 @@ futures.workspace = true
 borsh = { workspace = true, optional = true }
 program = { path = "../program", optional = true }
 programs-contract = { path = "../../system/programs/contract", optional = true }
+
+[build-dependencies]
+sentences = { path = "../sentences" }

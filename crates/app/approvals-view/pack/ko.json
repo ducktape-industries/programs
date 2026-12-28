@@ -1,0 +1,442 @@
+{
+  "alike_of_all_and_word": [
+    "{alike} of {all} {word}",
+    "{all}개 중 {alike}개: {word}"
+  ],
+  "all_count_land_together_or": [
+    "All {count} land together, or none of them does.",
+    "{count}개가 모두 함께 반영되거나 하나도 반영되지 않습니다."
+  ],
+  "answered_when": [
+    "answered {when}",
+    "{when}에 답함"
+  ],
+  "app_asks_you_about_each": [
+    "The app asks you about each of these itself, one press at a time",
+    "앱이 하나씩 따로 묻습니다. 묻는 대로 한 번씩 눌러 주세요"
+  ],
+  "app_asks_you_about_this": [
+    "The app asks you about this one itself. Press Approve again.",
+    "이 요청은 앱이 직접 묻습니다. 승인을 다시 누르세요."
+  ],
+  "applied": [
+    "Applied",
+    "반영됨"
+  ],
+  "approved": [
+    "Approved",
+    "승인함"
+  ],
+  "approved_and_count": [
+    "Approved · {count}",
+    "승인함 · {count}"
+  ],
+  "approved_by_by": [
+    "approved by {by}",
+    "{by, particle, 이/가} 승인"
+  ],
+  "approved_in_text": [
+    "approved",
+    "승인함"
+  ],
+  "approving_count": [
+    "Approving {count}",
+    "{count}개 승인하는 중"
+  ],
+  "arguments": [
+    "Arguments",
+    "입력값"
+  ],
+  "ask_whom": [
+    "Ask {whom}",
+    "{whom}에게 요청"
+  ],
+  "asked_by_asker": [
+    "Asked by {asker}",
+    "{asker, particle, 이/가} 요청"
+  ],
+  "bytes_and_preview": [
+    "{bytes} bytes: {preview}",
+    "{bytes}바이트: {preview}"
+  ],
+  "clear": [
+    "Clear",
+    "비우기"
+  ],
+  "copied": [
+    "Copied",
+    "복사됨"
+  ],
+  "copy_link": [
+    "Copy link",
+    "링크 복사"
+  ],
+  "count_alike": [
+    "{count} alike",
+    "같은 것 {count}개"
+  ],
+  "count_operations": [
+    "{count} operations",
+    "작업 {count}개"
+  ],
+  "count_selected": [
+    "{count} selected",
+    "{count}개 선택됨"
+  ],
+  "count_that_stand_so": [
+    "{count} {stand}",
+    "{stand} {count}개"
+  ],
+  "declined": [
+    "Declined",
+    "거절함"
+  ],
+  "declined_and_count": [
+    "Declined · {count}",
+    "거절함 · {count}"
+  ],
+  "declined_by_by": [
+    "declined by {by}",
+    "{by, particle, 이/가} 거절"
+  ],
+  "declined_in_text": [
+    "declined",
+    "거절함"
+  ],
+  "declining_count": [
+    "Declining {count}",
+    "{count}개 거절하는 중"
+  ],
+  "done": [
+    "Done",
+    "완료"
+  ],
+  "each_request_is_signed_on": [
+    "Each request is signed on its own. One that is refused leaves the others standing.",
+    "요청마다 따로 서명합니다. 하나가 거부되어도 나머지는 그대로 진행됩니다."
+  ],
+  "failed": [
+    "Failed",
+    "실패"
+  ],
+  "failed_for_by_why": [
+    "failed for {by}: {why}",
+    "{by, particle, 이/가} 승인했지만 실패: {why}"
+  ],
+  "history": [
+    "History",
+    "기록"
+  ],
+  "in_block_height": [
+    "in block {height, number}",
+    "블록 {height, number}"
+  ],
+  "in_full": [
+    "In full",
+    "전체 내용"
+  ],
+  "it_no_longer_waits_for": [
+    "It no longer waits for you.",
+    "이제 답하지 않아도 되는 요청입니다."
+  ],
+  "its_bytes": [
+    "Its bytes",
+    "원본 바이트"
+  ],
+  "its_op_already_ran_so": [
+    "Its op already ran, so it cannot be declined.",
+    "이미 실행된 작업이라 거절할 수 없습니다."
+  ],
+  "landed_of_all_approved": [
+    "{landed} of {all} approved",
+    "{all}개 중 {landed}개 승인함"
+  ],
+  "landed_of_all_declined": [
+    "{landed} of {all} declined",
+    "{all}개 중 {landed}개 거절함"
+  ],
+  "landed_of_all_passed_on": [
+    "{landed} of {all} passed on",
+    "{all}개 중 {landed}개 전달함"
+  ],
+  "n1_operation": [
+    "1 operation",
+    "작업 1개"
+  ],
+  "needs_someone_else": [
+    "needs someone else",
+    "다른 사람 승인 필요"
+  ],
+  "needs_someone_elses_approval_and": [
+    "Needs someone else’s approval, and still waiting for you",
+    "다른 사람의 승인이 필요하고, 아직 내 답을 기다립니다"
+  ],
+  "no_answers_yet": [
+    "No answers yet",
+    "아직 답한 요청이 없습니다"
+  ],
+  "no_program_fills_role_role": [
+    "No program fills the {role} role on this network.",
+    "이 네트워크에는 {role} 역할을 맡은 프로그램이 없습니다."
+  ],
+  "no_program_runs_under_name": [
+    "No program runs under the name the op names.",
+    "작업에 적힌 이름으로 실행되는 프로그램이 없습니다."
+  ],
+  "no_such_approval": [
+    "No such approval",
+    "없는 승인 요청"
+  ],
+  "not_known_yet": [
+    "not known yet",
+    "아직 알 수 없음"
+  ],
+  "not_signed_in": [
+    "Not signed in",
+    "로그인하지 않음"
+  ],
+  "nothing_picked": [
+    "Nothing picked",
+    "고른 요청이 없습니다"
+  ],
+  "nothing_waits_for_you": [
+    "Nothing waits for you",
+    "기다리는 요청이 없습니다"
+  ],
+  "on_program": [
+    "on {program}",
+    "{program}"
+  ],
+  "on_program_which_fills_role": [
+    "on {program}, which fills the {role} role",
+    "{program}({role} 역할)"
+  ],
+  "on_what_fills_role_role": [
+    "on what fills the {role} role",
+    "{role} 역할을 맡은 프로그램"
+  ],
+  "one_operation_asked_as_whole": [
+    "One operation, asked as a whole.",
+    "작업 하나를 통째로 요청했습니다."
+  ],
+  "op_ran_but_your_answer": [
+    "The op ran, but your answer is not recorded: {why}",
+    "작업은 실행됐지만 내 답이 기록되지 않았습니다: {why}"
+  ],
+  "open_origin_where_this_came": [
+    "Open {origin}, where this came from",
+    "이 요청이 나온 곳인 {origin} 열기"
+  ],
+  "open_what": [
+    "Open {what}",
+    "{what} 열기"
+  ],
+  "operation_one": [
+    "Operation {one}",
+    "작업 {one}"
+  ],
+  "operations_first_to_last_alike": [
+    "Operations {first} to {last}, alike",
+    "작업 {first}~{last}, 같은 내용"
+  ],
+  "operations_named_alike": [
+    "Operations {named}, alike",
+    "작업 {named}, 같은 내용"
+  ],
+  "ops_program_does_not_say": [
+    "The op's program does not say how its ops read.",
+    "이 작업의 프로그램이 작업을 읽는 방법을 알려 주지 않습니다."
+  ],
+  "ops_programs_code_is_not": [
+    "The op's program's code is not held where this app reads.",
+    "이 앱이 읽는 곳에 작업 프로그램의 코드가 없습니다."
+  ],
+  "over_already": [
+    "over already",
+    "이미 끝남"
+  ],
+  "over_before_your_answer_came": [
+    "Over before your answer came, so yours changed nothing",
+    "내 답이 닿기 전에 끝나서 바뀐 것이 없습니다"
+  ],
+  "pass_on": [
+    "Pass on",
+    "전달"
+  ],
+  "passed_on": [
+    "passed on",
+    "전달함"
+  ],
+  "passed_on_and_count": [
+    "Passed on · {count, number}",
+    "전달함 · {count, number}"
+  ],
+  "passed_on_by_whom": [
+    "passed on by {whom}",
+    "{whom, particle, 이/가} 전달함"
+  ],
+  "passing_count_on": [
+    "Passing {count} on",
+    "{count}개 전달하는 중"
+  ],
+  "pick_request_to_read_it": [
+    "Pick a request to read it.",
+    "읽을 요청을 고르세요."
+  ],
+  "pick_request_to_read_it_or": [
+    "Pick a request to read it, or tick several to answer them together.",
+    "읽을 요청을 고르거나, 여러 개를 표시해 한꺼번에 답하세요."
+  ],
+  "ran_and_not_recorded_as": [
+    "Ran, and not recorded as answered yet",
+    "실행됐지만 아직 답으로 기록되지 않음"
+  ],
+  "ran_not_recorded": [
+    "ran, not recorded",
+    "실행됐지만 기록되지 않음"
+  ],
+  "reading": [
+    "Reading",
+    "불러오는 중"
+  ],
+  "record_it": [
+    "Record it",
+    "답 기록하기"
+  ],
+  "refused_and_still_waiting_for": [
+    "Refused, and still waiting for you",
+    "거부됐고, 아직 내 답을 기다립니다"
+  ],
+  "refused_at_op_why_none": [
+    "Refused at {op}: {why} None of the {count} landed.",
+    "{op}에서 거부됐습니다: {why} {count}개 모두 반영되지 않았습니다."
+  ],
+  "refused_in_text": [
+    "refused",
+    "거부됨"
+  ],
+  "request": [
+    "Request",
+    "요청"
+  ],
+  "request_someone_asks_you_to": [
+    "A request someone asks you to approve shows here.",
+    "누군가 승인을 요청하면 여기에 나타납니다."
+  ],
+  "request_you_approve_or_decline": [
+    "A request you approve or decline shows here.",
+    "승인하거나 거절한 요청이 여기에 나타납니다."
+  ],
+  "requests": [
+    "Requests",
+    "요청"
+  ],
+  "review": [
+    "Review",
+    "검토"
+  ],
+  "review_all_ops": [
+    "Review all {ops}",
+    "{ops}개 모두 검토"
+  ],
+  "review_in_full": [
+    "Review in full",
+    "전체 내용 검토"
+  ],
+  "sending": [
+    "Sending",
+    "보내는 중"
+  ],
+  "sent": [
+    "Sent",
+    "보냄"
+  ],
+  "sent_and_not_known_yet": [
+    "Sent, and not known yet whether it applied",
+    "보냈지만 반영됐는지 아직 알 수 없습니다"
+  ],
+  "sent_but_whether_it_applied": [
+    "Sent, but whether it applied is not known yet.",
+    "보냈지만 반영됐는지 아직 알 수 없습니다."
+  ],
+  "sent_by_by": [
+    "sent by {by}",
+    "{by, particle, 이/가} 보냄"
+  ],
+  "taken_back_by_by": [
+    "taken back by {by}",
+    "{by, particle, 이/가} 거둬들임"
+  ],
+  "this_network_holds_no_approval": [
+    "This network holds no approval request by that number.",
+    "이 네트워크에 그 번호의 승인 요청이 없습니다."
+  ],
+  "tick_count_alike_what": [
+    "Tick {count} alike: {what}",
+    "같은 것 {count}개 표시: {what}"
+  ],
+  "tick_what": [
+    "Tick {what}",
+    "{what} 표시"
+  ],
+  "today": [
+    "Today",
+    "오늘"
+  ],
+  "try_again": [
+    "Try again",
+    "다시 시도"
+  ],
+  "unlike_others": [
+    "Unlike the others",
+    "나머지와 다름"
+  ],
+  "vote_passed": [
+    "the vote passed",
+    "투표 통과"
+  ],
+  "vote_passed_and_its_op": [
+    "the vote passed, and its op was refused: {why}",
+    "투표는 통과했지만 작업이 거부됨: {why}"
+  ],
+  "vote_passed_and_network_refused": [
+    "The vote passed, and the network refused it: {why}",
+    "투표는 통과했지만 네트워크가 거부했습니다: {why}"
+  ],
+  "waiting": [
+    "Waiting",
+    "기다리는 중"
+  ],
+  "waiting_for_your_press": [
+    "waiting for your press",
+    "직접 눌러 주기를 기다리는 중"
+  ],
+  "waits_for_whom": [
+    "waits for {whom}",
+    "{whom, particle, 을/를} 기다리는 중"
+  ],
+  "waits_for_you": [
+    "waits for you",
+    "내 답을 기다림"
+  ],
+  "waits_its_turn": [
+    "waits its turn",
+    "차례를 기다리는 중"
+  ],
+  "where_this_came_from": [
+    "Where this came from",
+    "요청이 나온 곳"
+  ],
+  "why_none_of_count_landed": [
+    "{why} None of the {count} landed.",
+    "{why} {count}개 모두 반영되지 않았습니다."
+  ],
+  "your_requests_show_once_this": [
+    "Your requests show once this app is signed in.",
+    "이 앱이 로그인하면 요청이 나타납니다."
+  ],
+  "your_vote": [
+    "Your vote",
+    "내 투표"
+  ]
+}

@@ -31,9 +31,9 @@ pub enum At {
 impl At {
     fn word(self) -> &'static str {
         match self {
-            At::Listens => "Listening",
-            At::Thinks => "Thinking",
-            At::Speaks => "Speaking",
+            At::Listens => say!(listening),
+            At::Thinks => say!(thinking),
+            At::Speaks => say!(speaking),
         }
     }
 }

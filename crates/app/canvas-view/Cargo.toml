@@ -18,6 +18,9 @@ serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 base64.workspace = true
 
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
 [package.metadata.ducktape]
 ships = true
 

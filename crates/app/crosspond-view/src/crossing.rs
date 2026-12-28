@@ -13,9 +13,6 @@ use crate::Links;
 use crate::link::{OpenLink, OpenPacket};
 
 const QUEUE_SHOWN: usize = 4;
-const READING: &str = "Reading the links";
-const READING_HOLDER: &str = "Reading the holder";
-const READING_STATUS: &str = "Reading its status";
 
 fn hex(network: &NetworkId) -> String {
     network.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -29,7 +26,7 @@ fn short(network: &NetworkId) -> String {
 fn count(links: &Paged<Listed, Links>) -> String {
     let read = links.rows().len() as u64;
     match links.goes_on() {
-        true => format!("over {read}"),
+        true => say!(over_read, read),
         false => design::grouped(read),
     }
 }
@@ -37,34 +34,34 @@ fn count(links: &Paged<Listed, Links>) -> String {
 fn counted(links: &Paged<Listed, Links>) -> String {
     let read = links.rows().len() as u64;
     match links.goes_on() {
-        true => format!("over {}", design::plural(read, "link", "links")),
-        false => design::plural(read, "link", "links"),
+        true => say!(over_links, read),
+        false => say!(links, read),
     }
 }
 
 fn holder_words(holder: &Reread<Holder>, names: &Names) -> Option<String> {
     let Some(held_by) = holder.ready() else {
-        return holder.failed().map(|_| "not read".into());
+        return holder.failed().map(|_| say!(not_read).into());
     };
     Some(match held_by {
         Holder::Account(number) => match names.name(&Principal::Account(*number)) {
-            Some(name) => format!("{name} (account {number})"),
-            None => format!("account {number}"),
+            Some(name) => say!(name_account_number, name, number),
+            None => say!(account_number, number),
         },
         Holder::Accounts(numbers) => {
-            let numbers: Vec<String> = numbers.iter().map(|n| format!("account {n}")).collect();
-            format!("any of {}", numbers.join(", "))
+            let numbers: Vec<String> = numbers.iter().map(|n| say!(account_n, n)).collect();
+            say!(any_of_numbers, numbers = numbers.join(", "))
         }
-        Holder::Vote => "the validators' vote".into(),
+        Holder::Vote => say!(validators_vote).into(),
     })
 }
 
 fn unread(what: &str, refusal: &Error) -> String {
-    format!("{what} did not read: {}", refusal.message)
+    say!(what_did_not_read_message, what, message = refusal.message)
 }
 
 fn reads(what: &str) -> String {
-    format!("Reading {}", what.to_lowercase())
+    say!(reading_what, what)
 }
 
 fn uncounted<T>(figure: Figure, what: &str, slot: &Reread<T>) -> Figure {
@@ -106,20 +103,17 @@ pub(crate) fn packet_key(seq: u64) -> ElementId {
 fn result_words(receipt: &Receipt) -> (String, String, Tone) {
     match &receipt.result {
         None => (
-            "waiting".into(),
-            "its run has not replied".into(),
+            say!(waiting_in_text).into(),
+            say!(its_run_has_not_replied).into(),
             Tone::Quiet,
         ),
         Some(Ok(bytes)) => (
-            "done".into(),
-            format!(
-                "{} answered",
-                design::plural(bytes.len() as u64, "byte", "bytes")
-            ),
+            say!(done).into(),
+            say!(bytes_answered, bytes = bytes.len()),
             Tone::Good,
         ),
         Some(Err(refusal)) => (
-            "refused".into(),
+            say!(refused_in_text).into(),
             format!("{}: {}", refusal.reason, refusal.sentence),
             Tone::Danger,
         ),
@@ -128,15 +122,15 @@ fn result_words(receipt: &Receipt) -> (String, String, Tone) {
 
 fn status_words(status: &Option<Status>) -> (String, Tone) {
     match status {
-        None => ("no status kept".into(), Tone::Quiet),
-        Some(Status::Pending) => ("pending".into(), Tone::Warning),
-        Some(Status::Refused { reason }) => (format!("refused: {reason}"), Tone::Danger),
-        Some(Status::Done(Ok(_))) => ("done".into(), Tone::Good),
+        None => (say!(no_status_kept).into(), Tone::Quiet),
+        Some(Status::Pending) => (say!(pending).into(), Tone::Warning),
+        Some(Status::Refused { reason }) => (say!(refused_reason, reason), Tone::Danger),
+        Some(Status::Done(Ok(_))) => (say!(done).into(), Tone::Good),
         Some(Status::Done(Err(refusal))) => (
-            format!("done, refused there: {}", refusal.sentence),
+            say!(done_refused_there_sentence, sentence = refusal.sentence),
             Tone::Danger,
         ),
-        Some(Status::Closed) => ("closed with its link".into(), Tone::Quiet),
+        Some(Status::Closed) => (say!(closed_with_its_link).into(), Tone::Quiet),
     }
 }
 
@@ -180,12 +174,12 @@ pub(crate) fn page(
         .overflow_y_scroll();
     let refusal = view.links.as_ref().and_then(|links| links.failed());
     if let Some(refusal) = refusal {
-        let words = format!("Crosspond did not read: {}", refusal.message);
+        let words = say!(crosspond_did_not_read_message, message = refusal.message);
         return root.child(refused("crosspond", words, ladder, theme, cx));
     }
     let read = view.links.as_ref().filter(|links| !links.is_loading());
     let Some(links) = read else {
-        let links = design::coming("crosspond-reading", READING, ladder, theme);
+        let links = design::coming("crosspond-reading", say!(reading_links), ladder, theme);
         let links = links.rows(design::Lead::Icon, design::placeholder::PAGE);
         return root.child(links.build());
     };
@@ -206,7 +200,7 @@ pub(crate) fn page(
 fn name_of(links: &Paged<Listed, Links>, open: &OpenLink) -> String {
     let listed = links.rows().iter().find(|listed| listed.link == open.link);
     listed.map_or_else(
-        || format!("link {}", open.link),
+        || say!(link_link, link = open.link),
         |listed| listed.name.clone(),
     )
 }
@@ -218,26 +212,26 @@ fn links_listed(
     theme: &Theme,
     cx: &mut Context<Links>,
 ) -> Div {
-    let mut listed = section(head("Links", count(links), ladder, theme));
+    let mut listed = section(head(say!(links_heading), count(links), ladder, theme));
     if links.rows().is_empty() {
-        listed = listed.child(none("No link to another network.", theme));
+        listed = listed.child(none(say!(no_link_to_another_network), theme));
     }
     let open = view.open_link();
     for (at, link) in links.rows().iter().enumerate() {
         let id = link.link;
         let is_open = open == Some(id);
         let (state, tone) = match link.closed {
-            true => ("Closed", Tone::Quiet),
-            false => ("Open", Tone::Good),
+            true => (say!(closed), Tone::Quiet),
+            false => (say!(open), Tone::Good),
         };
         let network = short(&link.network);
         let letters = design::spelled(&network);
         let (caption, says) = match &link.refused {
             Some(refused) => (
                 format!("{network} · {refused}"),
-                format!("{state}, letters do not get through: {refused}, network {letters}"),
+                say!(state_letters_do_not_get, state, refused, letters),
             ),
-            None => (network, format!("{state}, network {letters}")),
+            None => (network, say!(state_network_letters, state, letters)),
         };
         let pick =
             cx.listener(move |view: &mut Links, _: &ClickEvent, _, cx| view.pick_link(id, cx));
@@ -261,7 +255,7 @@ fn links_listed(
         listed = listed.child(
             design::pressed(row, ladder)
                 .role(Role::Button)
-                .aria_label(format!("Open the link to {}", link.name))
+                .aria_label(say!(open_link_to_name, name = link.name))
                 .aria_description(says)
                 .aria_toggled(is_open.into())
                 .focusable()
@@ -272,11 +266,11 @@ fn links_listed(
         return listed;
     }
     let words = match links.refused() {
-        Some(refusal) => format!("More links did not read: {}", refusal.message),
-        None => "More links".into(),
+        Some(refusal) => say!(more_links_did_not_read, message = refusal.message),
+        None => say!(more_links).into(),
     };
     let reads = links.is_reading_more();
-    let reads = reads.then(|| design::spinner("reading", READING, theme));
+    let reads = reads.then(|| design::spinner("reading", say!(reading_links), theme));
     let says = words.clone();
     let more = cx.listener(|view: &mut Links, _: &ClickEvent, _, cx| view.more_links(cx));
     let row = design::row("crosspond-links-more", ladder, theme)
@@ -286,7 +280,7 @@ fn links_listed(
     listed.child(
         design::pressed(row, ladder)
             .role(Role::Button)
-            .aria_label("Show more links")
+            .aria_label(say!(show_more_links))
             .aria_description(says)
             .focusable()
             .on_click(more),
@@ -301,11 +295,11 @@ fn row_of(
     cx: &mut Context<Links>,
 ) -> Vec<Div> {
     let Some(row) = open.row.ready() else {
-        let line = unread_line(("crosspond-row", "The link"), &open.row, ladder, theme, cx);
+        let line = unread_line(("crosspond-row", say!(link)), &open.row, ladder, theme, cx);
         return vec![block(theme).child(line)];
     };
     let Some(link) = row else {
-        return vec![block(theme).child(said("The link has no row.", theme))];
+        return vec![block(theme).child(said(say!(link_has_no_row), theme))];
     };
     let refused = (link.refused.as_ref()).map(|refused| not_through(refused, ladder, theme));
     let figures = figures(open, link, ladder, theme);
@@ -315,58 +309,57 @@ fn row_of(
 
 fn network(view: &Links, link: &Link, ladder: &Ladder, theme: &Theme, cx: &Context<Links>) -> Div {
     let whole = hex(&link.network);
-    let id = design::value_to_copy(
-        "crosspond-network",
-        "the network’s id",
-        whole,
-        ladder,
-        theme,
-    )
-    .shown(short(&link.network))
-    .mono()
-    .copies(&view.answers, |view| &mut view.answers, cx);
+    let id = design::value_to_copy("crosspond-network", say!(networks_id), whole, ladder, theme)
+        .shown(short(&link.network))
+        .mono()
+        .copies(&view.answers, |view| &mut view.answers, cx);
     div()
         .px(design::space::BLOCK)
         .py(design::space::SM)
         .border_b_1()
         .border_color(theme.border)
-        .child(design::fact("Network", id, ladder, theme))
+        .child(design::fact(say!(network), id, ladder, theme))
 }
 
 fn figures(open: &OpenLink, link: &Link, ladder: &Ladder, theme: &Theme) -> Div {
     let header = link
         .header
-        .map_or_else(|| "none".to_owned(), design::grouped);
+        .map_or_else(|| say!(none).to_owned(), design::grouped);
     let next = |id: &'static str, label: &'static str, seq| {
         design::figure(id, label, design::grouped(seq), ladder, theme)
     };
-    let next_out = next("crosspond-next-out", "Next out", link.next_out);
+    let next_out = next("crosspond-next-out", say!(next_out), link.next_out);
     let next_out = match open.owed.ready() {
-        Some(owed) if owed.goes_on => next_out.note(format!("over {} owed", owed.rows.len())),
-        Some(owed) => next_out.note(format!("{} owed", owed.rows.len())),
-        None => uncounted(next_out, "The queue", &open.owed),
+        Some(owed) if owed.goes_on => next_out.note(say!(over_rows_owed, rows = owed.rows.len())),
+        Some(owed) => next_out.note(say!(rows_owed, rows = owed.rows.len())),
+        None => uncounted(next_out, say!(the_queue), &open.owed),
     };
-    let next_in = next("crosspond-next-in", "Next in", link.next_in);
+    let next_in = next("crosspond-next-in", say!(next_in), link.next_in);
     let next_in = match open.receipts.ready() {
-        Some(kept) if kept.goes_on => next_in.note(format!("{}+ receipts kept", kept.rows.len())),
-        Some(kept) => {
-            let receipts = design::plural(kept.rows.len() as u64, "receipt", "receipts");
-            next_in.note(format!("{receipts} kept"))
+        Some(kept) if kept.goes_on => {
+            next_in.note(say!(rows_receipts_kept, rows = kept.rows.len()))
         }
-        None => uncounted(next_in, "The receipts", &open.receipts),
+        Some(kept) => {
+            let receipts = say!(receipts, rows = kept.rows.len());
+            next_in.note(say!(receipts_kept, receipts))
+        }
+        None => uncounted(next_in, say!(the_receipts), &open.receipts),
     };
-    let epochs = format!("epochs of {} blocks", design::grouped(link.epoch_length));
+    let epochs = say!(
+        epochs_of_epoch_length_blocks,
+        epoch_length = link.epoch_length
+    );
     let cells = vec![
         design::figure(
             "crosspond-trusted",
-            "Trusted epoch",
+            say!(trusted_epoch),
             design::grouped(link.trusted),
             ladder,
             theme,
         )
         .note(epochs),
-        design::figure("crosspond-header", "Header held", header, ladder, theme)
-            .note("the newest block whose header the link holds"),
+        design::figure("crosspond-header", say!(header_held), header, ladder, theme)
+            .note(say!(newest_block_whose_header_link)),
         next_out,
         next_in,
     ];
@@ -375,12 +368,12 @@ fn figures(open: &OpenLink, link: &Link, ladder: &Ladder, theme: &Theme) -> Div 
 
 fn not_through(refused: &str, ladder: &Ladder, theme: &Theme) -> Div {
     let words = design::row_words(crate::ui::title(
-        format!("Letters do not get through: {refused}"),
+        say!(letters_do_not_get_through, refused),
         ladder,
         theme,
     ))
     .child(crate::ui::caption(
-        "What the last attempt answered.",
+        say!(what_last_attempt_answered),
         ladder,
         theme,
     ));
@@ -403,9 +396,9 @@ fn queue(
     cx: &mut Context<Links>,
 ) -> Div {
     let Some(owed) = open.owed.ready() else {
-        let head = head("Queue", String::new(), ladder, theme);
+        let head = head(say!(queue_heading), String::new(), ladder, theme);
         let unread = unread_line(
-            ("crosspond-queue", "The queue"),
+            ("crosspond-queue", say!(the_queue)),
             &open.owed,
             ladder,
             theme,
@@ -413,12 +406,14 @@ fn queue(
         );
         return section(head).child(unread);
     };
-    let over = if owed.goes_on { "over " } else { "" };
     let aside = match open.oldest(now) {
-        Some(oldest) => format!("{over}{} owed · {oldest}", owed.rows.len()),
-        None => "nothing owed".into(),
+        Some(oldest) if owed.goes_on => {
+            say!(over_rows_owed_with_oldest, rows = owed.rows.len(), oldest)
+        }
+        Some(oldest) => say!(rows_owed_with_oldest, rows = owed.rows.len(), oldest),
+        None => say!(nothing_owed).into(),
     };
-    let mut queue = section(head("Queue", aside, ladder, theme));
+    let mut queue = section(head(say!(queue_heading), aside, ladder, theme));
     let shown = match (ladder.touch, open.queue_whole) {
         (true, false) => QUEUE_SHOWN.min(owed.rows.len()),
         _ => owed.rows.len(),
@@ -439,9 +434,12 @@ fn queue(
             }
         });
         let sent = design::clock(packet.sent);
-        let says = format!(
-            "{} to {}, sent at {sent}, account {}",
-            packet.name, packet.port, packet.from
+        let says = say!(
+            name_to_port_sent_at,
+            name = packet.name,
+            port = packet.port,
+            sent,
+            from = packet.from
         );
         let row = design::row(packet_key(seq), ladder, theme)
             .min_h(ladder.row_tall)
@@ -453,7 +451,7 @@ fn queue(
                     theme,
                 ))
                 .child(crate::ui::caption(
-                    format!("sent at {sent} · account {}", packet.from),
+                    say!(sent_at_sent_account_from, sent, from = packet.from),
                     ladder,
                     theme,
                 )),
@@ -462,7 +460,7 @@ fn queue(
         queue = queue.child(
             design::pressed(row, ladder)
                 .role(Role::Button)
-                .aria_label(format!("Open packet {seq}"))
+                .aria_label(say!(open_packet_seq, seq))
                 .aria_description(says)
                 .when(is_beside, |row| row.aria_toggled(is_open.into()))
                 .focusable()
@@ -480,7 +478,7 @@ fn queue(
     });
     let row = design::row("crosspond-queue-more", ladder, theme)
         .child(design::row_words(design::row_title(
-            format!("{more} more"),
+            say!(more_more, more),
             ladder,
             theme,
         )))
@@ -488,7 +486,7 @@ fn queue(
     queue.child(
         design::pressed(row, ladder)
             .role(Role::Button)
-            .aria_label(format!("Show {more} more packets"))
+            .aria_label(say!(show_more_more_packets, more))
             .focusable()
             .on_click(whole),
     )
@@ -501,11 +499,11 @@ fn receipts(
     theme: &Theme,
     cx: &mut Context<Links>,
 ) -> Div {
-    let aside = format!("packets taken from {from}");
-    let mut receipts = section(head("Receipts", aside, ladder, theme));
+    let aside = say!(packets_taken_from_from, from);
+    let mut receipts = section(head(say!(receipts_heading), aside, ladder, theme));
     let Some(kept) = open.receipts.ready() else {
         return receipts.child(unread_line(
-            ("crosspond-receipts", "The receipts"),
+            ("crosspond-receipts", say!(the_receipts)),
             &open.receipts,
             ladder,
             theme,
@@ -513,7 +511,7 @@ fn receipts(
         ));
     };
     if kept.rows.is_empty() {
-        receipts = receipts.child(none("No receipt kept.", theme));
+        receipts = receipts.child(none(say!(no_receipt_kept), theme));
     }
     for receipt in &kept.rows {
         let (word, said, tone) = result_words(receipt);
@@ -543,19 +541,16 @@ fn receipts(
     if !kept.goes_on {
         return receipts;
     }
-    let caption = format!("The first {} are shown.", kept.rows.len());
+    let caption = say!(first_rows_are_shown, rows = kept.rows.len());
     receipts.child(none(caption, theme).pt(design::space::SM))
 }
 
 fn ports(view: &Links, links: &Paged<Listed, Links>, ladder: &Ladder, theme: &Theme) -> Div {
     let aside = match links.goes_on() {
-        true => format!(
-            "each open port and which of {} it takes from",
-            counted(links)
-        ),
-        false => "each open port and the links it takes from".into(),
+        true => say!(each_open_port_and_which, links = counted(links)),
+        false => say!(each_open_port_and_links).into(),
     };
-    let mut ports = section(head("Ports", aside, ladder, theme));
+    let mut ports = section(head(say!(ports), aside, ladder, theme));
     let mut takes: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for link in links.rows() {
         for role in &link.roles {
@@ -575,14 +570,16 @@ fn ports(view: &Links, links: &Paged<Listed, Links>, ladder: &Ladder, theme: &Th
     let held_by = match holder_words(&view.holder, view.accounts.names()) {
         Some(held_by) => design::row_caption(held_by, ladder, theme).into_any_element(),
         None => {
-            let reading = design::reading("crosspond-holder-reading", READING_HOLDER, theme);
+            let reading = design::reading("crosspond-holder-reading", say!(reading_holder), theme);
             reading.into_any_element()
         }
     };
     ports.child(
         design::row("crosspond-holder", ladder, theme)
             .child(design::row_words(design::row_title(
-                "Holder", ladder, theme,
+                say!(holder),
+                ladder,
+                theme,
             )))
             .child(held_by),
     )
@@ -602,26 +599,27 @@ pub(crate) fn packet(
     };
     let status = match (open.status.ready(), open.status.failed()) {
         (Some(status), _) => stands(status_words(status)),
-        (None, Some(refusal)) => {
-            stands((format!("did not read: {}", refusal.message), Tone::Danger))
-        }
-        (None, None) => design::reading(word, READING_STATUS, theme).into_any_element(),
+        (None, Some(refusal)) => stands((
+            say!(did_not_read_message, message = refusal.message),
+            Tone::Danger,
+        )),
+        (None, None) => design::reading(word, say!(reading_its_status), theme).into_any_element(),
     };
     let deadline = packet.deadline.map_or_else(
-        || "no deadline".to_owned(),
-        |at| format!("deadline {}", design::clock(at)),
+        || say!(no_deadline).to_owned(),
+        |at| say!(deadline_at, at = design::clock(at)),
     );
     let via = packet
         .via
         .as_ref()
-        .map_or_else(String::new, |via| format!(", via {via}"));
+        .map_or_else(String::new, |via| say!(via_via, via));
     let fact = |id: &'static str, label: &'static str, value: String| {
         design::row(id, ladder, theme).min_h(ladder.row_tall).child(
             design::row_words(design::row_caption(label, ladder, theme))
                 .child(design::row_title(value, ladder, theme)),
         )
     };
-    let title = format!("Packet {}", packet.seq);
+    let title = say!(packet_seq, seq = packet.seq);
     let head = is_beside.then(|| {
         let opener = packet_key(packet.seq);
         let close = cx.listener(move |view: &mut Links, _: &ClickEvent, window, cx| {
@@ -644,8 +642,8 @@ pub(crate) fn packet(
             .border_color(theme.border)
             .child(named)
             .child(
-                design::button("crosspond-packet-close", "Close", ladder, theme, close)
-                    .named(format!("Close packet {}", packet.seq))
+                design::button("crosspond-packet-close", say!(close), ladder, theme, close)
+                    .named(say!(close_packet_seq, seq = packet.seq))
                     .small(),
             )
     });
@@ -657,31 +655,33 @@ pub(crate) fn packet(
         .children(head)
         .child(fact(
             "crosspond-packet-sender",
-            "Sender",
-            format!("{} · account {}", packet.name, packet.from),
+            say!(sender),
+            say!(name_account_from, name = packet.name, from = packet.from),
         ))
         .child(fact(
             "crosspond-packet-port",
-            "Port",
+            say!(port),
             format!("{}{via}", packet.port),
         ))
         .child(fact(
             "crosspond-packet-sent",
-            "Sent",
+            say!(sent),
             format!("{} · {deadline}", design::clock(packet.sent)),
         ))
         .child(
             design::row("crosspond-packet-status", ladder, theme)
                 .min_h(ladder.row_tall)
                 .child(design::row_words(design::row_caption(
-                    "Status", ladder, theme,
+                    say!(status),
+                    ladder,
+                    theme,
                 )))
                 .child(status),
         )
         .child(fact(
             "crosspond-packet-op",
-            "Op",
-            format!("{} bytes for {}", packet.op.len(), packet.port),
+            say!(op),
+            say!(op_bytes_for_port, op = packet.op.len(), port = packet.port),
         ));
     (title, drawn)
 }

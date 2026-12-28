@@ -12,7 +12,7 @@ use crate::attach::{FileKey, Incoming, Unread};
 use crate::composer::{Attaching, Draft, Send, Target, Upload};
 use crate::{Conversation, words};
 
-pub(crate) const NAME: &str = "Voice message.ogg";
+pub(crate) const NAME: &str = as_is!("Voice message.ogg");
 const LEVELS_KEPT: usize = 88;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

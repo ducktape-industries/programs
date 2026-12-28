@@ -8,7 +8,7 @@ use view::wire;
 use crate::Conversation;
 use crate::find::FIELD;
 
-const FIND_IN_CHANNEL: Words = Words::new("Find in channel", "채널에서 찾기");
+const FIND_IN_CHANNEL: Words = crate::sentences::find_in_channel;
 
 pub(crate) fn bar(
     chat: &Conversation,

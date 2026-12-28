@@ -1,6 +1,10 @@
 //! Email: mail at the network's own addresses, read and answered by the people of each. What comes
 //! and what goes is opened and sealed on this device alone, with the key it keeps of each address
 //! (`keys.rs`), which reaches it through the address's sealed conversation (`member.rs`).
+
+#[macro_use(as_is, say)]
+extern crate view as _;
+
 mod draft;
 mod inbox;
 mod keys;
@@ -96,8 +100,9 @@ pub struct Email {
 }
 
 impl View for Email {
-    const NAME: &'static str = words::NAME;
+    const NAME: &'static str = "Email";
     const DESCRIPTION: &'static str = "Mail at the network's own addresses, such as support@example.org, read and answered by the people of each.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/mail.svg";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
@@ -525,7 +530,7 @@ impl Email {
     /// The name a letter's writer goes by in a list, the reader's own as "You".
     fn called(&self, account: u64) -> String {
         match self.account() == Some(account) {
-            true => words::YOU.to_owned(),
+            true => say!(you).to_owned(),
             false => self.named(account),
         }
     }
@@ -612,7 +617,7 @@ impl Email {
         }?;
         let says_nothing = letter.text.trim().is_empty() && letter.files.is_empty();
         match says_nothing {
-            true => Err(words::NO_WORDS.to_owned()),
+            true => Err(say!(write_something_first).to_owned()),
             false => Ok((self.route.thread().or(draft.thread), letter)),
         }
     }
@@ -790,7 +795,7 @@ impl Email {
             match saved.await {
                 Ok(_) => Ok(Vec::new()),
                 Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {
-                    Err(words::OLD_APP_FILES.to_owned())
+                    Err(say!(this_app_cant_save_sealed).to_owned())
                 }
                 Err(refused) => Err(design::sentence(&refused)),
             }
@@ -804,3 +809,5 @@ impl Render for Email {
         ui::render(self, window, cx)
     }
 }
+
+view::sentences!();

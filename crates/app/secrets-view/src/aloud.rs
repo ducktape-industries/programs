@@ -20,7 +20,7 @@ pub(crate) struct Aloud {
 
 fn shared_said(open: &OpenSecret, owner: &str) -> Option<String> {
     if open.may.failed().is_some() {
-        return Some(words::MAY_UNREAD.to_owned());
+        return Some(say!(whether_you_can_open_this).to_owned());
     }
     Some(match open.may.ready()? {
         true => design::heard([open.name.clone(), words::from(owner)]),
@@ -31,12 +31,18 @@ fn shared_said(open: &OpenSecret, owner: &str) -> Option<String> {
 fn opened_said(open: &OpenSecret) -> Option<String> {
     if let Some(refusal) = open.row.failed() {
         let why = refusal.message.clone();
-        return Some(design::heard([words::UNREAD.to_owned(), why]));
+        return Some(design::heard([
+            say!(your_secrets_did_not_read).to_owned(),
+            why,
+        ]));
     }
     if open.row.ready()?.is_none() {
-        return Some(words::NO_SECRET.to_owned());
+        return Some(say!(you_have_no_secret_of).to_owned());
     }
-    let unread = open.value.failed().map(|_| words::VALUE_UNREAD);
+    let unread = open
+        .value
+        .failed()
+        .map(|_| say!(where_its_value_stands_did));
     let kept = open.kept().map(|kept| kept.words()).or(unread)?;
     Some(design::heard([open.name.clone(), kept.to_owned()]))
 }
@@ -44,14 +50,16 @@ fn opened_said(open: &OpenSecret) -> Option<String> {
 fn ask_said(mine: &Mine, id: u64) -> Option<String> {
     let waiting = mine.waiting.ready()?;
     let ask = waiting.iter().find(|waiting| waiting.id == id);
-    let said = ask.map_or_else(|| words::NO_ASK.to_owned(), asked_said);
+    let said = ask.map_or_else(|| say!(this_ask_is_answered_or).to_owned(), asked_said);
     Some(said)
 }
 
 fn asked_said(waiting: &Waiting) -> String {
-    let no_value = waiting.wants_value.then(|| words::NO_VALUE.to_owned());
+    let no_value = waiting
+        .wants_value
+        .then(|| say!(no_value_in_vault).to_owned());
     let said = std::iter::once(words::asked_for(&waiting.name)).chain(no_value);
-    design::heard(said.chain([words::ANSWER_IN_APPROVALS.to_owned()]))
+    design::heard(said.chain([say!(approve_or_decline_it_in).to_owned()]))
 }
 
 fn here_said(state: &Here, owner: Option<&str>) -> Said {
@@ -59,8 +67,8 @@ fn here_said(state: &Here, owner: Option<&str>) -> Said {
         Here::WaitsForOwner => Said::polite(words::waits_for(owner)),
         Here::WaitsForValue => Said::polite(words::no_value_yet(owner)),
         Here::Approved => Said::polite(words::coming(owner)),
-        Here::Answered(_) => Said::polite(words::CAME_HERE),
-        Here::Declined => Said::polite(words::DECLINED_HERE),
+        Here::Answered(_) => Said::polite(say!(its_value_came_to_this)),
+        Here::Declined => Said::polite(say!(declined)),
         Here::Failed(why) => Said::alert(words::failed_here(why)),
     }
 }

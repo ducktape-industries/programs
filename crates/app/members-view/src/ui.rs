@@ -31,7 +31,6 @@ const LIST_W: (f32, f32) = (320., 560.);
 const DETAIL_MIN: f32 = 440.;
 const MARK: Pixels = px(6.);
 pub(crate) const WORDS: Rems = design::rem(120.);
-const FOUND: &str = "accounts that match";
 
 /// The desk's members, under a pointer: the list, and the chosen account
 /// docked beside it or floating over it.
@@ -66,7 +65,7 @@ pub(crate) fn render(
         true => screen
             .child(design::divider(
                 "members-list-resize",
-                words::RESIZE_LIST,
+                say!(resize_member_list),
                 |view, size| beside(view).held(size),
                 &theme,
                 cx,
@@ -81,14 +80,8 @@ pub(crate) fn render(
             .children(over)
     });
     let close = cx.listener(|view, _: &(), _, cx| view.close(cx));
-    let screen = design::over(
-        "members-detail-over",
-        words::ACCOUNT,
-        screen,
-        detail,
-        &theme,
-    )
-    .on_dismiss(close);
+    let screen = design::over("members-detail-over", say!(account), screen, detail, &theme)
+        .on_dismiss(close);
     crate::trust::over(view, screen, ladder, &theme, cx)
 }
 
@@ -143,7 +136,7 @@ fn nobody_chosen(theme: &Theme) -> impl IntoElement {
         .id("members-none")
         .px(space::BLOCK)
         .py(space::BLOCK)
-        .child(design::quiet(words::CHOOSE_MEMBER, theme))
+        .child(design::quiet(say!(choose_member), theme))
 }
 
 pub(crate) fn roster(
@@ -192,7 +185,7 @@ fn list_pane(
                 .px(space::BLOCK)
                 .pt(space::LG)
                 .pb(space::MD)
-                .child(design::heading("members-title", words::MEMBERS, 1, theme).flex_1())
+                .child(design::heading("members-title", say!(members), 1, theme).flex_1())
                 .child(
                     div()
                         .text_size(text::CAPTION)
@@ -209,12 +202,12 @@ fn list_pane(
                 .pb(space::MD)
                 .child(
                     design::field_box(
-                        Input::new("members-filter", &view.filter, words::FILTER_LABEL),
+                        Input::new("members-filter", &view.filter, say!(filter_members)),
                         ladder,
                         theme,
                     )
                     .w_full()
-                    .placeholder(words::FILTER_HINT),
+                    .placeholder(say!(filter_by_name_or_number)),
                 )
                 .child(chips(view, cx, ladder, theme)),
         )
@@ -242,7 +235,7 @@ fn chips(
         });
     design::segmented(
         "members-kinds",
-        words::MEMBERS,
+        say!(members),
         ladder,
         theme,
         picked,
@@ -291,7 +284,7 @@ fn rows(
             }
         }
     });
-    let list = design::composite("members-list", Role::ListBox, words::MEMBERS)
+    let list = design::composite("members-list", Role::ListBox, say!(members))
         .active(chosen.or(cursor).unwrap_or(0), shown)
         .on_move(moved)
         .on_press(cx.listener(|view, press: &design::Press, _, cx| {
@@ -388,7 +381,7 @@ pub(crate) fn found_more(
     theme: &Theme,
 ) -> AnyElement {
     let press = cx.listener(|view, _: &ClickEvent, _, cx| view.find_more(cx));
-    let names = ("members-found-more", FOUND);
+    let names = ("members-found-more", say!(accounts_that_match));
     let more = design::show_more(view.found.further(), names, ladder, theme, press);
     more.map_or_else(|| div().into_any_element(), IntoElement::into_any_element)
 }
@@ -429,7 +422,7 @@ fn member_row(
         })
         .aria_label(row.name.clone())
         .aria_description(if me {
-            format!("{} · {kind}", words::YOU)
+            format!("{} · {kind}", say!(you))
         } else {
             kind.clone()
         })
@@ -454,7 +447,7 @@ fn member_row(
                         div()
                             .text_size(text::CAPTION)
                             .text_color(theme.muted)
-                            .child(words::YOU),
+                            .child(say!(you)),
                     )
                 }),
         )
@@ -474,7 +467,7 @@ fn member_row(
 }
 
 pub(crate) fn roster_to_come(ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let roster = design::coming("members-loading", words::READING_ROSTER, ladder, theme);
+    let roster = design::coming("members-loading", say!(reading_roster), ladder, theme);
     let roster = roster.rows(Lead::Face, placeholder::PAGE);
     roster.build().into_any_element()
 }
@@ -485,7 +478,7 @@ pub(crate) fn account_to_come(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let account = design::coming(id, words::READING_ACCOUNT, ladder, theme);
+    let account = design::coming(id, say!(reading_account), ladder, theme);
     let account = match face {
         Some(_) => account,
         None => account.head(Lead::Face),
@@ -568,7 +561,7 @@ fn instead_of_it(
 
 fn close(cx: &mut Context<Members>, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let close = cx.listener(|view, _: &ClickEvent, _, cx| view.close(cx));
-    design::button("members-detail-close", words::CLOSE, ladder, theme, close).into_any_element()
+    design::button("members-detail-close", say!(close), ladder, theme, close).into_any_element()
 }
 
 fn whole(
@@ -594,7 +587,7 @@ fn whole(
     let policies = div().flex().flex_col().mx(-space::BLOCK).children(policies);
     detail = detail.child(section(
         "members-policies",
-        words::POLICIES,
+        say!(policies),
         count,
         vec![policies.into_any_element()],
         ladder,
@@ -641,7 +634,7 @@ fn head(
         Some(manager) => {
             // what the agent is and `managed by`, then the manager's name
             // as a link that chooses the manager here
-            let what = format!("{} · {}", face.kind_word(), words::MANAGED_BY);
+            let what = format!("{} · {}", face.kind_word(), say!(managed_by_in_text));
             let label = name_or_number(view.names(), manager);
             its_manager = Some(label.clone());
             let link = div()
@@ -749,7 +742,7 @@ fn head(
         .when_some(dm, |buttons, link| {
             buttons.child(outline_button(
                 "members-open-dm",
-                words::OPEN_DM,
+                say!(open_dm),
                 link,
                 ladder,
                 theme,
@@ -757,7 +750,7 @@ fn head(
         })
         .child(outline_button(
             "members-explorer",
-            words::EXPLORER,
+            say!(explorer),
             explorer,
             ladder,
             theme,
@@ -816,7 +809,7 @@ fn devices(
     theme: &Theme,
 ) -> impl IntoElement {
     let body = if row.devices.is_empty() {
-        vec![empty(words::NO_DEVICES, theme)]
+        vec![empty(say!(no_devices), theme)]
     } else {
         row.devices
             .iter()
@@ -849,7 +842,7 @@ fn devices(
     };
     section(
         "members-devices",
-        words::DEVICES,
+        say!(devices),
         row.devices.len().to_string(),
         body,
         ladder,
@@ -869,7 +862,7 @@ pub(crate) fn key_to_copy(
     let short = design::short_hex(&whole);
     let heard = words::device_key(&short);
     let id = format!("members-device-{index}-key");
-    design::value_to_copy(id, words::DEVICE_KEY, whole, ladder, theme)
+    design::value_to_copy(id, say!(this_devices_key), whole, ladder, theme)
         .shown(short)
         .heard(heard)
         .mono()
@@ -933,7 +926,7 @@ fn manages(
     })
     .collect();
     body.extend(crate::owned::more(
-        ("members-manages-more", "agents"),
+        ("members-manages-more", say!(agents_in_text)),
         managed.further(),
         member,
         crate::member::managed_slot,
@@ -941,14 +934,7 @@ fn manages(
         theme,
     ));
     let count = crate::known(&agents, managed.goes_on());
-    let agents = section(
-        "members-manages",
-        words::MANAGES,
-        count,
-        body,
-        ladder,
-        theme,
-    );
+    let agents = section("members-manages", say!(manages), count, body, ladder, theme);
     Some(agents.into_any_element())
 }
 
@@ -961,7 +947,7 @@ fn activity(
     let body = match recent {
         Loadable::Idle | Loadable::Loading(_) => {
             let id = "members-activity-loading";
-            let acts = design::coming(id, words::READING_ACTIVITY, ladder, theme).inset();
+            let acts = design::coming(id, say!(reading_activity), ladder, theme).inset();
             let acts = acts.names(Lead::Nothing, placeholder::ROWS);
             vec![acts.build().into_any_element()]
         }
@@ -980,7 +966,7 @@ fn activity(
             vec![
                 div()
                     .id("members-no-activity")
-                    .child(design::quiet(words::NO_ACTIVITY, theme))
+                    .child(design::quiet(say!(no_activity_recorded), theme))
                     .into_any_element(),
             ]
         }
@@ -1033,8 +1019,8 @@ fn activity(
     };
     section(
         "members-activity",
-        words::RECENT_ACTIVITY,
-        words::NEWEST_FIRST.to_owned(),
+        say!(recent_activity),
+        say!(newest_first).to_owned(),
         body,
         ladder,
         theme,

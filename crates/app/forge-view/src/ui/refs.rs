@@ -53,8 +53,8 @@ pub(crate) fn render(
             .child(empty_state(
                 id("forge-refs-empty"),
                 "git-branch",
-                words::NO_REFS,
-                words::UNBORN,
+                say!(no_refs),
+                say!(nothing_has_been_pushed_to),
                 &ladder,
                 theme,
             ))
@@ -77,7 +77,7 @@ pub(crate) fn render(
     };
     let (list, items) = crate::ui::components::grid(
         LIST,
-        "Refs",
+        say!(refs),
         count,
         cells,
         Some(&forge.refs_scroll),
@@ -188,7 +188,7 @@ fn ref_row(
         ))
         .cell(badge(
             id(format!("forge-ref-kind-{named}")),
-            if tag { "Tag" } else { "Branch" },
+            if tag { say!(tag) } else { say!(branch) },
             ladder,
             theme.muted,
             theme.surface_raised,
@@ -214,7 +214,7 @@ fn ref_row(
         line = line.control(
             button(
                 id(format!("forge-compare-{named}")),
-                "Compare",
+                say!(compare),
                 ladder,
                 theme,
                 press(start),

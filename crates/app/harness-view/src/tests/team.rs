@@ -4,6 +4,7 @@ use std::cell::Cell;
 use super::*;
 use halo_contract::Contract as Halo;
 use view::methods::{LinkPlace, OpBulk};
+use view::sentence::Speech;
 
 const CHIEF: u64 = 40;
 
@@ -49,7 +50,7 @@ fn put(cx: &TestAppContext) -> String {
     texts.collect()
 }
 
-fn made(cx: &TestAppContext, languages: &[String]) {
+fn made(cx: &TestAppContext, language: &str) {
     let created: Vec<String> = cx
         .host()
         .requests::<Submit<Identity>>()
@@ -72,7 +73,7 @@ fn made(cx: &TestAppContext, languages: &[String]) {
     assert_eq!(
         cx.host()
             .requests::<Submit<::conversations::Conversations>>(),
-        [starting_team::first_greeting(CHIEF, EDDY, languages)]
+        [Speech::brought(language).saying(|| starting_team::first_greeting(CHIEF, EDDY))]
     );
     assert!(cx.find("team-set-up").is_none(), "back at the list");
 }
@@ -91,7 +92,7 @@ fn an_empty_network_sets_up_the_team_as_one_bulk_and_tells_chief() {
     );
     cx.simulate_click("team-set-up");
     cx.run_until_parked();
-    made(&cx, &[]);
+    made(&cx, "en");
 }
 
 #[test]
@@ -103,7 +104,7 @@ fn chief_is_told_in_the_language_of_whoever_presses() {
         cx.simulate_click(press);
         cx.run_until_parked();
     }
-    made(&cx, &["ko".to_owned()]);
+    made(&cx, "ko");
 }
 
 #[test]
@@ -133,7 +134,7 @@ fn a_phone_sets_up_the_team_from_the_same_buttons() {
     assert!(cx.has_text("Set up the team"), "{:?}", cx.texts());
     cx.simulate_click("team-set-up");
     cx.run_until_parked();
-    made(&cx, &[]);
+    made(&cx, "en");
 }
 
 #[test]
@@ -149,7 +150,7 @@ fn a_phone_that_opens_with_the_work_offers_the_team_first_while_nobody_works() {
         cx.simulate_click(press);
         cx.run_until_parked();
     }
-    made(&cx, &[]);
+    made(&cx, "en");
 }
 
 fn answered_by_two() -> Net {

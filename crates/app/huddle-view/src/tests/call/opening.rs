@@ -250,7 +250,7 @@ fn the_small_window_says_why_a_picture_is_missing() {
     line.arrives(&tracks, ADA);
     line.announce(&tracks, huddle::camera_track(ADA), ADA, true);
     line.tell("huddle-picture-2", up());
-    let lost = crate::words::PICTURE_LOST;
+    let lost = say!(picture_lost);
     assert!(!line.cx.has_text(lost));
     line.tell("huddle-picture-2", gone("publisher_gone"));
     assert!(line.cx.has_text(lost), "{:?}", line.cx.texts());

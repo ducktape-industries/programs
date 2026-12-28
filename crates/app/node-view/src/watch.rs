@@ -80,7 +80,7 @@ impl Nodes {
                 Err(refusal) => view.silent(refusal, cx),
             },
             |view, refused, cx| {
-                let ended = || Error::new("unavailable", "The live block stream ended");
+                let ended = || Error::new("unavailable", say!(live_block_stream_ended));
                 view.silent(refused.unwrap_or_else(ended), cx);
             },
         ));

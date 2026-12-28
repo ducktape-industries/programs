@@ -1,6 +1,7 @@
 mod row;
 
 use std::collections::BTreeSet;
+use view::sentence::Speech;
 
 use crate::called::{Called, KEPT_MESSAGE, Message, NO_MESSAGE, NO_ROOM};
 use crate::page::{Under, hint};
@@ -8,7 +9,6 @@ use crate::{Holdings, KINDS, Label, PROGRAMS, scope, writers};
 use ownership::{Party, Policy, Scope, ScopeDefault, Writers};
 use view::accounts::Names;
 use view::methods::Session;
-use view::{Tongue, Words};
 
 fn people() -> Names {
     let person = |(number, name): (u64, &str)| identity_contract::Profile {
@@ -21,23 +21,21 @@ fn people() -> Names {
 
 #[test]
 fn a_policy_is_kept_under_one_name_whichever_language_its_maker_reads() {
-    let label = Label::Words(Words::new("this message", "이 메시지"));
-    let (said, kept) = Tongue::Korean.saying(|| (label.said().to_owned(), label.kept()));
-    assert_eq!(
-        (said.as_str(), kept.as_str()),
-        ("이 메시지", "this message")
-    );
+    let label = Label::Words(crate::sentences::language_packs);
+    let (said, kept) = Speech::brought("ko").saying(|| (label.said().to_owned(), label.kept()));
+    assert_eq!((said.as_str(), kept.as_str()), ("언어팩", "Language packs"));
 }
 
 #[test]
 fn the_kinds_are_the_ones_the_programs_claim() {
-    let claimed: [(&str, &[&str]); 6] = [
+    let claimed: [(&str, &[&str]); 7] = [
         (chat::PROGRAM, &chat::OWNED),
         (conversations::PROGRAM, &conversations::OWNED),
         (forge::PROGRAM, &forge::OWNED),
         (harness::PROGRAM, &harness::OWNED),
         (egress::PROGRAM, &egress::OWNED),
         (files::PROGRAM, &files::OWNED),
+        (profile::PROGRAM, &profile::OWNED),
     ];
     let declared: BTreeSet<_> = (claimed.into_iter())
         .flat_map(|(program, kinds)| kinds.iter().map(move |kind| (program, *kind)))
@@ -306,6 +304,7 @@ fn an_item_under_a_policy_is_called_what_it_is_and_not_by_its_key() {
     let review = forge::tables::REVIEWS.key(&("core".to_owned(), 12_u64, 3_u64));
     let service = egress::state::SERVICES.key(&"mail".to_owned());
     let folder = files::guard_key("/shared/rota");
+    let words = profile::SAY_KEY.as_bytes().to_vec();
     let kept = [
         ((chat::PROGRAM, room), "qa"),
         (
@@ -319,6 +318,7 @@ fn an_item_under_a_policy_is_called_what_it_is_and_not_by_its_key() {
         ((harness::PROGRAM, harness::owned_key(7)), "Maya"),
         ((egress::PROGRAM, service), "mail"),
         ((files::PROGRAM, folder), "/shared/rota"),
+        ((profile::PROGRAM, words), "Every language"),
     ];
     let mut kinds = BTreeSet::new();
     for (item, said) in kept {

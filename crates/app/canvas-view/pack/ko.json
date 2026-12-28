@@ -1,0 +1,130 @@
+{
+  "at_of_frames_name": [
+    "{at} of {frames} · {name}",
+    "{at}/{frames} · {name}"
+  ],
+  "canvas_path": [
+    "Canvas: {path}",
+    "캔버스: {path}"
+  ],
+  "canvases": [
+    "Canvases",
+    "캔버스"
+  ],
+  "canvases_in_text": [
+    "canvases",
+    "캔버스"
+  ],
+  "changes_not_saved_file_gone": [
+    "Your changes aren't saved. {file} was moved, renamed or removed. Trying again saves the whole canvas there.",
+    "변경 사항이 저장되지 않았습니다. {file} 파일이 이동했거나 이름이 바뀌었거나 삭제됐습니다. 다시 시도하면 그 자리에 캔버스 전체를 저장합니다."
+  ],
+  "changes_not_saved_no_canvas": [
+    "Your changes aren't saved. {file} holds something that is no canvas.",
+    "변경 사항이 저장되지 않았습니다. {file} 파일에 캔버스가 아닌 것이 들어 있습니다."
+  ],
+  "count_frames": [
+    "{count} frames",
+    "프레임 {count}개"
+  ],
+  "done": [
+    "Done",
+    "완료"
+  ],
+  "edit": [
+    "Edit",
+    "수정"
+  ],
+  "file_could_not_be_read": [
+    "{file} could not be read",
+    "{file} 파일을 읽을 수 없습니다"
+  ],
+  "file_holds_no_canvas": [
+    "{file} holds no canvas",
+    "{file} 파일에 캔버스가 없습니다"
+  ],
+  "file_holds_something_that_is": [
+    "{file} holds something that is no canvas.",
+    "{file} 파일에 캔버스가 아닌 것이 들어 있습니다."
+  ],
+  "file_is_not_in_files": [
+    "{file} is not in files",
+    "{file} 파일이 files에 없습니다"
+  ],
+  "file_made_in_files": [
+    "A .{extension} file made in files shows here, newest first.",
+    "files에 .{extension} 파일을 만들면 여기에 최신순으로 나타납니다."
+  ],
+  "file_was_moved_renamed_or": [
+    "{file} was moved, renamed or removed.",
+    "{file} 파일이 이동했거나 이름이 바뀌었거나 삭제됐습니다."
+  ],
+  "it_was_moved_renamed_or": [
+    "It was moved, renamed or removed.",
+    "이동했거나 이름이 바뀌었거나 삭제됐습니다."
+  ],
+  "its_contents_are_not_canvas": [
+    "Its contents are not a canvas document.",
+    "내용이 캔버스 문서가 아닙니다."
+  ],
+  "message_did_not_parse": [
+    "The message did not parse.",
+    "메시지를 해석할 수 없었습니다."
+  ],
+  "n1_frame": [
+    "1 frame",
+    "프레임 1개"
+  ],
+  "next_frame": [
+    "Next frame",
+    "다음 프레임"
+  ],
+  "no_canvases_yet": [
+    "No canvases yet",
+    "아직 캔버스가 없습니다"
+  ],
+  "node_took_none_of_it": [
+    "The node took none of it.",
+    "노드가 하나도 받지 않았습니다."
+  ],
+  "path_document_did_not_encode": [
+    "{path}: the document did not encode",
+    "{path}: 문서를 변환할 수 없었습니다"
+  ],
+  "path_holds_no_canvas_document": [
+    "{path} holds no canvas document",
+    "{path}에 캔버스 문서가 없습니다"
+  ],
+  "path_is_no_file": [
+    "{path} is no file",
+    "{path, particle, 은/는} 파일이 아닙니다"
+  ],
+  "previous_frame": [
+    "Previous frame",
+    "이전 프레임"
+  ],
+  "reading_canvases_in_files": [
+    "Reading the canvases in files",
+    "files의 캔버스를 불러오는 중"
+  ],
+  "this_canvas_couldnt_be_read": [
+    "This canvas couldn't be read. {why}",
+    "캔버스를 읽을 수 없었습니다. {why}"
+  ],
+  "this_frame_is_no_longer": [
+    "This frame is no longer in {room}",
+    "이 프레임은 이제 {room}에 없습니다"
+  ],
+  "whole_canvas": [
+    "The whole canvas",
+    "캔버스 전체"
+  ],
+  "your_changes_arent_saved_why": [
+    "Your changes aren't saved. {why}",
+    "변경 사항이 저장되지 않았습니다. {why}"
+  ],
+  "your_changes_may_not_be": [
+    "Your changes may not be saved: no answer came back.",
+    "답이 오지 않아 변경 사항이 저장되지 않았을 수 있습니다."
+  ]
+}

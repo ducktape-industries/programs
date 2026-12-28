@@ -20,7 +20,7 @@ pub(crate) fn refused(
 
 /// What stands where a page is still read, for the caller to say what comes in it.
 pub(crate) fn coming<'a>(id: &'static str, look: &'a Look) -> Coming<'a> {
-    design::coming(id, words::READING, &look.ladder, &look.theme)
+    design::coming(id, say!(reading), &look.ladder, &look.theme)
 }
 
 pub(crate) fn quiet(said: impl Into<SharedString>, look: &Look) -> Div {

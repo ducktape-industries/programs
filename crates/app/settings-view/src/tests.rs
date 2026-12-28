@@ -412,7 +412,7 @@ fn the_agent_picked_opens_beside_the_list_or_under_its_own_row() {
         let texts = cx.texts();
         let at = |words: &str| texts.iter().position(|text| text == words);
         let detail = at("Suspend").expect("the first agent is picked");
-        let last_row = at(crate::words::CREATE_AGENT_TITLE).expect("the list ends with it");
+        let last_row = at(say!(connect_external_agent)).expect("the list ends with it");
         assert_eq!(detail > last_row, is_beside, "{width}: {texts:?}");
     }
 }

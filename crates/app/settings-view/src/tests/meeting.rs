@@ -264,7 +264,7 @@ fn an_invite_that_leads_nobody_in_is_said_before_it_is_made() {
                 "An invite leads a device here through a small server that introduces it to one of garage's computers. garage names no such server, so an invite made now brings nobody in, at home or away.",
                 "Use the server workshop uses",
                 RELAY,
-                vote_view::ui::STARTING,
+                &vote_view::ui::STARTING,
                 ANYWAY,
                 "It works only on a device that already opened garage by its address.",
                 "These bring nobody in either. Withdraw them, and make new ones once a server is named.",
@@ -314,7 +314,7 @@ fn a_vote_that_waits_for_the_reader_leads_to_their_request() {
         ..Net::with_a_neighbour()
     });
     click(&mut cx, ASK);
-    reads(&cx, &[vote_view::ui::YOURS]);
+    reads(&cx, &[&vote_view::ui::YOURS]);
     let vote = vote_view::open::id(&abi::encode(&adds(RELAY)));
     for (open, leads_to) in [
         (

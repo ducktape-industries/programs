@@ -395,7 +395,7 @@ impl Undo {
 
     pub(crate) fn took_off(&self) -> Option<String> {
         let removed = self.removed;
-        (removed > 0).then(|| says!(format!("{removed} removed"), format!("{removed}개 제외")))
+        (removed > 0).then(|| say!(removed_removed, removed))
     }
 
     pub(crate) fn writes(&self) -> Writes {
@@ -498,10 +498,7 @@ impl Sidebar {
 
     pub(crate) fn agent_name(&self, agent: u64) -> String {
         let name = self.accounts.faces().name(agent);
-        name.map_or_else(
-            || says!(format!("Agent {agent}"), format!("에이전트 {agent}")),
-            str::to_owned,
-        )
+        name.map_or_else(|| say!(agent_agent, agent), str::to_owned)
     }
 
     /// Words that say the agent's name, unseen until it is read.
@@ -521,7 +518,7 @@ impl Sidebar {
 
     pub(crate) fn tidy_word(&self) -> Words {
         match self.tidying() {
-            Some(_) => Words::new("Tidying…", "정리하는 중…"),
+            Some(_) => crate::sentences::tidying,
             None => words::TIDY,
         }
     }

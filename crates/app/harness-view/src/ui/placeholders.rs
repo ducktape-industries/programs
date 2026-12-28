@@ -5,7 +5,7 @@ use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, Stateful, relative};
 
-const READING: &str = "Reading";
+const READING: Words = crate::sentences::reading;
 const HEADED: usize = 2;
 const SAID: [f32; 4] = [0.9, 1., 0.94, 0.56];
 

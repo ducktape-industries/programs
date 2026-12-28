@@ -1,6 +1,10 @@
 //! Town: a shared field walked in a live session. `Runtime` holds what the host says and the page,
 //! `Stay` what one person holds on one network. A draw only reads: what follows from an update,
 //! down to what the page is sent, is worked out in `settle`.
+
+#[macro_use(say)]
+extern crate view as _;
+
 mod directory;
 mod navigation;
 mod page;
@@ -60,6 +64,7 @@ impl View for Town {
     const NAME: &'static str = "Town";
     const GROUP: &'static str = "More";
     const DESCRIPTION: &'static str = "A shared field to walk in together.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/map.svg";
     const TINT: Tint = Tint::Lime;
     const SHORTCUTS: &'static [view::Shortcut] = phaser::SHORTCUTS;
@@ -75,16 +80,16 @@ impl View for Town {
     ];
     const MIN_WINDOW_WIDTH: view::Rems = design::rem(320.);
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.runtime.status = "Connecting to Town…".into();
+        self.runtime.status = say!(connecting_to_town).into();
         self.check_phaser_host(cx);
         cx.follow::<HostSession>((), |this, item, cx| match item {
             Ok(session) => this.session_changed(session, cx),
-            Err(e) => this.fail(format!("Connection: {e}"), cx),
+            Err(e) => this.fail(say!(connection_why, why = e), cx),
         })
         .detach();
         cx.follow::<HostVisible>((), |this, item, cx| match item {
             Ok(visible) => this.visibility_changed(visible, cx),
-            Err(e) => this.fail(format!("Visibility: {e}"), cx),
+            Err(e) => this.fail(say!(visibility_why, why = e), cx),
         })
         .detach();
         cx.observe_self(Self::settle).detach();
@@ -138,7 +143,7 @@ impl Town {
                 let _ = c.release_all(self.runtime.last_at);
             }
             self.begin_turn();
-            self.runtime.status = "Reconnecting…".into();
+            self.runtime.status = say!(reconnecting).into();
         } else {
             self.open_watch(cx);
         }
@@ -155,24 +160,24 @@ impl Town {
             return;
         }
         let Some(account) = self.runtime.session.account else {
-            self.runtime.status = "Sign in to join Town".into();
+            self.runtime.status = say!(sign_in_to_join_town).into();
             return;
         };
         let controller = match Controller::new(account) {
             Ok(c) => c,
             Err(e) => {
-                self.fail(format!("Controller: {e:?}"), cx);
+                self.fail(say!(controller_why, why = format_args!("{:?}", e)), cx);
                 return;
             }
         };
         self.runtime.stay.controller = Some(controller);
-        self.runtime.status = "Joining Town…".into();
+        self.runtime.status = say!(joining_town).into();
         self.begin_turn();
         self.runtime.stay.watch = Some(cx.follow::<SessionWatch>(
             town_contract::ROOM.to_owned(),
             |this, item, cx| match item {
                 Ok(item) => this.session_item(item, cx),
-                Err(e) => this.fail(format!("Town unavailable: {e}"), cx),
+                Err(e) => this.fail(say!(town_unavailable, why = e), cx),
             },
         ));
     }
@@ -193,7 +198,7 @@ impl Town {
             match send {
                 Ok(Some(Some(send))) => self.dispatch(send, cx),
                 Ok(_) => {}
-                Err(e) => self.fail(format!("Could not stop: {e:?}"), cx),
+                Err(e) => self.fail(say!(could_not_stop, why = format_args!("{:?}", e)), cx),
             }
         } else {
             self.open_watch(cx);
@@ -212,7 +217,7 @@ impl Town {
             }
             SessionItem::Reopening => {
                 self.begin_turn();
-                self.runtime.status = "Reconnecting…".into();
+                self.runtime.status = say!(reconnecting).into();
             }
             SessionItem::Rejected { .. } => {}
         }
@@ -227,14 +232,14 @@ impl Town {
         match result {
             Ok(send) => {
                 if c.ready() {
-                    self.runtime.status = "Click the field to walk".into();
+                    self.runtime.status = say!(click_field_to_walk).into();
                 }
                 if let Some(send) = send {
                     self.dispatch(send, cx);
                 }
                 self.refresh(self.runtime.last_at, cx);
             }
-            Err(e) => self.fail(format!("Town paused: {e:?}"), cx),
+            Err(e) => self.fail(say!(town_paused, why = format_args!("{:?}", e)), cx),
         }
         cx.notify();
     }
@@ -250,11 +255,11 @@ impl Town {
             this.runtime.stay.sends.remove(&token);
             let receipt = match answer {
                 Ok(receipt) => receipt,
-                Err(e) => return this.fail(format!("Input not queued: {e}"), cx),
+                Err(e) => return this.fail(say!(input_not_queued, why = e), cx),
             };
             let controller = this.runtime.stay.controller.as_mut();
             match controller.map(|c| c.queued(token, receipt)) {
-                Some(Err(e)) => this.fail(format!("Input refused: {e:?}"), cx),
+                Some(Err(e)) => this.fail(say!(input_refused, why = format_args!("{:?}", e)), cx),
                 Some(Ok(_)) | None => {
                     this.refresh(this.runtime.last_at, cx);
                     cx.notify();
@@ -277,7 +282,7 @@ impl Town {
                     cx.notify();
                 }
             }
-            Err(e) => self.fail(format!("Town paused: {e:?}"), cx),
+            Err(e) => self.fail(say!(town_paused, why = format_args!("{:?}", e)), cx),
         }
     }
     fn cancel_frame(&mut self, window: &mut Window) {
@@ -331,7 +336,10 @@ impl Town {
                 self.invalidate_frames();
                 self.dispatch(send, cx);
             }
-            Some(Err(e)) => self.fail(format!("Could not send input: {e:?}"), cx),
+            Some(Err(e)) => self.fail(
+                say!(could_not_send_input, why = format_args!("{:?}", e)),
+                cx,
+            ),
             _ => {}
         }
         self.refresh(at, cx);
@@ -373,3 +381,5 @@ export_view!(Town);
 
 #[cfg(test)]
 mod tests;
+
+view::sentences!();

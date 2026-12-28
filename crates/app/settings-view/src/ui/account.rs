@@ -20,16 +20,16 @@ pub(super) fn account(
             column("settings/account/data")
                 .gap_0()
                 .child(who(
-                    words::UNREGISTERED,
-                    words::NO_ACCOUNT_YET,
+                    say!(unregistered_key),
+                    say!(no_account_yet),
                     Wearer::unknown(),
                     None,
                     theme,
                 ))
-                .child(group("settings/keys", words::KEYS, Some(1), theme))
+                .child(group("settings/keys", say!(keys), Some(1), theme))
                 .child(super::keys::row(
                     view,
-                    "Host key".into(),
+                    say!(host_key).into(),
                     key,
                     super::keys::Stands::Alone,
                     cx,
@@ -44,11 +44,11 @@ pub(super) fn account(
             let wearer = view.accounts.faces().of(stopped.number);
             column("settings/account/data")
                 .gap_0()
-                .child(who(&stopped.name, words::AGENT_KEY, wearer, None, theme))
-                .child(group("settings/keys", words::KEYS, Some(1), theme))
+                .child(who(&stopped.name, say!(key_of_agent), wearer, None, theme))
+                .child(group("settings/keys", say!(keys), Some(1), theme))
                 .child(super::keys::row(
                     view,
-                    "Host key".into(),
+                    say!(host_key).into(),
                     &stopped.key,
                     super::keys::Stands::Alone,
                     cx,
@@ -80,8 +80,8 @@ pub(super) fn account(
         Loadable::Ready(None) | Loadable::Reloading(None, _) => design::empty_state(
             "settings/account/empty",
             "user-round",
-            words::NO_ACCOUNT,
-            words::NO_KEY,
+            say!(no_account),
+            say!(no_host_key_is_selected),
             ladder,
             theme,
         )
@@ -117,7 +117,7 @@ fn keys_head(view: &Settings, count: usize, theme: &Theme) -> Stateful<Div> {
         .gap(design::space::SM)
         .role(Role::Heading)
         .aria_level(2)
-        .child(design::row_title(words::KEYS, ladder, theme))
+        .child(design::row_title(say!(keys), ladder, theme))
         .child(
             div()
                 .text_type(ladder.caption)
@@ -131,7 +131,7 @@ fn keys_head(view: &Settings, count: usize, theme: &Theme) -> Stateful<Div> {
         };
         design::button(
             "settings/keys/add-device",
-            words::ADD_DEVICE,
+            say!(add_device),
             &design::POINTER,
             theme,
             open,
@@ -154,7 +154,7 @@ fn keys_head(view: &Settings, count: usize, theme: &Theme) -> Stateful<Div> {
 fn add_device_help(view: &Settings, theme: &Theme) -> Option<Stateful<Div>> {
     let help = secondary(
         "settings/keys/help",
-        words::ADD_DEVICE_FROM_THE_ACCOUNT_MENU,
+        say!(add_device_from_account_menu),
         theme,
     );
     (view.shows_add_device == Some(false)).then(|| help.pt(design::space::MD))
@@ -217,8 +217,8 @@ fn create_account(
         cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.submit_create_account(cx));
     let mut name = field(
         "settings/account/create/name",
-        words::CREATE_ACCOUNT.prompt,
-        words::ACCOUNT_NAME,
+        words::CREATE_ACCOUNT.prompt.said(),
+        say!(account_name),
         form,
         theme,
     );
@@ -233,8 +233,8 @@ fn create_account(
         .child(name)
         .child(submit(
             "settings/account/create/submit",
-            words::CREATE_ACCOUNT.verb,
-            words::CREATE_ACCOUNT.busy,
+            words::CREATE_ACCOUNT.verb.said(),
+            words::CREATE_ACCOUNT.busy.said(),
             form.busy(),
             design::Kind::Primary,
             theme,
@@ -244,8 +244,8 @@ fn create_account(
         .gap_0()
         .child(design::setting_row(
             "settings/account/create/row",
-            words::CREATE_ACCOUNT_TITLE,
-            words::CREATE_ACCOUNT_WHY,
+            say!(create_an_account),
+            say!(your_key_isnt_linked_to),
             control,
             ladder,
             theme,
@@ -253,7 +253,7 @@ fn create_account(
         .children(problem(
             "account/create",
             form,
-            words::CREATE_ACCOUNT.empty,
+            words::CREATE_ACCOUNT.empty.said(),
             theme,
         ))
         .into_any_element()
@@ -304,15 +304,15 @@ fn agents(
         .gap(design::space::SM)
         .child(field(
             "settings/agents/create/name",
-            words::CREATE_AGENT.prompt,
-            words::AGENT_NAME,
+            words::CREATE_AGENT.prompt.said(),
+            say!(agent_name),
             &view.create_agent,
             theme,
         ))
         .child(submit(
             "settings/agents/create/submit",
-            words::CREATE_AGENT.verb,
-            words::CREATE_AGENT.busy,
+            words::CREATE_AGENT.verb.said(),
+            words::CREATE_AGENT.busy.said(),
             view.create_agent.busy(),
             design::Kind::Outline,
             theme,
@@ -324,15 +324,15 @@ fn agents(
         .gap(design::space::SM)
         .child(field(
             "settings/agents/key/request",
-            words::ADD_KEY.prompt,
-            words::KEY_REQUEST,
+            words::ADD_KEY.prompt.said(),
+            say!(agent_key_request),
             &view.agent_key,
             theme,
         ))
         .child(submit(
             "settings/agents/key/submit",
-            words::ADD_KEY.verb,
-            words::ADD_KEY.busy,
+            words::ADD_KEY.verb.said(),
+            words::ADD_KEY.busy.said(),
             view.agent_key.busy(),
             design::Kind::Outline,
             theme,
@@ -342,8 +342,8 @@ fn agents(
         .id("settings/agents/add")
         .child(design::setting_row(
             "settings/agents/create",
-            words::CREATE_AGENT_TITLE,
-            words::CONNECT_WHY,
+            say!(connect_external_agent),
+            say!(agent_another_machine_runs_with),
             create_control,
             ladder,
             theme,
@@ -351,16 +351,16 @@ fn agents(
         .children(problem(
             "agents/create",
             &view.create_agent,
-            words::CREATE_AGENT.empty,
+            words::CREATE_AGENT.empty.said(),
             theme,
         ));
     let keys = design::section(theme)
         .id("settings/agents/keys")
         .child(design::setting_row(
             "settings/agents/key",
-            words::ADD_KEY_TITLE,
+            say!(add_key_to_agent),
             view.key_for.map_or_else(
-                || words::ADD_KEY_WHY.to_owned(),
+                || say!(paste_key_request_agents_device).to_owned(),
                 |(n, made)| words::key_for(n, made),
             ),
             key_control,
@@ -370,7 +370,7 @@ fn agents(
         .children(problem(
             "agents/key",
             &view.agent_key,
-            words::ADD_KEY.empty,
+            words::ADD_KEY.empty.said(),
             theme,
         ));
     let detail = match picked {
@@ -394,7 +394,14 @@ fn agents(
     let list = agent_list(view, account, picked, within, cx, theme, ladder);
     column("settings/agents")
         .gap_0()
-        .child(secondary("settings/agents/help", words::AGENTS_HELP, theme).pb(design::space::MD))
+        .child(
+            secondary(
+                "settings/agents/help",
+                say!(agents_act_as_accounts_you),
+                theme,
+            )
+            .pb(design::space::MD),
+        )
         .child(
             div()
                 .flex()
@@ -436,7 +443,7 @@ fn agent(
             let input = field(
                 &format!("settings/agents/{number}/name"),
                 &words::rename_field(&agent.name),
-                words::RENAME.prompt,
+                words::RENAME.prompt.said(),
                 form,
                 theme,
             );
@@ -512,7 +519,7 @@ fn agent(
         problem(
             &format!("agents/{number}/rename"),
             form,
-            words::RENAME.empty,
+            words::RENAME.empty.said(),
             theme,
         )
     });
@@ -559,14 +566,14 @@ fn answers(
         .gap(design::space::LG)
         .child(secondary(
             format!("settings/agents/{number}/answers/label"),
-            words::WHO_IT_ANSWERS,
+            say!(who_it_answers),
             theme,
         ))
         .child(choices)
         .when(chooses, |line| {
             line.child(design::under_way(
                 format!("settings/agents/{number}/answers/saving"),
-                words::SAVING,
+                say!(saving),
                 theme,
             ))
         });
@@ -575,7 +582,7 @@ fn answers(
         problem(
             &format!("agents/{number}/answers"),
             answering.stopped(),
-            words::ADD_PERSON.empty,
+            words::ADD_PERSON.empty.said(),
             theme,
         )
     });
@@ -589,7 +596,7 @@ fn answers(
             block.child(
                 secondary(
                     format!("settings/agents/{number}/answers/warning"),
-                    words::ANYONE_WARNING,
+                    say!(anyone_on_network_can_tell),
                     theme,
                 )
                 .text_color(theme.warning),
@@ -646,21 +653,21 @@ fn people(
             .child(
                 submits(
                     &format!("settings/agents/{number}/answers/{id}/remove"),
-                    [words::REMOVE, words::REMOVING],
+                    [say!(remove), say!(removing)],
                     removes,
                     design::Kind::Outline,
                     theme,
                     remove,
                 )
                 .enabled(!busy | removes)
-                .named(words::acts_on(words::REMOVE, &name)),
+                .named(words::acts_on(say!(remove), &name)),
             )
     })
     .collect();
     let empty = listed.is_empty().then(|| {
         secondary(
             format!("settings/agents/{number}/answers/none"),
-            words::NOBODY_LISTED,
+            say!(add_people_by_name_or),
             theme,
         )
     });
@@ -676,7 +683,7 @@ fn people(
             let input = field(
                 &format!("settings/agents/{number}/answers/name"),
                 &words::person_field(&agent.name),
-                words::ADD_PERSON.prompt,
+                words::ADD_PERSON.prompt.said(),
                 &answering.form,
                 theme,
             )
@@ -693,7 +700,7 @@ fn people(
                 .child(
                     submits(
                         &add_id,
-                        [words::ADD_PERSON.verb, words::ADD_PERSON.busy],
+                        [words::ADD_PERSON.verb.said(), words::ADD_PERSON.busy.said()],
                         adds,
                         design::Kind::Outline,
                         theme,
@@ -704,8 +711,8 @@ fn people(
         }
         None => div().flex().child(submit(
             &add_id,
-            "Add someone",
-            words::ADD_PERSON.busy,
+            say!(add_someone),
+            words::ADD_PERSON.busy.said(),
             adds,
             design::Kind::Outline,
             theme,
@@ -749,8 +756,8 @@ fn actions(
             cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.change_photo(number, cx));
         submit(
             &format!("settings/agents/{number}/photo/change"),
-            words::CHANGE_PHOTO,
-            words::OPENING,
+            say!(change_photo_ellipsis),
+            say!(opening),
             view.photo_opening(number),
             design::Kind::Outline,
             theme,
@@ -762,8 +769,8 @@ fn actions(
             cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.remove_photo(number, cx));
         submit(
             &format!("settings/agents/{number}/photo/remove"),
-            words::REMOVE_PHOTO,
-            words::REMOVING,
+            say!(remove_photo),
+            say!(removing),
             view.photo_removing(number),
             design::Kind::Outline,
             theme,
@@ -798,7 +805,7 @@ fn actions(
     let unscripted = agent.script().is_none();
     let harness = opens(
         format!("settings/agents/{number}/harness"),
-        words::RUN_ON_HARNESS.to_owned(),
+        say!(run_it_on_harness).to_owned(),
         ducklink::mint(&chain, HARNESS, &["create", agent_id.as_str()])
             .filter(|_| unscripted & view.harness.runs()),
     );
@@ -808,7 +815,7 @@ fn actions(
     });
     let key = design::button(
         format!("settings/agents/{number}/key/open"),
-        words::ADD_A_KEY,
+        say!(add_key_ellipsis),
         &design::POINTER,
         theme,
         keyed,
@@ -824,11 +831,11 @@ fn actions(
         .child(submit(
             &format!("settings/agents/{number}/rename"),
             if renaming.is_some() {
-                words::RENAME.verb
+                words::RENAME.verb.said()
             } else {
-                words::RENAME_AGENT
+                say!(rename)
             },
-            words::RENAME.busy,
+            words::RENAME.busy.said(),
             renaming.is_some_and(|form| form.busy()),
             design::Kind::Outline,
             theme,
@@ -838,7 +845,7 @@ fn actions(
             row.child(
                 design::button(
                     format!("settings/agents/{number}/rename-cancel"),
-                    words::CANCEL,
+                    say!(cancel),
                     &design::POINTER,
                     theme,
                     cancel,
@@ -879,7 +886,7 @@ fn agent_list(
         .child(
             design::section_head(
                 "settings/agents/list-head",
-                words::YOUR_AGENTS,
+                say!(your_agents),
                 ladder,
                 theme,
             )
@@ -936,7 +943,7 @@ fn agent_list(
         )
         .on_click(connect)
         .child(design::row_words(design::row_title(
-            words::CREATE_AGENT_TITLE,
+            say!(connect_external_agent),
             ladder,
             theme,
         )))
@@ -991,7 +998,7 @@ fn standing_section(
         .child(
             submits(
                 &format!("settings/agents/{number}/{toggle}"),
-                [toggle_label, words::WORKING],
+                [toggle_label, say!(working)],
                 toggling,
                 design::Kind::Outline,
                 theme,
@@ -1002,7 +1009,7 @@ fn standing_section(
         .child(
             submits(
                 &format!("settings/agents/{number}/revoke"),
-                [words::REVOKE, words::WORKING],
+                [say!(revoke), say!(working)],
                 revoking,
                 design::Kind::Danger,
                 theme,
@@ -1012,8 +1019,8 @@ fn standing_section(
         );
     design::section(theme)
         .child(design::section_bar(
-            design::row_title(words::STANDING, ladder, theme),
+            design::row_title(say!(standing), ladder, theme),
             buttons,
         ))
-        .child(design::quiet(words::STANDING_WHY, theme))
+        .child(design::quiet(say!(suspend_stops_it_acting_until), theme))
 }

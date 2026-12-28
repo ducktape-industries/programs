@@ -21,6 +21,10 @@
 //
 // What becomes a notice is attribution's, in forge's words (`crates/app/forge/src/told.rs`);
 // `notifier.rs` tells the sidebar which change an address is, open panes or none.
+
+#[macro_use(as_is, say)]
+extern crate view as _;
+
 mod notifier;
 mod policies;
 pub use notifier::ForgeItems;
@@ -68,6 +72,7 @@ impl View for Forge {
     const ORDER: Option<u32> = Some(6);
     const DESCRIPTION: &'static str =
         "Repositories, code, commits and the changes waiting on your judgment.";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/hammer.svg";
     const TINT: Tint = Tint::Orange;
     const TAKES: &'static [&'static str] = &["ducktape-industries/forge/change"];
@@ -192,7 +197,7 @@ impl Forge {
 
     fn title(&self) -> String {
         match (&self.nav.repo, self.nav.change) {
-            (None, _) => words::REPOSITORIES.to_owned(),
+            (None, _) => say!(repositories).to_owned(),
             (Some(repo), None) => repo.clone(),
             (Some(repo), Some(n)) => match self.change() {
                 Some((change, ..)) => format!("{repo} · #{n} {}", change.title),
@@ -219,3 +224,5 @@ export_view!(Forge);
 
 #[cfg(test)]
 mod tests;
+
+view::sentences!();

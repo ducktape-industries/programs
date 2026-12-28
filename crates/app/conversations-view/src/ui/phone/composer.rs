@@ -426,7 +426,7 @@ fn edit_bar(
                     div()
                         .text_type(ladder.secondary)
                         .font_weight(FontWeight::MEDIUM)
-                        .child(says!("Editing message", "메시지 수정 중")),
+                        .child(say!(editing_message)),
                 )
                 .child(
                     div()
@@ -439,7 +439,7 @@ fn edit_bar(
         .child(design::icon_button(
             ElementId::Name(format!("{key}/cancel").into()),
             design::icon("x", ladder.icon),
-            says!("Stop editing", "수정 취소"),
+            say!(stop_editing),
             ladder,
             theme,
             stop,
@@ -472,7 +472,7 @@ fn field_row(
     let field = field.when_some(line, |field, line| field.line_height(line));
     let is_awaited = matches!(last, Last::Awaits(_));
     let (sends, name, click) = match last {
-        Last::Send(click) if editing => (true, Words::new("Save edit", "변경 사항 저장"), click),
+        Last::Send(click) if editing => (true, crate::sentences::save_edit, click),
         Last::Send(click) => (true, words::SEND, click),
         Last::Voice(click) => (false, words::SAY_A_VOICE, click),
         Last::Awaits(click) => (false, words::AWAITING_MICROPHONE, Some(click)),

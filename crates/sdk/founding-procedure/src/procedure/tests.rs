@@ -24,7 +24,7 @@ use valset_contract as valset;
 use super::folder::{WORKSPACE, Works};
 use super::pack::Recommended;
 use crate::port::Port;
-use crate::words::Tongue;
+use crate::sentences::PACK;
 use model::sign_in::Stage;
 
 mod folder;
@@ -238,7 +238,7 @@ fn choose(way: &str) -> Reply {
 
 #[derive(Default)]
 struct Fake {
-    tongue: Tongue,
+    language: &'static str,
     founder: &'static str,
     interfaces: RefCell<BTreeMap<String, Interface>>,
     chain: RefCell<Chain>,
@@ -499,16 +499,19 @@ impl Fake {
                     abi::encode(&model::Reply::Availability(status))
                 }
                 model::Query::WaysIn { languages, .. } => {
-                    let tongue = Tongue::among(&languages);
-                    assert_eq!(tongue, self.tongue);
+                    let korean = languages == ["ko"];
+                    assert_eq!(korean, self.language == "ko");
+                    let said = |english: &str, other: &str| match korean {
+                        true => other.to_owned(),
+                        false => english.to_owned(),
+                    };
                     let way = |name: &str, way: &str, plan: bool| model::sign_in::Offered {
                         provider: name.to_lowercase(),
                         provider_name: name.into(),
                         way: way.into(),
-                        name: tongue.say(way, format!("{way} 계정")),
+                        name: said(way, &format!("{way} 계정")),
                         plan,
-                        terms: plan
-                            .then(|| tongue.say(TERMS, "제공자가 보낸 말을 검토할 수 있습니다.")),
+                        terms: plan.then(|| said(TERMS, "제공자가 보낸 말을 검토할 수 있습니다.")),
                     };
                     let items = match self.alone {
                         Some(plan) => vec![way("Acme", "acme-way", plan)],
@@ -996,10 +999,6 @@ impl Port for Fake {
         async move { answer }
     }
 
-    fn tongue(&self) -> Tongue {
-        self.tongue
-    }
-
     fn show(&self, steps: Vec<Step>) {
         self.showings.borrow_mut().push(steps.clone());
         *self.shown.borrow_mut() = steps;
@@ -1015,8 +1014,9 @@ fn recommending(
     fake: &Fake,
     start: Opened,
 ) -> Result<(), String> {
-    let founding = super::founding(fake, start, recommended);
-    futures::executor::block_on(founding).map_err(|stop| match stop {
+    let speech = PACK.speech(&[fake.language.to_owned()]);
+    let founding = || futures::executor::block_on(super::founding(fake, start, recommended));
+    speech.saying(founding).map_err(|stop| match stop {
         super::Stop::Failed(why) | super::Stop::Recover(why) => why,
     })
 }
@@ -1369,7 +1369,7 @@ fn a_founder_with_no_model_account_picks_later_and_the_network_opens_without_a_t
     assert_eq!(stages, ["Making your network", "Opening your network"]);
     assert_eq!(titles(&shown[1..]), super::team::rooms());
     assert!(shown.iter().all(|step| step.progress == Progress::Done));
-    assert_eq!(shown[1].about, super::models::without(Tongue::English));
+    assert_eq!(shown[1].about, super::models::without());
     let rooms: Vec<&str> = starting_team::rooms().collect();
     assert_eq!(fake.chain.borrow().rooms, rooms);
     let filed = rooms
@@ -1438,7 +1438,7 @@ fn the_products_are_asked_first_and_one_pressed_shows_its_ways_and_their_terms()
     run(&fake, new()).unwrap();
     let asked = fake.asked.borrow();
     let both = "Subscription or API key";
-    let without = super::models::without(Tongue::English);
+    let without = super::models::without();
     assert_eq!(
         offered(&asked[0])[1..],
         [("anthropic", "Claude", both), ("openai", "ChatGPT", both)]
@@ -1448,7 +1448,7 @@ fn the_products_are_asked_first_and_one_pressed_shows_its_ways_and_their_terms()
         [
             ("anthropic/claude", "claude", TERMS),
             (KEY, "anthropic-key", ""),
-            ("later", "Choose later", without.as_str()),
+            ("later", "Choose later", without),
         ]
     );
 }
@@ -1511,10 +1511,7 @@ fn another_way_is_chosen_while_one_is_asked_and_so_is_later() {
         ]
     );
     assert!(fake.chain.borrow().added.is_empty());
-    assert_eq!(
-        fake.shown.borrow()[1].about,
-        super::models::without(Tongue::English)
-    );
+    assert_eq!(fake.shown.borrow()[1].about, super::models::without());
 }
 
 #[test]
@@ -1565,7 +1562,7 @@ fn a_code_the_node_refuses_is_asked_again_with_its_reason_and_adds_nothing() {
     assert_eq!(asked[2].title, asked[1].title);
     let caption = &asked[2].caption;
     assert!(
-        caption.starts_with("the provider refused the code"),
+        caption.starts_with("The sign-in failed: the provider refused the code. "),
         "{caption}"
     );
     assert!(fake.chain.borrow().added.is_empty());
@@ -1583,7 +1580,11 @@ fn an_account_its_node_fails_is_asked_for_again_with_the_node_reason() {
     run(&fake, new()).unwrap();
     let asked = fake.asked.borrow();
     assert_eq!(asked.len(), 3);
-    assert!(asked[2].caption.starts_with("the provider refused the key"));
+    assert!(
+        asked[2]
+            .caption
+            .contains(": the provider refused the key. ")
+    );
 }
 
 #[test]
@@ -1602,7 +1603,7 @@ fn a_key_its_provider_refuses_once_the_models_are_asked_of_it_is_asked_for_again
     assert_eq!(asked[2].title, asked[1].title);
     assert_eq!(
         asked[2].caption,
-        format!("{why}. The network's node keeps the key sealed.")
+        format!("No anthropic account answers: {why}. The network's node keeps the key sealed.")
     );
 }
 
@@ -1669,7 +1670,11 @@ fn an_account_held_that_does_not_answer_is_asked_about_beside_every_way_on() {
     run(&fake, new()).unwrap();
     let asked = fake.asked.borrow();
     assert_eq!(asked.len(), 1);
-    assert!(asked[0].caption.starts_with("the provider refused the key"));
+    assert!(
+        asked[0]
+            .caption
+            .contains(": the provider refused the key. ")
+    );
     assert_eq!(ids(&asked[0]), ["later", "again", "anthropic", "openai"]);
     let listed = format!("{} ListModels", harness::PROGRAM);
     assert!(!ops(&fake, harness::PROGRAM).contains(&listed));
@@ -1692,7 +1697,11 @@ fn a_founding_taken_up_again_asks_anew_while_no_account_answers() {
         run(&fake, resume(action)).unwrap();
         let asked = fake.asked.borrow();
         assert_eq!(asked.len(), 1);
-        assert!(asked[0].caption.starts_with("the provider refused the key"));
+        assert!(
+            asked[0]
+                .caption
+                .contains(": the provider refused the key. ")
+        );
         assert!(ids(&asked[0]).contains(&"anthropic"));
     }
 }
