@@ -2175,9 +2175,13 @@
     "Show more",
     "더 보기"
   ],
-  "show_more_of": [
-    "Show more {of}",
-    "{of} 더 보기"
+  "show_more_finished": [
+    "Show more finished",
+    "끝난 대화 더 보기"
+  ],
+  "show_more_waiting": [
+    "Show more waiting",
+    "기다리는 대화 더 보기"
   ],
   "show_too_more": [
     "Show {too} more",

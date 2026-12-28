@@ -310,7 +310,7 @@ pub(crate) fn key_line(
     let label = key
         .label
         .clone()
-        .unwrap_or_else(|| device(at).to_lowercase());
+        .unwrap_or_else(|| say!(device_in_text, index = at + 1));
     format!(
         "#{number} {label} · {} {}",
         scheme(key.scheme),

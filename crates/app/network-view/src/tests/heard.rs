@@ -80,7 +80,7 @@ fn a_pane_and_its_parts_are_headings() {
         waiting: vec![waits(&motion, vec![node_key(1)])],
         ..Net::default()
     });
-    for (key, level) in [("network-pane-title", 2), ("network-group-Validators", 3)] {
+    for (key, level) in [("network-pane-title", 2), ("network-group-validators", 3)] {
         let heading = cx.interactivity(key);
         let stands = (heading.role, heading.aria.level);
         assert_eq!(stands, (Some(Role::Heading), Some(level)), "{key}");

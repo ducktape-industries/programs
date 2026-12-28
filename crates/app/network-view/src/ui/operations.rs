@@ -185,7 +185,11 @@ fn says(on: On, vote: &Vote) -> Option<Div> {
         .filter(|line| !line.is_empty())
         .map(|line| quiet(line.to_owned(), on))
         .collect();
-    let head = heading(say!(name_says, name = request.by.name), on);
+    let head = heading(
+        "network-head-says",
+        say!(name_says, name = request.by.name),
+        on,
+    );
     (!lines.is_empty()).then(|| group().child(head).children(lines))
 }
 
@@ -200,9 +204,9 @@ fn change(on: On, line: &Line) -> Div {
         .children(detail)
 }
 
-fn listed(on: On, head: &'static str, lines: &[Line]) -> Option<Div> {
+fn listed(on: On, (id, head): (&'static str, &'static str), lines: &[Line]) -> Option<Div> {
     let each = lines.iter().map(|line| change(on, line));
-    let head = heading(head, on);
+    let head = heading(id, head, on);
     (lines.len() > 1).then(|| group().child(head).children(each))
 }
 
@@ -252,7 +256,9 @@ fn validators(on: On, vote: &Vote) -> Vec<Stateful<Div>> {
     let each = on.network.validators.iter();
     let each = each.map(|each| validator(on, vote, each));
     let count = design::grouped(on.network.validators.len() as u64);
-    let head = list::head(on, say!(validators)).aria_level(3).child(count);
+    let head = list::head(on, ("network-group-validators", say!(validators)))
+        .aria_level(3)
+        .child(count);
     [head].into_iter().chain(each).collect()
 }
 
@@ -283,7 +289,7 @@ fn over(on: On, passed: Option<&Passed>) -> Pane {
         .children(asked_by.map(|who| fact(say!(asked_by), who, on)));
     let left_out = not_done.iter().map(|line| change(on, line));
     let left_out = (!not_done.is_empty()).then(|| {
-        let head = heading(say!(what_was_left_out), on);
+        let head = heading("network-head-left-out", say!(what_was_left_out), on);
         group().child(head).children(left_out)
     });
     let was_for = words::lines(on.network, &passed.vote);
@@ -292,7 +298,14 @@ fn over(on: On, passed: Option<&Passed>) -> Pane {
         ..line
     });
     let was_for: Vec<Line> = was_for.collect();
-    let rest = [left_out, listed(on, say!(what_it_was_for), &was_for)];
+    let rest = [
+        left_out,
+        listed(
+            on,
+            ("network-head-was-for", say!(what_it_was_for)),
+            &was_for,
+        ),
+    ];
     Pane {
         state: Some(state),
         sections: std::iter::once(first)
@@ -308,9 +321,12 @@ pub fn pane(on: On, id: &str, cx: &mut Context<Operations>) -> Pane {
     };
     let lines = words::lines(on.network, vote);
     let first = about(on, vote, &lines, cx);
-    let rest = [says(on, vote), listed(on, say!(what_it_changes), &lines)]
-        .into_iter()
-        .flatten();
+    let rest = [
+        says(on, vote),
+        listed(on, ("network-head-changes", say!(what_it_changes)), &lines),
+    ]
+    .into_iter()
+    .flatten();
     let sections = std::iter::once(first).chain(rest);
     Pane {
         state: Some(state(on, vote)),

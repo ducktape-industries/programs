@@ -335,8 +335,8 @@ Each wasm the program ships is a crate of its own beside the `poll` crate:
   `[dev-dependencies]`, and a program with no contract crate.
 - `describe/` (`poll-describe`) is the `ducktape.describe` module: the
   `describe` export alone, no program, no imports (section 7).
-- `warning/` (`poll-warning`) is the `ducktape.warning` module, for a program
-  whose ops can take something away; a program without one leaves it out
+- `warning/` (`poll-warning`) is the `ducktape.warning` module and what it says, for
+  a program whose ops can take something away; a program without one leaves it out
   (section 7).
 
 The exports are global symbols and a wasm crate has one `export!`, so they sit
@@ -1480,11 +1480,15 @@ describe::export!(poll::Op, poll::describe);
 `List`. Title first, as a sentence a person would say ("Post in #design").
 
 A program whose ops can take something away from a person says which and what,
-in `warning(&Op) -> describe::Description` and a `warning/` crate of the same
-one line:
+in the `warning(&Op) -> describe::Description` of a `warning/` crate beside the
+same one line:
 
 ```rust
+// warning/src/lib.rs, the poll-warning crate
 use describe::say;
+use poll_contract::Op;
+
+describe::export!(Op, warning);
 
 pub fn warning(op: &Op) -> describe::Description {
     match op {
@@ -1503,17 +1507,13 @@ pub fn warning(op: &Op) -> describe::Description {
 }
 ```
 
-```rust
-// warning/src/lib.rs, the poll-warning crate
-describe::export!(poll::Op, poll::warning);
-```
-
 When a view asks the person's key to sign such an op, the app shows the
 lines on a card of its own and signs nothing until they approve. The app
 knows no op of yours: an op you do not mark, or a program with no `warning/`,
 goes as any other op does. Match every op, with no `_` arm, so a new one is
 decided when it is written. `identity` is the one to read
-(`crates/system/identity/contract/src/warning.rs`), and
+(`crates/system/identity/warning`), which says its lines from a `pack/`, a file a
+language, as every program here does (view SDK README, "The language a view speaks"), and
 [describe's README](../../sdk/describe/README.md) has the module's contract.
 
 ## 8. Native tests

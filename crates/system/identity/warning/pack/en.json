@@ -1,0 +1,14 @@
+{
+  "a_network_may_word": {},
+  "no_network_may_word": {
+    "a_key_of_who_stops_signing": "A key of {who} stops signing for it",
+    "accounts_stop_for_good": "{count, plural, one {# account stops for good} other {# accounts stop for good}}: {who}",
+    "every_key_is_dropped": "Every key is dropped, and nothing brings it back.",
+    "it_does_nothing_until_then": "It does nothing until then. Its keys stay. Suspended by whoever runs the network, it stops the accounts it manages too.",
+    "key_can_no_longer_sign": "{key} can no longer sign as this account.",
+    "no_program_acts_for_it": "No program acts for it until it is given one again.",
+    "who_stops_for_good": "{who} stops for good",
+    "who_stops_running": "{who} stops running",
+    "who_stops_until_resumed": "{who} stops until it is resumed"
+  }
+}

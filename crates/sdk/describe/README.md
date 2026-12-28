@@ -57,13 +57,15 @@ What does not exist until the op has run is no item yet.
 
 A program whose ops can take something away from a person (a key, an agent, a
 document) says so itself, in a second module of the same shape: `warning(&Op) ->
-Description` in its crate, its `warning/` crate (`<name>-warning`) holding the
-one `export!` line, packed as the custom section `ducktape.warning`
+Description` in its `warning/` crate (`<name>-warning`), beside the one
+`export!` line, packed as the custom section `ducktape.warning`
 (`WARNING_SECTION`). An op that takes nothing away answers the empty
 description; one that does answers `Description::warning`: for each language, by
 its tag and with `en` among them, a first line that says what happens and lines
 that say what follows from it. An account, a key or a program in a line is a
-part of its own (`say!`), and the app shows it by the name it knows it by.
+part of its own (`say!`), and the app shows it by the name it knows it by. The
+lines of a program of ours stand in that crate's `pack/`, so a language is added
+by its file (`crates/system/identity/warning`).
 
 ```rust
 Description::warning(&[

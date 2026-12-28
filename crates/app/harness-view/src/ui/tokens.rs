@@ -773,17 +773,25 @@ impl State {
         let hours = self.picked().unwrap_or(used.span);
         let cost = whole(&used.rows, hours, self.prices()).cost;
         let parts = [
-            (say!(writing_to_cache), cost.cache_write),
-            (say!(reading_from_cache), cost.cache_read),
-            (say!(thinking_and_writing), cost.output),
-            (say!(new_input), cost.input),
+            (
+                "stats-went-to-cache",
+                say!(writing_to_cache),
+                cost.cache_write,
+            ),
+            (
+                "stats-went-from-cache",
+                say!(reading_from_cache),
+                cost.cache_read,
+            ),
+            ("stats-went-out", say!(thinking_and_writing), cost.output),
+            ("stats-went-in", say!(new_input), cost.input),
         ];
         let all = cost.all();
         let inked = |deep: f32| theme.surface_raised.blend(theme.agent.opacity(deep));
         let each = || parts.into_iter().zip(PARTS_DEEP);
-        let cut = each().map(|((said, much), deep)| {
+        let cut = each().map(|((id, _, much), deep)| {
             div()
-                .id(said)
+                .id(id)
                 .h_full()
                 .min_w(rem(2.))
                 .w(relative(much as f32 / all.max(1) as f32))
@@ -796,7 +804,7 @@ impl State {
             .h(rem(28.))
             .mb(space::SM)
             .children(cut);
-        let rows = each().map(|((said, much), deep)| {
+        let rows = each().map(|((_, said, much), deep)| {
             let named = design::beside(worded(sizes.now, theme.foreground, said));
             design::wraps(div().flex(), ladder)
                 .items_center()

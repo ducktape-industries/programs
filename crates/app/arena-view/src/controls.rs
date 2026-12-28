@@ -172,9 +172,15 @@ impl Pulse {
         let ladder = design::ladder(true);
         let row = div().flex().flex_wrap().flex_none();
         let mut row = row.justify_center().gap(design::space::XS);
-        for (index, name) in [say!(left), say!(up), say!(right), say!(down), say!(stop)]
-            .into_iter()
-            .enumerate()
+        for (index, (id, name)) in [
+            ("arena-left", say!(left)),
+            ("arena-up", say!(up)),
+            ("arena-right", say!(right)),
+            ("arena-down", say!(down)),
+            ("arena-stop", say!(stop)),
+        ]
+        .into_iter()
+        .enumerate()
         {
             let pick = cx.listener(move |v: &mut Pulse, _: &ClickEvent, w, cx| {
                 v.ui.keys.movement = std::array::from_fn(|i| i == index);
@@ -182,7 +188,7 @@ impl Pulse {
                 w.focus("arena");
             });
             let selected = self.ui.keys.movement.get(index).copied().unwrap_or(false);
-            row = row.child(design::button(name, name, &ladder, &theme, pick).selected(selected));
+            row = row.child(design::button(id, name, &ladder, &theme, pick).selected(selected));
         }
         row
     }

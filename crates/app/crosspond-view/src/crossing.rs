@@ -155,8 +155,13 @@ fn said(words: impl Into<SharedString>, theme: &Theme) -> Div {
     design::quiet(words, theme).px(design::space::BLOCK)
 }
 
-fn head(title: &'static str, aside: String, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    design::section_head(title, title, ladder, theme).child(aside)
+fn head(
+    (id, title): (&'static str, &'static str),
+    aside: String,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    design::section_head(id, title, ladder, theme).child(aside)
 }
 
 pub(crate) fn page(
@@ -212,7 +217,12 @@ fn links_listed(
     theme: &Theme,
     cx: &mut Context<Links>,
 ) -> Div {
-    let mut listed = section(head(say!(links_heading), count(links), ladder, theme));
+    let mut listed = section(head(
+        ("crosspond-links-head", say!(links_heading)),
+        count(links),
+        ladder,
+        theme,
+    ));
     if links.rows().is_empty() {
         listed = listed.child(none(say!(no_link_to_another_network), theme));
     }
@@ -396,7 +406,12 @@ fn queue(
     cx: &mut Context<Links>,
 ) -> Div {
     let Some(owed) = open.owed.ready() else {
-        let head = head(say!(queue_heading), String::new(), ladder, theme);
+        let head = head(
+            ("crosspond-queue-head", say!(queue_heading)),
+            String::new(),
+            ladder,
+            theme,
+        );
         let unread = unread_line(
             ("crosspond-queue", say!(the_queue)),
             &open.owed,
@@ -413,7 +428,12 @@ fn queue(
         Some(oldest) => say!(rows_owed_with_oldest, rows = owed.rows.len(), oldest),
         None => say!(nothing_owed).into(),
     };
-    let mut queue = section(head(say!(queue_heading), aside, ladder, theme));
+    let mut queue = section(head(
+        ("crosspond-queue-head", say!(queue_heading)),
+        aside,
+        ladder,
+        theme,
+    ));
     let shown = match (ladder.touch, open.queue_whole) {
         (true, false) => QUEUE_SHOWN.min(owed.rows.len()),
         _ => owed.rows.len(),
@@ -500,7 +520,12 @@ fn receipts(
     cx: &mut Context<Links>,
 ) -> Div {
     let aside = say!(packets_taken_from_from, from);
-    let mut receipts = section(head(say!(receipts_heading), aside, ladder, theme));
+    let mut receipts = section(head(
+        ("crosspond-receipts-head", say!(receipts_heading)),
+        aside,
+        ladder,
+        theme,
+    ));
     let Some(kept) = open.receipts.ready() else {
         return receipts.child(unread_line(
             ("crosspond-receipts", say!(the_receipts)),
@@ -550,7 +575,12 @@ fn ports(view: &Links, links: &Paged<Listed, Links>, ladder: &Ladder, theme: &Th
         true => say!(each_open_port_and_which, links = counted(links)),
         false => say!(each_open_port_and_links).into(),
     };
-    let mut ports = section(head(say!(ports), aside, ladder, theme));
+    let mut ports = section(head(
+        ("crosspond-ports-head", say!(ports)),
+        aside,
+        ladder,
+        theme,
+    ));
     let mut takes: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for link in links.rows() {
         for role in &link.roles {

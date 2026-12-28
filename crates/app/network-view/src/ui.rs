@@ -80,15 +80,14 @@ fn opens(on: On, place: Elsewhere) -> Option<Div> {
     Some(div().flex().child(open.kind(design::Kind::Outline)))
 }
 
-fn heading(words: impl Into<SharedString>, on: On) -> Stateful<Div> {
-    let words = words.into();
+fn heading(id: &'static str, words: impl Into<SharedString>, on: On) -> Stateful<Div> {
     div()
-        .id(ElementId::Name(format!("network-head-{words}").into()))
+        .id(id)
         .role(Role::Heading)
         .aria_level(3)
         .text_type(on.ladder.body)
         .font_weight(FontWeight::MEDIUM)
-        .child(words)
+        .child(words.into())
 }
 
 fn fact(label: impl Into<SharedString>, value: impl IntoElement, on: On) -> Div {

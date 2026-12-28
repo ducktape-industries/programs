@@ -1602,8 +1602,9 @@ list stands, which the host moves with no draw, says `#[serde(with = "view::undr
 the app keeps the one of a pane that leaves on its own disk, as plain bytes, to open the pane
 where it was for as long as the app runs, and seals the one of each pane that stands open as the app
 goes, to open the next start with it. The time the view last said goes with it, and its ages stand in
-the first picture. So do the answers that what it shows was made of, and they answer its questions in
-the next instance, in every read begun before a node does ("What changed"). So nothing sealed or
+the first picture. So do the words it says ("The language a view speaks"), and the answers that what it
+shows was made of, which answer its questions in the next instance, in every read begun before a node
+does ("What changed"). So nothing sealed or
 private goes in it (a decrypted name, a sealed file's text, the words of a draft in a sealed place):
 keep it `#[serde(skip)]` and read it again, or keep it sealed in the store (files-sealed
 `keep_sealed`). A person's shared settings (files-sealed `Shared`) may go in it: the view's store holds
@@ -1726,9 +1727,10 @@ and only then lets the host answer; another opens the view anew over the same st
 
 ## The language a view speaks
 
-A view says each sentence by its name, and what the sentence says is data. So a language is added, and a line worded
-better, with no edit of a view: the lines we bring stand in the crate's `pack/`, and those a network puts stand in its
-`profile`.
+A view says each sentence by its name, and what the sentence says is data. So a language is added with no edit of a view:
+its lines stand in a file of each crate's `pack/` and come with the program to every network that runs it. A network that
+wants a sentence worded its own way, or a language no program brings, puts lines of its own in its `profile`, and they are
+said there alone.
 
 **What a crate says is in its `pack/` folder.** `pack/en.json` holds the English of each sentence by its name, under
 whether a network may word it, and a file beside it each other language, today `pack/ko.json`, where a name has two texts:
@@ -1773,6 +1775,11 @@ The build fails, naming every line at once, where a language leaves a sentence o
 English that has changed, takes a value the English does not give or leaves out one it shows. So whoever changes a sentence
 changes it in each language we bring, in the same change.
 
+**A language is added by its files alone**: `pack/<tag>.json` in every crate that has a pack, each whole, since
+`tools/check-sentences.py` refuses a language that one pack has and another has not. No code names the languages: the
+views, the programs that answer in words and what identity says before a key signs all read them from their packs. A
+program speaks it from the next time it is Set, and until then in the languages it brought before.
+
 **Code says a sentence by its name.** `say!(save)` is its text, and `say!(left_the_room, who, rooms = left.len())` one with
 values. A name or a value that is wrong does not compile, nor does a count that is no number, and a name nothing says is a
 warning. Where a name is held rather than said, as in a constant or a shortcut, it is a `Words`: `crate::sentences::save`.
@@ -1786,8 +1793,11 @@ warning. Where a name is held rather than said, as in a constant or a shortcut, 
 - **The network's lines are asked for by the kit.** A view with a pack reaches `program` and `store` for them without
   declaring either. It asks `profile` which of the crates it said sentences of have lines, reads those whose revision moved,
   and keeps them on the device, so it opens the next time in the words it closed in. A sentence with no line of the network's
-  is said as the crate brings it. Where the reader's first language is none the view brings, nothing is drawn until the
-  network says whether it has it; a refusal and an unreachable node are such an answer. The view that lays out the
+  is said as the crate brings it. Where the reader's first language is none the view brings, a view that starts says
+  nothing until the network says whether it has it; a refusal and an unreachable node are such an answer. It publishes an
+  empty tree meanwhile: the app puts a newer version in an older one's place only if its first tick publishes a whole tree,
+  and an empty one is whole. The snapshot carries the words the view says (`$words`), so one that goes on from a state says
+  them from its first tick and waits for nothing. The view that lays out the
   person's search window (`Capability::Spotlight`) asks no network and says what its pack brings: it is told what every
   network found, so it may declare nothing that could pass any of it on.
 - **A sentence no network may word** (`no_network_may_word`) says what its crate brings, whatever a network puts: what a
@@ -1804,7 +1814,9 @@ warning. Where a name is held rather than said, as in a constant or a shortcut, 
 - **What no reader is to read otherwise is `as_is!`**: `as_is!("git push {to}", to = address)`. A command to type, a prompt,
   what is sent to an agent and a language's own name stand the same for every reader, since a translated command does not
   run. An id, a glyph's name, a key and what is compared with data are no sentence either: one that followed the language
-  would lose the focus or the link that hangs on it. A log and a panic are for who builds, in English.
+  would lose the focus or the link that hangs on it. So an id is a word of its own beside its label, never a sentence,
+  and a sentence that stands within another in small letters is one of the pack's own (`people_in_text`).
+  A log and a panic are for who builds, in English.
 - **What the manifest shows is a sentence too**: the view's name, its description, its group, and the labels of what it
   creates and of its places. They stand under `the_manifest_says` in `pack/en.json`, and the view writes each as
   `const NAME: &'static str = crate::sentences::chat.english();`. The manifest keeps that English, by which the app and the
@@ -1817,8 +1829,9 @@ warning. Where a name is held rather than said, as in a constant or a shortcut, 
   to be kept, and so read by everyone alike (a post, a commit's message, a policy's name), is said in English:
   `sentence::in_english(|| say!(..))`.
 - **A sentence cannot stay out of the pack unseen.** `tools/check-sentences.py` refuses, on every change (`lint`), a string of
-  words in the code of a crate that has a pack, by file and line. It passes over what no reader sees: a test, a panic
-  and a log (`log_..`, `.._logged`).
+  words in the code of a crate that has a pack, and a sentence whose letters the code changes where it says it
+  (`say!(people).to_lowercase()`), by file and line. It does not see an id made from a sentence. It passes over what no
+  reader sees: a test, a panic and a log (`log_..`, `.._logged`).
 - **A test reads what a reader does.** `cx.simulate_locale(&["ko-KR"])` before the view opens has it speak Korean, and
   `cx.left_in_english(&[..])` is every text and name the frame still says in Latin letters beside those given. A network that
   puts lines is a handler for `Query<profile_contract::Contract>` (`src/tests/speech.rs`); with none, no line is put.

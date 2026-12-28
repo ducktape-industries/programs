@@ -541,17 +541,17 @@ pub(crate) fn here(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Stateful<Di
         .map(|call| call.order())
         .unwrap_or_default();
     others.sort_unstable();
-    let line = |key: String, face: Div, name: String, missing: Option<&'static str>| {
-        let read = match missing {
-            Some(missing) => format!("{name}, {}", missing.to_lowercase()),
-            None => name.clone(),
+    let line = |key: String, face: Div, name: String, is_missing: bool| {
+        let read = match is_missing {
+            true => say!(name_not_connected, name),
+            false => name.clone(),
         };
-        let missing = missing.map(|missing| {
+        let missing = is_missing.then(|| {
             div()
                 .flex_none()
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
-                .child(missing)
+                .child(say!(not_connected))
         });
         div()
             .id(SharedString::from(format!("huddle-here-{key}")))
@@ -571,9 +571,9 @@ pub(crate) fn here(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Stateful<Di
     let faces = view.accounts.faces();
     let seen: Vec<_> = (others.into_iter())
         .map(|who| {
-            let missing = view.is_not_connected(who).then_some(say!(not_connected));
+            let is_missing = view.is_not_connected(who);
             let face = design::face(faces.of(who), ladder.avatar, theme);
-            let line = line(who.to_string(), face, view.name(who), missing);
+            let line = line(who.to_string(), face, view.name(who), is_missing);
             view.once_named(line, who)
         })
         .collect();
@@ -588,5 +588,5 @@ pub(crate) fn here(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Stateful<Di
         .flex()
         .flex_col()
         .children(seen)
-        .child(line("you".to_owned(), yours, say!(you).to_owned(), None))
+        .child(line("you".to_owned(), yours, say!(you).to_owned(), false))
 }

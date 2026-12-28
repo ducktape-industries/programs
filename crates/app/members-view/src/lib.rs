@@ -146,6 +146,14 @@ pub enum Group {
 impl Group {
     pub const ALL: [Group; 3] = [Group::People, Group::Agents, Group::Programs];
 
+    pub fn slug(self) -> &'static str {
+        match self {
+            Group::People => "people",
+            Group::Agents => "agents",
+            Group::Programs => "programs",
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Group::People => say!(people),

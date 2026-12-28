@@ -5,7 +5,7 @@ mod display;
 use crate::told::tell;
 use crate::{Agents, Look};
 use chrono::NaiveDate;
-pub(crate) use display::{calls, key, metrics, tabs};
+pub(crate) use display::{calls, metrics, tabs};
 use harness_contract::{UsageFacet, UsageFacets, UsageRecord, UsageStat, UsageStatRow, UsageSum};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
@@ -145,6 +145,16 @@ pub(crate) enum Table {
 }
 
 impl Table {
+    pub fn word(self) -> &'static str {
+        match self {
+            Table::Models => "models",
+            Table::Tools => "tools",
+            Table::Egress => "network",
+            Table::Reasons => "reasons",
+            Table::Conversations => "conversations",
+        }
+    }
+
     pub const ALL: [Table; 5] = [
         Table::Models,
         Table::Tools,

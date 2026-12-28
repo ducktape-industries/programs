@@ -111,12 +111,8 @@ fn strong(words: impl Into<SharedString>, on: On) -> Div {
         .child(words.into())
 }
 
-fn heading(words: impl Into<SharedString>, on: On) -> Stateful<Div> {
-    let words = words.into();
-    strong(words.clone(), on)
-        .id(ElementId::Name(format!("apps-head-{words}").into()))
-        .role(Role::Heading)
-        .aria_level(3)
+fn heading(id: &'static str, words: impl Into<SharedString>, on: On) -> Stateful<Div> {
+    strong(words, on).id(id).role(Role::Heading).aria_level(3)
 }
 
 fn back(cx: &mut Context<Software>) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {

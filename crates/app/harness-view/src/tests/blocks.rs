@@ -401,7 +401,7 @@ fn the_calls_behind_a_reason_gain_the_one_that_fails_later() {
         ran.clone(),
     ];
     let (mut cx, shared) = page_of_scout(spent(records), "metrics");
-    cx.simulate_click("usage-failures-and-retries-0");
+    cx.simulate_click("usage-reasons-0");
     cx.run_until_parked();
     let shown = |cx: &TestAppContext| {
         [1, 2, 3].map(|event| cx.find(&format!("usage-call-{event}")).is_some())

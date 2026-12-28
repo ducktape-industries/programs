@@ -14,9 +14,9 @@ const NONE: &str = "";
 /// A crate's lines as the network has them, and the revision they were read at.
 pub type Lines = (String, u64, Vec<Wording>);
 
-/// What the network was asked and last answered.
+/// What the network was asked and last answered: the words a view says.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-struct Answer {
+pub(crate) struct Answer {
     languages: Vec<String>,
     own: Vec<String>,
     of: Vec<String>,
@@ -28,7 +28,7 @@ struct Answer {
 pub(crate) struct Reader {
     kept_as: String,
     answer: Answer,
-    /// Whether nothing is drawn until the network answers: the reader's first language is none the view brings.
+    /// Whether the reader's first language is none the view brings, and the network has not answered.
     waits: bool,
     _opens: Task<()>,
     /// The question that stands with the network, once this device said what it answered last time.
@@ -52,10 +52,18 @@ impl App {
             .pack
             .get()
             .filter(|_| self.inner.asks_its_network.get());
-        let reader =
-            pack.map(|pack| self.new(|cx| Reader::opens(pack, &own, languages.clone(), cx)));
+        let said_in = self.inner.said_in.take();
+        let opens = |pack| self.new(|cx| Reader::opens(pack, &own, languages.clone(), said_in, cx));
+        let reader = pack.map(opens);
         self.inner.reader.replace(reader);
         self.inner.locale.replace(languages);
+    }
+
+    /// The words this instance says, for one that goes on from its state.
+    pub(crate) fn words_it_says(&self) -> Option<Answer> {
+        let reader = self.inner.reader.borrow();
+        let answer = reader.as_ref()?.get().answer.clone();
+        answer.spoken.is_some().then_some(answer)
     }
 
     fn speaks(&self, speech: Speech) {
@@ -65,8 +73,8 @@ impl App {
         self.notify();
     }
 
-    /// Whether the view draws nothing yet, since its reader's first language is none it brings and the network has not said
-    /// whether it has that one. Any answer ends it, a refusal and an unreachable node too.
+    /// Whether the network has yet to say if it has the reader's first language, which is none the view brings. Any answer
+    /// ends it, a refusal and an unreachable node too. Until then a view that has drawn nothing publishes an empty tree.
     pub(crate) fn waits_for_its_words(&self) -> bool {
         let reader = self.inner.reader.borrow();
         reader.as_ref().is_some_and(|reader| reader.get().waits)
@@ -99,6 +107,7 @@ impl Reader {
         pack: &'static Pack,
         own: &[&str],
         languages: Vec<String>,
+        said_in: Option<Answer>,
         cx: &mut Context<Self>,
     ) -> Self {
         let spoken: Vec<&str> = own.iter().copied().chain([ENGLISH]).collect();
@@ -119,13 +128,15 @@ impl Reader {
             of: vec![pack.of.to_owned()],
             ..Answer::default()
         };
-        Self {
+        let mut reader = Self {
             kept_as,
             answer,
             waits,
             _opens: opens,
             hears: None,
-        }
+        };
+        reader.goes_on_from(said_in, cx);
+        reader
     }
 
     fn also_says(&mut self, of: impl IntoIterator<Item = String>) {
@@ -138,8 +149,13 @@ impl Reader {
 
     fn goes_on_from(&mut self, kept: Option<Answer>, cx: &mut Context<Self>) {
         let is_the_same = |kept: &Answer| {
-            let Answer { languages, own, .. } = &self.answer;
-            (&kept.languages, &kept.own) == (languages, own)
+            let Answer {
+                languages,
+                own,
+                spoken,
+                ..
+            } = &self.answer;
+            spoken.is_none() && (&kept.languages, &kept.own) == (languages, own)
         };
         let Some(kept) = kept.filter(is_the_same) else {
             return;

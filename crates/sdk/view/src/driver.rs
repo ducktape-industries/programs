@@ -29,6 +29,8 @@ pub(crate) struct Driver<V: View> {
     own_back: Option<u32>,
     // Whether the last draw was of a pane nobody saw, which a debug build draws again as it was.
     drew_still: bool,
+    // Whether the last frame was an empty tree, since the view waits for its words.
+    waits: bool,
 }
 
 /// A scope lowered: where it stands, the path the node there had, the node it has now, and what in
@@ -159,6 +161,7 @@ impl<V: View> Driver<V> {
             drew_unseen: false,
             own_back: None,
             drew_still: false,
+            waits: false,
         }
     }
     pub fn entity(&self) -> Entity<V> {
@@ -187,6 +190,9 @@ impl<V: View> Driver<V> {
     }
 
     fn put_back(&mut self, frame: wire::Frame) {
+        if self.waits {
+            return;
+        }
         let mut patches = frame.patches;
         if let Some(root) = frame.root {
             crate::memo::sent_whole(self.last_root.insert(root));
@@ -511,8 +517,8 @@ impl<V: View> Driver<V> {
         let unseen = inner.draws_unseen.get();
         let drew_unseen = std::mem::replace(&mut self.drew_unseen, unseen);
         let is_first = self.last_root.is_none();
-        let waits = is_first && self.app.waits_for_its_words();
-        let draws = !waits && (self.pane != Pane::Rests || unseen || drew_unseen || is_first);
+        self.waits = is_first && self.app.waits_for_its_words();
+        let draws = !self.waits && (self.pane != Pane::Rests || unseen || drew_unseen || is_first);
         let mut patches = match draws {
             true => self.resized(),
             false => Vec::new(),
@@ -561,8 +567,9 @@ impl<V: View> Driver<V> {
             self.app.notify();
             self.busy = true;
         }
-        let unchanged = lost || waits || (!is_first && patches.is_empty());
+        let unchanged = lost || (!is_first && patches.is_empty());
         let mut root = match (is_first, parts.is_empty() | unchanged) {
+            (true, _) if self.waits => Some(wire::Node::empty()),
             (true, _) => self.last_root.take(),
             (false, true) => None,
             (false, false) => self.keep(&mut patches),

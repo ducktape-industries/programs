@@ -7,6 +7,7 @@ use crate::methods;
 use crate::prelude::*;
 use crate::sentence::{Given, Line, Pack, Written, said_with};
 use crate::testing::{FakeHost, Standings, TestAppContext};
+use crate::wire;
 
 type Asked = methods::Query<Contract>;
 
@@ -70,7 +71,7 @@ pub(crate) const fn in_both(lines: &'static [&'static str]) -> Words {
 }
 
 #[derive(Default, Serialize, Deserialize)]
-struct Letters;
+struct Letters {}
 
 impl View for Letters {
     const NAME: &'static str = "Letters";
@@ -196,7 +197,7 @@ fn nothing_is_drawn_until_the_network_says_whether_it_has_the_language_and_any_a
     let mut cx = opened(&["ja"]);
     cx.host().never::<Asked>();
     cx.open::<Letters>();
-    assert!(cx.texts().is_empty());
+    assert_eq!(cx.root(), &wire::Node::empty());
     let _stands = network.answers(&cx.host(), "ja");
     cx.host().answer_held::<Asked>();
     cx.run_until_parked();
@@ -205,7 +206,7 @@ fn nothing_is_drawn_until_the_network_says_whether_it_has_the_language_and_any_a
     let mut cx = opened(&["ja"]);
     cx.host().never::<Asked>();
     cx.open::<Letters>();
-    assert!(cx.texts().is_empty());
+    assert_eq!(cx.root(), &wire::Node::empty());
     (cx.host()).refuse::<Asked>(methods::refusal::NOT_CONNECTED, "no node");
     cx.host().answer_held::<Asked>();
     cx.run_until_parked();
@@ -214,6 +215,35 @@ fn nothing_is_drawn_until_the_network_says_whether_it_has_the_language_and_any_a
     let mut cx = opened(&["ko"]);
     cx.host().never::<Asked>();
     cx.open::<Letters>();
+    assert_eq!(cx.texts(), ["보내기", "서명", "편지 3통", "닫기"]);
+}
+
+#[test]
+fn a_view_goes_on_in_the_words_of_the_state_it_is_given_and_waits_where_that_has_none() {
+    let mut older = opened(&["ja"]);
+    older.open::<Letters>();
+    let state = older.snapshot().unwrap();
+
+    let network = Network::in_japanese();
+    let mut cx = opened(&["ja"]);
+    cx.host().never::<Asked>();
+    cx.restore::<Letters>(&state).unwrap();
+    assert_eq!(cx.root(), &wire::Node::empty());
+    let _stands = network.answers(&cx.host(), "ja");
+    cx.host().answer_held::<Asked>();
+    cx.run_until_parked();
+    assert_eq!(cx.texts(), ["送信", "Sign", "手紙3通", "Close"]);
+    let state = cx.snapshot().unwrap();
+
+    let mut cx = opened(&["ja"]);
+    cx.host().never::<Asked>();
+    cx.host().never::<methods::StoreGet>();
+    cx.restore::<Letters>(&state).unwrap();
+    assert_eq!(cx.texts(), ["送信", "Sign", "手紙3通", "Close"]);
+
+    let mut cx = opened(&["ko"]);
+    cx.host().never::<Asked>();
+    cx.restore::<Letters>(&state).unwrap();
     assert_eq!(cx.texts(), ["보내기", "서명", "편지 3통", "닫기"]);
 }
 

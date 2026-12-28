@@ -1,9 +1,10 @@
 //! State transfer into a fresh root entity without replaying construction.
 //! The bytes are the view's own serde as the wire's named MessagePack, with what its questions
-//! were last answered and the time it last heard as entries beside it, passed over by code that
-//! knows none of them. A field the view gained since they were written is the one its `Default`
+//! were last answered, the time it last heard and the words it says as entries beside it, passed
+//! over by code that knows none of them. A field the view gained since they were written is the one its `Default`
 //! holds.
 use crate::asks::Answers;
+use crate::speech::Answer;
 use crate::{App, Driver, View, wire};
 use serde::{Deserialize, Serialize};
 
@@ -13,6 +14,13 @@ pub(crate) struct Remembered {
     pub(crate) answers: Answers,
     #[serde(rename = "$time", default)]
     pub(crate) time: Option<u64>,
+    #[serde(
+        rename = "$words",
+        default,
+        with = "crate::borsh_bytes",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(crate) words: Option<Answer>,
 }
 
 impl<V: View> Driver<V> {
@@ -21,6 +29,7 @@ impl<V: View> Driver<V> {
         let remembered = Remembered {
             answers: self.app.inner.memory.answers(),
             time: self.app.inner.time.get(),
+            words: self.app.words_it_says(),
         };
         remembering(view, &remembered)
     }
@@ -31,16 +40,27 @@ impl<V: View> Driver<V> {
     ) -> Result<Self, String> {
         let defaults = wire::try_encode(&V::default())?;
         let view = crate::context::restored_into(&app, || wire::decode_filling(bytes, &defaults))?;
-        if let Ok(Remembered { answers, time }) = wire::decode(bytes) {
+        if let Ok(Remembered {
+            answers,
+            time,
+            words,
+        }) = wire::decode(bytes)
+        {
             app.inner.memory.start_from(answers);
             app.inner.time.set(time);
+            app.inner.said_in.replace(words);
         }
         Ok(Self::dressed_in(app, Some(view), dress))
     }
 }
 
 pub(crate) fn remembering(view: Vec<u8>, remembered: &Remembered) -> Result<Vec<u8>, String> {
-    if remembered.answers.is_empty() && remembered.time.is_none() {
+    let Remembered {
+        answers,
+        time,
+        words,
+    } = remembered;
+    if answers.is_empty() && time.is_none() && words.is_none() {
         return Ok(view);
     }
     let remembered = wire::try_encode(remembered)?;

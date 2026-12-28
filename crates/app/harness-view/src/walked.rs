@@ -54,7 +54,7 @@ impl List {
             List::Failing => of("stats-failing"),
             List::Prices => of("stats-prices"),
             List::Frames => of("context-frames"),
-            List::Ranked(table) => of(&format!("usage-{}", crate::usage::key(table))),
+            List::Ranked(table) => of(&format!("usage-{}", table.word())),
             List::Columns(chart) => of(&format!("usage-{chart}")),
             List::Calls => of("usage-calls"),
             List::Providers => of("providers"),

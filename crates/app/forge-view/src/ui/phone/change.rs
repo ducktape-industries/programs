@@ -1086,7 +1086,10 @@ fn person_row(
     theme: &Theme,
 ) -> AnyElement {
     let name = forge.principal_name(who);
-    let key = format!("forge-details-{}-{word}", who.account().unwrap_or_default());
+    let key = format!(
+        "forge-details-reviewer-{}",
+        who.account().unwrap_or_default()
+    );
     let wearer = forge.faces().by(who);
     Row::titled(id(key.clone()), name)
         .lead(design::face(wearer, ladder.avatar_inline, theme))

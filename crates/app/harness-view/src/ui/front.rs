@@ -122,7 +122,7 @@ fn lines(lines: &[Line], each: &str, look: &Look, cx: &Context<Front>) -> Vec<Me
 }
 
 fn more(
-    of: &str,
+    (of, named): (&str, &'static str),
     shelf: Shelf,
     listed: &Listed,
     look: &Look,
@@ -132,7 +132,7 @@ fn more(
         let press = wants(Wants::More(shelf), cx);
         let id = SharedString::from(format!("work-{of}-more"));
         let button = design::button(id, say!(show_more), &look.ladder, &look.theme, press)
-            .named(say!(show_more_of, of))
+            .named(named)
             .small();
         div()
             .id(format!("work-{of}-more-line"))
@@ -494,7 +494,13 @@ impl Front {
             .when(self.read.hour.is_some(), |rows| rows.min_h(tall))
             .children(refused)
             .children(lines(&finished.lines, LISTED, look, cx))
-            .children(more("finished", Shelf::Finished, finished, look, cx));
+            .children(more(
+                ("finished", say!(show_more_finished)),
+                Shelf::Finished,
+                finished,
+                look,
+                cx,
+            ));
         let said = say!(count_finished, count = finished.count);
         let within = Some(say!(in_last_24_hours).to_owned());
         let head = section_head("finished", said, within, look);
@@ -529,7 +535,13 @@ impl Front {
             section()
                 .child(head)
                 .children(lines(&waiting.lines, LISTED, look, cx))
-                .children(more("waiting", Shelf::Waiting, waiting, look, cx)),
+                .children(more(
+                    ("waiting", say!(show_more_waiting)),
+                    Shelf::Waiting,
+                    waiting,
+                    look,
+                    cx,
+                )),
         )
     }
 }

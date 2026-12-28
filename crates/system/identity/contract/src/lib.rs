@@ -7,7 +7,6 @@ mod invites;
 pub mod mock;
 pub mod name;
 pub mod view;
-mod warning;
 
 use std::collections::BTreeSet;
 
@@ -24,7 +23,6 @@ pub use invites::invite_proven;
 use program::{BlobId, Scheme};
 pub use program::{Ownership, Party};
 pub use store::{PageRequest, PageResponse, PageRows};
-pub use warning::warning;
 
 pub const USER_CREATED_KIND: &str = "user-created";
 

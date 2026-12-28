@@ -20,9 +20,9 @@ def checked(files):
             file = root / "crates" / path
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(source)
-            crate = pathlib.Path(*pathlib.Path(path).parts[:2])
+            crate = next(folder.parent for folder in file.parents if folder.name in ("pack", "src"))
             draws = "[dependencies]\nview = { workspace = true }\n" if crate.name.endswith("-view") else ""
-            (root / "crates" / crate / "Cargo.toml").write_text(draws)
+            (crate / "Cargo.toml").write_text(draws)
         ended = subprocess.run([sys.executable, str(root / "tools" / CHECK.name)], stdout=subprocess.PIPE, text=True)
         return ended.returncode, ended.stdout.splitlines()
 
@@ -67,9 +67,15 @@ code, said = checked({"app/forge-view/src/lib.rs": 'impl View for Forge {}\ncons
 assert code == 1, f"a view with no pack: {said}"
 code, said = checked({"app/forge/src/lib.rs": 'const A: &str = "Open changes";\n'})
 assert code == 0, f"a crate that draws nothing: {said}"
-code, said = checked({**PACK, "sdk/newest-view/pack/en.json": "{}", "app/rooms-view/src/lib.rs": VIEW})
-assert code == 1 and said[0] == "crates/sdk/newest-view/pack: no ko.json", f"a language one pack leaves out: {said}"
+for crate in ("sdk/newest-view", "system/identity/warning"):
+    code, said = checked({**PACK, f"{crate}/pack/en.json": "{}", "app/rooms-view/src/lib.rs": VIEW})
+    assert code == 1 and said[0] == f"crates/{crate}/pack: no ko.json", f"a language one pack leaves out: {said}"
 REFUSES = 'fn refused() -> Error {\n    invalid(/*HERE*/"this room is closed")\n}\n'
 passes("what a program refuses with", REFUSES, path="app/rooms/src/lib.rs")
 is_named("what a founding refuses with", REFUSES, path="sdk/founding-procedure/src/lib.rs")
+for recased in ("group.label().to_lowercase()", "say!(people).to_uppercase()", "row.words().0.to_lowercase()"):
+    source = VIEW + f"fn id(group: Group) -> String {{\n    {recased}\n}}\n"
+    code, said = checked({**PACK, "app/rooms-view/src/lib.rs": source})
+    assert code == 1 and said[0].startswith("crates/app/rooms-view/src/lib.rs:5: a sentence in other letters"), f"{recased}: {said}"
+passes("data in other letters", "fn starts(name: &str) -> String {\n    name.trim().to_lowercase()\n}\n")
 print("a word in a view's code is named by its line, and nothing else is")

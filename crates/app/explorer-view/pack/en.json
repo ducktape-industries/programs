@@ -53,6 +53,7 @@
     "commit_in_text": "commit",
     "copy_link": "Copy link",
     "declares": "Declares",
+    "device_in_text": "device {index}",
     "device_index": "Device {index}",
     "devices": "{account, plural, one {# device} other {# devices}}",
     "devices_heading": "Devices",

@@ -315,17 +315,22 @@ fn amounts(
     let (here, gone) = (stowage.here.bytes, stowage.gone.bytes);
     let shown = match (gives, kept.copies) {
         (true, _) => vec![
-            (say!(back_on_this_node), here, ""),
-            (say!(only_in_storage), gone, say!(off_this_nodes_disk)),
+            ("back", say!(back_on_this_node), here, ""),
+            (
+                "gone",
+                say!(only_in_storage),
+                gone,
+                say!(off_this_nodes_disk),
+            ),
         ],
-        (false, 0) => vec![(say!(on_this_node), here, "")],
+        (false, 0) => vec![("here", say!(on_this_node), here, "")],
         (false, _) => vec![
-            (say!(in_storage), gone, say!(off_this_nodes_disk)),
-            (say!(not_moved_yet), here, say!(still_on_this_node)),
+            ("gone", say!(in_storage), gone, say!(off_this_nodes_disk)),
+            ("here", say!(not_moved_yet), here, say!(still_on_this_node)),
         ],
     };
-    let figures = shown.iter().map(|&(label, amount, note)| {
-        let id = SharedString::from(format!("nodes-storages-{label}"));
+    let figures = shown.iter().map(|&(of, label, amount, note)| {
+        let id = SharedString::from(format!("nodes-storages-{of}"));
         let figure = design::figure(id, label, bytes(amount), ladder, theme);
         match note.is_empty() || amount == 0 {
             true => figure.into_any_element(),
@@ -340,7 +345,7 @@ fn amounts(
     };
     let stands = doing.iter().any(|doing| matches!(doing, Doing::Stopped(_)));
     if moves && !stands {
-        let share = parts::share(shown[0].1, here + gone);
+        let share = parts::share(shown[0].2, here + gone);
         let colour = theme.foreground;
         let bar = design::bar(
             "nodes-storages-moved",

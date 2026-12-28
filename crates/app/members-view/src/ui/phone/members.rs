@@ -265,7 +265,7 @@ fn line(
 }
 
 fn group_head(group: Group, count: &str, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let id = format!("members-group-{}", group.label().to_lowercase());
+    let id = format!("members-group-{}", group.slug());
     design::section_head(id, group.label(), ladder, theme)
         .child(count.to_owned())
         .into_any_element()

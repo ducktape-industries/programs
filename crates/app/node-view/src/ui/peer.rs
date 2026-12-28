@@ -118,8 +118,8 @@ pub(super) fn head(
     let mut caption = Vec::new();
     caption.push(match (this, node.validator) {
         (true, _) => say!(this_node_in_text).to_owned(),
-        (false, true) => say!(validator).to_lowercase(),
-        (false, false) => say!(resident).to_lowercase(),
+        (false, true) => say!(validator_in_text).to_owned(),
+        (false, false) => say!(resident_in_text).to_owned(),
     });
     match (&cells.status, cells.signed) {
         (Status::Quiet { since: Some(since) }, _) => {

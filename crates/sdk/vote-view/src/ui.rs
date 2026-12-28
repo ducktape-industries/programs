@@ -27,7 +27,7 @@ fn group() -> Div {
 }
 
 fn heading(words: SharedString, vote: &Vote, ladder: &Ladder) -> Stateful<Div> {
-    let id = format!("vote-head-{words}-{}", vote.id);
+    let id = format!("vote-head-{}", vote.id);
     div()
         .id(ElementId::Name(id.into()))
         .role(Role::Heading)

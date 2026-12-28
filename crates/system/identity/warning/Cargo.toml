@@ -6,8 +6,11 @@ license.workspace = true
 
 [lib]
 crate-type = ["cdylib"]
-test = false
 
 [dependencies]
 describe = { path = "../../../sdk/describe" }
 identity-contract = { path = "../contract" }
+sentence = { path = "../../../sdk/sentence" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }

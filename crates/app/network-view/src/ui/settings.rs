@@ -61,10 +61,10 @@ fn row(on: On, setting: Setting) -> Row {
 
 pub fn side(on: On, chosen: Option<&Place>, cx: &mut Context<Operations>) -> Stateful<Div> {
     let listed = on.view.listed();
-    let groups = GROUPS.into_iter().map(|(name, settings)| {
+    let groups = GROUPS.into_iter().map(|(id, name, settings)| {
         let listed = listed.iter().filter(|each| settings.contains(each));
         let rows: Vec<Row> = listed.map(|setting| row(on, *setting)).collect();
-        (Some(name.said()), rows)
+        (Some((id, name.said())), rows)
     });
     let groups = groups.filter(|(_, rows)| !rows.is_empty()).collect();
     list::side(on, chosen, groups, cx)

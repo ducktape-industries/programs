@@ -99,6 +99,7 @@
     "name_left_only_you_are": "{name} left, only you are here",
     "name_left_people": "{name} left, {people}",
     "name_let_in": "{name} let in",
+    "name_not_connected": "{name}, not connected",
     "name_s_screen": "{name}'s screen",
     "name_stopped_sharing": "{name} stopped sharing",
     "name_turned_away": "{name} turned away",

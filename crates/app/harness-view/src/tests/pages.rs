@@ -87,7 +87,7 @@ fn a_ranges_figures_stand_until_the_next_ranges_are_read() {
     let said = said_on(&cx, "usage-figures", &of_the_week[0]);
     assert!(!said.is_empty());
     holds(&net, of_the_figures);
-    presses(&mut cx, &["usage-span-24hours"]);
+    presses(&mut cx, &["usage-span-24h"]);
     let turning = pages_in(&cx, "usage-figures");
     assert_eq!(turning.len(), 2, "{turning:?}");
     assert_eq!(turning[..1], of_the_week);
@@ -125,7 +125,7 @@ fn the_tab_counts_the_calls_the_figures_under_it_do() {
     presses(&mut cx, &["agent-12"]);
     assert!(cx.has_text("Calls · 2"), "{:?}", cx.texts());
     holds(&net, of_the_tabs_count);
-    presses(&mut cx, &["usage-span-24hours"]);
+    presses(&mut cx, &["usage-span-24h"]);
     for text in ["0 of 1 model and tool call", "Calls · 1"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -137,7 +137,7 @@ fn a_range_that_is_refused_says_why_where_the_last_ones_figures_stood() {
     presses(&mut cx, &["agent-12"]);
     let of_the_week = pages_in(&cx, "usage-figures");
     net.borrow_mut().refuses = Some(of_the_figures);
-    presses(&mut cx, &["usage-span-24hours"]);
+    presses(&mut cx, &["usage-span-24h"]);
     let turned = pages_in(&cx, "usage-figures");
     assert_eq!(turned.len(), 1, "{turned:?}");
     assert_ne!(turned, of_the_week);
@@ -152,7 +152,7 @@ fn a_range_that_is_refused_says_why_where_the_last_ones_figures_stood() {
 #[test]
 fn calls_that_are_refused_over_those_of_another_range_say_why() {
     let (mut cx, net) = seated(Net::default(), EDDY);
-    let to_the_figures = ["agent-tab-metrics", "usage-span-24hours"];
+    let to_the_figures = ["agent-tab-metrics", "usage-span-24h"];
     presses(&mut cx, &["agent-12", "agent-tab-calls"]);
     presses(&mut cx, &to_the_figures);
     net.borrow_mut().refuses = Some(of_the_calls);
@@ -418,7 +418,7 @@ fn the_dates_of_a_range_have_room_for_a_whole_date() {
         let (mut cx, _) = seated(Net::default(), EDDY);
         cx.simulate_touch(phone);
         cx.run_until_parked();
-        presses(&mut cx, &["agent-12", "usage-span-Custom"]);
+        presses(&mut cx, &["agent-12", "usage-span-custom"]);
         for date in ["usage-from", "usage-to"] {
             let field = cx.style(date);
             let words = A_DATE_IN_EMS_OF_INTER * drawn(field.text.font_size);

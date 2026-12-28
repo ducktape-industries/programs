@@ -25,7 +25,11 @@ fn waits(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
     let lead = say!(code_this_one_runs_now_asks);
     let asks = row.asks().into_iter();
     let waits = group()
-        .child(heading(say!(not_allowed_on_node_yet), on))
+        .child(heading(
+            "apps-head-not-allowed",
+            say!(not_allowed_on_node_yet),
+            on,
+        ))
         .child(design::quiet(lead, theme))
         .children(asks.map(|words| hosting_view::asked(words, ladder)));
     if let Some(why) = row.unnamed() {
@@ -57,7 +61,11 @@ fn undecided(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
         return None;
     }
     let undecided = group()
-        .child(heading(say!(on_computers_people_add), on))
+        .child(heading(
+            "apps-head-by-itself",
+            say!(on_computers_people_add),
+            on,
+        ))
         .child(design::quiet(say!(it_works_on_computer_once), on.theme));
     let pack = &on.shelf.pack;
     if let Some(vote) = pack.vote_allowing(row) {
@@ -230,7 +238,7 @@ pub fn pane(on: On, app: &str, by: Named, cx: &mut Context<Software>) -> Statefu
     let about = offer.map(|offer| {
         let words = div().text_type(ladder.secondary);
         design::section(theme)
-            .child(heading(say!(about), on))
+            .child(heading("apps-head-about", say!(about), on))
             .child(words.child(offer.summary.clone()))
     });
     scrolls("apps-detail")

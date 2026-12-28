@@ -112,7 +112,11 @@ pub fn groups(on: On, app: &str, cx: &mut Context<Software>) -> Vec<Div> {
     let lands = match &update.stands {
         Stands::Lands(at) => Some(
             group()
-                .child(heading(say!(updates_at, at = when(on, *at)), on))
+                .child(heading(
+                    "apps-head-updates",
+                    say!(updates_at, at = when(on, *at)),
+                    on,
+                ))
                 .child(design::quiet(say!(until_then_it_runs_as), on.theme)),
         ),
         _ => None,

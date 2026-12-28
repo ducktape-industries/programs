@@ -252,7 +252,7 @@ fn says(on: On, cx: &mut Context<Software>) -> Div {
         .placeholder(say!(in_sentence))
         .on_change(changed);
     group()
-        .child(heading(say!(what_it_brings), on))
+        .child(heading("apps-head-brings", say!(what_it_brings), on))
         .child(design::field(input, on.ladder, on.theme).into_element())
         .child(design::quiet(
             say!(whoever_approves_reads_this_left),
@@ -296,7 +296,8 @@ pub fn pane(on: On, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {
         false => say!(one_vote_for_everything_ticked),
     };
     let rows: Vec<Stateful<Div>> = items.into_iter().map(|item| row(on, item, cx)).collect();
-    let listed = (!is_empty).then(|| counted(on, say!(what_changes), rows.len()).aria_level(3));
+    let listed = (!is_empty)
+        .then(|| counted(on, ("apps-group-changes", say!(what_changes)), rows.len()).aria_level(3));
     let top = design::section(on.theme)
         .child(detail::head(on, by, title, (news, Tone::Quiet), None))
         .child(design::quiet(about, on.theme));
@@ -317,7 +318,7 @@ pub fn pane(on: On, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {
         let lines = not_in_it.into_iter();
         let lines = lines.map(|line| design::quiet(line, on.theme));
         design::section(on.theme)
-            .child(heading(say!(not_in_it), on))
+            .child(heading("apps-head-not-in-it", say!(not_in_it), on))
             .children(lines)
     });
     let asks = checked.and_then(|checked| on.shelf.pack.asks_with(checked));

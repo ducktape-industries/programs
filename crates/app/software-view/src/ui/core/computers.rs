@@ -50,8 +50,11 @@ fn row(on: On, core: &Core, place: &Place, (at, computer): (usize, &Computer)) -
 pub fn listed(on: On, core: &Core, place: &Place) -> Vec<AnyElement> {
     let computers = super::computers(core, place);
     let name = match place {
-        Place::Halo => say!(computers_that_run_only_halo),
-        _ => say!(computers),
+        Place::Halo => (
+            "apps-group-halo-computers",
+            say!(computers_that_run_only_halo),
+        ),
+        _ => ("apps-group-computers", say!(computers)),
     };
     let head = counted(on, name, computers.len()).aria_level(3);
     if computers.is_empty() {

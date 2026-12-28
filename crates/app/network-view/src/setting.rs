@@ -16,12 +16,14 @@ pub enum Setting {
     Logo,
 }
 
-pub const GROUPS: [(Words, &[Setting]); 4] = [
+pub const GROUPS: [(&str, Words, &[Setting]); 4] = [
     (
+        "network-group-people",
         crate::sentences::who_joins_and_reads,
         &[Setting::Door, Setting::MostMembers, Setting::Reading],
     ),
     (
+        "network-group-runs",
         crate::sentences::how_it_runs,
         &[
             Setting::BlockTime,
@@ -30,8 +32,16 @@ pub const GROUPS: [(Words, &[Setting]); 4] = [
             Setting::Web,
         ],
     ),
-    (crate::sentences::new_versions, &[Setting::Following]),
-    (crate::sentences::how_it_looks, &[Setting::Logo]),
+    (
+        "network-group-versions",
+        crate::sentences::new_versions,
+        &[Setting::Following],
+    ),
+    (
+        "network-group-looks",
+        crate::sentences::how_it_looks,
+        &[Setting::Logo],
+    ),
 ];
 
 impl Setting {

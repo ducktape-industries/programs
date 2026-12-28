@@ -97,8 +97,7 @@ fn button(
         })
     };
     let busy = &on.view.busy;
-    let id = label.to_lowercase().replace(' ', "-");
-    let id = format!("{id}-{}", network.key());
+    let id = format!("{}-{}", act.word(), network.key());
     let button = design::button(
         ElementId::Name(id.into()),
         label,

@@ -116,7 +116,7 @@ fn custom_dates_read_their_range_and_a_wrong_one_says_why() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
-    cx.simulate_click("usage-span-Custom");
+    cx.simulate_click("usage-span-custom");
     cx.run_until_parked();
     cx.simulate_input("usage-from", "2025-10-08");
     cx.simulate_input("usage-to", "2025-10-10");
@@ -127,7 +127,7 @@ fn custom_dates_read_their_range_and_a_wrong_one_says_why() {
     cx.simulate_click("usage-apply");
     cx.run_until_parked();
     assert!(cx.has_text(PROBLEM), "{:?}", cx.texts());
-    cx.simulate_click("usage-span-7days");
+    cx.simulate_click("usage-span-7d");
     cx.run_until_parked();
     assert!(!cx.has_text(PROBLEM), "{:?}", cx.texts());
 }

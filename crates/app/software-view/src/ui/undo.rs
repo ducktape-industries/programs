@@ -42,7 +42,7 @@ pub fn last_update(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div>
     let before = on.shelf.pack.may_go_back(app)?;
     let undo = on.view.shown(app)?.as_ref().ok()?.undo.as_ref()?;
     let last = group()
-        .child(heading(say!(last_update), on))
+        .child(heading("apps-head-last-update", say!(last_update), on))
         .children(facts(on, app, before));
     let quiet = |words: String| design::quiet(words, on.theme);
     if let Some(why) = &undo.no_way_back {

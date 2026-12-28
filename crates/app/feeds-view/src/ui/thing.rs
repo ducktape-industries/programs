@@ -7,12 +7,12 @@ use super::parts::{column, pressed, verbs};
 use super::{Look, empty, parts, picker};
 use crate::{Feeds, words};
 
-const SAID: [Part; 5] = [
-    Part::At,
-    Part::State,
-    Part::Who,
-    Part::Created,
-    Part::Changed,
+const SAID: [(&str, Part); 5] = [
+    ("feeds-fact-date", Part::At),
+    ("feeds-fact-state", Part::State),
+    ("feeds-fact-who", Part::Who),
+    ("feeds-fact-created", Part::Created),
+    ("feeds-fact-changed", Part::Changed),
 ];
 
 pub(super) fn page(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
@@ -43,9 +43,9 @@ fn whole(held: &Held, feed: &Feed, look: Look, cx: &mut Context<Feeds>) -> AnyEl
         let said = words::about(held, look.year);
         design::quiet(said, look.theme)
     });
-    let facts = SAID.into_iter().filter_map(|part| {
+    let facts = SAID.into_iter().filter_map(|(id, part)| {
         let said = words::part(thing, part, look.year);
-        (!said.is_empty()).then(|| picker::fact(words::part_name(part), said, look))
+        (!said.is_empty()).then(|| picker::fact(id, words::part_name(part), said, look))
     });
     let words = (!thing.words.is_empty()).then(|| div().child(thing.words.clone()));
     let opens = (!thing.link.is_empty()).then(|| {

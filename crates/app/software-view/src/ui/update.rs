@@ -34,7 +34,11 @@ fn together(on: On, checked: &Checked, app: &str) -> Option<Div> {
         design::fact(offer.title.clone(), words, on.ladder, on.theme)
     });
     let each: Vec<Div> = each.collect();
-    (!each.is_empty()).then(|| group().child(heading(head, on)).children(each))
+    (!each.is_empty()).then(|| {
+        group()
+            .child(heading("apps-head-together", head, on))
+            .children(each)
+    })
 }
 
 fn waits_words(on: On, app: &str) -> Option<String> {
@@ -134,7 +138,11 @@ fn lands(on: On, app: &str, at: u64, cx: &mut Context<Software>) -> Div {
         design::fact(offer.title.clone(), words, on.ladder, on.theme)
     });
     group()
-        .child(heading(format!("{comes} {}", when(on, at)), on))
+        .child(heading(
+            "apps-head-comes",
+            format!("{comes} {}", when(on, at)),
+            on,
+        ))
         .children(says.map(|words| design::quiet(words, on.theme)))
         .children(rows)
         .child(taking_back(on, app, cx))
@@ -147,7 +155,7 @@ fn changes_otherwise(on: On, app: &str, cx: &mut Context<Software>) -> Option<Di
     let head = say!(does_at, does, at = when(on, coming.at));
     Some(
         group()
-            .child(heading(head, on))
+            .child(heading("apps-head-comes", head, on))
             .child(design::quiet(say!(until_then_it_runs_as), on.theme))
             .child(taking_back(on, app, cx)),
     )
@@ -170,7 +178,11 @@ pub fn allows(on: On, asks: &BTreeMap<String, Row>) -> Div {
         design::fact(on.shelf.title(app).to_owned(), asks, ladder, theme)
     });
     group()
-        .child(heading(say!(newly_allowed_on_node), on))
+        .child(heading(
+            "apps-head-newly-allowed",
+            say!(newly_allowed_on_node),
+            on,
+        ))
         .child(design::quiet(lead, theme))
         .children(each)
 }

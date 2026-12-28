@@ -193,12 +193,20 @@ fn what_changes(on: On, setting: Setting) -> Option<Div> {
             say!(people_with_account_here_and_this),
         ),
     };
-    Some(group().child(heading(head, on)).child(quiet(words, on)))
+    Some(
+        group()
+            .child(heading("network-head-changes", head, on))
+            .child(quiet(words, on)),
+    )
 }
 
 fn still_open(on: On, setting: Setting) -> Option<Div> {
     let says_so = setting == Setting::Reading && on.network.answers_its_own_alone();
-    let head = heading(say!(still_open_to_people_here), on);
+    let head = heading(
+        "network-head-still-open",
+        say!(still_open_to_people_here),
+        on,
+    );
     says_so.then(|| {
         group()
             .child(head)
@@ -269,7 +277,11 @@ pub fn sections(on: On, setting: Setting, cx: &mut Context<Operations>) -> Vec<D
         return vec![top.children(starts)];
     }
     let other = starts.map(|starts| {
-        let head = heading(say!(propose_something_else), on);
+        let head = heading(
+            "network-head-something-else",
+            say!(propose_something_else),
+            on,
+        );
         group().child(head).child(starts)
     });
     [top].into_iter().chain(votes).chain(other).collect()

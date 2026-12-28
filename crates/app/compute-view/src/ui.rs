@@ -28,6 +28,7 @@ fn add_computer(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
 fn queued_runs(board: &Board) -> Runs<'_> {
     let count = design::grouped(board.queued.len() as u64);
     Runs {
+        id: "runs-queued",
         title: say!(queued),
         count: match board.queued_more {
             true => say!(oldest_count, count),
@@ -53,6 +54,7 @@ fn running_count(board: &Board) -> String {
 }
 
 struct Runs<'a> {
+    id: &'static str,
     title: &'static str,
     count: String,
     empty: &'static str,
@@ -61,6 +63,7 @@ struct Runs<'a> {
 
 fn running_runs(offer: &Offer) -> Runs<'_> {
     Runs {
+        id: "runs-running",
         title: say!(running),
         count: counted(offer.running.len(), offer.running_more),
         empty: say!(this_node_runs_nothing_now),
@@ -407,13 +410,7 @@ fn runs_section(
     theme: &Theme,
     cx: &mut Context<Compute>,
 ) -> Div {
-    let head = design::section_head(
-        ElementId::Name(format!("runs-{}", runs.title).into()),
-        runs.title,
-        ladder,
-        theme,
-    )
-    .child(runs.count);
+    let head = design::section_head(runs.id, runs.title, ladder, theme).child(runs.count);
     let mut shown = div().flex().flex_col().child(head);
     if runs.listed.is_empty() {
         return shown.child(

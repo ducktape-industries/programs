@@ -1,6 +1,6 @@
 # profile
 
-`ducktape-industries/profile` is a network's own profile: named entries, each a text or a blob the program holds, such as the network's logo. Every ducktape network founds it under the same id (`crates/sdk/founding/founding.toml`), so an app reads any network's logo the way it reads its own. It also keeps the network's own words for what its screens say, in any language. The members of the network's owners group (ownership's `Owners`) write the entries, and with whom they let in the words; anyone reads both.
+`ducktape-industries/profile` is a network's own profile: named entries, each a text or a blob the program holds, such as the network's logo. Every ducktape network founds it under the same id (`crates/sdk/founding/founding.toml`), so an app reads any network's logo the way it reads its own. It also keeps what the network words its own way in its screens. The members of the network's owners group (ownership's `Owners`) write the entries, and with whom they let in the words; anyone reads both.
 
 ## The network mark
 
@@ -24,7 +24,7 @@ A new kind of information is a new name added at the end of that table. A name i
 
 ## The network's own words
 
-A view brings what it says in the languages of its crate's `pack/` folder (view SDK README, "The language a view speaks"). A network puts its own line for any of those sentences, in any language Unicode's CLDR knows, and every view says it from then on: a language is added, or a sentence worded better, with no build and no update of the app.
+A view brings what it says in the languages of its crate's `pack/` folder (view SDK README, "The language a view speaks"). They come with the program to every network that runs it, so a language for everyone is a file more in each pack and nothing here. A network that wants a sentence worded its own way, or a language its programs do not bring, in any that Unicode's CLDR knows, puts lines of its own here. Every view it runs says them from then on, with no build and no update of the app, and no other network does.
 
 A line is kept by its language, the crate whose pack has the sentence, the sentence's name there and the English it was put for. The English is part of the place, so a changed sentence is never said with the translation of the old one, and lines for both stand side by side while views built from either run. What a running view says, in English and by name, is the section `ducktape.words` of its code, which programs' `Carried` answers: a line of JSON for each crate it draws with, and one for what its manifest shows (`chat-view/manifest`), its name among them.
 

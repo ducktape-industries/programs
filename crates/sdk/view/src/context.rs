@@ -89,6 +89,8 @@ pub(crate) struct AppState {
     pub asks_its_network: Cell<bool>,
     pub speech: RefCell<crate::sentence::Speech>,
     pub reader: RefCell<Option<Entity<crate::speech::Reader>>>,
+    /// The words the state this instance goes on from was said in, until its reader is known.
+    pub said_in: RefCell<Option<crate::speech::Answer>>,
     pub animation_frames: RefCell<Vec<(u64, AnimationFrameCallback)>>,
     pub next_animation_frame: Cell<u64>,
     pub event_at: Cell<Option<std::time::Duration>>,
@@ -219,6 +221,7 @@ impl App {
                 asks_its_network: Cell::default(),
                 speech: RefCell::default(),
                 reader: RefCell::default(),
+                said_in: RefCell::default(),
                 animation_frames: RefCell::default(),
                 next_animation_frame: Cell::new(0),
                 event_at: Cell::new(None),

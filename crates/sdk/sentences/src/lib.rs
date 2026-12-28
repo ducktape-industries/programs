@@ -369,6 +369,30 @@ mod tests {
     }
 
     #[test]
+    fn a_language_is_added_by_its_file_alone() {
+        let english =
+            open(r#"{"left": "{by} left {rooms, plural, one {# room} other {# rooms}}"}"#);
+        let said = |line: &str| {
+            let over = "{by} left {rooms, plural, one {# room} other {# rooms}}";
+            serde_json::json!({ "left": [over, line] }).to_string()
+        };
+        let korean = said("{by, particle, 이/가} 방 {rooms}개에서 나갔습니다");
+        let polish =
+            said("{by} opuszcza {rooms, plural, one {# pokój} few {# pokoje} other {# pokoi}}");
+        let packs = [("en", &*english), ("ko", &*korean), ("pl", &*polish)];
+        let names = |module: &str| {
+            let code = module.lines().skip_while(|line| *line != "];").skip(1);
+            let code = code.map(|line| line.split("kit::Line {").next().unwrap().to_owned());
+            code.collect::<Vec<_>>()
+        };
+        let [two, three] = [2, 3].map(|languages| built(&packs[..languages]).unwrap());
+        assert_eq!(names(&two.module), names(&three.module));
+        assert!(!two.module.contains("pokoje") && three.module.contains("pokoje"));
+        let words: serde_json::Value = serde_json::from_str(&three.words).unwrap();
+        assert_eq!(words["languages"], serde_json::json!(["en", "ko", "pl"]));
+    }
+
+    #[test]
     fn a_sentence_says_whether_a_network_may_word_it_and_says_it_once() {
         let unsaid = r#"{"a_network_may_word": {}, "no_network_may_word": {}, "save": "Save"}"#;
         assert!(wrong(&[("en", unsaid)]).contains("unknown field `save`"));

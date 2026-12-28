@@ -231,6 +231,10 @@
     "Declares",
     "선언"
   ],
+  "device_in_text": [
+    "device {index}",
+    "기기 {index}"
+  ],
   "device_index": [
     "Device {index}",
     "기기 {index}"

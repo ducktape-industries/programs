@@ -202,21 +202,20 @@ fn row(
 }
 
 /// `after_others` that run too: the last group of them holds the rest, not all.
-fn group_name(group: Group, after_others: bool) -> &'static str {
+fn group_named(group: Group, after_others: bool) -> (&'static str, &'static str) {
     match group {
-        Group::Nodes => say!(nodes),
-        Group::Updates => say!(new_versions),
-        Group::NotAllowed => say!(not_allowed_yet),
-        Group::Running if after_others => say!(also_running),
-        Group::Running => say!(running),
-        Group::ToAdd => say!(to_add),
-        Group::Views => say!(views),
+        Group::Nodes => ("apps-group-nodes", say!(nodes)),
+        Group::Updates => ("apps-group-updates", say!(new_versions)),
+        Group::NotAllowed => ("apps-group-not-allowed", say!(not_allowed_yet)),
+        Group::Running if after_others => ("apps-group-running", say!(also_running)),
+        Group::Running => ("apps-group-running", say!(running)),
+        Group::ToAdd => ("apps-group-to-add", say!(to_add)),
+        Group::Views => ("apps-group-views", say!(views)),
     }
 }
 
 /// The head over rows, with how many there are.
-pub fn counted(on: On, name: &'static str, count: usize) -> Stateful<Div> {
-    let id = format!("apps-group-{name}");
+pub fn counted(on: On, (id, name): (&'static str, &'static str), count: usize) -> Stateful<Div> {
     design::section_head(id, name, on.ladder, on.theme)
         .flex_shrink_0()
         .child(design::grouped(count as u64))
@@ -310,7 +309,7 @@ fn shelf_list(
         .iter()
         .any(|(group, _)| matches!(group, Group::Updates | Group::NotAllowed));
     for (group, listed) in groups {
-        list = list.child(counted(on, group_name(group, after_others), listed.len()));
+        list = list.child(counted(on, group_named(group, after_others), listed.len()));
         for place in listed {
             list = list.child(row(on, &place, chosen, (&items, index)));
             index += 1;

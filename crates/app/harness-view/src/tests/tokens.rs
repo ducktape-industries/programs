@@ -384,7 +384,7 @@ fn a_months_agent_leads_to_its_metrics_over_the_same_30_days() {
     let (mut cx, _) = seated(seven_million_in_a_month_after_two_in_the_one_before(), EDDY);
     press(&mut cx, "stats-range-month");
     press(&mut cx, "stats-figures");
-    let picked = &cx.interactivity("usage-span-30days").aria;
+    let picked = &cx.interactivity("usage-span-30d").aria;
     assert_eq!(picked.toggled, ON, "{:?}", cx.texts());
 }
 

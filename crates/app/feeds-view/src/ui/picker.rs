@@ -227,14 +227,18 @@ fn list(
 }
 
 /// A line of the same shape that says what it is and opens nothing.
-pub(super) fn fact(named: &'static str, said: String, look: Look) -> Stateful<Div> {
+pub(super) fn fact(
+    id: &'static str,
+    named: &'static str,
+    said: String,
+    look: Look,
+) -> Stateful<Div> {
     let theme = look.theme;
     let name = div()
         .flex_none()
         .w(NAMES_ACROSS)
         .text_color(theme.muted)
         .child(named);
-    let id = SharedString::from(format!("feeds-fact-{}", named.to_lowercase()));
     div()
         .id(id)
         .w_full()

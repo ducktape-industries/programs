@@ -137,7 +137,7 @@ pub(crate) fn tabs(
                 _ => tab.label().to_owned(),
             };
             let click = items.click(index);
-            let id = SharedString::from(format!("agent-tab-{}", tab.label().to_lowercase()));
+            let id = SharedString::from(format!("agent-tab-{}", tab.word()));
             items.placed(
                 index,
                 design::tab(id, label, tab == picked, ladder, theme, click),
@@ -157,7 +157,7 @@ fn range_bar(
     let picked = Span::ALL.iter().position(|span| *span == state.span);
     let pick = cx.listener(|view: &mut Agents, span: &Span, _, cx| view.usage_span(*span, cx));
     let choices = Span::ALL.map(|span| {
-        let id = format!("usage-span-{}", span.label().replace([' ', '…'], ""));
+        let id = format!("usage-span-{}", span.word().unwrap_or("custom"));
         (ElementId::Name(id.into()), SharedString::from(span.label()))
     });
     let spans = design::segmented(
@@ -1053,10 +1053,6 @@ fn header(table: Table) -> (&'static str, Vec<Cell>) {
     }
 }
 
-pub(crate) fn key(table: Table) -> String {
-    header(table).0.to_lowercase().replace(' ', "-")
-}
-
 const NOTHING: &str = "–";
 
 fn worded(head: &[Cell], cells: Vec<Cell>, compact: bool) -> Vec<Cell> {
@@ -1088,7 +1084,7 @@ fn heard(head: &[Cell], cells: &[Cell], compact: bool) -> String {
 
 fn table(agent: u64, table: Table, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
     let (theme, ladder) = (*theme, *ladder);
-    let id = SharedString::from(format!("usage-{}", key(table)));
+    let id = SharedString::from(format!("usage-{}", table.word()));
     cx.part(id.clone(), move |view, _, cx| {
         let usage = view.usage();
         let data = usage.dashboard(agent);
@@ -1117,7 +1113,7 @@ fn rows_ranked(
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let (title, head) = header(table);
-    let key = key(table);
+    let key = table.word();
     let most = ranked
         .rows
         .iter()

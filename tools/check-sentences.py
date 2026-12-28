@@ -20,6 +20,9 @@ ALL_SHOWN = ("design", "view", "founding-procedure")
 DRAWS = re.compile(r"^view\s*[=.]", re.M)
 A_VIEW = re.compile(r"^impl\s+(\w+::)*View\s+for\b", re.M)
 HANGUL = re.compile("[가-힣]")
+RECASED = re.compile(
+    r"(?:\bsay!\([^()]*\)|\.(?:said|label|words)\(\)(?:\.\d)?)\s*\.to_(?:ascii_)?(?:lower|upper)case\("
+)
 UNREAD = {
     "Words::as_is", "as_is!", "expect", "expect_err", "panic!", "unreachable!", "todo!", "assert!", "assert_eq!",
     "assert_ne!", "debug_assert!", "debug_assert_eq!", "include_str!", "include_bytes!", "concat!", "custom", "log",
@@ -161,7 +164,8 @@ def languages(crate):
 
 def main():
     root = Path(__file__).resolve().parent.parent
-    crates = sorted(path.parent for path in root.glob("crates/*/*/Cargo.toml"))
+    packs = {path.parent.parent for path in root.glob("crates/**/pack/en.json")}
+    crates = sorted(packs.union(path.parent for path in root.glob("crates/*/*/Cargo.toml")))
     every = set().union(*map(languages, crates))
     found, speaking = [], 0
     for crate in crates:
@@ -175,6 +179,12 @@ def main():
             f"{path.relative_to(root)}:{line}: no sentence of the pack: {said!r}"
             for path, source in written.items()
             for line, said in (bare(source) if is_shown(crate) else ())
+        ]
+        found += [
+            f"{path.relative_to(root)}:{source.count(chr(10), 0, recased.start()) + 1}: a sentence in other letters: "
+            "an id is a word of its own beside its label, and a sentence in small letters one of the pack's own"
+            for path, source in written.items()
+            for recased in RECASED.finditer(source)
         ]
     print("\n".join(found) or f"{speaking} crates say every word by its name")
     if found:

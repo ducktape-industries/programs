@@ -79,6 +79,22 @@
     "{count} alike",
     "같은 것 {count}개"
   ],
+  "count_applied": [
+    "{count} applied",
+    "반영됨 {count}건"
+  ],
+  "count_approved": [
+    "{count} approved",
+    "승인함 {count}건"
+  ],
+  "count_declined": [
+    "{count} declined",
+    "거절함 {count}건"
+  ],
+  "count_failed": [
+    "{count} failed",
+    "실패 {count}건"
+  ],
   "count_operations": [
     "{count} operations",
     "작업 {count}개"
@@ -86,6 +102,10 @@
   "count_selected": [
     "{count} selected",
     "{count}개 선택됨"
+  ],
+  "count_sent": [
+    "{count} sent",
+    "보냄 {count}건"
   ],
   "count_that_stand_so": [
     "{count} {stand}",
@@ -139,12 +159,20 @@
     "In full",
     "전체 내용"
   ],
+  "in_full_in_text": [
+    "in full",
+    "전체 내용"
+  ],
   "it_no_longer_waits_for": [
     "It no longer waits for you.",
     "이제 답하지 않아도 되는 요청입니다."
   ],
   "its_bytes": [
     "Its bytes",
+    "원본 바이트"
+  ],
+  "its_bytes_in_text": [
+    "its bytes",
     "원본 바이트"
   ],
   "its_op_already_ran_so": [

@@ -261,10 +261,15 @@ pub fn approves(answered: &Answered) -> bool {
 
 pub fn answers(answered: &Answered, count: usize) -> (String, Tone) {
     let (word, tone) = self::answered(answered);
-    match count {
-        1 => (word.to_owned(), tone),
-        count => (format!("{count} {}", word.to_lowercase()), tone),
-    }
+    let words = match (count, answered) {
+        (1, _) => word.to_owned(),
+        (count, Answered::Ran | Answered::Approved) => say!(count_approved, count),
+        (count, Answered::Declined) => say!(count_declined, count),
+        (count, Answered::Sent) => say!(count_sent, count),
+        (count, Answered::Applied { .. }) => say!(count_applied, count),
+        (count, Answered::Failed { .. }) => say!(count_failed, count),
+    };
+    (words, tone)
 }
 
 pub fn answered(answered: &Answered) -> (&'static str, Tone) {

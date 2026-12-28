@@ -66,8 +66,8 @@ fn said(on: On, label: &'static str, words: String) -> Div {
     design::fact(label, words, on.ladder, on.theme)
 }
 
-fn code(on: On, label: String, id: &str, cx: &Context<Software>) -> Div {
-    let name = format!("apps-code-{label}-{id}");
+fn code(on: On, (of, label): (&str, String), id: &str, cx: &Context<Software>) -> Div {
+    let name = format!("apps-code-{of}-{id}");
     let code = design::value_to_copy(name, label.clone(), id, on.ladder, on.theme)
         .mono()
         .copies(
@@ -78,8 +78,14 @@ fn code(on: On, label: String, id: &str, cx: &Context<Software>) -> Div {
     design::fact(label, code, on.ladder, on.theme)
 }
 
-fn with_its_release(on: On, app: &str, label: &str, id: &str, cx: &Context<Software>) -> Vec<Div> {
-    let mut rows = vec![code(on, label.to_owned(), id, cx)];
+fn with_its_release(
+    on: On,
+    app: &str,
+    (of, label): (&str, &str),
+    id: &str,
+    cx: &Context<Software>,
+) -> Vec<Div> {
+    let mut rows = vec![code(on, (of, label.to_owned()), id, cx)];
     rows.extend(came_with(on, app, id, cx));
     rows
 }
@@ -94,8 +100,8 @@ fn offered(on: On, app: &str, cx: &Context<Software>) -> Vec<Div> {
         return Vec::new();
     };
     let label = match pack.goes_back(app) {
-        true => say!(goes_back_to),
-        false => say!(new_code_title),
+        true => ("back", say!(goes_back_to)),
+        false => ("new", say!(new_code_title)),
     };
     let mut rows = with_its_release(on, app, label, &offer.code, cx);
     if !pack.is_brought(app) {
@@ -113,8 +119,8 @@ fn added(on: On, app: &str, cx: &Context<Software>) -> Vec<Div> {
     }
     let adds = with_needs(&on.shelf.pack, app).into_iter();
     let adds = adds.map(|add| match add.id == app {
-        true => code(on, say!(new_code_title).to_owned(), &add.code, cx),
-        false => code(on, add.title.clone(), &add.code, cx),
+        true => code(on, ("new", say!(new_code_title).to_owned()), &add.code, cx),
+        false => code(on, (&add.id, add.title.clone()), &add.code, cx),
     });
     adds.collect()
 }
@@ -140,14 +146,18 @@ fn groups(on: On, app: &str, cx: &Context<Software>) -> Vec<Div> {
         return Vec::new();
     }
     let pack = &on.shelf.pack;
-    let of = |label: &str, id: &str| with_its_release(on, app, label, id, cx);
+    let of = |label: (&str, &str), id: &str| with_its_release(on, app, label, id, cx);
     let live = pack.runs.get(app).filter(|runs| !runs.code.is_empty());
     let new = on.shelf.released(app).filter(|update| !update.is_here);
     let before = pack.may_go_back(app).filter(|_| !pack.goes_back(app));
     let groups = [
-        live.map_or_else(Vec::new, |runs| of(say!(live_code), &runs.code)),
-        new.map_or_else(Vec::new, |update| of(say!(new_code_title), &update.code)),
-        before.map_or_else(Vec::new, |before| of(say!(code_before), &before.code)),
+        live.map_or_else(Vec::new, |runs| of(("live", say!(live_code)), &runs.code)),
+        new.map_or_else(Vec::new, |update| {
+            of(("new", say!(new_code_title)), &update.code)
+        }),
+        before.map_or_else(Vec::new, |before| {
+            of(("before", say!(code_before)), &before.code)
+        }),
         offered(on, app, cx),
         added(on, app, cx),
         reasons(on, app),

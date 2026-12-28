@@ -6145,6 +6145,8 @@ version = "0.1.0"
 dependencies = [
  "describe",
  "identity-contract",
+ "sentence",
+ "sentences",
 ]
 
 [[package]]

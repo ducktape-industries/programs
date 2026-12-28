@@ -95,7 +95,11 @@ fn landing(on: On, app: &Offered, starts: u64, cx: &mut Context<Software>) -> Di
         design::fact(each.title.clone(), words, ladder, theme)
     });
     group()
-        .child(heading(say!(starts_starts, starts = when(on, starts)), on))
+        .child(heading(
+            "apps-head-starts",
+            say!(starts_starts, starts = when(on, starts)),
+            on,
+        ))
         .children(each)
         .child(taking_back(on, &app.id, cx))
 }

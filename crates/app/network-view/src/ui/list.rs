@@ -9,6 +9,9 @@ use crate::{Operations, Place};
 
 pub const ID: &str = "network-list";
 
+/// A group's head: its id, and its name.
+pub type Head = (&'static str, &'static str);
+
 /// A vote for several things names them, so its title may need a second line.
 const TITLE_LINES: usize = 2;
 
@@ -66,8 +69,7 @@ impl State {
     }
 }
 
-pub fn head(on: On, name: &'static str) -> Stateful<Div> {
-    let id = ElementId::Name(format!("network-group-{name}").into());
+pub fn head(on: On, (id, name): Head) -> Stateful<Div> {
     design::section_head(id, name, on.ladder, on.theme).flex_shrink_0()
 }
 
@@ -126,7 +128,7 @@ fn row(
 pub fn side(
     on: On,
     chosen: Option<&Place>,
-    groups: Vec<(Option<&'static str>, Vec<Row>)>,
+    groups: Vec<(Option<Head>, Vec<Row>)>,
     cx: &mut Context<Operations>,
 ) -> Stateful<Div> {
     let places = groups.iter().flat_map(|(_, rows)| rows);

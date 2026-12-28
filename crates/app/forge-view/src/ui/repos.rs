@@ -72,9 +72,9 @@ fn table_width(rem: Pixels, ladder: &Ladder) -> Pixels {
 }
 
 fn table_header(theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
-    let cell = |label: &'static str| {
+    let cell = |of: &str, label: &'static str| {
         div()
-            .id(id(format!("forge-repos-column-{label}")))
+            .id(id(format!("forge-repos-column-{of}")))
             .role(Role::ColumnHeader)
             .child(label)
     };
@@ -82,24 +82,24 @@ fn table_header(theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
         .id(id("forge-repos-columns"))
         .mx(design::space::BLOCK)
         .role(Role::Row)
-        .child(cell(say!(name)).flex_1().min_w(NAME_MIN_W))
-        .child(cell(say!(owner)).flex_none().w(OWNER_W))
+        .child(cell("name", say!(name)).flex_1().min_w(NAME_MIN_W))
+        .child(cell("owner", say!(owner)).flex_none().w(OWNER_W))
         .child(
-            cell(say!(branches))
+            cell("branches", say!(branches))
                 .flex_none()
                 .w(BRANCHES_W)
                 .flex()
                 .justify_end(),
         )
         .child(
-            cell(say!(changes))
+            cell("changes", say!(changes))
                 .flex_none()
                 .w(CHANGES_W)
                 .flex()
                 .justify_end(),
         )
         .child(
-            cell(say!(last_active))
+            cell("active", say!(last_active))
                 .flex_none()
                 .w(ACTIVITY_W)
                 .flex()

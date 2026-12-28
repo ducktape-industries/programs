@@ -118,7 +118,7 @@ pub(super) fn body(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladde
         .collect();
     let work = say!(
         they_work_in_rooms_which,
-        rooms = rooms.join(" and "),
+        rooms = rooms.join(", "),
         lead,
         room = ONBOARDING.room
     );

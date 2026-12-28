@@ -332,7 +332,7 @@ fn line(
 
 fn group_head(group: Group, count: &str, is_under_another: bool, theme: &Theme) -> AnyElement {
     div()
-        .id(format!("members-group-{}", group.label().to_lowercase()))
+        .id(format!("members-group-{}", group.slug()))
         .role(Role::Heading)
         .aria_level(2)
         .flex()
@@ -357,12 +357,11 @@ pub(crate) fn list_more(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let id = match group {
-        Group::People => "members-people-more",
-        Group::Agents => "members-agents-more",
-        Group::Programs => "members-programs-more",
+    let (id, what) = match group {
+        Group::People => ("members-people-more", say!(people_in_text)),
+        Group::Agents => ("members-agents-more", say!(agents_in_text)),
+        Group::Programs => ("members-programs-more", say!(programs_in_text)),
     };
-    let what = group.label().to_lowercase();
     let press = cx.listener(move |view, _: &ClickEvent, _, cx| {
         if let Some(listed) = group.list()(view) {
             listed.more(cx);
@@ -370,7 +369,7 @@ pub(crate) fn list_more(
     });
     let listed = view.lists.get(group as usize);
     let further = listed.map_or(design::Further::Ended, |listed| listed.further());
-    let more = design::show_more(further, (id, &what), ladder, theme, press);
+    let more = design::show_more(further, (id, what), ladder, theme, press);
     more.map_or_else(|| div().into_any_element(), IntoElement::into_any_element)
 }
 

@@ -729,9 +729,16 @@ fn facts(
             )
             .child(value)
     };
-    let in_full = |label: &str, whole: &str| {
+    let in_full = |label: &str, in_text: &str, whole: &str| {
         let id = format!("{place}-in-full");
-        let whole = copied(within, id, label, whole.to_owned(), ladder, theme);
+        let whole = copied(
+            within,
+            id,
+            in_text.to_owned(),
+            whole.to_owned(),
+            ladder,
+            theme,
+        );
         fact("approval-op-in-full".to_owned(), label, whole, true)
     };
     let shown: Vec<Stateful<Div>> = match said {
@@ -744,11 +751,11 @@ fn facts(
                 fact(id, &own.label, drawn, own.is_to_copy())
             });
             let rest = told.in_full.iter();
-            own.chain(rest.map(|rest| in_full(say!(in_full), rest)))
+            own.chain(rest.map(|rest| in_full(say!(in_full), say!(in_full_in_text), rest)))
                 .collect()
         }
         Said::Unread(raw) => (Some(&raw.payload).filter(|payload| !payload.is_empty()))
-            .map(|payload| in_full(say!(its_bytes), payload))
+            .map(|payload| in_full(say!(its_bytes), say!(its_bytes_in_text), payload))
             .into_iter()
             .collect(),
     };
@@ -773,7 +780,14 @@ fn value(
     let link = fact.link(within.view.chain.as_deref());
     match (link, fact.is_to_copy()) {
         (Some(link), _) => opened(within, place, link, said, ladder, theme),
-        (None, true) => copied(within, place, &fact.label, said, ladder, theme),
+        (None, true) => copied(
+            within,
+            place,
+            fact.label.to_lowercase(),
+            said,
+            ladder,
+            theme,
+        ),
         (None, false) => plain(said),
     }
 }
@@ -813,12 +827,11 @@ fn plain(said: String) -> AnyElement {
 fn copied(
     Within { view, cx }: Within<'_>,
     place: String,
-    what: &str,
+    what: String,
     value: String,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let what = what.to_lowercase();
     design::value_to_copy(format!("{COPY}-{place}"), what, value, ladder, theme)
         .copies(&view.copied, |view: &mut Requests| &mut view.copied, cx)
         .into_any_element()

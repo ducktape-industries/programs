@@ -54,13 +54,14 @@ fn the_unopened_view_publishes_replacements_and_removal_to_a_capable_host() {
 }
 
 #[test]
-fn an_older_host_is_not_asked_for_a_mark() {
+fn an_older_host_is_asked_for_neither_a_mark_nor_words() {
     let mut cx = TestNotifier::<Headless>::new();
     let host = cx.host();
     host.handle::<HostMethods>(|_| Ok(Hosted::default()));
     cx.start();
     cx.run_until_parked();
     assert!(host.requests::<HostNetworkMark>().is_empty());
+    assert!(host.requests::<HostWordsWanted>().is_empty());
     assert!(host.requests::<Query<Profile>>().is_empty());
 }
 

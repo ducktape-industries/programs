@@ -76,7 +76,11 @@ pub fn sections(on: On, cx: &mut Context<Operations>) -> Vec<Div> {
     let votes = on.network.votes.iter().filter(is_for_it);
     let votes: Vec<Div> = votes.map(|open| vote::open(on, open)).collect();
     let beside = group()
-        .child(heading(say!(what_this_does_not_reach), on))
+        .child(heading(
+            "network-head-not-reached",
+            say!(what_this_does_not_reach),
+            on,
+        ))
         .child(quiet(say!(services_someone_registered_still_reach), on))
         .child(quiet(say!(commands_agent_runs_on_computer), on))
         .child(quiet(say!(agents_own_web_search_is), on));

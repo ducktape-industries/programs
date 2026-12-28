@@ -142,7 +142,7 @@ fn an_apps_code_is_read_in_letters() {
     press(&mut cx, "app-files");
     press(&mut cx, "apps-code");
     let live = code(LIVE);
-    let line = format!("apps-code-Live code-{live}");
+    let line = format!("apps-code-live-{live}");
     let aria = cx.interactivity(&line).aria.clone();
     assert_eq!(aria.label.as_deref(), Some("Copy Live code"));
     let read = design::spelled(&live);
@@ -156,6 +156,6 @@ fn a_press_on_an_apps_code_copies_the_whole_of_it() {
     press(&mut cx, "app-files");
     press(&mut cx, "apps-code");
     let live = code(LIVE);
-    press(&mut cx, &format!("apps-code-Live code-{live}"));
+    press(&mut cx, &format!("apps-code-live-{live}"));
     assert_eq!(cx.host().requests::<ClipboardWrite>(), vec![live]);
 }

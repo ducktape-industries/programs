@@ -2525,7 +2525,7 @@ fn the_repositories_grid_walks_cells_and_enter_presses_the_active_one() {
     let header = cx.interactivity("forge-repos-columns");
     assert_eq!(header.role, Some(view::Role::Row));
     assert_eq!(
-        cx.interactivity("forge-repos-column-Name").role,
+        cx.interactivity("forge-repos-column-name").role,
         Some(view::Role::ColumnHeader)
     );
     let at = usize::from(rows.len() > 1);

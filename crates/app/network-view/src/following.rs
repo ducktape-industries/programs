@@ -69,6 +69,18 @@ pub enum Act {
     Seek,
 }
 
+impl Act {
+    pub fn word(self) -> &'static str {
+        match self {
+            Act::Follow => "follow",
+            Act::Unfollow => "unfollow",
+            Act::TurnOn => "turn-on",
+            Act::TurnOff => "turn-off",
+            Act::Seek => "try-again",
+        }
+    }
+}
+
 /// What a press comes to: an op of release's own from whoever holds its name, or a vote to start.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Press {

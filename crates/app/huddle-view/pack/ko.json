@@ -459,6 +459,10 @@
     "{name} let in",
     "{name, particle, 을/를} 들였습니다"
   ],
+  "name_not_connected": [
+    "{name}, not connected",
+    "{name}, 연결 안 됨"
+  ],
   "name_s_screen": [
     "{name}'s screen",
     "{name}의 화면"

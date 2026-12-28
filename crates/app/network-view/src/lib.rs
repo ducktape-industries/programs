@@ -310,7 +310,9 @@ impl Operations {
 
     /// The settings to list: a row stands only once those before it do, so none pushes another down.
     fn listed(&self) -> Vec<Setting> {
-        let settings = setting::GROUPS.iter().flat_map(|(_, settings)| *settings);
+        let settings = setting::GROUPS
+            .iter()
+            .flat_map(|(_, _, settings)| *settings);
         let known = settings.map_while(|setting| Some((*setting, self.has(*setting)?)));
         let listed = known.filter(|(_, has)| *has);
         listed.map(|(setting, _)| setting).collect()

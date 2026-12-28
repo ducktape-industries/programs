@@ -1,0 +1,38 @@
+{
+  "a_key_of_who_stops_signing": [
+    "A key of {who} stops signing for it",
+    "{who} 계정에서 키 하나가 빠집니다"
+  ],
+  "accounts_stop_for_good": [
+    "{count, plural, one {# account stops for good} other {# accounts stop for good}}: {who}",
+    "계정 {count}개가 영구히 멈춥니다: {who}"
+  ],
+  "every_key_is_dropped": [
+    "Every key is dropped, and nothing brings it back.",
+    "키가 모두 지워지고, 되돌릴 수 없습니다."
+  ],
+  "it_does_nothing_until_then": [
+    "It does nothing until then. Its keys stay. Suspended by whoever runs the network, it stops the accounts it manages too.",
+    "그동안 아무 일도 하지 못합니다. 키는 그대로 남습니다. 네트워크 운영자가 멈추면 이 계정이 관리하는 계정도 함께 멈춥니다."
+  ],
+  "key_can_no_longer_sign": [
+    "{key} can no longer sign as this account.",
+    "{key} 키로는 더 이상 이 계정으로 서명할 수 없습니다."
+  ],
+  "no_program_acts_for_it": [
+    "No program acts for it until it is given one again.",
+    "움직일 프로그램을 다시 정해 줄 때까지 스스로 아무 일도 하지 않습니다."
+  ],
+  "who_stops_for_good": [
+    "{who} stops for good",
+    "{who} 계정이 영구히 멈춥니다"
+  ],
+  "who_stops_running": [
+    "{who} stops running",
+    "{who} 계정이 멈춥니다"
+  ],
+  "who_stops_until_resumed": [
+    "{who} stops until it is resumed",
+    "{who} 계정이 다시 켤 때까지 멈춥니다"
+  ]
+}
