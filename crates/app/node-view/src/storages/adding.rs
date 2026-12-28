@@ -413,10 +413,7 @@ impl Nodes {
     }
 
     pub(crate) fn read_offered(&mut self, cx: &mut Context<Self>) {
-        let reader = Reader {
-            account: self.storages.reader,
-            signer: self.voting.signer.clone().unwrap_or_default(),
-        };
+        let reader = self.reader();
         cx.reread_then(
             self,
             |view| &mut view.storages.offered,

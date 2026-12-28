@@ -22,6 +22,7 @@ chat: rooms by whose list shows them
 chat: rooms handed to another owner
 chat: seating walks let go
 chat: a copy of a linked file for each message
+compute: the block from which no offer is needed
 compute: offers and runs
 compute: cancelled runs that waited for their node
 compute: offers by toolchain
@@ -69,6 +70,7 @@ halo: nodes their owners switch
 halo: codes the vote approved
 halo: accounts of nodes owned before a claim gave one
 halo: slots open to everyone
+halo: nodes that ask for an owner
 harness: waits cleared
 harness: conversations in one row
 harness: every agent that handed a turn

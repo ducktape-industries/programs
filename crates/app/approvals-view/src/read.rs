@@ -70,6 +70,7 @@ pub(crate) struct Shown {
     /// Who was asked first and handed it on.
     pub(crate) passed_on: Vec<u64>,
     pub(crate) status: Option<LinkStatus>,
+    pub(crate) refused: Option<String>,
     /// What the reader may do. One the request's row offers holds nothing to send until the request
     /// is read.
     pub(crate) actions: Vec<LinkAction>,
@@ -115,6 +116,7 @@ impl Shown {
             status,
             actions: offers.collect(),
             asked,
+            refused: None,
             answers,
         }
     }
@@ -437,6 +439,10 @@ impl Source {
         let actions = actions?;
         let suggested = suggested?;
         let answers_it = |action: &LinkAction| action.label == approvals_contract::DECLINE;
+        let refused = match approval.state {
+            State::Decided { refused } => refused,
+            _ => None,
+        };
         Ok(Some(Shown {
             asked: Asked {
                 n,
@@ -450,6 +456,7 @@ impl Source {
             waits_on,
             passed_on: suggested.passed_on,
             status: status?,
+            refused,
             actions,
             answers,
         }))

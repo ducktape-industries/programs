@@ -8,10 +8,7 @@ use crate::photo::Photo;
 use crate::policies::OpenSheet;
 use crate::queries::{Agent, Seat};
 
-pub(crate) const COPY_INVITE: &str = "settings/invite/copy";
 pub(crate) const COPY_DEVICE_INVITE: &str = "settings/device-invite/copy";
-
-pub(crate) const TTL: [u64; 3] = [1, 7, 30];
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Settings {
@@ -21,10 +18,6 @@ pub struct Settings {
     pub(crate) section: Section,
     pub(crate) sheet: Option<Sheet>,
     pub(crate) account: Reread<Option<Seat>>,
-    pub(crate) invite: Loadable<Invite>,
-    pub(crate) ttl: usize,
-    #[serde(skip)]
-    pub(crate) uncopied: Option<String>,
     #[serde(skip)]
     pub(crate) answers: design::Answers,
     #[serde(skip)]

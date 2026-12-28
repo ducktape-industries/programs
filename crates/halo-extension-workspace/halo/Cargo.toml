@@ -25,4 +25,5 @@ serde_json = { workspace = true }
 workspace = { path = "../chain" }
 
 [dev-dependencies]
+halo-contract = { path = "../../system/halo/contract" }
 store = { path = "../../sdk/store" }

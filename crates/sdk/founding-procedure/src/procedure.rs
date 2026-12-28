@@ -309,7 +309,7 @@ pub(crate) async fn founding(
         }
         return Ok(());
     }
-    let given = folder::given(port, &genesis.halo);
+    let works = folder::works(port, &genesis.halo);
     let placing = doing(
         tongue.say(
             "Finding your agents a place to work",
@@ -320,12 +320,13 @@ pub(crate) async fn founding(
             "에이전트가 일할 자리가 아직 없습니다",
         ),
     );
-    let folder = stages.run(MADE, placing, given).await?;
+    let works = stages.run(MADE, placing, works).await?;
     let holder = models::Holder {
         node: &genesis.halo,
         founder: number,
     };
-    let selected = models::team_model(port, holder, folder, &action);
+    let selected = models::team_model(port, holder, works, &action);
+    let works_here = works == folder::Works::Here;
     let checking = doing(
         tongue.say(
             "Checking the team's model account",
@@ -337,6 +338,23 @@ pub(crate) async fn founding(
         .run(MADE, checking, selected)
         .await
         .map_err(Stop::Recover)?;
+    if works_here {
+        let letting_in = doing(
+            tongue.say(
+                "Letting your agents work on this node",
+                "에이전트가 이 노드에서 일하게 하는 중",
+            ),
+            tongue.say(
+                "Your agents can't work on this node yet",
+                "에이전트가 아직 이 노드에서 일할 수 없습니다",
+            ),
+        );
+        let opening = folder::open(port, &genesis.halo);
+        stages
+            .run(MADE, letting_in, opening)
+            .await
+            .map_err(Stop::Recover)?;
+    }
     stages.complete();
     let Some(model) = model else {
         stages.open_rooms(models::without(tongue)).await?;
@@ -346,7 +364,7 @@ pub(crate) async fn founding(
     let nodes = [starting_team::Node {
         key: genesis.halo.clone(),
         reads: Some(genesis.read.clone()),
-        workspace: folder,
+        workspace: works_here,
     }];
     let model = starting_team::Model {
         provider: model.provider,
@@ -371,7 +389,7 @@ pub(crate) async fn founding(
     );
     let set_up = team::set_up(port, number, &setting);
     let team = stages.run(0..greeting, setting_up, set_up).await?;
-    if folder {
+    if works_here {
         let made = folder::give(port, &genesis.halo, &team);
         let making = doing(
             tongue.say(

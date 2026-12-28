@@ -59,6 +59,7 @@ fn chain() -> MockChain {
             },
         )],
         optional: vec![("workspace".into(), vec![Capability::Screen])],
+        for_owners: Vec::new(),
     };
     chain.init(PROGRAM, &lanes).unwrap();
     chain
@@ -236,6 +237,7 @@ fn founding_refuses_a_repeated_name() {
         ],
         grants: Vec::new(),
         optional: Vec::new(),
+        for_owners: Vec::new(),
     };
     let refused = chain.init(PROGRAM, &repeated).unwrap_err();
     assert_eq!(refused.code, code::ALREADY_EXISTS);
@@ -622,6 +624,57 @@ fn an_owners_nodes_follow_each_register_and_leave() {
 }
 
 #[test]
+fn a_node_waits_with_the_account_it_asks_until_it_is_claimed_or_turned_away() {
+    let chain = chain();
+    let waits_for = |account: u64| {
+        let asked = Query::Asking {
+            account,
+            after: None,
+            limit: None,
+        };
+        match chain.query(PROGRAM, &asked).unwrap() {
+            Reply::Asking { nodes, next, .. } => {
+                assert_eq!(next, None);
+                let keys = nodes.iter().map(|node| node.read().unwrap().key);
+                keys.collect::<Vec<_>>()
+            }
+            other => panic!("{other:?}"),
+        }
+    };
+    for n in [22, 21, 23] {
+        asking(&chain, n, PLACER);
+    }
+    assert_eq!(waits_for(PLACER), [key(21), key(22), key(23)]);
+    asking(&chain, 23, STRANGER);
+    assert_eq!(waits_for(PLACER), [key(21), key(22)]);
+    assert_eq!(waits_for(STRANGER), [key(23)]);
+
+    claimed(&chain, 21, PLACER).unwrap();
+    asking(&chain, 21, PLACER);
+    assert_eq!(waits_for(PLACER), [key(22)]);
+
+    let turns_away = |by: u64, n: u8| {
+        chain.hold(key(owner_key(by)), by);
+        let unlist = Op::Unlist { node: key(n) };
+        chain.submit(as_key(owner_key(by)), PROGRAM, &unlist)
+    };
+    let refused = turns_away(STRANGER, 22).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    turns_away(PLACER, 22).unwrap();
+    assert!(waits_for(PLACER).is_empty());
+    assert_eq!(listed(&chain, 22), None);
+
+    asking(&chain, 21, STRANGER);
+    let refused = turns_away(STRANGER, 21).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    assert_eq!(
+        waits_for(STRANGER),
+        [key(23)],
+        "21 is another's and waits for none"
+    );
+}
+
+#[test]
 fn a_program_changes_the_lanes_named_under_it_and_no_other() {
     let chain = chain();
     let huddle = Origin::Program("huddle".into());
@@ -676,6 +729,7 @@ fn a_renamed_program_changes_the_lanes_named_under_the_name_it_had() {
 
 mod accounts;
 mod again;
+mod owners;
 mod slots;
 mod two_writers;
 mod waiting;
@@ -765,6 +819,7 @@ fn a_founding_that_hands_over_coordinators_goes_on_from_their_sequence() {
         lanes: vec![founding("blobs", Class::Critical, true)],
         grants: Vec::new(),
         optional: Vec::new(),
+        for_owners: Vec::new(),
     };
     chain.init(PROGRAM, &(genesis, founded.clone())).unwrap();
     assert_eq!(coordinators(&chain), founded);
@@ -774,6 +829,7 @@ fn a_founding_that_hands_over_coordinators_goes_on_from_their_sequence() {
         lanes: Vec::new(),
         grants: Vec::new(),
         optional: Vec::new(),
+        for_owners: Vec::new(),
     };
     bare.init(PROGRAM, &genesis).unwrap();
     assert_eq!(coordinators(&bare), Coordinators::default());

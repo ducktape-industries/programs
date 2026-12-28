@@ -104,6 +104,7 @@ fn halo_answers(
                 }))
             }
             Query::Optional { .. } => Reply::Optional(Vec::new()),
+            Query::ForOwners { .. } => Reply::ForOwners(None),
             Query::SlotsOf { .. } => Reply::SlotsOf {
                 height: 10,
                 placements: slot.into_iter().collect(),
@@ -121,7 +122,11 @@ fn halo_answers(
                 allowed: open.clone(),
                 takes: takes.clone(),
             })),
-            Query::Terms { .. } => Reply::Terms(None),
+            Query::Does { .. } => Reply::Does {
+                height: 10,
+                programs: Vec::new(),
+                next: None,
+            },
             other => panic!("unexpected query: {other:?}"),
         })
     });

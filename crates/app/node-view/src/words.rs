@@ -2,6 +2,7 @@
 //! and panes' heads, the pulse, the epoch, the vote's labels, and why cells are empty.
 //! What a vote does in words is `voting.rs`'s, a validator's status word `row.rs`'s.
 use node_wire::traffic::{Peer, PeerPath};
+use program::requires::StatedOnAComputer;
 use view::prelude::*;
 
 use crate::Unheard;
@@ -77,6 +78,46 @@ pub(crate) const VOTE_AND_ENACT: &str = "Vote and enact";
 pub(crate) const NOT_NOW: &str = "Not now";
 pub(crate) const VOTING: &str = "Sending your vote";
 pub(crate) const DISMISS: &str = "Dismiss";
+
+pub(crate) const YOUR_COMPUTERS: &str = "Your computers";
+pub(crate) const YOUR_COMPUTER: &str = "Your computer";
+pub(crate) const READING_COMPUTERS: &str = "Reading your computers";
+pub(crate) const ADD_COMPUTER: &str = "Add a computer";
+pub(crate) const ADD_FULL_NODE: &str = "Add a full node";
+pub(crate) const PASTE_THERE: &str = "Open a terminal on the computer you want to add, a Linux computer or a Mac, and paste this line.";
+pub(crate) const MAKING_LINE: &str = "Making the line";
+pub(crate) const COPY_LINE: &str = "Copy the line";
+pub(crate) const COPIED: &str = "Copied";
+pub(crate) const WAITING_FOR_IT: &str = "Waiting for the computer. It shows up here by itself.";
+pub(crate) const FULL_COMES: &str =
+    "Waiting for the computer. It shows up here once it has copied the network, in a few minutes.";
+pub(crate) const WORKS_ONCE: &str = "The line works once. The first computer that runs it becomes yours, so give it to nobody else.";
+pub(crate) const NOTHING_RUNS_YET: &str =
+    "Nothing runs on that computer until you switch it on here.";
+pub(crate) const THEN_YOU_SWITCH_ON: &str = "Once it is yours, you switch on what it may do.";
+pub(crate) const ALL_MY_AGENTS: &str = "All my agents, new ones too";
+pub(crate) const LENT: &str = "Also on all your computers";
+pub(crate) const LEND: &str = "Let in someone else's agents";
+pub(crate) const LENDS: &str = "Whoever is let in here may use every computer of yours, new ones too, and so may the agents they manage. They can also restart the node on any of them. If that computer alone runs the network, the network stops for those few seconds.";
+pub(crate) const FIND_WHOM: &str = "Search by name";
+pub(crate) const THIS_ONE: &str = "For the computer you are using now, turn on its switch in Settings, Networks. It needs no line.";
+pub(crate) const FULL_NODE_INSTEAD: &str = "Make it a full node instead";
+pub(crate) const FULL_NODE_MADE_AT: &str =
+    "Its line is made in the app on a computer that already runs one of the network's validators.";
+pub(crate) const FULL_NODE_ONCE: &str = "The line works once, in the next 7 days. The first computer that runs it becomes yours, so give it to nobody else.";
+pub(crate) const NOTHING_ON: &str = "Nothing on yet";
+pub(crate) const ASKS_TO_BE_YOURS: &str = "Asks to be yours";
+pub(crate) const THIS_COMPUTER: &str = "this computer";
+pub(crate) const WHAT_IT_MAY_DO: &str = "What it may do";
+pub(crate) const CHANGE: &str = "Change";
+pub(crate) const FOR_NO_AGENT: &str = "For no agent yet";
+pub(crate) const MAKE_IT_MINE: &str = "Make it mine";
+pub(crate) const TURN_IT_AWAY: &str = "Turn it away";
+pub(crate) const REMOVE: &str = "Remove";
+pub(crate) const REMOVE_WHAT: &str = "What runs on it now stops, and agents no longer see it. The files made there stay on that computer.";
+pub(crate) const REMOVE_THEN: &str =
+    "Ducktape on it then stops by itself. To add it again, use a new line.";
+pub(crate) const NOT_YOURS: &str = "This computer is not one of yours here.";
 
 pub(crate) const READING_STORAGES: &str = "Reading where files are kept";
 pub(crate) const STOWAGE_READ: &str = "what this node let go of";
@@ -414,4 +455,165 @@ pub(crate) fn another_computers(key: &str) -> String {
 
 pub(crate) fn for_another_account(account: u64) -> String {
     format!("This is for account {account}. Run the command as it stands here.")
+}
+
+pub(crate) fn full_node_keeps(network: &str) -> String {
+    format!(
+        "It keeps a copy of everything in {network}, and can help run the network. {FULL_NODE_MADE_AT}"
+    )
+}
+
+pub(crate) fn makes_none(refused: &Error) -> String {
+    format!("{FULL_NODE_MADE_AT} {}", design::sentence(refused))
+}
+
+pub(crate) fn full_node_line(network: &str) -> String {
+    format!(
+        "A full node keeps a copy of everything in {network}, and can help run the network. Paste this line on a computer that stays on."
+    )
+}
+
+pub(crate) fn runs(count: usize) -> String {
+    format!("{} on", design::grouped(count as u64))
+}
+
+pub(crate) fn what_runs(titles: Vec<String>, others: usize) -> String {
+    let others = match (others, titles.is_empty()) {
+        (0, _) => None,
+        (others, true) => Some(design::plural(others as u64, "app", "apps")),
+        (others, false) => Some(design::plural(others as u64, "more app", "more apps")),
+    };
+    let each: Vec<String> = titles.into_iter().chain(others).collect();
+    each.join(", ")
+}
+
+pub(crate) fn added(day: Option<&str>) -> Option<String> {
+    day.map(|day| format!("Added {day}"))
+}
+
+pub(crate) fn joined(day: Option<&str>) -> Option<String> {
+    day.map(|day| format!("joined {day}"))
+}
+
+pub(crate) fn it_came(name: &str, on: usize, works: usize) -> String {
+    match (on, works) {
+        (0, _) => format!("{name} is yours. Switch on what it may do."),
+        (_, 0) => format!("{name} is yours. What it still lacks stands below."),
+        _ => format!("{name} is yours, and what is on below works already."),
+    }
+}
+
+pub(crate) fn starts(each: &[StatedOnAComputer], lent: &[String]) -> Option<String> {
+    let whom = match lent.is_empty() {
+        true => "all your agents".to_owned(),
+        false => format!("all your agents and for {}", design::listed(lent)),
+    };
+    let each = each.iter().map(|starts| {
+        let title = starts.title.trim_end_matches('.');
+        format!("{title} is then on for {whom}: {}", starts.says)
+    });
+    let each: Vec<String> = each.collect();
+    (!each.is_empty()).then(|| each.join(" "))
+}
+
+pub(crate) fn for_anyone(network: &str) -> String {
+    format!("For everyone in {network}. The validators can place other apps here too.")
+}
+
+pub(crate) fn for_all_mine(others: &[String], has_agents: bool) -> String {
+    match (others.is_empty(), has_agents) {
+        (true, true) => "For all your agents, new ones too".to_owned(),
+        (false, true) => {
+            let others = design::listed(others);
+            format!("For all your agents, new ones too, and for {others}")
+        }
+        (false, false) => format!(
+            "For {}, and for all your agents once you have one",
+            design::listed(others)
+        ),
+        (true, false) => {
+            "For all your agents. You have none here yet: press Change to let in someone else's."
+                .to_owned()
+        }
+    }
+}
+
+pub(crate) fn for_named(names: &[String], has_agents: bool, network: &str) -> String {
+    match (names.is_empty(), has_agents) {
+        (false, _) => format!("For {}", design::listed(names)),
+        (true, true) => FOR_NO_AGENT.to_owned(),
+        (true, false) => format!("{FOR_NO_AGENT}. Once you have one in {network}, choose it here."),
+    }
+}
+
+pub(crate) fn only_on(name: &str) -> String {
+    format!("Only on {name}")
+}
+
+pub(crate) fn cannot(name: &str, whys: &[String], is_here: bool) -> String {
+    if whys.is_empty() {
+        return format!("{name} cannot do this yet, and has not said why.");
+    }
+    let whys = whys.join(". ");
+    let whys = whys.trim_end_matches('.');
+    let again = match is_here {
+        true => "switch this computer off and on again in Settings, Networks",
+        false => "run the line there again",
+    };
+    format!("{name} cannot do this yet: {whys}. Once that is put right, {again}.")
+}
+
+pub(crate) fn fails(why: &str) -> String {
+    let why = why.trim_end_matches('.');
+    format!("It is on, but does not run: {why}.")
+}
+
+pub(crate) fn waits_for_votes(votes: u64, needed: u64, network: &str) -> String {
+    format!(
+        "Waiting for the validators: {votes} of {needed} agreed. Everyone in {network} would use it here, so they decide it together."
+    )
+}
+
+pub(crate) fn for_everyone_on(title: &str, computer: &str) -> String {
+    format!("{title} for everyone, on the computer {computer}")
+}
+
+pub(crate) fn more_apps(others: usize) -> String {
+    let others = design::plural(others as u64, "more app", "more apps");
+    format!("{others} can use a computer")
+}
+
+pub(crate) fn who_may(title: &str, name: &str) -> String {
+    let mut letters = title.chars();
+    let first = letters.next().map(char::to_lowercase);
+    let title: String = first.into_iter().flatten().chain(letters).collect();
+    format!("Who may use {title} on {name}")
+}
+
+pub(crate) fn left_out(name: &str) -> String {
+    format!("An agent you leave out asks you when it needs {name}.")
+}
+
+pub(crate) fn remove_from(network: &str) -> String {
+    format!("Remove from {network}")
+}
+
+pub(crate) fn remove_asked(name: &str, network: &str) -> String {
+    format!("Remove {name} from {network}?")
+}
+
+pub(crate) fn asks_you(network: &str) -> String {
+    format!(
+        "This computer joined {network} and named you as its owner. Any computer can call itself what it likes, so compare the key: make it yours only if the terminal of your computer shows this one. Nothing runs on it until then."
+    )
+}
+
+pub(crate) fn asks_from_here(network: &str) -> String {
+    format!(
+        "This is the computer you are using now. It joined {network} and named you as its owner. Nothing runs on it until you make it yours."
+    )
+}
+
+pub(crate) fn key(short: &str) -> String {
+    format!("Key {short}")
 }

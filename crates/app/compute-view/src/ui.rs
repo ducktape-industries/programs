@@ -722,7 +722,7 @@ impl Render for Compute {
                                     "compute-empty",
                                     "server",
                                     "No compute offered",
-                                    format!("{RUNS_ON} One shows here once its owner offers it."),
+                                    format!("{RUNS_ON} One shows here once it takes builds."),
                                     ladder,
                                     &theme,
                                 )

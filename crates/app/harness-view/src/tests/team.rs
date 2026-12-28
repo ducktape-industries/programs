@@ -2,6 +2,7 @@
 use std::cell::Cell;
 
 use super::*;
+use halo_contract::Contract as Halo;
 use view::methods::{LinkPlace, OpBulk};
 
 const CHIEF: u64 = 40;
@@ -28,6 +29,8 @@ fn takes(cx: &TestAppContext) {
     files_take(cx);
     cx.host()
         .handle::<Submit<chat::Chat>>(|_| Ok(applied(Vec::new())));
+    cx.host()
+        .handle::<Submit<Halo>>(|_| Ok(applied(Vec::new())));
     cx.host()
         .handle::<Submit<::conversations::Conversations>>(|_| Ok(applied(Vec::new())));
 }
@@ -56,6 +59,11 @@ fn made(cx: &TestAppContext, languages: &[String]) {
     let members: Vec<&str> = members.map(|member| member.name).collect();
     assert_eq!(created, members);
     assert_eq!(cx.host().requests::<OpBulk>().len(), 1, "one confirm");
+    let lent = halo_contract::Op::LendTo {
+        add: vec![CHIEF],
+        remove: Vec::new(),
+    };
+    assert_eq!(cx.host().requests::<Submit<Halo>>(), [lent]);
     assert!(put(cx).contains("claude-listed"));
     assert_eq!(
         cx.host()
@@ -69,10 +77,16 @@ fn made(cx: &TestAppContext, languages: &[String]) {
 fn an_empty_network_sets_up_the_team_as_one_bulk_and_tells_chief() {
     let (mut cx, _) = seated(without_agents(), EDDY);
     takes(&cx);
-    for press in ["agents-empty-team", "team-set-up"] {
-        cx.simulate_click(press);
-        cx.run_until_parked();
-    }
+    cx.simulate_click("agents-empty-team");
+    cx.run_until_parked();
+    let lends = "They work for anyone who writes to them, and may use your computers for whatever all your agents may, the ones you add later too. Nodes shows what that is. They can also restart the node on any computer of yours. If that computer alone runs the network, the network stops for those few seconds.";
+    assert!(
+        cx.has_text(lends),
+        "said before the press: {:?}",
+        cx.texts()
+    );
+    cx.simulate_click("team-set-up");
+    cx.run_until_parked();
     made(&cx, &[]);
 }
 

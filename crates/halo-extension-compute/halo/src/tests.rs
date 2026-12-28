@@ -542,6 +542,13 @@ impl Node {
         host.borrow_mut()
             .siblings
             .insert(compute::PROGRAM.into(), rows);
+        let no_computer = Box::new(|_, _: &[u8]| {
+            let rows = Vec::new();
+            Ok(abi::encode(&halo::Rows { rows, next: None }))
+        });
+        host.borrow_mut()
+            .siblings
+            .insert(MockHost::role(abi::role::HALO), no_computer);
         let env = || MockHost::env(compute::PROGRAM);
         let mut step = start::<ComputeHalo>(host.exec(env()), &abi::encode(event));
         let mut calls = Vec::new();

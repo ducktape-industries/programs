@@ -151,6 +151,31 @@ fn crossing_of(
     })
 }
 
+fn acts_for(
+    profiles: &BTreeMap<AccountNumber, Profile>,
+    account: AccountNumber,
+    any_of: &[AccountNumber],
+) -> bool {
+    let mut met = BTreeSet::new();
+    let mut next = Some(account);
+    while let Some(at) = next.filter(|at| met.insert(*at)) {
+        let (standing, manager) = match profiles.get(&at).map(|held| &held.kind) {
+            Some(Kind::Program {
+                standing, manager, ..
+            }) => (*standing, Some(*manager)),
+            _ => (Standing::Active, None),
+        };
+        if standing != Standing::Active {
+            return false;
+        }
+        if any_of.contains(&at) {
+            return true;
+        }
+        next = manager;
+    }
+    false
+}
+
 fn every(book: &Book, profiles: &BTreeMap<AccountNumber, Profile>) -> Vec<Profile> {
     let mut numbers: Vec<AccountNumber> = book.accounts.keys().copied().collect();
     numbers.extend(profiles.keys().copied());
@@ -385,6 +410,7 @@ fn answer(
                 next: None,
             })
         }
+        Query::ActsFor { account, any_of } => Reply::ActsFor(acts_for(profiles, account, &any_of)),
         Query::Operates { account } => Reply::Operates(moderated.operators.contains(&account)),
         Query::Operators { .. } => Reply::Operators(PageResponse {
             height: 0,

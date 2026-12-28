@@ -1,17 +1,19 @@
-//! What the reader's presses do: reads again, each form's submit, the node
-//! invite and the device invite (the host's text, kept on identity until a
-//! device uses it or it is withdrawn). A refusal lands on the form it came from.
+//! What the reader's presses do: reads again, each form's submit, and the
+//! device invite (the host's text, kept on identity until a device uses it or
+//! it is withdrawn). A refusal lands on the form it came from.
 use view::Paged;
 use view::host::Ended;
 use view::prelude::*;
 
 use crate::queries::Found;
 use crate::state::{
-    Answering, COPY_DEVICE_INVITE, COPY_INVITE, Choice, DeviceInviting, Form, InviteRefused,
-    InviteWrite, MadeInvite, Problem, Section, Sheet, TTL,
+    Answering, COPY_DEVICE_INVITE, Choice, DeviceInviting, Form, InviteRefused, InviteWrite,
+    MadeInvite, Problem, Section, Sheet,
 };
 use crate::{Settings, queries, state, words};
 use identity_contract::{Contract as Identity, Op, Ownership, PageRequest, Party, ask};
+
+const ADD_COMPUTER: &str = "add";
 
 pub(crate) async fn ended(host: Host, op: Op) -> Ended {
     let answer = host.ask::<Submit<Identity>>(op).await;
@@ -60,7 +62,6 @@ impl Settings {
             session: std::mem::take(&mut self.session),
             whose: std::mem::take(&mut self.whose),
             section: self.section,
-            ttl: self.ttl,
             accounts: std::mem::take(&mut self.accounts),
             reads_files: self.reads_files,
             shows_add_device: self.shows_add_device,
@@ -589,23 +590,11 @@ impl Settings {
         cx.notify();
     }
 
-    pub(crate) fn mint_invite(&mut self, cx: &mut Context<Self>) {
-        self.uncopied = None;
-        self.answers.rest();
-        let ask = cx.host().ask::<InviteCreate>(CreateInvite {
-            ttl_days: TTL[self.ttl],
-        });
-        self.invite = Loadable::Idle;
-        cx.load_then(
-            self,
-            ask,
-            |view| &mut view.invite,
-            |view, _| {
-                if view.invite.ready().is_some() {
-                    view.results.say(words::NODE_INVITE_MADE);
-                }
-            },
-        );
+    pub(crate) fn add_computer(&mut self, cx: &mut Context<Self>) {
+        let chain = &self.session.chain_id;
+        if let Some(link) = ducklink::mint(chain, halo_contract::PROGRAM, &[ADD_COMPUTER]) {
+            cx.host().open_link(&link);
+        }
     }
 
     pub(crate) fn make_device_invite(&mut self, cx: &mut Context<Self>) {
@@ -731,22 +720,6 @@ impl Settings {
             match written {
                 Ok(()) => view.device.answers.give(COPY_DEVICE_INVITE, cx),
                 Err(refusal) => view.device.uncopied = Some(design::sentence(&refusal)),
-            }
-            cx.notify();
-        });
-        landed.detach();
-    }
-
-    pub(crate) fn copy_invite(&mut self, cx: &mut Context<Self>) {
-        let Some(invite) = self.invite.ready() else {
-            return;
-        };
-        let ask = cx.host().ask::<ClipboardWrite>(invite.invite.clone());
-        self.uncopied = None;
-        let landed = cx.land(ask, |view, written, cx| {
-            match written {
-                Ok(()) => view.answers.give(COPY_INVITE, cx),
-                Err(refusal) => view.uncopied = Some(design::sentence(&refusal)),
             }
             cx.notify();
         });

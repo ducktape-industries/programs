@@ -4,6 +4,7 @@ mod changed;
 mod coordinators;
 mod kept;
 mod open_slots;
+mod owners;
 mod placements;
 mod program;
 mod rules;
@@ -28,9 +29,15 @@ fn does(grants: &[Capability]) -> describe::Value {
     describe::Value::text(each.collect::<Vec<_>>().join("; "))
 }
 
+const LENT_FOR: &str = "use what works for you on every computer of yours, new ones too, and restart the node on any of them. If that computer alone runs the network, the network stops for those few seconds";
+
 fn named(label: &'static str, items: Vec<String>) -> Option<describe::Field> {
     let said = (!items.is_empty()).then(|| items.join(", "));
     said.map(|said| describe::field(label, describe::Value::text(said)))
+}
+
+fn accounts(callers: &[u64]) -> Vec<String> {
+    callers.iter().map(u64::to_string).collect()
 }
 
 fn does_if_any(label: &'static str, grants: &[Capability]) -> Option<describe::Field> {
@@ -58,14 +65,74 @@ pub fn describe(op: &Op) -> describe::Description {
             "Register node".to_owned(),
             vec![field("asks", Value::text(owner.to_string()))],
         ),
+        Op::RegisterInvited { name, invite, .. } => (
+            format!("Register node by invite · {name}"),
+            vec![field("invite", Value::text(abi::hex(invite)))],
+        ),
         Op::Claim { node } => (
-            "Claim node".to_owned(),
-            vec![field("node", Value::text(abi::hex(node)))],
+            "Make a computer yours".to_owned(),
+            vec![
+                field("key", Value::text(abi::hex(node))),
+                field(
+                    "starts there",
+                    Value::text(
+                        "where a line to add a computer brought it, what this network starts for a computer's owner, for every agent of theirs and whoever they lend their computers to",
+                    ),
+                ),
+            ],
         ),
         Op::Leave => ("Leave as a node".to_owned(), vec![]),
         Op::PlaceOn { program, node, .. } => (
             format!("Place · {program}"),
             vec![field("node", Value::text(abi::hex(node)))],
+        ),
+        Op::PlaceFor {
+            program,
+            node,
+            callers,
+        } => (
+            format!("Place · {program}"),
+            [
+                Some(field("node", Value::text(abi::hex(node)))),
+                named(
+                    "lets call",
+                    callers.as_deref().map(accounts).unwrap_or_default(),
+                ),
+                (callers.is_none()).then(|| {
+                    let owner = "the computer's owner, every agent of theirs and whoever they lend their computers to";
+                    field("lets call", Value::text(owner))
+                }),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+        ),
+        Op::ForOwners { program, starts } => (
+            match starts {
+                Some(_) => format!("Let {program} work for each computer's owner"),
+                None => format!("Stop {program} from working for computers' owners"),
+            },
+            starts
+                .iter()
+                .map(|starts| {
+                    let starts = match starts {
+                        true => "by itself, on each computer a line brings to its owner",
+                        false => "where the computer's owner says so",
+                    };
+                    field("starts", Value::text(starts))
+                })
+                .collect(),
+        ),
+        Op::LendTo { add, remove } => (
+            "Lend my computers".to_owned(),
+            [
+                named("to", accounts(add)),
+                (!add.is_empty()).then(|| field("lets them", Value::text(LENT_FOR))),
+                named("no longer to", accounts(remove)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
         ),
         Op::Unplace { id } => (format!("Unplace · {id}"), vec![]),
         Op::Terms { id, terms } => (
@@ -182,7 +249,6 @@ pub fn describe(op: &Op) -> describe::Description {
             add_callers,
             remove_callers,
         } => {
-            let accounts = |callers: &[u64]| callers.iter().map(u64::to_string).collect();
             let reserves = reserved.map(|reserved| if reserved { "yes" } else { "no" });
             let fields = [
                 named("adds labels", add_labels.clone()),
@@ -235,7 +301,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 field(
                     "meanwhile",
                     Value::text(
-                        "agents' answers and new calls there wait some seconds; commands and builds under way go on",
+                        "agents' answers and new calls there wait some seconds, and so does the network if that computer alone runs it; commands and builds under way go on",
                     ),
                 ),
             ],

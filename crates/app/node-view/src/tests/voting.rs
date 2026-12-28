@@ -39,6 +39,7 @@ pub(super) fn sheet_over(
                 needed,
                 page: page(waiting.clone()),
             },
+            valset::Query::Asked { .. } => valset::Reply::Asked(page(Vec::new())),
             other => panic!("unexpected query: {other:?}"),
         })
     });

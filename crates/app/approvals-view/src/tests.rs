@@ -229,6 +229,15 @@ impl Book {
         self.moves(n, |request| answered(request, by, 40 + n, with));
     }
 
+    fn refuse_what_passed(&self, n: u64, why: &str) {
+        self.moves(n, |request| Approval {
+            state: State::Decided {
+                refused: Some(why.to_owned()),
+            },
+            ..request
+        });
+    }
+
     fn pass_on(&self, n: u64, to: Vec<u64>) {
         let pass = PassedOn {
             by: ORTHORY,
@@ -944,6 +953,19 @@ fn an_answered_request_wears_its_badge_and_offers_nothing() {
     assert!(shows(&cx, "approval-badge"), "{:?}", cx.texts());
     assert!(cx.has_text("Approved"), "{:?}", cx.texts());
     assert!(!shows(&cx, "approval-verb-0"));
+}
+
+#[test]
+fn a_request_whose_vote_passed_and_was_refused_says_why() {
+    let book = builds();
+    book.close(3, Answered::Ran);
+    let why = "node 47bec812 does not take the grant process: bubblewrap is not installed there";
+    let cx = opened(&book, 3);
+    assert!(!shows(&cx, "approval-refused-why"));
+    book.refuse_what_passed(3, why);
+    let cx = opened(&book, 3);
+    let said = format!("The vote passed, and the network refused it: {why}");
+    assert!(cx.has_text(&said), "{:?}", cx.texts());
 }
 
 #[test]

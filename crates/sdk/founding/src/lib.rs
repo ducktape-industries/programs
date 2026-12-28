@@ -96,6 +96,7 @@ pub fn halo_lanes() -> Genesis {
         ],
         grants: Vec::new(),
         optional: Vec::new(),
+        for_owners: Vec::new(),
     }
 }
 

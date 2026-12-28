@@ -13,7 +13,7 @@ mod picture;
 mod runs;
 mod search;
 
-use abi::role::halo::{Capability, Event, FollowAsk, Heads, Placement, ProcessAsk, Started};
+use abi::role::halo::{Event, FollowAsk, Heads, Placement, ProcessAsk, Started};
 use contract::{Answer, Calling, End, Op, Tool, Want};
 use halo_queue::{Come, Queued};
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
@@ -197,18 +197,11 @@ async fn called(ctx: &Ctx, row: &halo_queue::Call) -> Result<Called, Refused> {
     })
 }
 
-pub(crate) fn untaken(
-    terms: &halo_queue::Terms,
-    grants: &[Capability],
-    want: &Want,
-    row: &halo_queue::Call,
-) -> Option<Refused> {
-    let calling: Calling = abi::decode(&row.ask).ok()?;
-    if workspace::takes(terms, grants, want, &calling) {
-        return None;
+async fn takes(ctx: &Ctx, slot: &Placement, want: &Want, calling: &Calling) -> Result<bool, Error> {
+    match workspace::grants(slot, calling) {
+        true => halo_queue::placed_takes(ctx, slot.id, &want.labels, calling.agent).await,
+        false => Ok(false),
     }
-    let why = workspace::not_taken(&row.node, row.id, want, &calling);
-    Some(Refused::new(403, why))
 }
 
 async fn still_taken(ctx: &Ctx, row: &halo_queue::Call) -> Result<(), Refused> {
@@ -216,9 +209,18 @@ async fn still_taken(ctx: &Ctx, row: &halo_queue::Call) -> Result<(), Refused> {
     let Some(want) = want.map_err(Refused::of)? else {
         return Ok(());
     };
-    let placement: Placement = hosted::placement(ctx).await.map_err(Refused::of)?;
-    let terms = halo_queue::placed_terms(ctx, placement.id).map_err(Refused::of)?;
-    untaken(&terms, &placement.grants, &want, row).map_or(Ok(()), Err)
+    let Ok(calling) = abi::decode::<Calling>(&row.ask) else {
+        return Ok(());
+    };
+    let slot = hosted::placement(ctx).await.map_err(Refused::of)?;
+    let taken = takes(ctx, &slot, &want, &calling).await;
+    match taken.map_err(Refused::of)? {
+        true => Ok(()),
+        false => {
+            let why = workspace::not_taken(&row.node, row.id, &want, &calling);
+            Err(Refused::new(403, why))
+        }
+    }
 }
 
 async fn taken_up(ctx: &Ctx, row: halo_queue::Call, come: Come) -> Result<(), Error> {
@@ -307,8 +309,7 @@ async fn claims(ctx: &Ctx, event: &Event) -> Result<(), Error> {
     if queued.is_empty() {
         return Ok(());
     }
-    let placement: Placement = hosted::placement(ctx).await?;
-    let terms = halo_queue::placed_terms(ctx, placement.id)?;
+    let slot = hosted::placement(ctx).await?;
     let mut taken = Vec::new();
     for queued in queued {
         let Some(want) = workspace::ROUTED.row_of(ctx, &ctx.env().program, &queued.id)? else {
@@ -317,7 +318,7 @@ async fn claims(ctx: &Ctx, event: &Event) -> Result<(), Error> {
         let Ok(calling) = abi::decode::<Calling>(&queued.ask) else {
             continue;
         };
-        if workspace::takes(&terms, &placement.grants, &want, &calling) {
+        if takes(ctx, &slot, &want, &calling).await? {
             taken.push(claim(ctx, queued.id));
         }
     }

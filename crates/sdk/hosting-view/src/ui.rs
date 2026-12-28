@@ -5,7 +5,7 @@ use view::design::{Kind, Ladder};
 use view::prelude::*;
 use view::{Div, FontWeight};
 
-use crate::{Hosted, Mine, Press, Row};
+use crate::{Answers, Hosted, Mine, Press, Row};
 
 const SHOWN: usize = 3;
 pub const ON_A_NODE: &str =
@@ -18,6 +18,7 @@ const COMMANDS: &str =
 const UNNAMED: &str = "It asks for something this page is too old to name, so it is neither allowed nor run from here.";
 const ONLY_YOU: &str =
     "Only you may use it there. The validators' vote opens it to everyone on this network.";
+const YOURS: &str = "You and all your agents may use it there, and whoever you lend your computers to. The validators' vote opens it to everyone on this network.";
 
 pub struct Shown<'a> {
     pub title: &'a str,
@@ -221,8 +222,12 @@ fn node_row<V: 'static>(
     let row = div().flex().flex_col().gap(design::space::SM);
     let (row, label, kind, does) = match (node.slot, node.computer_lacks.is_empty()) {
         (Some(id), _) => {
-            let only_you = node.only_you.then(|| design::quiet(ONLY_YOU, theme));
-            let row = row.children(only_you);
+            let for_whom = match &node.answers {
+                Some(Answers::Named(others)) if others.is_empty() => Some(ONLY_YOU),
+                Some(Answers::ItsOwners { .. }) => Some(YOURS),
+                Some(Answers::Named(_) | Answers::Anyone) | None => None,
+            };
+            let row = row.children(for_whom.map(|words| design::quiet(words, theme)));
             (
                 row,
                 "Stop running it on your node",

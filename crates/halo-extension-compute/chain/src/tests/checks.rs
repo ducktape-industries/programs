@@ -392,12 +392,13 @@ fn a_check_its_program_holds_no_more_ends_and_frees_its_place() {
 fn a_check_where_no_computer_offers_waits_and_that_is_said_at_once() {
     let chain = with_checker();
     offered(&chain, OWNER_KEY, NODE, None).unwrap();
+    offered(&chain, OTHER_KEY, RESERVED, None).unwrap();
     checker(&chain, Said::Hand { check: 7 });
     let [Said::Untaken { check: 7, why }] = &told(&chain).0[..] else {
         panic!("it says once that nobody offers: {:?}", told(&chain));
     };
     assert!(
-        why.starts_with("no computer of this network offers"),
+        why.starts_with("no computer of this network runs checks"),
         "{why}"
     );
 
@@ -409,6 +410,7 @@ fn a_check_where_no_computer_offers_waits_and_that_is_said_at_once() {
 fn a_check_no_computer_offered_takes_waits_and_what_it_waits_for_is_said_at_once() {
     let chain = with_checker();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], true))).unwrap();
+    offered(&chain, OTHER_KEY, RESERVED, None).unwrap();
     checker(&chain, Said::Hand { check: 7 });
     let [Said::Untaken { check: 7, why }] = &told(&chain).0[..] else {
         panic!("it says once that none takes it: {:?}", told(&chain));

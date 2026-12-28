@@ -495,6 +495,29 @@
       }
     ],
     [
+      "ComputerInvite",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "join",
+                "String"
+              ],
+              [
+                "line",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Consent",
       {
         "struct": {
@@ -1567,6 +1590,25 @@
       }
     ],
     [
+      "NodeInvite",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "u64"
+              ],
+              [
+                "asks",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -1796,6 +1838,16 @@
               48,
               "SetStandIns",
               "Op__SetStandIns"
+            ],
+            [
+              49,
+              "InviteNode",
+              "Op__InviteNode"
+            ],
+            [
+              50,
+              "NodeInvited",
+              "Op__NodeInvited"
             ]
           ]
         }
@@ -2174,6 +2226,25 @@
       }
     ],
     [
+      "Op__InviteNode",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "owner",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__NarrowTo",
       {
         "struct": {
@@ -2205,6 +2276,33 @@
               [
                 "active",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__NodeInvited",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "invite",
+                "Vec<u8>"
+              ],
+              [
+                "proof",
+                "Vec<u8>"
               ]
             ]
           }
@@ -2824,6 +2922,19 @@
       }
     ],
     [
+      "Open<NodeInvite>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<ResourceAddress>",
       {
         "sequence": {
@@ -3117,6 +3228,26 @@
               1,
               "Some",
               "Open<Face>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<NodeInvite>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<NodeInvite>"
             ]
           ]
         }
@@ -4132,6 +4263,16 @@
               62,
               "LinksFound",
               "Query__LinksFound"
+            ],
+            [
+              63,
+              "ActsFor",
+              "Query__ActsFor"
+            ],
+            [
+              64,
+              "NodeInvite",
+              "Query__NodeInvite"
             ]
           ]
         }
@@ -4173,6 +4314,25 @@
               [
                 "key",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ActsFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "any_of",
+                "Vec<u64>"
               ]
             ]
           }
@@ -4831,6 +4991,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__NodeInvite",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
               ]
             ]
           }
@@ -5663,6 +5838,16 @@
               47,
               "LinksFound",
               "Reply__LinksFound"
+            ],
+            [
+              48,
+              "ActsFor",
+              "Reply__ActsFor"
+            ],
+            [
+              49,
+              "NodeInvite",
+              "Reply__NodeInvite"
             ]
           ]
         }
@@ -5711,6 +5896,18 @@
           "fields": {
             "unnamed_fields": [
               "Acting"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ActsFor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
             ]
           }
         }
@@ -5999,6 +6196,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<(u64, Ownership)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__NodeInvite",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<NodeInvite>>"
             ]
           }
         }
@@ -6298,6 +6507,10 @@
               [
                 "ResourceAccount",
                 "u64"
+              ],
+              [
+                "InviteNode",
+                "ComputerInvite"
               ]
             ]
           }
@@ -6732,6 +6945,14 @@
               ],
               [
                 "invite/",
+                "u64"
+              ],
+              [
+                "node-invites/",
+                "NodeInvite"
+              ],
+              [
+                "lines-made",
                 "u64"
               ],
               [

@@ -9,6 +9,7 @@ use view::methods;
 use view::prelude::*;
 use vote_view::ui::COMPUTER;
 
+mod computers;
 mod health;
 mod motions;
 mod peers;
@@ -23,6 +24,7 @@ mod traffic;
 mod ui;
 mod voting;
 mod watch;
+mod whom;
 mod words;
 
 use health::{Blocks, History};
@@ -35,6 +37,10 @@ use tip::Tip;
 use traffic::Traffic;
 use view::design::Pages;
 use voting::Voting;
+
+const ADD: &str = "add";
+const THIS_NODE: &str = "here";
+const THIS_COMPUTER: &str = "this-computer";
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct Nodes {
@@ -70,9 +76,11 @@ pub struct Nodes {
     #[serde(skip)]
     pub(crate) storages: storages::Storages,
     #[serde(skip)]
+    pub(crate) owned: computers::Owned,
+    #[serde(skip)]
     pub(crate) stowed: Told<Stowed>,
     #[serde(skip)]
-    pub(crate) here: bool,
+    pub(crate) led: Option<Led>,
     #[serde(skip)]
     pub(crate) answers: design::Answers,
 }
@@ -82,6 +90,21 @@ pub(crate) enum Pick {
     #[default]
     Network,
     Member(Vec<u8>),
+    /// The page of the line that adds a computer.
+    Adding,
+    /// A computer of the reader's, or one that asks to be, by its halo's key.
+    Computer(Vec<u8>),
+}
+
+/// Where a route leads, kept until what it opens is read or something else is opened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Led {
+    /// The node the app is connected to, once its status says which it is.
+    ThisNode,
+    /// The computer the app runs on, once it is read as one of the reader's.
+    ThisComputer,
+    /// The page of the line that adds a computer, once an account reads.
+    Adding,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,6 +113,8 @@ pub(crate) enum Screen {
     /// This node, by a link, until its status says which it is.
     Here,
     Picked(Pick),
+    /// What a computer's page asks in its place.
+    Asked(Pick),
     Storage(storages::Page),
 }
 
@@ -101,7 +126,7 @@ pub(crate) enum Unheard {
 
 impl View for Nodes {
     const NAME: &'static str = "Nodes";
-    const DESCRIPTION: &'static str = "The network this app talks to: its height and history, every member, with how far each validator's signature is from the tip, this node's storage and traffic, and the validators' vote on one computer: promote, demote or remove it.";
+    const DESCRIPTION: &'static str = "The network this app talks to: its height and history, every member, with how far each validator's signature is from the tip, the reader's own computers, how one is added and what each may do, this node's storage and traffic, and the validators' vote on one computer: promote, demote or remove it.";
     const ICON: &'static str = "icons/server.svg";
     const TINT: Tint = Tint::Blue;
     const GROUP: &'static str = "Monitor";
@@ -115,11 +140,19 @@ impl View for Nodes {
         Capability::Blob,
         Capability::Link,
         Capability::Clipboard,
+        Capability::Invite,
     ];
+    const PLACES: &'static [view::Place] = &[view::Place {
+        route: THIS_COMPUTER,
+        icon: "icons/server.svg",
+        name: "This computer",
+    }];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        cx.observe_self(|view, _, cx| view.look_for_whom(cx))
+            .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.session_changed(session, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
@@ -213,11 +246,15 @@ impl Nodes {
 
     pub(crate) fn pages(&self) -> Pages<Screen> {
         let mut pages = Pages::root(Screen::Nodes);
-        if self.here & !self.opened {
+        let waits_for_this_node = self.led == Some(Led::ThisNode);
+        if waits_for_this_node & !self.opened {
             pages.push(Screen::Here);
         }
         if self.opened {
             pages.push(Screen::Picked(self.pick.clone()));
+        }
+        if self.opened & self.owned.asked.is_some() {
+            pages.push(Screen::Asked(self.pick.clone()));
         }
         let page = &self.storages.page;
         if self.opened && self.pick == Pick::Network && *page != storages::Page::List {
@@ -236,7 +273,9 @@ impl Nodes {
     pub(crate) fn choose(&mut self, pick: Pick, cx: &mut Context<Self>) {
         if self.pick != pick {
             self.close_page();
+            self.owned.leaves_the_page();
         }
+        self.led = None;
         self.pick = pick;
         self.opened = true;
         self.pane_moved(cx);
@@ -247,27 +286,40 @@ impl Nodes {
         let member = route.strip_prefix(COMPUTER);
         let member = member.and_then(|key| design::unhex(key.strip_prefix('/')?));
         if let Some(key) = member {
-            self.here = false;
             return self.choose(Pick::Member(key), cx);
         }
-        self.here = route == "here";
-        self.pick_here(cx);
+        self.led = match route {
+            ADD => Some(Led::Adding),
+            THIS_NODE => Some(Led::ThisNode),
+            THIS_COMPUTER => Some(Led::ThisComputer),
+            _ => None,
+        };
+        self.opens_as_led(cx);
         cx.notify();
     }
 
-    fn pick_here(&mut self, cx: &mut Context<Self>) {
-        let this = self.tip().this().map(<[u8]>::to_vec);
-        let Some(key) = this.filter(|_| self.here) else {
-            return;
+    pub(crate) fn opens_as_led(&mut self, cx: &mut Context<Self>) {
+        let reads = self.storages.reader.is_some();
+        let pick = match self.led {
+            Some(Led::Adding) if reads => return self.add_computer(false, cx),
+            Some(Led::ThisNode) => self.tip().this().map(|key| Pick::Member(key.to_vec())),
+            Some(Led::ThisComputer) => {
+                let read = self.owned();
+                let this = read.and_then(computers::Read::this_computer);
+                this.map(|key| Pick::Computer(key.to_vec()))
+            }
+            Some(Led::Adding) | None => None,
         };
-        self.here = false;
-        self.choose(Pick::Member(key), cx);
+        if let Some(pick) = pick {
+            self.choose(pick, cx);
+        }
     }
 
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
         let on_the_network = self.pick == Pick::Network;
         match self.voting.confirming.is_empty() {
             false => self.voting.confirming.clear(),
+            true if self.owned.asked.is_some() => self.owned.leaves_the_question(),
             true if on_the_network && self.storages_back(cx) => return,
             true => self.close_page(),
         }
@@ -276,7 +328,7 @@ impl Nodes {
     }
 
     pub(crate) fn close_page(&mut self) {
-        self.here = false;
+        self.led = None;
         let Some(page) = self.open() else {
             self.opened = false;
             return;

@@ -127,27 +127,31 @@ pub(super) enum Elsewhere {
     NetworkSettings,
 }
 
+impl Elsewhere {
+    fn place(self) -> (&'static str, &'static [&'static str]) {
+        match self {
+            Elsewhere::Software => (updates_contract::PROGRAM, &[]),
+            Elsewhere::NetworkSettings => (valset_contract::PROGRAM, &["settings"]),
+        }
+    }
+}
+
+pub(super) fn link(view: &Nodes, place: Elsewhere) -> Option<String> {
+    let (program, path) = place.place();
+    ducklink::mint(view.chain.as_deref()?, program, path)
+}
+
 pub(super) fn opens(
     view: &Nodes,
     place: Elsewhere,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<design::Button<impl Fn(&ClickEvent, &mut Window, &mut App) + use<>>> {
-    let (id, label, program, path): (_, _, _, &[&str]) = match place {
-        Elsewhere::Software => (
-            "nodes-to-software",
-            "Open Software",
-            updates_contract::PROGRAM,
-            &[],
-        ),
-        Elsewhere::NetworkSettings => (
-            "nodes-to-network-settings",
-            "Open Network settings",
-            valset_contract::PROGRAM,
-            &["settings"],
-        ),
+    let (id, label) = match place {
+        Elsewhere::Software => ("nodes-to-software", "Open Software"),
+        Elsewhere::NetworkSettings => ("nodes-to-network-settings", "Open Network settings"),
     };
-    let link = ducklink::mint(view.chain.as_deref()?, program, path)?;
+    let link = link(view, place)?;
     Some(design::open_button(id, label, link, ladder, theme))
 }
 

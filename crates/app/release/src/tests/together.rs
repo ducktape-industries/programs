@@ -13,12 +13,14 @@ const CALLS_THIS_CHAT: BlobId = BlobId::Sha256([20; 32]);
 const CALLS_OUT: BlobId = BlobId::Sha256([21; 32]);
 const OF_NEWER_RULES: BlobId = BlobId::Sha256([22; 32]);
 const CALLS_THIS_BOARD: BlobId = BlobId::Sha256([23; 32]);
+const WORKS_FOR_OWNERS: BlobId = BlobId::Sha256([24; 32]);
 
 fn halo_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
     use halo_contract::{Query, Reply};
     let reply = match decoded::<Query>(request)? {
         Query::Grants { .. } => Reply::Grants(Some(Grants::default())),
         Query::Optional { .. } => Reply::Optional(Vec::new()),
+        Query::ForOwners { .. } => Reply::ForOwners(None),
         other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
     };
     Ok(abi::encode(&reply))
@@ -38,6 +40,14 @@ fn follows() -> MockHost {
         }),
         ..requires::Stated::default()
     };
+    let on_a_computer = requires::Stated {
+        on_a_computer: Some(requires::StatedOnAComputer {
+            title: "Commands".into(),
+            says: "Agents run commands on it.".into(),
+            serves: requires::Serves::Chosen,
+        }),
+        ..on_nodes.clone()
+    };
     let mut newer_rules = module_declaring(&ours, Some(Vec::new()), None);
     let since = abi::encode(&(IN_FORCE + 1));
     custom(&mut newer_rules, ::program::since::SECTION, &since);
@@ -54,6 +64,10 @@ fn follows() -> MockHost {
         (
             CALLS_OUT,
             module_declaring(&ours, Some(Vec::new()), Some(on_nodes)),
+        ),
+        (
+            WORKS_FOR_OWNERS,
+            module_declaring(&ours, Some(Vec::new()), Some(on_a_computer)),
         ),
         (OF_NEWER_RULES, newer_rules),
     ];
@@ -532,6 +546,64 @@ fn what_new_code_may_do_on_nodes_goes_with_it_and_the_request_says_it() {
     };
     assert_eq!(parts.len(), 2);
     assert_eq!(parts[1].goes_with(), [CHAT]);
+}
+
+#[test]
+fn what_works_for_a_computers_owner_does_so_by_the_same_vote_and_the_request_says_it_starts_there()
+{
+    let host = follows();
+    arrives(
+        &host,
+        1,
+        chat(WORKS_FOR_OWNERS, Params::Kept),
+        WORKS_FOR_OWNERS,
+    );
+    hears_they_go_together(&host, "Agents run commands on your computers.");
+    let (motion, note) = the_one_ask(&host);
+    let for_owners = halo_contract::Op::ForOwners {
+        program: CHAT.into(),
+        starts: Some(false),
+    };
+    let says = halo_contract::allows(&for_owners).unwrap();
+    assert!(note.contains(&says), "{note}");
+    assert!(says.contains("once the owner switches it on"), "{says}");
+    let Motion::Together(parts) = motion else {
+        panic!("the program and what it may do: {motion:?}");
+    };
+    let asked = |part: &Part| match part {
+        Part::Role { op, .. } => op.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(parts.len(), 3);
+    assert_eq!(asked(&parts[2]), abi::encode(&for_owners));
+    assert_eq!(parts[2].goes_with(), [CHAT]);
+}
+
+#[test]
+fn a_halo_from_before_owners_could_be_served_holds_no_update_back() {
+    let host = follows();
+    let older = |env: Env, request: &[u8]| match decoded::<halo_contract::Query>(request)? {
+        halo_contract::Query::ForOwners { .. } => {
+            Err(Error::new(code::INVALID_INPUT, "no such query"))
+        }
+        _ => halo_role(env, request),
+    };
+    host.borrow_mut()
+        .siblings
+        .insert("halo".into(), Box::new(older));
+    arrives(
+        &host,
+        1,
+        chat(WORKS_FOR_OWNERS, Params::Kept),
+        WORKS_FOR_OWNERS,
+    );
+    hears_they_go_together(&host, "Agents run commands on your computers.");
+    let (motion, note) = the_one_ask(&host);
+    assert!(!note.contains("once the owner switches it on"), "{note}");
+    let Motion::Together(parts) = motion else {
+        panic!("the program and what it may do: {motion:?}");
+    };
+    assert_eq!(parts.len(), 2);
 }
 
 #[test]

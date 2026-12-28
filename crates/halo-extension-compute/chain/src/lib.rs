@@ -10,14 +10,14 @@ mod tests;
 mod upgrade;
 
 use ::program::kernel::error_from;
-use ::program::requires::{Halo, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires, Serves};
 use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
     Awaiting, BlobId, Ctx, Error, ExecCtx, MessageId, Program, ProgramId, QueryCtx, invalid,
     not_found, unauthorized, wrong_state,
 };
-use abi::role::halo::{Capability, MAX_PAGE};
+use abi::role::halo::{Capability, MAX_PAGE, Placement};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use checks::{CHECK_OF, RUN_OF, UNCLAIMED};
 pub use contract::*;
@@ -26,7 +26,7 @@ use halo_queue::claimed_owner;
 use identity_contract::{self as identity, AccountNumber, AsksAccount as _};
 use serde_json::json;
 use std::collections::BTreeMap;
-use store::{Indexed, Map, Set, ends};
+use store::{Indexed, Item, Map, Set, ends};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct OwnersOffer {
@@ -35,6 +35,8 @@ pub struct OwnersOffer {
 }
 
 pub const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offers/");
+pub const WITHDRAWN: Map<Vec<u8>, u64> = Map::new("withdrawn/");
+pub const TAKES_SINCE: Item<u64> = Item::new("takes-since");
 pub const OFFERING: Set<(String, Vec<u8>)> = Set::new("offering/");
 pub const OFFERING_NOTED: Indexed = Indexed::new("offering-noted");
 pub const AT_ONCE_SAID: Map<Vec<u8>, OwnersAtOnce> = Map::new("at_once/");
@@ -60,6 +62,8 @@ pub struct Compute;
 
 const OWN: &[Table] = &[
     OFFERS.table(),
+    WITHDRAWN.table(),
+    TAKES_SINCE.table(),
     OFFERING.table(),
     OFFERING_NOTED.table(),
     migrate::OFFERED.table(),
@@ -99,6 +103,12 @@ impl Program for Compute {
         }),
     };
 
+    const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
+        title: "Builds and tests",
+        says: "The network's projects are built and tested here, each kept apart from the rest of the computer. One that asks for a toolchain goes to a computer that offers it.",
+        serves: Serves::Everyone,
+    });
+
     const TABLES: &'static [Table] = &joined::<
         { OWN.len() + halo_queue::TABLES.len() + moves::TABLES.len() },
     >(&[OWN, halo_queue::TABLES, moves::TABLES]);
@@ -119,20 +129,22 @@ impl Program for Compute {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
-            Query::Offer { node } => Ok(Reply::Offer(honoured(ctx, &node)?)),
+            Query::Offer { node } => Ok(Reply::Offer(
+                Taker::of(ctx, &node)?.map(|taker| taker.offer),
+            )),
             Query::Offers { page } => {
-                let page = page.bounded(u64::from(MAX_PAGE));
-                let found = OFFERS.range(ctx, &page)?;
-                let mut items = Vec::with_capacity(found.items.len());
-                for (node, made) in found.items {
-                    if claimed_owner(ctx, &node)? == Some(made.owner) {
-                        items.push((node, made.offer));
+                let limit = page.limit().min(u64::from(MAX_PAGE)) as u32;
+                let (placed, next) = halo_queue::slots(ctx, page.after, limit)?;
+                let mut items = Vec::with_capacity(placed.len());
+                for slot in placed {
+                    if let Some(taker) = Taker::of(ctx, &slot.node)? {
+                        items.push((slot.node, taker.offer));
                     }
                 }
                 Ok(Reply::Offers(PageResponse {
-                    height: found.height,
+                    height: ctx.env().height,
                     items,
-                    next: found.next,
+                    next,
                 }))
             }
             Query::Run { id } => Ok(Reply::Run(state(ctx, id)?)),
@@ -392,6 +404,10 @@ async fn offered(ctx: &Ctx, node: Vec<u8>, offer: Option<Offer>) -> Result<(), E
         )));
     }
     migrate::OFFERED.remove(ctx, &node);
+    match offer {
+        Some(_) => WITHDRAWN.remove(ctx, &node),
+        None => WITHDRAWN.put(ctx, &node, &ctx.env().height),
+    }
     keep_offer(ctx, &node, offer.map(|offer| OwnersOffer { owner, offer }))
 }
 
@@ -429,6 +445,22 @@ fn honoured(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Offer>, Error> {
     };
     let current = claimed_owner(ctx, node)? == Some(made.owner);
     Ok(current.then_some(made.offer))
+}
+
+fn offer_of(ctx: &QueryCtx, slot: &Placement) -> Result<Option<Offer>, Error> {
+    let made = honoured(ctx, &slot.node)?;
+    if made.is_some() {
+        return Ok(made);
+    }
+    if claimed_owner(ctx, &slot.node)?.is_none() {
+        return Ok(None);
+    }
+    let marks = [WITHDRAWN.get(ctx, &slot.node)?, TAKES_SINCE.get(ctx)?];
+    Ok(placed_after(slot.since, marks).then(Offer::plain))
+}
+
+pub fn placed_after(since: u64, marks: [Option<u64>; 2]) -> bool {
+    marks.into_iter().flatten().all(|mark| since > mark)
 }
 
 fn run_of(ask: &[u8]) -> Result<Run, Error> {
@@ -500,10 +532,10 @@ struct Taker {
 
 impl Taker {
     fn of(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Taker>, Error> {
-        let Some(offer) = honoured(ctx, node)? else {
+        let Some(slot) = halo_queue::placed_on(ctx, node)? else {
             return Ok(None);
         };
-        let Some(slot) = halo_queue::placed_on(ctx, node)? else {
+        let Some(offer) = offer_of(ctx, &slot)? else {
             return Ok(None);
         };
         let terms = halo_queue::terms_of(ctx, slot.id)?;
@@ -723,22 +755,25 @@ fn first_taken_of_each_kind(
     }
 }
 
-const NOBODY_OFFERS: &str = "no computer of this network offers to run checks or builds. Somebody who has one that is on whenever they should run offers it, as compute's guide shows step by step";
+const NOBODY_OFFERS: &str = "no computer of this network runs checks or builds. Somebody who has one that is on whenever they should run lends it, as compute's guide shows step by step";
 
 fn why_untaken(ctx: &QueryCtx, kind: &Kind) -> Result<Option<String>, Error> {
-    let mut offers = OFFERS.prefix_of(&());
+    let mut after = None;
     let mut anybody_offers = false;
     loop {
-        let page = OFFERS.scan(ctx, offers.clone().limit(u64::from(MAX_PAGE)))?;
-        let Some((last, _)) = page.last() else {
-            break;
-        };
-        offers = offers.after(OFFERS.key(last));
-        for (node, _) in page {
-            anybody_offers |= honoured(ctx, &node)?.is_some();
-            if Taker::of(ctx, &node)?.is_some_and(|taker| taker.takes(kind)) {
+        let (placed, next) = halo_queue::slots(ctx, after, MAX_PAGE)?;
+        for slot in placed {
+            let Some(taker) = Taker::of(ctx, &slot.node)? else {
+                continue;
+            };
+            if taker.takes(kind) {
                 return Ok(None);
             }
+            anybody_offers = true;
+        }
+        after = next;
+        if after.is_none() {
+            break;
         }
     }
     Ok(Some(match anybody_offers {

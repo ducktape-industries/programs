@@ -20,9 +20,13 @@ valset-contract = { path = "../../system/valset/contract" }
 ducklink.workspace = true
 updates-contract = { path = "../updates/contract" }
 vote-view = { path = "../../sdk/vote-view" }
+# whether a line leads a computer here, and the vote that mends it
+meeting-view = { path = "../../sdk/meeting-view" }
 programs-contract = { path = "../../system/programs/contract" }
 halo-contract = { path = "../../system/halo/contract" }
 hosting-view = { path = "../../sdk/hosting-view" }
+# whom each thing a computer does serves, as its program states it
+program = { path = "../../sdk/program" }
 schedule-view = { path = "../../sdk/schedule-view" }
 # the storages of the network's files, the words any program that runs one speaks, and the seal of a
 # secret setting to the node it runs on
@@ -37,11 +41,13 @@ serde_json.workspace = true
 futures.workspace = true
 
 [dev-dependencies]
+halo = { path = "../../system/halo" }
 # the list laid out as the app lays it
 view = { path = "../../sdk/view", features = ["laid"] }
 identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }
 valset = { path = "../../system/valset" }
+crosspond-contract = { path = "../../system/crosspond/contract" }
 # `examples/node-live.rs`: the view in the real app over the fake node
 rig = { path = "../../sdk/rig" }
 # a storage's node, whose key a secret setting is opened with

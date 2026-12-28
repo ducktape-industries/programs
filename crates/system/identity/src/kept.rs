@@ -4,7 +4,8 @@ use crate::asking::{ASKING, ASKING_ANSWERS, ASKING_AT, NEXT_REQUEST};
 use crate::devices::{DEVICES_OF, STOPPED};
 use crate::finding::{AMONG, BY_NAME, LISTED, NAMED, RUN_BY};
 use crate::groups::SHARES;
-use crate::invites::INVITES_OF;
+use crate::invites::{INVITES_OF, NODE_INVITES};
+use crate::line::LINES_MADE;
 use crate::recovery::{KEYS, SEALS};
 use crate::rules::{
     BOUND_TO, FIRST_ACCOUNT, FOREIGN_NAMED, FOUNDER, GENERATION, LOOKS, MANAGED, NAMES, NEXT,
@@ -32,6 +33,8 @@ const OWN: &[Table] = &[
     ACCOUNT_MLS_KEYS.table(),
     DEVICE_OFFERS.table(),
     INVITES.table(),
+    NODE_INVITES.table(),
+    LINES_MADE.table(),
     DEVICES.table(),
     DEVICES_OF.table(),
     STOPPED.table(),

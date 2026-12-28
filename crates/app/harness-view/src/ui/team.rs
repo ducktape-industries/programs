@@ -20,6 +20,7 @@ const TO_BE_MADE: Being = Being::Agent {
 const NOBODY: &str = "Harness runs no agent on this network. A manager creates one here; people then talk to it in chat.";
 const STARTS_WITH: &str =
     "They all start with the settings below. Change each one later in its own Setup.";
+const USES_COMPUTERS: &str = "They work for anyone who writes to them, and may use your computers for whatever all your agents may, the ones you add later too. Nodes shows what that is. They can also restart the node on any computer of yours. If that computer alone runs the network, the network stops for those few seconds.";
 const NO_MODEL: &str = "An agent thinks with a model account, and this network has none ready yet. Add one in Models, then set up the team here.";
 
 fn members() -> Vec<&'static str> {
@@ -177,6 +178,7 @@ pub(super) fn body(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladde
                 .child(part.held)
         }))
         .child(words(work, theme, ladder))
+        .child(words(USES_COMPUTERS, theme, ladder))
         .children(view.team.problem.clone().map(|problem| {
             super::refusal("team-problem", problem, theme).text_type(ladder.secondary)
         }))

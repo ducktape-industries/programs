@@ -2,8 +2,8 @@ use crate::Settings;
 use identity::Identity;
 use valset::Valset;
 use view::methods::{
-    BlobGet, ChainHeads, ChainTx, ClipboardWrite, Head, HostSession, Invite, InviteCreate,
-    NamedChanges, Query, Session, Submit, Submitted,
+    BlobGet, ChainHeads, ChainTx, ClipboardWrite, Head, HostSession, LinkVisit, NamedChanges,
+    Query, Session, Submit, Submitted,
 };
 use view::testing::{StreamSender, TestAppContext};
 use view::{Theme, wire};
@@ -286,26 +286,8 @@ fn seated(state: &str, dark: bool) -> (TestAppContext, StreamSender<HostSession>
         ..Session::default()
     });
     cx.run_until_parked();
-    if state.starts_with("invite") {
+    if state == "invites" {
         cx.simulate_click("settings/nav/invites");
-        cx.run_until_parked();
-        match state {
-            "invite-loading" => cx.host().never::<InviteCreate>(),
-            "invite-refused" => cx
-                .host()
-                .refuse::<InviteCreate>("forbidden", "This node does not allow minting invites."),
-            _ => cx.host().handle::<InviteCreate>(|request| {
-                assert_eq!(request.ttl_days, 7);
-                Ok(Invite {
-                    invite: "duck-invite:workshop-loopback-example".into(),
-                    notes: vec![view::host::Error {
-                        code: "expires".into(),
-                        message: "This invite expires in 7 days.".into(),
-                    }],
-                })
-            }),
-        }
-        cx.simulate_click("settings/invite/mint");
         cx.run_until_parked();
     }
     (cx, props)
@@ -343,10 +325,16 @@ fn the_menu_opens_one_pane_at_a_time() {
     assert!(cx.find("settings/key/0").is_none());
     cx.simulate_click("settings/nav/invites");
     cx.run_until_parked();
-    assert!(cx.find("settings/invite/mint").is_some());
-    let cx = fixture("unregistered", false);
+    assert!(cx.find("settings/computer/add").is_some());
+    let mut cx = fixture("unregistered", false);
     assert!(cx.find("settings/nav/agents").is_none());
-    assert!(cx.find("settings/nav/invites").is_some());
+    cx.simulate_click("settings/nav/invites");
+    cx.run_until_parked();
+    assert!(cx.find("settings/device-invite/button").is_some());
+    assert!(
+        cx.find("settings/computer/add").is_none(),
+        "a computer is an account's"
+    );
 }
 #[test]
 fn a_route_opens_the_section_it_names_and_any_other_changes_nothing() {
@@ -361,7 +349,7 @@ fn a_route_opens_the_section_it_names_and_any_other_changes_nothing() {
     assert!(cx.find("settings/agents/12/suspend").is_some());
     routes.send("invites".into());
     cx.run_until_parked();
-    assert!(cx.find("settings/invite/mint").is_some());
+    assert!(cx.find("settings/computer/add").is_some());
 }
 
 #[test]
@@ -395,9 +383,9 @@ fn an_arrow_on_the_menu_opens_the_next_section() {
     cx.simulate_key_down("settings/nav", "up");
     cx.simulate_key_down("settings/nav", "up");
     cx.run_until_parked();
-    assert!(cx.find("settings/invite/mint").is_some());
-    let mint = cx.interactivity("settings/invite/mint");
-    let ring = &cx.styles()[mint.focus_visible.expect("a focus ring")];
+    assert!(cx.find("settings/computer/add").is_some());
+    let make = cx.interactivity("settings/device-invite/button");
+    let ring = &cx.styles()[make.focus_visible.expect("a focus ring")];
     assert_eq!(ring.border_color, Some(Theme::light().primary_foreground));
 }
 
@@ -431,32 +419,25 @@ fn larger_letters_stand_the_menu_over_its_pane_and_the_arrows_across_walk_it() {
 }
 
 #[test]
-fn invite_ttl_copy_and_refusal() {
-    let mut cx = fixture("invite-ready", false);
-    cx.host().handle::<ClipboardWrite>(|text| {
-        assert_eq!(text, "duck-invite:workshop-loopback-example");
-        Ok(())
+fn a_computer_is_added_in_nodes() {
+    let mut cx = fixture("invites", false);
+    cx.host().stream::<HostSession>().send(Session {
+        signer: "abcd".into(),
+        account: Some(7),
+        chain_id: "garage#0a1b2c3d".into(),
+        ..Session::default()
     });
-    cx.simulate_click("settings/invite/copy");
     cx.run_until_parked();
-    assert_eq!(cx.answers(), [(1, "Copied")]);
-    cx.host().handle::<InviteCreate>(|r| {
-        assert_eq!(r.ttl_days, 30);
-        Ok(Invite {
-            invite: "long-lived".into(),
-            notes: vec![],
-        })
-    });
-    cx.simulate_click("settings/ttl/30");
-    cx.simulate_click("settings/invite/mint");
+    assert!(cx.has_text("Add a computer"), "{:?}", cx.texts());
+    cx.simulate_click("settings/computer/add");
     cx.run_until_parked();
-    assert!(cx.has_text("long-lived"));
-    assert!(fixture("invite-refused", false).has_text("This node does not allow minting invites."));
-    assert!(fixture("invite-loading", false).has_text("Making node invite"));
+    let opened = cx.host().requests::<LinkVisit>();
+    let links: Vec<&str> = opened.iter().map(|visit| visit.link.as_str()).collect();
+    assert_eq!(links, ["duck://garage-0a1b2c3d/halo/add"]);
 }
 #[test]
 fn an_invite_made_before_is_listed_from_identity_and_withdrawn_by_its_key() {
-    let mut cx = fixture("invite-ready", false);
+    let mut cx = fixture("invites", false);
     let earlier = vec![0x5a; 32];
     let standing = std::rc::Rc::new(std::cell::RefCell::new(vec![earlier.clone()]));
     let listed = standing.clone();
@@ -552,32 +533,6 @@ fn invites_made_elsewhere_are_listed_while_invites_is_open_and_more_adds_to_them
 }
 
 #[test]
-fn the_invite_lifetime_checks_the_next_choice_on_an_arrow() {
-    let mut cx = fixture("invite-ready", false);
-    let group = cx.interactivity("settings/ttl");
-    assert_eq!(group.role, Some(view::Role::RadioGroup));
-    assert!(group.focusable && group.tab_stop == Some(true));
-    assert!(!cx.interactivity("settings/ttl/1").focusable);
-    let checked = |cx: &TestAppContext| {
-        [1, 7, 30].map(|days| {
-            let segment = cx.interactivity(&format!("settings/ttl/{days}"));
-            (
-                segment.aria.toggled == Some(view::Toggled::True),
-                segment.aria.active_descendant,
-            )
-        })
-    };
-    assert_eq!(checked(&cx), [(false, false), (true, true), (false, false)]);
-    cx.simulate_focus("settings/ttl");
-    cx.simulate_key_down("settings/ttl", "right");
-    assert_eq!(checked(&cx), [(false, false), (false, false), (true, true)]);
-    cx.simulate_key_down("settings/ttl", "right");
-    assert_eq!(checked(&cx), [(true, true), (false, false), (false, false)]);
-    cx.simulate_key_down("settings/ttl", "left");
-    assert_eq!(checked(&cx), [(false, false), (false, false), (true, true)]);
-}
-
-#[test]
 fn a_refusal_retries_and_a_snapshot_restores() {
     let mut cx = fixture("refused", false);
     respond(&cx);
@@ -602,9 +557,7 @@ fn export_settings_screens() {
         "ready",
         "agents",
         "agents-wide",
-        "invite-loading",
-        "invite-refused",
-        "invite-ready",
+        "invites",
         "unregistered",
     ]
     .into_iter()

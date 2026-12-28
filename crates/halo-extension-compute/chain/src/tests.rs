@@ -432,6 +432,47 @@ fn only_the_nodes_owner_offers_its_runs() {
 }
 
 #[test]
+fn a_node_compute_is_placed_on_takes_what_runs_without_an_offer_until_its_owner_withdraws_it() {
+    let World { chain, agent } = world();
+    run(&chain, agent, &[]);
+    assert!(matches!(state(&chain, 1), Some(State::Queued(_))));
+    fill(&chain, NODE);
+    assert_eq!(handed(&chain, 1), Some(NODE), "its owner said nothing");
+    let read = |query: Query| -> Reply { chain.query(PROGRAM, &query).unwrap() };
+    let on = |node: [u8; 32]| Query::Offer {
+        node: node.to_vec(),
+    };
+    assert_eq!(read(on(NODE)), Reply::Offer(Some(Offer::plain())));
+    let made = offer(&[], false);
+    offered(&chain, OTHER_KEY, RESERVED, Some(made.clone())).unwrap();
+    let every = || {
+        let page = PageRequest {
+            after: None,
+            limit: None,
+        };
+        let Reply::Offers(page) = read(Query::Offers { page }) else {
+            panic!("Offers answers a page")
+        };
+        page.items
+    };
+    assert_eq!(
+        every(),
+        [
+            (NODE.to_vec(), Offer::plain()),
+            (RESERVED.to_vec(), made.offer.clone())
+        ]
+    );
+    offered(&chain, OWNER_KEY, NODE, None).unwrap();
+    assert_eq!(read(on(NODE)), Reply::Offer(None));
+    assert_eq!(every(), [(RESERVED.to_vec(), made.offer)]);
+    unplaced(&chain, &RESERVED);
+    assert_eq!(every(), []);
+    run(&chain, agent, &[]);
+    fill(&chain, NODE);
+    assert!(matches!(state(&chain, 2), Some(State::Queued(_))));
+}
+
+#[test]
 fn an_offer_withdrawn_before_migrate_stays_withdrawn() {
     let World { chain, .. } = world();
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
@@ -929,13 +970,14 @@ fn a_run_goes_to_the_node_with_most_places_free_and_a_stopped_one_holds_no_more_
 #[test]
 fn a_free_place_takes_the_oldest_queued_runs_its_node_takes_and_passes_over_the_rest() {
     let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, None).unwrap();
     run(&chain, agent, &["host=z"]);
     run(&chain, agent, &[]);
     run(&chain, agent, &[]);
     fill(&chain, NODE);
     assert!(
         matches!(state(&chain, 2), Some(State::Queued(_))),
-        "a node that offers nothing is handed nothing"
+        "a node its owner withdrew is handed nothing"
     );
     at_once(&chain, OWNER_KEY, NODE, Some(1)).unwrap();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
@@ -1214,6 +1256,8 @@ fn a_run_no_computer_takes_says_so_as_it_is_accepted_and_one_that_waits_for_a_pl
         let line = |event: &Event| data(event).1["line"].as_str().unwrap().to_owned();
         heard.iter().map(line).collect::<Vec<_>>()
     };
+    offered(&chain, OWNER_KEY, NODE, None).unwrap();
+    offered(&chain, OTHER_KEY, RESERVED, None).unwrap();
     run(&chain, agent, &[]);
     offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
     at_once(&chain, OWNER_KEY, NODE, Some(1)).unwrap();
@@ -1223,7 +1267,7 @@ fn a_run_no_computer_takes_says_so_as_it_is_accepted_and_one_that_waits_for_a_pl
     assert!(matches!(state(&chain, 3), Some(State::Queued(_))));
     let [nobody, none_takes, no_place] = lines().try_into().unwrap();
     let begins =
-        "compute accepted run 1 (/shared/x), which waits: no computer of this network offers";
+        "compute accepted run 1 (/shared/x), which waits: no computer of this network runs checks";
     assert!(nobody.starts_with(begins), "{nobody}");
     let begins = "compute accepted run 2 (the tests), which waits: no computer offered now takes";
     assert!(none_takes.starts_with(begins), "{none_takes}");
@@ -1900,19 +1944,22 @@ fn an_end_that_comes_before_its_events_says_ended_after_them() {
     assert_eq!(lost.unwrap_err().code.as_str(), halo_queue::NODE_LOST);
 }
 
-fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
-    let by_the_vote = Origin::Program("valset".into());
-    registered(chain, "valset");
+fn granted(chain: &MockChain, grants: Vec<Capability>) {
     let granted = halo::Op::Grants {
         program: PROGRAM.into(),
         grants: Some(halo::Grants {
-            grants: Vec::new(),
+            grants,
             targets: Vec::new(),
         }),
     };
-    chain
-        .submit(by_the_vote.clone(), halo::PROGRAM, &granted)
-        .unwrap();
+    let by_the_vote = Origin::Program("valset".into());
+    chain.submit(by_the_vote, halo::PROGRAM, &granted).unwrap();
+}
+
+fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
+    let by_the_vote = Origin::Program("valset".into());
+    registered(chain, "valset");
+    granted(chain, Vec::new());
     let place = halo::Op::PlaceOn {
         node: node.to_vec(),
         program: PROGRAM.into(),
@@ -1967,7 +2014,7 @@ fn a_run_is_a_programs_call_and_a_keys_own_frame_is_refused() {
 
 fn carried_on_from_the_first_move(chain: &MockChain) {
     (chain.host(PROGRAM).borrow_mut().state).retain(|key, _| !key.starts_with(b"moves/"));
-    let pages_until_the_end = 7;
+    let pages_until_the_end = 8;
     for _ in 0..pages_until_the_end {
         let anyone = Origin::Signed(OTHER_KEY.to_vec());
         chain.submit(anyone, PROGRAM, &Op::CarryOn).unwrap();
@@ -1999,6 +2046,66 @@ fn an_upgrade_reads_the_nodes_an_earlier_build_kept_by_runs_held_by_their_places
     let kept = ROOMS.scan(&ctx, ROOMS.prefix_of(&())).unwrap();
     let free = [(1, RESERVED.to_vec()), (3, NODE.to_vec())];
     assert_eq!(kept, free, "and no row of the old meaning is left");
+}
+
+#[test]
+fn an_upgrade_hands_nothing_to_a_node_that_stood_without_an_offer_until_offered_or_placed_anew() {
+    let World { chain, agent } = world();
+    let made = offer(&["host=b"], false);
+    offered(&chain, OTHER_KEY, RESERVED, Some(made.clone())).unwrap();
+    carried_on_from_the_first_move(&chain);
+    let on = |node: [u8; 32]| -> Reply {
+        let node = node.to_vec();
+        chain.query(PROGRAM, &Query::Offer { node }).unwrap()
+    };
+    assert_eq!(on(NODE), Reply::Offer(None));
+    assert_eq!(on(RESERVED), Reply::Offer(Some(made.offer)));
+    unplaced(&chain, &RESERVED);
+    run(&chain, agent, &[]);
+    assert!(matches!(state(&chain, 1), Some(State::Queued(_))));
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    assert_eq!(handed(&chain, 1), Some(NODE));
+    chain.at(2, 0);
+    placed_by_the_vote(&chain, &RESERVED);
+    offered(&chain, OTHER_KEY, RESERVED, None).unwrap();
+    assert_eq!(
+        on(RESERVED),
+        Reply::Offer(None),
+        "withdrawn where it stands"
+    );
+    unplaced(&chain, &RESERVED);
+    chain.at(3, 0);
+    placed_by_the_vote(&chain, &RESERVED);
+    assert_eq!(on(RESERVED), Reply::Offer(Some(Offer::plain())));
+}
+
+#[test]
+fn a_computer_that_could_not_run_compute_as_the_upgrade_came_takes_nothing_once_it_can() {
+    let World { chain, agent } = world();
+    let accepts = |accepts: Vec<Capability>| {
+        let store = chain.host(halo::PROGRAM);
+        let env = ::program::Env {
+            origin: Origin::Signed(NODE.to_vec()),
+            ..MockHost::env(halo::PROGRAM)
+        };
+        let told = abi::carrier::Act::Halo(abi::carrier::halo::Act::Describe { accepts });
+        store
+            .attempt(|| halo::Halo::carrier(&store.exec(env), told))
+            .unwrap();
+    };
+    granted(&chain, vec![Capability::Process]);
+    accepts(Vec::new());
+    carried_on_from_the_first_move(&chain);
+    accepts(vec![Capability::Process]);
+    let query = Query::Offer {
+        node: NODE.to_vec(),
+    };
+    let read: Reply = chain.query(PROGRAM, &query).unwrap();
+    assert_eq!(read, Reply::Offer(None));
+    unplaced(&chain, &RESERVED);
+    run(&chain, agent, &[]);
+    fill(&chain, NODE);
+    assert!(matches!(state(&chain, 1), Some(State::Queued(_))));
 }
 
 #[test]

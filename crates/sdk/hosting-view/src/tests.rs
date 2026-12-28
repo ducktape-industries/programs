@@ -82,7 +82,7 @@ fn a_node_read_anew_while_its_press_is_out_is_still_the_one_pressed() {
     let node = |key: u8, refuses: Vec<Capability>, slot: Option<u64>| Mine {
         key: vec![key; 32],
         slot,
-        only_you: false,
+        answers: None,
         by_vote: false,
         allowed: Vec::new(),
         refuses,

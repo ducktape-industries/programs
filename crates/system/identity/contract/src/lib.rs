@@ -950,6 +950,18 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "Set the faces the network lends its people and agents: one that set no picture of its own is shown with one of these everywhere, chosen by its number, until it sets one. faces is the whole list in order and takes the place of the one before (StandIns answers it), so send the others back as they are to change one; an empty list lends none, and each app then draws what it draws for an account with no picture. A face added at the end moves nobody but those who come to wear it. Each is a picture (a blob) and one for each look it has one of, as SetLook names them, shown where an app knows what the account is at. An operator of the network (Operators) or the validators' vote. identity holds the pictures while they are lent, so whoever put them may end their own uploads once this applies; one no one holds is refused.", example = examples::set_stand_ins)]
     SetStandIns { faces: Vec<StandIn> },
+    #[tool_op(ends = at_once, description = "Make an invite that adds a computer, and with it the line somebody pastes on that computer. key null has the network make all of it: this op answers line, whole and ready to paste, which you give to whoever sits at the computer, and the coordinators' and the validators' keys in it are what lead the computer here. Everyone can read a line made so, so the computer it brings in asks: it stands in halo's Asking, by its key and under the name it calls itself, until its owner says yes (halo's Claim) or no (Unlist). Anyone can run the line first and call a computer what they like, so tell the owner to compare the key with the one their computer's own terminal shows, and to say yes to that one alone. A person who wants no question makes the secret themselves and gives key, the 32-byte Ed25519 public key of it: no one else can know that secret, so for a computer of their own the first one to prove it is theirs at once, and what the validators' vote starts by itself on each computer a line brings (halo's ForOwners) runs there for their agents, so they keep the line to themselves until it is pasted. That line is join of the answer, a space and in single quotes the access info a node answers at GET /v1/access with the secret put in it (node_seal::reach::Pass); the app's Nodes screen and ducktape invite-computer each make it so. owner says whose computer it will be: null is yourself for a person, and for an agent the person above it, who manages it or whoever does; an agent with no person above it names the owner. What an agent makes, and what anyone makes for somebody else, asks that owner whoever made the secret. NodeInvite answers which. The invite stands under your account, among Invites, until a computer uses it up or you withdraw it (WithdrawInvite, by the key this answers); while it stands, a node's halo takes a device that proves that secret over the node's key and its own. It lets no person in: CreateInvited and AddKeyInvited refuse it. Any account that acts may.", returns = ComputerInvite, example = examples::invite_node)]
+    InviteNode {
+        key: Option<Vec<u8>>,
+        owner: Option<AccountNumber>,
+    },
+    #[tool_op(ends = at_once, description = "The program bound to the halo role, acting as itself, alone, for the node of key, which it lists by an invite: use up the invite and give key the account NodeAccount gives an active node, named name. Refused unless invite stands, was made for a computer (InviteNode) and proof is its secret's Ed25519 signature, under INVITE_NAMESPACE, over InviteUse { network, the Ed25519 scheme, key }; refused too where NodeAccount refuses key. A key on an account halo does not manage keeps it, name and all.", example = examples::node_invited)]
+    NodeInvited {
+        key: Vec<u8>,
+        name: String,
+        invite: Vec<u8>,
+        proof: Vec<u8>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1251,6 +1263,35 @@ pub enum Query {
     #[ask(Reply::LinksFound(::store::found::Found))]
     #[tool_query(description = "The people and agents that text finds, this network's and those of the networks linked to it, for whoever looks for something without saying which program keeps it: each whose name has a word that starts so, or in a script written without spaces holds it, as its link, its name and whether it is a person or an agent. One of a linked network is called by its network and its own name, harbor/mina, is found by either, and says that it is on a linked network instead. A program's own account is not among them. A page may hold fewer than its limit, or none, and still have next.", example = examples::links_found)]
     LinksFound(::store::found::LinksFound),
+    #[ask(Reply::ActsFor(bool))]
+    #[tool_query(description = "Whether an account acts for any of any_of now: it is one of them, or one of them manages it, however many managers up, as a person does each agent of theirs and each agent those make. Each account from the one asked about up to that one has to act itself: an agent under one that is paused, suspended or revoked acts for nobody above that one, though its own ops may still go through. False for an account nobody holds.", example = examples::acts_for)]
+    ActsFor {
+        account: AccountNumber,
+        any_of: Vec<AccountNumber>,
+    },
+    #[ask(Reply::NodeInvite(Option<Open<NodeInvite>>))]
+    #[tool_query(description = "What the invite key names does while it stands, where it was made for a computer (InviteNode): owner, whose computer it brings in, and asks, whether that owner says yes before it is theirs. Null for an invite that lets a person in, and once it is used or withdrawn.", example = examples::node_invite)]
+    NodeInvite { key: Vec<u8> },
+}
+
+/// What somebody pastes on a computer to add it, before the text that says to which network.
+pub const JOIN: &str = "curl -fsSL https://ducktape.industries/join | sh -s --";
+
+/// An invite that adds a computer as it was made: its key; `join`, the command the computer runs
+/// with the invite's text after it in single quotes; and `line`, that command and text whole, where
+/// the network made the secret, which only its maker can write otherwise.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ComputerInvite {
+    pub key: Vec<u8>,
+    pub join: String,
+    pub line: Option<String>,
+}
+
+/// Whose computer an invite made for one brings in, and whether they say yes before it is theirs.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct NodeInvite {
+    pub owner: AccountNumber,
+    pub asks: bool,
 }
 
 /// Whether a key acts for an account, and if it did, the height it stopped at: `Until` a height
@@ -1320,6 +1361,8 @@ pub enum Reply {
     BoundTo(Option<Open<ResourceAddress>>),
     StandIns(PageResponse<StandIn>),
     LinksFound(::store::found::Found),
+    ActsFor(bool),
+    NodeInvite(Option<Open<NodeInvite>>),
 }
 
 /// What the identity role says about an account a program is asked to name.
@@ -1364,43 +1407,6 @@ impl CallsAccount for program::QueryCtx {
     fn called(&self, number: AccountNumber) -> Result<String, program::Error> {
         let name = profile_of(self, number)?.map(|profile| profile.name);
         Ok(name.unwrap_or_else(|| format!("account {number}")))
-    }
-}
-
-/// Whom an account answers to.
-pub trait Manages {
-    /// Whether `account` is `manager` itself, or an agent it manages, through however many agents that
-    /// act now.
-    fn manages(
-        &self,
-        manager: AccountNumber,
-        account: AccountNumber,
-    ) -> Result<bool, program::Error>;
-}
-
-impl Manages for program::QueryCtx {
-    fn manages(
-        &self,
-        manager: AccountNumber,
-        account: AccountNumber,
-    ) -> Result<bool, program::Error> {
-        let mut met = BTreeSet::new();
-        let mut at = account;
-        while met.insert(at) {
-            if at == manager {
-                return Ok(true);
-            }
-            let Some(Kind::Program {
-                manager: above,
-                standing: Standing::Active,
-                ..
-            }) = profile_of(self, at)?.map(|held| held.kind)
-            else {
-                return Ok(false);
-            };
-            at = above;
-        }
-        Ok(false)
     }
 }
 
@@ -1693,6 +1699,18 @@ pub mod tables {
 }
 
 #[test]
+fn an_invites_word_reads_as_a_node_of_any_age_signs_it() {
+    let bound = InviteUse {
+        network: b"home".to_vec(),
+        scheme: Scheme::Ed25519,
+        key: vec![7; 32],
+    };
+    let signed = [&[4, 0, 0, 0][..], b"home", &[0], &[32, 0, 0, 0], &[7; 32]];
+    assert_eq!(bound.preimage(), signed.concat());
+    assert_eq!(INVITE_NAMESPACE, b"ducktape:identity:invite");
+}
+
+#[test]
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
@@ -1746,6 +1764,8 @@ fn op_variants_only_append() {
             "SetBio",
             "NarrowTo",
             "SetStandIns",
+            "InviteNode",
+            "NodeInvited",
         ]
     );
 }
@@ -1818,6 +1838,8 @@ fn query_and_reply_variants_only_append() {
             "BoundTo",
             "StandIns",
             "LinksFound",
+            "ActsFor",
+            "NodeInvite",
         ]
     );
     assert_eq!(
@@ -1871,6 +1893,8 @@ fn query_and_reply_variants_only_append() {
             "BoundTo",
             "StandIns",
             "LinksFound",
+            "ActsFor",
+            "NodeInvite",
         ]
     );
 }

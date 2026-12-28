@@ -19,6 +19,7 @@ mod finding;
 mod groups;
 mod invites;
 mod kept;
+mod line;
 mod operators;
 mod program;
 mod recovery;
@@ -351,6 +352,13 @@ pub fn describe(op: &Op) -> describe::Description {
             "Invite a device".into(),
             vec![field("invite", Value::Key(key.clone()))],
         ),
+        Op::InviteNode { key, owner } => (
+            "Invite a computer".into(),
+            (key.iter()
+                .map(|key| field("invite", Value::Key(key.clone()))))
+            .chain(owner.map(|owner| field("owner", Value::Account(owner))))
+            .collect(),
+        ),
         Op::WithdrawInvite { key } => (
             "Withdraw invite".into(),
             vec![field("invite", Value::Key(key.clone()))],
@@ -425,6 +433,15 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![
                 field("key", Value::Key(key.clone())),
                 field("acts", Value::Text(active.to_string())),
+            ],
+        ),
+        Op::NodeInvited {
+            key, name, invite, ..
+        } => (
+            format!("Node by invite · {name}"),
+            vec![
+                field("key", Value::Key(key.clone())),
+                field("invite", Value::Key(invite.clone())),
             ],
         ),
         Op::ResourceAccount { kind, id, name } => (

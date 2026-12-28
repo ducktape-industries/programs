@@ -124,7 +124,6 @@ pub(crate) const PHOTO_REMOVED: &str = "Photo removed";
 pub(crate) const PHOTO_BY_KEYS: &str = "The arrow keys move the picture.";
 pub(crate) const INVITE_MADE: &str = "Invite made";
 pub(crate) const INVITE_WITHDRAWN: &str = "Invite withdrawn";
-pub(crate) const NODE_INVITE_MADE: &str = "Node invite made";
 pub(crate) const ACCOUNT_DELETED: &str = "Account deleted";
 
 pub(crate) fn key_actions(key: &str) -> String {

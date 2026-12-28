@@ -131,10 +131,7 @@ fn the_invite_shown_as_a_code_is_no_row_and_a_withdraw_turns_only_where_it_was_p
     let withdraw = "settings/device-invites/5a5a5a5a5a5a/withdraw";
     let texts = cx.texts();
     let at = |words: &str| texts.iter().position(|text| text == words);
-    assert!(
-        at("Unused invites") > at("Add a computer as a node"),
-        "{texts:?}"
-    );
+    assert!(at("Unused invites") > at("Add a computer"), "{texts:?}");
     cx.host().never::<Submit<Identity>>();
     cx.simulate_click(withdraw);
     cx.run_until_parked();

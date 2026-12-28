@@ -157,24 +157,6 @@ async fn writes(port: &impl Port, node: &[u8]) -> Result<(), Refused> {
     }
 }
 
-pub async fn host(
-    port: &impl Port,
-    node: &[u8],
-    program: &str,
-) -> Result<halo::PlacementId, Refused> {
-    let mut batch = Batch::default();
-    let votes = place(port, node, &[program], &mut batch).await?;
-    let outputs = batch.send(port).await?;
-    writes(port, node).await?;
-    passed(port, &outputs, votes).await?;
-    placed(port, node, program).await?.ok_or_else(|| {
-        port.tongue().say(
-            format!("halo lists no placement of {program} on this node."),
-            format!("halo 프로그램에 이 노드의 {program} 배치가 없습니다."),
-        )
-    })
-}
-
 pub struct Vote {
     step: usize,
     about: String,
@@ -315,6 +297,22 @@ async fn serve(port: &impl Port, batch: &mut Batch) -> Result<Option<Vote>, Refu
     Ok(Some(vote))
 }
 
+pub async fn claimed(
+    port: &impl Port,
+    node: &[u8],
+    batch: &mut Batch,
+) -> Result<halo::Hosting, Refused> {
+    let listed = || halo::ask::Hosting { key: node.to_vec() };
+    let hosting = call::awaited(port, HALO, listed, |held| held).await?;
+    if hosting.node.owner.is_none() {
+        let claim = halo::Op::Claim {
+            node: node.to_vec(),
+        };
+        batch.add(HALO, &claim);
+    }
+    Ok(hosting)
+}
+
 async fn place(
     port: &impl Port,
     node: &[u8],
@@ -328,30 +326,25 @@ async fn place(
     if unplaced.is_empty() {
         return Ok(Vec::new());
     }
-    let listed = || halo::ask::Hosting { key: node.to_vec() };
-    let hosting = call::awaited(port, HALO, listed, |held| held).await?;
-    if hosting.node.owner.is_none() {
-        let claim = halo::Op::Claim {
-            node: node.to_vec(),
-        };
-        batch.add(HALO, &claim);
-    }
-    let mut grants = hosting.allowed.clone();
+    let hosting = claimed(port, node, batch).await?;
+    let mut add = Vec::new();
     for program in &unplaced {
         let row = halo::ask::Grants {
             program: (*program).to_owned(),
         };
         let needs = call::asked(port, HALO, row).await?.unwrap_or_default();
         for grant in needs.grants {
-            if !grants.contains(&grant) {
-                grants.push(grant);
+            let is_allowed = hosting.allowed.contains(&grant) || add.contains(&grant);
+            if !is_allowed {
+                add.push(grant);
             }
         }
     }
-    if grants != hosting.allowed {
-        let allow = halo::Op::Allow {
+    if !add.is_empty() {
+        let allow = halo::Op::ChangeAllowed {
             node: node.to_vec(),
-            grants,
+            add,
+            remove: Vec::new(),
         };
         batch.add(HALO, &allow);
     }

@@ -468,6 +468,7 @@ fn hosting(cx: &TestAppContext, hosting: Hosting) {
             Query::Running { .. } => Computers::default().their_halos(),
             Query::Grants { program } => Reply::Grants(row(&program)),
             Query::Optional { .. } => Reply::Optional(Vec::new()),
+            Query::ForOwners { .. } => Reply::ForOwners(None),
             Query::GrantsOf { .. } => Reply::GrantsOf {
                 height: 10,
                 grants: (row("chat").into_iter())
@@ -501,10 +502,26 @@ fn hosting(cx: &TestAppContext, hosting: Hosting) {
                 allowed: [hosting.takes.clone(), hosting.barred.clone()].concat(),
                 takes: hosting.takes.clone(),
             })),
-            Query::Terms { .. } => Reply::Terms(Some(halo::Terms {
-                callers: hosting.slot.clone(),
-                ..halo::Terms::default()
-            })),
+            Query::Does { .. } => {
+                let stands = halo::Stands {
+                    id: 4,
+                    callers: hosting.slot.clone(),
+                    for_its_owner: false,
+                    unrunnable: None,
+                };
+                let does = halo::Does {
+                    program: "chat".into(),
+                    for_owners: false,
+                    stands: Some(stands),
+                    lacks: Vec::new(),
+                    kept_back: Vec::new(),
+                };
+                Reply::Does {
+                    height: 10,
+                    programs: vec![abi::open::Open::of(&does)],
+                    next: None,
+                }
+            }
             other => panic!("unexpected query: {other:?}"),
         })
     });

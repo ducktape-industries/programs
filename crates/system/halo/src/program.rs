@@ -1,5 +1,6 @@
 //! The program: every op and every query, each handed to its rule.
 
+use ::program::schema::Anyone;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, decoded};
 use abi::carrier;
@@ -7,12 +8,14 @@ use abi::carrier;
 use crate::changed::{self, Changed};
 use crate::coordinators::{coordinators, found, name};
 use crate::open_slots::newest;
+use crate::owners::{does, for_owners, lend_to, lent_to, place_for, set_for_owners, takes_call};
 use crate::placements::{
-    allow, answered, attach, beside, claim, describe, follow, grants, grants_of, hears, held_slots,
-    hosting, lacks, leave, machine, node, nodes, nodes_of, optional, other_key, place_on,
-    placed_slot, placement, placements, placers, ran, register, renamed, running, set_grants,
-    set_optional, set_placers_of, set_terms, slot_of, slots, slots_of, start_again, take_out,
-    tell_unrunnable, terms, told_runs, unlist, unplace, unrunnable, writes,
+    Answers, allow, answered, asking, attach, beside, claim, describe, follow, grants, grants_of,
+    hears, held_slots, hosting, lacks, leave, machine, node, nodes, nodes_of, optional, other_key,
+    place_on, placed_slot, placement, placements, placers, ran, register, register_invited,
+    renamed, running, set_grants, set_optional, set_placers_of, set_terms, slot_of, slots,
+    slots_of, start_again, take_out, tell_unrunnable, terms, told_lacks, told_runs, unlist,
+    unplace, unrunnable, writes,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
 use crate::{Coordinators, Genesis, Op, PROGRAM, Query, Reply};
@@ -33,6 +36,13 @@ impl Program for Halo {
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
+    }
+
+    fn anyone() -> Anyone {
+        Anyone {
+            queries: &["Node"],
+            rows: Vec::new(),
+        }
     }
 
     fn tools() -> Tools {
@@ -71,6 +81,7 @@ impl Program for Halo {
         let by_the_node_itself = matches!(
             op,
             Op::Register { .. }
+                | Op::RegisterInvited { .. }
                 | Op::Leave
                 | Op::Unplace { .. }
                 | Op::Lacks { .. }
@@ -94,6 +105,11 @@ impl Program for Halo {
                 close(ctx, name)
             }
             Op::Register { owner } => register(ctx, owner),
+            Op::RegisterInvited {
+                name,
+                invite,
+                proof,
+            } => register_invited(ctx, name, invite, proof),
             Op::Leave => leave(ctx),
             Op::Unplace { id } => unplace(ctx, id),
             Op::Claim { node } => claim(ctx, node),
@@ -102,7 +118,20 @@ impl Program for Halo {
                 program,
                 folder,
             } => place_on(ctx, node, program, folder),
-            Op::Terms { id, terms } => set_terms(ctx, id, terms),
+            Op::PlaceFor {
+                node,
+                program,
+                callers,
+            } => place_for(ctx, node, program, callers),
+            Op::ForOwners { program, starts } => set_for_owners(ctx, program, starts),
+            Op::LendTo { add, remove } => lend_to(ctx, add, remove),
+            Op::Terms { id, terms } => {
+                let by_name_alone = Answers {
+                    terms,
+                    for_its_owner: false,
+                };
+                set_terms(ctx, id, by_name_alone)
+            }
             Op::CarryOn => crate::upgrade::carry_on(ctx),
             Op::Optional { program, grants } => set_optional(ctx, program, grants),
             Op::Grants { program, grants } => set_grants(ctx, program, grants),
@@ -224,6 +253,43 @@ impl Program for Halo {
                 Reply::Nodes {
                     height: ctx.env().height,
                     nodes,
+                    next,
+                }
+            }
+            Query::Asking {
+                account,
+                after,
+                limit,
+            } => {
+                let (nodes, next) = asking(ctx, account, after, limit)?;
+                Reply::Asking {
+                    height: ctx.env().height,
+                    nodes,
+                    next,
+                }
+            }
+            Query::Lacks { key } => Reply::Lacks(told_lacks(ctx, &key)?),
+            Query::Does { node, after, limit } => {
+                let (programs, next) = does(ctx, node, after, limit)?;
+                Reply::Does {
+                    height: ctx.env().height,
+                    programs,
+                    next,
+                }
+            }
+            Query::Takes { id, labels, caller } => {
+                Reply::Takes(takes_call(ctx, id, &labels, caller)?)
+            }
+            Query::ForOwners { program } => Reply::ForOwners(for_owners(ctx, &program)?),
+            Query::LentTo {
+                owner,
+                after,
+                limit,
+            } => {
+                let (accounts, next) = lent_to(ctx, owner, after, limit)?;
+                Reply::LentTo {
+                    height: ctx.env().height,
+                    accounts,
                     next,
                 }
             }

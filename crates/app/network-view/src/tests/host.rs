@@ -722,6 +722,7 @@ fn halo_answers(cx: &TestAppContext, held: Held) {
                 grants: vec![Grant::Submit],
                 targets: Vec::new(),
             })),
+            halo::Query::ForOwners { .. } => halo::Reply::ForOwners(None),
             halo::Query::Optional { .. } => {
                 let net = held.borrow();
                 let offered = net.web.as_ref().is_some_and(|web| web.offered);

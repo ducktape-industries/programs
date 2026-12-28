@@ -2498,6 +2498,14 @@
                 "OwnersOffer"
               ],
               [
+                "withdrawn/",
+                "u64"
+              ],
+              [
+                "takes-since",
+                "u64"
+              ],
+              [
                 "offering/",
                 "()"
               ],
@@ -2958,6 +2966,10 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "the block from which no offer is needed",
+                "()"
+              ],
               [
                 "offers and runs",
                 "()"

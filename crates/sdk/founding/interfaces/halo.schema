@@ -19,6 +19,17 @@
       }
     ],
     [
+      "(Capability, Option<String>)",
+      {
+        "tuple": {
+          "elements": [
+            "Capability",
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
       "(Capability, String)",
       {
         "tuple": {
@@ -26,6 +37,33 @@
             "Capability",
             "String"
           ]
+        }
+      }
+    ],
+    [
+      "Asking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "name",
+                "Option<String>"
+              ],
+              [
+                "starts",
+                "bool"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -324,6 +362,37 @@
       }
     ],
     [
+      "Does",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "for_owners",
+                "bool"
+              ],
+              [
+                "stands",
+                "Option<Stands>"
+              ],
+              [
+                "lacks",
+                "Vec<(Capability, Option<String>)>"
+              ],
+              [
+                "kept_back",
+                "Vec<Capability>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Grants",
       {
         "struct": {
@@ -363,6 +432,29 @@
               [
                 "takes",
                 "Vec<Capability>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Invited",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "invite",
+                "Vec<u8>"
+              ],
+              [
+                "proof",
+                "Vec<u8>"
               ]
             ]
           }
@@ -638,6 +730,21 @@
               "Op__StartAgain"
             ],
             [
+              30,
+              "PlaceFor",
+              "Op__PlaceFor"
+            ],
+            [
+              31,
+              "ForOwners",
+              "Op__ForOwners"
+            ],
+            [
+              32,
+              "LendTo",
+              "Op__LendTo"
+            ],
+            [
               33,
               "TakeOut",
               "Op__TakeOut"
@@ -646,6 +753,11 @@
               34,
               "Beside",
               "Op__Beside"
+            ],
+            [
+              35,
+              "RegisterInvited",
+              "Op__RegisterInvited"
             ]
           ]
         }
@@ -896,6 +1008,25 @@
       }
     ],
     [
+      "Op__ForOwners",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "starts",
+                "Option<bool>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Grants",
       {
         "struct": {
@@ -953,6 +1084,25 @@
       }
     ],
     [
+      "Op__LendTo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "add",
+                "Vec<u64>"
+              ],
+              [
+                "remove",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Open",
       {
         "struct": {
@@ -984,6 +1134,29 @@
               [
                 "grants",
                 "Vec<Capability>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__PlaceFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "callers",
+                "Option<Vec<u64>>"
               ]
             ]
           }
@@ -1041,6 +1214,29 @@
               [
                 "owner",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RegisterInvited",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "invite",
+                "Vec<u8>"
+              ],
+              [
+                "proof",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1146,6 +1342,32 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Open<Asking>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Does>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -1297,6 +1519,26 @@
               1,
               "Some",
               "Slot"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Stands>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Stands"
             ]
           ]
         }
@@ -1700,11 +1942,64 @@
               "Query__PlacedSlot"
             ],
             [
+              24,
+              "Asking",
+              "Query__Asking"
+            ],
+            [
+              25,
+              "Lacks",
+              "Query__Lacks"
+            ],
+            [
+              26,
+              "Does",
+              "Query__Does"
+            ],
+            [
+              27,
+              "Takes",
+              "Query__Takes"
+            ],
+            [
+              28,
+              "ForOwners",
+              "Query__ForOwners"
+            ],
+            [
+              29,
+              "LentTo",
+              "Query__LentTo"
+            ],
+            [
               30,
               "Beside",
               "Query__Beside"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Asking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1728,6 +2023,44 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Does",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "after",
+                "Option<String>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ForOwners",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1781,6 +2114,21 @@
       }
     ],
     [
+      "Query__Lacks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Lane",
       {
         "struct": {
@@ -1800,6 +2148,29 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__LentTo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "u64"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2043,6 +2414,29 @@
       }
     ],
     [
+      "Query__Takes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "labels",
+                "Vec<String>"
+              ],
+              [
+                "caller",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Terms",
       {
         "struct": {
@@ -2250,11 +2644,64 @@
               "Reply__PlacedSlot"
             ],
             [
+              23,
+              "Lacks",
+              "Reply__Lacks"
+            ],
+            [
+              24,
+              "Asking",
+              "Reply__Asking"
+            ],
+            [
+              25,
+              "Does",
+              "Reply__Does"
+            ],
+            [
+              26,
+              "Takes",
+              "Reply__Takes"
+            ],
+            [
+              27,
+              "ForOwners",
+              "Reply__ForOwners"
+            ],
+            [
+              28,
+              "LentTo",
+              "Reply__LentTo"
+            ],
+            [
               30,
               "Beside",
               "Reply__Beside"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Asking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "nodes",
+                "Vec<Open<Asking>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2277,6 +2724,41 @@
           "fields": {
             "unnamed_fields": [
               "Coordinators"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Does",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "programs",
+                "Vec<Open<Does>>"
+              ],
+              [
+                "next",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ForOwners",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<bool>"
             ]
           }
         }
@@ -2330,6 +2812,18 @@
       }
     ],
     [
+      "Reply__Lacks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(Capability, String)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Lane",
       {
         "struct": {
@@ -2348,6 +2842,29 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Lane>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LentTo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "accounts",
+                "Vec<u64>"
+              ],
+              [
+                "next",
+                "Option<u64>"
+              ]
             ]
           }
         }
@@ -2553,6 +3070,18 @@
       }
     ],
     [
+      "Reply__Takes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Terms",
       {
         "struct": {
@@ -2720,6 +3249,33 @@
       }
     ],
     [
+      "Stands",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "callers",
+                "Option<Vec<u64>>"
+              ],
+              [
+                "for_its_owner",
+                "bool"
+              ],
+              [
+                "unrunnable",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Stateful<Op, Query, Reply, Returns<Op>, Tables<halo>>",
       {
         "struct": {
@@ -2822,6 +3378,10 @@
                 "u64"
               ],
               [
+                "asking/",
+                "()"
+              ],
+              [
                 "a/",
                 "u64"
               ],
@@ -2900,6 +3460,22 @@
               [
                 "no-account/",
                 "String"
+              ],
+              [
+                "invited/",
+                "Invited"
+              ],
+              [
+                "for-owners/",
+                "bool"
+              ],
+              [
+                "owners-slots/",
+                "()"
+              ],
+              [
+                "lent/",
+                "()"
               ],
               [
                 "beside/",
@@ -2993,6 +3569,19 @@
       }
     ],
     [
+      "Vec<(Capability, Option<String>)>",
+      {
+        "sequence": {
+          "elements": "(Capability, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(Capability, String)>",
       {
         "sequence": {
@@ -3049,6 +3638,32 @@
       {
         "sequence": {
           "elements": "Node",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Asking>>",
+      {
+        "sequence": {
+          "elements": "Open<Asking>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Does>>",
+      {
+        "sequence": {
+          "elements": "Open<Does>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3198,6 +3813,10 @@
               ],
               [
                 "slots open to everyone",
+                "()"
+              ],
+              [
+                "nodes that ask for an owner",
                 "()"
               ]
             ]

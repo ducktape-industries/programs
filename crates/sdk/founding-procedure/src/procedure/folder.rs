@@ -1,6 +1,6 @@
-//! The folder the team works in on the node's computer: what the founder is told of it as the model
-//! account is asked for, workspace's placement there that takes the team's calls alone, and the
-//! tools over it in each member's home, the folder files answers for the member's account.
+//! Where the team runs its commands: what the founder is told, before the team is made, of what they
+//! lend it their computers for, workspace working on the node's computer for the founder's agents and
+//! the team they lend it to, and the tools over it in each member's home.
 
 use halo_contract as halo;
 
@@ -13,21 +13,49 @@ use crate::words::Tongue;
 
 pub const WORKSPACE: &str = halo_extension_workspace_contract::PROGRAM;
 
-pub fn told(tongue: Tongue) -> String {
-    tongue.say(
-        "Commands run only inside an empty folder and can't see your own files.",
-        "명령은 빈 폴더 안에서만 실행하고, 내 파일은 보지 못합니다.",
-    )
+/// The computers the team runs commands on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Works {
+    /// None: the pack brings no workspace.
+    Nowhere,
+    /// None yet, since the node's cannot run any: one the founder adds and switches it on for.
+    Later,
+    /// The node's.
+    Here,
 }
 
-pub async fn given(port: &impl Port, node: &[u8]) -> Result<bool, Refused> {
+pub fn told(tongue: Tongue, works: Works) -> String {
+    let restarts = tongue.say(
+        "They can also restart the node on any computer of yours. If that computer alone runs the network, the network stops for those few seconds.",
+        "내 컴퓨터에서 도는 노드를 다시 시작할 수도 있습니다. 네트워크를 돌리는 컴퓨터가 그 한 대뿐이면 몇 초 동안 네트워크도 멈춥니다.",
+    );
+    let limits = tongue.say(
+        "They run commands for anyone who can write to them, only inside an empty folder. Those can't see your own files, but can use the network of the computer they run on.",
+        "말을 걸 수 있는 사람이면 누가 부탁해도 명령을 실행합니다. 명령은 빈 폴더 안에서만 실행하고 내 파일은 보지 못하지만, 실행하는 컴퓨터의 네트워크는 쓸 수 있습니다.",
+    );
+    match works {
+        Works::Nowhere => restarts,
+        Works::Later => {
+            let later = tongue.say(
+                "This network's computer can't run their commands. Another one can, once you add it and switch that on there.",
+                "이 네트워크의 컴퓨터에서는 명령을 실행할 수 없습니다. 다른 컴퓨터를 추가하고 거기서 켜 주면 실행할 수 있습니다.",
+            );
+            format!("{later} {limits} {restarts}")
+        }
+        Works::Here => format!("{limits} {restarts}"),
+    }
+}
+
+pub async fn works(port: &impl Port, node: &[u8]) -> Result<Works, Refused> {
     if entry(port, WORKSPACE).await?.is_none() {
-        return Ok(false);
+        return Ok(Works::Nowhere);
     }
-    if network::placed(port, node, WORKSPACE).await?.is_some() {
-        return Ok(true);
-    }
-    hostable(port, node).await
+    let stands = network::placed(port, node, WORKSPACE).await?.is_some();
+    let here = stands || hostable(port, node).await?;
+    Ok(match here {
+        true => Works::Here,
+        false => Works::Later,
+    })
 }
 
 async fn hostable(port: &impl Port, node: &[u8]) -> Result<bool, Refused> {
@@ -42,29 +70,31 @@ async fn hostable(port: &impl Port, node: &[u8]) -> Result<bool, Refused> {
     Ok(needs.grants.iter().all(|need| able.contains(need)))
 }
 
-pub async fn give(port: &impl Port, node: &[u8], team: &Team) -> Result<(), Refused> {
-    let id = network::host(port, node, WORKSPACE).await?;
-    let mut batch = Batch::default();
-    let ruled = call::asked(port, HALO, halo::ask::Terms { id }).await?;
-    if ruled.is_none() {
-        let callers = team.members.iter().map(|member| member.account).collect();
-        let terms = halo::Op::Terms {
-            id,
-            terms: Some(halo::Terms {
-                callers: Some(callers),
-                ..halo::Terms::default()
-            }),
-        };
-        batch.add(HALO, &terms);
+pub async fn open(port: &impl Port, node: &[u8]) -> Result<(), Refused> {
+    if network::placed(port, node, WORKSPACE).await?.is_some() {
+        return Ok(());
     }
+    let mut batch = Batch::default();
+    network::claimed(port, node, &mut batch).await?;
+    let works = halo::Op::PlaceFor {
+        node: node.to_vec(),
+        program: WORKSPACE.to_owned(),
+        callers: None,
+    };
+    batch.add(HALO, &works);
+    batch.send(port).await.map(drop)
+}
+
+pub async fn give(port: &impl Port, node: &[u8], team: &Team) -> Result<(), Refused> {
     let mut asked = homes(port, &team.members).await?;
     loop {
         let tools: Vec<(String, Vec<u8>)> = asked
             .iter()
             .flat_map(|home| starting_team::working_tools(home, node))
             .collect();
+        let mut batch = Batch::default();
         batch.extend(team::rewriting(port, &tools, team.policy).await?);
-        std::mem::take(&mut batch).send(port).await?;
+        batch.send(port).await?;
         let kept = homes(port, &team.members).await?;
         if kept == asked {
             return Ok(());

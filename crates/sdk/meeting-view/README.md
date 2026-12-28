@@ -26,4 +26,6 @@ A view keeps one `Meeting`, says where it is and who reads through `Meets`, call
 reader or network changes, and draws `ui::missing` over what makes an invite. The answer is read again
 as halo, valset or crosspond change it, so the page turns to its usual self once the vote passed.
 `Meeting::leads_nobody` and `Meeting::stands` leave out what is not known yet: a page keeps from making
-an invite while `is_reading`, and what it says of invites made before (`ui::warned`) is its own.
+an invite while `is_reading`, and what it says of invites made before (`ui::warned`) is its own. One that
+makes an invite as it opens waits for `Meets::leads_here`, which comes each time the way was read and
+stands.

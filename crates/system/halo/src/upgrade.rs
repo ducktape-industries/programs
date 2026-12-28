@@ -7,8 +7,8 @@ use moves::Move;
 use crate::Op;
 use crate::open_slots::{ALL_NOTED, all_noted, note_a_page};
 use crate::placements::{
-    CHAIN_PLACES, CODES, NODES_SEEDED, PLACED, codes_dropped, owned_nodes_given_accounts,
-    owners_seeded, unslotted_taken_away,
+    ASKING, CHAIN_PLACES, CODES, NODES_SEEDED, PLACED, askings_noted, codes_dropped,
+    owned_nodes_given_accounts, owners_seeded, unslotted_taken_away,
 };
 
 const PAGE: u64 = abi::role::halo::MAX_PAGE as u64;
@@ -36,6 +36,10 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .refilling(&[OPEN_SLOTS.table()])
     .whole_at(ALL_NOTED.table(), all_noted),
+    Move::new("nodes that ask for an owner", |ctx, after| {
+        askings_noted(ctx, moves::row(after), PAGE)
+    })
+    .into(&[ASKING.table()]),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

@@ -309,6 +309,10 @@ pub fn over(over: &Over, called: impl Fn(u64) -> String) -> String {
     }
 }
 
+pub fn refused_after_the_vote(why: &str) -> String {
+    format!("The vote passed, and the network refused it: {why}")
+}
+
 pub fn approves(answered: &Answered) -> bool {
     match answered {
         Answered::Ran | Answered::Approved | Answered::Applied { .. } => true,

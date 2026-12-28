@@ -37,13 +37,6 @@ impl View for Settings {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
     const PLACES: &'static [view::Place] = state::PLACES;
 
-    fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
-        Self {
-            ttl: 1,
-            ..Self::default()
-        }
-    }
-
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.follow::<view::methods::HostRoute>((), |view, route, cx| match route {

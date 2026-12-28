@@ -7,6 +7,7 @@ use valset::Valset;
 use view::methods::{ChainHeads, ChainStatus, ClipboardWrite, Head, NodeStatus, Query, Tells};
 use view::testing::{StreamSender, TestAppContext};
 
+mod computers;
 mod health;
 mod heard;
 mod network;
@@ -98,6 +99,28 @@ fn no_storages(cx: &TestAppContext) {
     );
 }
 
+fn no_computers(cx: &TestAppContext) {
+    use halo_contract::{Contract, Query as Asked, Reply};
+    cx.host().handle::<Query<Contract>>(|query| match query {
+        Asked::NodesOf { .. } => Ok(Reply::Nodes {
+            height: 4200,
+            nodes: Vec::new(),
+            next: None,
+        }),
+        Asked::Asking { .. } => Ok(Reply::Asking {
+            height: 4200,
+            nodes: Vec::new(),
+            next: None,
+        }),
+        Asked::LentTo { .. } => Ok(Reply::LentTo {
+            height: 4200,
+            accounts: Vec::new(),
+            next: None,
+        }),
+        other => panic!("unexpected query: {other:?}"),
+    });
+}
+
 fn node(cx: &mut TestAppContext) {
     cx.simulate_resize(1200., 680.);
     cx.host().handle::<ChainStatus>(|()| Ok(status()));
@@ -106,6 +129,7 @@ fn node(cx: &mut TestAppContext) {
     cx.host()
         .handle::<Tells<tells::Network>>(|()| Ok(seen(4200)));
     no_storages(cx);
+    no_computers(cx);
     serve_identity(cx, Vec::new(), Vec::new());
 }
 

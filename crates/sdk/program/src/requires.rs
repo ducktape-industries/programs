@@ -14,6 +14,7 @@ const ROLE: &str = "role";
 const HALO: &str = "halo";
 const FILLS: &str = "fills";
 const EVERY_LINK: &str = "every link";
+const ON_A_COMPUTER: &str = "on a computer";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Requires {
@@ -37,6 +38,25 @@ pub struct Halo {
     pub optional: &'static [Capability],
 }
 
+/// What the program's node code does for a network on a computer someone lends, in the words that
+/// person switches it on by. Never what a network calls itself: the words are the same on each one.
+/// A program whose code runs there for its own upkeep states none.
+#[derive(Clone, Copy, Debug)]
+pub struct OnAComputer {
+    pub title: &'static str,
+    pub says: &'static str,
+    pub serves: Serves,
+}
+
+/// Whom a computer does it for once its owner switched it on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub enum Serves {
+    /// Everyone on the network, so the network agrees to it: halo's vote places it.
+    Everyone,
+    /// The accounts its owner chooses, by name.
+    Chosen,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Stated {
     pub id: Option<String>,
@@ -45,6 +65,14 @@ pub struct Stated {
     pub halo: Option<StatedHalo>,
     pub fills: Vec<String>,
     pub every_link: Vec<StatedEveryLink>,
+    pub on_a_computer: Option<StatedOnAComputer>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct StatedOnAComputer {
+    pub title: String,
+    pub says: String,
+    pub serves: Serves,
 }
 
 /// A protocol role the program takes from every linked network, and the op prefix it is told a link by.
@@ -87,6 +115,11 @@ pub fn of<P: Program>() -> Stated {
             told: (open.told)(),
         })
         .collect(),
+        on_a_computer: P::ON_A_COMPUTER.map(|does| StatedOnAComputer {
+            title: does.title.to_owned(),
+            says: does.says.to_owned(),
+            serves: does.serves,
+        }),
     }
 }
 
@@ -127,7 +160,9 @@ pub fn write(stated: &Stated) -> Vec<u8> {
     let fills = (stated.fills.iter()).map(|role| (FILLS, abi::encode(role)));
     let every_link = (stated.every_link.iter()).map(|open| (EVERY_LINK, abi::encode(open)));
     let place = id.chain(programs).chain(roles).chain(halo);
-    let statements = place.chain(fills).chain(every_link);
+    let on_a_computer = stated.on_a_computer.iter();
+    let on_a_computer = on_a_computer.map(|does| (ON_A_COMPUTER, abi::encode(does)));
+    let statements = place.chain(fills).chain(every_link).chain(on_a_computer);
     abi::encode(&statements.collect::<Vec<(&str, Vec<u8>)>>())
 }
 
@@ -146,6 +181,10 @@ pub fn read(section: &[u8]) -> Result<Stated, Error> {
             EVERY_LINK => {
                 let open = abi::decode(&bytes).map_err(|_| unread("role open to every link"))?;
                 stated.every_link.push(open);
+            }
+            ON_A_COMPUTER => {
+                let does = abi::decode(&bytes).map_err(|_| unread("words on a computer"))?;
+                stated.on_a_computer = Some(does);
             }
             _ => {}
         }
@@ -172,6 +211,11 @@ mod tests {
                 role: "crosspond/bells".into(),
                 told: vec![3],
             }],
+            on_a_computer: Some(StatedOnAComputer {
+                title: "Bells".into(),
+                says: "It rings here.".into(),
+                serves: Serves::Chosen,
+            }),
         }
     }
 

@@ -21,7 +21,7 @@ use ownership_contract as ownership;
 use release_contract as release;
 use valset_contract as valset;
 
-use super::folder::WORKSPACE;
+use super::folder::{WORKSPACE, Works};
 use super::pack::Recommended;
 use crate::port::Port;
 use crate::words::Tongue;
@@ -78,7 +78,7 @@ struct Chain {
     decided: Vec<valset::Motion>,
     welcome: welcome::Welcome,
     notices: Vec<String>,
-    terms: Option<halo::Terms>,
+    lent: Vec<u64>,
     described: bool,
     lists_itself_late: bool,
     homes: BTreeMap<String, u64>,
@@ -430,10 +430,6 @@ impl Fake {
                     };
                     halo::Reply::Machine(chain.described.then_some(able))
                 }
-                halo::Query::Terms { id } => {
-                    assert_eq!(chain.placed[id as usize], WORKSPACE);
-                    halo::Reply::Terms(chain.terms.clone())
-                }
                 halo::Query::Hosting { .. } if chain.lists_itself_late => {
                     halo::Reply::Hosting(None)
                 }
@@ -777,10 +773,13 @@ impl Fake {
             "halo" => {
                 match decoded(op) {
                     halo::Op::Attach { attached, .. } => chain.attached = attached,
-                    halo::Op::Terms { id, terms } => {
-                        assert_eq!(chain.placed[id as usize], WORKSPACE);
-                        chain.terms = terms;
+                    halo::Op::PlaceFor {
+                        program, callers, ..
+                    } => {
+                        assert_eq!((program.as_str(), callers), (WORKSPACE, None));
+                        chain.placed.push(program);
                     }
+                    halo::Op::LendTo { add, .. } => chain.lent = add,
                     _ => (),
                 }
                 Vec::new()
@@ -1270,9 +1269,9 @@ fn what_no_answer_separates_is_one_frame() {
         "the vote, the halo programs, the links, the network's owners and the catalog",
         "the model pool's usage",
         "the provider's models",
-        "the team: its agents, files, writers, scripts, managers and rooms",
         "the agents' workspace on this node",
-        "whose calls it takes, under the number the placement got, and the tools in each home",
+        "the team: its agents, files, writers, scripts, managers, rooms and whose computers it may use",
+        "the tools in each home",
         "the notice",
     ];
     assert_eq!(*fake.frames.borrow(), asked.len());
@@ -1308,7 +1307,7 @@ fn a_team_starts_on_the_newest_model_of_a_provider_that_answers_and_nothing_is_a
             .count(),
         1
     );
-    let starts = super::models::team_model(&fake, HOLDER, true, &Action::Continue);
+    let starts = super::models::team_model(&fake, HOLDER, Works::Here, &Action::Continue);
     let starts = futures::executor::block_on(starts).unwrap().unwrap();
     assert_eq!(
         (starts.provider.as_str(), starts.id.as_str()),
@@ -1612,7 +1611,7 @@ fn a_listing_waits_for_its_own_answer_and_for_no_call_before_it() {
     let fake = Fake::default();
     let of_a_turn = owed_harness(LISTING - 1, HEIGHT);
     fake.chain.borrow_mut().owed.push(of_a_turn.clone());
-    let starts = super::models::team_model(&fake, HOLDER, true, &Action::Continue);
+    let starts = super::models::team_model(&fake, HOLDER, Works::Here, &Action::Continue);
     let starts = futures::executor::block_on(starts).unwrap().unwrap();
     assert_eq!(starts.id, "claude-opus-4-1");
     assert_eq!(fake.chain.borrow().owed, [of_a_turn]);

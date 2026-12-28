@@ -12,6 +12,7 @@ use abi::BlobId;
 use abi::bulk::Step;
 use conversations_contract::message::Status;
 use conversations_contract::{Address, Notice, Resource};
+use halo_contract as halo;
 use harness_contract::Thinking;
 use harness_contract::config::{Config, Pin, ServerTool};
 use identity_contract as identity;
@@ -209,7 +210,7 @@ fn where_things_run(setting: &Setting<'_>) -> String {
             };
             let runs = match node.workspace {
                 true => {
-                    "model and the agents' workspace, which takes the calls of the founding team alone"
+                    "model and the agents' workspace, which answers the founder's agents and whom the founder lends their computers to (halo's `lent_to`): this team, and each agent chief manages later"
                 }
                 false => "model",
             };
@@ -328,6 +329,7 @@ impl Plan {
                 }
             })?;
         }
+        steps.add(halo::PROGRAM, &[chief], lent_to_a_team_that_manages_itself)?;
         for account in accounts.iter().rev() {
             steps.add(identity::PROGRAM, &[*account, chief], |of| {
                 identity::Op::SetManager {
@@ -338,6 +340,13 @@ impl Plan {
         }
         steps.0.extend(self.rooms.iter().cloned());
         Ok(steps.0)
+    }
+}
+
+fn lent_to_a_team_that_manages_itself(chief: &[u64]) -> halo::Op {
+    halo::Op::LendTo {
+        add: chief.to_vec(),
+        remove: Vec::new(),
     }
 }
 

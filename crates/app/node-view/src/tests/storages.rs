@@ -17,7 +17,7 @@ use storage_words::{
 };
 use valset::{Motion, Op, Voted};
 use view::methods::{
-    BlobSection, Call, ClipboardWrite, HostRandom, LinkVisit, NamedChanges, NamedQuery,
+    BlobSection, Call, ChainDoor, ClipboardWrite, HostRandom, LinkVisit, NamedChanges, NamedQuery,
     NamedSubmit, Submit, Submitted,
 };
 
@@ -255,6 +255,7 @@ fn halo_is(cx: &TestAppContext, world: &Shared) {
         Ok(match query {
             Query::Grants { .. } => Reply::Grants(Some(row.clone())),
             Query::Optional { .. } => Reply::Optional(Vec::new()),
+            Query::ForOwners { .. } => Reply::ForOwners(None),
             Query::SlotsOf { .. } => Reply::SlotsOf {
                 height: 10,
                 placements: world.slots.iter().map(slot).collect(),
@@ -272,7 +273,37 @@ fn halo_is(cx: &TestAppContext, world: &Shared) {
                 allowed: vec![Grant::Submit],
                 takes: vec![Grant::Submit],
             })),
-            Query::Terms { .. } => Reply::Terms(None),
+            Query::LentTo { .. } => Reply::LentTo {
+                height: 10,
+                accounts: Vec::new(),
+                next: None,
+            },
+            Query::Does { .. } => Reply::Does {
+                height: 10,
+                programs: Vec::new(),
+                next: None,
+            },
+            Query::Asking { .. } => Reply::Asking {
+                height: 10,
+                nodes: Vec::new(),
+                next: None,
+            },
+            Query::GrantsOf { .. } => Reply::GrantsOf {
+                height: 10,
+                grants: Vec::new(),
+                next: None,
+            },
+            Query::Lacks { .. } => Reply::Lacks(Vec::new()),
+            Query::Placements { .. } => Reply::Placements {
+                height: 10,
+                placements: Vec::new(),
+                next: None,
+            },
+            Query::Unrunnable { .. } => Reply::Unrunnable {
+                height: 10,
+                slots: Vec::new(),
+                next: None,
+            },
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -302,6 +333,7 @@ fn shown_to(signer: &[u8], world: World) -> (TestAppContext, Shared) {
     halo_is(&cx, &world);
     cx.host()
         .handle::<BlobSection>(|_| Ok(Some(view::methods::Sectioned { section: None })));
+    cx.host().handle::<ChainDoor>(|_| Ok(None));
     cx.host().handle::<Query<Programs>>(|query| {
         Ok(match query {
             programs::Query::Program(program) => programs::Reply::Program {
@@ -311,6 +343,11 @@ fn shown_to(signer: &[u8], world: World) -> (TestAppContext, Shared) {
                     code: abi::BlobId::Sha256([1; 32]),
                     params: Vec::new(),
                 }),
+            },
+            programs::Query::Roster => programs::Reply::Roster {
+                height: 4200,
+                programs: Vec::new(),
+                views: Vec::new(),
             },
             other => panic!("unexpected query: {other:?}"),
         })

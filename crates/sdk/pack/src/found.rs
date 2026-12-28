@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use borsh::BorshDeserialize;
 use halo_contract::{Genesis, Grants};
-use program::requires::{self, Stated};
+use program::requires::{self, Serves, Stated};
 use toml::{Table, Value};
 
 use crate::catalog::{self, Offer, Said};
@@ -122,10 +122,13 @@ fn foundings(config: &Path) -> Result<Vec<(String, String)>> {
     Ok(foundings)
 }
 
-// halo's params with every program's grants, as its code states them: a program added later needs no
-// vote for them. The config's name lanes alone, so no list beside the code can say otherwise.
+// halo's params with every program's grants, and with each that works for a computer's owner once
+// they switch it on, as its code states them: a program added later needs no vote for them. The
+// config's name lanes alone, so no list beside the code can say otherwise.
 pub fn granted(lanes: Genesis, stated: &[(String, Stated)]) -> Result<Genesis> {
-    if !(lanes.grants.is_empty() && lanes.optional.is_empty()) {
+    let names_lanes_alone =
+        lanes.grants.is_empty() && lanes.optional.is_empty() && lanes.for_owners.is_empty();
+    if !names_lanes_alone {
         return Err(
             "halo's params name grants, which each program's code states (Program::REQUIRES)"
                 .into(),
@@ -143,6 +146,10 @@ pub fn granted(lanes: Genesis, stated: &[(String, Stated)]) -> Result<Genesis> {
         genesis.grants.push((id.clone(), row));
         if !halo.optional.is_empty() {
             genesis.optional.push((id.clone(), halo.optional));
+        }
+        let does = stated.on_a_computer.as_ref();
+        if does.is_some_and(|does| does.serves == Serves::Chosen) {
+            genesis.for_owners.push((id.clone(), false));
         }
     }
     Ok(genesis)

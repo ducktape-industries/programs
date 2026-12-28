@@ -214,7 +214,7 @@ fn a_computer_off_halos_list_takes_every_reach_on_it_along_and_one_without_its_s
     assert_eq!([lost(), lost(), lost()], [1, 0, 0]);
 }
 
-fn account_of(chain: &MockChain, key: &[u8]) -> AccountNumber {
+pub(super) fn account_of(chain: &MockChain, key: &[u8]) -> AccountNumber {
     let of = identity_contract::Query::OfKey { key: key.to_vec() };
     let reply = chain.query(identity::PROGRAM, &of).unwrap();
     let identity_contract::Reply::Number(Some(account)) = reply else {

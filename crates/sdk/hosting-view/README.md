@@ -17,6 +17,19 @@ The part of an app that runs on a node, for a view that offers it, as Software d
   (`Hosting`), each of those told apart: switched off by its owner on the network, or not accepted
   by the computer itself (`Mine::computer_lacks`), whose `halo-node.toml` narrows it.
 
+`computers` (`src/computer.rs`) answers an account's own computers and those that ask to be its: what
+runs on each, for whom, and what each could run. Which programs that is comes from halo's `GrantsOf`
+rows that the roster still runs, and their words from each one's code
+(`Program::ON_A_COMPUTER`); what each does there, for whom and why it cannot is halo's to say (`Does`).
+`switch_on` sends one `PlaceFor`, which allows what the program needs as it places it: for all the
+owner's agents and whom they lend their computers to where the vote lets the program answer them
+(`Does::for_owners`), else for the accounts named alone. One that serves everyone goes by the validators'
+vote, letting the chain place on the computer first (`Attach`). `answer` changes whom a slot answers, and
+whom the owner's computers are lent to (`LendTo`), sending only what differs; `switch_off` takes a slot
+away, `take` claims a computer that asks and `remove` takes one off the list or turns it away. `starts`
+says what the vote has start by itself on a computer that comes to the reader by a line, in each program's
+own words, for a page to say before that happens; `Asking::starts` says of one that asks whether it does.
+
 `door` answers where a halo answers this app and which halo that is: the one at the address the app
 reaches the network by, or the one the app runs itself (`HaloAt`). A halo has a key of its own, which
 is not its node's (`chain.status`), so a view names "this app's node" by comparing with

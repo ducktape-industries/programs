@@ -1,0 +1,873 @@
+//! The reader's own computers on screen: their rows in the list, the page of the line that adds one,
+//! and one computer's page with what it may do, what it asks in its place, and the one that asks to
+//! be the reader's.
+use hosting_view::{Able, Answers, Computer, Does, Stands, Whom};
+use view::design::{Kind, Ladder, Tone};
+use view::prelude::*;
+use view::{Div, FontWeight, Stateful, Toggled};
+
+use super::parts::{self, Elsewhere};
+use super::{lending, list};
+use crate::computers::{Asked, Line, Read, short};
+use crate::whom::named_in;
+use crate::{Nodes, Pick, words};
+
+const COPY: &str = "nodes-line-copy";
+const SHOWN_OF_A_TEXT: usize = 18;
+const ENDS_OF_A_TEXT: usize = 4;
+
+type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+fn moves(
+    stop: Option<&'static str>,
+    cx: &mut Context<Nodes>,
+    does: impl Fn(&mut Nodes, &mut Context<Nodes>) + 'static,
+) -> Click {
+    Box::new(
+        cx.listener(move |view: &mut Nodes, _: &ClickEvent, window, cx| {
+            does(view, cx);
+            if let Some(stop) = stop.filter(|_| !window.touch()) {
+                window.focus(stop);
+            }
+        }),
+    )
+}
+
+fn network(view: &Nodes) -> String {
+    let tip = view.tip();
+    let network = tip.status.ready().map(|status| status.chain_id.clone());
+    network.unwrap_or_else(|| "this network".to_owned())
+}
+
+fn toned(
+    id: &'static str,
+    words: impl Into<SharedString>,
+    tone: Hsla,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .text_type(ladder.secondary)
+        .text_color(tone)
+        .child(words.into())
+}
+
+fn verbs(buttons: impl IntoIterator<Item = AnyElement>) -> Div {
+    div()
+        .flex()
+        .flex_wrap()
+        .gap(design::space::SM)
+        .pt(design::space::XS)
+        .children(buttons)
+}
+
+fn head(id: &'static str, title: impl Into<SharedString>, ladder: &Ladder) -> Stateful<Div> {
+    let title = div()
+        .text_type(ladder.body)
+        .font_weight(FontWeight::MEDIUM)
+        .child(title.into());
+    parts::title(id, title)
+}
+
+fn button(
+    id: &'static str,
+    label: impl Into<SharedString>,
+    kind: Kind,
+    press: Click,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> design::Button<Click> {
+    design::button(id, label, ladder, theme, press).kind(kind)
+}
+
+fn refusal(view: &Nodes, key: &[u8], ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
+    let refused = view.owned.refused.as_ref();
+    let (_, why) = refused.filter(|(about, _)| about == key)?;
+    let line = toned("nodes-computer-refused", why.clone(), theme.danger, ladder);
+    Some(design::alerted(line))
+}
+
+fn status(key: &[u8], read: &Read, theme: &Theme) -> AnyElement {
+    let id = ElementId::Name(format!("nodes-computer-status-{}", abi::hex(key)).into());
+    let Some(computer) = read.computers.of(key) else {
+        return design::status(id, words::ASKS_TO_BE_YOURS, Tone::Warning, theme)
+            .into_any_element();
+    };
+    let word = match computer.runs() {
+        0 => words::NOTHING_ON.to_owned(),
+        runs => words::runs(runs),
+    };
+    let word = div().id(id).flex_none().child(word);
+    word.text_color(theme.muted).into_any_element()
+}
+
+fn state_heard(key: &[u8], read: &Read) -> String {
+    match read.computers.of(key).map(Computer::runs) {
+        None => words::ASKS_TO_BE_YOURS.to_owned(),
+        Some(0) => words::NOTHING_ON.to_owned(),
+        Some(runs) => words::runs(runs),
+    }
+}
+
+pub(super) fn rows(
+    view: &Nodes,
+    one_page: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Vec<AnyElement> {
+    if view.storages.reader.is_none() {
+        return Vec::new();
+    }
+    let head = design::section_head("nodes-computers", words::YOUR_COMPUTERS, ladder, theme);
+    let read = match &*view.owned.read {
+        Loadable::Ready(read) | Loadable::Reloading(read, _) => read,
+        Loadable::Failed(refusal) => {
+            let retry = moves(None, cx, |view, cx| view.read_computers(cx));
+            let why = design::sentence(refusal);
+            let refused = design::refused("nodes-computers", why, ladder, theme, retry);
+            return vec![head.into_any_element(), refused.into_any_element()];
+        }
+        Loadable::Idle | Loadable::Loading(_) => {
+            let id = "nodes-computers-loading";
+            let reads = design::coming(id, words::READING_COMPUTERS, ladder, theme);
+            let reads = reads.rows(design::Lead::Icon, 1).build();
+            return vec![head.into_any_element(), reads.into_any_element()];
+        }
+    };
+    let keys = read.keys();
+    let count = (!keys.is_empty()).then(|| design::grouped(keys.len() as u64));
+    let mut rows = vec![head.children(count).into_any_element()];
+    for key in keys {
+        rows.push(row(view, read, key, one_page, ladder, theme, cx).into_any_element());
+    }
+    rows.push(adds(view, one_page, ladder, theme, cx).into_any_element());
+    rows
+}
+
+pub(super) fn row_key(key: &[u8]) -> String {
+    format!("nodes-computer-{}", abi::hex(key))
+}
+
+fn row(
+    view: &Nodes,
+    read: &Read,
+    key: Vec<u8>,
+    one_page: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Stateful<Div> {
+    let day = read.day(&key);
+    let name_tells = !read.shares_its_name(&key);
+    let known_by_name = read.computers.of(&key).filter(|_| name_tells);
+    let runs = known_by_name.filter(|computer| computer.runs() > 0);
+    let (which, then) = match (read.is_here(&key), known_by_name) {
+        (true, _) => (Some(words::THIS_COMPUTER.to_owned()), words::joined(day)),
+        (false, Some(_)) => (None, words::added(day)),
+        (false, None) => (Some(words::key(&short(&key))), words::joined(day)),
+    };
+    let what_runs = runs.map(|computer| {
+        let titles = computer.on().map(|does| does.title.clone()).collect();
+        words::what_runs(titles, computer.others)
+    });
+    let caption: Vec<String> = which.into_iter().chain(what_runs.or(then)).collect();
+    let name = read.name(&key);
+    let says = [state_heard(&key, read), caption.join(", ")].join(". ");
+    let pick = Pick::Computer(key.clone());
+    list::row(
+        row_key(&key),
+        "server",
+        design::row_title(name.clone(), ladder, theme).into_any_element(),
+        status(&key, read, theme),
+        caption.join(" · "),
+        Vec::new(),
+        list::picked(view, one_page, &pick),
+        pick,
+        (name, says),
+        ladder,
+        theme,
+        cx,
+    )
+}
+
+fn adds(
+    view: &Nodes,
+    one_page: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Stateful<Div> {
+    let picked = list::picked(view, one_page, &Pick::Adding);
+    let opens = moves(
+        picked.is_none().then_some("nodes-picked-back"),
+        cx,
+        |view, cx| {
+            view.add_computer(false, cx);
+        },
+    );
+    let row = design::row(list::ADD_ROW, ladder, theme)
+        .flex_none()
+        .child(design::lead(
+            design::icon("plus", ladder.icon_row).text_color(theme.muted),
+        ))
+        .child(design::row_title(words::ADD_COMPUTER, ladder, theme));
+    let row = design::pressed(row, ladder)
+        .role(Role::Button)
+        .aria_label(words::ADD_COMPUTER)
+        .focusable()
+        .on_click(opens);
+    match picked {
+        Some(true) => row.bg(theme.accent_soft).aria_toggled(Toggled::True),
+        Some(false) => row.aria_toggled(Toggled::False),
+        None => row,
+    }
+}
+
+fn drawn_short(line: &str) -> String {
+    let parts = line.split('\'').enumerate().map(|(at, part)| {
+        let letters: Vec<char> = part.chars().collect();
+        let is_a_text = at % 2 == 1 && letters.len() > SHOWN_OF_A_TEXT + ENDS_OF_A_TEXT;
+        if !is_a_text {
+            return part.to_owned();
+        }
+        let starts: String = letters[..SHOWN_OF_A_TEXT].iter().collect();
+        let ends: String = letters[letters.len() - ENDS_OF_A_TEXT..].iter().collect();
+        format!("{starts}…{ends}")
+    });
+    parts.collect::<Vec<_>>().join("'")
+}
+
+fn starts(view: &Nodes) -> Option<String> {
+    let Line::Made { starts, .. } = &view.owned.line else {
+        return None;
+    };
+    let lent = called(view, &view.owned()?.computers.lent);
+    let starts = words::starts(starts, &lent);
+    Some(starts.unwrap_or_else(|| words::NOTHING_RUNS_YET.to_owned()))
+}
+
+fn called(view: &Nodes, accounts: &[u64]) -> Vec<String> {
+    let names = accounts.iter().map(|account| view.account_name(*account));
+    names.collect()
+}
+
+fn line(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Vec<AnyElement> {
+    if let Loadable::Failed(refusal) = &*view.owned.read {
+        let retry = moves(None, cx, |view, cx| view.read_computers(cx));
+        let why = design::sentence(refusal);
+        let refused = design::refused("nodes-line", why, ladder, theme, retry);
+        return vec![refused.into_any_element()];
+    }
+    let (made, notes) = match &view.owned.line {
+        Line::Made { line, notes, .. } if view.owned().is_some() => (line.clone(), notes.clone()),
+        Line::Refused { why, full } => {
+            let full = *full;
+            let retry = moves(None, cx, move |view, cx| view.make_line(full, cx));
+            let refused = design::refused("nodes-line", why.clone(), ladder, theme, retry);
+            return vec![refused.into_any_element()];
+        }
+        Line::None | Line::Waits { .. } | Line::Making { .. } | Line::Made { .. } => {
+            let making = design::under_way("nodes-line-making", words::MAKING_LINE, theme);
+            return vec![making.into_any_element()];
+        }
+    };
+    let shown = div()
+        .id("nodes-line")
+        .p(design::space::MD)
+        .bg(theme.surface)
+        .font_family(design::fonts::FAMILY_MONO)
+        .text_type(ladder.secondary)
+        .child(drawn_short(&made));
+    let copies = cx.listener(move |_: &mut Nodes, _: &ClickEvent, _, cx| {
+        design::copies(made.clone(), COPY, |view: &mut Nodes| &mut view.answers, cx);
+    });
+    let copy = design::button(COPY, words::COPY_LINE, ladder, theme, copies)
+        .kind(Kind::Primary)
+        .result(words::COPIED, view.answers.of(COPY, cx));
+    let comes = match view.owned.line.is_full() {
+        true => words::FULL_COMES,
+        false => words::WAITING_FOR_IT,
+    };
+    let mut parts = vec![
+        shown.into_any_element(),
+        verbs([copy.into_any_element()]).into_any_element(),
+        design::under_way("nodes-line-waiting", comes, theme).into_any_element(),
+    ];
+    parts.extend((notes.into_iter()).map(|note| design::quiet(note, theme).into_any_element()));
+    parts
+}
+
+pub(super) fn adding(
+    view: &Nodes,
+    one_page: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Stateful<Div> {
+    let network = network(view);
+    let full = view.owned.line.is_full();
+    let title = (!one_page).then(|| head("nodes-adding-title", adding_title(view), ladder));
+    let page = div().id("nodes-adding").flex().flex_col();
+    let shown = meeting_view::ui::Shown {
+        chain: view.chain.as_deref().unwrap_or_default(),
+        reader: view.storages.reader,
+        ladder,
+        theme,
+    };
+    let meeting = &view.owned.meeting;
+    if let Some(missing) = meeting_view::ui::missing(meeting, Some(&network), shown, cx) {
+        let instead = design::section(theme).children(title).child(missing);
+        return page.child(instead);
+    }
+    let quiet = |words: &'static str| design::quiet(words, theme);
+    if full {
+        let lead = design::section(theme)
+            .children(title)
+            .child(design::quiet(words::full_node_line(&network), theme))
+            .children(line(view, ladder, theme, cx));
+        let notes = design::section(theme)
+            .children(starts(view).map(|starts| design::quiet(starts, theme)))
+            .child(quiet(words::FULL_NODE_ONCE));
+        return page.child(lead).child(notes);
+    }
+    let lead = design::section(theme)
+        .children(title)
+        .child(quiet(words::PASTE_THERE))
+        .children(line(view, ladder, theme, cx));
+    let notes = design::section(theme)
+        .children(starts(view).map(|starts| design::quiet(starts, theme)))
+        .child(quiet(words::WORKS_ONCE))
+        .child(quiet(words::THIS_ONE));
+    let above = match one_page {
+        true => "nodes-picked-back",
+        false => list::ADD_ROW,
+    };
+    let instead = moves(Some(above), cx, |view, cx| view.add_computer(true, cx));
+    let instead = goes_on(
+        "nodes-full",
+        words::FULL_NODE_INSTEAD,
+        Some(words::full_node_keeps(&network)),
+        Role::Button,
+        instead,
+        ladder,
+        theme,
+    );
+    page.child(lead)
+        .child(notes)
+        .child(design::section(theme).child(instead))
+}
+
+pub(super) fn adding_title(view: &Nodes) -> &'static str {
+    match view.owned.line.is_full() {
+        true => words::ADD_FULL_NODE,
+        false => words::ADD_COMPUTER,
+    }
+}
+
+fn goes_on(
+    id: &'static str,
+    title: impl Into<SharedString>,
+    about: Option<String>,
+    role: Role,
+    press: Click,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let title = title.into();
+    let words = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .child(div().text_type(ladder.body).child(title.clone()))
+        .children(about.clone().map(|about| design::quiet(about, theme)));
+    let line = div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .min_h(ladder.hit)
+        .role(role)
+        .aria_label(title)
+        .aria_description(about.unwrap_or_default())
+        .focusable()
+        .on_click(press)
+        .child(words)
+        .child(design::chevron(ladder, theme));
+    design::pressed(line, ladder)
+}
+
+pub(super) fn computer(
+    view: &Nodes,
+    key: &[u8],
+    one_page: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Stateful<Div> {
+    let page = div().id("nodes-computer").flex().flex_col();
+    let Some(read) = view.owned() else {
+        if view.storages.reader.is_none() {
+            let not_yours = design::quiet(words::NOT_YOURS, theme);
+            return page.child(design::section(theme).child(not_yours));
+        }
+        let id = "nodes-computer-loading";
+        let comes = design::coming(id, words::READING_COMPUTERS, ladder, theme);
+        let comes = comes.head(design::Lead::Icon).facts(3);
+        return page.child(comes.rows(design::Lead::Nothing, 2).build());
+    };
+    let Some(computer) = read.computers.of(key) else {
+        return page.child(match read.computers.asks(key) {
+            Some(_) => asks(view, read, key, one_page, ladder, theme, cx),
+            None => design::section(theme).child(design::quiet(words::NOT_YOURS, theme)),
+        });
+    };
+    match &view.owned.asked {
+        Some(Asked::Who { program, then }) => {
+            if let Some(does) = computer.does(program) {
+                return page.child(who(view, read, key, does, then, ladder, theme, cx));
+            }
+        }
+        Some(Asked::Remove) => return page.child(remove(view, read, key, ladder, theme, cx)),
+        None => {}
+    }
+    page.child(standing(view, read, key, one_page, ladder, theme))
+        .child(may_do(view, read, computer, ladder, theme, cx))
+        .child(removes(view, ladder, theme, cx))
+}
+
+fn named(
+    read: &Read,
+    key: &[u8],
+    since: impl IntoIterator<Item = Option<String>>,
+    one_page: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
+    let here = read.is_here(key).then(|| words::THIS_COMPUTER.to_owned());
+    let since: Vec<String> = since.into_iter().chain([here]).flatten().collect();
+    let since = (!since.is_empty()).then(|| design::quiet(since.join(" · "), theme));
+    let (title, below) = match one_page {
+        true => (div().children(since).into_any_element(), None),
+        false => (
+            head("nodes-computer-title", read.name(key), ladder).into_any_element(),
+            since,
+        ),
+    };
+    let line = design::section_bar(title, status(key, read, theme));
+    design::section(theme).child(line).children(below)
+}
+
+fn standing(
+    view: &Nodes,
+    read: &Read,
+    key: &[u8],
+    one_page: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
+    let came = view.owned.came.as_deref() == Some(key);
+    let computer = read.computers.of(key).filter(|_| came);
+    let came = computer.map(|computer| {
+        let works = computer.on().filter(|does| does.works()).count();
+        let words = words::it_came(&read.name(key), computer.on().count(), works);
+        design::announced(toned("nodes-computer-came", words, theme.success, ladder))
+    });
+    let since = [Some(words::key(&short(key))), words::joined(read.day(key))];
+    named(read, key, since, one_page, ladder, theme).children(came)
+}
+
+fn may_do(
+    view: &Nodes,
+    read: &Read,
+    computer: &Computer,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Div {
+    let mut section =
+        design::section(theme).child(head("nodes-computer-may", words::WHAT_IT_MAY_DO, ladder));
+    for (index, does) in computer.does.iter().enumerate() {
+        section = section.child(may(view, read, computer, index, does, ladder, theme, cx));
+    }
+    let others = read.computers.others;
+    let others = (others > 0).then(|| {
+        let words = words::more_apps(others);
+        let link = parts::link(view, Elsewhere::Software);
+        let open: Click = Box::new(move |_, _, cx| {
+            if let Some(link) = &link {
+                cx.host().open_link(link);
+            }
+        });
+        goes_on(
+            "nodes-more-apps",
+            words,
+            None,
+            Role::Link,
+            open,
+            ladder,
+            theme,
+        )
+    });
+    section
+        .children(others)
+        .children(refusal(view, &computer.key, ladder, theme))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn may(
+    view: &Nodes,
+    read: &Read,
+    computer: &Computer,
+    index: usize,
+    does: &Does,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Div {
+    let (key, program) = (computer.key.clone(), does.program.clone());
+    let toggle = moves(None, cx, move |view, cx| {
+        view.switch(key.clone(), program.clone(), cx);
+    });
+    let is_on = matches!(does.stands, Stands::On { .. });
+    let takes_it = does.able == Able::Yes && does.stands == Stands::Off;
+    let enabled = (is_on || takes_it) && view.owned.sending.is_none();
+    let control = design::switch(
+        ElementId::Name(format!("nodes-may-{index}").into()),
+        does.title.clone(),
+        view.reads_on(&computer.key, does),
+        enabled,
+        ladder,
+        theme,
+        toggle,
+    );
+    let row = design::setting_row(
+        ElementId::Name(format!("nodes-may-{index}-row").into()),
+        does.title.clone(),
+        does.says.clone(),
+        control,
+        ladder,
+        theme,
+    );
+    div()
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .child(row.border_b_0().pb_0())
+        .children(whom(view, does, index, ladder, theme, cx))
+        .children(why(view, read, computer, does, index, ladder, theme))
+}
+
+fn whom(
+    view: &Nodes,
+    does: &Does,
+    index: usize,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Option<Div> {
+    let Stands::On { answers, .. } = &does.stands else {
+        return None;
+    };
+    let read = view.owned()?;
+    let has_agents = !read.agents.is_empty();
+    let called = |accounts: &[u64]| called(view, accounts);
+    let (words, may_change) = match answers {
+        Answers::Anyone => (words::for_anyone(&network(view)), false),
+        Answers::ItsOwners { beside } => {
+            let others = [called(&read.computers.lent), called(beside)].concat();
+            (words::for_all_mine(&others, has_agents), true)
+        }
+        Answers::Named(named) => {
+            let words = words::for_named(&called(named), has_agents, &network(view));
+            let may_change = does.for_owners || has_agents || !named.is_empty();
+            (words, may_change)
+        }
+    };
+    let words = div()
+        .flex_1()
+        .min_w_0()
+        .text_type(ladder.secondary)
+        .child(words);
+    let changes = may_change.then(|| {
+        let asked = does.clone();
+        let change = moves(Some("nodes-who-save"), cx, move |view, cx| {
+            view.ask_who(&asked, cx)
+        });
+        let id = ElementId::Name(format!("nodes-may-{index}-change").into());
+        design::button(id, words::CHANGE, ladder, theme, change)
+            .kind(Kind::Quiet)
+            .small()
+            .named(format!("{}: {}", words::CHANGE, does.title))
+            .enabled(view.owned.sending.is_none())
+    });
+    let line = div().flex().items_center().gap(design::space::SM);
+    Some(line.child(words).children(changes))
+}
+
+fn why(
+    view: &Nodes,
+    read: &Read,
+    computer: &Computer,
+    does: &Does,
+    index: usize,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<Stateful<Div>> {
+    let words = match (&does.stands, &does.able) {
+        (
+            Stands::On {
+                fails: Some(why), ..
+            },
+            _,
+        ) => words::fails(why),
+        (Stands::Waits { votes, needed }, _) => {
+            words::waits_for_votes(*votes, *needed, &network(view))
+        }
+        (Stands::On { .. } | Stands::Off, Able::Yes) => return None,
+        (Stands::On { .. } | Stands::Off, Able::No(whys)) => {
+            let name = read.name(&computer.key);
+            words::cannot(&name, whys, read.is_here(&computer.key))
+        }
+    };
+    let line = div()
+        .id(ElementId::Name(format!("nodes-may-{index}-why").into()))
+        .text_type(ladder.secondary)
+        .text_color(theme.warning)
+        .child(words);
+    Some(design::announced(line))
+}
+
+fn removes(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
+    let ask = moves(Some("nodes-remove-no"), cx, |view, cx| {
+        view.ask_to_remove(cx)
+    });
+    let label = words::remove_from(&network(view));
+    let ask = button(
+        "nodes-computer-remove",
+        label,
+        Kind::Outline,
+        ask,
+        ladder,
+        theme,
+    )
+    .enabled(view.owned.sending.is_none());
+    design::section(theme).child(verbs([ask.into_any_element()]))
+}
+
+fn cancels(
+    id: &'static str,
+    back_to: &'static str,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> AnyElement {
+    let cancel = moves(Some(back_to), cx, |view, cx| view.back(cx));
+    button(id, words::CANCEL, Kind::Outline, cancel, ladder, theme).into_any_element()
+}
+
+fn box_of(
+    view: &Nodes,
+    id: String,
+    label: String,
+    on: bool,
+    tick: Click,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let enabled = view.owned.sending.is_none();
+    let id = ElementId::Name(id.into());
+    design::checkbox(id, label, on, enabled, ladder, theme, tick)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn who(
+    view: &Nodes,
+    read: &Read,
+    key: &[u8],
+    does: &Does,
+    then: &Whom,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Div {
+    let name = read.name(key);
+    let title = words::who_may(&does.title, &name);
+    let mut section = design::section(theme).child(head("nodes-who-title", title, ladder));
+    let all_mine = matches!(then.answers, Answers::ItsOwners { .. });
+    let answers_the_owners = does.for_owners || all_mine;
+    if answers_the_owners {
+        let id = "nodes-who-mine".to_owned();
+        let label = words::ALL_MY_AGENTS.to_owned();
+        let tick = moves(None, cx, |view, cx| view.tick_all_mine(cx));
+        section = section.child(box_of(view, id, label, all_mine, tick, ladder, theme));
+    }
+    let boxes = named_boxes(view, does, then, ladder, theme, cx);
+    match all_mine {
+        true => {
+            let only_here = (!boxes.is_empty()).then(|| words::only_on(&name));
+            section = section
+                .child(design::section_head("nodes-lent", words::LENT, ladder, theme).px_0())
+                .children(lent_boxes(view, then, ladder, theme, cx))
+                .child(lending::picks(view, ladder, theme, cx))
+                .child(design::quiet(words::LENDS, theme))
+                .children(only_here.map(|words| {
+                    design::section_head("nodes-only-here", words, ladder, theme).px_0()
+                }))
+                .children(boxes);
+        }
+        false => {
+            section = section
+                .children(boxes)
+                .child(design::quiet(words::left_out(&name), theme));
+        }
+    }
+    let saved = key.to_vec();
+    let save = moves(None, cx, move |view, cx| view.save_who(saved.clone(), cx));
+    let save = button(
+        "nodes-who-save",
+        words::SAVE,
+        Kind::Primary,
+        save,
+        ladder,
+        theme,
+    )
+    .busy(view.owned.sending.is_some());
+    let cancel = cancels("nodes-who-no", "nodes-computer-remove", ladder, theme, cx);
+    section
+        .child(verbs([save.into_any_element(), cancel]))
+        .children(refusal(view, key, ladder, theme))
+}
+
+fn named_boxes(
+    view: &Nodes,
+    does: &Does,
+    then: &Whom,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Vec<Stateful<Div>> {
+    let ticked = named_in(&then.answers);
+    let each = view.may_be_named(does).into_iter().map(|named| {
+        let account = named.account;
+        let tick = moves(None, cx, move |view, cx| view.tick(account, cx));
+        let id = format!("nodes-who-{account}");
+        let on = ticked.contains(&account);
+        box_of(view, id, named.name, on, tick, ladder, theme)
+    });
+    each.collect()
+}
+
+fn lent_boxes(
+    view: &Nodes,
+    then: &Whom,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Vec<Stateful<Div>> {
+    let each = view.may_be_lent_to().into_iter().map(|named| {
+        let account = named.account;
+        let tick = moves(None, cx, move |view, cx| view.tick_lent(account, cx));
+        let id = format!("nodes-lent-{account}");
+        let on = then.lent.contains(&account);
+        box_of(view, id, named.name, on, tick, ladder, theme)
+    });
+    each.collect()
+}
+
+fn remove(
+    view: &Nodes,
+    read: &Read,
+    key: &[u8],
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Div {
+    let gone = key.to_vec();
+    let press = moves(None, cx, move |view, cx| {
+        view.remove_computer(gone.clone(), cx)
+    });
+    let press = button(
+        "nodes-remove-yes",
+        words::REMOVE,
+        Kind::Danger,
+        press,
+        ladder,
+        theme,
+    )
+    .busy(view.owned.sending.is_some());
+    let cancel = cancels(
+        "nodes-remove-no",
+        "nodes-computer-remove",
+        ladder,
+        theme,
+        cx,
+    );
+    let asked = words::remove_asked(&read.name(key), &network(view));
+    design::section(theme)
+        .child(head("nodes-remove-title", asked, ladder))
+        .child(design::quiet(words::REMOVE_WHAT, theme))
+        .child(design::quiet(words::REMOVE_THEN, theme))
+        .child(verbs([press.into_any_element(), cancel]))
+        .children(refusal(view, key, ladder, theme))
+}
+
+fn asks(
+    view: &Nodes,
+    read: &Read,
+    key: &[u8],
+    one_page: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Div {
+    let (taken, away) = (key.to_vec(), key.to_vec());
+    let take = moves(None, cx, move |view, cx| {
+        view.take_computer(taken.clone(), cx)
+    });
+    let away = moves(None, cx, move |view, cx| {
+        view.remove_computer(away.clone(), cx)
+    });
+    let sends = view.owned.sending.is_some();
+    let take = button(
+        "nodes-take",
+        words::MAKE_IT_MINE,
+        Kind::Primary,
+        take,
+        ladder,
+        theme,
+    );
+    let away = button(
+        "nodes-turn-away",
+        words::TURN_IT_AWAY,
+        Kind::Outline,
+        away,
+        ladder,
+        theme,
+    );
+    let buttons = [take, away].map(|button| button.enabled(!sends).into_any_element());
+    let since = [words::added(read.day(key))];
+    let starts = read.computers.asks(key).is_some_and(|asks| asks.starts);
+    let starts = starts.then(|| words::starts(&read.starts, &called(view, &read.computers.lent)));
+    let then = (starts.flatten()).unwrap_or_else(|| words::THEN_YOU_SWITCH_ON.to_owned());
+    let elsewhere = (!read.is_here(key)).then(|| {
+        div()
+            .id("nodes-asks-key")
+            .p(design::space::MD)
+            .bg(theme.surface)
+            .font_family(design::fonts::FAMILY_MONO)
+            .text_type(ladder.secondary)
+            .child(words::key(&short(key)))
+    });
+    let asked = match elsewhere {
+        Some(_) => words::asks_you(&network(view)),
+        None => words::asks_from_here(&network(view)),
+    };
+    named(read, key, since, one_page, ladder, theme)
+        .child(design::quiet(asked, theme))
+        .children(elsewhere)
+        .child(design::quiet(then, theme))
+        .child(verbs(buttons))
+        .children(refusal(view, key, ladder, theme))
+}

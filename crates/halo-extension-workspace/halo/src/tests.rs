@@ -590,6 +590,7 @@ struct Computer {
     lets_go: LetsGo,
     refuses: Option<&'static str>,
     asked_in_turn: Vec<String>,
+    its_slot_takes: bool,
 }
 
 /// When a block takes the release of a bundle.
@@ -723,6 +724,7 @@ impl Computer {
             halo::WORKDIR => self.filed(abi::decode(&asked.payload).unwrap())?,
             halo::LOCK => self.locked(abi::decode(&asked.payload).unwrap()),
             halo::PROCESS_TAKES => abi::encode(&self.takes),
+            halo::PLACEMENT => abi::encode(&placement()),
             halo::PROCESS => self.processed(abi::decode(&asked.payload).unwrap()),
             halo::SUBMIT => {
                 let (_, op): (String, Vec<u8>) = abi::decode(&asked.payload).unwrap();
@@ -733,6 +735,17 @@ impl Computer {
                 let ask: QueryAsk = abi::decode(&asked.payload).unwrap();
                 if ask.program == programs_contract::PROGRAM {
                     return Ok(abi::encode(&in_the_blobs_role()));
+                }
+                if ask.program == abi::role::HALO {
+                    let asked: halo_contract::Query = abi::decode(&ask.query).unwrap();
+                    let whose = halo_contract::Query::Takes {
+                        id: placement().id,
+                        labels: vec!["host=a".into()],
+                        caller: Some(AGENT),
+                    };
+                    assert_eq!(asked, whose);
+                    let takes = halo_contract::Reply::Takes(self.its_slot_takes);
+                    return Ok(abi::encode(&takes));
                 }
                 self.read.push(ask);
                 abi::encode(&contract::CarriedAnswer::Answered("7".into()))
@@ -1102,21 +1115,28 @@ fn stop_ends_the_command_of_the_call_it_names() {
 
 #[test]
 fn a_call_its_slot_takes_no_more_is_refused_before_it_starts() {
-    let glob = Tool::Glob {
-        pattern: "*".into(),
-        path: None,
+    let command = Tool::Bash {
+        command: "ls".into(),
+        background: false,
     };
-    let row = call(7, 3, glob, Delivery::Whole);
-    let want = Want { labels: Vec::new() };
-    let taking = |callers| halo_queue::Terms {
-        callers,
-        ..halo_queue::Terms::default()
+    let want = Want {
+        labels: vec!["host=a".into()],
     };
-    let judged = |terms| crate::untaken(&terms, &[Capability::Shell], &want, &row);
-    assert_eq!(judged(taking(None)), None);
-    let refused = judged(taking(Some(vec![66]))).unwrap();
-    assert_eq!(refused.status, 403);
-    assert!(refused.error.contains("account 21"), "{}", refused.error);
+    let handed = |its_slot_takes| {
+        let mut computer = Computer {
+            calls: vec![call(7, 11, command.clone(), Delivery::Whole)],
+            kept: vec![(workspace::ROUTED.key(&7u64), abi::encode(&want))],
+            its_slot_takes,
+            ..Computer::default()
+        };
+        computer.is_handed(7);
+        computer
+    };
+    let let_in = handed(true);
+    assert!(!let_in.asked.is_empty(), "it starts");
+    let shut_out = handed(false);
+    assert!(shut_out.asked.is_empty(), "nothing of it starts");
+    assert_eq!(statuses(&shut_out.said), [(7, 403)]);
 }
 
 fn placement() -> Placement {
@@ -1125,7 +1145,7 @@ fn placement() -> Placement {
         node: vec![7; 32],
         program: contract::PROGRAM.to_owned(),
         code: BlobId::Sha256([1; 32]),
-        grants: Vec::new(),
+        grants: vec![Capability::Shell],
         folder: None,
         by: 1,
         since: 1,

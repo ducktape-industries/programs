@@ -68,18 +68,26 @@ A halo that stops between the two leaves that one bundle held.
 
 ## Attach a computer
 
-1. The owner allows the node the grants its tools need (halo `ChangeAllowed`). A new node takes every
-   default grant but `shell`, so an owner who wants agents to run commands there says so, and halo
-   refuses to place workspace on a node that takes no `shell`.
-2. The node's owner, or the validators' vote, places workspace on the node (halo `PlaceOn`).
-3. The placement's terms (halo `Terms`) name the accounts whose calls it takes. One its owner placed
-   takes the owner's alone, until the owner adds the agent's account to its `callers` (halo
-   `ChangeTerms`). That is all an owner changes: its labels, whether it is `reserved` (it then takes
-   only calls that want one of them) and calls from anyone are ruled by workspace's placers or the
-   validators' vote, on a node its owner attached.
+1. A computer that comes to its owner by a line works for them at once where the network's vote has
+   workspace start by itself (halo `ForOwners {program, starts: true}`): its owner's agents run
+   commands there, and so does each account the owner lends their computers to (halo `LendTo`), with
+   its agents. Whether an account is one of those is judged at each call, so an agent made later is
+   let in and one handed to somebody else no longer is. A network is founded with `starts: false`:
+   its owners switch it on by step 2.
+2. Anywhere else, and to change it, the node's owner sends halo `PlaceFor {node, program, callers}`:
+   `callers` null is that same rule, where the vote has workspace work for owners at all, and a list
+   is exactly the accounts it names. Sent by the owner it also allows the node the grants workspace
+   needs, `shell` among them. The screen and the pointer are allowed apart, with `ChangeAllowed`.
+   `PlaceOn` is not for this: from the validators' vote, or from an owner who is also one of
+   workspace's placers on a node that lets the chain place, it opens the computer to every account.
+3. The owner adds one account beside those and takes it off again with halo `ChangeTerms`. The
+   placement's labels, whether it is `reserved` (it then takes only calls that want one of them) and
+   calls from anyone are ruled by workspace's placers or the validators' vote, on a node its owner
+   attached.
 4. The owner says how far each agent reaches with `Reach` and `ChangeReach`. Until then an agent is confined, with
    nothing opened.
-5. The agent calls the node: with `RouteTo`, `delivery` whole and the node's key, sent as it sends any
+5. The agent calls the node by its key, since an owner's slot is `reserved` for calls that name it:
+   with `RouteTo`, `delivery` whole and the node's key, sent as it sends any
    op, whose answer holds what the command printed; or, for what it does often and for a screenshot,
    with a tool file whose step names workspace, which harness's guide shows under "### Calling a
    workspace". harness makes either call for it; a stream asked for by an op of the agent's own

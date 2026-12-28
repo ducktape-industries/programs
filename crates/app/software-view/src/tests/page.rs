@@ -1013,7 +1013,7 @@ fn halo_answers(
                 nodes: Vec::new(),
                 next: None,
             },
-            halo::Query::Optional { .. } => {
+            halo::Query::Optional { .. } | halo::Query::ForOwners { .. } => {
                 let why = "halo: Query did not decode";
                 return Err(Error::new(abi::reason::INVALID_INPUT, why));
             }

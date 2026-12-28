@@ -14,7 +14,7 @@ use abi::role::halo::{QUERY, QueryAsk, SUBMIT};
 use abi::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use placements::{open_slots_key, rows_of_running, slots_key};
-pub use powers::{allows, lacking, unheld};
+pub use powers::{allows, lacking, unheld, unsaid_of_owners};
 use program::{Ctx, Error, ExecCtx, QueryCtx, Reply as Wanted, decoded, unexpected_reply};
 pub use tables::{HEARS, NODES, PLACED_FOR, TERMS};
 
@@ -148,6 +148,9 @@ pub enum Op {
     /// Removes a slot: the node's owner, the node itself, or on a chain-placed node its placers or the vote.
     Unplace { id: PlacementId } = 6,
     /// The account a node's Register asks binds itself as owner; it or the owner gives the key its account.
+    /// What ForOwners starts by itself then runs on one that came by an invite, and on no other. The
+    /// key alone tells one computer from another, and its own terminal shows it too: a name is
+    /// whatever the computer calls itself.
     Claim { node: Vec<u8> } = 8,
     PlaceOn {
         node: Vec<u8>,
@@ -178,7 +181,8 @@ pub enum Op {
         program: String,
         policy: Option<u64>,
     } = 17,
-    /// Its owner or the vote unlists a node with its slots, a page at a time; its key stops acting.
+    /// Its owner, the account it asks while it has no owner, or the vote unlists a node with its
+    /// slots, a page at a time; its key stops acting.
     Unlist { node: Vec<u8> } = 18,
     /// The validators' vote names the coordinators the network's nodes meet at, the whole list;
     /// the sequence goes up by one.
@@ -188,7 +192,8 @@ pub enum Op {
     /// with, or its slot's terms change; and once a node is off the list, whether or not it ran it.
     /// The op's fields are the node's key and a limit, a u64.
     Hears { lost: u8 } = 20,
-    /// The signing node says why its computer can do none of a grant, the whole list.
+    /// The signing node says why its computer can do none of a grant, or not all of one it takes, the
+    /// whole list.
     Lacks { grants: Vec<(Capability, String)> } = 21,
     /// The next page of the moves an upgrade starts; halo books each itself. Any account.
     CarryOn = 22,
@@ -226,15 +231,46 @@ pub enum Op {
         add: Vec<Coordinator>,
         remove: Vec<Vec<u8>>,
     } = 28,
-    /// The node's owner, or an agent it manages, has the node's computer start its halo again, and the
-    /// node that runs it.
+    /// The node's owner, or whoever that owner lends their computers to (`LendTo`), has the node's
+    /// computer start its halo again, and the node that runs it. Each counts with every agent it
+    /// manages.
     StartAgain { node: Vec<u8> } = 29,
+    /// Runs a program on a node for the accounts named alone, or, with none named, for the node's
+    /// owner, every agent of theirs and whoever they lend their computers to; one that runs there
+    /// already answers them from now on.
+    PlaceFor {
+        node: Vec<u8>,
+        program: String,
+        callers: Option<Vec<AccountNumber>>,
+    } = 30,
+    /// The vote says that a program works for a computer's owner and their agents, and whether it
+    /// starts by itself on each computer that comes to its owner by an invite; none takes that back.
+    ForOwners {
+        program: String,
+        starts: Option<bool>,
+    } = 31,
+    /// The sender lends each computer it owns, now and later, to more accounts, or to some no
+    /// longer: for what works there for its owner, and to have it start again (`StartAgain`). Each
+    /// counts with every agent it manages.
+    LendTo {
+        add: Vec<AccountNumber>,
+        remove: Vec<AccountNumber>,
+    } = 32,
     /// A computer leaves the network whole, by any key of its: its seat in valset, its place on the
     /// list, its slots and what each program keeps of it. Sent by its own key, its owner or the vote.
     TakeOut { node: Vec<u8> } = 33,
     /// The signing key says that `key` is of the same computer, as a node and the halo it runs beside
     /// it are. It holds once each has said so of the other, and `TakeOut` of either then takes both.
     Beside { key: Vec<u8> } = 34,
+    /// Lists the signing key as a node named `name`, owned by whom `invite` is for: at once where
+    /// that is who made it, which uses it up, else once they claim it. It reads that this op is
+    /// there before any account knows it, which a closed network allows of a program anyone may
+    /// ask something.
+    RegisterInvited {
+        name: String,
+        invite: Vec<u8>,
+        proof: Vec<u8>,
+    } = 35,
 }
 
 /// One slot's terms: the labels a want names it by, whether it takes only wants naming one of
@@ -405,9 +441,87 @@ pub enum Query {
     /// `program`'s slot on `node`, running now or idle, or none.
     #[ask(Reply::PlacedSlot(Option<Slot>))]
     PlacedSlot { program: String, node: Vec<u8> },
+    /// The nodes no account owns yet that ask `account`, in key order after `after`, at most
+    /// `limit` (MAX_PAGE).
+    #[ask(Reply::Asking { height: u64, nodes: Vec<Open<Asking>>, next: Option<Vec<u8>> })]
+    Asking {
+        account: AccountNumber,
+        after: Option<Vec<u8>>,
+        limit: Option<u32>,
+    },
+    /// What `key`'s computer cannot do and why, as it told; empty where it told nothing.
+    #[ask(Reply::Lacks(Vec<(Capability, String)>))]
+    Lacks { key: Vec<u8> },
+    /// What `node`'s computer does and could do, one program with a grants row after another, in
+    /// program order after `after`, at most `limit` (MAX_PAGE); nothing for an unlisted key.
+    #[ask(Reply::Does { height: u64, programs: Vec<Open<Does>>, next: Option<String> })]
+    Does {
+        node: Vec<u8>,
+        after: Option<String>,
+        limit: Option<u32>,
+    },
+    /// Whether the slot `id` takes a call of `caller`'s that wants `labels`: by its terms, or as one
+    /// it takes for its computer's owner. No for a slot that is gone.
+    #[ask(Reply::Takes(bool))]
+    Takes {
+        id: PlacementId,
+        labels: Vec<String>,
+        caller: Option<AccountNumber>,
+    },
+    /// Whether `program` starts by itself on each computer that comes to its owner by an invite;
+    /// none where the vote does not have it work for owners.
+    #[ask(Reply::ForOwners(Option<bool>))]
+    ForOwners { program: String },
+    /// The accounts `owner` lends each computer of theirs to, beside every agent they manage, in
+    /// number order after `after`, at most `limit` (MAX_PAGE).
+    #[ask(Reply::LentTo { height: u64, accounts: Vec<AccountNumber>, next: Option<AccountNumber> })]
+    LentTo {
+        owner: AccountNumber,
+        after: Option<AccountNumber>,
+        limit: Option<u32>,
+    },
     /// The other key of the computer `key` is of, once each has said so of the other (`Beside`).
     #[ask(Reply::Beside(Option<Vec<u8>>))]
     Beside { key: Vec<u8> } = 30,
+}
+
+/// A computer that waits for an account to say it is theirs.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Asking {
+    pub key: Vec<u8>,
+    pub since: u64,
+    /// What it calls itself, which one that brought no invite did not say.
+    pub name: Option<String>,
+    /// Whether the account's yes starts there what ForOwners starts by itself, as on each computer
+    /// that came by an invite.
+    pub starts: bool,
+}
+
+/// What one computer does with one program: the slot it stands in, or what is in its way.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Does {
+    pub program: String,
+    /// The vote has it work for a computer's owner and their agents, so `PlaceFor` may name nobody.
+    pub for_owners: bool,
+    pub stands: Option<Stands>,
+    /// What it needs that the computer cannot do, each with the computer's own reason where it told
+    /// one; one it can do in part stands here with that reason.
+    pub lacks: Vec<(Capability, Option<String>)>,
+    /// What it needs that the owner does not allow, which the owner's `PlaceFor` allows.
+    pub kept_back: Vec<Capability>,
+}
+
+/// A program's slot on one computer, and whom it answers.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Stands {
+    pub id: PlacementId,
+    /// The accounts named, or none where anyone may call.
+    pub callers: Option<Vec<AccountNumber>>,
+    /// The computer's owner may call too, with every agent of theirs and whoever they lend their
+    /// computers to (`LentTo`).
+    pub for_its_owner: bool,
+    /// Why the computer cannot run the program's live code, as it told.
+    pub unrunnable: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -463,6 +577,24 @@ pub enum Reply {
     },
     OpenSlot(Option<Slot>),
     PlacedSlot(Option<Slot>),
+    Lacks(Vec<(Capability, String)>),
+    Asking {
+        height: u64,
+        nodes: Vec<Open<Asking>>,
+        next: Option<Vec<u8>>,
+    },
+    Does {
+        height: u64,
+        programs: Vec<Open<Does>>,
+        next: Option<String>,
+    },
+    Takes(bool),
+    ForOwners(Option<bool>),
+    LentTo {
+        height: u64,
+        accounts: Vec<AccountNumber>,
+        next: Option<AccountNumber>,
+    },
     Beside(Option<Vec<u8>>) = 30,
 }
 
@@ -506,6 +638,7 @@ pub struct Genesis {
     pub lanes: Vec<Founded>,
     pub grants: Vec<(String, Grants)>,
     pub optional: Vec<(String, Vec<Capability>)>,
+    pub for_owners: Vec<(String, bool)>,
 }
 
 #[test]
@@ -543,11 +676,12 @@ fn op_variants_only_append() {
             "ChangeOptional",
             "ChangeCoordinators",
             "StartAgain",
-            "-",
-            "-",
-            "-",
+            "PlaceFor",
+            "ForOwners",
+            "LendTo",
             "TakeOut",
-            "Beside"
+            "Beside",
+            "RegisterInvited"
         ]
     );
 }

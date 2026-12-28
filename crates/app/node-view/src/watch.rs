@@ -6,11 +6,14 @@ use crate::storage::Storage;
 use crate::stowed::Stowed;
 use crate::tip::Tip;
 use crate::traffic::Traffic;
-use crate::{Nodes, tell};
+use crate::{Nodes, Pick, tell};
 use view::prelude::*;
 
 impl Nodes {
     pub(crate) fn connect(&mut self, cx: &mut Context<Self>) {
+        if self.pick == Pick::Adding {
+            (self.pick, self.opened) = (Pick::Network, false);
+        }
         let tip = match self.tip.take() {
             Some(restored) => restored,
             None => cx.new(|_| Tip::default()),
@@ -25,7 +28,7 @@ impl Nodes {
         };
         let traffic = cx.new(|_| Traffic::default());
         self.following = Some(cx.observe(&tip, |view, _, cx| {
-            view.pick_here(cx);
+            view.opens_as_led(cx);
             view.pane_moved(cx);
         }));
         tip.update(cx, Tip::read);
@@ -51,7 +54,7 @@ impl Nodes {
         *self = Nodes {
             pick: kept.pick,
             opened: kept.opened,
-            here: kept.here,
+            led: kept.led,
             chain: kept.chain,
             accounts: kept.accounts,
             ..Nodes::default()

@@ -24,7 +24,28 @@ use crate::words;
 
 const PAGE: &str = "settings/page";
 const THIS_DEVICE: &str = "Phone";
-const NODE_INVITE_ELSEWHERE: &str = "A node is a computer that helps keep this network running. Only a computer that is already one of its validators can make its invite.";
+
+fn invites(
+    view: &Settings,
+    cx: &mut Context<Settings>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    let inset = || div().px(design::space::BLOCK);
+    let device = crate::ui::device_invite(view, cx, theme, ladder);
+    let page = column("settings/invites").child(inset().child(device));
+    if view.session.account.is_none() {
+        return page.into_any_element();
+    }
+    let title = crate::ui::ADD_COMPUTER;
+    let head = design::section_head("settings/computer/head", title, ladder, theme);
+    let computer = crate::ui::add_computer(cx, theme, ladder);
+    let unused = crate::ui::unused_invites(view, cx, theme, ladder);
+    page.child(head)
+        .child(inset().child(computer))
+        .children(unused.map(|unused| inset().child(unused)))
+        .into_any_element()
+}
 
 pub(super) fn screen(
     view: &Settings,
@@ -38,29 +59,7 @@ pub(super) fn screen(
         Section::Notifications => crate::ui::rings::pane(view, cx, ladder, theme),
         Section::Agents => agents::pane(view, cx, ladder, theme),
         Section::Policies => crate::ui::policies::pane(view, cx, ladder, theme),
-        Section::Invites => column("settings/invites")
-            .child(
-                div()
-                    .px(design::space::BLOCK)
-                    .child(crate::ui::device_invite(view, cx, theme, ladder)),
-            )
-            .child(design::section_head(
-                "settings/invite/node-head",
-                crate::ui::NODE_INVITE,
-                ladder,
-                theme,
-            ))
-            .child(quiet(
-                "settings/invite/unsupported",
-                NODE_INVITE_ELSEWHERE,
-                ladder,
-                theme,
-            ))
-            .children(
-                crate::ui::unused_invites(view, cx, theme, ladder)
-                    .map(|unused| div().px(design::space::BLOCK).child(unused)),
-            )
-            .into_any_element(),
+        Section::Invites => invites(view, cx, ladder, theme),
     };
     let page = design::page(PAGE, "Account", Nav::Child, ladder, theme);
     let page = match words::network(&view.session) {

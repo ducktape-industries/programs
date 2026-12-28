@@ -174,11 +174,18 @@ fn left_running(
     let Some(slot) = halo_queue::placed_on(ctx, node)? else {
         return Ok(String::new());
     };
-    let callers = halo_queue::terms_of(ctx, slot.id)?
-        .callers
-        .unwrap_or_default();
-    if !callers.contains(&agent) {
+    let terms = halo_queue::terms_of(ctx, slot.id)?;
+    if !halo_queue::takes(ctx, slot.id, &terms.labels, agent)? {
         return Ok(String::new());
+    }
+    let callers = terms.callers.unwrap_or_default();
+    let goes_on = format!(
+        "This closes paths alone, and account {agent} goes on running commands in its own folder there."
+    );
+    if !callers.contains(&agent) {
+        return Ok(format!(
+            "{goes_on} Where it was to come off that computer, send halo's PlaceFor in place of this, with callers naming exactly whom it answers there, since it answers more than its slot names now: its refusal ends with the request to send then. "
+        ));
     }
     // an owner leaves a slot one caller or more
     let in_its_place = match callers.as_slice() {
@@ -186,7 +193,7 @@ fn left_running(
         _ => Vec::new(),
     };
     Ok(format!(
-        "This closes paths alone, and account {agent} goes on running commands in its own folder there. Where it was to come off that computer, send halo's ChangeTerms in place of this, {}: its refusal ends with the request to send then. ",
+        "{goes_on} Where it was to come off that computer, send halo's ChangeTerms in place of this, {}: its refusal ends with the request to send then. ",
         crate::callers_changed(slot.id, &in_its_place, &[agent])
     ))
 }

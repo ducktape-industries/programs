@@ -6,9 +6,7 @@ use view::{Div, FontWeight, Paged, Stateful};
 
 use crate::Settings;
 use crate::queries::Seat;
-use crate::state::{
-    COPY_DEVICE_INVITE, COPY_INVITE, DeviceInviting, Form, InvitePart, MadeInvite, Section, TTL,
-};
+use crate::state::{COPY_DEVICE_INVITE, DeviceInviting, Form, InvitePart, MadeInvite, Section};
 use crate::words;
 use view::design::{Ladder, Orientation};
 
@@ -149,139 +147,44 @@ fn invites(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    column("settings/network/body")
+    let page = column("settings/network/body")
         .gap_0()
-        .child(device_invite(view, cx, theme, ladder))
-        .child(node_invite(view, cx, theme, ladder))
+        .child(device_invite(view, cx, theme, ladder));
+    if view.session.account.is_none() {
+        return page.into_any_element();
+    }
+    page.child(group("settings/computer/head", ADD_COMPUTER, None, theme))
+        .child(add_computer(cx, theme, ladder))
         .children(unused_invites(view, cx, theme, ladder))
         .into_any_element()
 }
 
-pub(crate) const NODE_INVITE: &str = "Add a computer as a node";
+pub(crate) const ADD_COMPUTER: &str = "Add a computer";
 
-const NODE_INVITE_ABOUT: &str = "A node is a computer that helps keep this network running. Only a computer that is already one of its validators can make its invite. A person or a phone comes in with the invite above.";
+const ADD_COMPUTER_ABOUT: &str =
+    "A server, or another computer agents may use, joins with one line you paste on it.";
 
-fn node_invite(
-    view: &Settings,
+pub(crate) fn add_computer(
     cx: &mut Context<Settings>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Stateful<Div> {
-    let network = words::network(&view.session).unwrap_or("this network");
-    let choices = design::segmented(
-        "settings/ttl",
-        "Expires after",
+) -> impl IntoElement + use<> {
+    let opens = cx.listener(|view: &mut Settings, _: &ClickEvent, _, cx| view.add_computer(cx));
+    let button = design::button(
+        "settings/computer/add",
+        "Add it in Nodes",
         ladder,
         theme,
-        Some(view.ttl),
-        TTL.into_iter().map(|days| {
-            (
-                format!("settings/ttl/{days}").into(),
-                design::plural(days, "day", "days").into(),
-            )
-        }),
-        cx.processor(|v: &mut Settings, i: usize, _, cx| {
-            v.ttl = i;
-            cx.notify();
-        }),
+        opens,
     );
-    let mint = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.mint_invite(cx));
-    let minting = view.invite.is_loading();
-    let body = column("settings/invite/node")
-        .gap_0()
-        .child(group("settings/invite/node-head", NODE_INVITE, None, theme))
-        .child(
-            said(
-                "settings/invite/node-about",
-                NODE_INVITE_ABOUT,
-                ladder,
-                theme,
-            )
-            .pt(design::space::SM),
-        )
-        .child(design::setting_row(
-            "settings/invite/ttl",
-            "Expires after",
-            format!("A node invite lets one computer join {network} as a node."),
-            choices,
-            ladder,
-            theme,
-        ))
-        .child(design::setting_row(
-            "settings/invite/help",
-            "Make a node invite",
-            "Send it to whoever runs that computer.",
-            submit(
-                "settings/invite/mint",
-                "Make node invite",
-                "Making",
-                minting,
-                design::Kind::Primary,
-                theme,
-                mint,
-            ),
-            ladder,
-            theme,
-        ));
-    let minted = match &view.invite {
-        Loadable::Ready(invite) | Loadable::Reloading(invite, _) => {
-            let copy = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.copy_invite(cx));
-            let answer = view.answers.of(COPY_INVITE, cx);
-            let refused = view.uncopied.clone();
-            column("settings/invite/minted")
-                .py(design::space::MD)
-                .border_b_1()
-                .border_color(theme.border)
-                .child(
-                    design::section_head("settings/invite/minted-label", "Made", ladder, theme)
-                        .px_0(),
-                )
-                .children(invite.notes.iter().enumerate().map(|(i, note)| {
-                    secondary(format!("settings/invite/note/{i}"), &note.message, theme)
-                }))
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_start()
-                        .gap(design::space::SM)
-                        .child(
-                            design::room(div(), shared::WORDS)
-                                .id("settings/invite/blob")
-                                .p(design::space::LG)
-                                .bg(theme.surface)
-                                .border_1()
-                                .border_color(theme.border)
-                                .font_family(design::fonts::FAMILY_MONO)
-                                .text_size(design::text::SECONDARY)
-                                .child(invite.invite.clone()),
-                        )
-                        .child(
-                            design::button(COPY_INVITE, "Copy node invite", ladder, theme, copy)
-                                .kind(design::Kind::Outline)
-                                .result("Copied", answer),
-                        ),
-                )
-                .children(refused.map(|why| {
-                    design::alerted(secondary("settings/invite/copied", why, theme))
-                        .text_color(theme.danger)
-                        .motion(view::design::arrives())
-                }))
-                .into_any_element()
-        }
-        Loadable::Failed(refusal) => refusal_line("invite", &design::sentence(refusal), theme)
-            .mt(design::space::MD)
-            .into_any_element(),
-        Loadable::Loading(_) => {
-            design::under_way("settings/invite/loading", "Making node invite", theme)
-                .py(design::space::MD)
-                .into_any_element()
-        }
-        Loadable::Idle => secondary("settings/invite/empty", "No node invite made yet.", theme)
-            .py(design::space::MD)
-            .into_any_element(),
-    };
-    body.child(minted)
+    design::setting_row(
+        "settings/computer",
+        "With one line",
+        ADD_COMPUTER_ABOUT,
+        button.kind(design::Kind::Outline),
+        ladder,
+        theme,
+    )
 }
 
 const DEVICE_INVITE: &str = "For someone new, or another phone or computer of yours.";

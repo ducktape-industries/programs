@@ -1,8 +1,5 @@
-//! The rows earlier builds kept, which an upgrade walks: the offers kept in `offered/` while a want
-//! also named owners go into `offers/`, such runs are recoded to name labels alone, the start reports
-//! `unreported/` kept while a node claimed again once it reported are dropped, the runs queued before
-//! are indexed by kind in the line each waits in, and the runs `stopping/` kept while a cancelled run
-//! waited for its node are ended.
+//! The rows earlier builds kept, which an upgrade walks: offers and runs are brought to what this build
+//! reads, and runs still stopping are ended.
 use ::program::kernel::error_from;
 use ::program::{Ctx, Error, ExecCtx, Range};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};

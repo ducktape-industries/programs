@@ -27,12 +27,20 @@ impl Program for ComputeHalo {
     }
 }
 
-fn offer(ctx: &Ctx, node: &[u8]) -> Result<Option<Offer>, Error> {
-    let Some(made) = compute::OFFERS.row_of(ctx, &ctx.env().program, &node.to_vec())? else {
+fn offer(ctx: &Ctx, node: &Vec<u8>, since: u64) -> Result<Option<Offer>, Error> {
+    let compute = &ctx.env().program;
+    let Some(owner) = halo_queue::placed_owner(ctx, node)? else {
         return Ok(None);
     };
-    let current = halo_queue::placed_owner(ctx, node)? == Some(made.owner);
-    Ok(current.then_some(made.offer))
+    let made = compute::OFFERS.row_of(ctx, compute, node)?;
+    if let Some(made) = made.filter(|made| made.owner == owner) {
+        return Ok(Some(made.offer));
+    }
+    let marks = [
+        compute::WITHDRAWN.row_of(ctx, compute, node)?,
+        compute::TAKES_SINCE.row_of(ctx, compute)?,
+    ];
+    Ok(compute::placed_after(since, marks).then(Offer::plain))
 }
 
 async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
@@ -88,7 +96,9 @@ impl Placed for ComputeHalo {
 
 impl Awaiting for ComputeHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
-        let Placement { id, node, .. } = placement(&ctx).await?;
+        let Placement {
+            id, node, since, ..
+        } = placement(&ctx).await?;
         match event {
             Event::Placed { .. } | Event::Unfinished { .. } => {
                 halo_queue::placed_follow_assigned(&ctx, &node).await?;
@@ -113,7 +123,7 @@ impl Awaiting for ComputeHalo {
                 let Some(assigned) = assigned else {
                     return Ok(());
                 };
-                let offer = offer(&ctx, &node)?;
+                let offer = offer(&ctx, &node, since)?;
                 let taken_up = (assigned.each())
                     .map(|(row, come)| ran::taken_up(&ctx, row, come, offer.clone()));
                 first_refusal(program::all(taken_up).await)

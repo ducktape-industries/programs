@@ -4,11 +4,16 @@ use ::program::{Ctx, Error, ExecCtx};
 use moves::Move;
 
 use crate::migrate::{OFFERED, Stage};
-use crate::{OFFERING, OFFERING_NOTED, Op, ROOM_OF};
+use crate::{OFFERING, OFFERING_NOTED, Op, ROOM_OF, TAKES_SINCE};
 
 const PAGE: u32 = abi::role::halo::MAX_PAGE;
 
 pub(crate) const MOVES: &[Move] = &[
+    Move::new("the block from which no offer is needed", |ctx, _| {
+        TAKES_SINCE.put(ctx, &ctx.env().height);
+        Ok(None)
+    })
+    .into(&[TAKES_SINCE.table()]),
     Move::new("offers and runs", |ctx, after| {
         let from = moves::cursor(after)?;
         let from = from.unwrap_or(Stage::Offers { after: None });

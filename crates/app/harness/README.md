@@ -451,7 +451,9 @@ A step may name the labels it wants of a machine instead: harness sends program 
 call as the agent, and workspace hands it to the only placed node whose workspace
 placement's terms take it (the terms the node's owner, or on an attached node the program's placers or the vote, rule on the placement carry
 every label it wants, a `reserved` placement takes only calls that want some, and terms that name
-callers only theirs) and whose machine grants the tool: shell for bash, stop, read, write, edit,
+callers only theirs; one that works for its owner, as on a computer a person added, takes the calls of
+their agents and of whom they lent it to, and only those that name the node, which the refusal of one
+that names none lists) and whose machine grants the tool: shell for bash, stop, read, write, edit,
 grep and glob, screen for screenshot, input for move, click, drag, scroll, type and key. That
 node's workspace placement runs it on that computer as far as the node's owner lets the agent
 reach (workspace `Reach`): by default confined to the agent's own folder under the placement's,

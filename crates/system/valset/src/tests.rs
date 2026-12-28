@@ -766,6 +766,7 @@ fn a_halo_role_motion_sends_its_op_to_the_halo_once_enacted() {
         lanes: Vec::new(),
         grants: Vec::new(),
         optional: Vec::new(),
+        for_owners: Vec::new(),
     };
     halo::Halo::init(
         &lanes.exec(MockHost::env(halo::PROGRAM).root()),

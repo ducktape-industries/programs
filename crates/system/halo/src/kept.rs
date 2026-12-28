@@ -1,9 +1,11 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
 use crate::open_slots::ALL_NOTED;
+use crate::owners::{FOR_OWNERS, LENT, OWNERS_SLOTS};
 use crate::placements::{
-    ACCEPTS_MIGRATED, BESIDE, CHAIN_PLACES, CLAIMED, CODES, FOLLOWING, LACKS, NEXT_PLACEMENT,
-    NO_ACCOUNT, NODE_OF, NODES_SEEDED, OPTIONAL, OWNED, PLACED, PLACED_AS, PLACERS_OF, RUNS, SLOTS,
+    ACCEPTS_MIGRATED, ASKING, BESIDE, CHAIN_PLACES, CLAIMED, CODES, FOLLOWING, INVITED, LACKS,
+    NEXT_PLACEMENT, NO_ACCOUNT, NODE_OF, NODES_SEEDED, OPTIONAL, OWNED, PLACED, PLACED_AS,
+    PLACERS_OF, RUNS, SLOTS,
 };
 use crate::rules::{LANES, NEXT};
 use crate::waiting::{NEXT_WAITING, WAITING, WAITS_AT};
@@ -25,6 +27,7 @@ pub(crate) const TABLES: &[Table] = &[
     PLACED.table(),
     NODE_OF.table(),
     OWNED.table(),
+    ASKING.table(),
     PLACED_AS.table(),
     CODES.table(),
     OPTIONAL.table(),
@@ -45,6 +48,10 @@ pub(crate) const TABLES: &[Table] = &[
     NEXT.table(),
     CLAIMED.table(),
     NO_ACCOUNT.table(),
+    INVITED.table(),
+    FOR_OWNERS.table(),
+    OWNERS_SLOTS.table(),
+    LENT.table(),
     BESIDE.table(),
     WAITING.table(),
     WAITS_AT.table(),

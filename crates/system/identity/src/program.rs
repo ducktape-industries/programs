@@ -39,6 +39,7 @@ impl Program for Identity {
                 "Generation",
                 "ReadsAs",
                 "Invite",
+                "NodeInvite",
                 "Asking",
                 "AskingAnswers",
             ],
@@ -200,6 +201,7 @@ impl Program for Identity {
                 sealed,
             } => crate::groups::share_secret(ctx, program, name, generation, epoch, sealed),
             Op::Invite { key } => crate::invites::invite(ctx, key),
+            Op::InviteNode { key, owner } => crate::invites::invite_node(ctx, key, owner),
             Op::WithdrawInvite { key } => crate::invites::withdraw(ctx, key),
             Op::CreateInvited {
                 name,
@@ -215,6 +217,12 @@ impl Program for Identity {
                 proof,
             } => crate::invites::add_key_invited(ctx, scheme, label, consent, invite, proof),
             Op::NodeAccount { key, active } => crate::rules::node_account(ctx, key, active),
+            Op::NodeInvited {
+                key,
+                name,
+                invite,
+                proof,
+            } => crate::rules::node_invited(ctx, key, name, invite, proof),
             Op::ResourceAccount { kind, id, name } => resource_account(ctx, kind, id, name),
             Op::PublishRecoveryKey {
                 scheme,
@@ -481,6 +489,12 @@ impl Program for Identity {
                 Reply::Number(crate::rules::of_resource(ctx, &program, kind, id)?)
             }
             Query::BoundTo { account } => Reply::BoundTo(crate::rules::bound_to(ctx, account)?),
+            Query::ActsFor { account, any_of } => {
+                Reply::ActsFor(crate::rules::acts_for(ctx, account, &any_of)?)
+            }
+            Query::NodeInvite { key } => Reply::NodeInvite(
+                crate::invites::node_invite(ctx, &key)?.map(|made| Open::of(&made)),
+            ),
         })
     }
 }

@@ -257,6 +257,7 @@ fn under_its_title(
         .pb(space::XS)
         .children(under_the_headline(&shown.asked.why))
         .child(by(wearer, &answered, ladder, theme))
+        .children(refused(shown, ladder, theme))
         .children(origin(view, card, shown, ladder, theme, cx))
         .child(boxed("approval-op", theme).child(told))
         .children(stopped(
@@ -371,7 +372,8 @@ fn alone(
                 .gap(space::SM)
                 .child(why)
                 .children(under_the_headline(&shown.asked.why))
-                .child(standing),
+                .child(standing)
+                .children(refused(shown, ladder, theme)),
         )
         .child(copy_link(view, ladder, theme, cx));
     let head = div()
@@ -409,6 +411,15 @@ fn alone(
                 .map(|answer| div().px(space::BLOCK).pb(space::BLOCK).child(answer)),
         )
         .into_any_element()
+}
+
+fn refused(shown: &Shown, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
+    let why = shown.refused.as_deref()?;
+    let said = div()
+        .id("approval-refused-why")
+        .text_type(ladder.secondary)
+        .text_color(theme.danger);
+    Some(said.child(words::refused_after_the_vote(why)))
 }
 
 pub(crate) fn each_line(why: &str) -> impl Iterator<Item = Div> {

@@ -1,16 +1,20 @@
 //! Invites: the public key of a secret one device made, kept under the account that made it, which
-//! a node's halo reads to take the invited device, and which CreateInvited or AddKeyInvited uses up
-//! only with that secret's signature over the key it binds.
+//! a node's halo reads to take the invited device, and which CreateInvited, AddKeyInvited or, one
+//! made for a computer, NodeInvited uses up only with that secret's signature over the key it binds.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Scheme, already_exists, invalid};
-use ::program::{not_found, unauthorized};
-use store::Set;
+use ::program::{not_found, unauthorized, wrong_state};
+use store::{Map, Set};
 
 use crate::refusals::sent_by;
-use crate::rules::{add_key, create};
-use crate::{Consent, INVITE_NAMESPACE, InviteUse, PageRequest, PageResponse};
+use crate::rules::{account, add_key, create, person_of};
+use crate::{
+    ComputerInvite, Consent, Control, INVITE_NAMESPACE, InviteUse, JOIN, NodeInvite, line,
+};
+use crate::{PageRequest, PageResponse};
 use identity_contract::tables::INVITES;
 
 pub(crate) const INVITES_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("invites-of/");
+pub(crate) const NODE_INVITES: Map<Vec<u8>, NodeInvite> = Map::new("node-invites/");
 const KEY_BYTES: usize = 32;
 
 pub(crate) fn invite(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
@@ -26,6 +30,51 @@ pub(crate) fn invite(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     INVITES.put(ctx, &key, &maker);
     INVITES_OF.insert(ctx, &(maker, key));
     Ok(())
+}
+
+pub(crate) fn invite_node(
+    ctx: &ExecCtx,
+    key: Option<Vec<u8>>,
+    owner: Option<AccountNumber>,
+) -> Result<(), Error> {
+    let maker = acting(ctx)?;
+    let is_secret = key.is_some();
+    let made = for_whose(ctx, maker, owner, is_secret)?;
+    let brings = match key {
+        Some(key) => ComputerInvite {
+            key,
+            join: JOIN.to_owned(),
+            line: None,
+        },
+        None => line::made(ctx, maker)?,
+    };
+    invite(ctx, brings.key.clone())?;
+    NODE_INVITES.put(ctx, &brings.key, &made);
+    ctx.set_return_data(abi::encode(&brings));
+    Ok(())
+}
+
+fn for_whose(
+    ctx: &QueryCtx,
+    maker: AccountNumber,
+    named: Option<AccountNumber>,
+    is_secret: bool,
+) -> Result<NodeInvite, Error> {
+    let owner = match named {
+        Some(owner) => account(ctx, owner)?.number,
+        None => person_of(ctx, maker)?.ok_or_else(|| {
+            invalid(format!(
+                "account {maker} acts for no person, so this invite says whose computer it brings in: name that person's account as owner"
+            ))
+        })?,
+    };
+    let is_a_person = matches!(account(ctx, maker)?.control, Control::User { .. });
+    let is_its_makers_own = is_a_person && owner == maker;
+    let is_theirs_at_once = is_secret && is_its_makers_own;
+    Ok(NodeInvite {
+        owner,
+        asks: !is_theirs_at_once,
+    })
 }
 
 pub(crate) fn withdraw(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
@@ -71,6 +120,10 @@ pub(crate) fn maker(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Option<AccountNumbe
     INVITES.get(ctx, key)
 }
 
+pub(crate) fn node_invite(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Option<NodeInvite>, Error> {
+    NODE_INVITES.get(ctx, key)
+}
+
 pub(crate) fn made_by(
     ctx: &QueryCtx,
     maker: AccountNumber,
@@ -80,14 +133,43 @@ pub(crate) fn made_by(
 }
 
 fn used(ctx: &ExecCtx, scheme: Scheme, invite: Vec<u8>, proof: Vec<u8>) -> Result<(), Error> {
+    if NODE_INVITES.has(ctx, &invite) {
+        return Err(wrong_state(
+            "this invite is for a computer and lets no person in: ask for one made for a person",
+        ));
+    }
+    spent(ctx, scheme, ctx.env().signer()?, invite, proof)
+}
+
+pub(crate) fn used_by_node(
+    ctx: &ExecCtx,
+    node: Vec<u8>,
+    invite: Vec<u8>,
+    proof: Vec<u8>,
+) -> Result<(), Error> {
+    let is_a_persons = INVITES.has(ctx, &invite) && !NODE_INVITES.has(ctx, &invite);
+    if is_a_persons {
+        return Err(wrong_state(
+            "this invite is for a person and adds no computer: make one for a computer",
+        ));
+    }
+    spent(ctx, Scheme::Ed25519, node, invite, proof)
+}
+
+fn spent(
+    ctx: &ExecCtx,
+    scheme: Scheme,
+    key: Vec<u8>,
+    invite: Vec<u8>,
+    proof: Vec<u8>,
+) -> Result<(), Error> {
     let Some(maker) = INVITES.get(ctx, &invite)? else {
         return Err(standing_none());
     };
-    let env = ctx.env();
     let bound = InviteUse {
-        network: env.chain_id.clone(),
+        network: ctx.env().chain_id.clone(),
         scheme,
-        key: env.signer()?,
+        key,
     };
     let proven = ctx.verify(
         Scheme::Ed25519,
@@ -107,6 +189,7 @@ fn used(ctx: &ExecCtx, scheme: Scheme, invite: Vec<u8>, proof: Vec<u8>) -> Resul
 
 fn gone(ctx: &ExecCtx, maker: AccountNumber, key: Vec<u8>) {
     INVITES.remove(ctx, &key);
+    NODE_INVITES.remove(ctx, &key);
     INVITES_OF.remove(ctx, &(maker, key));
 }
 

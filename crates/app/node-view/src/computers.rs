@@ -1,0 +1,495 @@
+//! The reader's own computers: the line that adds one, what each may do and for whom, those that ask
+//! to be the reader's, and taking one out (README).
+use hosting_view::{Computers, Does, Stands, Whom};
+use identity_contract::{
+    Being, ComputerInvite, Contract as Identity, Op, Reference, Standing, ask,
+};
+use meeting_view::{Meeting, Meets};
+use program::requires::{Serves, StatedOnAComputer};
+use schedule_view::Reader;
+use view::Ended;
+use view::accounts::Found;
+use view::block_clock::BlockClock;
+use view::methods::{CreateInvite, HaloAt, InviteCreate, InviteDevice};
+use view::prelude::*;
+
+use crate::whom::Picking;
+use crate::{Nodes, Pick, words};
+
+const FULL_NODE_DAYS: u64 = 7;
+
+#[derive(Default)]
+pub(crate) struct Owned {
+    pub(crate) read: Reread<Read>,
+    pub(crate) line: Line,
+    pub(crate) meeting: Meeting,
+    pub(crate) came: Option<Vec<u8>>,
+    pub(crate) asked: Option<Asked>,
+    pub(crate) picking: Option<Picking>,
+    pub(crate) people: Found,
+    pub(crate) sending: Option<Task<()>>,
+    pub(crate) pressed: Option<Pressed>,
+    pub(crate) refused: Option<(Vec<u8>, String)>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Read {
+    pub(crate) computers: Computers,
+    pub(crate) agents: Vec<Named>,
+    pub(crate) starts: Vec<StatedOnAComputer>,
+    names: Vec<(Vec<u8>, String)>,
+    days: Vec<(Vec<u8>, String)>,
+    here: Option<Vec<u8>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Named {
+    pub(crate) account: u64,
+    pub(crate) name: String,
+}
+
+/// The line a person pastes on the computer to add. It holds a secret, so it is never kept with the
+/// view's state, and stands until a computer comes, so opening the page again makes no other.
+#[derive(Default)]
+pub(crate) enum Line {
+    #[default]
+    None,
+    /// Not made until a server is known that leads its computer here.
+    Waits {
+        full: bool,
+    },
+    Making {
+        full: bool,
+        _made: Task<()>,
+    },
+    Made {
+        full: bool,
+        line: String,
+        notes: Vec<String>,
+        starts: Vec<StatedOnAComputer>,
+        before: Option<Vec<Vec<u8>>>,
+    },
+    Refused {
+        full: bool,
+        why: String,
+    },
+}
+
+/// What stands in place of a computer's page until it is answered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Asked {
+    /// Whom one of the things it does answers, as it is being changed.
+    Who {
+        program: String,
+        then: Whom,
+    },
+    Remove,
+}
+
+/// A switch as it was pressed: it reads so until what the press changed is read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Pressed {
+    key: Vec<u8>,
+    program: String,
+    is_on: bool,
+}
+
+type Done = Result<(), String>;
+
+impl Line {
+    pub(crate) fn is_full(&self) -> bool {
+        match self {
+            Line::None => false,
+            Line::Waits { full }
+            | Line::Making { full, .. }
+            | Line::Made { full, .. }
+            | Line::Refused { full, .. } => *full,
+        }
+    }
+}
+
+impl Owned {
+    pub(crate) fn leaves_the_question(&mut self) {
+        self.asked = None;
+        self.picking = None;
+        self.refused = None;
+    }
+
+    pub(crate) fn leaves_the_page(&mut self) {
+        self.leaves_the_question();
+        self.came = None;
+    }
+}
+
+impl Read {
+    pub(crate) fn name(&self, key: &[u8]) -> String {
+        let named = self.names.iter().find(|(named, _)| named == key);
+        named.map_or_else(|| short(key), |(_, name)| name.clone())
+    }
+
+    pub(crate) fn shares_its_name(&self, key: &[u8]) -> bool {
+        let name = self.name(key);
+        let keys = self.keys();
+        let mut others = keys.iter().filter(|other| *other != key);
+        others.any(|other| self.name(other) == name)
+    }
+
+    pub(crate) fn day(&self, key: &[u8]) -> Option<&str> {
+        let day = self.days.iter().find(|(came, _)| came == key);
+        day.map(|(_, day)| day.as_str())
+    }
+
+    pub(crate) fn is_here(&self, key: &[u8]) -> bool {
+        self.here.as_deref() == Some(key)
+    }
+
+    pub(crate) fn this_computer(&self) -> Option<&[u8]> {
+        let here = self.here.as_deref()?;
+        self.keys().iter().any(|key| key == here).then_some(here)
+    }
+
+    pub(crate) fn keys(&self) -> Vec<Vec<u8>> {
+        let mine = self.computers.mine.iter().map(|computer| &computer.key);
+        let asking = self.computers.asking.iter().map(|node| &node.key);
+        mine.chain(asking).cloned().collect()
+    }
+}
+
+pub(crate) fn short(key: &[u8]) -> String {
+    design::short_hex(&abi::hex(key))
+}
+
+async fn read(host: Host, account: u64) -> Result<Read, Error> {
+    let computers = hosting_view::computers(host.clone(), account);
+    let managed = host.query_all(|page| ask::Managed { by: account, page });
+    let (computers, managed) = futures::try_join!(computers, managed)?;
+    let acts = |being| {
+        matches!(
+            being,
+            Some(Being::Agent {
+                standing: Standing::Active
+            })
+        )
+    };
+    let agents = managed.into_iter().filter(|account| {
+        let kind = account.kind();
+        acts(kind.being())
+            && matches!(
+                kind,
+                identity_contract::Kind::Program {
+                    script: Some(_),
+                    ..
+                }
+            )
+    });
+    let agents = agents.map(|account| Named {
+        account: account.number,
+        name: account.card.name,
+    });
+    let mut read = Read {
+        computers,
+        agents: agents.collect(),
+        ..Read::default()
+    };
+    let keys = read.keys();
+    if keys.is_empty() {
+        return Ok(read);
+    }
+    read.names = names(&host, &keys).await?;
+    let asking = read.computers.asking.iter();
+    let called = asking.filter_map(|asking| Some((asking.key.clone(), asking.name.clone()?)));
+    read.names.extend(called);
+    if !read.computers.asking.is_empty() {
+        read.starts = hosting_view::starts(&host).await?;
+    }
+    let door = hosting_view::door(host.clone(), HaloAt::Computer).await;
+    read.here = door.ok().and_then(|door| door.halo().map(<[u8]>::to_vec));
+    if let Ok(clock) = BlockClock::read(&host).await {
+        let mine = read.computers.mine.iter();
+        let mine = mine.map(|computer| (&computer.key, computer.since));
+        let asking = read.computers.asking.iter();
+        let asking = asking.map(|node| (&node.key, node.since));
+        let days = mine.chain(asking);
+        let days = days.map(|(key, since)| (key.clone(), design::day(clock.came(since))));
+        read.days = days.collect();
+    }
+    Ok(read)
+}
+
+async fn names(host: &Host, keys: &[Vec<u8>]) -> Result<Vec<(Vec<u8>, String)>, Error> {
+    let references = keys.iter().cloned().map(Reference::Key).collect();
+    let accounts = host.query(ask::Resolve { references }).await?;
+    let mut names = Vec::new();
+    for (key, account) in keys.iter().zip(accounts) {
+        let Some(number) = account else {
+            continue;
+        };
+        if let Some(account) = host.query(ask::Get { number }).await? {
+            names.push((key.clone(), account.card.name));
+        }
+    }
+    Ok(names)
+}
+
+async fn invite(host: &Host) -> Result<(String, String), String> {
+    let made = host.ask::<InviteDevice>(()).await;
+    let made = made.map_err(|refused| design::sentence(&refused))?;
+    let mine = Op::InviteNode {
+        key: Some(made.key),
+        owner: None,
+    };
+    let answer = host.ask::<Submit<Identity>>(mine).await;
+    let ended = host.ended(identity_contract::PROGRAM, answer).await;
+    let Ended::Applied(output) = &ended else {
+        return Err(design::ended(&ended).unwrap_or_default());
+    };
+    let kept: ComputerInvite = abi::decode(output).map_err(|fault| fault.sentence)?;
+    Ok((kept.join, made.text))
+}
+
+struct Made {
+    line: String,
+    notes: Vec<String>,
+    starts: Vec<StatedOnAComputer>,
+}
+
+async fn line(host: Host, full: bool) -> Result<Made, String> {
+    let starts = hosting_view::starts(&host).await;
+    let starts = starts.map_err(|refused| design::sentence(&refused))?;
+    if !full {
+        let (join, text) = invite(&host).await?;
+        return Ok(Made {
+            line: format!("{join} '{text}'"),
+            notes: Vec::new(),
+            starts,
+        });
+    }
+    let node = host.ask::<InviteCreate>(CreateInvite {
+        ttl_days: FULL_NODE_DAYS,
+    });
+    let node = node.await.map_err(|refused| words::makes_none(&refused))?;
+    let notes = node.notes.iter().map(design::sentence).collect();
+    let (join, text) = invite(&host).await?;
+    Ok(Made {
+        line: format!("{join} '{text}' '{}'", node.invite),
+        notes,
+        starts,
+    })
+}
+
+impl Meets for Nodes {
+    fn meeting(&mut self) -> &mut Meeting {
+        &mut self.owned.meeting
+    }
+
+    fn results(&mut self) -> &mut design::Results {
+        &mut self.storages.results
+    }
+
+    fn reader(&self) -> Option<u64> {
+        self.storages.reader
+    }
+
+    fn leads_here(&mut self, cx: &mut Context<Self>) {
+        if let Line::Waits { full } = self.owned.line {
+            self.make_line(full, cx);
+        }
+    }
+}
+
+impl Nodes {
+    pub(crate) fn reader(&self) -> Reader {
+        Reader {
+            account: self.storages.reader,
+            signer: self.voting.signer.clone().unwrap_or_default(),
+        }
+    }
+
+    pub(crate) fn read_computers(&mut self, cx: &mut Context<Self>) {
+        let Some(account) = self.storages.reader else {
+            return;
+        };
+        cx.reread_then(
+            self,
+            |view| &mut view.owned.read,
+            move |_, reading| read(reading.host(), account),
+            Self::read_computers,
+            Self::computers_landed,
+        );
+    }
+
+    fn computers_landed(&mut self, cx: &mut Context<Self>) {
+        let Some(read) = self.owned.read.ready() else {
+            return;
+        };
+        let keys = read.keys();
+        if self.owned.sending.is_none() {
+            self.owned.pressed = None;
+        }
+        if let Line::Made { before, .. } = &mut self.owned.line {
+            let before = before.get_or_insert_with(|| keys.clone());
+            let mut mine = read.computers.mine.iter().map(|computer| &computer.key);
+            let came = mine.find(|key| !before.contains(key)).cloned();
+            if let Some(came) = came {
+                self.owned.line = Line::None;
+                let waits_for_it = self.opened && self.pick == Pick::Adding;
+                if waits_for_it {
+                    self.choose(Pick::Computer(came.clone()), cx);
+                    self.owned.came = Some(came);
+                }
+            }
+        }
+        self.opens_as_led(cx);
+        let gone = match &self.pick {
+            Pick::Computer(key) => !keys.contains(key),
+            _ => false,
+        };
+        if gone {
+            self.close_page();
+            self.pick = Pick::Network;
+            self.pane_moved(cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn owned(&self) -> Option<&Read> {
+        self.owned.read.ready()
+    }
+
+    pub(crate) fn add_computer(&mut self, full: bool, cx: &mut Context<Self>) {
+        self.choose(Pick::Adding, cx);
+        let stands = match &self.owned.line {
+            Line::Making { full: made, .. } | Line::Made { full: made, .. } => *made == full,
+            Line::None | Line::Waits { .. } | Line::Refused { .. } => false,
+        };
+        if !stands {
+            self.owned.line = Line::Waits { full };
+            meeting_view::read(self, cx);
+        }
+    }
+
+    pub(crate) fn make_line(&mut self, full: bool, cx: &mut Context<Self>) {
+        self.answers.rest();
+        let made = cx.hear(line(cx.host(), full), move |view, made, cx| {
+            let before = view.owned().map(Read::keys);
+            view.owned.line = match made {
+                Ok(Made {
+                    line,
+                    notes,
+                    starts,
+                }) => Line::Made {
+                    full,
+                    line,
+                    notes,
+                    starts,
+                    before,
+                },
+                Err(why) => Line::Refused { full, why },
+            };
+            cx.notify();
+        });
+        self.owned.line = Line::Making { full, _made: made };
+        cx.notify();
+    }
+
+    pub(crate) fn sends(
+        &mut self,
+        key: Vec<u8>,
+        pressed: Option<(String, bool)>,
+        work: impl Future<Output = Done> + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if self.owned.sending.is_some() {
+            return;
+        }
+        self.owned.refused = None;
+        self.owned.pressed = pressed.map(|(program, is_on)| Pressed {
+            key: key.clone(),
+            program,
+            is_on,
+        });
+        let sent = cx.hear(work, |view, done, cx| {
+            view.owned.sending = None;
+            match done {
+                Ok(()) => {
+                    view.owned.asked = None;
+                    view.owned.picking = None;
+                    cx.haptic(Haptic::Done);
+                }
+                Err(why) => {
+                    view.owned.pressed = None;
+                    view.owned.refused = Some((key, why));
+                }
+            }
+            cx.notify();
+        });
+        self.owned.sending = Some(sent);
+        cx.notify();
+    }
+
+    pub(crate) fn switch(&mut self, key: Vec<u8>, program: String, cx: &mut Context<Self>) {
+        let Some(read) = self.owned() else {
+            return;
+        };
+        let Some(computer) = read.computers.of(&key).cloned() else {
+            return;
+        };
+        let Some(does) = computer.does(&program).cloned() else {
+            return;
+        };
+        let host = cx.host();
+        match does.stands {
+            Stands::On { slot, .. } => {
+                let off = hosting_view::switch_off(host, slot);
+                self.sends(key, Some((program, false)), off, cx);
+            }
+            Stands::Off => {
+                let is_on = does.serves == Serves::Chosen;
+                let agents = read.agents.iter().map(|agent| agent.account).collect();
+                let note = words::for_everyone_on(&does.title, &read.name(&key));
+                let reader = self.reader();
+                let to = key.clone();
+                let on = hosting_view::switch_on(host, reader, to, does, agents, note);
+                self.sends(key, Some((program, is_on)), on, cx);
+            }
+            Stands::Waits { .. } => {}
+        }
+    }
+
+    pub(crate) fn account_name(&self, account: u64) -> String {
+        let agents = self.owned().map(|read| read.agents.as_slice());
+        let mut agents = agents.unwrap_or_default().iter();
+        match agents.find(|agent| agent.account == account) {
+            Some(agent) => agent.name.clone(),
+            None => {
+                let who = view::accounts::Principal::Account(account);
+                self.accounts.names().member(&who)
+            }
+        }
+    }
+
+    pub(crate) fn ask_to_remove(&mut self, cx: &mut Context<Self>) {
+        self.owned.refused = None;
+        self.owned.asked = Some(Asked::Remove);
+        cx.notify();
+    }
+
+    pub(crate) fn take_computer(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
+        let take = hosting_view::take(cx.host(), key.clone());
+        self.sends(key, None, take, cx);
+    }
+
+    pub(crate) fn remove_computer(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
+        let gone = hosting_view::remove(cx.host(), key.clone());
+        self.sends(key, None, gone, cx);
+    }
+
+    pub(crate) fn reads_on(&self, key: &[u8], does: &Does) -> bool {
+        let pressed = self.owned.pressed.as_ref();
+        let is_this = |pressed: &&Pressed| pressed.key == key && pressed.program == does.program;
+        match pressed.filter(is_this) {
+            Some(pressed) => pressed.is_on,
+            None => matches!(does.stands, Stands::On { .. }),
+        }
+    }
+}

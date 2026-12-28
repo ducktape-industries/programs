@@ -16,6 +16,9 @@ pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
         list(ctx, name, cap, pinned, 0)?;
     }
     crate::placements::seed(ctx, genesis.grants, genesis.optional);
+    for (program, starts) in genesis.for_owners {
+        crate::owners::FOR_OWNERS.put(ctx, &program, &starts);
+    }
     Ok(())
 }
 

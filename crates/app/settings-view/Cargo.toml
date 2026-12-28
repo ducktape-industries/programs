@@ -21,6 +21,8 @@ notifications-contract = { path = "../attribution/contract" }
 # the dialogs, and unblocking someone
 trust-view = { path = "../../sdk/trust-view" }
 valset-contract = { path = "../../system/valset/contract" }
+# the program whose view adds a computer
+halo-contract = { path = "../../system/halo/contract" }
 # whether an invite leads a device here, and the vote that mends it
 meeting-view = { path = "../../sdk/meeting-view" }
 # mints the `duck://<chain>/harness/...` links an agent's row opens

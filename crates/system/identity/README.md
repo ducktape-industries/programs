@@ -39,6 +39,47 @@ it is in the `Invite` op and its reads). `WithdrawInvite` is its maker's alone; 
 invites a maker made that still stand, so a maker always finds one to withdraw. Nothing expires an
 invite.
 
+An invite is for a person or for a computer, and its maker says which as they make it. `InviteNode
+{ key, owner }` makes one that adds a computer and lets no person in: `CreateInvited` and
+`AddKeyInvited` refuse it. `owner` says whose computer it brings in, null for the person who makes
+it or, where an agent does, the person above it (`ActsFor`'s chain of managers); an agent with
+nobody above it names the owner or is refused.
+
+Whoever has a device makes the secret there and gives `key`, its public key, so nobody else can know
+it. Whoever has none, such as an agent whose every act is an op, gives null: identity draws the
+secret itself (`src/line.rs`) and answers the whole line to paste, in which core's
+`node_seal::reach` reads the secret, the network's name, its coordinators as halo keeps them and every
+seated validator, any of which lets the computer in. No node signed that text, so the computer
+believes it as it believes whoever handed it over. A network that names no coordinator is refused a
+line, since none would lead there.
+
+`NodeInvite { key }` answers the owner and whether they are asked first:
+
+- a person's invite for themselves, whose secret they made, asks nobody. Halo lists the computer that proves it as theirs
+  (its `RegisterInvited`) and, acting as itself, sends `NodeInvited { key, name, invite, proof }`
+  in the same op: identity uses the invite up, `proof` being the same signature over the node's
+  key, and gives that key its account under the name the computer calls itself ("Accounts of
+  listed nodes");
+- any other asks. What an agent or the network makes, the secret with it, stands where everyone
+  reads it, and a computer somebody else added for a person is that person's to judge. Halo lists the computer as
+  asking them, and sends `NodeInvited` once they claim it. Until then the invite stands, so a
+  stranger who read the line and ran it first keeps nobody out: the person sees each computer that
+  asks and says yes to one, whose claim uses the invite up. They know theirs by its key, which its
+  own terminal shows; the name beside it is whatever that computer calls itself, so a stranger's may
+  carry the same.
+
+`NodeInvited` refuses an invite made for a person, so nobody a person invites can list a computer
+as theirs. Either kind stands, is listed by `Invites` and is withdrawn alike, and a node's halo
+takes a device by both.
+
+The secret of a person's own line is the key to their list: whoever holds it can use it once, before
+its maker does. Their computer then stands among the maker's under a name they chose, the maker's
+own is refused as the second, and where the network starts programs for owners (halo's `ForOwners`)
+the maker's agents may run commands there, which that computer's owner reads. Its key acts as an
+account of its own, never as the maker. So the line goes from the page to the terminal and nowhere
+else, one that went elsewhere is withdrawn (`WithdrawInvite`), and a computer the maker does not
+know is taken off the list (halo's `Unlist`).
+
 ## Blocks
 
 `Block { account, blocked }` puts an account on the sender's own block list or takes it off.
@@ -80,6 +121,10 @@ fact apart: the manager lifts it and no operator does, and an account paused and
 both are lifted. `Standings { accounts }` says of any account whether it acts, and every answer that tells a
 program account's standing (`Get`, `List`, `Managed`, `Profile`, `Profiles`, `Faces` and the pages of
 faces, `Crossing`, `HomeCard`) says suspended for either.
+
+A pause and a revocation stop that account alone, and the agents it manages go on sending ops of
+their own. They act for nobody above it meanwhile: `ActsFor`, by which other programs let in whoever
+acts for somebody, ends at an account that does not act, be it paused, suspended or revoked.
 
 ## Pictures
 
@@ -410,7 +455,8 @@ halo sends `active: false` and the account stops acting, its key kept; a later `
 it act again. `Crossing` says such an account is a node's, since halo's account manages it, to linked
 networks and to whoever asks; every other reply says `Agent`, the one word their readers in use
 know. Only the program bound to the halo role, acting as itself, sends it. It changes
-nothing for a key on an account halo does not manage. It refuses to give an account, saying why,
+nothing for a key on an account halo does not manage. A node that came by a computer's invite gets the
+same account from `NodeInvited` ("Invites"), named as the computer calls itself. It refuses to give an account, saying why,
 to a key that is no Ed25519 key or a key that held an account before, so a removed
 key or a revoked account stays gone; and the same state twice changes nothing, so a node account
 that suspended itself never makes halo's call refuse. With halo as

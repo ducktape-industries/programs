@@ -11,7 +11,7 @@ use pack::{
     Built, DESCRIBE_SECTION, SOURCE_SECTION, Source, VIEW_SECTION, WARNING_SECTION, section,
 };
 use parts::{PARTS, SCHEMA};
-use program::requires::{Stated, StatedHalo};
+use program::requires::{Serves, Stated, StatedHalo, StatedOnAComputer};
 use program::schema::{Calls, Table};
 use program::since;
 use program::tools::Tools;
@@ -326,6 +326,14 @@ fn a_founding_grants_each_programs_node_code_what_its_own_code_states() {
         lanes: Vec::new(),
         grants: Vec::new(),
         optional: Vec::new(),
+        for_owners: Vec::new(),
+    };
+    let on_a_computer = |serves| {
+        Some(StatedOnAComputer {
+            title: "Bells".into(),
+            says: "Bells ring here.".into(),
+            serves,
+        })
     };
     let bell = Stated {
         programs: vec!["bells/tower".into()],
@@ -336,10 +344,21 @@ fn a_founding_grants_each_programs_node_code_what_its_own_code_states() {
             optional: vec![Capability::Screen],
         }),
         fills: vec!["bells".into()],
+        on_a_computer: on_a_computer(Serves::Everyone),
+        ..Stated::default()
+    };
+    let chime = Stated {
+        halo: Some(StatedHalo {
+            grants: Vec::new(),
+            targets: Vec::new(),
+            optional: Vec::new(),
+        }),
+        on_a_computer: on_a_computer(Serves::Chosen),
         ..Stated::default()
     };
     let stated = [
         ("bells/bell".to_owned(), bell),
+        ("bells/chime".to_owned(), chime),
         ("bells/tower".to_owned(), Stated::default()),
     ];
     let granted = pack::granted(lanes(), &stated).unwrap();
@@ -347,7 +366,22 @@ fn a_founding_grants_each_programs_node_code_what_its_own_code_states() {
         grants: vec![Capability::Submit],
         targets: vec!["blobs".into()],
     };
-    assert_eq!(granted.grants, [("bells/bell".to_owned(), row)]);
+    let bare = Grants {
+        grants: Vec::new(),
+        targets: Vec::new(),
+    };
+    assert_eq!(
+        granted.grants,
+        [
+            ("bells/bell".to_owned(), row),
+            ("bells/chime".to_owned(), bare)
+        ]
+    );
+    assert_eq!(
+        granted.for_owners,
+        [("bells/chime".to_owned(), false)],
+        "what works for an owner's own agents waits for the owner to switch it on"
+    );
     assert_eq!(
         granted.optional,
         [("bells/bell".to_owned(), vec![Capability::Screen])]

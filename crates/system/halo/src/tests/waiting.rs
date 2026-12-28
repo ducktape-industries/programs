@@ -14,7 +14,7 @@ use crate::placements::BESIDE;
 use crate::waiting::{NEXT_WAITING, WAITING, WAITS_AT};
 use crate::{Capability, Op, PROGRAM, Runs};
 
-fn after_a_round_of_every_place(chain: &MockChain) {
+pub(super) fn after_a_round_of_every_place(chain: &MockChain) {
     let store = chain.host(PROGRAM);
     store
         .attempt(|| {

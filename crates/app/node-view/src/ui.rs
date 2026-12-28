@@ -8,6 +8,8 @@ use view::{Div, Stateful};
 use crate::row::Status;
 use crate::{Nodes, Pick, Screen, motions, words};
 
+mod computers;
+mod lending;
 mod list;
 mod network;
 mod node;
@@ -30,8 +32,12 @@ pub(crate) fn render(
     let said = [motions::sending(view, &theme), outcome.flatten()];
     let said = said.into_iter().flatten();
     let page = match (one_page, pages.top().clone()) {
-        (true, Screen::Picked(pick)) => {
+        (true, Screen::Picked(pick) | Screen::Asked(pick)) => {
             let row = list::row_key(view, &pick);
+            let id = match pages.top() {
+                Screen::Asked(_) => "nodes-asked",
+                _ => "nodes-picked",
+            };
             let close = cx.listener(move |view: &mut Nodes, _: &ClickEvent, window, cx| {
                 view.back(cx);
                 let is_the_list = !(view.opened | window.touch());
@@ -40,9 +46,9 @@ pub(crate) fn render(
                 }
             });
             design::page(
-                "nodes-picked",
+                id,
                 title(view, &pick),
-                Nav::back(1, close),
+                Nav::back(pages.depth(), close),
                 ladder,
                 &theme,
             )
@@ -182,8 +188,15 @@ fn pane(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> AnyElement {
+    let one_page = design::one_page(list::WIDTH, cx);
     let key = match pick {
         Pick::Network => return network::render(view, ladder, theme, cx).into_any_element(),
+        Pick::Adding => {
+            return computers::adding(view, one_page, ladder, theme, cx).into_any_element();
+        }
+        Pick::Computer(key) => {
+            return computers::computer(view, key, one_page, ladder, theme, cx).into_any_element();
+        }
         Pick::Member(key) => key,
     };
     if view.reads_the_members() {
@@ -218,6 +231,11 @@ fn title(view: &Nodes, pick: &Pick) -> String {
             .status
             .ready()
             .map_or(words::NETWORK.to_owned(), |status| status.chain_id.clone()),
+        Pick::Adding => computers::adding_title(view).to_owned(),
+        Pick::Computer(key) => match view.owned() {
+            Some(read) => read.name(key),
+            None => design::short_hex(&abi::hex(key)),
+        },
         Pick::Member(key) => design::short_hex(&abi::hex(key)),
     }
 }
@@ -225,6 +243,11 @@ fn title(view: &Nodes, pick: &Pick) -> String {
 fn subtitle(view: &Nodes, pick: &Pick) -> String {
     match pick {
         Pick::Network => words::NETWORK.to_owned(),
+        Pick::Adding => String::new(),
+        Pick::Computer(key) => match view.owned().and_then(|read| read.computers.asks(key)) {
+            Some(_) => words::ASKS_TO_BE_YOURS.to_owned(),
+            None => words::YOUR_COMPUTER.to_owned(),
+        },
         Pick::Member(key) => {
             let node = view
                 .nodes

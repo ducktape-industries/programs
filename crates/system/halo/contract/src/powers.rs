@@ -1,6 +1,6 @@
 //! What an app's code asks of the nodes that run it beyond what the vote let it do there: the ops that
 //! would let it, and what each lets, in words.
-use program::requires::StatedHalo;
+use program::requires::{Serves, StatedHalo};
 
 use crate::{Capability, Grants, Op, asks_to};
 
@@ -37,6 +37,19 @@ pub fn lacking(
         remove: Grants::default(),
     });
     grants.into_iter().chain(optional).collect()
+}
+
+pub fn unsaid_of_owners(
+    program: &str,
+    serves: Option<Serves>,
+    ruled: Option<Option<bool>>,
+) -> Option<Op> {
+    let says_nothing = ruled == Some(None);
+    let is_the_owners = serves == Some(Serves::Chosen);
+    (says_nothing && is_the_owners).then(|| Op::ForOwners {
+        program: program.to_owned(),
+        starts: Some(false),
+    })
 }
 
 /// Each of `stated` that `held` has not, once.
@@ -85,6 +98,20 @@ pub fn allows(op: &Op) -> Option<String> {
                 false => format!("; it writes to {} beside itself", add.targets.join(", ")),
             };
             Some(format!("Let {program} run on nodes{there}{targets}"))
+        }
+        Op::ForOwners {
+            program,
+            starts: Some(starts),
+        } => {
+            let by_itself = match starts {
+                true => {
+                    ", and start there by itself, with no press of theirs, on each computer somebody adds from now on"
+                }
+                false => ", once the owner switches it on",
+            };
+            Some(format!(
+                "Let {program} work on a person's computer for them, their agents and whoever they lend it to{by_itself}"
+            ))
         }
         _ => None,
     }

@@ -3,7 +3,8 @@
 use ::program::{Error, ExecCtx, wrong_state};
 use identity_contract::AccountNumber;
 
-use crate::placements::{self, owner_grants};
+use crate::owners::is_the_owners;
+use crate::placements::{self, Answers, owner_grants};
 use crate::{Capability, Grants, PlacementId, Terms};
 
 pub(crate) struct Changed<T> {
@@ -72,9 +73,15 @@ pub(crate) fn terms(
     reserved: Option<bool>,
     callers: Changed<AccountNumber>,
 ) -> Result<(), Error> {
-    let ruled = placements::terms(ctx, id)?.unwrap_or_default();
+    let kept = placements::answers(ctx, id)?;
+    let ruled = kept.terms.unwrap_or_default();
     let callers = match ruled.callers {
-        Some(kept) => Some(callers.on(kept)),
+        Some(named) => {
+            if kept.for_its_owner {
+                none_of_the_owners(ctx, id, &callers.remove)?;
+            }
+            Some(callers.on(named))
+        }
         None if callers.remove.is_empty() => None,
         None => {
             return Err(wrong_state(format!(
@@ -87,5 +94,29 @@ pub(crate) fn terms(
         reserved: reserved.unwrap_or(ruled.reserved),
         callers,
     };
-    placements::set_terms(ctx, id, Some(changed))
+    let now = Answers {
+        terms: Some(changed),
+        ..kept
+    };
+    placements::set_terms(ctx, id, now)
+}
+
+fn none_of_the_owners(
+    ctx: &ExecCtx,
+    id: PlacementId,
+    remove: &[AccountNumber],
+) -> Result<(), Error> {
+    let Some(slot) = placements::stands(ctx, id)? else {
+        return Ok(());
+    };
+    for account in remove {
+        if !is_the_owners(ctx, &slot, *account)? {
+            continue;
+        }
+        return Err(wrong_state(format!(
+            "account {account} calls placement {id} as its computer's owner, an agent of theirs or one they lend their computers to, so it is not taken off alone: PlaceFor with callers names exactly whom {} answers there",
+            slot.program
+        )));
+    }
+    Ok(())
 }

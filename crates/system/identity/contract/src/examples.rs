@@ -42,6 +42,13 @@ pub(crate) fn invite() -> Op {
     Op::Invite { key: key() }
 }
 
+pub(crate) fn invite_node() -> Op {
+    Op::InviteNode {
+        key: None,
+        owner: None,
+    }
+}
+
 pub(crate) fn withdraw_invite() -> Op {
     Op::WithdrawInvite { key: key() }
 }
@@ -533,6 +540,15 @@ pub(crate) fn node_account() -> Op {
     }
 }
 
+pub(crate) fn node_invited() -> Op {
+    Op::NodeInvited {
+        key: vec![0x35; 32],
+        name: "shed".into(),
+        invite: key(),
+        proof: vec![0; 64],
+    }
+}
+
 pub(crate) fn being() -> Query {
     Query::Being { number: 18 }
 }
@@ -783,4 +799,15 @@ pub(crate) fn links_found() -> Query {
         text: "ada".into(),
         page: PageRequest::first(20),
     })
+}
+
+pub(crate) fn acts_for() -> Query {
+    Query::ActsFor {
+        account: 21,
+        any_of: vec![1],
+    }
+}
+
+pub(crate) fn node_invite() -> Query {
+    Query::NodeInvite { key: key() }
 }

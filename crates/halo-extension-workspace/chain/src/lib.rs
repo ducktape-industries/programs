@@ -7,7 +7,7 @@ mod tests;
 mod upgrade;
 
 use ::program::kernel::error_from;
-use ::program::requires::{Halo, Requires};
+use ::program::requires::{Halo, OnAComputer, Requires, Serves};
 use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
@@ -56,6 +56,12 @@ impl Program for Workspace {
             optional: &[Capability::Screen, Capability::Input],
         }),
     };
+
+    const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
+        title: "Commands and files",
+        says: "Agents run commands on it for anyone they answer, each in a folder of its own. They can use its network, and cannot open your other files.",
+        serves: Serves::Chosen,
+    });
 
     const TABLES: &'static [Table] = &joined::<
         { OWN.len() + halo_queue::TABLES.len() + moves::TABLES.len() },
@@ -341,7 +347,14 @@ fn unopened(
 ) -> Result<Error, Error> {
     let nowhere = nowhere(named, want, calling);
     let Some(node) = named else {
-        return Ok(wrong_state(nowhere));
+        let by_name = taking_when_named(ctx, want, calling)?;
+        return Ok(wrong_state(match by_name.is_empty() {
+            true => nowhere,
+            false => format!(
+                "{nowhere}. Named in node, each of these takes it: {}",
+                by_name.join(", ")
+            ),
+        }));
     };
     let Some(owner) = halo_queue::claimed_owner(ctx, node)? else {
         return Ok(wrong_state(nowhere));
@@ -359,15 +372,24 @@ fn unopened(
                     "{nowhere}. That slot carries the labels [{labels}]: want only those, and one of them where it is reserved"
                 )));
             }
-            lacking(&slot, &terms, calling)
+            let called = halo_queue::takes(ctx, slot.id, &want.labels, calling.agent)?;
+            lacking(&slot, called, calling)
         }
         None => {
-            let grant = calling.call.tool.grant().as_str();
             let key = abi::hex(node);
+            let grant = calling.call.tool.grant();
+            let placed_with = Workspace::REQUIRES.halo.map_or(&[][..], |halo| halo.grants);
+            let beside = match placed_with.contains(&grant) {
+                true => String::new(),
+                false => format!(
+                    "halo's ChangeAllowed adding {}, {}, and then ",
+                    grant.as_str(),
+                    also_allowed(node, grant.as_str())
+                ),
+            };
             format!(
-                r#"halo's PlaceOn of {PROGRAM} there, {{"place_on":{{"node":"{key}","program":"{PROGRAM}"}}}}, with ChangeAllowed adding {grant} before it where Hosting does not list that as allowed, {}, and then ChangeTerms adding account {} to the callers of the slot it makes"#,
-                also_allowed(node, grant),
-                calling.agent
+                r#"{beside}halo's PlaceFor of {PROGRAM} there for its owner and account {agent}, {{"place_for":{{"node":"{key}","program":"{PROGRAM}","callers":[{owner},{agent}]}}}}"#,
+                agent = calling.agent
             )
         }
     };
@@ -375,7 +397,19 @@ fn unopened(
     Ok(wrong_state(format!("{nowhere}. {asked}")))
 }
 
-fn lacking(slot: &Placement, terms: &halo_queue::Terms, calling: &Calling) -> String {
+fn taking_when_named(ctx: &QueryCtx, want: &Want, calling: &Calling) -> Result<Vec<String>, Error> {
+    let mut nodes = Vec::new();
+    each_slot(ctx, |slot| {
+        let named = named_too(ctx, &slot.node, want.clone())?;
+        if takes(ctx, &slot, &named, calling)? {
+            nodes.push(abi::hex(&slot.node));
+        }
+        Ok(false)
+    })?;
+    Ok(nodes)
+}
+
+fn lacking(slot: &Placement, called: bool, calling: &Calling) -> String {
     let grant = calling.call.tool.grant();
     let allows = format!(
         "halo's ChangeAllowed adding {}, {}",
@@ -388,7 +422,6 @@ fn lacking(slot: &Placement, terms: &halo_queue::Terms, calling: &Calling) -> St
         calling.agent,
         callers_changed(slot.id, &[calling.agent], &[])
     );
-    let called = (terms.callers.as_ref()).is_none_or(|callers| callers.contains(&calling.agent));
     match (slot.grants.contains(&grant), called) {
         (true, _) => calls,
         (false, true) => allows,
@@ -502,15 +535,34 @@ fn runner_of(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<ProgramId>, 
     Ok(script.map(|script| script.calls))
 }
 
-pub fn takes(
-    terms: &halo_queue::Terms,
-    grants: &[Capability],
-    want: &Want,
-    calling: &Calling,
-) -> bool {
-    let carried = terms.takes(&want.labels, Some(calling.agent));
-    let granted = grants.contains(&calling.call.tool.grant());
-    carried & granted
+pub fn grants(slot: &Placement, calling: &Calling) -> bool {
+    slot.grants.contains(&calling.call.tool.grant())
+}
+
+fn takes(ctx: &QueryCtx, slot: &Placement, want: &Want, calling: &Calling) -> Result<bool, Error> {
+    match grants(slot, calling) {
+        true => halo_queue::takes(ctx, slot.id, &want.labels, calling.agent),
+        false => Ok(false),
+    }
+}
+
+fn each_slot(
+    ctx: &QueryCtx,
+    mut seen: impl FnMut(Placement) -> Result<bool, Error>,
+) -> Result<(), Error> {
+    let mut after = None;
+    loop {
+        let (slots, next) = halo_queue::slots(ctx, after, MAX_PAGE)?;
+        for slot in slots {
+            if seen(slot)? {
+                return Ok(());
+            }
+        }
+        if next.is_none() {
+            return Ok(());
+        }
+        after = next;
+    }
 }
 
 fn takers(
@@ -520,8 +572,8 @@ fn takers(
     calling: &Calling,
 ) -> Result<Vec<Vec<u8>>, Error> {
     let taking = |slot: Placement| {
-        let terms = halo_queue::terms_of(ctx, slot.id)?;
-        Ok(takes(&terms, &slot.grants, want, calling).then_some(slot.node))
+        let takes = takes(ctx, &slot, want, calling)?;
+        Ok::<_, Error>(takes.then_some(slot.node))
     };
     if let Some(node) = named {
         let slot = halo_queue::placed_on(ctx, node)?;
@@ -529,18 +581,12 @@ fn takers(
         return Ok(node.into_iter().collect());
     }
     let mut nodes = Vec::new();
-    let mut after = None;
-    loop {
-        let (slots, next) = halo_queue::slots(ctx, after, MAX_PAGE)?;
-        for slot in slots {
-            nodes.extend(taking(slot)?);
-        }
+    each_slot(ctx, |slot| {
+        nodes.extend(taking(slot)?);
         let several = nodes.len() > 1;
-        if several || next.is_none() {
-            return Ok(nodes);
-        }
-        after = next;
-    }
+        Ok(several)
+    })?;
+    Ok(nodes)
 }
 
 pub fn not_taken(node: &[u8], id: u64, want: &Want, calling: &Calling) -> String {
@@ -565,9 +611,8 @@ async fn claim(ctx: &Ctx, id: u64, expire: impl Fn(u64) -> Op) -> Result<(), Err
             abi::hex(&node)
         ))
     })?;
-    let terms = halo_queue::terms_of(ctx, placement.id)?;
     let calling: Calling = abi::decode(&queued.ask).map_err(error_from)?;
-    if !takes(&terms, &placement.grants, &want, &calling) {
+    if !takes(ctx, &placement, &want, &calling)? {
         return Err(wrong_state(not_taken(&node, id, &want, &calling)));
     }
     halo_queue::claim(ctx, id, expire).await?;

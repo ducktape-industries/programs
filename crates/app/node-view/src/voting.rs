@@ -12,6 +12,7 @@ use view::prelude::*;
 use vote_view::Waits;
 
 use crate::Nodes;
+use crate::computers::Owned;
 use crate::queries::{self, Motions, Node};
 
 #[derive(Default)]
@@ -126,6 +127,8 @@ impl Nodes {
         if self.storages.reader != session.account {
             self.storages.reader = session.account;
             self.taking = None;
+            self.owned = Owned::default();
+            self.read_computers(cx);
             cx.notify();
         }
         let signer = design::unhex(&session.signer).filter(|key| !key.is_empty());
@@ -135,6 +138,7 @@ impl Nodes {
             self.voting.signer = signer;
             self.read_voices(cx);
         }
+        self.opens_as_led(cx);
     }
 
     pub(crate) fn read_voices(&mut self, cx: &mut Context<Self>) {

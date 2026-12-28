@@ -4,20 +4,22 @@
 use ::program::kernel::error_from;
 use ::program::{
     Error, ExecCtx, MessageId, Outcome, QueryCtx, Range, already_exists, invalid, not_found,
-    unauthorized, wrong_state,
+    unauthorized, unexpected_reply, wrong_state,
 };
 
 use abi::BlobId;
 use abi::carrier::halo::{Granted, Held};
 use abi::open::Open;
 use abi::role::halo::Code;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use halo_contract::tables::{ACCEPTS, GRANTS, OWNER_GRANTS, STARTS_AGAIN, UNRUNNABLE};
-use identity_contract::{AccountNumber, AsksAccount as _, Manages as _};
-use store::{Item, Map};
+use identity_contract::{AccountNumber, AsksAccount as _};
+use store::{Item, Map, Set};
 
 use crate::coordinators::KEY;
+use crate::owners::{self, FOR_OWNERS, OWNERS_SLOTS};
 use crate::{
-    Capability, Grants, HEARS, Hosting, MAX_PAGE, NODES, Node, Op, PLACED_FOR, Placement,
+    Asking, Capability, Grants, HEARS, Hosting, MAX_PAGE, NODES, Node, Op, PLACED_FOR, Placement,
     PlacementId, ProgramGrants, ProgramPlacers, Removed, Running, Runs, Slot, TERMS, Terms,
     Unrunnable, Writes, node_label,
 };
@@ -27,6 +29,7 @@ pub(crate) const SLOTS: Map<(Vec<u8>, PlacementId), Slot> = Map::new(abi::role::
 pub(crate) const PLACED: Map<(Vec<u8>, PlacementId), Placement> = Map::new("p/");
 pub(crate) const NODE_OF: Map<PlacementId, Vec<u8>> = Map::new("i/");
 pub(crate) const OWNED: Map<(AccountNumber, Vec<u8>), u64> = Map::new("o/");
+pub(crate) const ASKING: Set<(AccountNumber, Vec<u8>)> = Set::new("asking/");
 pub(crate) const PLACED_AS: Map<(Vec<u8>, String), PlacementId> = Map::new("a/");
 pub(crate) const CODES: Map<String, Code> = Map::new(abi::role::halo::CODES);
 pub(crate) const OPTIONAL: Map<String, Vec<Capability>> = Map::new(abi::role::halo::OPTIONAL);
@@ -41,15 +44,24 @@ pub(crate) const NODES_SEEDED: Item<Vec<u8>> = Item::new("mo");
 pub(crate) const NEXT_PLACEMENT: Item<PlacementId> = Item::new("np");
 pub(crate) const CLAIMED: Map<u64, Vec<u8>> = Map::new("claimed/");
 pub(crate) const NO_ACCOUNT: Map<Vec<u8>, String> = Map::new("no-account/");
+pub(crate) const INVITED: Map<Vec<u8>, Invited> = Map::new("invited/");
 pub(crate) const BESIDE: Map<Vec<u8>, Vec<u8>> = Map::new("beside/");
 
-enum Admitted {
+/// The invite a node that waits for its owner brought, used up once they claim it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Invited {
+    pub(crate) name: String,
+    invite: Vec<u8>,
+    proof: Vec<u8>,
+}
+
+pub(crate) enum Admitted {
     Owner(AccountNumber),
     Chain(AccountNumber),
 }
 
 impl Admitted {
-    fn by(&self) -> AccountNumber {
+    pub(crate) fn by(&self) -> AccountNumber {
         match self {
             Admitted::Owner(by) => *by,
             Admitted::Chain(by) => *by,
@@ -183,7 +195,7 @@ fn granted_at(ctx: &QueryCtx, slot: Slot, code: BlobId) -> Result<Option<Placeme
     Ok(Some(slot.placed(code, grants)))
 }
 
-fn rostered(ctx: &QueryCtx, program: &str) -> Result<Option<BlobId>, Error> {
+pub(crate) fn rostered(ctx: &QueryCtx, program: &str) -> Result<Option<BlobId>, Error> {
     let Some(programs) = ctx.env().roles.get(abi::role::PROGRAMS).cloned() else {
         return Ok(None);
     };
@@ -238,7 +250,7 @@ fn ids(placed: &[(Vec<u8>, PlacementId)]) -> String {
     ids.join(", ")
 }
 
-fn accepts(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<Capability>, Error> {
+pub(crate) fn accepts(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<Capability>, Error> {
     let told = ACCEPTS.get(ctx, &node.to_vec())?;
     Ok(told.unwrap_or_else(|| Capability::BY_DEFAULT.to_vec()))
 }
@@ -273,15 +285,15 @@ fn new_node_grants() -> Vec<Capability> {
         .collect()
 }
 
-fn owners_terms(node: &[u8], owner: AccountNumber) -> Terms {
-    Terms {
+pub(crate) fn terms_for(node: &[u8], callers: Vec<AccountNumber>) -> Terms {
+    in_order(Terms {
         labels: vec![node_label(node)],
         reserved: true,
-        callers: Some(vec![owner]),
-    }
+        callers: Some(callers),
+    })
 }
 
-fn missing(needs: &[Capability], accepted: &[Capability]) -> Vec<Capability> {
+pub(crate) fn missing(needs: &[Capability], accepted: &[Capability]) -> Vec<Capability> {
     (needs.iter())
         .filter(|grant| !accepted.contains(grant))
         .copied()
@@ -475,20 +487,50 @@ fn told_of_less(ctx: &ExecCtx, program: &str, before: RunningWith) -> Result<(),
     Ok(())
 }
 
-fn rule(
+/// Whom a slot answers: whoever its terms take, and, where they may, its computer's owner and every
+/// agent of theirs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Answers {
+    pub(crate) terms: Option<Terms>,
+    pub(crate) for_its_owner: bool,
+}
+
+pub(crate) fn answers(ctx: &QueryCtx, id: PlacementId) -> Result<Answers, Error> {
+    Ok(Answers {
+        terms: TERMS.get(ctx, &id)?,
+        for_its_owner: OWNERS_SLOTS.has(ctx, &id),
+    })
+}
+
+pub(crate) fn ruled_to(
+    ctx: &ExecCtx,
+    program: &str,
+    id: PlacementId,
+    answers: &Answers,
+) -> Result<(), Error> {
+    match &answers.terms {
+        Some(terms) => TERMS.put(ctx, &id, terms),
+        None => TERMS.remove(ctx, &id),
+    }
+    match answers.for_its_owner {
+        true => OWNERS_SLOTS.insert(ctx, &id),
+        false => OWNERS_SLOTS.remove(ctx, &id),
+    }
+    open_slots::note(ctx, program, id)
+}
+
+pub(crate) fn rule(
     ctx: &ExecCtx,
     node: &[u8],
     id: PlacementId,
     program: &str,
-    terms: Option<Terms>,
+    now: Answers,
 ) -> Result<(), Error> {
-    let ruled = TERMS.get(ctx, &id)?.unwrap_or_default();
-    match &terms {
-        Some(terms) => TERMS.put(ctx, &id, terms),
-        None => TERMS.remove(ctx, &id),
-    }
-    open_slots::note(ctx, program, id)?;
-    match ruled == terms.unwrap_or_default() {
+    let before = answers(ctx, id)?;
+    ruled_to(ctx, program, id, &now)?;
+    let same = before.for_its_owner == now.for_its_owner
+        && before.terms.unwrap_or_default() == now.terms.unwrap_or_default();
+    match same {
         true => Ok(()),
         false => tell(ctx, node, program),
     }
@@ -515,25 +557,121 @@ fn tell_by(ctx: &ExecCtx, node: &[u8], program: &str, lost: u8) -> Result<(), Er
 
 pub(crate) fn register(ctx: &ExecCtx, asks: AccountNumber) -> Result<(), Error> {
     let key = ctx.env().signer()?;
-    let node = match node(ctx, &key)? {
-        Some(listed) => Node {
-            asks: Some(asks),
-            ..listed
-        },
-        None => {
-            waiting::take_a_place(ctx, &key)?;
-            OWNER_GRANTS.put(ctx, &key, &new_node_grants());
-            CHAIN_PLACES.put(ctx, &key, &false);
-            Node {
-                key,
-                owner: None,
-                asks: Some(asks),
-                since: ctx.env().height,
-            }
-        }
+    INVITED.remove(ctx, &key);
+    let node = row_asking(ctx, key, asks)?;
+    listed_as(ctx, &node)
+}
+
+pub(crate) fn register_invited(
+    ctx: &ExecCtx,
+    name: String,
+    invite: Vec<u8>,
+    proof: Vec<u8>,
+) -> Result<(), Error> {
+    let key = ctx.env().signer()?;
+    let made = whose(ctx, invite.clone())?;
+    let node = row_asking(ctx, key.clone(), made.owner)?;
+    let is_anothers = node.owner.is_some_and(|owner| owner != made.owner);
+    if is_anothers {
+        return Err(wrong_state(
+            "this computer is another account's already: its owner takes it off the list first",
+        ));
+    }
+    let came_by = Invited {
+        name,
+        invite,
+        proof,
     };
-    NODES.put(ctx, &node.key, &node);
+    let waits = made.asks && node.owner.is_none();
+    if waits {
+        INVITED.put(ctx, &key, &came_by);
+        return listed_as(ctx, &node);
+    }
+    let becomes_theirs = node.owner.is_none();
+    owned_by(ctx, node, made.owner)?;
+    if becomes_theirs {
+        owners::started(ctx, &key, made.owner)?;
+    }
+    used_up(ctx, key, came_by)
+}
+
+fn used_up(ctx: &ExecCtx, key: Vec<u8>, came_by: Invited) -> Result<(), Error> {
+    INVITED.remove(ctx, &key);
+    NO_ACCOUNT.remove(ctx, &key);
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let told = identity_contract::Op::NodeInvited {
+        key,
+        name: came_by.name,
+        invite: came_by.invite,
+        proof: came_by.proof,
+    };
+    ctx.emit(identity, &told, ::program::Reply::None);
     Ok(())
+}
+
+fn whose(ctx: &ExecCtx, invite: Vec<u8>) -> Result<identity_contract::NodeInvite, Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = identity_contract::Query::NodeInvite { key: invite };
+    let made = match ctx.query(identity.clone(), &asked)? {
+        identity_contract::Reply::NodeInvite(made) => made,
+        other => return Err(unexpected_reply(&identity, "NodeInvite", &other)),
+    };
+    let made = made.ok_or_else(|| {
+        not_found(
+            "no invite for a computer stands under this key: it was used, withdrawn or never made, or it lets a person in",
+        )
+    })?;
+    (made.read()).ok_or_else(|| wrong_state("identity answered an invite no build of it wrote"))
+}
+
+fn row_asking(ctx: &ExecCtx, key: Vec<u8>, asks: AccountNumber) -> Result<Node, Error> {
+    let asks = Some(asks);
+    if let Some(listed) = node(ctx, &key)? {
+        return Ok(Node { asks, ..listed });
+    }
+    OWNER_GRANTS.put(ctx, &key, &new_node_grants());
+    CHAIN_PLACES.put(ctx, &key, &false);
+    Ok(Node {
+        key,
+        owner: None,
+        asks,
+        since: ctx.env().height,
+    })
+}
+
+fn owned_by(ctx: &ExecCtx, node: Node, owner: AccountNumber) -> Result<(), Error> {
+    let owned = node.owner == Some(owner);
+    if !owned {
+        if let Some(before) = node.owner {
+            OWNED.remove(ctx, &(before, node.key.clone()));
+        }
+        OWNED.put(ctx, &(owner, node.key.clone()), &node.since);
+    }
+    let node = Node {
+        owner: Some(owner),
+        asks: None,
+        ..node
+    };
+    listed_as(ctx, &node)
+}
+
+fn listed_as(ctx: &ExecCtx, now: &Node) -> Result<(), Error> {
+    let before = node(ctx, &now.key)?;
+    if let Some(waited) = before.as_ref().and_then(waits_for) {
+        ASKING.remove(ctx, &(waited, now.key.clone()));
+    }
+    NODES.put(ctx, &now.key, now);
+    match waits_for(now) {
+        Some(waited) => {
+            ASKING.insert(ctx, &(waited, now.key.clone()));
+            waiting::keep_a_place(ctx, &now.key)
+        }
+        None => waiting::leave_the_place(ctx, &now.key),
+    }
+}
+
+fn waits_for(node: &Node) -> Option<AccountNumber> {
+    node.asks.filter(|_| node.owner.is_none())
 }
 
 pub(crate) fn claim(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
@@ -553,19 +691,11 @@ pub(crate) fn claim(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
         )));
     }
     if asked {
-        if !owned {
-            if let Some(owner) = listed.owner {
-                OWNED.remove(ctx, &(owner, key.clone()));
-            }
-            OWNED.put(ctx, &(by, key.clone()), &listed.since);
-        }
-        waiting::leave_the_place(ctx, &key)?;
-        let node = Node {
-            owner: Some(by),
-            asks: None,
-            ..listed
-        };
-        NODES.put(ctx, &node.key, &node);
+        owned_by(ctx, listed, by)?;
+    }
+    if let Some(came_by) = INVITED.get(ctx, &key)? {
+        owners::started(ctx, &key, by)?;
+        return used_up(ctx, key, came_by);
     }
     given_its_account(ctx, key)
 }
@@ -667,15 +797,6 @@ fn claimed_signer(ctx: &ExecCtx) -> Result<Vec<u8>, Error> {
 
 pub(crate) fn lacks(ctx: &ExecCtx, mut grants: Vec<(Capability, String)>) -> Result<(), Error> {
     let key = claimed_signer(ctx)?;
-    let can = accepts(ctx, &key)?;
-    let did_it = grants.iter().find(|(grant, _)| can.contains(grant));
-    if let Some((grant, _)) = did_it {
-        return Err(invalid(format!(
-            "node {}'s computer can do {}, as it told: a node says why only of what it cannot",
-            abi::hex(&key),
-            grant.as_str()
-        )));
-    }
     grants.sort();
     grants.dedup_by_key(|(grant, _)| *grant);
     match grants.is_empty() {
@@ -699,7 +820,7 @@ fn how_it_takes(ctx: &QueryCtx, node: &Vec<u8>, missing: &[Capability]) -> Resul
 }
 
 fn why_lacking(ctx: &QueryCtx, node: &Vec<u8>, missing: &[Capability]) -> Result<String, Error> {
-    let told = LACKS.get(ctx, node)?.unwrap_or_default();
+    let told = told_lacks(ctx, node)?;
     let why = told
         .iter()
         .filter(|(grant, _)| missing.contains(grant))
@@ -835,8 +956,16 @@ pub(crate) fn attach(ctx: &ExecCtx, node: Vec<u8>, attached: bool) -> Result<(),
     }
     let owner = ctx.sender_account()?;
     for (id, program, _) in needs_on(ctx, &listed.key)? {
-        let terms = owners_terms(&listed.key, owner);
-        rule(ctx, &listed.key, id, &program, Some(terms))?;
+        let for_its_owner = answers(ctx, id)?.for_its_owner;
+        let named = match for_its_owner {
+            true => Vec::new(),
+            false => vec![owner],
+        };
+        let back = Answers {
+            terms: Some(terms_for(&listed.key, named)),
+            for_its_owner,
+        };
+        rule(ctx, &listed.key, id, &program, back)?;
     }
     Ok(())
 }
@@ -846,13 +975,13 @@ pub(crate) fn attach(ctx: &ExecCtx, node: Vec<u8>, attached: bool) -> Result<(),
 pub(crate) fn start_again(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     let by = ctx.sender_account()?;
     let listed = listed_node(ctx, &key)?;
-    let looks_after_it = match listed.owner {
-        Some(owner) => ctx.manages(owner, by)?,
+    let is_let_in = match listed.owner {
+        Some(owner) => owners::lets_in(ctx, owner, by)?,
         None => false,
     };
-    if !looks_after_it {
+    if !is_let_in {
         return Err(unauthorized(format!(
-            "only node {}'s owner and the agents that owner manages have it start again. {}",
+            "only node {}'s owner, every agent of theirs and whoever they lend their computers to (LendTo) have it start again. {}",
             abi::hex(&key),
             ask_its_owner(ctx, listed.owner, "this op")?
         )));
@@ -880,11 +1009,11 @@ pub(crate) fn leave(ctx: &ExecCtx) -> Result<(), Error> {
 pub(crate) fn unlist(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     let listed = listed_node(ctx, &key)?;
     let by_the_vote = ctx.env().authority().is_ok();
-    let by_its_owner = !by_the_vote && listed.owner == Some(ctx.sender_account()?);
+    let by_its_owner = !by_the_vote && listed.owner.or(listed.asks) == Some(ctx.sender_account()?);
     let admitted = by_the_vote || by_its_owner;
     if !admitted {
         return Err(unauthorized(format!(
-            "only node {}'s owner or the validators' vote take it off the list: the node itself leaves with Leave. {}",
+            "only node {}'s owner, the account it asks while it has none, or the validators' vote take it off the list: the node itself leaves with Leave. {}",
             abi::hex(&key),
             ask_its_owner_or_the_vote(ctx, listed.owner)?
         )));
@@ -1038,6 +1167,9 @@ fn unlist_with_its_slots(ctx: &ExecCtx, listed: Node) -> Result<Removed, Error> 
 }
 
 pub(crate) fn forget(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
+    if let Some(waited) = node(ctx, &key)?.as_ref().and_then(waits_for) {
+        ASKING.remove(ctx, &(waited, key.clone()));
+    }
     ACCEPTS.remove(ctx, &key);
     LACKS.remove(ctx, &key);
     RUNS.remove(ctx, &key);
@@ -1045,6 +1177,7 @@ pub(crate) fn forget(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     OWNER_GRANTS.remove(ctx, &key);
     CHAIN_PLACES.remove(ctx, &key);
     NO_ACCOUNT.remove(ctx, &key);
+    INVITED.remove(ctx, &key);
     NODES.remove(ctx, &key);
     forget_other_key(ctx, &key)
 }
@@ -1058,69 +1191,97 @@ fn tell_it_is_gone(ctx: &ExecCtx, node: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn may_place(
+    ctx: &ExecCtx,
+    node: &[u8],
+    program: &str,
+) -> Result<(Node, Admitted), Error> {
+    let listed = listed_node(ctx, node)?;
+    if program.is_empty() {
+        return Err(invalid("a slot names the program whose live code it runs"));
+    }
+    match acts_as(ctx, &listed, program)? {
+        Some(acting) => Ok((listed, acting)),
+        None => Err(not_to_place(ctx, &listed, program)?),
+    }
+}
+
 pub(crate) fn place_on(
     ctx: &ExecCtx,
     node: Vec<u8>,
     program: String,
     folder: Option<String>,
 ) -> Result<(), Error> {
-    let listed = listed_node(ctx, &node)?;
-    if program.is_empty() {
-        return Err(invalid("a slot names the program whose live code it runs"));
-    }
-    let Some(acting) = acts_as(ctx, &listed, &program)? else {
-        return Err(not_to_place(ctx, &listed, &program)?);
-    };
+    let (_, acting) = may_place(ctx, &node, &program)?;
     if let Some(folder) = &folder {
         one_folder_name(folder)?;
     }
-    let row = admitted(ctx, &program)?;
-    let missing = missing(&row.grants, &takes(ctx, &node)?);
-    if !missing.is_empty() {
-        return Err(invalid(format!(
-            "node {} takes no {} (its owner's grants within what its computer can do), which {program}'s grants row names{}",
-            abi::hex(&node),
-            names(&missing),
-            how_it_takes(ctx, &node, &missing)?
-        )));
-    }
-    followed(ctx, &node, &program)?;
-    let held = PLACED_AS.get(ctx, &(node.clone(), program.clone()))?;
+    node_takes(ctx, &node, &program)?;
+    let held = held_id(ctx, &node, &program)?;
     if let Some(id) = held {
         let stands = SLOTS.get(ctx, &(node.clone(), id))?;
         if stands.is_some_and(|slot| slot.folder == folder) {
             return Ok(());
         }
     }
-    let fresh = held.is_none();
-    let id = match held {
-        Some(id) => id,
-        None => {
-            let id = NEXT_PLACEMENT.get(ctx)?.unwrap_or(0);
-            NEXT_PLACEMENT.put(ctx, &(id + 1));
-            id
-        }
-    };
     let slot = Slot {
-        id,
+        id: numbered(ctx, held)?,
         node,
         program,
         folder,
         by: acting.by(),
         since: ctx.env().height,
     };
-    NODE_OF.put(ctx, &id, &slot.node);
-    PLACED_AS.put(ctx, &(slot.node.clone(), slot.program.clone()), &id);
-    PLACED_FOR.put(ctx, &(slot.program.clone(), slot.node.clone()), &id);
-    SLOTS.put(ctx, &(slot.node.clone(), id), &slot);
-    let owners = match acting {
-        Admitted::Owner(owner) if fresh => Some(owner),
-        _ => None,
-    };
-    if let Some(owner) = owners {
-        TERMS.put(ctx, &id, &owners_terms(&slot.node, owner));
+    seat(ctx, &slot);
+    match acting {
+        Admitted::Owner(owner) if held.is_none() => {
+            let its_owners = Answers {
+                terms: Some(terms_for(&slot.node, vec![owner])),
+                for_its_owner: false,
+            };
+            ruled_to(ctx, &slot.program, slot.id, &its_owners)
+        }
+        _ => open_slots::note(ctx, &slot.program, slot.id),
     }
-    open_slots::note(ctx, &slot.program, id)
+}
+
+pub(crate) fn node_takes(ctx: &ExecCtx, node: &Vec<u8>, program: &str) -> Result<(), Error> {
+    let row = admitted(ctx, program)?;
+    let missing = missing(&row.grants, &takes(ctx, node)?);
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(invalid(format!(
+        "node {} takes no {} (its owner's grants within what its computer can do), which {program}'s grants row names{}",
+        abi::hex(node),
+        names(&missing),
+        how_it_takes(ctx, node, &missing)?
+    )))
+}
+
+pub(crate) fn held_id(
+    ctx: &ExecCtx,
+    node: &[u8],
+    program: &str,
+) -> Result<Option<PlacementId>, Error> {
+    followed(ctx, node, program)?;
+    PLACED_AS.get(ctx, &(node.to_vec(), program.to_owned()))
+}
+
+pub(crate) fn numbered(ctx: &ExecCtx, held: Option<PlacementId>) -> Result<PlacementId, Error> {
+    if let Some(id) = held {
+        return Ok(id);
+    }
+    let id = NEXT_PLACEMENT.get(ctx)?.unwrap_or(0);
+    NEXT_PLACEMENT.put(ctx, &(id + 1));
+    Ok(id)
+}
+
+pub(crate) fn seat(ctx: &ExecCtx, slot: &Slot) {
+    NODE_OF.put(ctx, &slot.id, &slot.node);
+    PLACED_AS.put(ctx, &(slot.node.clone(), slot.program.clone()), &slot.id);
+    PLACED_FOR.put(ctx, &(slot.program.clone(), slot.node.clone()), &slot.id);
+    SLOTS.put(ctx, &(slot.node.clone(), slot.id), slot);
 }
 
 fn one_folder_name(folder: &str) -> Result<(), Error> {
@@ -1134,29 +1295,34 @@ fn one_folder_name(folder: &str) -> Result<(), Error> {
     }
 }
 
-pub(crate) fn set_terms(ctx: &ExecCtx, id: PlacementId, terms: Option<Terms>) -> Result<(), Error> {
+pub(crate) fn set_terms(ctx: &ExecCtx, id: PlacementId, now: Answers) -> Result<(), Error> {
     let (node, program) = seated(ctx, id)?.ok_or_else(|| unplaced(id))?;
     let listed = listed_node(ctx, &node)?;
-    let terms = terms.map(in_order);
+    let now = Answers {
+        terms: now.terms.map(in_order),
+        ..now
+    };
     let acting = acts_as(ctx, &listed, &program)?;
     let by_the_chain = matches!(acting, Some(Admitted::Chain(_)));
     let ruled = ruled(ctx, id)?;
-    if !by_the_chain && !only_callers_change(&ruled, terms.as_ref()) {
+    let within_its_owners_say = by_the_chain || only_callers_change(&ruled, &now);
+    if !within_its_owners_say {
         return Err(the_chains_to_rule(ctx, &node, &ruled)?);
     }
     if acting.is_none() {
         return Err(not_admitted(ctx, &listed, &program)?);
     }
-    let unnamed = (terms.as_ref()).is_some_and(|terms| terms.reserved && terms.labels.is_empty());
+    let unnamed =
+        (now.terms.as_ref()).is_some_and(|terms| terms.reserved && terms.labels.is_empty());
     if unnamed {
         return Err(invalid(
             "a reserved slot names at least one label a want may name it by",
         ));
     }
-    rule(ctx, &node, id, &program, terms)
+    rule(ctx, &node, id, &program, now)
 }
 
-fn in_order(mut terms: Terms) -> Terms {
+pub(crate) fn in_order(mut terms: Terms) -> Terms {
     terms.labels.sort();
     terms.labels.dedup();
     if let Some(callers) = terms.callers.as_mut() {
@@ -1166,9 +1332,11 @@ fn in_order(mut terms: Terms) -> Terms {
     terms
 }
 
-fn only_callers_change(ruled: &Terms, asked: Option<&Terms>) -> bool {
-    asked.is_some_and(|asked| {
-        let names_callers = (asked.callers.as_ref()).is_some_and(|callers| !callers.is_empty());
+fn only_callers_change(ruled: &Terms, asked: &Answers) -> bool {
+    let answers_its_owner = asked.for_its_owner;
+    asked.terms.as_ref().is_some_and(|asked| {
+        let named = asked.callers.as_ref().map(Vec::len);
+        let names_callers = named.is_some_and(|named| named > 0 || answers_its_owner);
         asked.labels == ruled.labels && asked.reserved == ruled.reserved && names_callers
     })
 }
@@ -1323,6 +1491,7 @@ fn take_slot(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) {
     PLACED_AS.remove(ctx, &(node.to_vec(), program.to_owned()));
     PLACED_FOR.remove(ctx, &(program.to_owned(), node.to_vec()));
     TERMS.remove(ctx, &id);
+    OWNERS_SLOTS.remove(ctx, &id);
     NODE_OF.remove(ctx, &id);
     SLOTS.remove(ctx, &(node.to_vec(), id));
     UNRUNNABLE.remove(ctx, &(node.to_vec(), id));
@@ -1372,6 +1541,9 @@ pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> 
     if let Some(lost) = HEARS.get(ctx, &from)? {
         HEARS.put(ctx, &to, &lost);
     }
+    if let Some(starts) = FOR_OWNERS.get(ctx, &from)? {
+        FOR_OWNERS.put(ctx, &to, &starts);
+    }
     FOLLOWING.put(ctx, &to, &from);
     follow(ctx, to)
 }
@@ -1393,6 +1565,7 @@ pub(crate) fn follow(ctx: &ExecCtx, to: String) -> Result<(), Error> {
     OPTIONAL.remove(ctx, &from);
     PLACERS_OF.remove(ctx, &from);
     HEARS.remove(ctx, &from);
+    FOR_OWNERS.remove(ctx, &from);
     FOLLOWING.remove(ctx, &to);
     Ok(())
 }
@@ -1438,7 +1611,8 @@ fn keeps(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
     let row = GRANTS.get(ctx, &program)?.is_some()
         || OPTIONAL.get(ctx, &program)?.is_some()
         || PLACERS_OF.get(ctx, &program)?.is_some()
-        || HEARS.get(ctx, &program)?.is_some();
+        || HEARS.get(ctx, &program)?.is_some()
+        || FOR_OWNERS.get(ctx, &program)?.is_some();
     Ok(row || !placed_for(ctx, &program, None, Some(1))?.is_empty())
 }
 
@@ -1478,6 +1652,54 @@ pub(crate) fn nodes_of(
     }
     let next = cut_page(&mut nodes, page_size(limit)).map(|last| last.key.clone());
     Ok((nodes, next))
+}
+
+type AskingPage = (Vec<Open<Asking>>, Option<Vec<u8>>);
+
+pub(crate) fn asking(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    after: Option<Vec<u8>>,
+    limit: Option<u32>,
+) -> Result<AskingPage, Error> {
+    let mut range = ASKING.prefix_of(&account);
+    if let Some(after) = after {
+        range = range.after(ASKING.key(&(account, after)));
+    }
+    let mut keys = ASKING.scan(ctx, range.limit(u64::from(page_size(limit)) + 1))?;
+    let next = cut_page(&mut keys, page_size(limit)).map(|(_, last)| last.clone());
+    let mut nodes = Vec::with_capacity(keys.len());
+    for (_, key) in keys {
+        let came_by = INVITED.get(ctx, &key)?;
+        nodes.push(Open::of(&Asking {
+            since: listed_node(ctx, &key)?.since,
+            starts: came_by.is_some(),
+            name: came_by.map(|came_by| came_by.name),
+            key,
+        }));
+    }
+    Ok((nodes, next))
+}
+
+pub(crate) fn askings_noted(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    size: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let page = NODES.batch(ctx, after.as_deref(), size)?;
+    for (key, node) in page.rows {
+        if let Some(waited) = waits_for(&node) {
+            ASKING.insert(ctx, &(waited, key));
+        }
+    }
+    Ok(page.next)
+}
+
+pub(crate) fn told_lacks(
+    ctx: &QueryCtx,
+    key: &Vec<u8>,
+) -> Result<Vec<(Capability, String)>, Error> {
+    Ok(LACKS.get(ctx, key)?.unwrap_or_default())
 }
 
 pub(crate) fn slots(
@@ -1602,7 +1824,11 @@ pub(crate) fn placed_slot(
     }
 }
 
-fn placed_at(ctx: &QueryCtx, program: String, node: Vec<u8>) -> Result<Option<PlacementId>, Error> {
+pub(crate) fn placed_at(
+    ctx: &QueryCtx,
+    program: String,
+    node: Vec<u8>,
+) -> Result<Option<PlacementId>, Error> {
     let following = FOLLOWING.get(ctx, &program)?;
     for program in std::iter::once(program).chain(following) {
         if let Some(id) = PLACED_FOR.get(ctx, &(program, node.clone()))? {
@@ -1646,11 +1872,11 @@ fn needs_on(
     Ok(needs)
 }
 
-fn page_size(limit: Option<u32>) -> u32 {
+pub(crate) fn page_size(limit: Option<u32>) -> u32 {
     limit.unwrap_or(MAX_PAGE).clamp(1, MAX_PAGE)
 }
 
-fn cut_page<T>(rows: &mut Vec<T>, size: u32) -> Option<&T> {
+pub(crate) fn cut_page<T>(rows: &mut Vec<T>, size: u32) -> Option<&T> {
     let size = size as usize;
     let more = rows.len() > size;
     rows.truncate(size);

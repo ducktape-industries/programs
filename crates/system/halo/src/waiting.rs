@@ -10,7 +10,10 @@ pub(crate) const WAITING: Map<u64, Vec<u8>> = Map::new("waiting/");
 pub(crate) const WAITS_AT: Map<Vec<u8>, u64> = Map::new("waits-at/");
 pub(crate) const NEXT_WAITING: Item<u64> = Item::new("next-waiting");
 
-pub(crate) fn take_a_place(ctx: &ExecCtx, key: &Vec<u8>) -> Result<(), Error> {
+pub(crate) fn keep_a_place(ctx: &ExecCtx, key: &Vec<u8>) -> Result<(), Error> {
+    if WAITS_AT.get(ctx, key)?.is_some() {
+        return Ok(());
+    }
     let turn = NEXT_WAITING.get(ctx)?.unwrap_or(0);
     NEXT_WAITING.put(ctx, &(turn + 1));
     let place = turn % WAITING_PLACES;

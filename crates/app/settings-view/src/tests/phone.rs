@@ -249,14 +249,11 @@ fn a_stopped_agents_key_says_why_it_does_not_act() {
 }
 
 #[test]
-fn a_phone_says_where_a_node_invite_is_made() {
+fn a_phone_leads_to_the_line_a_computer_joins_by() {
     let mut cx = phone("ready");
     cx.simulate_click("settings/strip/invites");
-    has_all(
-        &cx,
-        &["Invite a person or a device", "Add a computer as a node"],
-    );
-    assert!(cx.find("settings/invite/mint").is_none());
+    has_all(&cx, &["Invite a person or a device", "Add a computer"]);
+    assert!(cx.find("settings/computer/add").is_some());
 }
 
 #[test]

@@ -50,6 +50,8 @@ pub trait Program {
 
     const CROSSPOND: Option<crate::crosspond::Entry> = None;
 
+    const ON_A_COMPUTER: Option<crate::requires::OnAComputer> = None;
+
     const DELIVERS: bool = false;
 
     const REQUIRES: crate::requires::Requires = crate::requires::Requires::NONE;

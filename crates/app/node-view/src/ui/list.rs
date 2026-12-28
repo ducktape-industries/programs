@@ -1,12 +1,12 @@
-//! The list beside the pane (where one page stands, the root): the network, then every validator and
-//! resident, each a row that picks it, with its state, where it is reached and how it signs. A block
-//! draws again the rows whose words it moved.
+//! The list beside the pane (where one page stands, the root): the network, the reader's own computers
+//! (`computers.rs`), then every validator and resident, each a row that picks it, with its state, where
+//! it is reached and how it signs. A block draws again the rows whose words it moved.
 use view::Stateful;
 use view::design::{Ladder, Tone};
 use view::prelude::*;
 use view::{Div, Rems, Toggled};
 
-use super::{network, parts};
+use super::{computers, network, parts};
 use crate::queries::Node;
 use crate::row::Status;
 use crate::storage::Disk;
@@ -15,10 +15,14 @@ use crate::words::{self, EpochPlace};
 use crate::{Nodes, Pick, Unheard};
 
 pub(super) const WIDTH: Rems = design::rem(300.);
+pub(super) const ADD_ROW: &str = "nodes-add-computer";
 
 pub(super) fn row_key(view: &Nodes, pick: &Pick) -> String {
-    let Pick::Member(key) = pick else {
-        return "nodes-network".to_owned();
+    let key = match pick {
+        Pick::Network => return "nodes-network".to_owned(),
+        Pick::Adding => return ADD_ROW.to_owned(),
+        Pick::Computer(key) => return computers::row_key(key),
+        Pick::Member(key) => key,
     };
     let nodes = view.nodes.ready();
     let index = nodes.and_then(|nodes| nodes.iter().position(|node| node.key == *key));
@@ -72,6 +76,7 @@ fn drawn(
     ))
     .child(network_row(view, one_page, ladder, theme, cx))
     .children(not_live(view, ladder, theme, cx))
+    .children(computers::rows(view, one_page, ladder, theme, cx))
     .children(members(view, one_page, ladder, theme, cx))
 }
 
@@ -134,7 +139,7 @@ fn summary(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>
 }
 
 #[allow(clippy::too_many_arguments)]
-fn row(
+pub(super) fn row(
     id: String,
     icon: &'static str,
     title: AnyElement,
@@ -194,7 +199,7 @@ fn caption_line(words: String, ladder: &Ladder, theme: &Theme) -> Div {
     design::row_caption(words, ladder, theme).min_h(ladder.caption.line_h())
 }
 
-fn picked(view: &Nodes, one_page: bool, pick: &Pick) -> Option<bool> {
+pub(super) fn picked(view: &Nodes, one_page: bool, pick: &Pick) -> Option<bool> {
     (!one_page).then(|| view.pick == *pick)
 }
 

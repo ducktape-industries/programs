@@ -1,6 +1,6 @@
 # compute
 
-compute runs confined builds and tests on the computers their owners offer. A run is a command
+compute runs confined builds and tests on the computers it is placed on. A run is a command
 with its inputs. compute hands it at once to the node whose compute slot's terms take its want,
 whose offer holds the toolchain it names and which holds fewer runs than its slot runs at once (8
 unless the node's owner says otherwise with `at_once`), the one with the most places free: a small
@@ -32,8 +32,9 @@ runs whole, each with its command and inputs, and `run` one of them.
 
 ## Attach a computer
 
-Attaching takes a computer that confines runs, a halo on it that its owner claimed, compute placed
-on it and its owner's offer, in that order, then one run to try it. An agent does them with
+Attaching takes a computer that confines runs, a halo on it that is its owner's and compute placed
+on it, in that order, then its owner's offer where runs need more than the system's folders, and one
+run to try it. An agent does them with
 the node's owner. What only the owner or the validators' vote may send, the agent asks as an
 approvals request (`ducktape-industries/approvals` `ask_from`, a role's op as `target: {vote: {role,
 op}}`, `from` the message that asked for the computer), one at a time, and goes on once its frame
@@ -50,41 +51,47 @@ was read under.
    tools must use the run's writable folders, not the host account's shared temporary files or
    caches. Other systems run no compute. A run fetches its forge inputs inside its confinement
    with the `git`, and gives their files their times with the `awk`, `find` and `xargs`, of the
-   offer's `read` folders (on Linux `/usr`), and `git-remote-duck` needs no install: each of
+   folders it reads (step 6), and `git-remote-duck` needs no install: each of
    compute's steps runs the halo's own under that name.
 2. **A halo on it.** A founded node runs a halo of its own already, keyed by
-   `halo/identity.key` in the node's workspace. On another computer, install the release's
-   `halo` and run `halo --workspace <folder> --join '<the text>' --owner <the owner's account>
-   service install`, which writes the service (on Linux with the delegation step 1 names).
-   `<the text>` is the link beginning `duck://#` that the owner's app copies when it invites a
-   device, or that `ducktape access` prints on a computer holding the owner's wallet: it reaches a
-   home's node behind its router, and lets the new halo ask a network that answers only its own.
-   Whoever holds it may make an account there, so it is handed over privately. The halo lists
-   itself and asks the owner to claim it: halo `nodes` names its key with the owner's account under
-   `asks`, and the owner sends halo `claim {node}` with that key. halo `nodes_of {owner}` lists the
-   nodes an owner claimed.
+   `halo/identity.key` in the node's workspace. For another computer the owner copies a line in the
+   app, under Nodes, Add a computer. Run on that computer, the line installs the release's `halo`,
+   gives it a service (on Linux with the delegation step 1 names) and brings it in as the owner's,
+   with nothing to claim. Where the release's `halo` is installed already, `halo join '<the text>'`
+   does the same, `<the text>` being what the line holds in quotes. The text is an invite for one
+   computer: whoever says it first has their computer listed as the owner's, so it is handed over
+   privately, and the next one is refused. Said again on the same computer, it starts the halo
+   afresh. halo `nodes_of {owner}` lists the nodes an account owns. A computer that joined with
+   `--owner` instead of an invite waits: halo `nodes` names the account it waits for under `asks`,
+   and that account takes it with halo `claim {node}`.
 3. **Check that it confines runs.** The halo reads this once as it starts. halo `hosting {key}`
-   answers what the node takes: `process` among `takes` means it runs confined work. Without
-   it, the halo's log names each thing missing (the table below); fix it, start the halo again
-   and read `hosting` again. `chain_places` false means the owner has not let the chain place
-   there yet: the owner sends halo `attach {node, attached: true}`.
+   answers what the node takes: `process` among `takes` means it runs confined work. Without it,
+   the line and the halo's log name each thing missing (the table below); fix it, start the halo
+   again, as saying the line again does, and read `hosting` again. `chain_places` false means the
+   owner has not let the chain place there yet: the owner sends halo `attach {node, attached: true}`.
 4. **Check that its key has an account.** A run's log and out reach files as blobs the halo signs
-   with its own key, and files takes them only from a key that acts as an account. The claim in
-   step 2 gives the key one; so does the founding, for a founded node's own halo. halo `writes
+   with its own key, and files takes them only from a key that acts as an account. The invite in
+   step 2 gives the key one, as a claim does, and the founding for a founded node's own halo. halo `writes
    {key}` answers its `account`, or in `why` the reason it has none. A node claimed before claims
    did so gets its account from halo's own upgrade.
 5. **Place compute.** The validators' vote places it, so that the slot takes every account's
    runs: `{vote: {role: "halo", op: place_on {node, program: <compute>, folder: null}}}`. A slot
    the owner places takes only the owner's runs.
-6. **Offer it.** The owner sends `<compute>` `offer {node, offer: {read, toolchains, connect}}`:
-   `read` the host folders a run may read beyond its own folders (on Linux the system's
-   `/usr`, `/bin`, `/sbin`, `/lib` and `/etc`, where a run's commands and libraries are), `toolchains` each a name and a folder the host holds, `connect` the TCP ports
-   a run may reach, on any host, beside its own node, where it fetches its forge inputs (`[]` or `null`
-   its node alone). `offer {node, offer: null}` withdraws it. The owner's `at_once {node, runs: 2}` lets it
-   take two runs at a time; it takes 8 where nobody said. Before the computer restarts, `at_once {node,
-   runs: 0}` empties it: it is handed nothing more and what it runs goes on to its end, which `glances`
-   of the node shows. Its offer stands meanwhile, so nothing that waits for it is told that nobody
-   takes it. Then `at_once {node, runs: null}`, or the number it had, fills it again.
+6. **Offer more than the system has.** From then on the computer takes the runs that need no more than
+   the system's own folders: a run finds its tools there, and connects to the
+   node alone. Where runs need more, the owner sends `<compute>` `offer {node, offer: {read, toolchains,
+   connect}}`: `read` the host folders a run may read, `[]` the system's own and any others in place of
+   those, so an offer that adds Xcode's names the system's beside it, `toolchains` each a name and
+   a folder the host holds, `connect` the TCP ports a run may reach, on any host, beside its own node,
+   where it fetches its forge inputs (`[]` or `null` its node alone). `offer {node, offer: null}`
+   withdraws the computer, which is handed nothing more until its owner offers again or compute is
+   placed on it anew. A computer that had no offer while every run needed one waits for either as
+   well, once a network's compute is upgraded. The owner's
+   `at_once {node, runs: 2}` lets it take two runs at a time; it takes 8 where nobody said. Before the
+   computer restarts, `at_once {node, runs: 0}` empties it: it is handed nothing more and what it runs
+   goes on to its end, which `glances` of the node shows. Its offer stands meanwhile, so nothing that
+   waits for it is told that nobody takes it. Then `at_once {node, runs: null}`, or the number it had,
+   fills it again.
 7. **Try it.** A run is a program's call (below), so try it through forge-ci: turn it on for a forge
    repository (forge-ci's `enroll {repo, change: null}`) and push to it a commit holding, as `try.toml`
    among its workflow files:
@@ -106,7 +113,7 @@ was read under.
 
 | The halo's log, a refused `place_on` or a run's end says | Fix |
 |---|---|
-| `bwrap is not on this computer's PATH` | install bubblewrap |
+| `bubblewrap is not installed: …` or `bwrap is not on this computer's PATH` | install bubblewrap, then start the halo again |
 | `this kernel's Landlock is ABI …, below ABI 6 (Linux 6.12), …` or `this kernel offers no Landlock …` | run a kernel from Linux 6.12 on |
 | `bwrap gives a run no /proc of its own: …` | let the sandbox mount `/proc`: in a container, unmask `/proc` |
 | `start it where systemd's user manager runs, or as its service with Delegate=yes and DelegateSubgroup=halo` | start the node from the app or a desktop session's shell, where the user's systemd runs, or run the halo as the service step 2 installs |
@@ -234,7 +241,7 @@ Every run is asked of its halo as one `Steps` ask; a halo whose `process.takes` 
   asked for the check is not left to wait for an end that may never come; it tells the program nothing of the run's
   beats, and reports how the run ended, whatever ended it. A check withdrawn, claimed or not, cancels
   its run, and no report follows.
-- `offer`: the node's owner.
+- `offer`: the node's owner, who also withdraws the node with it.
 - `cancel`: the account the run is for, or the program it was asked through.
 - `stopped`: a node, of its own runs alone.
 - `events`, `end`, `kept_files`, `requeue`: the node the run is handed to, by its own

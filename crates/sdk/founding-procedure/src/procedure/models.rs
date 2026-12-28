@@ -12,7 +12,8 @@ use model_wire::naming::{self, Model};
 use model_wire::sign_in;
 use store::LISTED;
 
-use super::{call, folder};
+use super::call;
+use super::folder::{self, Works};
 use crate::port::{Port, Refused};
 use crate::words::Tongue;
 
@@ -197,7 +198,7 @@ fn which(
     tongue: Tongue,
     products: &[Product],
     held: bool,
-    folder: bool,
+    works: Works,
     refused: Option<Refused>,
 ) -> Input {
     let again = held.then(|| {
@@ -216,7 +217,7 @@ fn which(
     );
     Input {
         title: tongue.say("Which AI will you work with?", "어떤 AI와 일할까요?"),
-        caption: told([refused, Some(asked), folder.then(|| folder::told(tongue))]),
+        caption: told([refused, Some(asked), Some(folder::told(tongue, works))]),
         kind: InputKind::Choose {
             choices: std::iter::once(later(tongue))
                 .chain(again)
@@ -430,7 +431,7 @@ async fn sign_in(
 async fn signed_in(
     port: &impl Port,
     holder: Holder<'_>,
-    folder: bool,
+    works: Works,
     mut refused: Option<Refused>,
     action: &Action,
 ) -> Result<Option<Selected>, Refused> {
@@ -444,7 +445,7 @@ async fn signed_in(
         } = match at {
             At::Products => {
                 let held = !pooled(port).await?.is_empty();
-                Asked::plain(which(tongue, &products, held, folder, refused.take()))
+                Asked::plain(which(tongue, &products, held, works, refused.take()))
             }
             At::Ways(product) => Asked::plain(ways_of(tongue, product, refused.take())),
             At::Way(way) => asking(port, holder, way, refused.take()).await?,
@@ -672,7 +673,7 @@ async fn pool(port: &impl Port, action: &Action) -> Result<Pool, Refused> {
 pub async fn team_model(
     port: &impl Port,
     holder: Holder<'_>,
-    folder: bool,
+    works: Works,
     action: &Action,
 ) -> Result<Option<Selected>, Refused> {
     let refused = match pool(port, action).await? {
@@ -680,5 +681,5 @@ pub async fn team_model(
         Pool::Refuses(why) => Some(why),
         Pool::Empty => None,
     };
-    signed_in(port, holder, folder, refused, action).await
+    signed_in(port, holder, works, refused, action).await
 }

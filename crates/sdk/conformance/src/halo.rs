@@ -44,6 +44,7 @@ fn genesis_with_pinned_blobs() -> Genesis {
         ],
         grants: Vec::new(),
         optional: Vec::new(),
+        for_owners: Vec::new(),
     }
 }
 

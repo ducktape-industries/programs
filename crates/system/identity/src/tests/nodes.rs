@@ -1,7 +1,9 @@
-//! A listed node's key: the account halo manages for it, made the first time, and stopped or let
-//! act again at halo's word.
+//! A listed node's key: the account halo manages for it, made the first time, by an invite too, and
+//! stopped or let act again at halo's word.
 
+use super::invites::{INVITE, used_by};
 use super::*;
+use crate::{ComputerInvite, JOIN};
 
 const HALO: &str = "halo";
 const NODE: [u8; 32] = [0x35; 32];
@@ -203,4 +205,316 @@ fn only_the_halo_role_acting_as_itself_gives_a_node_key_its_account() {
         assert_eq!(refused(&store, &stranger, op).code, code::UNAUTHORIZED);
     }
     assert_eq!(signed(&store, &NODE).sender, None);
+}
+
+fn node_invited(key: &[u8], name: &str, proof: Vec<u8>) -> Op {
+    Op::NodeInvited {
+        key: key.to_vec(),
+        name: name.into(),
+        invite: INVITE.to_vec(),
+        proof,
+    }
+}
+
+fn invites(store: &MockHost, maker: &[u8], op: Op) -> ComputerInvite {
+    Identity::execute(&store.exec(signed(store, maker)), op).unwrap();
+    abi::decode(&store.take_output()).unwrap()
+}
+
+fn invites_a_node(store: &MockHost, maker: &[u8]) {
+    invites(store, maker, for_a_computer_of(None));
+}
+
+fn for_a_computer_of(owner: Option<u64>) -> Op {
+    Op::InviteNode {
+        key: Some(INVITE.to_vec()),
+        owner,
+    }
+}
+
+fn whose_computer(store: &MockHost) -> Option<(u64, bool)> {
+    brings_in(store, &INVITE)
+}
+
+fn brings_in(store: &MockHost, invite: &[u8]) -> Option<(u64, bool)> {
+    let asked = Query::NodeInvite {
+        key: invite.to_vec(),
+    };
+    match query(store, asked) {
+        Reply::NodeInvite(made) => made.map(|made| {
+            let made = made.read().expect("a node invite reads");
+            (made.owner, made.asks)
+        }),
+        other => panic!("NodeInvite answers whose computer it is, not {other:?}"),
+    }
+}
+
+fn made_by(store: &MockHost, maker: &[u8], owner: Option<u64>) -> Option<(u64, bool)> {
+    invites(store, maker, for_a_computer_of(owner));
+    let made = whose_computer(store);
+    let withdraw = Op::WithdrawInvite {
+        key: INVITE.to_vec(),
+    };
+    run(store, &signed(store, maker), withdraw).unwrap();
+    assert_eq!(whose_computer(store), None);
+    made
+}
+
+fn invite_stands(store: &MockHost) -> Option<u64> {
+    let asked = Query::Invite {
+        key: INVITE.to_vec(),
+    };
+    match query(store, asked) {
+        Reply::Number(maker) => maker,
+        other => panic!("Invite answers its maker, not {other:?}"),
+    }
+}
+
+#[test]
+fn a_computers_invite_gives_the_node_that_proves_it_a_named_account_and_is_used_up() {
+    let store = memory();
+    let halo = as_halo(&store);
+    let alice = create(&store, ALICE, "Alice");
+    invites_a_node(&store, ALICE);
+    assert_eq!(invite_stands(&store), Some(alice));
+    let burnt = node_invited(&OTHER_NODE, "shed", used_by(&NODE));
+    assert_eq!(refused(&store, &halo, burnt).code, code::UNAUTHORIZED);
+    let nameless = node_invited(&NODE, " ", used_by(&NODE));
+    assert_eq!(refused(&store, &halo, nameless).code, code::INVALID_INPUT);
+    let shed = node_invited(&NODE, "shed", used_by(&NODE));
+    run(&store, &halo, shed).unwrap();
+    let Some(Principal::Account(machine)) = signed(&store, &NODE).sender else {
+        panic!("the invited node's key acts as an account");
+    };
+    let account = get(&store, machine);
+    assert_eq!(account.card.name, "shed");
+    let Control::Program { manager, .. } = account.control else {
+        panic!("a node's account is a program account");
+    };
+    assert_eq!(manager, account_of(&store, HALO));
+    assert_eq!(invite_stands(&store), None);
+    let again = node_invited(&OTHER_NODE, "loft", used_by(&OTHER_NODE));
+    assert_eq!(refused(&store, &halo, again).code, code::NOT_FOUND);
+}
+
+#[test]
+fn an_invite_names_the_account_a_node_has_already_and_leaves_a_persons_as_it_is() {
+    let store = memory();
+    let halo = as_halo(&store);
+    create(&store, ALICE, "Alice");
+    let nadia = create(&store, &OTHER_NODE, "Nadia");
+    let machine = told(&store, &halo, &NODE, true).unwrap();
+    invites_a_node(&store, ALICE);
+    run(&store, &halo, node_invited(&NODE, "shed", used_by(&NODE))).unwrap();
+    assert_eq!(get(&store, machine).card.name, "shed");
+    invites_a_node(&store, ALICE);
+    let hers = node_invited(&OTHER_NODE, "loft", used_by(&OTHER_NODE));
+    run(&store, &halo, hers).unwrap();
+    assert_eq!(get(&store, nadia).card.name, "Nadia");
+}
+
+#[test]
+fn a_computers_invite_lets_no_person_in_and_a_persons_adds_no_computer() {
+    let store = memory();
+    let halo = as_halo(&store);
+    let alice = create(&store, ALICE, "Alice");
+    let come_in = || Op::CreateInvited {
+        name: "Bob".into(),
+        scheme: Scheme::Ed25519,
+        invite: INVITE.to_vec(),
+        proof: used_by(BOB),
+    };
+    invites_a_node(&store, ALICE);
+    let refusal = refused(&store, &signed(&store, BOB), come_in());
+    assert_eq!(refusal.code, code::WRONG_STATE);
+    assert_eq!(invite_stands(&store), Some(alice));
+    let withdraw = Op::WithdrawInvite {
+        key: INVITE.to_vec(),
+    };
+    run(&store, &signed(&store, ALICE), withdraw).unwrap();
+    let invite = Op::Invite {
+        key: INVITE.to_vec(),
+    };
+    run(&store, &signed(&store, ALICE), invite).unwrap();
+    let computer = node_invited(&NODE, "shed", used_by(&NODE));
+    assert_eq!(refused(&store, &halo, computer).code, code::WRONG_STATE);
+    run(&store, &signed(&store, BOB), come_in()).unwrap();
+}
+
+#[test]
+fn only_the_halo_role_uses_a_computers_invite() {
+    let store = memory();
+    create(&store, ALICE, "Alice");
+    invites_a_node(&store, ALICE);
+    for stranger in [signed(&store, ALICE), signed(&store, &NODE)] {
+        let itself = node_invited(&NODE, "shed", used_by(&NODE));
+        assert_eq!(refused(&store, &stranger, itself).code, code::UNAUTHORIZED);
+    }
+    assert!(invite_stands(&store).is_some());
+}
+
+#[test]
+fn a_persons_own_line_makes_the_computer_theirs_and_any_other_asks_whoever_it_is_for() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let bob = create(&store, BOB, "Bob");
+    let scout = create_agent(&store, ALICE, "Scout");
+    add_agent_key(&store, ALICE, scout, &FRESH).unwrap();
+    let pup = create_agent(&store, &FRESH, "Pup");
+    run(&store, &signed(&store, &FRESH), agent_key(pup, &READER, 0)).unwrap();
+    let theirs_at_once = |owner| Some((owner, false));
+    let asks = |owner| Some((owner, true));
+    assert_eq!(made_by(&store, ALICE, None), theirs_at_once(alice));
+    assert_eq!(made_by(&store, ALICE, Some(alice)), theirs_at_once(alice));
+    assert_eq!(made_by(&store, ALICE, Some(bob)), asks(bob));
+    assert_eq!(made_by(&store, &FRESH, None), asks(alice));
+    assert_eq!(made_by(&store, &FRESH, Some(alice)), asks(alice));
+    assert_eq!(made_by(&store, &READER, None), asks(alice));
+    let nobodys = refused(
+        &store,
+        &signed(&store, ALICE),
+        for_a_computer_of(Some(9_999)),
+    );
+    assert_eq!(nobodys.code, code::NOT_FOUND);
+    assert_eq!(whose_computer(&store), None);
+    let lets_a_person_in = Op::Invite {
+        key: INVITE.to_vec(),
+    };
+    run(&store, &signed(&store, ALICE), lets_a_person_in).unwrap();
+    assert_eq!(whose_computer(&store), None);
+}
+
+fn leads_somewhere(store: &MockHost) {
+    use halo_contract as halo;
+    use valset_contract as validators;
+    let seated = |_: Env, asked: &[u8]| match abi::decode(asked).unwrap() {
+        validators::Query::Validators => {
+            let seated = vec![OTHER_NODE.to_vec()];
+            Ok(abi::encode(&validators::Reply::Validators(seated)))
+        }
+        other => panic!("a line names the validators, and asks no {other:?}"),
+    };
+    let listed = |_: Env, asked: &[u8]| match abi::decode(asked).unwrap() {
+        halo::Query::Coordinators => {
+            let relay = halo::Coordinator {
+                key: REMOVED.to_vec(),
+                at: "relay.example:9100".into(),
+            };
+            let listed = halo::Coordinators {
+                sequence: 1,
+                list: vec![relay],
+            };
+            Ok(abi::encode(&halo::Reply::Coordinators(listed)))
+        }
+        other => panic!("a line names the coordinators, and asks no {other:?}"),
+    };
+    let mut state = store.borrow_mut();
+    let role = MockHost::role;
+    state
+        .siblings
+        .insert(role(abi::role::VALIDATORS), Box::new(seated));
+    state
+        .siblings
+        .insert(role(abi::role::HALO), Box::new(listed));
+}
+
+fn made_here(store: &MockHost, maker: &[u8], owner: Option<u64>) -> ComputerInvite {
+    invites(store, maker, Op::InviteNode { key: None, owner })
+}
+
+#[test]
+fn whoever_sends_one_op_is_answered_the_whole_line_and_its_computer_asks_its_owner() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let scout = create_agent(&store, ALICE, "Scout");
+    add_agent_key(&store, ALICE, scout, &FRESH).unwrap();
+    leads_somewhere(&store);
+    let first = made_here(&store, &FRESH, None);
+    let line = first.line.expect("the network writes the line it made");
+    let pasted = format!("{JOIN} 'duck://#");
+    assert!(line.starts_with(&pasted), "{line}");
+    assert!(line.ends_with('\''), "{line}");
+    assert_eq!(brings_in(&store, &first.key), Some((alice, true)));
+    let second = made_here(&store, &FRESH, None);
+    assert_ne!(second.key, first.key);
+    assert_ne!(second.line, Some(line));
+    let her_own = made_here(&store, ALICE, None);
+    assert_eq!(
+        brings_in(&store, &her_own.key),
+        Some((alice, true)),
+        "everyone reads the secret the network made"
+    );
+    let withdraw = Op::WithdrawInvite {
+        key: first.key.clone(),
+    };
+    run(&store, &signed(&store, &FRESH), withdraw).unwrap();
+    assert_eq!(brings_in(&store, &first.key), None);
+}
+
+#[test]
+fn an_agent_with_no_person_above_it_names_whose_computer_it_invites() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let scout = create_agent(&store, ALICE, "Scout");
+    add_agent_key(&store, ALICE, scout, &FRESH).unwrap();
+    let its_own = Op::SetManager {
+        account: scout,
+        manager: scout,
+    };
+    run(&store, &signed(&store, ALICE), its_own).unwrap();
+    let nobodys = refused(&store, &signed(&store, &FRESH), for_a_computer_of(None));
+    assert_eq!(nobodys.code, code::INVALID_INPUT);
+    assert_eq!(made_by(&store, &FRESH, Some(alice)), Some((alice, true)));
+}
+
+fn acts_for(store: &MockHost, account: u64, any_of: &[u64]) -> bool {
+    let asked = Query::ActsFor {
+        account,
+        any_of: any_of.to_vec(),
+    };
+    match query(store, asked) {
+        Reply::ActsFor(acts) => acts,
+        other => panic!("ActsFor answers yes or no, not {other:?}"),
+    }
+}
+
+#[test]
+fn an_account_acts_for_itself_and_for_whoever_manages_it_however_many_managers_up() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let bob = create(&store, BOB, "Bob");
+    let scout = create_agent(&store, ALICE, "Scout");
+    add_agent_key(&store, ALICE, scout, &FRESH).unwrap();
+    let pup = create_agent(&store, &FRESH, "Pup");
+    let acts_for = |account, any_of: &[u64]| acts_for(&store, account, any_of);
+    for whom in [alice, scout, pup] {
+        assert!(acts_for(pup, &[whom]));
+        assert!(acts_for(pup, &[bob, whom]));
+    }
+    assert!(!acts_for(pup, &[bob]));
+    assert!(!acts_for(pup, &[]));
+    assert!(!acts_for(scout, &[pup, bob]));
+    assert!(!acts_for(alice, &[scout]));
+    assert!(!acts_for(9_999, &[alice]));
+}
+
+#[test]
+fn an_account_acts_for_nobody_above_a_manager_that_does_not_act() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let bob = create(&store, BOB, "Bob");
+    super::operators::seat_owners(&store, bob);
+    let scout = create_agent(&store, ALICE, "Scout");
+    add_agent_key(&store, ALICE, scout, &FRESH).unwrap();
+    let pup = create_agent(&store, &FRESH, "Pup");
+    for by in [ALICE, BOB].map(|key| signed(&store, key)) {
+        run(&store, &by, Op::Suspend { account: scout }).unwrap();
+        assert!(!acts_for(&store, pup, &[alice, scout]));
+        run(&store, &by, Op::Resume { account: scout }).unwrap();
+        assert!(acts_for(&store, pup, &[alice]));
+    }
+    let revoked = Op::Revoke { account: scout };
+    run(&store, &signed(&store, ALICE), revoked).unwrap();
+    assert!(!acts_for(&store, pup, &[alice, scout]));
+    assert!(acts_for(&store, pup, &[pup]), "it acts on its own still");
 }

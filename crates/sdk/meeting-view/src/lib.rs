@@ -62,6 +62,7 @@ pub trait Meets: View {
     fn meeting(&mut self) -> &mut Meeting;
     fn results(&mut self) -> &mut design::Results;
     fn reader(&self) -> Option<u64>;
+    fn leads_here(&mut self, _cx: &mut Context<Self>) {}
 }
 
 impl Meeting {
@@ -95,6 +96,9 @@ fn reads_what_it_could_name<V: Meets>(view: &mut V, cx: &mut Context<V>) {
     let meeting = view.meeting();
     meeting.choices = Reread::default();
     meeting.asking = meeting.asking.take().filter(|asking| !asking.is_taken);
+    if meeting.stands() {
+        view.leads_here(cx);
+    }
 }
 
 fn read_choices<V: Meets>(view: &mut V, cx: &mut Context<V>) {

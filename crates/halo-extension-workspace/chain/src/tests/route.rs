@@ -17,7 +17,7 @@ pub(super) struct World {
     pub(super) placed: [halo::PlacementId; 2],
 }
 
-fn by_the_vote(chain: &MockChain, op: &halo::Op) {
+pub(super) fn by_the_vote(chain: &MockChain, op: &halo::Op) {
     let vote = Origin::Program("valset".into());
     chain.submit(vote, halo::PROGRAM, op).unwrap();
 }
@@ -115,7 +115,11 @@ pub(super) fn world() -> World {
 }
 
 pub(super) fn agent(chain: &MockChain, name: &str) -> AccountNumber {
-    let manager = Origin::Signed(OTHER_KEY.to_vec());
+    agent_of(chain, OTHER_KEY, name)
+}
+
+pub(super) fn agent_of(chain: &MockChain, key: &[u8], name: &str) -> AccountNumber {
+    let manager = Origin::Signed(key.to_vec());
     let create = identity::Op::CreateAgent { name: name.into() };
     let made = chain
         .submit(manager.clone(), identity::PROGRAM, &create)
@@ -150,7 +154,7 @@ pub(super) fn terms(
     by_the_vote(chain, &ruled);
 }
 
-fn read() -> Tool {
+pub(super) fn read() -> Tool {
     Tool::Read {
         path: "notes.md".into(),
         offset: None,
@@ -159,7 +163,7 @@ fn read() -> Tool {
     }
 }
 
-fn click() -> Tool {
+pub(super) fn click() -> Tool {
     Tool::Click {
         x: 4,
         y: 9,
@@ -198,7 +202,7 @@ pub(super) fn claimed(chain: &MockChain, node: &[u8], id: u64) -> Result<Vec<u8>
     chain.submit(Origin::Signed(node.to_vec()), PROGRAM, &Op::Claim { id })
 }
 
-fn pending(chain: &MockChain, node: &[u8]) -> Vec<Row> {
+pub(super) fn pending(chain: &MockChain, node: &[u8]) -> Vec<Row> {
     let query = Query::Pending {
         node: node.to_vec(),
         page: PageRequest::first(10),
@@ -687,7 +691,7 @@ fn a_withdrawn_call_ends_for_harness_and_its_node_is_asked_to_stop_it_until_the_
     assert_eq!(to_stop(&chain), [2]);
 }
 
-fn to_node(node: Option<[u8; 32]>, tool: Tool, seq: u8) -> Op {
+pub(super) fn to_node(node: Option<[u8; 32]>, tool: Tool, seq: u8) -> Op {
     Op::RouteTo {
         node: node.map(Vec::from),
         want: Want::default(),

@@ -15,6 +15,8 @@ vote-view = { path = "../vote-view" }
 # the section a program's code states what it needs in
 program = { path = "../program" }
 halo-contract = { path = "../../system/halo/contract" }
+# the code each program runs, which states what it does on a computer
+programs-contract = { path = "../../system/programs/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 
 [dev-dependencies]

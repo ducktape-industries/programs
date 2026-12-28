@@ -1234,7 +1234,9 @@ view of the program in the network's `sidebar` role as its main screen, one dock
 before its own Notifications and Settings. A pressed cell hands its route to the view on
 `host.route`, and the cell whose route the view names on `host.showing` is lit, so which place
 shows is the view's alone. A manifest without the line, or with one that does not read, names no
-place, and the phone keeps its own dock; a host before level 96 reads the line past.
+place, and the phone keeps its own dock; a host before level 96 reads the line past. A desktop's own
+Settings opens two places by their route: `settings` in the view of the validators' program, and
+`this-computer` in the view of the program in the network's `halo` role.
 
 At wire level 112 a view says the shortcuts it hears for itself, so the app's page of shortcuts lists
 them and a person gives them other keys, with no view named in the app: its manifest's `shortcuts`

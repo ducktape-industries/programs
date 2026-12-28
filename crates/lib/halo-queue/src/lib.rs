@@ -9,10 +9,11 @@ mod tests;
 
 use ::program::kernel::error_from;
 use ::program::{
-    Cause, Ctx, Error, ExecCtx, Origin, ProgramId, QueryCtx, Reply, Ticket, invalid, not_found,
-    unauthorized, unexpected_reply, wrong_state,
+    Cause, Ctx, Error, ExecCtx, Origin, ProgramId, QueryCtx, Reply, Ticket, decoded, invalid,
+    not_found, unauthorized, unexpected_reply, wrong_state,
 };
 use abi::role::halo::{Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, SUBMIT, Seeding};
+use abi::role::halo::{QUERY, QueryAsk};
 use awaits_contract::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use halo::{Query as HaloQuery, Reply as HaloReply};
@@ -453,13 +454,49 @@ pub fn terms_of(ctx: &QueryCtx, id: abi::role::halo::PlacementId) -> Result<halo
     }
 }
 
-pub fn placed_terms(
+fn takes_asked(
+    id: abi::role::halo::PlacementId,
+    labels: &[String],
+    caller: abi::AccountNumber,
+) -> HaloQuery {
+    HaloQuery::Takes {
+        id,
+        labels: labels.to_vec(),
+        caller: Some(caller),
+    }
+}
+
+fn takes_told(halo: &str, answer: HaloReply) -> Result<bool, Error> {
+    match answer {
+        HaloReply::Takes(takes) => Ok(takes),
+        other => Err(unexpected_reply(halo, "Takes", &other)),
+    }
+}
+
+pub fn takes(
     ctx: &QueryCtx,
     id: abi::role::halo::PlacementId,
-) -> Result<halo::Terms, Error> {
-    let program = ctx.env().role(abi::role::HALO)?.clone();
-    let terms = halo::TERMS.row_of(ctx, &program, &id)?;
-    Ok(terms.unwrap_or_default())
+    labels: &[String],
+    caller: abi::AccountNumber,
+) -> Result<bool, Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let answer = ctx.query(halo.clone(), &takes_asked(id, labels, caller))?;
+    takes_told(&halo, answer)
+}
+
+pub async fn placed_takes(
+    ctx: &Ctx,
+    id: abi::role::halo::PlacementId,
+    labels: &[String],
+    caller: abi::AccountNumber,
+) -> Result<bool, Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let asked = QueryAsk {
+        program: halo.clone(),
+        query: abi::encode(&takes_asked(id, labels, caller)),
+    };
+    let answer = ctx.call_raw(QUERY, abi::encode(&asked)).await?;
+    takes_told(&halo, decoded(&halo, "Reply", &answer)?)
 }
 
 pub const FOLLOWED: u32 = 0;

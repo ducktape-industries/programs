@@ -83,6 +83,16 @@ fn chief_manages_every_member_and_itself_with_the_numbers_the_bulk_answers() {
 }
 
 #[test]
+fn the_founder_lends_every_computer_of_theirs_to_chief_who_manages_the_rest() {
+    let lent: Vec<halo::Op> = ops(&run(&steps(&planned())), halo::PROGRAM);
+    let to_chief = halo::Op::LendTo {
+        add: vec![CHIEF],
+        remove: Vec::new(),
+    };
+    assert_eq!(lent, [to_chief]);
+}
+
+#[test]
 fn every_file_of_the_team_is_chiefs_to_write() {
     let plan = planned();
     let ran = run(&steps(&plan));

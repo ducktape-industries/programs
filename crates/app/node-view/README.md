@@ -33,6 +33,52 @@ answered or refused. From then on every line of a row stands, empty until it is 
 room of the disk's meter, which goes only where the disk can't be told. The same holds beside the list:
 a block of a pane comes once the ones above it are answered.
 
+### Your computers
+
+Above the members stand the reader's own computers (halo's `NodesOf`) and those that ask to be theirs
+(`Asking`), read by hosting-view's `computers`. A row says the name the computer's account has, or the
+short form of its key while it has none, which one is this computer, and how many things run on it. It
+does not say whether the computer is reachable, since nothing on chain does. A computer set up anew
+comes with a new key under its old name, so where two of the rows share a name each says its key and
+the day it joined, as every computer's page does.
+
+A computer's page has a switch for each program that says in its own code what it does on a computer
+(`Program::ON_A_COMPUTER`): its title, its sentence and whom it serves come from there, so this view
+names no program. What a switch does is hosting-view's `switch_on`, `switch_off` and `answer`. A program
+that serves whom its owner chooses is switched on for all the reader's agents, those made later too,
+where the vote lets it answer them, and else for the ones named. Change (`src/whom.rs`) turns that box off
+and ticks agents one by one, or, with it on, lends every computer of the reader's to somebody else too,
+found by name (`src/ui/lending.rs`): their agents, or a team that manages itself. It says there that they may
+restart a computer's node too (halo's `StartAgain`). A program that serves the
+whole network goes through the validators' vote, and the page says how the vote stands.
+A program that runs on nodes and says nothing of itself is only counted, and its count opens Software.
+Where the computer told halo why it cannot do something a program needs, its words stand in place of
+the switch. A computer tells which grants it takes before it tells why not the others, so a page opened
+in between, as the one of a computer that has just arrived is, says that it has not said why. A press
+reads as pressed until the changed answer is read. Remove takes the computer off halo's list
+(`Unlist`); a computer that asks is taken (`Claim`) or turned away (`Unlist`). A name is whatever a computer
+calls itself, so its row and its page show its key in the short form its own terminal prints, and the page
+asks to compare the two. The computer the reader is at asks with no key to compare, since no terminal
+stands beside it. Where the vote has something start by itself on a computer a line brought, the page of
+one that asks says so over Make it mine (`Asking::starts`), and Add a computer over its line, since
+pasting is the yes; a computer that asked with no line starts nothing. Both name everyone the reader
+lends their computers to (`LentTo`).
+
+Add a computer (`src/computers.rs`) makes one line to paste on the other computer. It is an invite this
+device made (`invite.device`), kept on identity as one for a computer (`InviteNode`), so whichever
+computer runs the line first is the reader's at once and no person comes in by it. Nothing of it is this
+page's alone: `ducktape invite-computer` makes the same line, and whoever sends `InviteNode` with no key of
+their own, as an agent does, is answered a whole one, whose computer then asks its owner here. The line holds the
+invite's secret, so it stays in this view's memory alone: reopened, the page shows the same line, and a
+restart forgets it, though the invite stands among the reader's invites until it is used or withdrawn.
+No line is made on a network whose halo names no server that leads a computer to it: the page says so in
+the line's place with the vote that names one (meeting-view), and makes the line once that passed.
+The computer that comes while the page is open opens by itself. The line for a full node also carries a
+node's invite (`invite.create`), by which the network takes it as a member; its own halo uses the first
+one, so a full node is one of the reader's computers too. Only an app beside a validator's node is given
+one, which no view can tell before the press, so the words over it say so; it is asked for first, and a
+refusal leaves no invite behind.
+
 ## The network
 
 Height (with the epoch and when the next starts), Block time (the mean of the newest blocks'
@@ -142,7 +188,16 @@ storages are left, after `Unlist`, so no file is deleted on the word of the one 
 
 A `host.route` of `here` opens this pane, as soon as the node's status has landed. Until then a phone
 shows this node's own page (`Screen::Here`), which says why where the status is refused. `node/<a key in hex>`
-opens that computer's (vote-view's `ui::unasked` links there), and any other route leaves the pick as it is. The app's Settings opens Nodes so, as its This node section.
+opens that member's (vote-view's `ui::unasked` links there). `add` opens Add a computer, once an account
+reads; Account links there.
+
+`this-computer` opens the page of the computer the app runs on, where its programs are switched, as soon as
+that computer is read as one of the reader's or as one that asks to be. Until then the list stands with
+their computers and Add a computer. `PLACES` names this route, by which the app's Settings knows that this
+view has such a page and opens it.
+
+A route waits for what it opens (`Led`) until something else is opened, and any other route leaves the pick
+as it is.
 
 Disk, Blob store, Program state and Growth, then the votes on it, Storage and Network. Storage reads
 `tells::Storage`: the filesystem's total, free and available bytes and the workspace's allocated

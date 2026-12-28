@@ -329,12 +329,21 @@ fn a_refused_place_says_why_the_nodes_computer_cannot_until_it_tells_what_it_can
     let refused = || place(&chain, DEPLOYER, 20, "compute").unwrap_err().message;
     let why = "its computer says of process: its kernel is older than 6.12";
     assert!(!refused().contains("its computer says"));
+    let told = || {
+        let asked = Query::Lacks { key: key(20) };
+        let Reply::Lacks(told) = chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("Lacks answers each grant with why");
+        };
+        told
+    };
+    assert_eq!(told(), Vec::new());
     lacks(Capability::Process).unwrap();
     assert!(refused().contains(why), "{}", refused());
-    assert_eq!(
-        lacks(Capability::Http).unwrap_err().code,
-        code::INVALID_INPUT
-    );
+    let reason = "its kernel is older than 6.12".to_owned();
+    assert_eq!(told(), [(Capability::Process, reason.clone())]);
+    lacks(Capability::Http).unwrap();
+    assert_eq!(told(), [(Capability::Http, reason)], "a grant it takes");
+    assert!(!refused().contains(why), "{}", refused());
     let stranger = Op::Lacks { grants: Vec::new() };
     let unlisted = chain.submit(as_key(21), PROGRAM, &stranger);
     assert_eq!(unlisted.unwrap_err().code, code::NOT_FOUND);
@@ -604,6 +613,52 @@ fn on_an_attached_node_the_placers_rule_a_slots_terms_and_a_second_place_keeps_i
     assert_eq!(terms(&chain, 0), Some(kept));
     rule(&chain, DEPLOYER, 0, None).unwrap();
     assert_eq!(terms(&chain, 0), None);
+}
+
+fn place_for(chain: &MockChain, by: u8, node: u8, callers: &[u64]) -> Result<(), Error> {
+    let op = Op::PlaceFor {
+        node: key(node),
+        program: "compute".into(),
+        callers: Some(callers.to_vec()),
+    };
+    chain.submit(as_key(by), PROGRAM, &op).map(drop)
+}
+
+#[test]
+fn a_slot_placed_for_some_accounts_answers_them_alone_whichever_right_places_it() {
+    let chain = placed();
+    let owner_and_placer = DEPLOYER;
+    registered(&chain, 20);
+    attach(&chain, owner_and_placer, 20, true).unwrap();
+    hosted(&chain, 21);
+    owned_by(&chain, 22, OPERATOR);
+    let taken = |callers: &[u64], node: u8| Terms {
+        callers: Some(callers.to_vec()),
+        ..owners_terms(node, OPERATOR)
+    };
+    place(&chain, owner_and_placer, 20, "compute").unwrap();
+    assert_eq!(terms(&chain, 0), None, "its PlaceOn is the chain's");
+    let unplace = Op::Unplace { id: 0 };
+    chain
+        .submit(as_key(owner_and_placer), PROGRAM, &unplace)
+        .unwrap();
+    for (id, (by, node)) in [(owner_and_placer, 20), (DEPLOYER, 21), (OPERATOR_KEY, 22)]
+        .into_iter()
+        .enumerate()
+    {
+        let id = id as u64 + 1;
+        place_for(&chain, by, node, &[66, 40, 66]).unwrap();
+        assert_eq!(terms(&chain, id), Some(taken(&[40, 66], node)));
+    }
+    assert_eq!(open_slot(&chain, "compute"), None);
+    place_for(&chain, OPERATOR_KEY, 22, &[15]).unwrap();
+    assert_eq!(terms(&chain, 3), Some(taken(&[15], 22)), "the slot stands");
+    assert_eq!(placements_on(&chain, 22, None, 10).0.len(), 1);
+    let nobody = place_for(&chain, OPERATOR_KEY, 22, &[]).unwrap_err();
+    assert_eq!(nobody.code, code::INVALID_INPUT);
+    owned_by(&chain, 23, OPERATOR);
+    let strange = place_for(&chain, OUTSIDER, 23, &[STRANGER]).unwrap_err();
+    assert_eq!(strange.code, code::UNAUTHORIZED);
 }
 
 fn open_slot(chain: &MockChain, program: &str) -> Option<PlacementId> {

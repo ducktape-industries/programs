@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::requires::StatedHalo;
 use ::program::schema::judge;
-use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, unexpected_reply};
+use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, code, unexpected_reply};
 use programs_contract::{Change, Step};
 use release_protocol::{Code, Platform as Released, What};
 use updating::Update;
@@ -272,18 +272,35 @@ fn step(codes: &Codes<'_>, proposed: Proposed) -> Result<Step, Error> {
 /// where one of them says something nobody here can put in words.
 fn powers(codes: &Codes<'_>, name: &str, code: BlobId) -> Result<Vec<halo_contract::Op>, Error> {
     let ctx = codes.ctx;
-    let stated = codes.needs(code).ok().flatten();
-    let stated = stated.and_then(|stated| stated.halo);
+    let stated = codes.needs(code).ok().flatten().unwrap_or_default();
+    let serves = stated.on_a_computer.map(|does| does.serves);
     let env = ctx.env();
-    let (Some(stated), Ok(halo)) = (stated, env.role(abi::role::HALO)) else {
+    let (Some(needs), Ok(halo)) = (stated.halo, env.role(abi::role::HALO)) else {
         return Ok(Vec::new());
     };
-    let lacking = lacking(ctx, halo, name, stated)?;
+    let mut lacking = lacking(ctx, halo, name, needs)?;
+    let ruled = ruled_of_owners(ctx, halo, name)?;
+    lacking.extend(halo_contract::unsaid_of_owners(name, serves, ruled));
     let all_said = lacking.iter().all(|op| halo_contract::allows(op).is_some());
     Ok(match all_said {
         true => lacking,
         false => Vec::new(),
     })
+}
+
+fn ruled_of_owners(
+    ctx: &QueryCtx,
+    halo: &ProgramId,
+    name: &str,
+) -> Result<Option<Option<bool>>, Error> {
+    use halo_contract::{Query, Reply};
+    let program = name.to_owned();
+    match ctx.query(halo.clone(), &Query::ForOwners { program }) {
+        Ok(Reply::ForOwners(starts)) => Ok(Some(starts)),
+        Ok(other) => Err(unexpected_reply(halo, "ForOwners", &other)),
+        Err(refused) if refused.code == code::INVALID_INPUT => Ok(None),
+        Err(refused) => Err(refused),
+    }
 }
 
 fn lacking(

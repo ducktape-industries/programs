@@ -2219,7 +2219,9 @@ since level 96: while the view's program fills the `sidebar` role, the phone's d
 before its own Notifications and Settings, hands the picked place's route to the view as its
 `host.route`, and lights the cell whose route the view's `host.showing` names; a view naming none
 leaves the dock the app's own. The validators' program's view names one whose route is `settings`: the
-network's settings, which a press in the app's own Settings opens there; route and icon with no space or comma, the label one line with no
+network's settings, which a press in the app's own Settings opens there. The view of the program that holds
+the halo role names one whose route is `this-computer`: what may run on the computer the app runs on, which
+the app's Settings opens there too, and leads to only where it is named; route and icon with no space or comma, the label one line with no
 comma, or the build fails); then `SHORTCUTS`, one JSON list or empty for none
 (`manifest::shortcuts`, since level 112: "The person's shortcuts" above); then `STARTS`, the link path a network's first
 window opens while the view's program fills the `sidebar` role, or empty for none

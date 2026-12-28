@@ -119,24 +119,66 @@ fn acts(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<AccountNumber>, 
     }
 }
 
+fn and_its_managers(
+    ctx: &QueryCtx,
+    account: &Account,
+) -> Result<Vec<(AccountNumber, Control)>, Error> {
+    let mut met = std::collections::BTreeSet::new();
+    let mut up = Vec::new();
+    let mut next = Some((account.number, account.control.clone()));
+    while let Some((number, control)) = next.filter(|(number, _)| met.insert(*number)) {
+        next = match &control {
+            Control::Program { manager, .. } => {
+                (ACCOUNTS.get(ctx, manager)?).map(|held| (*manager, held.control))
+            }
+            _ => None,
+        };
+        up.push((number, control));
+    }
+    Ok(up)
+}
+
 /// The accounts whose suspension by the network stops this one, nearest first, each with the
 /// height it was suspended at: itself, and whoever manages it, however many managers up.
 fn stopped_with(ctx: &QueryCtx, account: &Account) -> Result<Vec<(AccountNumber, u64)>, Error> {
-    let mut met = std::collections::BTreeSet::new();
     let mut stopping = Vec::new();
-    let mut at = account.number;
-    let mut control = Some(account.control.clone());
-    while met.insert(at) {
+    for (at, _) in and_its_managers(ctx, account)? {
         if let Some(height) = SUSPENDED.get(ctx, &at)? {
             stopping.push((at, height));
         }
-        let Some(Control::Program { manager, .. }) = control else {
-            break;
-        };
-        at = manager;
-        control = ACCOUNTS.get(ctx, &manager)?.map(|held| held.control);
     }
     Ok(stopping)
+}
+
+pub(crate) fn person_of(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+) -> Result<Option<AccountNumber>, Error> {
+    let up = and_its_managers(ctx, &account(ctx, number)?)?;
+    let last = up.last();
+    Ok(last.and_then(|(number, control)| match control {
+        Control::User { .. } => Some(*number),
+        _ => None,
+    }))
+}
+
+pub(crate) fn acts_for(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+    any_of: &[AccountNumber],
+) -> Result<bool, Error> {
+    let Some(held) = kept(ctx, number)? else {
+        return Ok(false);
+    };
+    for (at, _) in and_its_managers(ctx, &held)? {
+        if !may_act(ctx, at)? {
+            return Ok(false);
+        }
+        if any_of.contains(&at) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The height the network stopped an account at, if it is stopped now.
@@ -753,9 +795,30 @@ pub(crate) fn node_account(ctx: &ExecCtx, key: Vec<u8>, active: bool) -> Result<
     let halo = halo_as_itself(ctx)?;
     let managed = match OF_KEY.get(ctx, &key)? {
         Some(number) => node_account_standing(ctx, halo, number, active)?,
-        None => first_node_account(ctx, halo, key, active)?,
+        None => first_node_account(ctx, halo, key, active, None)?,
     };
     ctx.set_return_data(abi::encode(&managed));
+    Ok(())
+}
+
+pub(crate) fn node_invited(
+    ctx: &ExecCtx,
+    key: Vec<u8>,
+    name: String,
+    invite: Vec<u8>,
+    proof: Vec<u8>,
+) -> Result<(), Error> {
+    let halo = halo_as_itself(ctx)?;
+    let name = named(name)?;
+    crate::invites::used_by_node(ctx, key.clone(), invite, proof)?;
+    let Some(number) = OF_KEY.get(ctx, &key)? else {
+        return first_node_account(ctx, halo, key, true, Some(name)).map(drop);
+    };
+    if node_account_standing(ctx, halo, number, true)?.is_some() {
+        let mut account = account(ctx, number)?;
+        account.card.name = name;
+        save(ctx, account)?;
+    }
     Ok(())
 }
 
@@ -764,6 +827,7 @@ fn first_node_account(
     halo: AccountNumber,
     key: Vec<u8>,
     active: bool,
+    name: Option<String>,
 ) -> Result<Option<AccountNumber>, Error> {
     if !active {
         return Ok(None);
@@ -781,10 +845,10 @@ fn first_node_account(
     }
     let number = next_number(ctx)?;
     admit_key(ctx, &key, number)?;
-    let name = format!(
-        "{NODE_NAME_PREFIX}{}",
-        &abi::hex(&key)[..NODE_NAME_HEX_DIGITS]
-    );
+    let name = name.unwrap_or_else(|| {
+        let digits = &abi::hex(&key)[..NODE_NAME_HEX_DIGITS];
+        format!("{NODE_NAME_PREFIX}{digits}")
+    });
     let held = Key {
         scheme: Scheme::Ed25519,
         key,
@@ -1462,7 +1526,9 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::PublishDeviceKeyPackages { .. }
         | Op::SetAccountMlsKey { .. }
         | Op::ShareSecret { .. }
+        | Op::NodeInvited { .. }
         | Op::Invite { .. }
+        | Op::InviteNode { .. }
         | Op::WithdrawInvite { .. }
         | Op::CreateInvited { .. }
         | Op::AddKeyInvited { .. }

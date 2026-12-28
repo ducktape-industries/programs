@@ -12,6 +12,11 @@ crosspond-contract = { path = "../crosspond/contract" }
 scheduler-contract = { path = "../scheduler/contract" }
 subscriptions-contract = { path = "../../app/subscriptions/contract" }
 ducklink = { workspace = true }
+# the public key of the secret in a line the network makes (`src/line.rs`)
+ed25519-dalek = { workspace = true }
+borsh = { workspace = true }
+halo-contract = { path = "../halo/contract" }
+valset-contract = { path = "../valset/contract" }
 mls-groups = { path = "../../lib/mls-groups" }
 # `Group`, `InGroup` and `Members`: who the network's operators are
 ownership-contract = { path = "../ownership/contract" }

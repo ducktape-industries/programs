@@ -260,6 +260,10 @@ is told as it stands, by the card alone or in the batch it was sent with, and ne
 op that ran without its record is told either way. Every other decision is made by a refusal's code, and
 by the program an `unknown_program` names, never by a sentence.
 
+Where a vote passed and the network then refused what it asked (approvals' `State::Decided`), the card
+gives the network's reason under how the request stands: it is all that tells whoever approved it why
+nothing changed.
+
 ## Who holds what
 
 `Requests` (`lib.rs`) holds the screen, the tab, who reads and the names, and opens the rest:

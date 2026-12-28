@@ -325,7 +325,7 @@ mod tests {
         Mine {
             key: key.to_vec(),
             slot: placed.then_some(4),
-            only_you: false,
+            answers: None,
             by_vote: false,
             allowed: Vec::new(),
             refuses: Vec::new(),
