@@ -79,6 +79,16 @@ fn under_a_finger_the_page_shows_the_pixels_grida_renders_at_the_screens_density
 }
 
 #[test]
+fn a_picture_wider_than_the_window_is_cut_at_it_and_never_widens_the_page() {
+    let html = html_of(&plan(true));
+    let cut = "display: block; overflow: hidden; }\nbody { position: relative; }\n";
+    assert!(
+        html.contains(cut),
+        "a phone's browser grows the window it tells of with the page, and `fit` reads that window"
+    );
+}
+
+#[test]
 fn under_a_finger_no_picture_is_asked_for_before_the_letters_it_is_written_in_are_there() {
     let html = html_of(&plan(true));
     let (_, on_load) = html
