@@ -509,11 +509,9 @@ impl Listing<'_> {
 
 fn new_secret(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<Secrets>) -> Div {
     let Some(Making { name, label }) = &view.form else {
-        let start = cx.listener(|view: &mut Secrets, pressed: &ClickEvent, window, cx| {
+        let start = cx.listener(|view: &mut Secrets, _: &ClickEvent, window, cx| {
             view.start_form(cx);
-            if is_by_keys(pressed) {
-                window.focus(NEW_NAME);
-            }
+            window.focus(NEW_NAME);
         });
         return div().p(design::space::BLOCK).child(
             design::button(NEW, say!(new_secret), ladder, theme, start).kind(design::Kind::Outline),
@@ -692,11 +690,9 @@ fn value_box(
     let held = put.get();
     if let Some(puts) = opened_by.filter(|_| !held.is_open) {
         let put = put.clone();
-        let start = cx.listener(move |_: &mut Secrets, pressed: &ClickEvent, window, cx| {
+        let start = cx.listener(move |_: &mut Secrets, _: &ClickEvent, window, cx| {
             put.update(cx, Put::start);
-            if is_by_keys(pressed) {
-                window.focus(VALUE);
-            }
+            window.focus(VALUE);
         });
         return verb(ladder).child(
             design::button(PUT_NEW, puts, ladder, theme, start).kind(design::Kind::Outline),

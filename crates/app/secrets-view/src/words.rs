@@ -88,7 +88,7 @@ pub(crate) fn take_policy_off_said(name: &str) -> String {
 pub(crate) fn waits_for(owner: Option<&str>) -> String {
     match owner {
         Some(owner) => say!(waiting_for_owner_to_approve, owner),
-        None => say!(waiting_for_your_approval_on).to_owned(),
+        None => say!(waiting_for_your_approval).to_owned(),
     }
 }
 

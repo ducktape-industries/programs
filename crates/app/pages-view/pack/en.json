@@ -100,8 +100,6 @@
     "nothing_has_changed_since_version": "Nothing has changed since {version}",
     "nothing_is_written_here_yet": "Nothing is written here yet",
     "nothing_matches": "Nothing matches",
-    "nothing_on_page_yet_1": "Nothing on the page yet. 1 comment on its blocks: open a block's count to read it.",
-    "nothing_on_page_yet_n": "Nothing on the page yet. {n} comments on its blocks: open a block's count to read them.",
     "nothing_still_on_page_has": "Nothing still on the page has changed since {version}",
     "numbered_list": "Numbered list",
     "numbered_list_number": "Numbered list, {number}",

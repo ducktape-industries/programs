@@ -923,9 +923,9 @@
     "This app can't seal conversations yet: update it first",
     "이 앱은 아직 대화를 봉인할 수 없습니다. 먼저 업데이트하세요"
   ],
-  "this_channel_is_archived_it": [
-    "This channel is archived. It keeps its history and takes no new messages.",
-    "보관된 채널입니다. 이전 메시지는 남아 있지만 새 메시지는 보낼 수 없습니다."
+  "this_channel_is_archived": [
+    "This channel is archived.",
+    "보관된 채널입니다."
   ],
   "this_device_couldnt_join_your": [
     "🔒 This device couldn't join your sealed conversations. Sending a message tries again. {why}",

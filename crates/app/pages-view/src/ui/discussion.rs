@@ -3,7 +3,7 @@
 //! it; and the side panel at the page's own conversation, where the page's activity is told.
 use conversations_contract::frame::{self, Given};
 use pages_contract::BlockId;
-use view::design::{self, space};
+use view::design;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -137,16 +137,5 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) ->
         .flex()
         .flex_col()
         .child(head)
-        .children(view.only_on_blocks().map(|n| on_blocks(n, k)))
         .children(frame)
-}
-
-fn on_blocks(n: usize, k: &Kit) -> Stateful<Div> {
-    div()
-        .id("pages-discussion-on-blocks")
-        .px(space::BLOCK)
-        .py(space::SM)
-        .text_color(k.theme.muted)
-        .text_size(design::text::SECONDARY)
-        .child(words::on_blocks(n))
 }

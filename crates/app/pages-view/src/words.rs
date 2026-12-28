@@ -381,13 +381,6 @@ pub(crate) fn blocks(n: usize) -> String {
     }
 }
 
-pub(crate) fn on_blocks(n: usize) -> String {
-    match n {
-        1 => say!(nothing_on_page_yet_1).to_owned(),
-        n => say!(nothing_on_page_yet_n, n),
-    }
-}
-
 pub(crate) const DISCUSSION: Words = crate::sentences::discussion;
 pub(crate) const RESIZE_SIDE: Words = crate::sentences::resize_side_panel;
 pub(crate) const RESIZE_COMMENTS: Words = crate::sentences::resize_comments;

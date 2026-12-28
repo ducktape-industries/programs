@@ -307,9 +307,9 @@
     "Waiting for you",
     "나를 기다림"
   ],
-  "waiting_for_your_approval_on": [
-    "Waiting for your approval on another device",
-    "다른 기기에서 내 승인을 기다리는 중"
+  "waiting_for_your_approval": [
+    "Waiting for your approval",
+    "내 승인을 기다리는 중"
   ],
   "what_it_is": [
     "Your secrets and those shared with you: put a value in the vault, pick who else can open it, get it on a device of yours, and answer who asks.",

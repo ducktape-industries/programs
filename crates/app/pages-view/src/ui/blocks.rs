@@ -4124,31 +4124,6 @@ mod row_tests {
         assert!(cx.find("pages-discussion-room").is_none());
     }
 
-    #[test]
-    fn an_empty_page_conversation_says_how_many_comments_its_blocks_hold() {
-        for (width, touch) in [(2000., false), (390., true)] {
-            let cx = discussed_on(width, touch, |view| {
-                view.side = crate::Side::Discussion;
-                *view.open_page.talk.parts = Loadable::Ready(vec![heard(5, 2), heard(6, 2)]);
-                *view.open_page.talk.is_page_spoken_on = Loadable::Ready(false);
-            });
-            assert!(cx.find("pages-discussion-frame").is_some(), "{touch}");
-            assert!(
-                cx.has_text(&crate::words::on_blocks(4)),
-                "{touch}: {:?}",
-                cx.texts()
-            );
-        }
-        for (parts, on_page) in [(vec![heard(5, 2)], true), (vec![], false)] {
-            let cx = discussed(2000., |view| {
-                view.side = crate::Side::Discussion;
-                *view.open_page.talk.parts = Loadable::Ready(parts);
-                *view.open_page.talk.is_page_spoken_on = Loadable::Ready(on_page);
-            });
-            assert!(cx.find("pages-discussion-on-blocks").is_none());
-        }
-    }
-
     fn at_work(block: u64, agent: u64) -> harness::Mark {
         harness::Mark {
             conversation: agent * 10,

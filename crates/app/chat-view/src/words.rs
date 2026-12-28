@@ -282,7 +282,7 @@ pub(crate) fn unreadable_names(why: &str) -> String {
     say!(couldnt_read_whos_who_so, why)
 }
 
-pub(crate) const IS_ARCHIVED: Words = crate::sentences::this_channel_is_archived_it;
+pub(crate) const IS_ARCHIVED: Words = crate::sentences::this_channel_is_archived;
 
 pub(crate) const NEW_MESSAGE: Words = crate::sentences::new_message;
 pub(crate) const OPENING_DM: Words = crate::sentences::opening_conversation;

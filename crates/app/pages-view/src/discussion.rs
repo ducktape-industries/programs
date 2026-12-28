@@ -276,12 +276,6 @@ impl Pages {
         found
     }
 
-    pub(crate) fn only_on_blocks(&self) -> Option<usize> {
-        let on_page = *self.open_page.talk.is_page_spoken_on.ready()?;
-        let on_blocks: usize = self.discussed_blocks().values().sum();
-        (!on_page && on_blocks > 0).then_some(on_blocks)
-    }
-
     pub(crate) fn open_message(
         &mut self,
         page: PageId,
@@ -518,25 +512,5 @@ mod tests {
             part(vec![block("x")], 3),
         ]);
         assert_eq!(view.discussed_blocks(), BTreeMap::from([(5, 2), (6, 1)]));
-    }
-
-    #[test]
-    fn comments_are_on_blocks_alone_until_the_page_itself_is_spoken_on() {
-        let on_a_block = conversations::PartHead {
-            anchor: vec![conversations::Part::new(pages::discussed::BLOCK, "5")],
-            count: 2,
-            head: 2,
-        };
-        let mut view = Pages::default();
-        *view.open_page.talk.parts = Loadable::Ready(vec![on_a_block]);
-        assert_eq!(view.only_on_blocks(), None, "not known yet");
-        *view.open_page.talk.is_page_spoken_on = Loadable::Ready(false);
-        assert_eq!(view.only_on_blocks(), Some(2), "comments on blocks alone");
-        *view.open_page.talk.is_page_spoken_on = Loadable::Ready(true);
-        assert_eq!(
-            view.only_on_blocks(),
-            None,
-            "the page's own are on the page"
-        );
     }
 }

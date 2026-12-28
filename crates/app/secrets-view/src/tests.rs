@@ -574,7 +574,7 @@ fn an_ask_of_this_device_past_the_first_page_is_not_offered_again() {
         .handle::<StoreSecretGet>(move |_| Ok(Some(abi::encode(&device))));
     let cx = opened(cx, "secret/15/github");
     assert!(
-        cx.has_text(say!(waiting_for_your_approval_on)),
+        cx.has_text(say!(waiting_for_your_approval)),
         "{:?}",
         cx.texts()
     );
@@ -659,6 +659,17 @@ fn a_secret_is_made_and_its_value_put_in_with_the_keys_alone() {
         panic!("{sent:?}");
     };
     assert_eq!(name, "npm");
+}
+
+#[test]
+fn what_a_press_opens_to_be_typed_in_has_the_keys() {
+    let mut cx = routed("");
+    press(&mut cx, "secret-new");
+    assert_eq!(focused(&cx), "secret-new-name");
+    cx.simulate_input("secret-new-name", "npm");
+    press(&mut cx, "secret-make");
+    press(&mut cx, "secret-put-new");
+    assert_eq!(focused(&cx), "secret-value");
 }
 
 #[test]

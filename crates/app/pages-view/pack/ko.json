@@ -407,14 +407,6 @@
     "Nothing matches",
     "일치하는 항목이 없습니다"
   ],
-  "nothing_on_page_yet_1": [
-    "Nothing on the page yet. 1 comment on its blocks: open a block's count to read it.",
-    "페이지 전체에 달린 댓글은 아직 없습니다. 블록에 댓글이 1개 있습니다. 해당 블록의 댓글 수를 눌러 읽어 보세요."
-  ],
-  "nothing_on_page_yet_n": [
-    "Nothing on the page yet. {n} comments on its blocks: open a block's count to read them.",
-    "페이지 전체에 달린 댓글은 아직 없습니다. 블록에 달린 댓글은 모두 {n}개입니다. 각 블록의 댓글 수를 눌러 읽어 보세요."
-  ],
   "nothing_still_on_page_has": [
     "Nothing still on the page has changed since {version}",
     "페이지에 남아 있는 내용은 {version} 이후 바뀌지 않았습니다"
