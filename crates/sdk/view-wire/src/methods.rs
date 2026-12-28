@@ -2027,6 +2027,12 @@ impl Hosted {
     pub fn draws_text_ranges(&self) -> bool {
         self.level >= crate::DRAWN_RANGE_LEVEL
     }
+
+    /// Whether a node may be pulled down here ([`crate::Pans::Down`]): a host from before reads no way
+    /// and sends it every scroll over it.
+    pub fn pulls_down(&self) -> bool {
+        self.level >= crate::PULL_DOWN_LEVEL
+    }
 }
 
 /// `host.methods`: what this host answers ([`Hosted`]), so a view asks before it offers what needs

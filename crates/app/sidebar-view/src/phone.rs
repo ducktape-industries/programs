@@ -4,6 +4,7 @@
 //! there is on.
 mod apps;
 mod find;
+mod pull;
 
 use std::rc::Rc;
 
@@ -22,6 +23,7 @@ use crate::resources::{self, Stands, end_mark};
 use crate::rows::{self, DeskRow};
 use crate::{DESK, Longer, MENU, Mode, Sidebar, words};
 pub(crate) use find::Find;
+use pull::Pull;
 
 pub(crate) const ROW_TILE: Rems = design::rem(36.);
 const HAIRLINE: Pixels = view::px(1.);
@@ -81,7 +83,8 @@ impl Place {
 }
 
 /// What the phone shows: whether a finger holds the sidebar at all, its place, the program whose
-/// list Resources is in, Desk's second tab, and what is looked for by name, while something is.
+/// list Resources is in, Desk's second tab, what is looked for by name, while something is, and
+/// where a finger has pulled the place, if the host tells of that.
 #[derive(Default)]
 pub(crate) struct Phone {
     pub(crate) place: Place,
@@ -89,6 +92,8 @@ pub(crate) struct Phone {
     within: Option<String>,
     unread_alone: bool,
     pub(crate) find: Option<Find>,
+    pub(crate) hears_pulls: bool,
+    pull: Pull,
 }
 
 impl Phone {
@@ -96,6 +101,7 @@ impl Phone {
         Phone {
             place: self.place,
             held: self.held,
+            hears_pulls: self.hears_pulls,
             ..Phone::default()
         }
     }
@@ -125,7 +131,7 @@ impl Sidebar {
         let Some(place) = Place::of(route) else {
             return;
         };
-        (self.phone.place, self.phone.find) = (place, None);
+        (self.phone.place, self.phone.find, self.phone.pull) = (place, None, Pull::Rests);
         self.apps.puts_on_desk = false;
         self.over.close_menu_or_ask();
         self.enter(None, cx);
@@ -265,7 +271,9 @@ impl Sidebar {
         let notes = self.notes_drawn(|note| self.phone_note(note, theme, ladder, cx));
         let now = self.happening(ladder, theme, cx);
         let acts = self.phone_acts(ladder, theme, cx);
-        let column = column(title(words::DESK, None, Some(acts), theme, ladder))
+        let title = title(words::DESK, None, Some(acts), theme, ladder);
+        let column = self
+            .pulled_column(title, theme, ladder)
             .children(self.phone_refused(theme, ladder, cx))
             .child(notes)
             .child(now.px(space::SM))
@@ -279,7 +287,7 @@ impl Sidebar {
                 (false, _) => {
                     let coming = self.rows_to_come(ladder, theme, cx);
                     let column = column.children(coming.map(Styled::flex_none));
-                    return page("phone-desk", 0, column, theme);
+                    return self.place("phone-desk", column, theme, cx);
                 }
                 (true, true) => design::empty_state(
                     "desk-empty",
@@ -304,7 +312,7 @@ impl Sidebar {
                     theme,
                 ),
             };
-            return page("phone-desk", 0, column.child(says), theme);
+            return self.place("phone-desk", column.child(says), theme, cx);
         }
         let (spots, gaps) = (desk_spots(&lines), desk_gaps(&lines));
         let menus = desk_menus(&lines);
@@ -393,7 +401,7 @@ impl Sidebar {
             children.push(line.into_any_element());
         }
         let list = list.flex_none().children(children);
-        page("phone-desk", 0, column.child(list), theme)
+        self.place("phone-desk", column.child(list), theme, cx)
     }
 
     fn phone_desk_strip(
@@ -571,8 +579,9 @@ impl Sidebar {
         let lines = self.lines(lines, ladder, theme, cx);
         let acts = self.phone_acts(ladder, theme, cx);
         let title = title(words::WORKSPACE, None, Some(acts), theme, ladder);
-        let column = column(title).child(lines.flex_none().px(space::SM));
-        page("phone-workspace", 0, column, theme)
+        let column = self.pulled_column(title, theme, ladder);
+        let column = column.child(lines.flex_none().px(space::SM));
+        self.place("phone-workspace", column, theme, cx)
     }
 
     fn phone_list(

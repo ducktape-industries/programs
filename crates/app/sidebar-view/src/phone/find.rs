@@ -13,6 +13,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 use words::Fit;
 
+use super::pull::{self, Pull};
 use super::{back, column, page, stepped_in, tile};
 use crate::Sidebar;
 use crate::apps::{Drawing, names_to_come};
@@ -85,6 +86,7 @@ impl Sidebar {
             })),
             ..Find::default()
         });
+        self.phone.pull = Pull::Rests;
         self.apps.puts_on_desk = false;
         if finds {
             window.focus(FIND);
@@ -143,12 +145,15 @@ impl Sidebar {
     ) -> Stateful<Div> {
         let leaves = cx.listener(|view, _: &ClickEvent, window, cx| view.finds(false, window, cx));
         let typed = cx.listener(|_, _: &view::wire::TextChange, _, cx| cx.notify());
-        let input = Input::new(FIND, &find.text, FINDS)
-            .placeholder(FINDS)
+        let input = field_of(FIND, &find.text)
             .virtual_keyboard(VirtualKeyboard::Search)
             .input_action(TextInputAction::Search)
             .on_change(typed);
         let field = design::field(input, ladder, theme).lead("search");
+        let field = match self.phone.pull {
+            Pull::Opened => pull::opened(field).into_any_element(),
+            _ => design::drawn_out(field, find.text.is_blank(), ladder).into_any_element(),
+        };
         let row = design::TitleRow {
             back: true,
             rises: false,
@@ -157,7 +162,7 @@ impl Sidebar {
             .stays()
             .px(space::BLOCK)
             .child(back(ladder, theme, leaves))
-            .child(design::drawn_out(field, find.text.is_blank(), ladder))
+            .child(field)
     }
 
     fn found(
@@ -335,6 +340,15 @@ impl Sidebar {
         self.phone.find = None;
         cx.notify();
     }
+}
+
+/// The field before anything is typed, for what shows it on its way here.
+pub(super) fn blank(id: &'static str) -> Input {
+    field_of(id, &TextField::default())
+}
+
+fn field_of(id: &'static str, text: &TextField) -> Input {
+    Input::new(id, text, FINDS).placeholder(FINDS)
 }
 
 fn page_found(page: &HostPage) -> Row {

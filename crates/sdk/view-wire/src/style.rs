@@ -235,13 +235,16 @@ pub struct GroupRefinement {
     pub style: StyleId,
 }
 
-/// The one way a node's sideways pan (`on_scroll_wheel`) drags: a host swipe the other way is the host's.
+/// The one way a node's pan (`on_scroll_wheel`) drags it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Pans {
     /// Toward the left: a rightward swipe begun over the node is the host's.
     Left,
     /// Toward the right: a leftward swipe begun over the node is the host's.
     Right,
+    /// Down, and back up once it is pulled: by a finger alone, where what scrolls inside the node
+    /// stands at its start. A sideways swipe begun over the node is the host's.
+    Down,
 }
 
 impl Interactivity {

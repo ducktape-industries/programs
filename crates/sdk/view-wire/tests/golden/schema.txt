@@ -1803,6 +1803,7 @@ Orientation enum
 Pans enum
   0 Left: Unit
   1 Right: Unit
+  2 Down: Unit
 Patch enum
   0 Replace struct
     path: Seq(U32)

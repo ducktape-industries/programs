@@ -2,7 +2,7 @@
 use view::design::{self, Ladder};
 use view::prelude::*;
 
-use super::{bare_word, column, out_to_the_edge, page, title};
+use super::{bare_word, out_to_the_edge, title};
 use crate::apps::{Drawing, Sections, names_to_come};
 use crate::{Sidebar, words};
 
@@ -15,14 +15,16 @@ impl Sidebar {
     ) -> AnyElement {
         let sections = self.app_sections();
         let acts = self.apps_acts(&sections, theme, ladder, cx);
-        let column = column(title(words::RESOURCES, None, Some(acts), theme, ladder))
+        let title = title(words::RESOURCES, None, Some(acts), theme, ladder);
+        let column = self
+            .pulled_column(title, theme, ladder)
             .children(self.phone_refused(theme, ladder, cx));
         let drawing = Drawing::of(theme, ladder, cx);
         let column = match sections.is_empty() {
             true => column.child(names_to_come(&drawing)),
             false => column.children(self.apps_drawn(&sections, &drawing, cx)),
         };
-        page("phone-resources", 0, column, theme)
+        self.place("phone-resources", column, theme, cx)
     }
 
     fn apps_acts(

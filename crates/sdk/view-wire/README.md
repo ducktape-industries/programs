@@ -1001,6 +1001,12 @@ way it goes, and the node's `on_scroll_wheel` hears only the gestures that are
 its own, cut to their sideways part. So it hears nothing of a scroll up or down
 over it, nor of a drag a block inside it scrolls by. A host below 97, and any
 host for a node that names no way, sends it every scroll over it.
+At wire level 117 a node's one way may be `Down`: a page pulled down from its start. A finger alone
+pulls it, never a wheel or a trackpad, and only where the scroller inside it stands at its start as
+the finger sets off, so a scroll that reaches the start on its way pulls nothing. The gesture is then
+the node's to its end, back up as well, and `on_scroll_wheel` hears its part up and down. A host
+before `PULL_DOWN_LEVEL` reads no way there and sends every scroll: put the listener on where
+`Hosted::pulls_down` allows it.
 
 `Interactivity.detent` (wire level 97) says a node is one step of what a finger
 scrolls: a row of a list, the line a new day opens with. On a device with a

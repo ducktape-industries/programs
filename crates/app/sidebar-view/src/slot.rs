@@ -111,6 +111,7 @@ impl Sidebar {
                 view.slot.opens_tagged = hosted.as_ref().is_some_and(tags);
                 let asks = |hosted: &Hosted| hosted.has(WatchSlotTyped::KIND);
                 view.slot.asks_finders = hosted.as_ref().is_some_and(asks);
+                view.phone.hears_pulls = hosted.as_ref().is_some_and(Hosted::pulls_down);
                 cx.notify();
                 view.follow_choices(hosted.as_ref(), cx);
             },

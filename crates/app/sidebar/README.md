@@ -748,6 +748,11 @@ app's dock.
   own pages (`host.pages`) and what the network's programs hold, found as the notifier finds it for a
   computer's Search, the best fit first; what says the text follows by program. Back or opening what was
   found leaves it.
+- A place pulled down from its start by a finger opens that same page (`phone/pull.rs`). The page goes after
+  the finger and the field comes out over the place's name; once it stands whole the phone taps, the field is
+  lit, and letting go opens it as the field of that page. Short of that the place goes back. A program's list
+  one level in, which has no magnifier, takes no pull, and neither does any place in an app that does not tell
+  of one (`Hosted::pulls_down`, from wire level 117).
 - A tap on a program with a list (`slot.listed` or `slot.folder_listed`) shows that list one level in, flat, without
   folders: Back and the dock's Resources show the apps again, and Open opens the program. A program with no list
   opens. The list follows `slot.folder_list` where its notifier answers by level, else `slot.list`, for as many
