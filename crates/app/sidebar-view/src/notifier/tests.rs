@@ -112,6 +112,7 @@ struct World {
     height: Rc<Cell<u64>>,
     received: Rc<Cell<Option<u64>>>,
     taken_back: Rc<RefCell<BTreeSet<u64>>>,
+    made_after_head: Rc<RefCell<BTreeSet<u64>>>,
     words_held: Rc<Cell<bool>>,
     threads: Rc<RefCell<BTreeMap<String, u64>>>,
 }
@@ -132,6 +133,16 @@ impl World {
         });
         let world = self.clone();
         let answered = move |query| match query {
+            attribution::Query::Head => {
+                let (changes, live) = (world.changes.borrow(), world.live.borrow());
+                let after = world.made_after_head.borrow();
+                let made = changes
+                    .keys()
+                    .copied()
+                    .chain(live.iter().map(|change| change.seq));
+                let by_then = made.filter(|seq| !after.contains(seq));
+                Ok(attribution::Reply::Head(by_then.max().unwrap_or(0)))
+            }
             attribution::Query::LiveNotices { .. } => {
                 let mut newest_first = world.live.borrow().clone();
                 newest_first.sort_by_key(|change| std::cmp::Reverse(change.seq));
@@ -274,6 +285,34 @@ fn a_first_run_logs_what_is_live_without_a_banner_and_keeps_where_it_read_to() {
         !world.kept.borrow().contains_key(&shown_key(READER)),
         "a first run shows nothing, so it says nothing was shown"
     );
+}
+
+#[test]
+fn a_first_run_reads_none_of_the_past_of_an_account_whose_notices_were_all_taken_back() {
+    let world = World::default();
+    for seq in [4, 5, 6] {
+        world.heard(mention(seq, Actor::Account(8), Kind::Added));
+        world.taken_back.borrow_mut().insert(seq);
+    }
+    let cx = started(&world);
+    assert!(handed_seqs(&cx).is_empty());
+    assert_eq!(
+        world.kept.borrow().get(&since_key(READER)),
+        Some(&borsh::to_vec(&6u64).unwrap())
+    );
+}
+
+#[test]
+fn a_notice_made_while_a_first_run_reads_is_new_and_told_once() {
+    let world = World::default();
+    let meanwhile = mention(7, Actor::Account(8), Kind::Added);
+    world
+        .live
+        .borrow_mut()
+        .extend([assigned(4), meanwhile.clone()]);
+    world.heard(meanwhile);
+    world.made_after_head.borrow_mut().insert(7);
+    assert_eq!(raised(&started(&world)), [(4, Past), (7, New)]);
 }
 
 #[test]

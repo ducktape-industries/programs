@@ -23,9 +23,9 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
 - `slot.close`: the view closes every pane of its network, in any window, that shows an item.
 - `slot.unread` (level 65): the items the notification centre holds unread notices about on this
   network, each with its program, its title, how many are unread and when the newest was posted.
-  The sidebar's notifier reads the reader's notices in the notifications record (`LiveNotices` on
-  a first run, `Notices` after the last it read, `Notice` for each `notice/` key a block wrote)
-  and files each under the place its object sits at, by the item that place's label names. A
+  The sidebar's notifier reads the reader's notices in the notifications record (on a first run `Head`
+  and then what stands by it, `LiveNotices`, so it reads none of the account's past; `Notices` after
+  the last it read) and files each under the place its object sits at, by the item that place's label names. A
   notice is filed only where its strength tells the person (`model::tells`, the rule Desk's rows
   follow too): `ring` and `alert` always; `present` while it is followed as it happens, passed
   over when caught up on; `quiet` never, so no notification row,

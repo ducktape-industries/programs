@@ -136,8 +136,8 @@ impl Telling {
     }
 }
 
-/// Where a reader starts: the place its store keeps, or, on a device that never read, past what
-/// stands now, handed over as read.
+/// Where a reader starts: the place its store keeps, or, on a device that never read, the newest
+/// change recorded, with what stands by then handed over as read.
 #[derive(Clone, PartialEq)]
 struct Start {
     since: u64,
@@ -442,7 +442,9 @@ async fn started(host: Host, to: Addressed) -> Result<Start, Error> {
             first: None,
         });
     }
+    let head = host.query(notifications_contract::ask::Head).await?;
     let standing: Vec<Waiting> = (live_now(&host, account).await?.into_iter())
+        .filter(|told| told.change.seq <= head)
         .map(|told| Waiting {
             told,
             followed: false,
@@ -455,9 +457,8 @@ async fn started(host: Host, to: Addressed) -> Result<Start, Error> {
         })
         .collect();
     let first = wording(&host, &to, &standing, news).await?;
-    let newest = standing.iter().map(|one| one.told.change.seq).max();
     Ok(Start {
-        since: newest.unwrap_or(0),
+        since: head,
         tells,
         first: Some(first),
     })
