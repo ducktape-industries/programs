@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use conversations_contract::ReadPosition;
+use serde::{Deserialize, Serialize};
 use view::methods::{
     Hosted, Method, NoticeCounts, PartRead, ReadPart, ReadPlaces, StartReadDisplay,
     WatchNoticeCounts, WatchReadParts, WatchReadPlaces,
@@ -12,13 +13,21 @@ use view::prelude::*;
 
 use crate::Chat;
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct Places {
+    #[serde(skip)]
     pub(crate) positions: BTreeMap<String, ReadPosition>,
+    #[serde(skip)]
     open: Option<Open>,
+    #[serde(skip)]
     following: Option<view::Task<()>>,
+    #[serde(skip)]
     counting: Option<view::Task<()>>,
     notices: BTreeMap<String, u32>,
+    #[serde(skip)]
+    has_counted: bool,
+    #[serde(skip)]
     loaded: bool,
 }
 
@@ -124,7 +133,12 @@ impl Chat {
     }
 
     fn counts_landed(&mut self, counts: NoticeCounts, cx: &mut Context<Self>) {
-        let notices = &mut self.reads.places.notices;
+        let places = &mut self.reads.places;
+        let is_every_count = !std::mem::replace(&mut places.has_counted, true);
+        if is_every_count {
+            places.notices.clear();
+        }
+        let notices = &mut places.notices;
         for count in counts.counts {
             let Some(room) = room_of(&count.conversation) else {
                 continue;

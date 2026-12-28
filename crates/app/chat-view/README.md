@@ -109,7 +109,11 @@ did not open (`words::SEALED_UNOPENED`), which `conversations-sealed` knows agai
   new messages (`Laid::board`) while a room's name drops them. While the inbox hides the list, or a
   room whose name drops nothing, nothing is asked for it. A room that comes while the list is on
   screen comes in and what stands below slides to its new place (`Laid::came`,
-  `laid::slides_as`), on the desktop's list and the phone's. A closed folder
+  `laid::slides_as`), on the desktop's list and the phone's. A chat that takes over from another, as new
+  code does, or a pane opened again, draws the list that stood in its first picture: its state says that
+  a session was told and the list was on screen, so the list is laid out from the answers that came with
+  it (the SDK's README, What changed), and holds how many notices each room has unread until the host
+  first counts them all (`read::Places::notices`). A closed folder
   counts the unread rooms inside. Which are closed (`closed/<folder>`) follows the reader across
   the account's approved devices in chat's personal Files folder, through files-sealed's
   `settings`; what this device kept under `folded` before is offered to an account that keeps

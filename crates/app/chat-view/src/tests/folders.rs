@@ -3,7 +3,7 @@ use super::*;
 use crate::room_list::Line;
 use hierarchy::{Folder, Hierarchy, Parent, Placed, Step};
 use std::collections::{BTreeMap, BTreeSet};
-use view::methods::{self, StoreGet, StoreSet};
+use view::methods::{self, NoticeCount, NoticeCounts, StoreGet, StoreSet, WatchNoticeCounts};
 
 fn rooms() -> Vec<ChannelInfo> {
     vec![
@@ -204,14 +204,17 @@ fn mixed(cx: &TestAppContext, general: Parent, position: u8) {
     });
 }
 
-fn infra_unread(cx: &mut TestAppContext) {
-    use view::methods::{NoticeCount, NoticeCounts, WatchNoticeCounts};
-    cx.host().stream::<WatchNoticeCounts>().hold(NoticeCounts {
+fn infra(unread: u32) -> NoticeCounts {
+    NoticeCounts {
         counts: vec![NoticeCount {
             conversation: "@ducktape-industries/chat/room/infra".into(),
-            unread: 1,
+            unread,
         }],
-    });
+    }
+}
+
+fn infra_unread(cx: &mut TestAppContext) {
+    cx.host().stream::<WatchNoticeCounts>().hold(infra(1));
     cx.run_until_parked();
 }
 
@@ -338,14 +341,7 @@ fn a_room_sits_under_the_workspace_folder_filing_it_and_the_rest_below() {
 #[test]
 fn a_closed_folder_hides_its_rooms_counts_their_unread_and_is_kept_closed() {
     let (mut cx, _) = desk(&[]);
-    use view::methods::{NoticeCount, NoticeCounts, WatchNoticeCounts};
     let counts = cx.host().stream::<WatchNoticeCounts>();
-    let infra = |unread| NoticeCounts {
-        counts: vec![NoticeCount {
-            conversation: "@ducktape-industries/chat/room/infra".into(),
-            unread,
-        }],
-    };
     counts.send(infra(2));
     cx.run_until_parked();
     assert!(cx.find("chat-sidebar-channel-infra").is_some());
@@ -366,6 +362,43 @@ fn a_closed_folder_hides_its_rooms_counts_their_unread_and_is_kept_closed() {
     cx.run_until_parked();
     assert!(cx.find("chat-sidebar-channel-infra").is_some());
     assert_eq!(kept(&cx), Some(BTreeSet::new()));
+}
+
+#[test]
+fn new_code_draws_the_list_that_stood_before_it_is_told_anything() {
+    for (touch, list, row) in [
+        (false, "chat-sidebar-rooms-list", "chat-sidebar"),
+        (true, "chat-rooms", "chat-rooms"),
+    ] {
+        let (mut cx, _) = desk(&[]);
+        cx.simulate_touch(touch);
+        let counts = cx.host().stream::<WatchNoticeCounts>();
+        counts.send(infra(1));
+        cx.run_until_parked();
+        let (rows, texts) = (keys_in(&cx, list), cx.texts());
+        let marked = format!("{row}-channel-infra-unread");
+        let person = format!("{row}-dm-8");
+        for row in [format!("{row}-folder-1"), marked.clone(), person] {
+            assert!(rows.contains(&row), "{row}: {rows:?}");
+        }
+
+        let state = cx.snapshot().expect("chat hands its state on");
+        let host = cx.host();
+        host.never::<StoreGet>();
+        host.never::<Ask<::chat::Chat>>();
+        host.never::<Ask<::conversations::Conversations>>();
+        host.never::<Ask<Hierarchy>>();
+        host.never::<Ask<Identity>>();
+        (cx.restore::<Chat>(&state)).expect("new code takes it");
+        assert_eq!(keys_in(&cx, list), rows);
+        assert_eq!(cx.texts(), texts);
+        let moved_since: usize = cx.reports().iter().map(|tick| tick.patches).sum();
+        assert_eq!(moved_since, 0, "it was the first picture");
+
+        counts.send(NoticeCounts::default());
+        cx.run_until_parked();
+        assert!(cx.find(&marked).is_none(), "read while no code heard of it");
+    }
 }
 
 #[test]

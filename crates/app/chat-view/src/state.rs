@@ -35,7 +35,7 @@ pub struct Chat {
     pub(crate) whose: view::Whose,
     // whether the host has handed a session yet: until it has, the panes draw their
     // placeholders, never "Not connected"
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) session_heard: bool,
     /// Why who reads is not known, until the host hands a session.
     #[serde(skip)]
@@ -108,7 +108,7 @@ pub struct Chat {
     pub(crate) channels_spoken: crate::channels_spoken::ChannelsSpoken,
     #[serde(skip)]
     pub(crate) list_sought: view::design::wanted::Wanted<bool>,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) is_list_drawn: bool,
     // the room list's workspace folders the reader closed, as the shared settings hold them
     #[serde(default)]
@@ -547,7 +547,7 @@ impl Layout {
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct Reads {
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) places: crate::read::Places,
     #[serde(skip)]
     pub(crate) scoped: Option<bool>,
