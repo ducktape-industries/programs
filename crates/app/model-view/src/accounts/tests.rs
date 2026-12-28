@@ -53,13 +53,11 @@ fn draft(nodes: &[u8], accounts: Vec<model::Account>) -> Drafting {
         orders: false,
     };
     let placed = ModelNodes {
-        shells: nodes.clone(),
         nodes,
         owners: BTreeMap::new(),
         runs_as: Some(model::PROGRAM.to_owned()),
         catches: true,
         ways: offered_ways(),
-        handed: handed_ways(),
     };
     Drafting {
         form: Adding {
@@ -93,11 +91,12 @@ fn held(account: model::Account) -> Told {
     Told::of(status, None, None)
 }
 
-use crate::tests::{handed_ways, offered_ways, providers};
+use crate::tests::{offered_ways, providers};
 
 fn place(provider: &str) -> usize {
-    let at =
-        (providers().iter().chain(&handed_ways())).position(|listed| listed.provider == provider);
+    let at = providers()
+        .iter()
+        .position(|listed| listed.provider == provider);
     at.expect("a provider model offers")
 }
 
@@ -170,24 +169,6 @@ fn the_node_chosen_is_the_one_that_opens_the_page() {
     draft.press(Press::Node(1), Some(15));
     let opened = draft.press(Press::Add, Some(15));
     assert_eq!(opened, opens("openai", new("chatgpt"), 2));
-}
-
-#[test]
-fn an_account_handed_work_is_begun_on_a_node_that_lets_model_run_a_command() {
-    let mut adding = draft(&[1, 2], Vec::new());
-    adding.press(Press::Provider(place("antigravity")), Some(15));
-    if let Loadable::Ready(placed) = &mut *adding.served.model_nodes {
-        placed.shells = vec![vec![2; 32]];
-    }
-    assert_eq!(adding.nodes(&adding.served), [vec![2; 32]]);
-    let opened = adding.press(Press::Add, Some(15));
-    assert_eq!(opened, opens("antigravity", new("google-ai-plan"), 2));
-    if let Loadable::Ready(placed) = &mut *adding.served.model_nodes {
-        placed.shells = Vec::new();
-    }
-    assert_eq!(adding.press(Press::Add, Some(15)), Then::Stay);
-    let why = adding.problem.clone().expect("a reason");
-    assert!(why.words().contains("run a command"), "{why:?}");
 }
 
 #[test]

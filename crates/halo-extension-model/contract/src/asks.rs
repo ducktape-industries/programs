@@ -141,13 +141,6 @@ pub(crate) fn link_glances() -> Query {
     })
 }
 
-pub(crate) fn ways_handed() -> Query {
-    Query::WaysHanded {
-        languages: vec!["ko-KR".into(), "en-US".into()],
-        page: page(),
-    }
-}
-
 pub(crate) fn sign_ins() -> Query {
     Query::SignIns { opener: 15 }
 }

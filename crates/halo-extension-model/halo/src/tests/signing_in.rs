@@ -1,13 +1,10 @@
 //! A sign-in as its node goes on with it: the page it opens, the login it trades a code for, and what
-//! it says where the code, the secret, the provider or Antigravity's own program is not what it was.
-use std::collections::BTreeMap;
-
+//! it says where the code, the secret or the provider is not what it was.
 use abi::role::halo::http::Opened;
 use abi::role::halo::{
-    Ended, Event, HTTP_NEXT, HTTP_OPEN, LAND, LOCK, Lock, LockAsk, PLACEMENT, PROCESS, Placement,
-    ProcessAsk, SECRETS, SecretAsk, Started, Waited,
+    Event, HTTP_NEXT, HTTP_OPEN, LAND, LOCK, Lock, LockAsk, PLACEMENT, Placement, SECRETS,
+    SecretAsk,
 };
-use contract::handed;
 use contract::sign_in::{Opening, SignIn, SignInReport, Stage};
 use model::{SIGN_INS, SignInRow, State, TO_SIGN_IN};
 use model_wire::sign_in as catalog;
@@ -21,17 +18,12 @@ use crate::sign_in;
 pub(super) const NODE: [u8; 32] = [9; 32];
 const NUMBER: u64 = 5;
 const OWNER: u64 = 15;
-const KEPT: &str = "/node/antigravity/program";
-const PAGE: &str =
-    "https://sign-in.example/page?code_challenge=c4a11&code_challenge_method=S256&state=x";
 const TOKENS: &str = r#"{"access_token":"access","refresh_token":"refresh","expires_in":60}"#;
 
 struct Node {
     secret: u8,
     lock: Lock,
     provider: Option<(u16, &'static str)>,
-    program: String,
-    page: &'static str,
 }
 
 fn node() -> Node {
@@ -39,15 +31,12 @@ fn node() -> Node {
         secret: 9,
         lock: Lock::Taken,
         provider: Some((200, TOKENS)),
-        program: format!(r#"{{"program":"{KEPT}"}}"#),
-        page: PAGE,
     }
 }
 
 #[derive(Debug, Default)]
 struct Went {
     reports: Vec<SignInReport>,
-    steps: Vec<String>,
     sent: Vec<String>,
     sealed: Vec<Vec<u8>>,
 }
@@ -67,10 +56,6 @@ fn sign_in(provider: &str, way: &str, stage: Stage) -> SignIn {
 
 fn claude(stage: Stage) -> SignIn {
     sign_in("anthropic", "claude", stage)
-}
-
-fn antigravity(stage: Stage) -> SignIn {
-    sign_in(handed::PROVIDER, handed::WAY, stage)
 }
 
 fn told() -> Vec<(Vec<u8>, Option<Vec<u8>>)> {
@@ -116,34 +101,15 @@ pub(super) fn placement() -> Vec<u8> {
     })
 }
 
-fn ended(said: &str) -> Ended {
-    Ended {
-        exit_code: Some(0),
-        signal: None,
-        stdout: said.as_bytes().to_vec(),
-        stderr: Vec::new(),
-    }
-}
-
 fn went(stands: Option<&SignIn>, event: &Event, node: &Node) -> Went {
     let host = chain(stands);
     let mut went = Went::default();
     let mut body = node.provider.map(|(_, body)| body.as_bytes().to_vec());
-    let finishing = stands.is_some_and(|one| matches!(one.stage, Stage::Finishing { .. }));
-    let mut answers = 0;
-    let started = Started {
-        id: 1,
-        pid: 1,
-        log: None,
-    };
     let (ran, _) = host.run_placed::<crate::ModelHalo>(event, |call| match call.target.as_str() {
         PLACEMENT => Ok(placement()),
         LOCK => match abi::decode(&call.payload).unwrap() {
             LockAsk::Take { .. } => Ok(abi::encode(&node.lock)),
-            LockAsk::Release { .. } => {
-                went.steps.push("unlocked".to_owned());
-                Ok(Vec::new())
-            }
+            LockAsk::Release { .. } => Ok(Vec::new()),
         },
         SECRETS => match abi::decode(&call.payload).unwrap() {
             SecretAsk::Make { len, .. } => Ok(abi::encode(&vec![node.secret; usize::from(len)])),
@@ -173,45 +139,8 @@ fn went(stands: Option<&SignIn>, event: &Event, node: &Node) -> Went {
             };
             assert_eq!(number, NUMBER);
             went.reports.push(report);
-            went.steps.push("told".to_owned());
             Ok(Vec::new())
         }
-        PROCESS => match abi::decode(&call.payload).unwrap() {
-            ProcessAsk::RunIn { env, argv } => {
-                assert_eq!(env.scope.folder, "antigravity/program");
-                went.steps.push(argv[3].clone());
-                Ok(abi::encode(&ended(match argv[3].as_str() {
-                    "program" => &node.program,
-                    _ => r#"{"ready":null}"#,
-                })))
-            }
-            ProcessAsk::AskingIn { env, argv, name } => {
-                let seat = env.scope.folder.rsplit('/').next().unwrap().to_owned();
-                assert_eq!(name, format!("sign-in-{seat}"));
-                let reads = env.scope.opened.iter();
-                let reads = reads.map(|opened| (opened.path.as_str(), opened.writable));
-                assert_eq!(reads.collect::<Vec<_>>(), [(KEPT, false)]);
-                went.steps.push(argv[3..].join(" "));
-                Ok(abi::encode(&started))
-            }
-            ProcessAsk::Held { .. } => Ok(abi::encode(&finishing.then(|| started.clone()))),
-            ProcessAsk::AnswerIn { answer, .. } => {
-                answers += 1;
-                went.steps.push(String::from_utf8(answer).unwrap());
-                Ok(Vec::new())
-            }
-            ProcessAsk::NextIn { .. } if answers > 0 => {
-                Ok(abi::encode(&Waited::Ended(ended(r#"{"ready":null}"#))))
-            }
-            ProcessAsk::NextIn { .. } => {
-                let asked = serde_json::json!({ "query": { "query": { "opened": node.page } } });
-                Ok(abi::encode(&Waited::Asked {
-                    ask: "1".to_owned(),
-                    body: asked.to_string().into_bytes(),
-                }))
-            }
-            other => panic!("{other:?}"),
-        },
         other => panic!("{other}"),
     });
     ran.unwrap();
@@ -353,57 +282,4 @@ fn a_step_that_is_gone_or_another_runs_is_left_alone_and_one_that_broke_is_over(
     assert!(broke.sent.is_empty());
     let over = SignInReport::Failed("the run broke".to_owned());
     assert_eq!(one(broke), over);
-}
-
-#[test]
-fn an_antigravity_page_opens_from_the_kept_program_and_the_newest_is_fetched_once_it_went_out() {
-    let went = went(Some(&antigravity(Stage::Opening)), &changed(), &node());
-    let login = format!("login {KEPT}");
-    assert_eq!(went.steps, ["program", &login, "told", "unlocked", "renew"]);
-    let page = Opening {
-        url: PAGE.to_owned(),
-        back: String::new(),
-    };
-    assert_eq!(one(went), SignInReport::Opened(page));
-}
-
-#[test]
-fn an_antigravity_page_that_could_not_open_or_whose_code_anyone_could_use_is_over() {
-    let full = Node {
-        program: r#"{"failed":"no room on the disk"}"#.to_owned(),
-        ..node()
-    };
-    let failed = went(Some(&antigravity(Stage::Opening)), &changed(), &full);
-    let why = SignInReport::Failed("no room on the disk".to_owned());
-    assert_eq!(one(failed), why);
-    let unproven = Node {
-        page: "https://sign-in.example/page?state=x",
-        ..node()
-    };
-    let refused = went(Some(&antigravity(Stage::Opening)), &changed(), &unproven);
-    assert!(
-        refused.steps.iter().any(|step| step.contains("refused")),
-        "the program that opened it is told: {:?}",
-        refused.steps
-    );
-    let over = one(refused);
-    assert!(matches!(over, SignInReport::Failed(_)), "{over:?}");
-}
-
-#[test]
-fn an_antigravity_code_goes_to_the_program_that_waits_for_it_and_its_seat_is_never_said() {
-    let page = Opening {
-        url: PAGE.to_owned(),
-        back: String::new(),
-    };
-    let stage = Stage::Finishing {
-        page,
-        returned: "4/c0de".to_owned(),
-    };
-    let went = went(Some(&antigravity(stage)), &changed(), &node());
-    assert!(went.steps.contains(&r#"{"answered":"4/c0de"}"#.to_owned()));
-    let (_, json): (String, Vec<u8>) = abi::decode(&went.sealed[0]).unwrap();
-    let sealed: BTreeMap<String, serde_json::Value> = serde_json::from_slice(&json).unwrap();
-    assert!(sealed["auth"]["kept"]["seat"].is_string());
-    assert_eq!(one(went), SignInReport::SignedIn(b"sealed".to_vec()));
 }

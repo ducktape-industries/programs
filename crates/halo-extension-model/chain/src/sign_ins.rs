@@ -3,7 +3,7 @@
 //! and each opener's newest rows kept. A key joins at once, sealed to its node by whoever holds it.
 use super::*;
 use contract::sign_in::{Joining, Opening, SignIn, SignInReport, Stage};
-use ways::Way;
+use model_wire::sign_in::{self as catalog, Way};
 
 const KEPT: usize = 8;
 
@@ -25,7 +25,7 @@ fn piece(number: u64) -> (&'static str, u64) {
 
 struct Joined {
     name: String,
-    way: Way,
+    way: &'static Way,
     label: Option<String>,
     node: Option<Vec<u8>>,
 }
@@ -77,14 +77,14 @@ fn joined(
     };
     match account {
         Joining::New { way, label } => {
-            let offered = ways::named(provider, &way).filter(|way| way.is_plan == is_plan);
+            let offered = catalog::way(provider, &way).filter(|way| way.is_plan() == is_plan);
             let way = offered.ok_or_else(|| {
                 invalid(format!(
-                    "model offers no {entry} of {provider} named {way}: Ways and WaysHanded list each way with plan saying which it is"
+                    "model offers no {entry} of {provider} named {way}: Ways lists each way with plan saying which it is"
                 ))
             })?;
             Ok(Joined {
-                name: unused_name(ctx, provider, &way, owner)?,
+                name: unused_name(ctx, provider, way, owner)?,
                 way,
                 label: Some(label),
                 node: None,
@@ -93,7 +93,7 @@ fn joined(
         Joining::Again { name } => {
             let account = registered(&(provider.to_owned(), name.clone()), None);
             let kept = status::owned(ctx, &account)?;
-            let way = ways::held(provider, &kept.base, is_plan).ok_or_else(|| {
+            let way = catalog::way_held(provider, &kept.base, is_plan).ok_or_else(|| {
                 wrong_state(format!(
                     "{provider} account {name} calls {}, which takes no {entry}: add it as a new account",
                     kept.base
@@ -109,47 +109,28 @@ fn joined(
     }
 }
 
-fn holds(provider: &str, placed: &Placement) -> bool {
-    provider != handed::PROVIDER || placed.grants.contains(&Grant::Shell)
-}
-
 /// What a node still needs from its owner before model can hold an account there. Placing it where it
 /// already runs changes nothing.
-pub(super) fn starting(ctx: &QueryCtx, node: &str, shell: bool) -> String {
+pub(super) fn starting(ctx: &QueryCtx, node: &str) -> String {
     let program = &ctx.env().program;
-    let place = format!(
-        r#"places model there with halo's PlaceOn, {{"place_on":{{"node":"{node}","program":"{program}"}}}}"#
-    );
-    match shell {
-        true => format!(
-            r#"its owner allows the shell with halo's ChangeAllowed, {{"change_allowed":{{"node":"{node}","add":["shell"],"remove":[]}}}}, and {place}"#
-        ),
-        false => format!("its owner {place}"),
-    }
+    format!(
+        r#"its owner places model there with halo's PlaceOn, {{"place_on":{{"node":"{node}","program":"{program}"}}}}"#
+    )
 }
 
 fn node_for(
     ctx: &QueryCtx,
-    provider: &str,
     named: Option<Vec<u8>>,
     before: Option<Vec<u8>>,
 ) -> Result<Vec<u8>, Error> {
-    let shell = provider == handed::PROVIDER;
-    let model = match shell {
-        true => "model with the grant shell",
-        false => "model",
-    };
-    let runs = |node: &[u8]| {
-        let placed = halo_queue::placed_on(ctx, node)?;
-        Ok::<bool, Error>(placed.is_some_and(|placed| holds(provider, &placed)))
-    };
+    let runs = |node: &[u8]| Ok::<bool, Error>(halo_queue::placed_on(ctx, node)?.is_some());
     if let Some(node) = named {
         return match runs(&node)? {
             true => Ok(node),
             false => Err(wrong_state(format!(
-                "node {} does not run {model}. Name one that does, as halo's SlotsOf lists them, or {}",
+                "node {} does not run model. Name one that does, as halo's SlotsOf lists them, or {}",
                 abi::hex(&node),
-                starting(ctx, &abi::hex(&node), shell)
+                starting(ctx, &abi::hex(&node))
             ))),
         };
     }
@@ -164,8 +145,7 @@ fn node_for(
     let mut after = None;
     loop {
         let (placed, next) = halo_queue::slots(ctx, after, MAX_PAGE)?;
-        let held = placed.into_iter().filter(|placed| holds(provider, placed));
-        nodes.extend(held.map(|placed| placed.node));
+        nodes.extend(placed.into_iter().map(|placed| placed.node));
         if next.is_none() {
             break;
         }
@@ -173,8 +153,8 @@ fn node_for(
     }
     match nodes.as_slice() {
         [] => Err(wrong_state(format!(
-            "no node runs {model}, so none can hold this login yet. On a node, as halo's NodesOf lists a person's, {}",
-            starting(ctx, "<its key>", shell)
+            "no node runs model, so none can hold this login yet. On a node, as halo's NodesOf lists a person's, {}",
+            starting(ctx, "<its key>")
         ))),
         [node] => Ok(node.clone()),
         several => {
@@ -187,7 +167,7 @@ fn node_for(
                 choices.push(format!("{} ({owner})", abi::hex(node)));
             }
             Err(invalid(format!(
-                "several nodes run {model}, and whoever owns the one named here holds the login, so name it in node: {}",
+                "several nodes run model, and whoever owns the one named here holds the login, so name it in node: {}",
                 choices.join(", ")
             )))
         }
@@ -203,7 +183,7 @@ pub(super) fn open(
 ) -> Result<(), Error> {
     let opener = ctx.sender_account()?;
     let joined = joined(ctx, opener, &provider, account, true)?;
-    let node = node_for(ctx, &provider, node, joined.node)?;
+    let node = node_for(ctx, node, joined.node)?;
     let number = LAST_SIGN_IN
         .get(ctx)?
         .unwrap_or_default()
@@ -307,7 +287,7 @@ fn signed_in(ctx: &ExecCtx, row: &SignInRow, sealed: Vec<u8>) -> Result<Register
         name,
         ..
     } = &row.sign_in;
-    let way = ways::named(provider, way)
+    let way = catalog::way(provider, way)
         .ok_or_else(|| wrong_state(format!("model offers {provider}'s {way} no more")))?;
     let account = Addition {
         name: name.clone(),

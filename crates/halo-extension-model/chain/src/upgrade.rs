@@ -29,6 +29,9 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .out_of(&[crate::UNHEARD.prefix()]),
     Move::new("google logins", |ctx, _| crate::google_logins_gone(ctx)),
+    Move::new("accounts no adapter answers", |ctx, after| {
+        crate::unanswering_gone(ctx, after, PAGE)
+    }),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

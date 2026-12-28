@@ -3,7 +3,6 @@
 //! that adds an account (`Adding`), each press of which comes to an op, a page or a key sealed here.
 use std::collections::BTreeMap;
 
-use abi::role::halo::Capability;
 use halo_contract as halo;
 use hosting_view::Door;
 use model_contract::Op;
@@ -49,14 +48,10 @@ pub(crate) struct Held {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ModelNodes {
     pub nodes: Vec<Vec<u8>>,
-    /// Those of `nodes` that let model run a command, which an account that is handed work needs.
-    pub shells: Vec<Vec<u8>>,
     pub owners: BTreeMap<Vec<u8>, u64>,
     pub runs_as: Option<String>,
     pub catches: bool,
     pub ways: Vec<Offered>,
-    /// The ways whose account is handed work and answers no agent's turn.
-    pub handed: Vec<Offered>,
 }
 
 /// What the network holds, as the page and the form that adds to it both read it.
@@ -77,12 +72,7 @@ impl Served {
 
     pub(crate) fn ways(&self) -> impl Iterator<Item = &Offered> {
         let placed = self.model_nodes.ready().into_iter();
-        placed.flat_map(|placed| placed.ways.iter().chain(&placed.handed))
-    }
-
-    pub(crate) fn is_handed(&self, provider: &str) -> bool {
-        let placed = self.model_nodes.ready();
-        placed.is_some_and(|placed| placed.handed.iter().any(|way| way.provider == provider))
+        placed.flat_map(|placed| &placed.ways)
     }
 
     pub(crate) fn providers(&self) -> Vec<&Offered> {
@@ -107,15 +97,12 @@ impl Served {
         placed.is_none_or(|placed| placed.nodes.is_empty())
     }
 
-    fn nodes_for(&self, provider: &str) -> Vec<Vec<u8>> {
-        let Some(placed) = self.model_nodes.ready() else {
-            return Vec::new();
-        };
-        let nodes = match self.is_handed(provider) {
-            true => &placed.shells,
-            false => &placed.nodes,
-        };
-        ordered(nodes.clone(), self.here())
+    /// The nodes that can hold an account, the app's own first.
+    pub(crate) fn nodes(&self) -> Vec<Vec<u8>> {
+        let placed = self.model_nodes.ready();
+        placed.map_or_else(Vec::new, |placed| {
+            ordered(placed.nodes.clone(), self.here())
+        })
     }
 
     fn model_program(&self) -> String {
@@ -290,14 +277,8 @@ impl Adding {
             .collect()
     }
 
-    /// The nodes that can hold the account chosen, the app's own first.
-    pub(crate) fn nodes(&self, served: &Served) -> Vec<Vec<u8>> {
-        let offered = self.offered(served);
-        offered.map_or_else(Vec::new, |offered| served.nodes_for(&offered.provider))
-    }
-
     pub(crate) fn chosen_node(&self, served: &Served) -> Option<Vec<u8>> {
-        let nodes = self.nodes(served);
+        let nodes = served.nodes();
         let kept = self.node.clone().filter(|node| nodes.contains(node));
         kept.or_else(|| nodes.first().cloned())
     }
@@ -309,13 +290,8 @@ impl Adding {
             }
             Loadable::Failed(refusal) => Err(design::sentence(refusal)),
             Loadable::Ready(_) | Loadable::Reloading(..) => {
-                let none = match served.runs_nowhere() {
-                    true => say!(no_node_runs_model_yet),
-                    false => {
-                        say!(no_node_that_runs_model)
-                    }
-                };
-                let node = self.chosen_node(served).ok_or_else(|| none.to_owned())?;
+                let node = self.chosen_node(served);
+                let node = node.ok_or_else(|| say!(no_node_runs_model_yet).to_owned())?;
                 Ok((node, served.model_program()))
             }
         }
@@ -456,7 +432,7 @@ impl Adding {
                 self.choose(Chosen::of(offered), self.node.clone(), served);
             }
             Press::Node(place) => {
-                let node = self.nodes(served).get(place).cloned();
+                let node = served.nodes().get(place).cloned();
                 self.choose(self.chosen.clone(), node, served);
             }
             Press::Add => return self.add(served, me),
@@ -525,9 +501,6 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
         async move { reply.await.map(|(_, placements, next)| (placements, next)) }
     })
     .await?;
-    let runs_commands = |slot: &&halo::Placement| slot.grants.contains(&Capability::Shell);
-    let shells = slots.iter().filter(runs_commands);
-    let shells = shells.map(|slot| slot.node.clone()).collect();
     let nodes: Vec<Vec<u8>> = slots.into_iter().map(|slot| slot.node).collect();
     let mut owners = BTreeMap::new();
     for node in &nodes {
@@ -539,20 +512,12 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
     let ways = host
         .query_all(|page| model_contract::ask::Ways { page })
         .await?;
-    let handed = host
-        .query_all(|page| model_contract::ask::WaysHanded {
-            languages: Vec::new(),
-            page,
-        })
-        .await?;
     Ok(ModelNodes {
         nodes,
-        shells,
         owners,
         runs_as: Some(running.program),
         catches: catches(&host).await,
         ways,
-        handed,
     })
 }
 

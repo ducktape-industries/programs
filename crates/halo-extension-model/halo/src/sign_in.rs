@@ -5,13 +5,13 @@ use abi::role::halo::http::{Head, Method};
 use abi::role::halo::{Event, FollowAsk, Lock};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use contract::Op;
 use contract::sign_in::{Opening, SignIn, SignInReport, Stage};
-use contract::{Op, handed};
-use model_wire::sign_in::{self as catalog, Entry, GRANT_HEADER, GRANT_PREFIX, Part, Plan, Way};
+use model_wire::sign_in::{self as catalog, Entry, GRANT_HEADER, GRANT_PREFIX, Plan, Way};
 use program::{Ctx, Error, invalid, wrong_state};
 
 use crate::accounts::{self, Account, Auth, Grant, Owned, Tokens};
-use crate::{antigravity, hosted, opening};
+use crate::{hosted, opening};
 
 #[cfg(test)]
 mod tests;
@@ -212,31 +212,6 @@ async fn traded(
     granted(signed, tokens, now_ms).map_err(Refused)
 }
 
-fn seat_of(secret: &[u8], number: u64) -> String {
-    abi::hex(&catalog::derived(secret, number, Part::Seat))
-}
-
-async fn seated(
-    ctx: &Ctx,
-    sign_in: &SignIn,
-    returned: &str,
-    secret: &[u8],
-) -> Result<Account, Untraded> {
-    let seat = seat_of(secret, sign_in.number);
-    let signed_in = antigravity::finished(ctx, &seat, returned).await;
-    signed_in
-        .map_err(|error| Untraded::Over(error.message))?
-        .map_err(Untraded::Over)?;
-    Ok(Account {
-        registration: None,
-        name: sign_in.name.clone(),
-        service: handed::PROVIDER.to_owned(),
-        base: handed::BASE.to_owned(),
-        auth: Auth::Kept { seat },
-        headers: Vec::new(),
-    })
-}
-
 async fn sealed_here(ctx: &Ctx, sign_in: &SignIn, account: Account) -> Result<Vec<u8>, Error> {
     let recipient = opening::recipient(&sign_in.node)
         .ok_or_else(|| wrong_state(format!("node {} is no key", abi::hex(&sign_in.node))))?;
@@ -249,19 +224,10 @@ async fn sealed_here(ctx: &Ctx, sign_in: &SignIn, account: Account) -> Result<Ve
     hosted::sealed(ctx, recipient.to_vec(), plain).await
 }
 
-async fn opened(ctx: &Ctx, sign_in: &SignIn, secret: &[u8]) -> Result<SignInReport, Error> {
-    let page = match sign_in.provider == handed::PROVIDER {
-        true => {
-            let url = antigravity::opened(ctx, &seat_of(secret, sign_in.number)).await?;
-            url.map(|url| Opening {
-                url,
-                back: String::new(),
-            })
-        }
-        false => planned(&sign_in.provider, &sign_in.way)
-            .map(|(_, plan)| page(plan, &catalog::verifier(secret, sign_in.number))),
-    };
-    Ok(page.map_or_else(SignInReport::Failed, SignInReport::Opened))
+fn opened(sign_in: &SignIn, secret: &[u8]) -> SignInReport {
+    let page = planned(&sign_in.provider, &sign_in.way)
+        .map(|(_, plan)| page(plan, &catalog::verifier(secret, sign_in.number)));
+    page.map_or_else(SignInReport::Failed, SignInReport::Opened)
 }
 
 async fn finished(
@@ -271,11 +237,7 @@ async fn finished(
     returned: &str,
     secret: &[u8],
 ) -> Result<SignInReport, Error> {
-    let account = match sign_in.provider == handed::PROVIDER {
-        true => seated(ctx, sign_in, returned, secret).await,
-        false => traded(ctx, sign_in, page, returned, secret).await,
-    };
-    Ok(match account {
+    Ok(match traded(ctx, sign_in, page, returned, secret).await {
         Ok(account) => SignInReport::SignedIn(sealed_here(ctx, sign_in, account).await?),
         Err(Untraded::Refused(why)) => SignInReport::Refused(why),
         Err(Untraded::Over(why)) => SignInReport::Failed(why),
@@ -285,7 +247,7 @@ async fn finished(
 async fn step(ctx: &Ctx, sign_in: &SignIn) -> Result<SignInReport, Error> {
     let secret = hosted::made(ctx, SECRET, SECRET_LEN).await?;
     match &sign_in.stage {
-        Stage::Opening => opened(ctx, sign_in, &secret).await,
+        Stage::Opening => Ok(opened(sign_in, &secret)),
         Stage::Finishing { page, returned } => {
             finished(ctx, sign_in, page, returned, &secret).await
         }
@@ -319,14 +281,8 @@ async fn went_on(ctx: &Ctx, node: &[u8], number: u64, broke: Option<&String>) ->
             (step(ctx, &sign_in).await).unwrap_or_else(|error| SignInReport::Failed(error.message))
         }
     };
-    let opens_antigravity =
-        sign_in.provider == handed::PROVIDER && matches!(report, SignInReport::Opened(_));
     hosted::land(ctx, &Op::ReportSignIn { number, report }).await?;
-    hosted::unlock(ctx, &lock).await?;
-    match opens_antigravity {
-        true => antigravity::renewed(ctx).await,
-        false => Ok(()),
-    }
+    hosted::unlock(ctx, &lock).await
 }
 
 pub(crate) async fn followed(ctx: &Ctx, node: &[u8], event: &Event) -> Result<(), Error> {

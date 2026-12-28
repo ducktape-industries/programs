@@ -1,10 +1,9 @@
 //! The host calls the model placement makes: its secrets (the accounts and opener secret it holds,
-//! their grants, a value sealed to it or another node), its randomness, a command in a folder of the
-//! placement, this placement, the node's ops landed, queries, a lane's streams and feeds, HOLD and a
-//! lock.
+//! their grants, a value sealed to it or another node), its randomness, this placement, the node's ops
+//! landed, queries, a lane's streams and feeds, HOLD and a lock.
 use abi::role::halo::{
-    BLOBS_READ, BlobsRead, HOLD, LAND, LANE, LOCK, LaneAsk, Lock, LockAsk, PLACEMENT, PROCESS,
-    Placement, ProcessAsk, QUERY, QUERY_AT, QueryAsk, QueryAt, SECRETS, SecretAsk, StreamId,
+    BLOBS_READ, BlobsRead, HOLD, LAND, LANE, LOCK, LaneAsk, Lock, LockAsk, PLACEMENT, Placement,
+    QUERY, QUERY_AT, QueryAsk, QueryAt, SECRETS, SecretAsk, StreamId,
 };
 use abi::{BLOCK_BYTES, Blob, BlobId};
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -59,11 +58,6 @@ pub(crate) async fn keep(ctx: &Ctx, name: &str, value: Vec<u8>) -> Result<(), Er
         value,
     };
     ctx.call_raw(SECRETS, abi::encode(&ask)).await.map(drop)
-}
-
-pub(crate) async fn process<T: BorshDeserialize>(ctx: &Ctx, ask: &ProcessAsk) -> Result<T, Error> {
-    let answer = ctx.call_raw(PROCESS, abi::encode(ask)).await?;
-    read("a process answer", &answer)
 }
 
 pub(crate) async fn placement(ctx: &Ctx) -> Result<Placement, Error> {

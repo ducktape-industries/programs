@@ -61,8 +61,7 @@ fn identity(
     let account = registered(told);
     let slug = key(&account);
     let mine = view.is_mine(told);
-    let answers_turns = !view.served.is_handed(&account.provider);
-    let names_login = mine && answers_turns && told.account.kind == model_contract::Kind::Grant;
+    let names_login = mine && told.account.kind == model_contract::Kind::Grant;
     let shown = view.login_of(&account).filter(|_| names_login);
     let who = match shown {
         Some(shown) => login::words(shown),
@@ -399,10 +398,6 @@ fn list(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder)
         );
         let count = say!(accounts, same = same.len());
         body = body.child(head.child(count).when(!ladder.touch, |head| head.px_0()));
-        if view.served.is_handed(provider) {
-            let line = caption(say!(agents_hand_work_to_this), theme, ladder).pb(space::SM);
-            body = body.child(line.when(ladder.touch, |line| line.px(space::BLOCK)));
-        }
         for (place, told) in same.iter().enumerate() {
             body = body.child(row(view, told, (place, same.len()), cx, theme, ladder));
         }
@@ -488,16 +483,8 @@ fn missed(form: &Form, needed: Needed, typed: &TextField) -> Option<String> {
 
 /// What the form waits for while a node works on it, for as long as it takes.
 fn awaited(view: &Models, draft: &Adding) -> Option<&'static str> {
-    let served = &view.served;
-    if !draft.waits_for_its_node(served) {
-        return None;
-    }
-    let offered = draft.offered(served);
-    let runs_its_program = offered.is_some_and(|offered| served.is_handed(&offered.provider));
-    Some(match runs_its_program && draft.page(served).is_none() {
-        true => say!(node_is_opening_sign_in),
-        false => say!(waiting_for_node_that_holds),
-    })
+    let waits = draft.waits_for_its_node(&view.served);
+    waits.then(|| say!(waiting_for_node_that_holds))
 }
 
 fn framed(
@@ -621,7 +608,7 @@ fn node_choice(
     let placed = view.served.model_nodes.ready()?;
     let chosen = draft.chosen_node(&view.served)?;
     let words = node_words(view, placed, &chosen);
-    if draft.nodes(&view.served).len() > 1 {
+    if view.served.nodes().len() > 1 {
         let picker = trigger((view, draft), Picked::Node, label, words, cx, theme, ladder);
         return Some(picker);
     }
@@ -705,7 +692,7 @@ fn node_choices(
         return Vec::new();
     };
     let chosen = draft.chosen_node(&view.served);
-    let nodes = draft.nodes(&view.served).into_iter().enumerate();
+    let nodes = view.served.nodes().into_iter().enumerate();
     let choices = nodes.map(|(place, node)| {
         let (title, note) = node_words(view, placed, &node);
         let pick = cx.listener(move |view: &mut Models, _: &(), _, cx| {

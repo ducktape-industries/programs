@@ -3,8 +3,6 @@
   "no_network_may_word": {
     "ai_accounts": "AI accounts",
     "api_key": "{brand} API key",
-    "google_ai_plan": "Google AI plan",
-    "handed_work_terms": "Agents hand work to this account and get the answer back. It is never an agent's own model, and agents are told to use it only for what its owner asked for. The network does not check that: any agent here can spend this plan's limits, and everyone can see each time one does. Data sharing with Google is turned off before any work is sent, and stays off wherever you use Antigravity.",
     "next_full": "Next full",
     "subscription": "{brand} subscription"
   }

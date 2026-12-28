@@ -10,8 +10,7 @@ below) and `codex` (OpenAI's Responses, `/responses` under the account's base: t
 a ChatGPT plan opens, `https://chatgpt.com/backend-api/codex`, or the public API an API key opens,
 `https://api.openai.com/v1`; one body serves both, under the Codex surface's rules: the system
 prompt rides as the developer's message, no `max_output_tokens`, `store: false`).
-A Google plan has no adapter here: Google lets only its own program, Antigravity, use one, so such an
-account answers no turn and is handed whole work instead (`handed` in model's contract).
+A Google plan has no adapter here: Google lets only its own programs use one.
 Every request the `codex` adapter sends names the Codex release whose wire it speaks,
 `codex::CLIENT_VERSION`: the model list as `/models?client_version=` and the `version` header,
 each turn and summary as the `version` header, as the Codex CLI does. The Codex surface lists only

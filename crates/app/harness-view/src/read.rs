@@ -12,7 +12,6 @@ use harness_contract::{
     ToolOf, TurnNow, UnderWay, UnderWayOf, WithheldFrame, WorkNow,
 };
 use identity_contract::{Ownership, PageRequest};
-use model_wire::adapt;
 use ownership_contract::{Party, Writers};
 use view::accounts::Names;
 use view::design::wanted::Wanted;
@@ -746,9 +745,8 @@ pub(crate) async fn models(host: Host, provider: String) -> Result<Offered, Erro
     Ok(Offered { provider, models })
 }
 
-// a provider of the harness wire that model holds accounts for, which a setup form picks from: how
-// many accounts it holds and how many of them are ready now. An account of any other provider answers
-// no agent's turn
+// a provider model holds accounts for, which a setup form picks from: how many accounts it holds
+// and how many of them are ready now
 #[derive(PartialEq)]
 pub(crate) struct Provided {
     pub provider: String,
@@ -760,9 +758,6 @@ pub(crate) async fn providers(host: Host) -> Result<Vec<Provided>, Error> {
     let mut providers: Vec<Provided> = Vec::new();
     for held in held_accounts(&host).await? {
         let provider = held.account.provider;
-        if adapt::Provider::named(&provider).is_none() {
-            continue;
-        }
         match providers
             .iter_mut()
             .find(|known| known.provider == provider)

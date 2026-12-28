@@ -159,26 +159,12 @@ pub fn challenge(verifier: &str) -> String {
 }
 
 /// What a node derives from its one secret for a sign-in, alike however often it is asked.
-#[derive(Clone, Copy, Debug)]
-pub enum Part {
-    Verifier,
-    Seat,
-}
-
-pub fn derived(secret: &[u8], sign_in: u64, part: Part) -> [u8; 32] {
-    let part: &[u8] = match part {
-        Part::Verifier => b"sign-in/verifier/",
-        Part::Seat => b"sign-in/seat/",
-    };
+pub fn verifier(secret: &[u8], sign_in: u64) -> String {
     let mut hashed = Sha256::new();
-    hashed.update(part);
+    hashed.update(b"sign-in/verifier/");
     hashed.update(sign_in.to_be_bytes());
     hashed.update(secret);
-    hashed.finalize().into()
-}
-
-pub fn verifier(secret: &[u8], sign_in: u64) -> String {
-    URL_SAFE_NO_PAD.encode(derived(secret, sign_in, Part::Verifier))
+    URL_SAFE_NO_PAD.encode(hashed.finalize())
 }
 
 pub fn returned(pasted: &str) -> (String, Option<String>) {

@@ -6,7 +6,6 @@ extern crate design as _;
 
 mod attempts;
 mod feeds;
-mod hand;
 mod lapses;
 mod logins;
 mod panels;
@@ -30,13 +29,12 @@ use ::program::{
     decoded, invalid, not_found, unauthorized, unexpected_reply, wrong_state,
 };
 use abi::open::Open;
-use abi::role::halo::{Capability as Grant, MAX_PAGE, Placement};
+use abi::role::halo::{Capability as Grant, MAX_PAGE};
 pub use attempts::{ASSIGNMENTS, Assignment, AttemptState};
 use attempts::{UNREACHED, UNSENT};
 use awaits_contract::Several;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
-pub use hand::WORKS;
 use identity_contract::AsksAccount as _;
 pub use lapses::{ACCESS, LAPSES, Lapse};
 pub use logins::{LOGINS, TO_NAME};
@@ -228,7 +226,6 @@ const OWN: &[Table] = &[
     ACCESS.table(),
     UNSENT.table(),
     UNREACHED.table(),
-    WORKS.table(),
     SIGN_INS.table(),
     TO_SIGN_IN.table(),
     OPENED.table(),
@@ -255,7 +252,7 @@ impl Program for Model {
         halo: Some(Halo {
             grants: &[Grant::Http, Grant::Lane, Grant::Secrets, Grant::Submit],
             targets: &[],
-            optional: &[Grant::Shell],
+            optional: &[],
         }),
     };
 
@@ -344,7 +341,6 @@ impl Program for Model {
     LinkGlances(ctx, ask::LinkGlances(asked)) => {
         store::glance::answer(ctx, asked, |path| glance(ctx, path))
     },
-    WaysHanded(ctx, request) => ways::ways_handed(ctx, &request.languages, &request.page),
     LiveFeed(ctx, request) => feeds::live_feed(ctx, &request.requester, &request.delivery),
     MayHear(ctx, request) => {
         feeds::may_hear(ctx, request.call, request.turn, &request.node, request.key)
@@ -465,11 +461,6 @@ impl Awaiting for Model {
             } => renewals::said(&ctx, account, ends, renews_at).await,
             Op::Renew { account, at } => renewals::due(&ctx, account, at),
             Op::Lapsed { account, why } => renewals::refused(&ctx, account, why).await,
-            Op::Hand {
-                owner,
-                work,
-                delivery,
-            } => hand::over(&ctx, owner, work, delivery).await,
             Op::OpenSignIn {
                 provider,
                 account,
@@ -584,8 +575,8 @@ fn close_lanes(ctx: &ExecCtx) -> Result<(), Error> {
 }
 
 fn provider_of(base: &str) -> Result<&'static str, Error> {
-    handed::provider_of(base).ok_or_else(|| {
-        let hosts = [Provider::hosts(), vec![handed::BASE]].concat().join(", ");
+    Provider::serving(base).map(Provider::word).ok_or_else(|| {
+        let hosts = Provider::hosts().join(", ");
         invalid(format!(
             "{base} is no provider's: an account calls one of {hosts}"
         ))
@@ -610,7 +601,7 @@ fn register(
         return Err(wrong_state(format!(
             "model is not placed on node {}, and an account is added to a node that runs it: {}",
             abi::hex(&node),
-            sign_ins::starting(ctx, &abi::hex(&node), false)
+            sign_ins::starting(ctx, &abi::hex(&node))
         )));
     }
     panels::register(ctx);
@@ -774,6 +765,22 @@ pub(crate) fn google_logins_gone(ctx: &ExecCtx) -> Result<Option<Vec<u8>>, Error
     };
     run_apart(ctx, ctx.env().program.clone(), abi::encode(&sweep));
     Ok(None)
+}
+
+/// The accounts of a provider model has no adapter for go: an earlier build signed them in by running a
+/// program of their provider's, and nothing here can use one.
+pub(crate) fn unanswering_gone(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let batch = ACCOUNTS.batch(ctx, after.as_deref(), limit)?;
+    for (key, kept) in batch.rows {
+        if Provider::named(&key.0).is_none() {
+            let_go(ctx, key, kept)?;
+        }
+    }
+    Ok(batch.next)
 }
 
 fn let_go(ctx: &ExecCtx, key: Key, kept: Kept) -> Result<(), Error> {
@@ -1016,16 +1023,13 @@ enum Purpose<'a> {
     Route,
     HandOn(&'a str),
     Check(UsageCheck),
-    Hand(u64),
 }
 
 impl Purpose<'_> {
-    fn wants(&self, provider: &str, key: &Key, kept: &Kept) -> bool {
-        let is_handed = provider == handed::PROVIDER;
+    fn wants(&self, key: &Key) -> bool {
         match self {
-            Purpose::Hand(owner) => is_handed && kept.owner == *owner,
-            Purpose::HandOn(passing) => !is_handed && *passing != key.1,
-            Purpose::Route | Purpose::Check(_) => !is_handed,
+            Purpose::HandOn(passing) => *passing != key.1,
+            Purpose::Route | Purpose::Check(_) => true,
         }
     }
 }
@@ -1162,7 +1166,7 @@ fn destinations(
     let mut pool = Destinations::default();
     let mut runs_model: BTreeMap<Vec<u8>, bool> = BTreeMap::new();
     for (key, kept) in ordered(ctx, provider)? {
-        if !purpose.wants(provider, &key, &kept) {
+        if !purpose.wants(&key) {
             continue;
         }
         if !supports(provider, need) {
@@ -1222,7 +1226,6 @@ fn routed(ctx: &ExecCtx, provider: &str, need: Option<Capability>) -> Result<Des
 
 fn none_ready_for(provider: &str, need: Option<Capability>) -> String {
     match need {
-        _ if provider == handed::PROVIDER => handed::NO_TURNS.to_owned(),
         None => format!("no ready {provider} account is held by a node model is placed on"),
         Some(Capability::Image) => format!(
             "no ready {provider} account supports image generation on a node model is placed on"
@@ -1335,10 +1338,6 @@ async fn waited(ctx: &Ctx, id: u64, destination: Destination) -> Result<(), Erro
 
 async fn returned_undelivered(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let ask = this_nodes_call(ctx, id)?;
-    if ask.provider == handed::PROVIDER {
-        attempts::forgotten(ctx, id);
-        return halo_queue::answer(ctx, id, Answer::Failed(hand::LOST.to_owned())).await;
-    }
     let need = REQUIREMENTS.get(ctx, &id)?;
     attempts::returned(ctx, id)?;
     halo_queue::requeue_untold(ctx, id).await?;
@@ -1906,10 +1905,6 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Lapsed { account, .. } => (
             format!("Say login {} was refused its renewal", account.name),
             Vec::new(),
-        ),
-        Op::Hand { owner, work, .. } => (
-            format!("Hand work to account {owner}'s Google Antigravity"),
-            vec![field("model", Value::text(work.model.clone()))],
         ),
         Op::Unroutable { provider } => (
             format!("Move or fail the waiting {provider} calls"),

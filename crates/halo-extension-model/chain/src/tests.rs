@@ -17,7 +17,6 @@ use crate::*;
 
 mod availability;
 mod feeds;
-mod hand;
 mod lapses;
 mod panels;
 mod registration;
@@ -1812,7 +1811,7 @@ fn op_variants_only_append() {
             "Holds",
             "CarryOn",
             "Ahead",
-            "Hand",
+            "-",
             "OpenSignIn",
             "FinishSignIn",
             "ReportSignIn",
@@ -1853,7 +1852,7 @@ fn query_and_reply_variants_only_append() {
         "Unreached",
         "WaysIn",
         "LinkGlances",
-        "WaysHanded",
+        "-",
         "SignIns",
         "Login",
         "Panels",
@@ -2299,6 +2298,32 @@ fn an_upgrade_lets_go_of_a_google_login_and_keeps_a_google_key() {
         !ON_NODE.has(&ctx, &(NODE.to_vec(), login)),
         "its node forgets what it no longer lists"
     );
+}
+
+#[test]
+fn an_upgrade_lets_go_of_an_account_no_adapter_answers() {
+    let chain = chain();
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let gone = ("gone".to_owned(), "plan".to_owned());
+    let kept = Kept {
+        node: NODE.to_vec(),
+        base: "https://gone.example".into(),
+        kind: Kind::Grant,
+        owner: account_of(&chain, OWNER_KEY),
+        state: State::Ready,
+    };
+    ACCOUNTS.put(&ctx, &gone, &kept);
+    ON_NODE.insert(&ctx, &(NODE.to_vec(), gone.clone()));
+    say(&chain, OWNER_KEY, NODE, "stays");
+    moves::walked(
+        || chain.host(PROGRAM).exec(chain.env(PROGRAM)),
+        crate::upgrade::MOVES,
+    );
+    let held = held(&chain);
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].name, "stays");
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    assert!(!ON_NODE.has(&ctx, &(NODE.to_vec(), gone)));
 }
 
 #[test]

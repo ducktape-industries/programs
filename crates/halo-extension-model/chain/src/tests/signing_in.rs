@@ -273,20 +273,6 @@ fn a_node_left_out_is_the_only_one_that_can_hold_the_login_and_else_is_asked_for
         .submit(owner_signed(OWNER_KEY), PROGRAM, &gone)
         .unwrap_err();
     assert_eq!(gone.code, code::WRONG_STATE);
-    let needs_a_shell = Op::OpenSignIn {
-        provider: handed::PROVIDER.into(),
-        account: Joining::New {
-            way: handed::WAY.into(),
-            label: "Plan".into(),
-        },
-        node: None,
-        helper: None,
-    };
-    let none = chain
-        .submit(owner_signed(OWNER_KEY), PROGRAM, &needs_a_shell)
-        .unwrap_err();
-    assert_eq!(none.code, code::WRONG_STATE);
-    assert!(none.message.contains(r#""add":["shell"]"#), "{none}");
 }
 
 #[test]

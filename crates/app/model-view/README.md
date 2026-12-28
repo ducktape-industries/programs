@@ -43,26 +43,22 @@ button under the row. In large letters, where they have no room beside each othe
 
 ## What a person does here
 
-- **Add an account…** opens the form. The provider (Anthropic, OpenAI, Google, Google Antigravity) is
+- **Add an account…** opens the form. The provider (Anthropic, OpenAI, Google) is
   picked from a searchable picker (`design::picker`), then that provider's ways (a subscription sign-in, an API
   key) when it has more than one, a name, and the node that holds it, called by whom it belongs to
   (halo's `Node`, then identity's name) and picked the same way where there is more than one. While
   no node is known to run model the form holds none of these: it says it is reading, why it could not
   with a way to try again, or that no node runs Model, with **Open Nodes**. Then come either an API key
   or the provider's sign-in page. The providers and their ways are what model answers to `Ways`
-  and, for an account that is handed work and answers no agent's turn, `WaysHanded` (read with the
-  nodes that run model), so a provider or a way model adds joins the picker and the
+  (read with the nodes that run model), so a provider or a way model adds joins the picker and the
   form with no change here and no app release; this view holds no fact of any provider. A way with a
-  `terms` line shows it under the provider, before and after the sign-in page is opened. An account that
-  is handed work is held only by a node that lets model run a command (its placement's `Shell` grant), so
-  the form offers those nodes alone, and says so where there is none.
+  `terms` line shows it under the provider, before and after the sign-in page is opened.
 - **A link** opens the form somebody needs next (`linked`): `<provider>`, the form that adds an account of
   it; `<provider>/<name>`, for whoever added that account, the sign-in or key that puts it back in use. An
   account that needs neither of its reader opens no form, and its row says how it stands. model's notice of an
   account out of use and the line a conversation shows while no account answers open these.
 - On the rows they added a person sees **Rename** (`Label`), **Show email** on a subscription
-  sign-in whose email this device does not hold yet (never on one that is handed work, whose node is
-  told no email), and on one out of use **Sign in again**, or
+  sign-in whose email this device does not hold yet, and on one out of use **Sign in again**, or
   **Enter a new key** for an API key: the same form and the same ops, with the account named as it stands.
 - A field left empty as the form is sent (the name, the key, the code) says so where it is, until something
   is typed in it (`accounts::Problem`); what else went wrong stands over the form's buttons.

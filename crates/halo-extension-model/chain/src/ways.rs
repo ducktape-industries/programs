@@ -1,9 +1,7 @@
 //! The ways model offers a person to give its pool an account, in the language its reader reads, a page
-//! at a time: each provider's key or plan sign-in whose account answers turns, from model-wire's catalog,
-//! apart from those whose account is handed work.
+//! at a time: each provider's key or plan sign-in, from model-wire's catalog.
 use ::program::{Error, QueryCtx, invalid};
 use abi::role::halo::MAX_PAGE;
-use contract::handed;
 use contract::sign_in::Offered;
 use model_wire::sign_in::{self, Entry, OFFERINGS};
 use store::{PageRequest, PageResponse};
@@ -22,12 +20,11 @@ fn called(way: &sign_in::Way) -> String {
 pub(crate) fn provider_name(provider: &str) -> &str {
     match sign_in::offering(provider) {
         Some(offering) => offering.name,
-        None if provider == handed::PROVIDER => handed::PROVIDER_NAME,
         None => provider,
     }
 }
 
-fn answering() -> Vec<Offered> {
+fn offered() -> Vec<Offered> {
     let ways = OFFERINGS.iter().flat_map(|offering| {
         offering.ways.iter().map(move |way| Offered {
             provider: offering.provider.word().to_owned(),
@@ -39,17 +36,6 @@ fn answering() -> Vec<Offered> {
         })
     });
     ways.collect()
-}
-
-fn handing() -> Vec<Offered> {
-    vec![Offered {
-        provider: handed::PROVIDER.to_owned(),
-        provider_name: handed::PROVIDER_NAME.to_owned(),
-        way: handed::WAY.to_owned(),
-        name: say!(google_ai_plan).to_owned(),
-        plan: true,
-        terms: Some(say!(handed_work_terms).to_owned()),
-    }]
 }
 
 fn page_of(
@@ -82,71 +68,17 @@ fn page_of(
     Ok((items, next))
 }
 
-fn paged(
-    ctx: &QueryCtx,
-    listed: Vec<Offered>,
-    page: &PageRequest,
-) -> Result<PageResponse<Offered>, Error> {
-    let (items, next) = page_of(listed, page)?;
-    Ok(PageResponse {
-        height: ctx.env().height,
-        items,
-        next,
-    })
-}
-
 pub(crate) fn ways(
     ctx: &QueryCtx,
     languages: &[String],
     page: &PageRequest,
 ) -> Result<PageResponse<Offered>, Error> {
-    paged(ctx, PACK.speech(languages).saying(answering), page)
-}
-
-pub(crate) fn ways_handed(
-    ctx: &QueryCtx,
-    languages: &[String],
-    page: &PageRequest,
-) -> Result<PageResponse<Offered>, Error> {
-    paged(ctx, PACK.speech(languages).saying(handing), page)
-}
-
-/// A way as an account joins by it: its id, the base the account calls and whether it signs in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Way {
-    pub id: &'static str,
-    pub base: &'static str,
-    pub is_plan: bool,
-}
-
-const HANDED: Way = Way {
-    id: handed::WAY,
-    base: handed::BASE,
-    is_plan: true,
-};
-
-impl From<&'static sign_in::Way> for Way {
-    fn from(way: &'static sign_in::Way) -> Way {
-        Way {
-            id: way.id,
-            base: way.base,
-            is_plan: way.is_plan(),
-        }
-    }
-}
-
-pub(crate) fn named(provider: &str, id: &str) -> Option<Way> {
-    match provider == handed::PROVIDER {
-        true => (id == HANDED.id).then_some(HANDED),
-        false => sign_in::way(provider, id).map(Way::from),
-    }
-}
-
-pub(crate) fn held(provider: &str, base: &str, is_plan: bool) -> Option<Way> {
-    match provider == handed::PROVIDER {
-        true => (base == HANDED.base && is_plan).then_some(HANDED),
-        false => sign_in::way_held(provider, base, is_plan).map(Way::from),
-    }
+    let (items, next) = page_of(PACK.speech(languages).saying(offered), page)?;
+    Ok(PageResponse {
+        height: ctx.env().height,
+        items,
+        next,
+    })
 }
 
 #[cfg(test)]
@@ -155,7 +87,7 @@ mod tests {
 
     #[test]
     fn every_way_is_listed_once_a_page_at_a_time() {
-        let every = answering();
+        let every = offered();
         let mut paged = Vec::new();
         let mut after = None;
         loop {
@@ -163,7 +95,7 @@ mod tests {
                 after: after.clone(),
                 limit: Some(2),
             };
-            let (items, next) = page_of(answering(), &asked).unwrap();
+            let (items, next) = page_of(offered(), &asked).unwrap();
             assert!(items.len() <= 2);
             paged.extend(items);
             match next {
@@ -182,41 +114,26 @@ mod tests {
             after: Some(abi::encode(&("nobody".to_owned(), "none".to_owned()))),
             limit: None,
         };
-        assert!(page_of(answering(), &stranger).is_err());
-    }
-
-    #[test]
-    fn a_way_whose_account_is_handed_work_is_in_no_list_of_ways_that_answer_turns() {
-        let handed = handing();
-        assert!(handed.iter().all(|way| way.terms.is_some()));
-        assert!(
-            (answering().iter())
-                .all(|way| handed.iter().all(|other| other.provider != way.provider))
-        );
+        assert!(page_of(offered(), &stranger).is_err());
     }
 
     #[test]
     fn every_way_listed_is_one_an_account_joins_and_is_signed_in_again_by() {
-        for offered in [answering(), handing()].concat() {
-            let way = named(&offered.provider, &offered.way).expect("a listed way is offered");
-            assert_eq!(way.is_plan, offered.plan);
-            assert_eq!(held(&offered.provider, way.base, way.is_plan), Some(way));
-            assert_eq!(
-                held(&offered.provider, "https://proxy.example", way.is_plan),
-                None
-            );
+        for listed in offered() {
+            let (provider, plan) = (&listed.provider, listed.plan);
+            let way = sign_in::way(provider, &listed.way).expect("a listed way is offered");
+            assert_eq!(way.is_plan(), plan);
+            let again = sign_in::way_held(provider, way.base, plan);
+            assert_eq!(again.map(|way| way.id), Some(way.id));
+            assert!(sign_in::way_held(provider, "https://proxy.example", plan).is_none());
         }
-        assert_eq!(named("anthropic", handed::WAY), None);
-        assert_eq!(named(handed::PROVIDER, "claude"), None);
-        assert_eq!(held(handed::PROVIDER, handed::BASE, false), None);
     }
 
     #[test]
     fn a_way_is_worded_in_the_language_its_reader_reads_and_is_the_same_way() {
         let written = |tags: &[&str]| {
             let tags: Vec<String> = tags.iter().map(|tag| (*tag).to_owned()).collect();
-            PACK.speech(&tags)
-                .saying(|| [answering(), handing()].concat())
+            PACK.speech(&tags).saying(offered)
         };
         let english = written(&[]);
         assert_eq!(written(&["ja-JP"]), english);

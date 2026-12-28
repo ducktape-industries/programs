@@ -28,19 +28,6 @@ fn pick(cx: &mut TestAppContext) {
 }
 
 #[test]
-fn an_account_that_is_only_handed_work_is_no_provider_an_agent_can_ask() {
-    let mut net = Net::default();
-    let handed = model::handed::PROVIDER;
-    net.models.push(model_account(handed, "plan", None));
-    let (mut cx, _) = seated(net, EDDY);
-    cx.simulate_click("agents-create");
-    cx.run_until_parked();
-    assert!(cx.find("create-provider-anthropic").is_some());
-    let picked = cx.find(&format!("create-provider-{handed}"));
-    assert!(picked.is_none(), "{:?}", cx.texts());
-}
-
-#[test]
 fn each_pick_of_a_provider_asks_it_for_its_models_and_draws_the_ones_it_adds() {
     for phone in [false, true] {
         let (mut cx, net) = create_form(phone);

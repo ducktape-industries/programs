@@ -7,7 +7,7 @@ use contract::{Measurement, Op, Reading, UsageWindow};
 use program::{Ctx, Error};
 
 use crate::accounts::{self, Account, Auth, Reached};
-use crate::{antigravity, hosted};
+use crate::hosted;
 
 pub(crate) const FOLLOWED: u32 = 2;
 
@@ -26,9 +26,7 @@ pub(crate) fn source_of(account: &Account) -> Result<Source, String> {
         (Auth::Grant(_), Some("openai")) if account.base.starts_with("https://chatgpt.com/") => {
             Ok(Source::ChatGptLogin)
         }
-        (Auth::Grant(_) | Auth::Kept { .. }, _) => {
-            Err(format!("a login at {} has no usage address", account.base))
-        }
+        (Auth::Grant(_), _) => Err(format!("a login at {} has no usage address", account.base)),
         (Auth::None | Auth::Key { .. }, _) => {
             Err("an API key has no usage its provider answers".to_owned())
         }
@@ -69,9 +67,6 @@ async fn windows_read(
     account: &Account,
     now_ms: u64,
 ) -> Result<Vec<UsageWindow>, String> {
-    if let Auth::Kept { seat } = &account.auth {
-        return antigravity::usage(ctx, seat).await;
-    }
     let source = source_of(account)?;
     let (status, answered) = answered_by(ctx, account, source, source.address(), now_ms).await?;
     windows_of(source, status, &answered)

@@ -2,9 +2,8 @@
 //! opened by the host for this placement, and a key shown to its provider, before HOLD, since a
 //! provider answers when it likes; any other that waits is its own event's. Under HOLD, read whole at
 //! the run's head, what still waits of them is kept in the `accounts` secret and said Ready, or Failed
-//! with why. One the chain no longer holds here leaves the secret, its grant too, save a seat's, which
-//! stays until `antigravity::left` let the seat go outside HOLD. What a run broke over is said Failed
-//! under HOLD, so nothing is shown there.
+//! with why. One the chain no longer holds here leaves the secret, its grant too. What a run
+//! broke over is said Failed under HOLD, so nothing is shown there.
 use abi::role::halo::FollowAsk;
 use contract::sign_in::{self, Bound};
 use contract::{Kind, Op, Registered, Sealed, State};
@@ -27,10 +26,7 @@ pub(crate) fn following(program: &str, node: &[u8]) -> FollowAsk {
 }
 
 pub(crate) fn merged(mut kept: Vec<Account>, taken: Account) -> Vec<Account> {
-    kept.retain(|account| {
-        let is_older_seat = account.seat().is_some() && account.registration != taken.registration;
-        account.key() != taken.key() || is_older_seat
-    });
+    kept.retain(|account| account.key() != taken.key());
     kept.push(taken);
     kept
 }
@@ -41,9 +37,7 @@ pub(crate) fn reconciled(
 ) -> (Vec<Account>, Vec<Account>) {
     kept.into_iter().partition(|account| {
         let before = (account.service.clone(), account.name.clone());
-        account.seat().is_some()
-            || account.key().is_some_and(|key| on_node.contains(&key))
-            || on_node.contains(&before)
+        account.key().is_some_and(|key| on_node.contains(&key)) || on_node.contains(&before)
     })
 }
 
@@ -294,7 +288,7 @@ async fn settled(
         }
         let previous = now
             .iter()
-            .position(|account| account.key() == Some(id.key()) && account.seat().is_none());
+            .position(|account| account.key() == Some(id.key()));
         if let Some(index) = previous {
             let account = now.remove(index);
             if account.registered().as_ref() != Some(&id) {

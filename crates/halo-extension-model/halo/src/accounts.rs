@@ -3,8 +3,8 @@
 //! answer at once; what this node holds is said to model, never of a grant another run is renewing.
 use abi::role::halo::Lock;
 use abi::role::halo::http::{Head, Method};
-use contract::{Kind, Op, Registered, handed};
-use model_wire::adapt::Credential;
+use contract::{Kind, Op, Registered};
+use model_wire::adapt::{Credential, Provider};
 use program::{Ctx, Error, QueryCtx, invalid};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -38,8 +38,8 @@ pub(crate) struct Owned {
 
 impl Account {
     pub(crate) fn key(&self) -> Option<(String, String)> {
-        let provider = handed::provider_of(&self.base)?;
-        Some((provider.to_owned(), self.name.clone()))
+        let provider = Provider::serving(&self.base)?;
+        Some((provider.word().to_owned(), self.name.clone()))
     }
 
     pub(crate) fn registered(&self) -> Option<Registered> {
@@ -48,22 +48,15 @@ impl Account {
 
     pub(crate) fn kind(&self) -> Kind {
         match self.auth {
-            Auth::Grant(_) | Auth::Kept { .. } => Kind::Grant,
+            Auth::Grant(_) => Kind::Grant,
             Auth::Key { .. } => Kind::Key,
             Auth::None => Kind::None,
         }
     }
 
-    pub(crate) fn seat(&self) -> Option<&str> {
-        match &self.auth {
-            Auth::Kept { seat } => Some(seat),
-            Auth::None | Auth::Key { .. } | Auth::Grant(_) => None,
-        }
-    }
-
     pub(crate) fn credential(&self) -> Credential {
         match self.auth {
-            Auth::Grant(_) | Auth::Kept { .. } => Credential::Login,
+            Auth::Grant(_) => Credential::Login,
             Auth::None | Auth::Key { .. } => Credential::Key,
         }
     }
@@ -73,15 +66,8 @@ impl Account {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Auth {
     None,
-    Key {
-        header: String,
-        value: String,
-    },
+    Key { header: String, value: String },
     Grant(Grant),
-    /// Signed in by the provider's own program, which keeps the sign-in in this folder of the node.
-    Kept {
-        seat: String,
-    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -135,11 +121,21 @@ pub(crate) fn unquoted<T: DeserializeOwned>(secret: &[u8]) -> Result<T, String> 
     serde_json::from_slice(secret).map_err(stops)
 }
 
+/// The accounts a node keeps, without what an earlier build kept beside them for one signed in by a
+/// program of its provider's: the name of a folder, and no credential.
+pub(crate) fn read(secret: &[u8]) -> Result<Vec<Account>, String> {
+    let mut entries: Vec<serde_json::Value> = unquoted(secret)?;
+    entries.retain(|entry| entry.pointer("/auth/kept").is_none());
+    let accounts: Result<Vec<Account>, serde_json::Error> =
+        entries.into_iter().map(serde_json::from_value).collect();
+    accounts.map_err(|_| "an entry of it is no account".to_owned())
+}
+
 pub(crate) async fn kept(ctx: &Ctx) -> Result<Vec<Account>, Error> {
     let Some(text) = hosted::secret(ctx, ACCOUNTS).await? else {
         return Ok(Vec::new());
     };
-    unquoted(&text).map_err(|why| invalid(format!("the {ACCOUNTS} secret is not accounts: {why}")))
+    read(&text).map_err(|why| invalid(format!("the {ACCOUNTS} secret is not accounts: {why}")))
 }
 
 pub(crate) async fn keep_all(ctx: &Ctx, accounts: &[Account]) -> Result<(), Error> {
@@ -500,7 +496,6 @@ pub(crate) fn reached(account: &Account, now_ms: u64) -> Reached {
             let value = format!("{}{}", grant.prefix, grant.access);
             headers.push((grant.header.clone(), value));
         }
-        Auth::Kept { .. } => return Reached::Refused(handed::NO_TURNS.to_owned()),
     }
     Reached::Credential(headers)
 }

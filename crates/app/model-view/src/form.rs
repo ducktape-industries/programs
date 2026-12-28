@@ -486,7 +486,7 @@ impl Adding {
             }
             Picked::Node => {
                 let chosen = self.chosen_node(served);
-                let nodes = self.nodes(served);
+                let nodes = served.nodes();
                 nodes.iter().position(|node| Some(node) == chosen.as_ref())
             }
         };

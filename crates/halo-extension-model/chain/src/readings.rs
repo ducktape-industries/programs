@@ -93,8 +93,8 @@ fn check(ctx: &ExecCtx, key: &Key, kept: &Kept) -> Result<(), Error> {
 
 pub(super) fn request_all(ctx: &ExecCtx) -> Result<(), Error> {
     USAGE_ASKED.put(ctx, &ctx.env().height);
-    for provider in handed::providers() {
-        for (key, kept) in ordered(ctx, provider)? {
+    for provider in Provider::ALL {
+        for (key, kept) in ordered(ctx, provider.word())? {
             check(ctx, &key, &kept)?;
         }
     }

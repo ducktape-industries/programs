@@ -1,5 +1,5 @@
 use model_wire::adapt::Provider;
-use model_wire::sign_in::{self, Entry, OFFERINGS, Part};
+use model_wire::sign_in::{self, Entry, OFFERINGS};
 
 #[test]
 fn every_way_is_found_by_its_provider_and_id_and_ids_are_unique() {
@@ -66,8 +66,6 @@ fn a_verifier_is_the_same_whenever_it_is_asked_and_another_for_each_sign_in_and_
     assert_ne!(verifier, sign_in::verifier(&[2; 32], 7));
     let is_allowed = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_');
     assert!(verifier.len() == 43 && verifier.bytes().all(is_allowed));
-    let seat = sign_in::derived(&[1; 32], 7, Part::Seat);
-    assert_ne!(seat, sign_in::derived(&[1; 32], 7, Part::Verifier));
 }
 
 #[test]

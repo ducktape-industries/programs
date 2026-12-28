@@ -12,7 +12,6 @@ use crate::taking;
 
 mod naming;
 mod renewal;
-mod seats;
 mod showing;
 mod signing_in;
 
@@ -402,6 +401,19 @@ fn a_taken_account_replaces_the_one_it_names_and_one_the_chain_dropped_leaves() 
     let (left, gone) = taking::reconciled(kept, &on_node);
     assert_eq!(left, vec![account("openai", "team")]);
     assert_eq!(gone, vec![account("anthropic", "team")]);
+}
+
+#[test]
+fn a_node_reads_its_accounts_past_what_an_earlier_build_kept_for_a_program_it_ran() {
+    let team = account("anthropic", "team");
+    let kept = serde_json::json!([
+        { "name": "plan", "service": "gone", "base": "https://gone.example", "auth": { "kept": { "seat": "5ea7" } } },
+        team,
+    ]);
+    assert_eq!(accounts::read(kept.to_string().as_bytes()), Ok(vec![team]));
+    let odd = serde_json::json!([{ "name": "plan", "base": "https://gone.example", "auth": { "key": "s3cret" } }]);
+    let why = accounts::read(odd.to_string().as_bytes()).unwrap_err();
+    assert!(!why.contains("s3cret"), "{why}");
 }
 
 #[test]
