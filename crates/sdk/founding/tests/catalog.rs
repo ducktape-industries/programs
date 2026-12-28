@@ -106,7 +106,7 @@ fn every_program_that_runs_on_computers_says_what_it_does_there_and_goes_by_its_
         let does = stated.on_a_computer.unwrap_or_else(|| {
             panic!("{program} runs on computers and says nothing of it: Program::ON_A_COMPUTER")
         });
-        if does.serves.is_none() {
+        if !does.has_switch {
             without_a_switch += 1;
             let title = titles.get(founding::name(program).unwrap());
             assert_eq!(Some(&does.title), title, "{program}");

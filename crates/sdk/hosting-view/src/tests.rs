@@ -87,6 +87,7 @@ fn a_node_read_anew_while_its_press_is_out_is_still_the_one_pressed() {
         allowed: Vec::new(),
         refuses,
         computer_lacks: Vec::new(),
+        cannot: Vec::new(),
     };
     let run = Press::Run(node(1, vec![Http], None));
     assert!(run.is_on(&node(1, Vec::new(), None)), "allowed meanwhile");

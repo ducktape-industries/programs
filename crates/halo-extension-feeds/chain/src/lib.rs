@@ -41,7 +41,7 @@ impl Program for Feeds {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Feeds",
         says: "Reads the calendars, news feeds and public lists that people here follow.",
-        serves: None,
+        has_switch: false,
     });
 
     const TABLES: &'static [Table] = state::TABLES;

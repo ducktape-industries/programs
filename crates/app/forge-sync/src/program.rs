@@ -80,7 +80,7 @@ impl Program for ForgeSync {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Repository mirrors",
         says: "Packs repositories for linked networks that keep a copy.",
-        serves: None,
+        has_switch: false,
     });
 
     const TABLES: &'static [::program::schema::Table] = &[

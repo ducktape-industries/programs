@@ -25,7 +25,7 @@ impl Kind for Bucket {
     const ON_A_COMPUTER: OnAComputer = OnAComputer {
         title: "Storage in a bucket",
         says: "Keeps the contents of files in a bucket such as R2 or S3.",
-        serves: None,
+        has_switch: false,
     };
     const GRANTS: &'static [Capability] = &[
         Capability::Http,

@@ -67,7 +67,7 @@ impl Program for Push {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Phone notices",
         says: "Sends notices and calls to phones whose app is closed.",
-        serves: None,
+        has_switch: false,
     });
 
     const TABLES: &'static [program::schema::Table] = &[

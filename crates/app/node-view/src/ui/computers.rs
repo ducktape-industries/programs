@@ -655,7 +655,7 @@ fn may(
         .gap(design::space::XS)
         .child(row.border_b_0().pb_0())
         .children(whom(view, does, index, ladder, theme, cx))
-        .children(why(view, read, computer, does, index, ladder, theme))
+        .children(why(read, computer, does, index, ladder, theme))
 }
 
 fn allows(
@@ -760,7 +760,6 @@ fn whom(
 }
 
 fn why(
-    view: &Nodes,
     read: &Read,
     computer: &Computer,
     does: &Does,
@@ -775,11 +774,8 @@ fn why(
             },
             _,
         ) => words::fails(why),
-        (Stands::Waits { votes, needed }, _) => {
-            words::waits_for_votes(*votes, *needed, &network(view))
-        }
-        (Stands::On { .. } | Stands::Off, Able::Yes) => return None,
-        (Stands::On { .. } | Stands::Off, Able::No(whys)) => {
+        (_, Able::Yes) => return None,
+        (_, Able::No(whys)) => {
             let name = read.name(&computer.key);
             words::cannot(&name, whys, read.is_here(&computer.key))
         }

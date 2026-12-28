@@ -273,14 +273,14 @@ fn step(codes: &Codes<'_>, proposed: Proposed) -> Result<Step, Error> {
 fn powers(codes: &Codes<'_>, name: &str, code: BlobId) -> Result<Vec<halo_contract::Op>, Error> {
     let ctx = codes.ctx;
     let stated = codes.needs(code).ok().flatten().unwrap_or_default();
-    let serves = stated.on_a_computer.and_then(|does| does.serves);
+    let has_switch = stated.on_a_computer.is_some_and(|does| does.has_switch);
     let env = ctx.env();
     let (Some(needs), Ok(halo)) = (stated.halo, env.role(abi::role::HALO)) else {
         return Ok(Vec::new());
     };
     let mut lacking = lacking(ctx, halo, name, needs)?;
     let ruled = ruled_of_owners(ctx, halo, name)?;
-    lacking.extend(halo_contract::unsaid_of_owners(name, serves, ruled));
+    lacking.extend(halo_contract::unsaid_of_owners(name, has_switch, ruled));
     let all_said = lacking.iter().all(|op| halo_contract::allows(op).is_some());
     Ok(match all_said {
         true => lacking,

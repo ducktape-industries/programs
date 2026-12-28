@@ -25,7 +25,7 @@ meeting-view = { path = "../../sdk/meeting-view" }
 programs-contract = { path = "../../system/programs/contract" }
 halo-contract = { path = "../../system/halo/contract" }
 hosting-view = { path = "../../sdk/hosting-view" }
-# whom each thing a computer does serves, as its program states it
+# what each program does on a computer, as its code states it
 program = { path = "../../sdk/program" }
 schedule-view = { path = "../../sdk/schedule-view" }
 # the storages of the network's files, the words any program that runs one speaks, and the seal of a

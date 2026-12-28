@@ -122,6 +122,7 @@ fn halo_answers(
                 allowed: open.clone(),
                 takes: takes.clone(),
             })),
+            Query::Lacks { .. } => Reply::Lacks(Vec::new()),
             Query::Does { .. } => Reply::Does {
                 height: 10,
                 programs: Vec::new(),

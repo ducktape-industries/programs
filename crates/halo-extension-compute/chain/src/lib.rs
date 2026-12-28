@@ -10,7 +10,7 @@ mod tests;
 mod upgrade;
 
 use ::program::kernel::error_from;
-use ::program::requires::{Halo, OnAComputer, Requires, Serves};
+use ::program::requires::{Halo, OnAComputer, Requires};
 use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
@@ -104,9 +104,9 @@ impl Program for Compute {
     };
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
-        title: "Builds and tests",
+        title: "Compute",
         says: "The network's projects are built and tested here, each kept apart from the rest of the computer. One that asks for a toolchain goes to a computer that offers it.",
-        serves: Some(Serves::Everyone),
+        has_switch: false,
     });
 
     const TABLES: &'static [Table] = &joined::<

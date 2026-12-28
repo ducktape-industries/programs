@@ -4,18 +4,12 @@ use futures::future::try_join_all;
 use halo_contract::{
     Asking, Capability, Contract as Halo, Hosting, Op, PlacementId, Removed, ask, asks_to,
 };
-use program::requires::{Serves, StatedOnAComputer};
-use schedule_view::Reader;
-use valset_contract::Contract as Valset;
+use program::requires::StatedOnAComputer;
 use view::Ended;
 use view::methods::Submit;
 use view::prelude::*;
-use vote_view::RoleVote;
-use vote_view::open::{self, Open};
 
-use crate::{motion, reopened, statement};
-
-const GONE: &str = "This computer is not among the network's any more.";
+use crate::statement;
 
 /// The reader's computers, those that ask to be, the accounts the reader lends each of them to, and
 /// what else runs on computers.
@@ -73,13 +67,11 @@ pub struct Does {
     pub program: String,
     pub title: String,
     pub says: String,
-    pub serves: Serves,
     pub for_owners: bool,
     pub stands: Stands,
     pub able: Able,
     /// It works by running any command.
     pub by_command: bool,
-    kept_back: Vec<Capability>,
 }
 
 /// Whether a computer can do what a program needs of it.
@@ -99,11 +91,6 @@ pub enum Stands {
         slot: PlacementId,
         answers: Answers,
         fails: Option<String>,
-    },
-    /// The validators vote on it.
-    Waits {
-        votes: u64,
-        needed: u64,
     },
 }
 
@@ -130,7 +117,6 @@ struct Running {
 struct Switched {
     program: String,
     words: StatedOnAComputer,
-    serves: Serves,
 }
 
 struct Other {
@@ -238,10 +224,10 @@ pub async fn computers(host: Host, account: u64) -> Result<Computers, Error> {
             ..Computers::default()
         });
     }
-    let (running, votes) = futures::try_join!(running(&host), open::read(&host, None))?;
+    let running = running(&host).await?;
     let read = mine
         .into_iter()
-        .map(|node| computer(&host, account, node.key, node.since, &running, &votes));
+        .map(|node| computer(&host, account, node.key, node.since, &running));
     let others = running.others.iter().map(|other| at_work(&host, other));
     let (mine, others) = futures::try_join!(try_join_all(read), try_join_all(others))?;
     Ok(Computers {
@@ -302,15 +288,13 @@ async fn running(host: &Host) -> Result<Running, Error> {
     for (row, stated) in try_join_all(read).await? {
         let runs_on_none = stated.as_ref().is_some_and(|stated| stated.halo.is_none());
         let words = stated.and_then(|stated| stated.on_a_computer);
-        let serves = words.as_ref().and_then(|words| words.serves);
-        match (words, serves) {
-            (Some(words), Some(serves)) => switched.push(Switched {
+        match words {
+            Some(words) if words.has_switch => switched.push(Switched {
                 program: row.program,
                 words,
-                serves,
             }),
-            (None, _) if runs_on_none => {}
-            (words, _) => others.push(Other {
+            None if runs_on_none => {}
+            words => others.push(Other {
                 program: row.program,
                 words,
             }),
@@ -361,7 +345,6 @@ async fn computer(
     key: Vec<u8>,
     since: u64,
     running: &Running,
-    votes: &Open,
 ) -> Result<Option<Computer>, Error> {
     let node = host.query(ask::Beside { key: key.clone() });
     let writes = host.query(ask::Writes { key: key.clone() });
@@ -384,18 +367,16 @@ async fn computer(
                 answers: Answers::of(stands, owner),
                 fails: (stands.unrunnable.clone()).or_else(|| not_allowed(&row.kept_back)),
             },
-            None => waits(votes, &key, program),
+            None => Stands::Off,
         };
         does.push(Does {
             program: program.clone(),
             title: words.title.clone(),
             says: words.says.clone(),
-            serves: stated.serves,
             for_owners: row.for_owners,
             stands,
             able: able(&row.lacks),
             by_command: by_command(program),
-            kept_back: row.kept_back.clone(),
         });
     }
     let is_switched = |program: &String| {
@@ -436,34 +417,21 @@ fn not_allowed(kept_back: &[Capability]) -> Option<String> {
     })
 }
 
-fn able(lacks: &[(Capability, Option<String>)]) -> Able {
+pub(crate) fn each_once(told: impl Iterator<Item = String>) -> Vec<String> {
     let mut whys: Vec<String> = Vec::new();
-    for why in lacks.iter().filter_map(|(_, why)| why.as_ref()) {
-        if !whys.contains(why) {
-            whys.push(why.clone());
+    for why in told {
+        if !whys.contains(&why) {
+            whys.push(why);
         }
     }
+    whys
+}
+
+fn able(lacks: &[(Capability, Option<String>)]) -> Able {
     match lacks.is_empty() {
         true => Able::Yes,
-        false => Able::No(whys),
+        false => Able::No(each_once(lacks.iter().filter_map(|(_, why)| why.clone()))),
     }
-}
-
-fn placed(key: &[u8], program: &str) -> Op {
-    Op::PlaceOn {
-        node: key.to_vec(),
-        program: program.to_owned(),
-        folder: None,
-    }
-}
-
-fn waits(votes: &Open, key: &[u8], program: &str) -> Stands {
-    let motion = abi::encode(&motion(&placed(key, program)));
-    let vote = votes.votes.iter().find(|vote| vote.motion == motion);
-    vote.map_or(Stands::Off, |vote| Stands::Waits {
-        votes: vote.voters.len() as u64,
-        needed: votes.needed,
-    })
 }
 
 async fn sent(host: &Host, op: Op) -> Result<(), String> {
@@ -471,23 +439,13 @@ async fn sent(host: &Host, op: Op) -> Result<(), String> {
     design::failure(&answer).map_or(Ok(()), Err)
 }
 
-fn refused(error: Error) -> String {
-    design::sentence(&error)
-}
-
 pub async fn switch_on(
     host: Host,
-    reader: Reader,
+    owner: u64,
     key: Vec<u8>,
     does: Does,
     named: Vec<u64>,
-    note: String,
 ) -> Result<(), String> {
-    if does.serves == Serves::Everyone {
-        opened(&host, &key, &does.kept_back).await?;
-        return for_everyone(&host, &reader, placed(&key, &does.program), note).await;
-    }
-    let owner = reader.account.unwrap_or_default();
     let callers = match does.for_owners {
         true => Answers::ItsOwners { beside: Vec::new() },
         false => Answers::Named(named),
@@ -511,18 +469,6 @@ async fn hosting(host: &Host, key: &[u8]) -> Result<Option<Hosting>, Error> {
     host.query(ask::Hosting { key: key.to_vec() }).await
 }
 
-async fn opened(host: &Host, key: &[u8], kept_back: &[Capability]) -> Result<(), String> {
-    let hosting = hosting(host, key).await.map_err(refused)?;
-    let hosting = hosting.ok_or_else(|| GONE.to_owned())?;
-    if let Some(why) = reopened(host, key, &hosting.allowed, kept_back).await {
-        return Err(why);
-    }
-    match hosting.chain_places {
-        true => Ok(()),
-        false => sent(host, ruled(key.to_vec(), Rule::NetworkPlaces, true)).await,
-    }
-}
-
 fn ruled(node: Vec<u8>, rule: Rule, allowed: bool) -> Op {
     match rule {
         Rule::NetworkPlaces => Op::Attach {
@@ -542,23 +488,6 @@ fn ruled(node: Vec<u8>, rule: Rule, allowed: bool) -> Op {
 
 pub async fn set_rule(host: Host, node: Vec<u8>, rule: Rule, allowed: bool) -> Result<(), String> {
     sent(&host, ruled(node, rule, allowed)).await
-}
-
-async fn for_everyone(host: &Host, reader: &Reader, op: Op, note: String) -> Result<(), String> {
-    let motion = motion(&op);
-    let voices = schedule_view::voices(host, reader).await.map_err(refused)?;
-    if !voices.is_empty() {
-        let open = schedule_view::motions(host).await.map_err(refused)?;
-        let vote = schedule_view::cast(host, open.waits.vote(motion.clone())).await;
-        match vote.map_err(|undone| undone.why)? {
-            RoleVote::Applied => return Ok(()),
-            RoleVote::Counted { .. } => {}
-            other => return Err(other.message()),
-        }
-    }
-    let asks = valset_contract::Op::Ask { motion, note };
-    let answer = host.ask::<Submit<Valset>>(asks).await;
-    design::failure(&answer).map_or(Ok(()), Err)
 }
 
 /// Whom a program on a computer answers, and the accounts its owner lends every computer of theirs

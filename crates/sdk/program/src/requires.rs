@@ -16,6 +16,9 @@ const FILLS: &str = "fills";
 const EVERY_LINK: &str = "every link";
 const ON_A_COMPUTER: &str = "on a computer";
 const AT_WORK_ON_A_COMPUTER: &str = "at work on a computer";
+/// Whom a program with a switch works for, as [`ON_A_COMPUTER`] ends. Compute's code said 0 there, for
+/// everyone, until December 2026, and still does on a network that has not taken a newer one.
+const FOR_THE_CHOSEN: u8 = 1;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Requires {
@@ -40,22 +43,15 @@ pub struct Halo {
 }
 
 /// What the program's node code does on a computer, in the words a person who may lend theirs reads.
-/// Never what a network calls itself: the words are the same on each one. The title is what its owner
-/// switches on, or the app's own name where `serves` is none and that computer's page has no switch.
+/// Never what a network calls itself: the words are the same on each one.
 #[derive(Clone, Copy, Debug)]
 pub struct OnAComputer {
+    /// What its owner switches on, or the app's own name where there is no switch.
     pub title: &'static str,
     pub says: &'static str,
-    pub serves: Option<Serves>,
-}
-
-/// Whom a computer does it for once its owner switched it on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-pub enum Serves {
-    /// Everyone on the network, so the network agrees to it: halo's vote places it.
-    Everyone,
-    /// The accounts its owner chooses, by name.
-    Chosen,
+    /// Whether a computer's page has a switch for it, which its owner turns on for the accounts they
+    /// choose. What works for the whole network has none: the network runs it on the computers it may.
+    pub has_switch: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -73,7 +69,7 @@ pub struct Stated {
 pub struct StatedOnAComputer {
     pub title: String,
     pub says: String,
-    pub serves: Option<Serves>,
+    pub has_switch: bool,
 }
 
 /// A protocol role the program takes from every linked network, and the op prefix it is told a link by.
@@ -119,7 +115,7 @@ pub fn of<P: Program>() -> Stated {
         on_a_computer: P::ON_A_COMPUTER.map(|does| StatedOnAComputer {
             title: does.title.to_owned(),
             says: does.says.to_owned(),
-            serves: does.serves,
+            has_switch: does.has_switch,
         }),
     }
 }
@@ -162,12 +158,12 @@ pub fn write(stated: &Stated) -> Vec<u8> {
     let every_link = (stated.every_link.iter()).map(|open| (EVERY_LINK, abi::encode(open)));
     let place = id.chain(programs).chain(roles).chain(halo);
     let on_a_computer = stated.on_a_computer.iter();
-    let on_a_computer = on_a_computer.map(|does| match does.serves {
-        Some(serves) => {
-            let words = (&does.title, &does.says, serves);
+    let on_a_computer = on_a_computer.map(|does| match does.has_switch {
+        true => {
+            let words = (&does.title, &does.says, FOR_THE_CHOSEN);
             (ON_A_COMPUTER, abi::encode(&words))
         }
-        None => {
+        false => {
             let words = (&does.title, &does.says);
             (AT_WORK_ON_A_COMPUTER, abi::encode(&words))
         }
@@ -193,13 +189,13 @@ pub fn read(section: &[u8]) -> Result<Stated, Error> {
                 stated.every_link.push(open);
             }
             ON_A_COMPUTER => {
-                let does: (String, String, Serves) =
+                let does: (String, String, u8) =
                     abi::decode(&bytes).map_err(|_| unread("words on a computer"))?;
-                let (title, says, serves) = does;
+                let (title, says, whom) = does;
                 stated.on_a_computer = Some(StatedOnAComputer {
                     title,
                     says,
-                    serves: Some(serves),
+                    has_switch: whom == FOR_THE_CHOSEN,
                 });
             }
             AT_WORK_ON_A_COMPUTER => {
@@ -209,7 +205,7 @@ pub fn read(section: &[u8]) -> Result<Stated, Error> {
                 stated.on_a_computer = Some(StatedOnAComputer {
                     title,
                     says,
-                    serves: None,
+                    has_switch: false,
                 });
             }
             _ => {}
@@ -240,7 +236,7 @@ mod tests {
             on_a_computer: Some(StatedOnAComputer {
                 title: "Bells".into(),
                 says: "It rings here.".into(),
-                serves: Some(Serves::Chosen),
+                has_switch: true,
             }),
         }
     }
@@ -249,7 +245,7 @@ mod tests {
         let on_a_computer = stated().on_a_computer;
         Stated {
             on_a_computer: on_a_computer.map(|does| StatedOnAComputer {
-                serves: None,
+                has_switch: false,
                 ..does
             }),
             ..stated()
@@ -279,6 +275,16 @@ mod tests {
         };
         assert!(kinds(&stated()).contains(&ON_A_COMPUTER.to_owned()));
         assert!(!kinds(&without_a_switch()).contains(&ON_A_COMPUTER.to_owned()));
+    }
+
+    #[test]
+    fn code_that_still_says_it_works_for_everyone_has_no_switch() {
+        let words = ("Bells", "It rings here.", 0u8);
+        let mut statements: Vec<(String, Vec<u8>)> =
+            abi::decode(&write(&without_a_switch())).unwrap();
+        statements.pop();
+        statements.push((ON_A_COMPUTER.into(), abi::encode(&words)));
+        assert_eq!(read(&abi::encode(&statements)).unwrap(), without_a_switch());
     }
 
     #[test]

@@ -40,7 +40,7 @@ impl Program for Email {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Email",
         says: "Receives mail for this network's addresses and passes on what they send.",
-        serves: None,
+        has_switch: false,
     });
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 

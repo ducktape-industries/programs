@@ -82,7 +82,7 @@ impl Program for Rank {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Ranking",
         says: "Asks a ranking service which results matter most, for agents that search.",
-        serves: None,
+        has_switch: false,
     });
 
     const TABLES: &'static [Table] = &joined::<

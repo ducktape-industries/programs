@@ -7,7 +7,7 @@ mod tests;
 mod upgrade;
 
 use ::program::kernel::error_from;
-use ::program::requires::{Halo, OnAComputer, Requires, Serves};
+use ::program::requires::{Halo, OnAComputer, Requires};
 use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
@@ -60,7 +60,7 @@ impl Program for Workspace {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Commands and files",
         says: "Agents run commands on it for anyone they answer, each in a folder of its own. They can use its network, and cannot open your other files.",
-        serves: Some(Serves::Chosen),
+        has_switch: true,
     });
 
     const TABLES: &'static [Table] = &joined::<

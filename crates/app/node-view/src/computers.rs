@@ -5,7 +5,7 @@ use identity_contract::{
     Being, ComputerInvite, Contract as Identity, Op, Reference, Standing, ask,
 };
 use meeting_view::{Meeting, Meets};
-use program::requires::{Serves, StatedOnAComputer};
+use program::requires::StatedOnAComputer;
 use schedule_view::Reader;
 use view::Ended;
 use view::accounts::Found;
@@ -499,15 +499,11 @@ impl Nodes {
                 self.sends(key, Some((switch, false)), off, cx);
             }
             Stands::Off => {
-                let is_on = does.serves == Serves::Chosen;
                 let agents = read.agents.iter().map(|agent| agent.account).collect();
-                let note = words::for_everyone_on(&does.title, &read.name(&key));
-                let reader = self.reader();
-                let to = key.clone();
-                let on = hosting_view::switch_on(host, reader, to, does, agents, note);
-                self.sends(key, Some((switch, is_on)), on, cx);
+                let owner = self.reader().account.unwrap_or_default();
+                let on = hosting_view::switch_on(host, owner, key.clone(), does, agents);
+                self.sends(key, Some((switch, true)), on, cx);
             }
-            Stands::Waits { .. } => {}
         }
     }
 

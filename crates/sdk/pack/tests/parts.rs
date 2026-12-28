@@ -11,7 +11,7 @@ use pack::{
     Built, DESCRIBE_SECTION, SOURCE_SECTION, Source, VIEW_SECTION, WARNING_SECTION, section,
 };
 use parts::{PARTS, SCHEMA};
-use program::requires::{Serves, Stated, StatedHalo, StatedOnAComputer};
+use program::requires::{Stated, StatedHalo, StatedOnAComputer};
 use program::schema::{Calls, Table};
 use program::since;
 use program::tools::Tools;
@@ -328,11 +328,11 @@ fn a_founding_grants_each_programs_node_code_what_its_own_code_states() {
         optional: Vec::new(),
         for_owners: Vec::new(),
     };
-    let on_a_computer = |serves| {
+    let on_a_computer = |has_switch| {
         Some(StatedOnAComputer {
             title: "Bells".into(),
             says: "Bells ring here.".into(),
-            serves: Some(serves),
+            has_switch,
         })
     };
     let bell = Stated {
@@ -344,7 +344,7 @@ fn a_founding_grants_each_programs_node_code_what_its_own_code_states() {
             optional: vec![Capability::Screen],
         }),
         fills: vec!["bells".into()],
-        on_a_computer: on_a_computer(Serves::Everyone),
+        on_a_computer: on_a_computer(false),
         ..Stated::default()
     };
     let chime = Stated {
@@ -353,7 +353,7 @@ fn a_founding_grants_each_programs_node_code_what_its_own_code_states() {
             targets: Vec::new(),
             optional: Vec::new(),
         }),
-        on_a_computer: on_a_computer(Serves::Chosen),
+        on_a_computer: on_a_computer(true),
         ..Stated::default()
     };
     let stated = [

@@ -621,16 +621,6 @@ pub(crate) fn fails(why: &str) -> String {
     format!("It is on, but does not run: {why}.")
 }
 
-pub(crate) fn waits_for_votes(votes: u64, needed: u64, network: &str) -> String {
-    format!(
-        "Waiting for the validators: {votes} of {needed} agreed. Everyone in {network} would use it here, so they decide it together."
-    )
-}
-
-pub(crate) fn for_everyone_on(title: &str, computer: &str) -> String {
-    format!("{title} for everyone, on the computer {computer}")
-}
-
 pub(crate) fn more_apps(others: usize) -> String {
     match others {
         1 => "1 more app uses computers".to_owned(),

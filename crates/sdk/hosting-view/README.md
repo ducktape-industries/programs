@@ -15,18 +15,18 @@ The part of an app that runs on a node, for a view that offers it, as Software d
 - the nodes it runs on (`SlotsOf`), and for each node the reader owns (`NodesOf`) whether it runs
   there (`SlotOf`), who may call it there (`Terms`) and which grants the node does not take
   (`Hosting`), each of those told apart: switched off by its owner on the network, or not accepted
-  by the computer itself (`Mine::computer_lacks`), whose `halo-node.toml` narrows it.
+  by the computer itself (`Mine::computer_lacks`), which told why it cannot (`Mine::cannot`, halo's
+  `Lacks`) or whose `halo-node.toml` narrows it.
 
 `computers` (`src/computer.rs`) answers an account's own computers and those that ask to be its: what
 runs on each, for whom, and what each could run. Which programs that is comes from halo's `GrantsOf`
 rows that the roster still runs, and their words from each one's code
-(`Program::ON_A_COMPUTER`). One that states whom it serves there has a switch on each computer, and what
+(`Program::ON_A_COMPUTER`). One that states a switch has it on each computer, and what
 it does there, for whom and why it cannot is halo's to say (`Does`); any other is `AtWork`, with how many
 computers run it now (`SlotsOf`).
 `switch_on` sends one `PlaceFor`, which allows what the program needs as it places it: for all the
 owner's agents and whom they lend their computers to where the vote lets the program answer them
-(`Does::for_owners`), else for the accounts named alone. One that serves everyone goes by the validators'
-vote, letting the chain place on the computer first (`Attach`). `Computer::rules` is what the owner allows
+(`Does::for_owners`), else for the accounts named alone. `Computer::rules` is what the owner allows
 there whatever program asks, read from `Hosting`, and `set_rule` switches each: `Attach`, and `ChangeAllowed` of
 the shell. `answer` changes whom a slot answers, and
 whom the owner's computers are lent to (`LendTo`), sending only what differs; `switch_off` takes a slot
@@ -60,7 +60,8 @@ On a node whose owner has not allowed a grant the app needs, `Press::Run` sends 
 `ChangeAllowed` first, which switches on what the app needs and nothing else, for every app on that node.
 A halo that does not read it is sent `Allow` with all the node allows and what the app needs.
 The section says so over the button, as connect-view does. Where the computer itself does not accept the
-grant, which no op changes, there is no button: the section says what to add to its `halo-node.toml`.
+grant, which no op changes, there is no button: the section says what the computer told of why, or, where
+it told nothing, what to add to its `halo-node.toml`.
 
 `lacks` answers the row of a program whose code asks for more on a node than this network allows it
 there, and nothing where none is missing: `Row::asks` says what is missing in plain words, and

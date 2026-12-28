@@ -44,7 +44,7 @@ fn follows() -> MockHost {
         on_a_computer: Some(requires::StatedOnAComputer {
             title: "Commands".into(),
             says: "Agents run commands on it.".into(),
-            serves: Some(requires::Serves::Chosen),
+            has_switch: true,
         }),
         ..on_nodes.clone()
     };

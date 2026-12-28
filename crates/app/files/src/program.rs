@@ -42,7 +42,7 @@ impl Program for Files {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Files",
         says: "Searches inside sealed folders for those who can open them.",
-        serves: None,
+        has_switch: false,
     });
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {

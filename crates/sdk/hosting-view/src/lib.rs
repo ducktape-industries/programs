@@ -45,6 +45,8 @@ pub struct Mine {
     pub allowed: Vec<Capability>,
     pub refuses: Vec<Capability>,
     pub computer_lacks: Vec<Capability>,
+    /// Why the computer cannot do what it lacks, as it told; none where its own settings leave it out.
+    pub cannot: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -196,19 +198,32 @@ async fn mine(
         let stands = rows.into_iter().find(|row| row.program == program);
         let stands = stands.and_then(|row| row.stands);
         let lacks = |grant: &&Capability| !hosting.takes.contains(grant);
+        let computer_lacks: Vec<Capability> = (asks.iter().filter(lacks).copied())
+            .filter(|grant| hosting.allowed.contains(grant))
+            .collect();
+        let cannot = match computer_lacks.is_empty() {
+            true => Vec::new(),
+            false => cannot(host, &node.key, &computer_lacks).await?,
+        };
         Ok::<_, Error>(Some(Mine {
             slot,
             answers: stands.map(|stands| Answers::of(&stands, account)),
             by_vote: passes && hosting.chain_places,
             refuses: asks.iter().filter(lacks).copied().collect(),
-            computer_lacks: (asks.iter().filter(lacks).copied())
-                .filter(|grant| hosting.allowed.contains(grant))
-                .collect(),
+            computer_lacks,
+            cannot,
             allowed: hosting.allowed,
             key: node.key,
         }))
     });
     Ok(try_join_all(mine).await?.into_iter().flatten().collect())
+}
+
+async fn cannot(host: &Host, key: &[u8], lacks: &[Capability]) -> Result<Vec<String>, Error> {
+    let told = halo_contract::ask::Lacks { key: key.to_vec() };
+    let told = host.query(told).await?.into_iter();
+    let whys = told.filter(|(grant, _)| lacks.contains(grant));
+    Ok(computer::each_once(whys.map(|(_, why)| why)))
 }
 
 async fn passes_alone(host: &Host, voices: u64) -> Result<bool, Error> {
@@ -253,8 +268,8 @@ async fn beside(host: &Host, program: &str, stated: Stated) -> Result<Row, Error
     let optional = optional(host, program).await?;
     let lacks = match stated.halo {
         Some(needs) => {
-            let serves = stated.on_a_computer.and_then(|does| does.serves);
-            let unsaid = unsaid_of_owners(program, serves, of_owners(host, program).await?);
+            let has_switch = stated.on_a_computer.is_some_and(|does| does.has_switch);
+            let unsaid = unsaid_of_owners(program, has_switch, of_owners(host, program).await?);
             let mut lacks = lacking(program, needs, kept.clone(), optional.clone());
             lacks.extend(unsaid);
             lacks

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use borsh::BorshDeserialize;
 use halo_contract::{Genesis, Grants};
-use program::requires::{self, Serves, Stated};
+use program::requires::{self, Stated};
 use toml::{Table, Value};
 
 use crate::catalog::{self, Offer, Said};
@@ -148,7 +148,7 @@ pub fn granted(lanes: Genesis, stated: &[(String, Stated)]) -> Result<Genesis> {
             genesis.optional.push((id.clone(), halo.optional));
         }
         let does = stated.on_a_computer.as_ref();
-        if does.is_some_and(|does| does.serves == Some(Serves::Chosen)) {
+        if does.is_some_and(|does| does.has_switch) {
             genesis.for_owners.push((id.clone(), true));
         }
     }

@@ -45,7 +45,7 @@ impl Program for Egress {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Egress",
         says: "Talks to websites and other services for apps and agents.",
-        serves: None,
+        has_switch: false,
     });
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {

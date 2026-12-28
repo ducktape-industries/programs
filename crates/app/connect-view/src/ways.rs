@@ -330,6 +330,7 @@ mod tests {
             allowed: Vec::new(),
             refuses: Vec::new(),
             computer_lacks: Vec::new(),
+            cannot: Vec::new(),
         }
     }
 

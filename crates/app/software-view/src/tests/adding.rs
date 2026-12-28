@@ -417,6 +417,7 @@ struct Hosting {
     rank: Option<Vec<Capability>>,
     takes: Vec<Capability>,
     barred: Vec<Capability>,
+    told: Vec<(Capability, String)>,
     chain_places: bool,
     slot: Option<Vec<u64>>,
     more_nodes: u8,
@@ -502,6 +503,7 @@ fn hosting(cx: &TestAppContext, hosting: Hosting) {
                 allowed: [hosting.takes.clone(), hosting.barred.clone()].concat(),
                 takes: hosting.takes.clone(),
             })),
+            Query::Lacks { .. } => Reply::Lacks(hosting.told.clone()),
             Query::Does { .. } => {
                 let stands = halo::Stands {
                     id: 4,
@@ -747,16 +749,22 @@ fn a_halo_that_reads_no_change_is_sent_all_its_node_allows_as_an_app_is_run_ther
 
 #[test]
 fn an_app_the_computer_does_not_accept_says_what_to_change_there() {
-    let on = Hosting {
+    let on = |told| Hosting {
         chat: Some(vec![Capability::Submit, Capability::Screen]),
         takes: CALLS_OUT.to_vec(),
         barred: vec![Capability::Screen],
+        told,
         ..Hosting::default()
     };
-    let cx = chat_on_a_node(false, on, false);
-    let says = "Your node's computer does not accept what this app asks for. To run it there, add screen to accepts in that computer's halo-node.toml and start it again.";
-    assert!(cx.has_text(says), "{:?}", cx.texts());
-    assert!(cx.find(&press_id()).is_none(), "{:?}", cx.texts());
+    let narrowed = "Your node's computer does not accept what this app asks for. To run it there, add screen to accepts in that computer's halo-node.toml and start it again.";
+    let unable = "Your node's computer cannot run it yet: it has no screen. Once that is put right, start your node there again.";
+    let why = |grant| (grant, "it has no screen".to_owned());
+    let told = [Capability::Screen, Capability::Input].map(why).to_vec();
+    for (told, says) in [(Vec::new(), narrowed), (told, unable)] {
+        let cx = chat_on_a_node(false, on(told), false);
+        assert!(cx.has_text(says), "{:?}", cx.texts());
+        assert!(cx.find(&press_id()).is_none(), "{:?}", cx.texts());
+    }
 }
 
 #[test]

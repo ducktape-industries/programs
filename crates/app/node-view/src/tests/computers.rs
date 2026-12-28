@@ -8,9 +8,8 @@ use abi::open::Open;
 use crosspond_contract::{Contract as Crosspond, Reply as Linked};
 use halo_contract as contract;
 use halo_contract::{Asking, Capability, Contract as Halo, Coordinator, Op};
-use program::requires::{self, Serves, Stated, StatedHalo, StatedOnAComputer};
+use program::requires::{self, Stated, StatedHalo, StatedOnAComputer};
 use programs::{Entry, Programs};
-use valset::{Motion, Voted};
 use view::methods::{
     BlobSection, ChainDoor, DeviceInvite, HaloAt, HaloDoor, HostRoute, HostSession, InviteCreate,
     InviteDevice, LinkPlace, ProgramDescribe, Sectioned, Session, Submit, Submitted,
@@ -75,8 +74,6 @@ struct World {
     validators: Vec<Vec<u8>>,
     residents: Vec<Vec<u8>>,
     machines: Vec<Machine>,
-    waiting: Vec<(Motion, Vec<Vec<u8>>)>,
-    asked: Vec<(Motion, String)>,
     refuses: Option<String>,
     pages: usize,
     here: Option<Vec<u8>>,
@@ -142,20 +139,16 @@ fn needs(program: &str) -> Vec<Capability> {
 }
 
 fn says(program: &str) -> Option<StatedOnAComputer> {
-    let (title, says, serves) = match program {
-        SHELL => (
-            "Commands",
-            "Agents run commands on it.",
-            Some(Serves::Chosen),
-        ),
-        TESTS => ("Tests", "Projects are tested here.", Some(Serves::Everyone)),
-        LETTERS => ("Letters", "Carries letters between networks.", None),
+    let (title, says) = match program {
+        SHELL => ("Commands", "Agents run commands on it."),
+        TESTS => ("Tests", "Projects are tested here."),
+        LETTERS => ("Letters", "Carries letters between networks."),
         _ => return None,
     };
     Some(StatedOnAComputer {
         title: title.into(),
         says: says.into(),
-        serves,
+        has_switch: program == SHELL,
     })
 }
 
@@ -420,16 +413,7 @@ fn valset_answers(world: &World, query: valset::Query) -> valset::Reply {
         }),
         valset::Query::Waiting { .. } => valset::Reply::Waiting {
             needed: 2,
-            page: page(
-                (world.waiting.iter())
-                    .map(|(motion, voters)| {
-                        abi::open::Open::of(&valset::Waiting {
-                            motion: abi::open::Open::of(motion),
-                            voters: voters.clone(),
-                        })
-                    })
-                    .collect(),
-            ),
+            page: page(Vec::new()),
         },
         valset::Query::Asked { .. } => valset::Reply::Asked(page(Vec::new())),
         other => panic!("unexpected query: {other:?}"),
@@ -490,43 +474,9 @@ fn opens_with(
         .handle::<Query<Halo>>(move |query| Ok(halo_answers(&halos.borrow(), query)));
     cx.host()
         .handle::<Query<Valset>>(move |query| Ok(valset_answers(&votes.borrow(), query)));
-    let (halos, votes) = (world.clone(), world.clone());
+    let halos = world.clone();
     cx.host()
         .handle::<Submit<Halo>>(move |op| Ok(halo_applies(&mut halos.borrow_mut(), op)));
-    cx.host().handle::<Submit<Valset>>(move |op| {
-        let mut world = votes.borrow_mut();
-        match op {
-            valset::Op::Vote(motion) => world.waiting.push((motion, vec![THIS.to_vec()])),
-            valset::Op::Ask { motion, note } => world.asked.push((motion, note)),
-            other => panic!("not a vote of the page: {other:?}"),
-        }
-        let counted = Voted::Counted {
-            votes: 1,
-            needed: 2,
-        };
-        Ok(applied(abi::encode(&counted)))
-    });
-    cx.host().handle::<ChainTx>(|_| {
-        let vote = Receipt {
-            program: valset::PROGRAM.into(),
-            outcome: Outcome::Applied {
-                output: abi::encode(&Voted::Counted {
-                    votes: 1,
-                    needed: 2,
-                }),
-            },
-            events: vec![],
-            nested: vec![],
-        };
-        Ok(Some(Located {
-            tx: Tx {
-                target: valset::PROGRAM.into(),
-                receipt: Some(vote),
-                ..Tx::default()
-            },
-            ..Located::default()
-        }))
-    });
     cx.host().handle::<ProgramDescribe>(|(program, op)| {
         Ok(Some(match program == contract::PROGRAM {
             true => halo::describe(&abi::decode(&op).unwrap()),
@@ -840,7 +790,7 @@ fn the_computer_that_runs_the_line_opens_by_itself_and_nothing_runs_on_it() {
         cx.texts()
     );
     assert!(cx.has_text("Nothing on yet"));
-    assert!(!is_on(&cx, "nodes-may-0") && !is_on(&cx, "nodes-may-1"));
+    assert!(!is_on(&cx, "nodes-may-0"));
     assert!(sent(&cx).is_empty());
     click(&mut cx, "nodes-add-computer");
     let made = cx.host().requests::<InviteDevice>().len();
@@ -1051,81 +1001,30 @@ fn whom_it_answers_is_chosen_by_name_and_only_what_changed_is_sent() {
 }
 
 #[test]
-fn what_everyone_would_use_is_voted_and_the_other_validators_are_asked() {
-    let (mut cx, world) = opens(&THIS, vec![shed()]);
-    click(&mut cx, &row(SHED));
-    click(&mut cx, "nodes-may-1");
-    let attach = Op::Attach {
-        node: SHED.to_vec(),
-        attached: true,
-    };
-    assert_eq!(sent(&cx), [attach], "its owner places nothing for everyone");
-    let place = Op::PlaceOn {
-        node: SHED.to_vec(),
-        program: TESTS.into(),
-        folder: None,
-    };
-    let motion = hosting_view::motion(&place);
-    assert_eq!(world.borrow().waiting[0].0, motion);
-    let asked = (
-        motion,
-        "Tests for everyone, on the computer shed".to_owned(),
-    );
-    assert_eq!(world.borrow().asked, [asked]);
-    assert!(
-        shows(&cx, "Waiting for the validators: 1 of 2 agreed."),
-        "{:?}",
-        cx.texts()
-    );
-    assert!(!is_on(&cx, "nodes-may-1"));
-}
-
-#[test]
-fn a_reader_with_no_vote_only_asks_the_validators() {
-    let (mut cx, world) = opens(&[9; 32], vec![shed()]);
-    click(&mut cx, &row(SHED));
-    click(&mut cx, "nodes-may-1");
-    assert!(world.borrow().waiting.is_empty());
-    assert_eq!(world.borrow().asked.len(), 1);
-}
-
-#[test]
 fn a_computer_that_cannot_do_it_says_what_is_missing_and_is_not_switched_on() {
     let mut lacks = shed();
-    lacks.lacks = vec![(Capability::Process, "bubblewrap is not installed".into())];
+    lacks.lacks = vec![(Capability::Shell, "its kernel confines nothing".into())];
     let (mut cx, _) = opens(&THIS, vec![lacks]);
     click(&mut cx, &row(SHED));
     assert!(
-        shows(&cx, "shed cannot do this yet: bubblewrap is not installed."),
+        shows(&cx, "shed cannot do this yet: its kernel confines nothing."),
         "{:?}",
         cx.texts()
     );
     assert!(shows(&cx, "run the line there again"));
-    assert_eq!(cx.interactivity("nodes-may-1").aria.disabled, Some(true));
-    assert_ne!(cx.interactivity("nodes-may-0").aria.disabled, Some(true));
-
-    let mut unconfining = shed();
-    let why = |grant| (grant, "its kernel confines nothing".to_owned());
-    unconfining.lacks = [Capability::Process, Capability::Shell].map(why).to_vec();
-    let (mut cx, _) = opens(&THIS, vec![unconfining]);
-    click(&mut cx, &row(SHED));
-    for each in ["nodes-may-0", "nodes-may-1"] {
-        assert_eq!(cx.interactivity(each).aria.disabled, Some(true));
-        let why = texts_of(&cx, &format!("{each}-why"));
-        assert!(why[0].contains("its kernel confines nothing"), "{why:?}");
-    }
+    assert_eq!(cx.interactivity("nodes-may-0").aria.disabled, Some(true));
 }
 
 #[test]
 fn a_computer_that_has_not_said_why_it_cannot_is_given_no_reason() {
     let mut silent = shed();
-    silent.lacks = vec![(Capability::Process, "bubblewrap is not installed".into())];
+    silent.lacks = vec![(Capability::Shell, "its kernel confines nothing".into())];
     silent.says_why = false;
     let (mut cx, _) = opens(&THIS, vec![silent]);
     click(&mut cx, &row(SHED));
-    let told = texts_of(&cx, "nodes-may-1-why");
+    let told = texts_of(&cx, "nodes-may-0-why");
     assert_eq!(told, ["shed cannot do this yet, and has not said why."]);
-    assert_eq!(cx.interactivity("nodes-may-1").aria.disabled, Some(true));
+    assert_eq!(cx.interactivity("nodes-may-0").aria.disabled, Some(true));
 }
 
 #[test]
@@ -1169,23 +1068,24 @@ fn what_is_on_and_does_not_run_says_so_and_goes_off_at_a_press() {
 
 #[test]
 fn what_is_on_and_lost_what_it_needs_stays_on_and_names_what_is_missing() {
-    let slot = |program: &str| slot(3, program, Some(vec![READER]));
+    let on = || vec![slot(3, SHELL, Some(vec![READER]))];
     let mut lacks = shed();
-    lacks.slots = vec![slot(TESTS)];
-    lacks.lacks = vec![(Capability::Process, "bubblewrap is not installed".into())];
+    lacks.allowed.push(Capability::Shell);
+    lacks.slots = on();
+    lacks.lacks = vec![(Capability::Shell, "its kernel confines nothing".into())];
     let mut barred = studio();
     barred.owner = Some(READER);
-    barred.slots = vec![slot(SHELL)];
+    barred.slots = on();
     let (mut cx, _) = opens(&THIS, vec![lacks, barred]);
-    let why = |cx: &TestAppContext, index: usize| texts_of(cx, &format!("nodes-may-{index}-why"));
+    let why = |cx: &TestAppContext| texts_of(cx, "nodes-may-0-why");
     click(&mut cx, &row(SHED));
-    assert!(is_on(&cx, "nodes-may-1"));
-    let missing = "shed cannot do this yet: bubblewrap is not installed.";
-    assert!(why(&cx, 1)[0].starts_with(missing), "{:?}", why(&cx, 1));
+    assert!(is_on(&cx, "nodes-may-0"));
+    let missing = "shed cannot do this yet: its kernel confines nothing.";
+    assert!(why(&cx)[0].starts_with(missing), "{:?}", why(&cx));
     click(&mut cx, &row(STUDIO));
     assert!(is_on(&cx, "nodes-may-0"));
     let off = "It is on, but does not run: you do not allow it to run any command as the person who opened the app there. Switch it off and on again to allow that.";
-    assert_eq!(why(&cx, 0), [off]);
+    assert_eq!(why(&cx), [off]);
 }
 
 #[test]
@@ -1198,9 +1098,13 @@ fn what_else_runs_on_computers_is_said_in_place_and_opens_in_software() {
     click(&mut cx, &row(SHED));
     assert_eq!(
         texts_of(&cx, "nodes-more-apps"),
-        ["2 more apps use computers"]
+        ["3 more apps use computers"]
     );
     assert!(cx.find(&app(LETTERS)).is_none(), "folded until it is asked");
+    assert!(
+        cx.find("nodes-may-1").is_none(),
+        "what works for the whole network has no switch of its own"
+    );
     click(&mut cx, "nodes-more-apps");
     assert_eq!(
         texts_of(&cx, &app(LETTERS)),
@@ -1212,10 +1116,6 @@ fn what_else_runs_on_computers_is_said_in_place_and_opens_in_software() {
         "older code says nothing of itself"
     );
     assert!(cx.find(&app(GONE)).is_none(), "its code runs on none now");
-    assert!(
-        cx.find("nodes-may-2").is_none(),
-        "none of them has a switch"
-    );
     click(&mut cx, &app(LETTERS));
     let opened = cx.host().visited(LinkPlace::Here);
     let software = "duck://workshop-0a1b2c3d/@ducktape-industries/updates/example/letters";
@@ -1253,7 +1153,6 @@ fn whether_the_network_runs_apps_there_is_the_readers_to_switch() {
         cx.texts()
     );
     assert!(is_on(&cx, "nodes-allow-network"));
-    assert!(cx.has_text("For everyone in Workshop"));
     let attach = |attached| Op::Attach {
         node: SHED.to_vec(),
         attached,
@@ -1262,7 +1161,6 @@ fn whether_the_network_runs_apps_there_is_the_readers_to_switch() {
     assert_eq!(sent(&cx), [attach(false)]);
     assert!(!is_on(&cx, "nodes-allow-network"));
     assert!(shows(&cx, "Only you run apps there."), "{:?}", cx.texts());
-    assert!(!cx.has_text("For everyone in Workshop"));
     assert!(
         cx.has_text("For all your agents, new ones too"),
         "what answers every agent of the reader's still does"
@@ -1270,6 +1168,21 @@ fn whether_the_network_runs_apps_there_is_the_readers_to_switch() {
     click(&mut cx, "nodes-allow-network");
     assert_eq!(sent(&cx), [attach(false), attach(true)]);
     assert!(is_on(&cx, "nodes-allow-network"));
+}
+
+#[test]
+fn what_answered_everyone_answers_the_reader_alone_once_the_network_runs_none_there() {
+    let everyones = Machine {
+        slots: vec![slot(3, SHELL, None)],
+        ..lends_all()
+    };
+    let (mut cx, _) = opens(&THIS, vec![everyones]);
+    click(&mut cx, &row(SHED));
+    assert!(is_on(&cx, "nodes-may-0"));
+    assert!(cx.has_text("For everyone in Workshop"), "{:?}", cx.texts());
+    click(&mut cx, "nodes-allow-network");
+    assert!(!cx.has_text("For everyone in Workshop"));
+    assert!(is_on(&cx, "nodes-may-0"), "it stays the reader's");
 }
 
 #[test]
@@ -1288,7 +1201,10 @@ fn an_app_runs_any_command_only_where_the_reader_allows_it() {
     assert_eq!(sent(&cx), [bars]);
     assert!(!is_on(&cx, "nodes-allow-command"));
     assert!(!is_on(&cx, "nodes-may-0"));
-    assert!(is_on(&cx, "nodes-may-1"), "what needs no command stays");
+    click(&mut cx, "nodes-more-apps");
+    let on = |program: &str| texts_of(&cx, &format!("nodes-app-{program}"))[1].clone();
+    assert_eq!(on(LETTERS), "No computer");
+    assert_eq!(on(TESTS), "1 computer", "what needs no command stays");
     let needs = "Commands needs it, and turns it on by itself.";
     assert!(shows(&cx, needs), "{:?}", cx.texts());
     click(&mut cx, "nodes-may-0");

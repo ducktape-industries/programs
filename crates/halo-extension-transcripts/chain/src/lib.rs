@@ -80,7 +80,7 @@ impl Program for Transcripts {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Voice to text",
         says: "Writes down what voice messages say.",
-        serves: None,
+        has_switch: false,
     });
 
     const TABLES: &'static [Table] =

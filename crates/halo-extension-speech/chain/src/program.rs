@@ -43,7 +43,7 @@ impl Program for Speech {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Voice",
         says: "Starts voice talks between a person and an agent.",
-        serves: None,
+        has_switch: false,
     });
 
     fn tools() -> Tools {

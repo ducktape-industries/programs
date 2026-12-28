@@ -52,7 +52,7 @@ impl Program for Secrets {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Secrets",
         says: "Keeps the passwords and keys people stored.",
-        serves: None,
+        has_switch: false,
     });
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
     const WALKS: &'static [&'static str] =

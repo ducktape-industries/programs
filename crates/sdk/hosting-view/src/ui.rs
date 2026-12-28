@@ -203,6 +203,13 @@ fn opens(node: &Mine) -> Option<String> {
 }
 
 fn barred(node: &Mine) -> String {
+    if !node.cannot.is_empty() {
+        let whys = node.cannot.join(". ");
+        let whys = whys.trim_end_matches('.');
+        return format!(
+            "Your node's computer cannot run it yet: {whys}. Once that is put right, start your node there again."
+        );
+    }
     let lacks = node.computer_lacks.iter().map(|grant| grant.as_str());
     let lacks = lacks.collect::<Vec<_>>().join(", ");
     format!(

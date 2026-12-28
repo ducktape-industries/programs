@@ -17,7 +17,7 @@ impl Kind for Shelf {
     const ON_A_COMPUTER: OnAComputer = OnAComputer {
         title: "Shelf",
         says: "Keeps bodies on a shelf there.",
-        serves: None,
+        has_switch: false,
     };
     const GRANTS: &'static [Capability] = &[];
 

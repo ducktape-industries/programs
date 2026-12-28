@@ -258,7 +258,7 @@ impl Program for Model {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Models",
         says: "Keeps the AI accounts and calls their models for the agents.",
-        serves: None,
+        has_switch: false,
     });
 
     const TABLES: &'static [Table] = &joined::<

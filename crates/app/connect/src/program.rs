@@ -45,7 +45,7 @@ impl Program for Connect {
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Outside agents",
         says: "Lets Claude, ChatGPT and other products work here.",
-        serves: None,
+        has_switch: false,
     });
     const TABLES: &'static [::program::schema::Table] = TABLES;
 

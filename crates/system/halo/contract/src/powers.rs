@@ -1,6 +1,6 @@
 //! What an app's code asks of the nodes that run it beyond what the vote let it do there: the ops that
 //! would let it, and what each lets, in words.
-use program::requires::{Serves, StatedHalo};
+use program::requires::StatedHalo;
 
 use crate::{Capability, Grants, Op, asks_to};
 
@@ -41,12 +41,11 @@ pub fn lacking(
 
 pub fn unsaid_of_owners(
     program: &str,
-    serves: Option<Serves>,
+    has_switch: bool,
     ruled: Option<Option<bool>>,
 ) -> Option<Op> {
     let says_nothing = ruled == Some(None);
-    let is_the_owners = serves == Some(Serves::Chosen);
-    (says_nothing && is_the_owners).then(|| Op::ForOwners {
+    (says_nothing && has_switch).then(|| Op::ForOwners {
         program: program.to_owned(),
         starts: Some(true),
     })

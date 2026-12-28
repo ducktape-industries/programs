@@ -16,7 +16,7 @@ impl Kind for Folder {
     const ON_A_COMPUTER: OnAComputer = OnAComputer {
         title: "Storage in a folder",
         says: "Keeps the contents of files in a folder on that computer.",
-        serves: None,
+        has_switch: false,
     };
     const GRANTS: &'static [Capability] = &[
         Capability::Workdir,
