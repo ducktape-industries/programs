@@ -2221,7 +2221,9 @@ before its own Notifications and Settings, hands the picked place's route to the
 leaves the dock the app's own. The validators' program's view names one whose route is `settings`: the
 network's settings, which a press in the app's own Settings opens there; route and icon with no space or comma, the label one line with no
 comma, or the build fails); then `SHORTCUTS`, one JSON list or empty for none
-(`manifest::shortcuts`, since level 112: "The person's shortcuts" above); the line list is
+(`manifest::shortcuts`, since level 112: "The person's shortcuts" above); then `STARTS`, the link path a network's first
+window opens while the view's program fills the `sidebar` role, or empty for none
+(`manifest::starts`, since level 118; a host before it opens rooms by itself); the line list is
 `manifest::LINES`, part of `schema.txt`).
 
 `export_view!(View, dress)` exports a view that several crates draw differently: `dress` is a

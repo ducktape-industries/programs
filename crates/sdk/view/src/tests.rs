@@ -741,7 +741,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(
         std::str::from_utf8(&bytes).unwrap(),
         format!(
-            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,\nchat/room,\n\n1\ndesk icons/house.svg Desk,\n{}\n",
+            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,\nchat/room,\n\n1\ndesk icons/house.svg Desk,\n{}\n\n",
             wire::WIRE_LEVEL,
             r#"[{"act":"bold"},{"id":"pen","name":[["en","Pen"],["ko","펜"]],"keys":["d"],"typing":false}]"#
         )
@@ -831,6 +831,7 @@ const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
         doorless: false,
         places: &[],
         shortcuts: &[],
+        starts: "",
     }
 }
 
@@ -917,6 +918,27 @@ const DESK: crate::Manifested = placing(&[
         name: "All resources",
     },
 ]);
+
+const OPENS_ON_CHAT: crate::Manifested = {
+    let mut manifested = manifested(design::rem(300.), None);
+    manifested.starts = "@ducktape-industries/chat";
+    manifested
+};
+
+#[test]
+fn a_view_says_what_a_first_window_opens() {
+    let bytes = OPENS_ON_CHAT.bytes::<{ OPENS_ON_CHAT.encoded_len() }>();
+    let text = std::str::from_utf8(&bytes).unwrap();
+    let starts = wire::manifest::starts(text);
+    assert_eq!(starts.as_deref(), Some("@ducktape-industries/chat"));
+    let says_nothing = DESK.bytes::<{ DESK.encoded_len() }>();
+    let says_nothing = std::str::from_utf8(&says_nothing).unwrap();
+    assert_eq!(wire::manifest::starts(says_nothing), None);
+    assert_eq!(
+        wire::manifest::starts("ducktape.view.manifest\nSized\n"),
+        None
+    );
+}
 
 #[test]
 fn a_view_lists_its_places_on_their_line() {

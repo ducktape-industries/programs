@@ -2380,6 +2380,7 @@ dependencies = [
  "mls-groups",
  "notifications-contract",
  "program",
+ "resource-path",
  "serde",
  "sha2 0.10.9",
  "store",
@@ -7281,8 +7282,10 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "ducklink",
  "error",
  "futures",
+ "identity-contract",
  "mls-member",
  "seal",
  "view",
@@ -7312,8 +7315,6 @@ dependencies = [
 name = "mls-view"
 version = "0.1.0"
 dependencies = [
- "borsh",
- "ducklink",
  "error",
  "futures",
  "identity",
@@ -7322,7 +7323,6 @@ dependencies = [
  "mls-keys",
  "mls-member",
  "program",
- "seal",
  "view",
 ]
 
@@ -9804,6 +9804,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "resource-path"
+version = "0.1.0"
+
+[[package]]
 name = "rfc6979"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10820,6 +10824,8 @@ dependencies = [
  "access",
  "attribution",
  "borsh",
+ "chat",
+ "chat-contract",
  "conversations",
  "conversations-contract",
  "ducklink",
@@ -10835,6 +10841,8 @@ dependencies = [
  "newest-view",
  "notifications-contract",
  "ownership",
+ "profile",
+ "profile-contract",
  "program",
  "programs",
  "programs-contract",

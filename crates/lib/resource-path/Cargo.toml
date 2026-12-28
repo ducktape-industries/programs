@@ -1,0 +1,5 @@
+[package]
+name = "resource-path"
+version.workspace = true
+edition.workspace = true
+license.workspace = true

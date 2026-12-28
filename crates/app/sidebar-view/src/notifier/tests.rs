@@ -5,8 +5,11 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use abi::open::Open;
-use attribution::{Actor, Attribution, Cause, Filed, Object, Reason, Source, Told};
-use view::methods::{HostSession, Hosted, Query as Ask, Session, StoreGet, StoreSet};
+use attribution::{Actor, Attribution, Cause, Object, Reason, Source, Told};
+use conversations::Conversations;
+use view::methods::{
+    HostSession, Hosted, NoticeOfChange, Query as Ask, Session, StoreGet, StoreSet,
+};
 use view::testing::TestNotifier;
 
 use NoticeNews::{New, Past, Received};
@@ -110,6 +113,7 @@ struct World {
     received: Rc<Cell<Option<u64>>>,
     taken_back: Rc<RefCell<BTreeSet<u64>>>,
     words_held: Rc<Cell<bool>>,
+    threads: Rc<RefCell<BTreeMap<String, u64>>>,
 }
 
 impl World {
@@ -188,6 +192,16 @@ impl World {
             let held = words_held.get() && matches!(query, attribution::Query::Told { .. });
             (!held).then(|| answered(query))
         });
+        let threads = self.threads.clone();
+        host.handle::<Ask<Conversations>>(move |query| match query {
+            conversations::Query::MessageById { message_id } => {
+                let mut row = conversations::MsgRow::by(conversations::Principal::Account(8));
+                row.thread = threads.borrow().get(&message_id).copied();
+                row.message_id = message_id;
+                Ok(conversations::Reply::Message(Some(row)))
+            }
+            other => panic!("the notifier asked conversations {other:?}"),
+        });
         notifier
     }
 
@@ -219,7 +233,7 @@ fn words(change: &Change) -> Words {
     Words {
         title: title.into(),
         body: change.reason.said(),
-        link: None,
+        link: Some(format!("@{}/{}", change.source.program, object.id())),
         filed: (program != RELEASES).then(|| Filed {
             program: program.into(),
             item: item.into(),
@@ -248,7 +262,7 @@ fn a_first_run_logs_what_is_live_without_a_banner_and_keeps_where_it_read_to() {
         .borrow_mut()
         .extend([assigned(4), mention(6, Actor::Account(8), Kind::Added)]);
     let cx = started(&world);
-    let posted = cx.host().requests::<NotifyTold>();
+    let posted = cx.host().requests::<NotifyFiled>();
     let seqs: Vec<u64> = posted.iter().map(|notice| notice.seq).collect();
     assert_eq!(seqs, [4, 6]);
     assert!(posted.iter().all(|notice| notice.news == Past));
@@ -294,33 +308,51 @@ fn away() -> view::host::Error {
     view::host::Error::new(refusal::NOT_CONNECTED, "the node is away")
 }
 
+fn taken_down(cx: &TestNotifier<SidebarNotices>) -> Vec<String> {
+    let taken = cx.host().requests::<NotifyUnfiled>().into_iter();
+    taken
+        .map(|taken| {
+            assert_eq!(taken.account, READER);
+            taken.tag
+        })
+        .collect()
+}
+
 fn handed_seqs(cx: &TestNotifier<SidebarNotices>) -> Vec<u64> {
-    let posted = cx.host().requests::<NotifyTold>();
+    let posted = cx.host().requests::<NotifyFiled>();
     posted.iter().map(|notice| notice.seq).collect()
 }
 
 #[test]
-fn a_mention_is_worded_with_its_conversation_and_left_for_the_host_to_name() {
+fn a_mention_is_filed_whole_with_its_words_its_link_and_the_thread_it_is_a_reply_in() {
     let world = World::default();
+    world.threads.borrow_mut().insert("m5".into(), 12);
     world.live.borrow_mut().push(assigned(4));
     let mut cx = started(&world);
     world.makes(&mut cx, mention(5, Actor::Account(8), Kind::Added));
-    let posted = cx.host().requests::<NotifyTold>();
+    let posted = cx.host().requests::<NotifyFiled>();
     let mention = posted.last().expect("the mention is posted");
     assert_eq!(mention.seq, 5);
     assert_eq!(mention.news, New);
-    assert_eq!(mention.item, "engineering");
+    assert_eq!(mention.account, READER);
+    assert_eq!(
+        (mention.program.as_str(), mention.item.as_str()),
+        ("chat", "engineering")
+    );
+    assert_eq!(mention.thread, Some(12));
     assert_eq!(mention.notice.body, "Mentioned you");
     let named = (mention.notice.tag.as_str(), mention.notice.link.as_str());
-    assert_eq!(named, ("", ""));
+    let link = "duck://testnet-0a1b2c3d/@ducktape-industries/conversations/m5";
+    assert_eq!(named, ("message/m5", link));
+    assert_eq!(posted[0].thread, None);
 }
 
-fn raised_now(world: &World, change: Change) -> NoticeTold {
+fn raised_now(world: &World, change: Change) -> FiledNotice {
     let seq = change.seq;
     world.live.borrow_mut().push(assigned(4));
     let mut cx = started(world);
     world.makes(&mut cx, change);
-    let last = cx.host().requests::<NotifyTold>().pop();
+    let last = cx.host().requests::<NotifyFiled>().pop();
     let last = last.expect("the change is handed on");
     assert_eq!(last.seq, seq);
     last
@@ -359,6 +391,7 @@ fn a_notice_filed_nowhere_is_raised_under_no_item() {
     let raised = raised_now(&World::default(), released);
     assert_eq!(raised.news, New);
     assert_eq!((raised.item.as_str(), raised.title.as_str()), ("", ""));
+    assert_eq!(raised.program, RELEASES);
 }
 
 #[test]
@@ -386,7 +419,7 @@ fn a_change_to_a_part_of_an_item_is_filed_under_its_place() {
     world.live.borrow_mut().push(assigned(4));
     let mut cx = started(&world);
     world.makes(&mut cx, block_mention(5));
-    let posted = cx.host().requests::<NotifyTold>();
+    let posted = cx.host().requests::<NotifyFiled>();
     let items: Vec<(u64, &str)> = (posted.iter())
         .map(|notice| (notice.seq, notice.item.as_str()))
         .collect();
@@ -417,7 +450,7 @@ fn a_notice_is_filed_only_where_its_strength_tells_the_person() {
     ] {
         world.makes(&mut cx, change);
     }
-    let posted = cx.host().requests::<NotifyTold>();
+    let posted = cx.host().requests::<NotifyFiled>();
     let seqs: Vec<(u64, NoticeNews)> = posted
         .iter()
         .map(|notice| (notice.seq, notice.news))
@@ -430,7 +463,7 @@ fn a_notice_is_filed_only_where_its_strength_tells_the_person() {
 }
 
 #[test]
-fn a_withdrawal_goes_to_the_host_by_its_seq_whoever_made_it() {
+fn a_withdrawal_takes_back_what_was_filed_under_its_tag_whoever_made_it() {
     let world = World::default();
     world
         .live
@@ -442,12 +475,8 @@ fn a_withdrawal_goes_to_the_host_by_its_seq_whoever_made_it() {
         &mut cx,
         mention(10, Actor::Account(READER), Kind::Withdrawn),
     );
-    let posted = cx.host().requests::<NotifyTold>();
-    let bare = |seq| NoticeTold {
-        seq,
-        ..NoticeTold::default()
-    };
-    assert_eq!(posted[1..], [bare(9), bare(10)]);
+    assert_eq!(handed_seqs(&cx), [5]);
+    assert_eq!(taken_down(&cx), ["message/m9", "message/m10"]);
 }
 
 #[test]
@@ -472,13 +501,12 @@ fn a_restart_catches_up_after_the_kept_change_withdrawals_included() {
     world.heard(requested);
     world.strengths.borrow_mut().insert(12, Strength::Quiet);
     let cx = started(&world);
-    let posted = cx.host().requests::<NotifyTold>();
-    let seqs: Vec<u64> = posted.iter().map(|notice| notice.seq).collect();
-    assert_eq!(seqs, [9]);
+    assert!(handed_seqs(&cx).is_empty());
+    assert_eq!(taken_down(&cx), ["message/m9"]);
 }
 
 fn raised(cx: &TestNotifier<SidebarNotices>) -> Vec<(u64, NoticeNews)> {
-    let posted = cx.host().requests::<NotifyTold>();
+    let posted = cx.host().requests::<NotifyFiled>();
     posted
         .iter()
         .map(|notice| (notice.seq, notice.news))
@@ -497,9 +525,10 @@ fn a_catch_up_raises_only_the_notices_that_still_stand() {
     let cx = started(&world);
     assert_eq!(
         raised(&cx),
-        [(6, Past), (7, New), (8, Past)],
+        [(6, Past), (7, New)],
         "a notice taken back while the device was away is filed read, then comes down"
     );
+    assert_eq!(taken_down(&cx), ["message/m8"]);
 }
 
 #[test]
@@ -519,30 +548,64 @@ fn a_catch_up_raises_none_another_device_received_and_leaves_it_unread() {
     );
 }
 
-#[test]
-fn a_host_that_takes_read_and_raised_as_one_is_told_as_before() {
-    let world = World::default();
-    world.live.borrow_mut().push(assigned(4));
-    drop(started(&world));
-    for seq in [6, 9] {
-        world.heard(mention(seq, Actor::Account(8), Kind::Added));
-    }
-    world.received.set(Some(7));
+/// A run after one that read through 4, on a host that answers only `kinds`.
+fn started_on(world: &World, kinds: &[&str]) -> TestNotifier<SidebarNotices> {
     let mut cx = world.notifier();
-    cx.host().handle::<HostMethods>(|()| {
+    let kinds: Vec<String> = kinds.iter().map(|kind| (*kind).to_owned()).collect();
+    cx.host().handle::<HostMethods>(move |()| {
         Ok(Hosted {
             level: 0,
-            kinds: vec![NotifyChange::KIND.to_owned()],
+            kinds: kinds.clone(),
         })
     });
     let sessions = cx.host().stream::<HostSession>();
     cx.start();
     sessions.send(session());
     cx.run_until_parked();
+    assert!(cx.host().requests::<NotifyFiled>().is_empty());
+    assert!(cx.host().requests::<NotifyUnfiled>().is_empty());
+    cx
+}
+
+fn away_since_4() -> World {
+    let world = World::default();
+    world.live.borrow_mut().push(assigned(4));
+    drop(started(&world));
+    for seq in [6, 9] {
+        world.heard(mention(seq, Actor::Account(8), Kind::Added));
+    }
+    world.heard(mention(11, Actor::Account(8), Kind::Withdrawn));
+    world.received.set(Some(7));
+    world
+}
+
+#[test]
+fn a_host_that_finds_by_itself_what_a_notice_opens_is_told_by_its_seq() {
+    let world = away_since_4();
+    let cx = started_on(&world, &[NotifyTold::KIND, NotifyChange::KIND]);
+    let posted = cx.host().requests::<NotifyTold>();
+    let told: Vec<(u64, NoticeNews)> = posted.iter().map(|told| (told.seq, told.news)).collect();
+    assert_eq!(told, [(6, Received), (9, New), (11, Past)]);
+    let named = |told: &NoticeTold| (told.notice.tag.clone(), told.notice.link.clone());
+    assert!(posted.iter().all(|told| named(told) == Default::default()));
+    assert_eq!(posted[1].notice.body, "Mentioned you");
+    let bare = NoticeTold {
+        seq: 11,
+        ..NoticeTold::default()
+    };
+    assert_eq!(posted[2], bare);
+    assert!(cx.host().requests::<NotifyChange>().is_empty());
+}
+
+#[test]
+fn a_host_that_takes_read_and_raised_as_one_is_told_as_before() {
+    let world = away_since_4();
+    let cx = started_on(&world, &[NotifyChange::KIND]);
     assert!(cx.host().requests::<NotifyTold>().is_empty());
     let posted = cx.host().requests::<NotifyChange>();
-    let fresh: Vec<(u64, bool)> = posted.iter().map(|told| (told.seq, told.fresh)).collect();
-    assert_eq!(fresh, [(6, false), (9, true)]);
+    let fresh = |told: &NoticeOfChange| (told.seq, told.fresh);
+    let fresh: Vec<(u64, bool)> = posted.iter().map(fresh).collect();
+    assert_eq!(fresh, [(6, false), (9, true), (11, false)]);
 }
 
 #[test]
@@ -596,7 +659,7 @@ fn a_change_its_program_will_not_word_for_the_reader_is_passed_and_the_next_rais
     (world.refused.borrow_mut()).insert("m5".into(), ::error::code::UNAUTHORIZED);
     world.makes(&mut cx, mention(5, Actor::Account(8), Kind::Added));
     world.makes(&mut cx, mention(6, Actor::Account(8), Kind::Added));
-    let posted = cx.host().requests::<NotifyTold>();
+    let posted = cx.host().requests::<NotifyFiled>();
     let seqs: Vec<u64> = posted.iter().map(|notice| notice.seq).collect();
     assert_eq!(seqs, [4, 6]);
     assert_eq!(
@@ -687,7 +750,7 @@ fn a_second_run_posts_only_what_came_after_the_kept_change() {
     drop(started(&world));
     world.heard(mention(8, Actor::Account(8), Kind::Added));
     let cx = started(&world);
-    let posted = cx.host().requests::<NotifyTold>();
+    let posted = cx.host().requests::<NotifyFiled>();
     let seqs: Vec<(u64, NoticeNews)> = posted
         .iter()
         .map(|notice| (notice.seq, notice.news))

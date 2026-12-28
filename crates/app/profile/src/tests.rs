@@ -316,6 +316,7 @@ fn kinds_answer_the_name_table() {
             },
         ),
         ("bio".to_owned(), Kind::Text),
+        ("reports".to_owned(), Kind::Text),
     ];
     assert_eq!(ask(&host, Query::Kinds), Reply::Kinds(table));
 }

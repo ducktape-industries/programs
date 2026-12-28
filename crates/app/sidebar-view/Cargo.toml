@@ -25,6 +25,9 @@ sidebar-contract = { path = "../sidebar/contract" }
 hierarchy-contract = { path = "../hierarchy/contract" }
 notifications-contract = { path = "../attribution/contract" }
 conversations-contract = { path = "../conversations/contract" }
+# Where a report the person sends from the app is posted: the profile's `reports`, else the qa room
+profile-contract = { path = "../profile/contract" }
+chat-contract = { path = "../chat/contract" }
 # Now: the newest activity of each account in words, and the program whose screen shows them all
 newest-view = { path = "../../sdk/newest-view" }
 subscriptions-contract = { path = "../subscriptions/contract" }
@@ -46,6 +49,8 @@ sidebar = { path = "../sidebar" }
 hierarchy = { path = "../hierarchy" }
 attribution = { path = "../attribution" }
 conversations = { path = "../conversations" }
+chat = { path = "../chat" }
+profile = { path = "../profile" }
 subscriptions = { path = "../subscriptions" }
 program = { path = "../../sdk/program" }
 identity = { path = "../../system/identity" }

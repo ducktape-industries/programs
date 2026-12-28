@@ -10,11 +10,10 @@ pub use mls_groups::Group;
 use mls_keys::{Ending, Heard, Keys};
 use mls_member::Refused;
 
-pub use mls_keys::{self, Agreement, Store, mls_member};
+pub use mls_keys::{self, Agreement, Store, mls_member, network, recovery};
 
 #[cfg(feature = "view")]
 mod in_view;
-pub mod recovery;
 #[cfg(test)]
 mod tests;
 
@@ -168,12 +167,6 @@ pub fn fault(what: impl std::fmt::Display) -> Error {
 
 pub fn refused(refusal: Refused) -> Error {
     fault(refusal.0)
-}
-
-pub fn network(chain_id: &str) -> String {
-    chain_id
-        .parse::<ducklink::ChainId>()
-        .map_or_else(|_| chain_id.to_owned(), |chain| chain.label)
 }
 
 pub async fn ready<G: Program>(

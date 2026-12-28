@@ -1,18 +1,23 @@
-//! What the sidebar does with no view drawn: hands the host each notice of the reader's as
-//! `notify.told`, in the words of the program that reported it, new only while no device received
-//! it; and finds in the network's programs what a person types in the app's search (`finding`).
+//! What the sidebar does with no view drawn: files each notice of the reader's with the host
+//! (`notify.filed`), in the words of the program that reported it, new only while no device received
+//! it; finds in the network's programs what a person types in the app's search (`finding`); and does
+//! what they press in the app for this network (`errands`).
 use std::collections::{BTreeMap, BTreeSet};
 
 use futures::future::{join_all, try_join};
-use notifications_contract::{Change, Kind, Notice, PageRequest, PageResponse, Strength, Words};
+use notifications_contract::{
+    Change, Filed, Kind, Notice, PageRequest, PageResponse, Strength, Words,
+};
 use view::host::unanswered;
 use view::methods::{
-    HostMethods, Method as _, NoticeKind, NoticeNews, NoticeOfChange, NoticeTold, Notification,
-    NotifyChange, NotifyTold, SetSlotFound, SlotAsk, SlotFound, WatchSlotTyped, refusal,
+    FiledNotice, HostMethods, Method as _, NoticeKind, NoticeNews, NoticeOfChange, NoticeTold,
+    Notification, NotifyChange, NotifyFiled, NotifyTold, NotifyUnfiled, SetSlotFound, SlotAsk,
+    SlotFound, UnfiledNotices, WatchSlotTyped, refusal,
 };
 use view::prelude::*;
 use view::{Notifier, store};
 
+use crate::errands::{self, Errands};
 use crate::finding::{Finder, Finds, Sought, look_for};
 use crate::model::{tells, told_the_person};
 
@@ -39,6 +44,7 @@ pub struct SidebarNotices {
     found: SlotFound,
     asks: Vec<SlotAsk>,
     answers: BTreeMap<u64, Task<()>>,
+    pub(crate) errands: Errands,
 }
 
 impl Finds for SidebarNotices {
@@ -91,12 +97,43 @@ enum Out {
     Held,
 }
 
-/// Whether this host takes received and read apart, or one before `notify.told` that files both read.
+/// How this host is told: finished notices, or one before `notify.filed` that finds by itself what each
+/// opens and what it is filed under, and then whether it takes received and read apart.
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Tells {
     #[default]
+    Finished,
     Apart,
     AsOne,
+}
+
+/// What the host is told of a change: a notice to file, or one taken back.
+#[derive(Clone, PartialEq)]
+enum Telling {
+    File(Box<FiledNotice>),
+    Unfile { seq: u64, notices: UnfiledNotices },
+}
+
+impl Telling {
+    fn before_filed(self) -> NoticeTold {
+        match self {
+            Self::File(filed) => NoticeTold {
+                seq: filed.seq,
+                news: filed.news,
+                notice: Notification {
+                    tag: String::new(),
+                    link: String::new(),
+                    ..filed.notice
+                },
+                item: filed.item,
+                title: filed.title,
+            },
+            Self::Unfile { seq, .. } => NoticeTold {
+                seq,
+                ..NoticeTold::default()
+            },
+        }
+    }
 }
 
 /// Where a reader starts: the place its store keeps, or, on a device that never read, past what
@@ -105,7 +142,7 @@ enum Tells {
 struct Start {
     since: u64,
     tells: Tells,
-    first: Option<Vec<NoticeTold>>,
+    first: Option<Vec<Telling>>,
 }
 
 /// The oldest of the notices heard, no more than a page of them, worded for the host, oldest first, and
@@ -113,7 +150,7 @@ struct Start {
 #[derive(Clone, PartialEq)]
 struct Worded {
     through: u64,
-    notices: Vec<NoticeTold>,
+    notices: Vec<Telling>,
 }
 
 impl Notifier for SidebarNotices {
@@ -127,6 +164,7 @@ impl Notifier for SidebarNotices {
         Capability::Blob,
         Capability::Slot,
     ];
+    const SPEAKS: &'static [Tongue] = &[Tongue::Korean];
 
     fn new(cx: &mut Context<Self>) -> Self {
         cx.follow::<HostSession>((), |notices, session, cx| match session {
@@ -141,6 +179,7 @@ impl Notifier for SidebarNotices {
                     notices.answers.clear();
                 }
                 notices.look(cx);
+                notices.errands_of(&session, cx);
                 notices.session_changed(session, cx);
             }
             Err(refused) => log_refused(cx, "the session", &refused),
@@ -156,6 +195,7 @@ impl Notifier for SidebarNotices {
             Err(refused) => log_refused(cx, "what is looked for", &refused),
         })
         .detach();
+        errands::follow(cx);
         Self::default()
     }
 }
@@ -329,7 +369,7 @@ impl SidebarNotices {
         }
     }
 
-    fn hand(&mut self, through: u64, notices: Vec<NoticeTold>, cx: &mut Context<Self>) {
+    fn hand(&mut self, through: u64, notices: Vec<Telling>, cx: &mut Context<Self>) {
         let host = cx.host();
         let Some(reader) = &mut self.reader else {
             return;
@@ -350,16 +390,23 @@ impl Reader {
     }
 }
 
-fn tell(host: &Host, tells: Tells, told: NoticeTold) {
-    match tells {
-        Tells::Apart => host.notify::<NotifyTold>(told),
-        Tells::AsOne => host.notify::<NotifyChange>(NoticeOfChange {
-            seq: told.seq,
-            fresh: told.news == NoticeNews::New,
-            notice: told.notice,
-            item: told.item,
-            title: told.title,
-        }),
+fn tell(host: &Host, tells: Tells, telling: Telling) {
+    match (tells, telling) {
+        (Tells::Finished, Telling::File(filed)) => host.notify::<NotifyFiled>(*filed),
+        (Tells::Finished, Telling::Unfile { notices, .. }) => {
+            host.notify::<NotifyUnfiled>(notices);
+        }
+        (Tells::Apart, telling) => host.notify::<NotifyTold>(telling.before_filed()),
+        (Tells::AsOne, telling) => {
+            let told = telling.before_filed();
+            host.notify::<NotifyChange>(NoticeOfChange {
+                seq: told.seq,
+                fresh: told.news == NoticeNews::New,
+                notice: told.notice,
+                item: told.item,
+                title: told.title,
+            });
+        }
     }
 }
 
@@ -369,13 +416,14 @@ async fn how_it_tells(host: &Host) -> Result<Tells, Error> {
         Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => return Ok(Tells::AsOne),
         Err(failed) => return Err(failed),
     };
-    Ok(match hosted.has(NotifyTold::KIND) {
-        true => Tells::Apart,
-        false => Tells::AsOne,
+    Ok(match hosted {
+        hosted if hosted.has(NotifyFiled::KIND) => Tells::Finished,
+        hosted if hosted.has(NotifyTold::KIND) => Tells::Apart,
+        _ => Tells::AsOne,
     })
 }
 
-fn log_refused<T>(cx: &mut Context<T>, what: &str, refused: &Error) {
+pub(crate) fn log_refused<T>(cx: &mut Context<T>, what: &str, refused: &Error) {
     cx.host().log(format!(
         "{}: {what} refused: {refused}",
         SidebarNotices::NAME
@@ -434,7 +482,7 @@ async fn wording(
     to: &Addressed,
     waiting: &[Waiting],
     news: Vec<NoticeNews>,
-) -> Result<Vec<NoticeTold>, Error> {
+) -> Result<Vec<Telling>, Error> {
     let each = waiting.iter().zip(news).map(|(one, news)| {
         let told = &one.told;
         let notice = notice_of(host, to, one.followed, told, news);
@@ -447,8 +495,8 @@ async fn wording(
 /// and all but those whose program refused to word them.
 async fn answered(
     host: &Host,
-    each: impl Iterator<Item = (u64, impl Future<Output = Result<Option<NoticeTold>, Error>>)>,
-) -> Result<Vec<NoticeTold>, Error> {
+    each: impl Iterator<Item = (u64, impl Future<Output = Result<Option<Telling>, Error>>)>,
+) -> Result<Vec<Telling>, Error> {
     let (seqs, asked): (Vec<u64>, Vec<_>) = each.unzip();
     let mut notices = Vec::new();
     for (seq, answer) in seqs.into_iter().zip(join_all(asked).await) {
@@ -531,29 +579,46 @@ async fn notice_of(
     following: bool,
     told: &Notice,
     news: NoticeNews,
-) -> Result<Option<NoticeTold>, Error> {
+) -> Result<Option<Telling>, Error> {
     let change = &told.change;
+    let object = &change.source.object;
+    let tag = format!("{}/{}", object.kind(), object.id());
     let taken_away = matches!(change.kind, Kind::Withdrawn | Kind::TransferredOut { .. });
     if taken_away {
-        let seq = change.seq;
-        return Ok(Some(NoticeTold {
-            seq,
-            ..NoticeTold::default()
+        let notices = UnfiledNotices {
+            account: to.account,
+            tag,
+        };
+        return Ok(Some(Telling::Unfile {
+            seq: change.seq,
+            notices,
         }));
     }
     let told_nowhere = !tells(told.strength, !following);
     if told_nowhere {
         return Ok(None);
     }
-    let Some(words) = words_of(host, change).await? else {
+    let a_message = change.source.program == conversations_contract::PROGRAM
+        && object.kind() == conversations_contract::attributed::MESSAGE;
+    let thread = async {
+        match a_message {
+            true => thread_of(host, object.id()).await,
+            false => Ok(None),
+        }
+    };
+    let (Some(words), thread) = try_join(words_of(host, change), thread).await? else {
         return Ok(None);
     };
-    let leave = words.leave.as_deref();
-    let (item, title) = (words.filed)
-        .map(|filed| (filed.item, filed.title))
-        .unwrap_or_default();
+    let on_chain = |path: &str| ducklink::on_chain(&to.chain, path).unwrap_or_default();
+    let filed = words.filed.unwrap_or_else(|| Filed {
+        program: change.source.program.clone(),
+        item: String::new(),
+        title: String::new(),
+        conversation: None,
+    });
     let tells_them = told_the_person(told, !following);
-    Ok(Some(NoticeTold {
+    Ok(Some(Telling::File(Box::new(FiledNotice {
+        account: to.account,
         seq: change.seq,
         news: match tells_them {
             true => news,
@@ -562,19 +627,28 @@ async fn notice_of(
         notice: Notification {
             title: words.title,
             body: words.body,
+            tag,
+            link: words.link.as_deref().map(on_chain).unwrap_or_default(),
             kind: match rings(told) {
                 true => NoticeKind::Call,
                 false => NoticeKind::Notice,
             },
-            end_link: leave
-                .and_then(|path| ducklink::on_chain(&to.chain, path))
-                .unwrap_or_default(),
+            end_link: words.leave.as_deref().map(on_chain).unwrap_or_default(),
             attention: words.waits,
             ..Notification::default()
         },
-        item,
-        title,
-    }))
+        program: filed.program,
+        item: filed.item,
+        title: filed.title,
+        thread,
+    }))))
+}
+
+/// The thread a message is a reply in.
+async fn thread_of(host: &Host, message_id: &str) -> Result<Option<u64>, Error> {
+    let message_id = message_id.to_owned();
+    let asked = conversations_contract::ask::MessageById { message_id };
+    Ok(host.query(asked).await?.and_then(|message| message.thread))
 }
 
 /// What a change says now, as the notifications role answers it; none where its program has nothing

@@ -9,6 +9,7 @@ mod carried;
 mod choices;
 mod coming;
 mod desk;
+mod errands;
 mod finding;
 mod glances;
 mod groups;
@@ -345,6 +346,7 @@ impl View for Sidebar {
     ];
     const MIN_WINDOW_WIDTH: view::Rems = design::rem(200.);
     const PLACES: &'static [view::Place] = phone::PLACES;
+    const STARTS: &'static str = "@ducktape-industries/chat";
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);

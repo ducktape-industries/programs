@@ -14,7 +14,7 @@ pub use program::Profile;
 pub const ROLE: &str = "profile";
 pub(crate) const LOGO: &str = "logo";
 
-pub fn kinds() -> [(&'static str, Kind); 2] {
+pub fn kinds() -> [(&'static str, Kind); 3] {
     [
         (
             LOGO,
@@ -23,6 +23,7 @@ pub fn kinds() -> [(&'static str, Kind); 2] {
             },
         ),
         ("bio", Kind::Text),
+        ("reports", Kind::Text),
     ]
 }
 
@@ -78,6 +79,7 @@ fn names_are_only_added_never_renamed_retyped_or_removed() {
                 }
             ),
             ("bio", Kind::Text),
+            ("reports", Kind::Text),
         ]
     );
 }

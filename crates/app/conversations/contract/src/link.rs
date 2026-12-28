@@ -1,6 +1,8 @@
-//! A conversation's link under this program: the resource's program (`@owner` and name when it is
-//! namespaced), kind and id, each part as `kind:id`, and a message's seq last when it names one.
+//! A conversation's link under this program: the resource it is about and its parts as
+//! `resource-path` writes them, and a message's seq last when it names one.
 //! Chat's older `at/` and `embed/` links put their form before the same path.
+use resource_path::ResourcePath;
+
 use crate::attributed::REPORT;
 use crate::{Address, PROGRAM, Part, Resource};
 
@@ -12,38 +14,24 @@ pub const CHAT_EMBEDDED: &str = "embed";
 pub const REPORTS: &str = "reports";
 
 pub fn path(at: &Address, seq: Option<u64>) -> Vec<String> {
-    let mut path = match at.resource.program.split_once('/') {
-        Some((owner, name)) => vec![format!("@{owner}"), name.to_owned()],
-        None => vec![at.resource.program.clone()],
+    let Resource { program, kind, id } = at.resource.clone();
+    let parts = (at.anchor.iter()).map(|part| (part.kind.clone(), part.id.clone()));
+    let named = ResourcePath {
+        program,
+        kind,
+        id,
+        parts: parts.collect(),
+        number: seq,
     };
-    path.extend([at.resource.kind.clone(), at.resource.id.clone()]);
-    path.extend((at.anchor.iter()).map(|part| format!("{}:{}", part.kind, part.id)));
-    path.extend(seq.map(|seq| seq.to_string()));
-    path
+    named.segments()
 }
 
 pub fn of(path: &[&str]) -> Option<(Address, Option<u64>)> {
-    let (program, rest) = match path {
-        [owner, name, rest @ ..] if owner.starts_with('@') => {
-            (format!("{}/{name}", &owner[1..]), rest)
-        }
-        [name, rest @ ..] => (name.to_string(), rest),
-        [] => return None,
-    };
-    let [kind, id, rest @ ..] = rest else {
-        return None;
-    };
-    let (parts, seq) = match rest.split_last() {
-        Some((last, parts)) if !last.contains(':') => (parts, Some(last.parse().ok()?)),
-        _ => (rest, None),
-    };
-    let part = |part: &&str| {
-        let (kind, id) = part.split_once(':')?;
-        Some(Part::new(kind, id))
-    };
-    let anchor = parts.iter().map(part).collect::<Option<Vec<_>>>()?;
-    let at = Address::at(Resource::new(&program, kind, id), anchor);
-    at.check().is_ok().then_some((at, seq))
+    let named = ResourcePath::read(path)?;
+    let anchor = (named.parts.iter()).map(|(kind, id)| Part::new(kind, id));
+    let resource = Resource::new(&named.program, &named.kind, &named.id);
+    let at = Address::at(resource, anchor.collect());
+    at.check().is_ok().then_some((at, named.number))
 }
 
 // The report `path` names, or none of them where it names them all.

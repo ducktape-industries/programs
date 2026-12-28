@@ -3,6 +3,7 @@
 #[cfg(feature = "view")]
 mod in_view;
 mod kept;
+pub mod recovery;
 #[cfg(test)]
 mod tests;
 
@@ -13,6 +14,14 @@ use error::Error;
 pub use in_view::{Hosted, HostedTurn};
 pub use kept::{Kept, KeptAt, Names, Store, Turn, keep_sealed, kept_sealed};
 pub use mls_member;
+
+/// The name a network's seals and groups are bound to: its label, which a chain id keeps across
+/// its foundings.
+pub fn network(chain_id: &str) -> String {
+    chain_id
+        .parse::<ducklink::ChainId>()
+        .map_or_else(|_| chain_id.to_owned(), |chain| chain.label)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Agreement {

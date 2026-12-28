@@ -21,6 +21,7 @@ design = { path = "../../../sdk/design" }
 notifications-contract = { path = "../../attribution/contract" }
 mls-groups = { path = "../../../lib/mls-groups" }
 markdown = { path = "../../../sdk/markdown", optional = true }
+resource-path = { path = "../../../lib/resource-path" }
 sha2.workspace = true
 # `Said`, what became of a voice's words, as `Voices` answers it
 transcripts-contract = { package = "halo-extension-transcripts-contract", path = "../../../halo-extension-transcripts/contract" }

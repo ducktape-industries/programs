@@ -80,7 +80,7 @@ pub enum Bytes {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "How the network presents itself to any app, its logo and bio; read or change them here. A person's or an agent's own name, picture and bio are identity's. A network's own profile: named entries (logo, an image blob; bio, a text) that every ducktape network answers the same way, so any app reads any network's logo. It also tells the networks linked to this one its logo and keeps theirs (LinkedLogos). The members of the network's owners group write it; anyone reads it. Its shapes only ever grow: a new kind of information is a new name, never a new shape."
+    "How the network presents itself to any app, its logo and bio; read or change them here. A person's or an agent's own name, picture and bio are identity's. A network's own profile: named entries (logo, an image blob; bio, a text; reports, the duck:// link of the conversation of this network where a problem with it or with an app is reported, by whoever has one: post there, and in the one open room called qa while it has no value) that every ducktape network answers the same way, so any app reads any network's logo. It also tells the networks linked to this one its logo and keeps theirs (LinkedLogos). The members of the network's owners group write it; anyone reads it. Its shapes only ever grow: a new kind of information is a new name, never a new shape."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]

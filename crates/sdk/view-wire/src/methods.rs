@@ -2869,6 +2869,22 @@ methods! {
     WatchHostPages, "host.pages", 115, (), HostPages;
     WatchSlotTyped, "slot.typed", 115, (), SlotTyped;
     SetSlotFound, "slot.found", 115, SlotFound, ();
+    /// `host.locale`: a subscription to the languages the person reads the app in, the first first, as [`crate::Event::Locale`] tells a view: for a notifier, which hears no events. `unknown_request` before.
+    HostLocale, "host.locale", 118, (), Vec<String>;
+    /// `notify.filed`: the notifier of the program in the network's `sidebar` role files a finished notice in the person's notification centre: the host shows it and opens its link, and reads nothing else of it. Refused `no_reader` for another account than the person's now. `unknown_request` before.
+    NotifyFiled, "notify.filed", 118, FiledNotice, Delivery;
+    /// `notify.unfiled`: what `notify.filed` filed under a tag was taken back: its rows are read and its banners down. `unknown_request` before.
+    NotifyUnfiled, "notify.unfiled", 118, UnfiledNotices, ();
+    /// `slot.askable`: whom the person can ask on this network from the app's search window, whole each time. `unknown_request` before.
+    SetSlotAskable, "slot.askable", 118, SlotAskable, ();
+    /// `slot.questions`: a subscription for that notifier: every question the person asked there that has no answer yet, whole each time, an item at subscribe and one per change. Each is answered with `slot.done`. `unknown_request` before.
+    WatchSlotQuestions, "slot.questions", 118, (), SlotQuestions;
+    /// `slot.reports`: a subscription for that notifier: every report of a view that stopped that the person sent and nobody answered yet, as `slot.questions` tells its own. Where nobody subscribes, the app offers no report. `unknown_request` before.
+    WatchSlotReports, "slot.reports", 118, (), SlotReports;
+    /// `slot.send`: the one op a question or a report takes, judged and answered as `op.submit` is, the person's card included. A notifier has no person in front of it and may not declare `op`: it sends for what they pressed alone, while that is open and once for it. `unknown_request` before.
+    SlotSend, "slot.send", 118, SlotOp, Submitted;
+    /// `slot.done`: how a question or a report ended, by its key. One that ended already is let go. `unknown_request` before.
+    EndSlotErrand, "slot.done", 118, SlotDone, ();
 }
 
 /// One thing of the asking view's program as `host.card` shows it: its link path, decoded, and how
@@ -3279,6 +3295,119 @@ pub struct SlotFoundRow {
     pub link: String,
     pub program: String,
     pub by_name: bool,
+}
+/// A notice about change `seq` of the record of what concerns `account`, finished: `notice` carries
+/// its words, its tag and the `duck://` link it opens. It is filed under `program`, about `item` in that
+/// program's `host.showing` grammar and titled `title`, and in `thread` of the conversation its link
+/// names, if it is a reply there.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct FiledNotice {
+    pub account: u64,
+    pub seq: u64,
+    pub news: NoticeNews,
+    pub program: String,
+    pub notice: Notification,
+    pub item: String,
+    pub title: String,
+    pub thread: Option<u64>,
+}
+/// What was filed for `account` under `tag`, whichever programs it was filed under.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct UnfiledNotices {
+    pub account: u64,
+    pub tag: String,
+}
+/// Whom the person can ask on a network.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum SlotAskable {
+    /// The network takes no questions, and the app offers none.
+    #[default]
+    Nobody,
+    /// The first is asked where the person picked none.
+    These(Vec<SlotAskee>),
+    /// They could not be read, for the reason given.
+    Unread(String),
+}
+/// An account that can be asked, and what the person calls it.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotAskee {
+    pub account: u64,
+    pub name: String,
+}
+/// The person's questions that have no answer yet.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotQuestions {
+    pub open: Vec<SlotQuestion>,
+}
+/// What the person typed to `account`, empty where they only open a conversation with it. `key` is the
+/// app's own, and the same each time the person sends this question again, so it is asked once.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotQuestion {
+    pub key: String,
+    pub account: u64,
+    pub text: String,
+}
+/// The person's reports that nobody answered yet.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotReports {
+    pub open: Vec<SlotReport>,
+}
+/// A view that stopped, as the person sends it: what happened in a line, and what the app knows of it.
+/// `key` is as a question's.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotReport {
+    pub key: String,
+    pub title: String,
+    pub details: String,
+}
+/// The op a question or a report takes, by its key.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotOp {
+    pub key: String,
+    pub call: Call,
+}
+/// How the question or the report of `key` ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotDone {
+    pub key: String,
+    pub end: SlotEnd,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum SlotEnd {
+    /// It is there: a question's `duck://` link, which the app opens, and in a report's `place` what
+    /// the person knows the place it was posted in by.
+    Done { link: String, place: String },
+    /// It is not, for the reason given in the person's language.
+    Refused(String),
+    /// It may be there: sent again under its key, it is looked for first.
+    InDoubt,
 }
 /// One finder's rows: a network this device knows, or the app itself with its own commands.
 #[derive(

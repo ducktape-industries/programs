@@ -38,8 +38,12 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   (attribution's `Standing` over each page's numbers) and is past the change through which the
   account's devices received their notices (`Received`). One already received on another device
   raises no banner and stays unread, since that a device showed it says nothing of whether the
-  person looked; one taken back meanwhile is filed read (`notify.told`, `NoticeNews`; a host before
-  it takes `notify.change`, which files both read). This device's own `Received` never passes what
+  person looked; one taken back meanwhile is filed read (`NoticeNews`). The notifier hands each to the
+  host finished (`notify.filed`): its words, the link it opens, the program and item it is filed under
+  and the thread it is a reply in, under a tag of the object it is about, by which one taken back
+  comes down (`notify.unfiled`). A host before level 118 takes
+  `notify.told` and finds the link itself, and one before that `notify.change`, which files a received
+  one read. This device's own `Received` never passes what
   its notifier already showed (Desk tells it from there, below), so the gate is decided
   only by what other devices showed, never by how this device's views race. A notice its program will not word for the reader (it refuses
   the reader the place or the message) is passed and the reader's place moves past it; one the
@@ -79,6 +83,14 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   program answers `links_found` for is left out too, since that program is asked (below), but for a title
   only this device made out (`ListRow.only_here`): a sealed name it opened, or the title inside a page of
   Files. A host before it is handed every row.
+- `slot.askable`, `slot.questions` and `slot.reports` (level 118): what the person presses in the app itself
+  for this network, which the notifier does (`errands.rs`). They can ask the agents harness says hear them
+  (`Askable`), while quickchat runs here; a question opens a quickchat under the message id `ask-<key>`. A
+  report of a view that stopped is posted, as `report-<key>`, in the conversation this network's profile
+  entry `reports` links to, or without one in its one open room called `qa`; with neither, or with two such
+  rooms, the person is told so and nothing is posted. Each key is posted once: it is looked for before it is
+  sent and after an answer that does not say, so what the person sends again is found where it is there
+  already. What is out as another account takes the seat ends in doubt, since it was not that one's press.
 - `slot.typed` and `slot.found` (level 115): what a person looks for in Search, told to this program's
   notifier on every connected network, and what it finds there (`finding.rs`). What a session outside the
   app asks beside it (`SlotTyped::asks`) is answered apart, once and whole, and moves nothing the person sees. It asks every program whose

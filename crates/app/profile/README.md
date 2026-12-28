@@ -14,6 +14,11 @@ A profile takes the names `kinds()` lists (lib.rs), each with the kind of value 
 
 - `logo`: a blob whose media type starts with `image/`, of at most 1 MB (`LARGEST_LOGO`), by its sha256 id. Every linked network keeps a copy of it, without anybody there having asked for it, so `Set` refuses a larger one and a network takes no larger one from another. A linked network can ask for a blob by no other id, so `Set` refuses a sha1 one. One stored before either rule is told as no logo.
 - `bio`: a text.
+- `reports`: a text, the `duck://` link of the conversation of this network, such as a room, where
+  problem reports are posted: the sidebar's notifier posts one there when a person reports a view that
+  stopped, and an agent that has a problem to report asks this entry and posts there the same way. With
+  no value they go to the network's one open room called `qa`. A network whose reports are read by
+  another names the pond room it shares with it.
 
 A new kind of information is a new name added at the end of that table. A name is never renamed, given another kind or removed, and `Value` (a text, or a blob with its media type) and `Kind` never gain a variant.
 

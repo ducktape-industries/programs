@@ -202,6 +202,7 @@ Only the app knows its windows, who is signed in, and what the person came from.
 |---|---|
 | `host.methods` | What this app answers, so a view offers only what works. |
 | `host.session` | Who is signed in, which network this is, and the programs it runs under another id than a view asks for them by (`Session::runs_as`). |
+| `host.locale` | The languages the person reads the app in, for a notifier, which hears no `Locale` event (level 118). |
 | `host.visible` | Whether a person has the view before them. |
 | `host.route` | Each link opened into this view. |
 | `host.showing` | The view says which of its places it shows. |
@@ -521,8 +522,6 @@ stands around them.
 | Name | What it does |
 |---|---|
 | `spotlight.found` | What the person typed there, and the rows each network and the app itself found for it. Until a network answers that text, its messages and pages are those it found for an earlier one (`SpotlightSource::earlier`). |
-| `slot.typed` | What the person looks for, and what is asked beside it (`SlotAsk`), told to the notifier of the program in each network's `sidebar` role. |
-| `slot.found` | What that notifier found for either on its network. |
 
 At wire level 108 a view with the `spotlight` capability is one a person can pick for this. An item
 of `spotlight.found` is all it is told, and it places a row with a `Node::SpotlightRow`, by number:
@@ -531,18 +530,69 @@ has no way to pass any of it on. It asks for that capability and no other, and t
 draws what could carry a word out (a picture or a page read from a network, a link, a place that
 takes typing) or could stand over a row or hide it (an overlay, a scroller of its own). An app before level 108 leaves the capability out and shows the view no door.
 
-At wire level 115 what a network holds is looked for by a program of that network, since the app
-knows none of them, nor what they call their things. Which program is the network's to say: the one in
-its `sidebar` role, whose notifier runs on every connected network, whichever is in front. It hears
-each text the person looks for on `slot.typed` and answers with `slot.found`, as often as more comes:
+What a network holds is looked for by the program in its `sidebar` role (below), which hears each
+text the person looks for on `slot.typed` and answers with `slot.found`, as often as more comes:
 whole each time, with whether more may come and whether part of the network could not be looked
-through, since the app says nothing matches only once all of it was. A row carries the `duck://` link
-a press opens, and is either called what the person typed or says it; those that say it stand under
-the label of the program they are in. A session outside the app that searches is no person at the field,
-so its text is an ask of its own, under a number no other ever has: it stands in `asks` while the session
-waits, and one `slot.found` with that number answers it, once every program has answered. The app draws
-the rows beside its own and beside those `slot.findable` holds. An app before level 115 refuses both
-`unknown_request`.
+through, since the app says nothing matches only once all of it was. A row carries the `duck://`
+link a press opens, and is either called what the person typed or says it; those that say it stand
+under the label of the program they are in. A session outside the app that searches is no person at
+the field, so its text is an ask of its own, under a number no other ever has: it stands in `asks`
+while the session waits, and one `slot.found` with that number answers it, once every program has
+answered. The app draws the rows beside its own and beside those `slot.findable` holds.
+
+### The program in the `sidebar` role
+
+The app works for networks whose programs it never heard of, so whatever takes knowing one is done
+by a program of that network. Which one is the network's to say: the one in its `sidebar` role. Its
+view stands in the app's place above, and its notifier runs on every connected network, whichever is
+in front, and does five things for the app. A network may seat any program there, and one that leaves
+a thing out has an app without it and nothing broken: the app offers only what is answered.
+
+| Name | What it does |
+|---|---|
+| `notify.filed` | A finished notice, filed: its words, the link it opens, and the program and item it is filed under. |
+| `notify.unfiled` | What was filed under a tag, taken back. |
+| `slot.typed` | What the person looks for, and what is asked beside it (`SlotAsk`). |
+| `slot.found` | What was found for either on this network. |
+| `slot.askable` | Whom the person can ask here. |
+| `slot.questions` | The questions they asked that have no answer yet. |
+| `slot.reports` | The reports of a stopped view they sent that nobody answered yet. |
+| `slot.send` | The one op a question or a report takes. |
+| `slot.done` | How one ended. |
+
+- **It files notices** (level 118). The app keeps no program's notices apart from another's: it shows
+  what `notify.filed` hands it, opens its link as it is, and reads nothing of the network for it. Only
+  this notifier files, since it names any program as the one a notice is about. It says each change
+  once: the app keeps no record of which it has seen. An app from level 95 to 117 takes `notify.told`
+  instead, and one before that `notify.change`, and both find the link and the tag themselves.
+- **It finds** (level 115): the person's search window, above, says how.
+- **Its view says what a new window opens first** (level 118), in its manifest (`starts`, "What a
+  view declares"): a window can open before anything has run.
+- **It says whom the person can ask, and asks them** (level 118). `slot.askable` is whole each time,
+  and until it comes, or while it says `Nobody`, the search window offers no Ask. A question on
+  `slot.questions` ends in a `duck://` link the app opens.
+- **It posts reports** (level 118) where this network reads them, and says where that is. A stopped
+  view offers to report itself only where a notifier follows `slot.reports`.
+
+A question and a report are each an errand: the person pressed for it, and the app holds it, under a
+`key` of its own making. It ends in one of three ways, and no time ends it:
+
+- `slot.done` answers its key.
+- Whoever waits for it in the app lets go of it, and the list comes without it.
+- The notifier that heard it ends. The app tells the person it is in doubt, as it does for one sent
+  while no notifier listens. A notifier that starts again hears none of these. One that listens
+  before the older one ended is handed what still stands.
+
+What ended in doubt comes back only as the person sends it again, under the same key. So the notifier
+names what it posts by the key and looks for it there before it posts; one it cannot look for is in
+doubt too. It may declare no `op`, since it runs with nobody in front of it: for an errand it sends
+one op with `slot.send`, which the app judges as it does `op.submit`, the person's card included, and
+only while that errand is open. A second op for it is refused `needs_gesture`, which says nothing of
+how the first went. An errand is the account's that pressed it: one that is out as another account
+takes the seat is answered in doubt. `SlotEnd::InDoubt` says it may have gone through, in the app's
+words.
+
+An app before the level each came at refuses it `unknown_request`.
 
 ### Passed on between programs' views
 
@@ -580,7 +630,7 @@ them itself, so build nothing new on them, and add none.
 | `notify.item_of` | Their items. |
 | `notify.endings` | A notifier hears an ask of what has ended. |
 | `notify.ended` | All that have, once each is read and again as they move. |
-| `notify.change` | A notice about one attribution change. |
+| `notify.change` | A notice about one attribution change, for an app before `notify.filed`. |
 | `notify.told` | The same, saying what it is to the person. |
 | `host.read_places` | How far the person read each conversation of a program. |
 | `host.read_parts` | The same for some conversations and threads, with their unread. |
@@ -619,7 +669,7 @@ and hands the notifier that carries reads what the record does not hold yet (`ho
 notifier carries them by following that, one at a time on a network, a later one taking the seat;
 which program does is the network's choice, and the host names none. The notifier seals
 each for the person's devices alone and hands it back (`host.reads_told`), and the host writes and
-signs the one op that keeps it, the notifications role's `Read`: a notifier still signs nothing,
+signs the one op that keeps it, the notifications role's `Read`: a notifier sends no op nobody pressed for,
 and nothing is written that the person did not read here. What the other devices told comes in through
 `host.reads_taken`, which the host joins with its copy, so every surface that asks it what is
 read (`host.read_places`, `host.read_parts`, `host.notice_counts`, `slot.unread`) follows.
@@ -1164,6 +1214,11 @@ they change. What it leaves out, as every host before 112 leaves out all of them
 the view declares.
 
 ## What a view declares
+
+At wire level 118 the view of the program in the network's `sidebar` role says what a new window on
+that network opens first: its manifest's `starts` line is a link path without `duck://` and the
+network (`manifest::starts`). A manifest without the line, or with one that does not read, has the
+app open its own page of help, and a host before level 118 reads the line past.
 
 At wire level 90 a view can say it has no door of its own: its manifest's `doorless` line is `1`
 (`manifest::doorless`). Such a view shows what a link names, such as one conversation of any

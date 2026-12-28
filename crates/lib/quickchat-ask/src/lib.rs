@@ -219,14 +219,24 @@ fn end(asking: Option<&mut Asking>, question: Option<&Question>, asked: &Asked) 
     };
 }
 
-/// Sends `question` once and says how it went, looking for its message where the answer does not.
+/// Sends `question` once and says how it went.
 pub async fn send(host: Host, question: &Question) -> Asked {
-    let op = quickchat_contract::Op::Ask {
+    let sent = host.ask::<Submit<quickchat_contract::Contract>>(op(question));
+    let sent = sent.await;
+    settled(host, question, sent).await
+}
+
+pub fn op(question: &Question) -> quickchat_contract::Op {
+    quickchat_contract::Op::Ask {
         agent: question.agent,
         message_id: question.message_id.clone(),
         blocks: conversations_contract::parse_message(&question.text),
-    };
-    let taken = match host.ask::<Submit<quickchat_contract::Contract>>(op).await {
+    }
+}
+
+/// How `question` went by the answer to its [`op`], looking for its message where that does not say.
+pub async fn settled(host: Host, question: &Question, sent: Result<Submitted, Error>) -> Asked {
+    let taken = match sent {
         Ok(Submitted::Applied { output, .. }) => match quickchat_contract::view::opened(&output) {
             Some(quickchat) => return Asked::Opened(quickchat),
             None => None,

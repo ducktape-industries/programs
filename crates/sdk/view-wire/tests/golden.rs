@@ -1579,6 +1579,102 @@ fn every_method() -> Vec<Sampled> {
             },
             (),
         ),
+        exchange::<methods::HostLocale>((), vec!["ko-KR".into(), "en".into()]),
+        exchange::<methods::NotifyFiled>(
+            methods::FiledNotice {
+                account: 7,
+                seq: 309674,
+                news: methods::NoticeNews::New,
+                program: "chat".into(),
+                notice: methods::Notification {
+                    title: "chief mentioned you".into(),
+                    body: "in #engineering".into(),
+                    tag: "message/m1".into(),
+                    link: "duck://testnet-0a1b2c3d/chat/engineering/12".into(),
+                    ..methods::Notification::default()
+                },
+                item: "engineering".into(),
+                title: "engineering".into(),
+                thread: Some(9),
+            },
+            methods::Delivery::Banner,
+        ),
+        exchange::<methods::NotifyUnfiled>(
+            methods::UnfiledNotices {
+                account: 7,
+                tag: "message/m1".into(),
+            },
+            (),
+        ),
+        exchange::<methods::SetSlotAskable>(methods::SlotAskable::Nobody, ()),
+        exchange::<methods::SetSlotAskable>(
+            methods::SlotAskable::These(vec![methods::SlotAskee {
+                account: 21,
+                name: "tech".into(),
+            }]),
+            (),
+        ),
+        exchange::<methods::SetSlotAskable>(
+            methods::SlotAskable::Unread("the node is away".into()),
+            (),
+        ),
+        exchange::<methods::WatchSlotQuestions>(
+            (),
+            methods::SlotQuestions {
+                open: vec![methods::SlotQuestion {
+                    key: "0a1b".into(),
+                    account: 21,
+                    text: "why is it slow?".into(),
+                }],
+            },
+        ),
+        exchange::<methods::WatchSlotReports>(
+            (),
+            methods::SlotReports {
+                open: vec![methods::SlotReport {
+                    key: "2c3d".into(),
+                    title: "View crash: chat".into(),
+                    details: "trap stack".into(),
+                }],
+            },
+        ),
+        exchange::<methods::SlotSend>(
+            methods::SlotOp {
+                key: "0a1b".into(),
+                call: methods::Call {
+                    target: "chat".into(),
+                    body: vec![1, 2],
+                },
+            },
+            methods::Submitted::InDoubt {
+                frame: [7; 32],
+                until: 9,
+            },
+        ),
+        exchange::<methods::EndSlotErrand>(
+            methods::SlotDone {
+                key: "0a1b".into(),
+                end: methods::SlotEnd::Done {
+                    link: "duck://testnet-0a1b2c3d/quickchat/9".into(),
+                    place: "#qa".into(),
+                },
+            },
+            (),
+        ),
+        exchange::<methods::EndSlotErrand>(
+            methods::SlotDone {
+                key: "0a1b".into(),
+                end: methods::SlotEnd::Refused("Not your agent.".into()),
+            },
+            (),
+        ),
+        exchange::<methods::EndSlotErrand>(
+            methods::SlotDone {
+                key: "0a1b".into(),
+                end: methods::SlotEnd::InDoubt,
+            },
+            (),
+        ),
         exchange::<methods::SetSlotTrails>(
             methods::SlotTrails {
                 rows: vec![methods::Trail {

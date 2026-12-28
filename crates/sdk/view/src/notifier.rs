@@ -45,7 +45,7 @@
 //! cx.run_until_parked();
 //! assert_eq!(cx.host().requests::<NotifyPost>()[0].title, "hello, 0102");
 //! ```
-use crate::methods::Capability;
+use crate::methods::{Capability, HostLocale};
 use crate::wire::notifier::{Answer, Turn};
 use crate::{App, Context, Entity, executor};
 
@@ -64,6 +64,9 @@ pub trait Notifier: 'static + Sized {
     /// or `web`: what runs with no one looking signs nothing and opens
     /// nothing.
     const CAPABILITIES: &'static [Capability] = &[];
+    /// The languages its words are written in, as a view's [`View::SPEAKS`](crate::View::SPEAKS): it
+    /// says each in the person's (`host.locale`), and in its own where the host tells none.
+    const SPEAKS: &'static [crate::Tongue] = &[];
     /// Starts it: its state, and every follower and read it keeps running.
     /// Called once per run; a new deployment, a reconnect or a relaunch
     /// starts a new one, which finds what it kept in its store.
@@ -86,11 +89,21 @@ impl<N: Notifier> NotifierDriver<N> {
     pub(crate) fn new() -> Self {
         let mut app = App::for_driver();
         let entity = Entity::reserve(&app);
+        app.inner.speaks.set(N::SPEAKS);
         app.update(|app| {
-            let value = N::new(&mut Context {
+            let mut cx = Context {
                 app,
                 entity: entity.clone(),
-            });
+            };
+            if !N::SPEAKS.is_empty() {
+                cx.follow::<HostLocale>((), |_: &mut N, languages, cx| {
+                    if let Ok(languages) = languages {
+                        cx.app.inner.is_read_in(languages);
+                    }
+                })
+                .detach();
+            }
+            let value = N::new(&mut cx);
             *entity.held.value.borrow_mut() = Some(value);
         });
         Self { app, entity }
@@ -248,7 +261,7 @@ mod tests {
         assert!(manifest.targets.is_empty());
         assert_eq!(manifest.level(), crate::wire::WIRE_LEVEL);
         assert!(
-            text.ends_with("\nnone\n\n\n13\n\n\n\n\n\n\n\n\n\n\n\n"),
+            text.ends_with("\nnone\n\n\n13\n\n\n\n\n\n\n\n\n\n\n\n\n"),
             "{text:?}"
         );
         assert!(crate::wire::manifest::creates(text).is_empty());

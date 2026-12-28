@@ -64,6 +64,9 @@ pub trait View: Render + Serialize + DeserializeOwned + Default {
     const CREATES: &'static [&'static str] = &[];
     const TAKES: &'static [&'static str] = &[];
     const SHORTCUTS: &'static [crate::Shortcut] = &[];
+    /// The link path a network's first window opens, where this view is the network's sidebar
+    /// (`wire::manifest::starts`).
+    const STARTS: &'static str = "";
     /// The `<capability>` halves of the method kinds this view asks
     /// through, and the only ones the host lets it reach: a method whose
     /// capability is not here is refused `undeclared_capability`, by the
