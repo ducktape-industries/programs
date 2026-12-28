@@ -62,13 +62,15 @@ impl Feeds {
             conversation: None,
         });
         let text = words::asks_an_agent(&address, feed, &link, PROGRAM);
-        quickchat_ask::ask(self, asking, agent, text, landed, cx);
+        let runs_as = self.quickchat_runs_as.clone();
+        quickchat_ask::ask(self, asking, runs_as, agent, text, landed, cx);
         cx.notify();
     }
 
     /// Looks whether a question left in doubt was posted.
     pub(crate) fn look_whether_it_was_asked(&mut self, cx: &mut Context<Self>) {
-        quickchat_ask::look(self, asking, landed, cx);
+        let runs_as = self.quickchat_runs_as.clone();
+        quickchat_ask::look(self, asking, runs_as, landed, cx);
     }
 
     pub(crate) fn conversation_with_it(&self, n: u64) -> Option<String> {

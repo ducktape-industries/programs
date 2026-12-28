@@ -1,5 +1,6 @@
 //! A composer's question to an agent: sent as quickchat's Ask under one message id, and held whole
 //! with that id until it is known whether it was posted, so no other words ever go under it.
+//! `runs_as` is the id quickchat runs under on this network, which its conversations are named by.
 use std::rc::Rc;
 
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -96,6 +97,7 @@ pub enum Asked {
 pub fn ask<V: 'static>(
     view: &mut V,
     at: impl Fn(&mut V) -> Option<&mut Asking> + 'static,
+    runs_as: String,
     agent: u64,
     text: String,
     landed: impl FnOnce(&mut V, &str, Asked, &mut Context<V>) + 'static,
@@ -130,7 +132,7 @@ pub fn ask<V: 'static>(
             cx.notify();
         });
         if named.is_ok() {
-            land(question, at, landed, this, cx).await;
+            land(question, at, runs_as, landed, this, cx).await;
         }
     });
     *asking = Asking::Sending {
@@ -144,6 +146,7 @@ pub fn ask<V: 'static>(
 pub fn again<V: 'static>(
     view: &mut V,
     at: impl Fn(&mut V) -> Option<&mut Asking> + 'static,
+    runs_as: String,
     landed: impl FnOnce(&mut V, &str, Asked, &mut Context<V>) + 'static,
     cx: &mut Context<V>,
 ) {
@@ -152,7 +155,7 @@ pub fn again<V: 'static>(
         return;
     };
     let sent = question.clone();
-    let _landing = cx.spawn(async move |this, cx| land(sent, at, landed, this, cx).await);
+    let _landing = cx.spawn(async move |this, cx| land(sent, at, runs_as, landed, this, cx).await);
     *asking = Asking::Sending {
         question: Some(question),
         _landing,
@@ -163,6 +166,7 @@ pub fn again<V: 'static>(
 pub fn look<V: 'static>(
     view: &mut V,
     at: impl Fn(&mut V) -> Option<&mut Asking> + 'static,
+    runs_as: String,
     landed: impl FnOnce(&mut V, &str, Asked, &mut Context<V>) + 'static,
     cx: &mut Context<V>,
 ) {
@@ -175,7 +179,7 @@ pub fn look<V: 'static>(
     let standing = cx.watch(
         conversations_contract::ask::MessageById { message_id },
         move |view, row, cx| {
-            let Some(quickchat) = row.ok().and_then(posted_in) else {
+            let Some(quickchat) = row.ok().and_then(|row| posted_in(&runs_as, row)) else {
                 return;
             };
             let still = held(view).filter(|asking| asking.in_doubt() == Some(&question));
@@ -198,11 +202,12 @@ pub fn look<V: 'static>(
 async fn land<V: 'static>(
     question: Question,
     at: impl Fn(&mut V) -> Option<&mut Asking> + 'static,
+    runs_as: String,
     landed: impl FnOnce(&mut V, &str, Asked, &mut Context<V>) + 'static,
     this: WeakEntity<V>,
     cx: &mut AsyncApp,
 ) {
-    let asked = send(cx.host(), &question).await;
+    let asked = send(cx.host(), &runs_as, &question).await;
     let _ = this.update(cx, |view, cx| {
         end(at(view), Some(&question), &asked);
         landed(view, &question.text, asked, cx);
@@ -220,10 +225,10 @@ fn end(asking: Option<&mut Asking>, question: Option<&Question>, asked: &Asked) 
 }
 
 /// Sends `question` once and says how it went.
-pub async fn send(host: Host, question: &Question) -> Asked {
+pub async fn send(host: Host, runs_as: &str, question: &Question) -> Asked {
     let sent = host.ask::<Submit<quickchat_contract::Contract>>(op(question));
     let sent = sent.await;
-    settled(host, question, sent).await
+    settled(host, runs_as, question, sent).await
 }
 
 pub fn op(question: &Question) -> quickchat_contract::Op {
@@ -235,7 +240,12 @@ pub fn op(question: &Question) -> quickchat_contract::Op {
 }
 
 /// How `question` went by the answer to its [`op`], looking for its message where that does not say.
-pub async fn settled(host: Host, question: &Question, sent: Result<Submitted, Error>) -> Asked {
+pub async fn settled(
+    host: Host,
+    runs_as: &str,
+    question: &Question,
+    sent: Result<Submitted, Error>,
+) -> Asked {
     let taken = match sent {
         Ok(Submitted::Applied { output, .. }) => match quickchat_contract::view::opened(&output) {
             Some(quickchat) => return Asked::Opened(quickchat),
@@ -249,7 +259,8 @@ pub async fn settled(host: Host, question: &Question, sent: Result<Submitted, Er
             return Asked::Refused(sentence(&refusal));
         }
     };
-    match (posted(&host, question.message_id.clone()).await, taken) {
+    let posted = posted(&host, runs_as, question.message_id.clone()).await;
+    match (posted, taken) {
         (Ok(Some(quickchat)), _) => Asked::Opened(quickchat),
         (Ok(None), Some(said)) => Asked::Refused(said),
         (Ok(None), None) | (Err(_), _) => Asked::InDoubt,
@@ -257,15 +268,15 @@ pub async fn settled(host: Host, question: &Question, sent: Result<Submitted, Er
 }
 
 /// The quickchat a message was posted in, once it is.
-pub async fn posted(host: &Host, message_id: String) -> Result<Option<u64>, Error> {
+pub async fn posted(host: &Host, runs_as: &str, message_id: String) -> Result<Option<u64>, Error> {
     let row = host
         .query(conversations_contract::ask::MessageById { message_id })
         .await?;
-    Ok(posted_in(row))
+    Ok(posted_in(runs_as, row))
 }
 
-fn posted_in(row: Option<conversations_contract::MsgRow>) -> Option<u64> {
-    row.and_then(|row| quickchat_contract::view::of_conversation(&row.root_key))
+fn posted_in(runs_as: &str, row: Option<conversations_contract::MsgRow>) -> Option<u64> {
+    row.and_then(|row| quickchat_contract::view::of_conversation(runs_as, &row.root_key))
 }
 
 fn message_id(bytes: &[u8]) -> String {

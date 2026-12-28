@@ -111,6 +111,8 @@ pub struct Quickchats {
     #[serde(skip)]
     chain: Option<String>,
     #[serde(skip)]
+    runs_as: String,
+    #[serde(skip)]
     account: Option<u64>,
     #[serde(skip)]
     listed: Option<Paged<QuickchatRow, Quickchats>>,
@@ -220,6 +222,11 @@ impl Quickchats {
         }
         if self.chain.as_ref() != Some(&session.chain_id) {
             self.chain = Some(session.chain_id.clone());
+            cx.notify();
+        }
+        let runs_as = session.runs_as(quickchat_contract::PROGRAM);
+        if self.runs_as != runs_as {
+            self.runs_as = runs_as.to_owned();
             cx.notify();
         }
         self.follow_pick(&session, cx);
@@ -376,7 +383,8 @@ impl Quickchats {
         }
         if let Some(agent) = self.agent_asked() {
             let landed = Self::landed(account, agent);
-            return quickchat_ask::again(self, Self::asking_of(account), landed, cx);
+            let runs_as = self.runs_as.clone();
+            return quickchat_ask::again(self, Self::asking_of(account), runs_as, landed, cx);
         }
         let text = self.draft.text().trim().to_owned();
         let Some(agent) = self.chosen().filter(|_| !text.is_empty()) else {
@@ -384,13 +392,16 @@ impl Quickchats {
         };
         self.asking.entry(account).or_default();
         let landed = Self::landed(account, agent);
-        quickchat_ask::ask(self, Self::asking_of(account), agent, text, landed, cx);
+        let runs_as = self.runs_as.clone();
+        let asking = Self::asking_of(account);
+        quickchat_ask::ask(self, asking, runs_as, agent, text, landed, cx);
     }
 
     fn look(&mut self, cx: &mut Context<Self>) {
         if let Some((account, agent)) = self.account.zip(self.agent_asked()) {
             let landed = Self::landed(account, agent);
-            quickchat_ask::look(self, Self::asking_of(account), landed, cx);
+            let runs_as = self.runs_as.clone();
+            quickchat_ask::look(self, Self::asking_of(account), runs_as, landed, cx);
         }
     }
 
@@ -553,17 +564,13 @@ impl Quickchats {
 
     fn link_to(&self, quickchat: u64) -> Option<String> {
         let chain = self.chain.as_ref()?;
-        ducklink::mint(
-            chain,
-            quickchat_contract::PROGRAM,
-            &[&quickchat.to_string()],
-        )
+        ducklink::mint(chain, &self.runs_as, &[&quickchat.to_string()])
     }
 
     fn talk_link(&self) -> Option<String> {
         let chain = self.chain.as_ref()?;
         let at = conversations_contract::Address {
-            resource: quickchat_contract::resource(quickchat_contract::PROGRAM, self.opened?),
+            resource: quickchat_contract::resource(&self.runs_as, self.opened?),
             anchor: Vec::new(),
         };
         let path = conversations_contract::link::path(&at, None);

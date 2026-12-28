@@ -363,3 +363,25 @@ fn an_ask_in_doubt_has_no_quickchat_to_open() {
     assert!(cx.has_text(says), "{:?}", cx.texts());
     assert!(cx.find(CHAT).is_none(), "{:?}", cx.texts());
 }
+
+#[test]
+fn where_quickchat_runs_under_another_name_tidy_reads_its_answer_there() {
+    let quickchat = Quickchat::default();
+    (quickchat.borrow_mut()).push(posted(1, READER, "Tidy my Desk.", Vec::new()));
+    let mut cx = TestAppContext::new();
+    tidy_host(&cx, &quickchat);
+    let runs_as = vec![(quickchat::PROGRAM.into(), "quick".into())];
+    let openings = seated_where(&mut cx, runs_as);
+    openings.send(opened(0, "programs", "a", "Roster"));
+    openings.send(opened(0, "programs", "b", "Plans"));
+    cx.run_until_parked();
+    tidy_with_chief(&mut cx);
+    let asked = cx.host().requests::<Asked<conversations::Conversations>>();
+    let read: Vec<_> = (asked.into_iter())
+        .filter_map(|query| match query {
+            conversations::Query::MessagesAround { resource, .. } => Some(resource),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(read.first(), Some(&quickchat::resource("quick", 7)));
+}

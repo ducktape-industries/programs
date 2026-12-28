@@ -114,6 +114,7 @@ impl SidebarNotices {
             ..
         } = errands;
         let chat = session.runs_as(chat_contract::PROGRAM);
+        let quickchat = session.runs_as(quickchat_contract::PROGRAM);
         out.retain(|key, _| {
             let asked = questions.iter().map(|question| &question.key);
             asked
@@ -122,7 +123,8 @@ impl SidebarNotices {
         });
         for question in questions {
             if !out.contains_key(&question.key) {
-                let answer = ask(cx.host(), session.chain_id.clone(), question.clone());
+                let chain = session.chain_id.clone();
+                let answer = ask(cx.host(), chain, quickchat.to_owned(), question.clone());
                 let doing = cx.hear(answer, Self::errand_done);
                 out.insert(question.key.clone(), Some(doing));
             }
@@ -177,14 +179,14 @@ async fn send(
     (!is_out_already).then_some(sent)
 }
 
-async fn ask(host: Host, chain: String, question: SlotQuestion) -> SlotDone {
+async fn ask(host: Host, chain: String, runs_as: String, question: SlotQuestion) -> SlotDone {
     let SlotQuestion { key, account, text } = question;
     let question = Question {
         message_id: format!("ask-{key}"),
         agent: account,
         text: text.trim().to_owned(),
     };
-    let end = match asked(host, &key, &question).await {
+    let end = match asked(host, &runs_as, &key, &question).await {
         Asked::Opened(quickchat) => SlotEnd::Done {
             link: link_to(&chain, quickchat).unwrap_or_default(),
             place: String::new(),
@@ -195,19 +197,19 @@ async fn ask(host: Host, chain: String, question: SlotQuestion) -> SlotDone {
     SlotDone { key, end }
 }
 
-async fn asked(host: Host, key: &str, question: &Question) -> Asked {
+async fn asked(host: Host, runs_as: &str, key: &str, question: &Question) -> Asked {
     let op = if question.text.is_empty() {
         let agent = question.agent;
         quickchat_contract::Op::Open { agent }
     } else {
-        match quickchat_ask::posted(&host, question.message_id.clone()).await {
+        match quickchat_ask::posted(&host, runs_as, question.message_id.clone()).await {
             Ok(Some(quickchat)) => return Asked::Opened(quickchat),
             Ok(None) => quickchat_ask::op(question),
             Err(_) => return Asked::InDoubt,
         }
     };
     match send(&host, key, quickchat_contract::PROGRAM, &op).await {
-        Some(sent) => quickchat_ask::settled(host, question, sent).await,
+        Some(sent) => quickchat_ask::settled(host, runs_as, question, sent).await,
         None => Asked::InDoubt,
     }
 }

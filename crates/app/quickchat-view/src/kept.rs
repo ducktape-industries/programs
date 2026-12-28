@@ -47,7 +47,8 @@ impl Writes for Quickchats {
             view.posted(account, text);
             cx.notify();
         };
-        quickchat_ask::look(self, Self::asking_of(account), posted, cx);
+        let runs_as = self.runs_as.clone();
+        quickchat_ask::look(self, Self::asking_of(account), runs_as, posted, cx);
     }
 
     fn hand_over(&mut self, _: &mut Context<Self>) {

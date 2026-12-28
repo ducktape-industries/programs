@@ -193,11 +193,13 @@ struct Reader {
     chain: String,
     signer: Option<String>,
     account: Option<u64>,
+    quickchat_runs_as: String,
 }
 
 impl Reader {
     fn of(session: Session) -> Reader {
         Reader {
+            quickchat_runs_as: session.runs_as(quickchat_contract::PROGRAM).to_owned(),
             chain: session.chain_id,
             signer: Some(session.signer),
             account: session.account,

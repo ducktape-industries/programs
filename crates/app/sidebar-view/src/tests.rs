@@ -5169,6 +5169,10 @@ fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
 }
 
 fn seated(cx: &mut TestAppContext) -> Openings {
+    seated_where(cx, Vec::new())
+}
+
+fn seated_where(cx: &mut TestAppContext, runs_as: Vec<(String, String)>) -> Openings {
     use view::methods::{HostSession, Session, WatchSlotWindows};
     let session = cx.host().stream::<HostSession>();
     let slot_windows = cx.host().stream::<WatchSlotWindows>();
@@ -5179,6 +5183,7 @@ fn seated(cx: &mut TestAppContext) -> Openings {
         chain_id: "testnet#0a1b2c3d".into(),
         account: Some(READER),
         connected: true,
+        runs_as,
         ..Session::default()
     });
     slot_windows.send(filer_here());

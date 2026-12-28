@@ -297,6 +297,43 @@ fn a_send_whose_answer_went_missing_sends_again_under_the_same_message() {
 }
 
 #[test]
+fn a_question_posted_where_quickchat_runs_under_another_name_opens_its_conversation_there() {
+    let held: Held = Rc::new(RefCell::new(vec![quickchat(9, Some("hello"))]));
+    let mut cx = doubted(&held);
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(ORTHORY),
+        chain_id: "example#0a1b2c3d".into(),
+        runs_as: vec![(quickchat::PROGRAM.into(), "quick".into())],
+        ..Session::default()
+    });
+    let there = quickchat::resource("quick", 9);
+    let row = conversations::MsgRow {
+        root_key: there.key(),
+        ..conversations::MsgRow::by(conversations::Principal::Account(ORTHORY))
+    };
+    cx.host()
+        .handle::<Asked<conversations::Conversations>>(move |_| {
+            Ok(conversations::Reply::Message(Some(row.clone())))
+        });
+    cx.host().handle::<Submit<quickchat::Quickchat>>(|_| {
+        Ok(view::testing::refused("already_exists", "it is posted"))
+    });
+    cx.simulate_submit("quickchat-draft");
+    cx.run_until_parked();
+    let showing = cx.host().requests::<HostShowing>();
+    assert_eq!(showing.last().map(String::as_str), Some("9"));
+    let talk = cx.node("quickchat-talk");
+    let view::wire::Node::Embed { link, .. } = talk else {
+        panic!("the conversation is no embed: {talk:?}");
+    };
+    let path =
+        conversations_contract::link::path(&conversations_contract::Address::of(there), None);
+    let path: Vec<&str> = path.iter().map(String::as_str).collect();
+    let told = ducklink::mint("example#0a1b2c3d", conversations_contract::PROGRAM, &path);
+    assert_eq!(Some(link), told.as_ref());
+}
+
+#[test]
 fn a_draft_rewritten_after_a_lost_answer_stays_while_the_first_question_is_settled() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let mut cx = doubted(&held);

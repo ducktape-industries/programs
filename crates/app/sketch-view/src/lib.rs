@@ -178,6 +178,7 @@ pub struct Sketches {
 struct Session {
     account: Option<u64>,
     chain: String,
+    quickchat_runs_as: String,
     route: Route,
     inline: bool,
     still: bool,
@@ -248,6 +249,7 @@ impl View for Sketches {
         .detach();
         cx.follow::<HostSession>((), |v, session, cx| match session {
             Ok(s) => {
+                v.session.quickchat_runs_as = s.runs_as(quickchat_contract::PROGRAM).to_owned();
                 let same = v.session.ready
                     && s.account == v.session.account
                     && s.chain_id == v.session.chain;

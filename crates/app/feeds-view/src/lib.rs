@@ -111,6 +111,8 @@ pub struct Feeds {
     #[serde(skip)]
     quickchat: Running,
     #[serde(skip)]
+    quickchat_runs_as: String,
+    #[serde(skip)]
     feeds: Option<Paged<Card, Feeds>>,
     #[serde(skip)]
     stand: design::Stand,
@@ -184,7 +186,6 @@ impl View for Feeds {
             .detach();
         self.feeds = Some(Self::every_feed(cx));
         self.read_open(cx);
-        self.look_whether_it_was_asked(cx);
     }
 }
 
@@ -214,8 +215,10 @@ impl Feeds {
             (self.asking, self.asked) = (Asking::default(), None);
             (self.picking, self.refused) = (None, None);
         }
+        self.quickchat_runs_as = session.runs_as(quickchat_contract::PROGRAM).to_owned();
         self.chain = Some(session.chain_id);
         self.account = session.account;
+        self.look_whether_it_was_asked(cx);
         self.drafts(cx);
         cx.notify();
     }

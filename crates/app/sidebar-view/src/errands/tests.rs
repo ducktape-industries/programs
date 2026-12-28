@@ -310,8 +310,7 @@ fn a_question_with_no_words_opens_a_quickchat() {
 }
 
 fn asked_in(quickchat: u64) -> Resource {
-    let id = quickchat.to_string();
-    Resource::new(quickchat_contract::PROGRAM, "quickchat", &id)
+    quickchat_contract::resource(quickchat_contract::PROGRAM, quickchat)
 }
 
 #[track_caller]
@@ -343,6 +342,32 @@ fn a_question_that_lands_as_it_is_sent_again_is_found_by_its_key() {
         Some(Ok(refused("already_exists", "it is posted")))
     });
     seat.asks(&[question("where is the spec?")]);
+    assert_opened(&seat, 31);
+}
+
+#[test]
+fn a_question_posted_where_quickchat_runs_under_another_name_is_found_by_its_key() {
+    let net = || Net {
+        programs: vec!["quick"],
+        runs_as: vec![(quickchat_contract::PROGRAM.into(), "quick".into())],
+        ..Net::default()
+    };
+    let there = || quickchat_contract::resource("quick", 31);
+    let before = net();
+    (before.posted.borrow_mut()).insert("ask-k1".into(), there());
+    let mut seat = before.seat(|_| Some(Ok(refused("already_exists", "it is posted"))));
+    seat.asks(&[question("where is the spec?")]);
+    assert!(seat.sent().is_empty());
+    assert_opened(&seat, 31);
+
+    let meanwhile = net();
+    let posted = meanwhile.posted.clone();
+    let mut seat = meanwhile.seat(move |_| {
+        (posted.borrow_mut()).insert("ask-k1".into(), there());
+        Some(Ok(refused("already_exists", "it is posted")))
+    });
+    seat.asks(&[question("where is the spec?")]);
+    assert_eq!(seat.sent().len(), 1);
     assert_opened(&seat, 31);
 }
 

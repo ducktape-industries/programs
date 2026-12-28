@@ -323,7 +323,8 @@ impl Sketches {
         };
         if q.asking.question().is_some() {
             q.queued = false;
-            return quickchat_ask::again(self, asking, landed, cx);
+            let runs_as = self.session.quickchat_runs_as.clone();
+            return quickchat_ask::again(self, asking, runs_as, landed, cx);
         }
         let ready = !q.basis.failed && q.basis.waiting.is_empty();
         let Some(agent) = q.chosen.filter(|_| ready) else {
@@ -347,7 +348,8 @@ impl Sketches {
         };
         q.queued = false;
         q.fault = None;
-        quickchat_ask::ask(self, asking, agent, text, landed, cx);
+        let runs_as = self.session.quickchat_runs_as.clone();
+        quickchat_ask::ask(self, asking, runs_as, agent, text, landed, cx);
         cx.notify();
     }
     /// Looks whether the question in doubt on `place` was posted.
@@ -356,7 +358,8 @@ impl Sketches {
         let landed = move |v: &mut Self, _: &str, asked: Asked, cx: &mut Context<Self>| {
             v.asked(place, asked, cx)
         };
-        quickchat_ask::look(self, asking, landed, cx);
+        let runs_as = self.session.quickchat_runs_as.clone();
+        quickchat_ask::look(self, asking, runs_as, landed, cx);
     }
     fn asked(&mut self, place: Place, asked: Asked, cx: &mut Context<Self>) {
         let Some(e) = self.at(place) else {

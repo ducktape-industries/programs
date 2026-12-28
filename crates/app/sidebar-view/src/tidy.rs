@@ -442,6 +442,7 @@ struct Awaited {
     ask: String,
     quickchat: Option<u64>,
     account: u64,
+    quickchat_runs_as: String,
 }
 
 /// What Tidy holds in this sidebar beside the shared record.
@@ -482,7 +483,7 @@ impl Sidebar {
         let asked_in = self.tidying().and_then(|tidying| tidying.quickchat);
         let held = asked_in.or_else(|| self.tidied().and_then(|tidied| tidied.quickchat));
         held.is_some_and(|quickchat| {
-            let key = (self.desk.rows).key(quickchat_contract::PROGRAM, &quickchat.to_string());
+            let key = (self.desk.rows).key(&self.reader.quickchat_runs_as, &quickchat.to_string());
             self.desk.rows.key(&filed.program, &filed.item) == key
         })
     }
@@ -639,9 +640,9 @@ impl Sidebar {
             text: request(tidying.said.as_deref(), &rows),
         };
         let ask = question.message_id.clone();
-        let host = cx.host();
+        let (host, runs_as) = (cx.host(), self.reader.quickchat_runs_as.clone());
         self.tidy.asking = Some(cx.land(
-            async move { Ok::<_, Error>(quickchat_ask::send(host, &question).await) },
+            async move { Ok::<_, Error>(quickchat_ask::send(host, &runs_as, &question).await) },
             move |view, asked, cx| view.tidy_asked(&ask, asked, cx),
         ));
     }
@@ -671,10 +672,12 @@ impl Sidebar {
         if !(asked & self.desk_ready() & self.files_here()) {
             return;
         }
+        let runs_as = self.reader.quickchat_runs_as.clone();
         let awaited = Awaited {
             ask: tidying.ask.clone(),
             quickchat: tidying.quickchat,
             account,
+            quickchat_runs_as: runs_as.clone(),
         };
         let held = (self.tidy.reading.as_ref()).is_some_and(|(held, _)| *held == awaited);
         if held {
@@ -686,13 +689,14 @@ impl Sidebar {
                 cx.keep(
                     move |_, reading| {
                         let (host, ask) = (reading.host(), ask.clone());
-                        async move { quickchat_ask::posted(&host, ask).await }
+                        let runs_as = runs_as.clone();
+                        async move { quickchat_ask::posted(&host, &runs_as, ask).await }
                     },
                     move |view, opened, cx| view.tidy_asked_in(&tidying.ask, opened, cx),
                 )
             }
             Some(quickchat) => {
-                let resource = quickchat_contract::resource(quickchat_contract::PROGRAM, quickchat);
+                let resource = quickchat_contract::resource(&runs_as, quickchat);
                 let agent = tidying.agent;
                 cx.keep(
                     move |_, reading| read_answer(reading.host(), resource.clone(), account, agent),
