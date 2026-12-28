@@ -36,17 +36,26 @@ fn welcoming(chain: &MockChain, op: Vec<u8>) {
 }
 
 fn join_op(built: &Built, network: NetworkId, opened: StateProof, halos: Vec<Relay>) -> Op {
-    Op::Join {
+    Op::JoinFounded {
         network,
         name: THERE_NAME.into(),
         genesis: GENESIS,
-        epoch_length: EPOCH_LENGTH,
+        beginning: rooted().beginning,
+        links: Vec::new(),
         header: built.header.clone(),
         peer: THERE_LINK,
         opened,
         halos,
         halos_proof: built.relays.clone(),
     }
+}
+
+fn rooted() -> Began {
+    began(Version::Rooted, &[1, 2, 3])
+}
+
+fn joining() -> NetworkId {
+    rooted().network
 }
 
 fn joined_as(
@@ -322,25 +331,6 @@ fn a_peer_link_joins_once_and_never_again_after_its_link_here_closes() {
     let closed = refused(join(&chain, &built));
     assert!(closed.contains("paired its link"), "{closed}");
     assert_eq!(link_of(&chain, LINK + 1), None);
-}
-
-#[test]
-fn a_join_under_other_keys_takes_no_pairing_from_the_network_it_names() {
-    let chain = chain();
-    door(&chain, Some(&[PORT]));
-    let squatter = {
-        let epoch = Epoch {
-            lows: vec![(THERE_LINK, 2)],
-            ..Epoch::seated(&[7, 8, 9], Vec::new())
-        };
-        there(vec![epoch]).pop().expect("one epoch was built")
-    };
-    let squatted: LinkId = abi::decode(&join(&chain, &squatter).unwrap()).unwrap();
-    let joined: LinkId = abi::decode(&join(&chain, &built(Vec::new())).unwrap()).unwrap();
-    assert_ne!(joined, squatted);
-    let real = link_of(&chain, joined).expect("the real network's join wrote a link");
-    assert_eq!(real.peer, Some(THERE_LINK));
-    assert_eq!(real.validators, sorted(&[1, 2, 3]));
 }
 
 #[test]
@@ -623,21 +613,55 @@ fn standing(seeds: &[u64]) -> Epoch {
     }
 }
 
+fn founded_before_ids_named_anything() -> NetworkId {
+    let parent = sha256(THERE_NAME.as_bytes());
+    let block = [
+        commonware_codec::varint::UInt(0u64).encode().as_ref(),
+        parent.as_slice(),
+        commonware_codec::varint::UInt(GENESIS).encode().as_ref(),
+        commonware_codec::varint::UInt(0u32).encode().as_ref(),
+    ]
+    .concat();
+    sha256(&block)
+}
+
 #[test]
-fn a_network_joins_under_the_id_that_names_what_it_was_founded_with() {
-    for version in [Version::First, Version::Stowed, Version::Rooted] {
-        let chain = chain();
-        door(&chain, Some(&[PORT]));
-        let began = began(version, &[1, 2, 3]);
-        let built = built(vec![post(1)]);
-        join_founded(&chain, &began, Vec::new(), &built).unwrap();
-        let link = link_of(&chain, LINK).expect("the join wrote a link");
-        assert_eq!((link.network, link.peer), (began.network, Some(THERE_LINK)));
-        assert_eq!(link.trusted, 1);
-        assert_eq!(link.validators, sorted(&[1, 2, 3]));
-        deliver_joined(&chain, &built).unwrap();
-        assert_eq!(texts(&chain), ["post 1"], "{version:?}");
+fn a_network_whose_id_names_no_validators_is_linked_by_the_vote_alone() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    let built = built(Vec::new());
+    let mut unnamed = vec![Op::Join {
+        network: founded_before_ids_named_anything(),
+        name: THERE_NAME.into(),
+        genesis: GENESIS,
+        epoch_length: EPOCH_LENGTH,
+        header: built.header.clone(),
+        peer: THERE_LINK,
+        opened: built.opened.clone(),
+        halos: joining_relays(),
+        halos_proof: built.relays.clone(),
+    }];
+    for version in [Version::First, Version::Stowed] {
+        let Began { network, beginning } = began(version, &[1, 2, 3]);
+        unnamed.push(Op::JoinFounded {
+            network,
+            name: THERE_NAME.into(),
+            genesis: GENESIS,
+            beginning,
+            links: Vec::new(),
+            header: built.header.clone(),
+            peer: THERE_LINK,
+            opened: built.opened.clone(),
+            halos: joining_relays(),
+            halos_proof: built.relays.clone(),
+        });
     }
+    for op in &unnamed {
+        let refusal = submit(&chain, STRANGER, op).expect_err("the id proves no validators");
+        assert_eq!(refusal.code, code::UNAUTHORIZED, "{}", refusal.message);
+        refused_alike(&chain, op);
+    }
+    assert_eq!(link_of(&chain, LINK), None);
 }
 
 #[test]
@@ -653,13 +677,6 @@ fn no_other_validators_join_under_an_id_that_names_its_first_ones() {
         beginning: theirs.beginning,
     };
     let why = refused(join_founded(&chain, &posing, Vec::new(), &impostor));
-    assert!(why.contains("is not the genesis"), "{why}");
-    let why = refused(join_with(
-        &chain,
-        &impostor,
-        real.network,
-        impostor.opened.clone(),
-    ));
     assert!(why.contains("is not the genesis"), "{why}");
     assert_eq!(link_of(&chain, LINK), None);
 }

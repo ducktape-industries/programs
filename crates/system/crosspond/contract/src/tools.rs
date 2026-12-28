@@ -237,27 +237,16 @@ impl Described for Ops {
                     }],
                 },
             ),
-            op(
-                "Join",
-                "Open a new link here on the other network's own proof, with no vote, while the Door is set (the Try step): network must be the genesis digest of name (the name its validators sign under) at its genesis time (unix ms), as it is for a network founded before its genesis block said what it began with (any other sends JoinFounded); header is checked as Header checks one, under the validators it carries; opened proves, under that header's crosspond root, the Opened row of the other network's link peer: open to this network, with no peer yet, pinning the hash of this network's own validators; and halos_proof that the other network's Halos row holds exactly halos, none fewer than one. The new link trusts that header's epoch and validators, knows peer as its other end, takes packets for the Door's roles and names those halos as its Relays; the Door's welcome, if any, then goes to the program filling its role with the new link's handle appended, a refusal there absorbed. A Join never blocks another: a twin of a network is another link. Any account, or a node an account claimed; refused wrong_state while the Door is shut, already_exists for a peer that network paired with a link here before, invalid_input for a proof that does not hold. Returns the link's handle.",
-                Op::Join {
-                    network: NETWORK,
-                    name: "othernet".into(),
-                    genesis: 1_790_000_000_000,
-                    epoch_length: 64,
-                    header: header(),
-                    peer: 5,
-                    opened: proof(),
-                    halos: vec![Relay {
-                        key: vec![3; 32],
-                        at: "relay.othernet.example:9100".into(),
-                    }],
-                    halos_proof: proof(),
-                },
-            ),
+            Tool {
+                description: "Refused unauthorized.",
+                ..refused(
+                    "Join",
+                    "How a network founded before version 21 asked to join. Its id is made of public facts alone and names no validators, so anyone can found a network under it: the validators' vote links it with Open, naming the validators that speak for it. A network founded on version 21 or later joins with JoinFounded.",
+                )
+            },
             op(
                 "JoinFounded",
-                "Open a new link here as Join does, for a network whose genesis block says what it began with, so its id is made from that too: beginning is the protocol version and the consensus epoch length it was founded with and, from version 21, the validators it was founded with, and network must be the digest of the genesis block that beginning, name and the genesis time make. From version 21 the new link trusts those first validators and header must follow from them, so no other network joins under its id: links are the headers that hand over from them to the validators that sign header, oldest first, and none while enough of the first ones still sign it. Before version 21 beginning.validators and links are empty and header is checked under the validators it carries, as a Join's is. A network's relay sends this by itself once its link has the other end's relays. opened, halos, halos_proof, what the new link takes, the Door's welcome, who may send it, the refusals and the answer are Join's.",
+                "Open a new link here on the other network's own proof, with no vote, while the Door is set (the Try step). beginning is the protocol version, the consensus epoch length and the validators that network was founded with, and network must be the digest of the genesis block that beginning, name (the name its validators sign under) and the genesis time (unix ms) make. The new link trusts those first validators and header must follow from them, so no other network joins under its id: links are the headers that hand over from them to the validators that sign header, oldest first, and none while enough of the first ones still sign it. A network founded before version 21 has an id that names no validators, and is refused unauthorized: only a vote links it, by Open. opened proves, under that header's crosspond root, the Opened row of the other network's link peer: open to this network, with no peer yet, pinning the hash of this network's own validators; and halos_proof that the other network's Halos row holds exactly halos, none fewer than one. The new link knows peer as its other end, takes packets for the Door's roles and names those halos as its Relays; the Door's welcome, if any, then goes to the program filling its role with the new link's handle appended, a refusal there absorbed. A network's relay sends this by itself once its link has the other end's relays. A join never blocks another: a twin of a network is another link. Any account, or a node an account claimed; refused wrong_state while the Door is shut, already_exists for a peer that network paired with a link here before, invalid_input for a proof that does not hold. Returns the link's handle.",
                 Op::JoinFounded {
                     network: NETWORK,
                     name: "othernet".into(),
@@ -290,7 +279,7 @@ impl Described for Ops {
             ),
             op(
                 "Door",
-                "Set the door: the roles a network that joins on its own proof (Join) is ported to, kept sorted and once each, and an optional welcome: the start of an op of the program filling welcome.role, which crosspond sends it, as crosspond, with the new link's handle appended once a Join is admitted. null shuts the door, and Join is refused while it is shut. A link that joined keeps the roles it joined with. The validators' vote, or the holder it named.",
+                "Set the door: the roles a network that joins on its own proof (JoinFounded) is ported to, kept sorted and once each, and an optional welcome: the start of an op of the program filling welcome.role, which crosspond sends it, as crosspond, with the new link's handle appended once one is admitted. null shuts the door, and none joins while it is shut. Only a network whose id names the validators it was founded with (version 21 or later) joins so. A link that joined keeps the roles it joined with. The validators' vote, or the holder it named.",
                 Op::Door {
                     door: Some(Door {
                         roles: vec!["chat".into()],

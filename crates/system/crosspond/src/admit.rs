@@ -1,6 +1,6 @@
 //! A Join's admission: every check `join` makes before it writes, over the rows the caller reads
 //! of this network, so the op and the placed relay that lands a Join decide it alike.
-use ::program::{Error, QueryCtx, already_exists, invalid, wrong_state};
+use ::program::{Error, QueryCtx, already_exists, invalid, unauthorized, wrong_state};
 
 use crate::light::{self, Checked};
 use crate::state::{LinkRow, Trusted};
@@ -12,8 +12,7 @@ pub(crate) struct Joining {
     pub(crate) network: NetworkId,
     pub(crate) name: String,
     pub(crate) genesis: u64,
-    pub(crate) epoch_length: u64,
-    pub(crate) beginning: Option<Beginning>,
+    pub(crate) beginning: Beginning,
     pub(crate) links: Vec<Header>,
     pub(crate) header: Header,
     pub(crate) peer: LinkId,
@@ -25,29 +24,6 @@ pub(crate) struct Joining {
 impl Joining {
     pub(crate) fn of(op: Op) -> Result<Joining, Error> {
         match op {
-            Op::Join {
-                network,
-                name,
-                genesis,
-                epoch_length,
-                header,
-                peer,
-                opened,
-                halos,
-                halos_proof,
-            } => Ok(Joining {
-                network,
-                name,
-                genesis,
-                epoch_length,
-                beginning: None,
-                links: Vec::new(),
-                header,
-                peer,
-                opened,
-                halos,
-                halos_proof,
-            }),
             Op::JoinFounded {
                 network,
                 name,
@@ -59,12 +35,11 @@ impl Joining {
                 opened,
                 halos,
                 halos_proof,
-            } => Ok(Joining {
+            } if beginning.names_validators() => Ok(Joining {
                 network,
                 name,
                 genesis,
-                epoch_length: beginning.epoch_length,
-                beginning: Some(beginning),
+                beginning,
                 links,
                 header,
                 peer,
@@ -72,6 +47,12 @@ impl Joining {
                 halos,
                 halos_proof,
             }),
+            Op::Join { network, .. } | Op::JoinFounded { network, .. } => {
+                Err(unauthorized(format!(
+                    "network {} was founded before an id named the validators it is founded with, so its id is no proof of who speaks for it: only this network's vote links it, by Open",
+                    hex(&network)
+                )))
+            }
             _ => Err(invalid("crosspond admits a Join and no other op")),
         }
     }
@@ -127,7 +108,6 @@ pub(crate) fn admitted(
         network,
         name,
         genesis,
-        epoch_length,
         beginning,
         links,
         header,
@@ -141,7 +121,7 @@ pub(crate) fn admitted(
             "this network's door is shut: a network links here only by Open",
         ));
     };
-    if epoch_length == 0 {
+    if beginning.epoch_length == 0 {
         return Err(invalid("an epoch is at least one block long"));
     }
     if halos.is_empty() {
@@ -149,20 +129,18 @@ pub(crate) fn admitted(
             "a network joins naming the halos that relay it, its own Halos row",
         ));
     }
-    if light::genesis(ctx, &name, genesis, beginning.as_ref()) != network {
+    if light::genesis(ctx, &name, genesis, Some(&beginning)) != network {
         return Err(invalid(format!(
             "network {} is not the genesis of {name} at time {genesis}",
             hex(&network)
         )));
     }
-    let first = beginning.filter(Beginning::names_validators);
-    let trusted = first.map_or_else(|| header.validators.clone(), |first| first.validators);
-    let validators = light::seated(&trusted)?;
+    let validators = light::seated(&beginning.validators)?;
     let mut row = LinkRow {
         network,
         peer: Some(peer),
         name,
-        epoch_length,
+        epoch_length: beginning.epoch_length,
         kind: header.kind,
         trusted: Trusted {
             epoch: 0,

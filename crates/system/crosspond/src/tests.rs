@@ -77,18 +77,6 @@ pub(super) const GENESIS: u64 = 1_790_000_000_000;
 pub(super) const LINK: LinkId = 1;
 pub(super) const THERE_LINK: LinkId = 5;
 
-pub(super) fn joining() -> NetworkId {
-    let parent = sha256(THERE_NAME.as_bytes());
-    let block = [
-        commonware_codec::varint::UInt(0u64).encode().as_ref(),
-        parent.as_slice(),
-        commonware_codec::varint::UInt(GENESIS).encode().as_ref(),
-        commonware_codec::varint::UInt(0u32).encode().as_ref(),
-    ]
-    .concat();
-    sha256(&block)
-}
-
 pub(super) fn beginning(version: abi::version::Version, seeds: &[u64]) -> Beginning {
     let mut beginning = Beginning {
         version: version as u64,
