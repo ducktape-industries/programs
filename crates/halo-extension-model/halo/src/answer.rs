@@ -1,6 +1,7 @@
 //! One call answered: harness's ask read from its parts, spelled in the provider's wire with
 //! model-wire's adapt steps, sent as the account model named, and its answer read back, a streamed
 //! one's events sent as they fold; a call limited, refused or never sent goes back to model to hand on.
+//! A key just added is shown to its provider by the one ask that costs nothing.
 use abi::role::halo::http::{Head, Method, Opened, Response};
 use abi::{Blob, BlobId};
 use contract::{Ask, Evidence, Limit, Report, UsageWindow, Use};
@@ -282,6 +283,26 @@ pub(crate) fn refusal(sent_as: &Account, status: u16, why: String) -> Report {
         },
         _ => Report::Refused { why },
     }
+}
+
+/// Why a key's provider refuses it, asked for its list of models. A provider that gives no answer
+/// refuses nothing here: the first call tells. The reason is public, and a provider may repeat what it
+/// was sent, so none of its words are in it.
+pub(crate) async fn key_refused(ctx: &Ctx, account: &Account) -> Option<String> {
+    if !matches!(account.auth, Auth::Key { .. }) {
+        return None;
+    }
+    let (named, _) = account.key()?;
+    let provider = Provider::named(&named)?;
+    let asked = Request::default();
+    let spelled = adapt::spell(provider, &Asked::Models, &asked, account.credential()).ok()?;
+    let Ok(Sent::Opened(opened)) = sent(ctx, account, &spelled, ctx.env().time).await else {
+        return None;
+    };
+    let said = ctx.http_rest(opened.stream).await.ok()?;
+    let status = opened.status;
+    adapt::account_refused(provider, status, &said)
+        .map(|_| format!("{named} refuses this key: asked for its models, it answered {status}"))
 }
 
 enum Sent {

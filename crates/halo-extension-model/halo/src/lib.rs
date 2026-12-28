@@ -145,14 +145,20 @@ impl Awaiting for ModelHalo {
             Event::Placed { .. } | Event::Unfinished { .. } => taken_up(&ctx).await,
             Event::Seeded {
                 id: taking::FOLLOWED,
-                ..
-            }
-            | Event::Changed {
-                id: taking::FOLLOWED,
+                entries,
                 ..
             } => {
                 let placement = hosted::placement(&ctx).await?;
-                taking::taken(&ctx, &placement.node).await
+                let rows = entries.into_iter().map(|(key, value)| (key, Some(value)));
+                taking::taken(&ctx, &placement.node, &rows.collect::<Vec<_>>()).await
+            }
+            Event::Changed {
+                id: taking::FOLLOWED,
+                writes,
+                ..
+            } => {
+                let placement = hosted::placement(&ctx).await?;
+                taking::taken(&ctx, &placement.node, &writes).await
             }
             Event::Unanswered {
                 id: taking::FOLLOWED,

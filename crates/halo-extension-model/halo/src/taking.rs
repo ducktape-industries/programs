@@ -1,7 +1,10 @@
-//! The accounts added to this node, taken under HOLD each time they move, read whole at the run's
-//! head: each waiting one is opened by the host for this placement, kept in the `accounts` secret and
-//! said Ready, or Failed with why; one the chain no longer holds here leaves the secret, its grant too,
-//! save a seat's, which stays until `antigravity::left` let the seat go outside HOLD.
+//! The accounts added to this node, taken each time they move: each one the event names that waits is
+//! opened by the host for this placement, and a key shown to its provider, before HOLD, since a
+//! provider answers when it likes; any other that waits is its own event's. Under HOLD, read whole at
+//! the run's head, what still waits of them is kept in the `accounts` secret and said Ready, or Failed
+//! with why. One the chain no longer holds here leaves the secret, its grant too, save a seat's, which
+//! stays until `antigravity::left` let the seat go outside HOLD. What a run broke over is said Failed
+//! under HOLD, so nothing is shown there.
 use abi::role::halo::FollowAsk;
 use contract::sign_in::{self, Bound};
 use contract::{Kind, Op, Registered, Sealed, State};
@@ -9,8 +12,8 @@ use program::{Ctx, Error, QueryCtx};
 use std::collections::BTreeSet;
 
 use crate::accounts::{self, Account, Auth, Grant, Owned};
-use crate::hosted;
 use crate::sign_in::keyed;
+use crate::{answer, hosted};
 
 pub(crate) const FOLLOWED: u32 = 1;
 
@@ -103,6 +106,34 @@ async fn opened(
     account.registration = id.number;
     verified(&account, id, added.kind())?;
     Ok(account)
+}
+
+fn waiting(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<Registered>, Error> {
+    let asked = model::WAITING.prefix_of(&node.to_vec());
+    let asked = model::WAITING
+        .rows_of(ctx, &ctx.env().program, asked)?
+        .into_iter();
+    asked.map(|(_, key)| registration(ctx, &key)).collect()
+}
+
+async fn shown(ctx: &Ctx, id: &Registered) -> Result<Account, Error> {
+    let program = &ctx.env().program;
+    let key = id.key();
+    let added = model::ACCOUNTS.row_of(ctx, program, &key)?;
+    let added = added.ok_or_else(|| program::not_found("the account is no longer here"))?;
+    let sealed = Sealed {
+        provider: id.provider.clone(),
+        name: id.name.clone(),
+        owner: added.owner(),
+        sealed: model::SEALED
+            .row_of(ctx, program, &key)?
+            .unwrap_or_default(),
+    };
+    let account = opened(ctx, &sealed, id, &added).await?;
+    match answer::key_refused(ctx, &account).await {
+        Some(why) => Err(program::invalid(why)),
+        None => Ok(account),
+    }
 }
 
 async fn forgotten(ctx: &Ctx, account: &Account) -> Result<(), Error> {
@@ -209,25 +240,26 @@ async fn report(ctx: &Ctx, said: Vec<(Registered, State)>) -> Result<(), Error> 
     Ok(())
 }
 
-pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
+pub(crate) async fn taken(
+    ctx: &Ctx,
+    node: &[u8],
+    writes: &[(Vec<u8>, Option<Vec<u8>>)],
+) -> Result<(), Error> {
+    let named = written_here(node, writes)?;
+    let mut asked = waiting(ctx, node)?;
+    asked.retain(|id| named.contains(&id.key()));
+    let shown = program::all(asked.iter().map(|id| shown(ctx, id))).await;
     hosted::hold(ctx).await?;
+    settled(ctx, node, asked.into_iter().zip(shown)).await
+}
+
+async fn settled(
+    ctx: &Ctx,
+    node: &[u8],
+    shown: impl IntoIterator<Item = (Registered, Result<Account, Error>)>,
+) -> Result<(), Error> {
     let node = node.to_vec();
-    let asked = model::WAITING.rows_of(ctx, &ctx.env().program, model::WAITING.prefix_of(&node))?;
-    let mut waiting = Vec::with_capacity(asked.len());
-    for (_, key) in asked {
-        let Some(kept) = model::ACCOUNTS.row_of(ctx, &ctx.env().program, &key)? else {
-            continue;
-        };
-        let sealed = model::SEALED.row_of(ctx, &ctx.env().program, &key)?;
-        let id = registration(ctx, &key)?;
-        let entry = Sealed {
-            provider: key.0,
-            name: key.1,
-            owner: kept.owner(),
-            sealed: sealed.unwrap_or_default(),
-        };
-        waiting.push((id, kept, entry));
-    }
+    let waiting = waiting(ctx, &node)?;
     let on_node: Vec<(String, String)> = model::ON_NODE
         .rows_of(ctx, &ctx.env().program, model::ON_NODE.prefix_of(&node))?
         .into_iter()
@@ -256,7 +288,10 @@ pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
         };
         said.push((id, state));
     }
-    for (id, added, sealed) in waiting {
+    for (id, opened) in shown {
+        if !waiting.contains(&id) {
+            continue;
+        }
         let previous = now
             .iter()
             .position(|account| account.key() == Some(id.key()) && account.seat().is_none());
@@ -266,7 +301,7 @@ pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
                 forgotten(ctx, &account).await?;
             }
         }
-        let state = match opened(ctx, &sealed, &id, &added).await {
+        let state = match opened {
             Ok(account) => {
                 now = merged(now, account);
                 State::Ready
@@ -368,5 +403,5 @@ pub(crate) async fn unanswered(
         .map(|id| (id, State::Failed(why.clone())))
         .collect();
     report(ctx, failures).await?;
-    taken(ctx, node).await
+    settled(ctx, node, []).await
 }

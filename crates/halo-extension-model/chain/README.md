@@ -113,6 +113,11 @@ ready, failed with why, removed before it was, or on a node that left before it 
 ends once every account it added has. `OpenSignIn` ends with its page, `FinishSignIn` as `Add` does or with
 why its code was not taken, and `AskLogin` with the node's answer.
 
+A key is shown to its provider before it is said ready: the node asks for the provider's list of models,
+which costs nothing. One the provider refuses has failed, and the reason gives the status it answered and
+none of its words, since the reason is public and a provider may repeat the key in them. A provider that
+gives no answer refuses nothing: that key is ready, and its first call tells.
+
 ## A sealed account
 
 What `Add`, `AddMany` and `Register` carry as `sealed` is an age file to the node's ed25519 key

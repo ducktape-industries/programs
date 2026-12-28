@@ -13,6 +13,7 @@ use crate::taking;
 mod naming;
 mod renewal;
 mod seats;
+mod showing;
 mod signing_in;
 
 fn attempt(call: u64) -> Attempt {
