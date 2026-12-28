@@ -8,7 +8,7 @@ use halo_contract::tables::COORDINATORS;
 use crate::placements::voted;
 use crate::{Coordinator, Coordinators, MAX_PAGE};
 
-const KEY: usize = 32;
+pub(crate) const KEY: usize = 32;
 
 pub(crate) fn found(ctx: &ExecCtx, founded: Coordinators) -> Result<(), Error> {
     listable(&founded.list)?;

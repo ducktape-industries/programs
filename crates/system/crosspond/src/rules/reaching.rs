@@ -103,6 +103,17 @@ pub(crate) fn cut_off(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
+/// Gives up every link still being opened: an answer that comes later finds nothing to open, and
+/// nobody can seek one again.
+pub(super) fn forget(ctx: &ExecCtx) -> Result<(), Error> {
+    for (network, _) in REACHING.scan(ctx, REACHING.prefix_of(&()))? {
+        REACHING.remove(ctx, &network);
+        let closed = WorkEnd::failed("this network closes every link it has and makes no new one");
+        ends(ctx, &Work::Connection(network), closed)?;
+    }
+    Ok(())
+}
+
 /// What the offered network's validators signed of it, as its public node answered.
 struct Answered {
     row: LinkRow,

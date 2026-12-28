@@ -597,6 +597,27 @@ fn a_member_leaves_and_a_stranger_cannot() {
 }
 
 #[test]
+fn a_computer_halo_takes_out_leaves_as_by_its_own_leave_and_halo_alone_says_so() {
+    let store = founded();
+    run(&store, 3, enroll(3, Some(invite(1, 1)))).unwrap();
+    let taken_out = |n: u8| Op::TakenOut { key: key(n) };
+    let by = |role: &str, op: Op| {
+        let sender = env(Origin::Program(MockHost::role(role)));
+        store.attempt(|| Valset::execute(&store.exec(sender), op))
+    };
+    assert_eq!(refused(&store, 1, taken_out(3)), code::UNAUTHORIZED);
+    let another = by(abi::role::PROGRAMS, taken_out(3)).unwrap_err();
+    assert_eq!(another.code, code::UNAUTHORIZED);
+    by(abi::role::HALO, taken_out(3)).unwrap();
+    assert_eq!(held(&store, 3), None);
+    by(abi::role::HALO, taken_out(2)).unwrap();
+    assert_eq!(validators(&store), [key(1)]);
+    let last = by(abi::role::HALO, taken_out(1)).unwrap_err();
+    assert_eq!(last.code, code::WRONG_STATE);
+    by(abi::role::HALO, taken_out(4)).expect("a key that holds no seat has none to give up");
+}
+
+#[test]
 fn a_role_motion_sends_its_op_to_the_role_once_enacted_and_takes_its_refusal() {
     let store = founded();
     let op = abi::encode(&programs::Op::Cancel {

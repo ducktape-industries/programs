@@ -8,11 +8,11 @@ use crate::changed::{self, Changed};
 use crate::coordinators::{coordinators, found, name};
 use crate::open_slots::newest;
 use crate::placements::{
-    allow, answered, attach, claim, describe, follow, grants, grants_of, hears, held_slots,
-    hosting, lacks, leave, machine, node, nodes, nodes_of, optional, place_on, placed_slot,
-    placement, placements, placers, ran, register, renamed, running, set_grants, set_optional,
-    set_placers_of, set_terms, slot_of, slots, slots_of, start_again, tell_unrunnable, terms,
-    told_runs, unlist, unplace, unrunnable, writes,
+    allow, answered, attach, beside, claim, describe, follow, grants, grants_of, hears, held_slots,
+    hosting, lacks, leave, machine, node, nodes, nodes_of, optional, other_key, place_on,
+    placed_slot, placement, placements, placers, ran, register, renamed, running, set_grants,
+    set_optional, set_placers_of, set_terms, slot_of, slots, slots_of, start_again, take_out,
+    tell_unrunnable, terms, told_runs, unlist, unplace, unrunnable, writes,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
 use crate::{Coordinators, Genesis, Op, PROGRAM, Query, Reply};
@@ -70,7 +70,12 @@ impl Program for Halo {
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         let by_the_node_itself = matches!(
             op,
-            Op::Register { .. } | Op::Leave | Op::Unplace { .. } | Op::Lacks { .. }
+            Op::Register { .. }
+                | Op::Leave
+                | Op::Unplace { .. }
+                | Op::Lacks { .. }
+                | Op::TakeOut { .. }
+                | Op::Beside { .. }
         );
         if !by_the_node_itself {
             ctx.signed_by_an_account()?;
@@ -105,6 +110,8 @@ impl Program for Halo {
             Op::Attach { node, attached } => attach(ctx, node, attached),
             Op::PlacersOf { program, policy } => set_placers_of(ctx, program, policy),
             Op::Unlist { node } => unlist(ctx, node),
+            Op::TakeOut { node } => take_out(ctx, node),
+            Op::Beside { key } => beside(ctx, key),
             Op::Coordinators { list } => name(ctx, list),
             Op::Hears { lost } => hears(ctx, lost),
             Op::Lacks { grants } => lacks(ctx, grants),
@@ -258,6 +265,7 @@ impl Program for Halo {
             Query::PlacedSlot { program, node } => {
                 Reply::PlacedSlot(placed_slot(ctx, program, node)?)
             }
+            Query::Beside { key } => Reply::Beside(other_key(ctx, &key)?),
             Query::Coordinators => Reply::Coordinators(coordinators(ctx)?),
             Query::Writes { key } => Reply::Writes(writes(ctx, &key)?),
             Query::Unrunnable { node, after, limit } => {

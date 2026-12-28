@@ -451,7 +451,7 @@ fn a_first_run_that_ended_refused_is_followed_again() {
 }
 
 #[test]
-fn a_vault_hears_a_slot_placed_or_taken_away_and_one_opened_to_everyone_or_narrowed() {
+fn a_vault_hears_which_slots_are_open_to_everyone() {
     let mut world = World::default();
     world.run(Event::Placed { id: 1 }).unwrap();
     let slots = (world.followed.iter())
@@ -459,8 +459,6 @@ fn a_vault_hears_a_slot_placed_or_taken_away_and_one_opened_to_everyone_or_narro
         .unwrap();
     assert_eq!(slots.program, halo_contract::PROGRAM);
     let hears = |row: Vec<u8>| slots.prefixes.iter().any(|prefix| row.starts_with(prefix));
-    let placed = (secrets::PROGRAM.to_owned(), vec![2; 32]);
-    assert!(hears(halo_contract::PLACED_FOR.key(&placed)));
     let open = (secrets::PROGRAM.to_owned(), 9u64);
     assert!(hears(halo_contract::tables::OPEN_SLOTS.key(&open)));
 }

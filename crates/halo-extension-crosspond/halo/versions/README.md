@@ -42,3 +42,5 @@ letter carries: a link whose ends both know only `006` loses nothing by it.
 and no letter carries: a link whose ends both know only `009` loses nothing by it.
 `011` is `010` with `Op::Reach` and `Op::Seek`, which a network runs only for itself: a link whose ends
 both know only `010` loses nothing by it.
+`012` is `011` with `Op::CloseAll`, which a network runs only for itself: a link whose ends both know
+only `011` loses nothing by it.

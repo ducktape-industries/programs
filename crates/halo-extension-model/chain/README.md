@@ -25,7 +25,7 @@ handed to an account, below). Shapes: `../contract`; the placed code: `../halo`.
 | `ReportSignIn` | the node of the sign-in |
 | `Measured` | a node model is placed on, of its own accounts |
 | `Renew` | model's own scheduled run, which `Holds` books |
-| `Lost` | any account, or a node an account claimed, for a node that holds model's placement no more; refused while it holds it |
+| `Lost` | any account, or a node an account claimed, for a node that holds model's placement no more; refused while it holds it. Once halo lists the computer no more, the accounts sealed to it, which nothing else opens, go as `Remove` takes one |
 | `Unroutable`, `AskUsage`, `Hear`, `CarryOn` | any account, or a node an account claimed |
 
 Every query is answered for anyone. None answers a credential: `Sealed` answers an account as it was

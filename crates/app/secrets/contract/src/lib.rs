@@ -246,7 +246,7 @@ pub enum Op {
     Close { id: u64 } = 14,
     #[tool_op(ends = at_once, description = "Open the halo lane one vault hands its values to the next on (`<secrets>/vault`), unless halo lists it already. Any account, or a node an account claimed. secrets opens it as a network founds or adds it and as its code changes, and a node that places secrets sends this as it loads where halo lists no such lane.", example = crate::examples::register)]
     Register = 15,
-    #[tool_op(ends = at_once, description = "The values a node held are gone once halo places no secrets slot on it: any account, or a node an account claimed, sends a page of the secrets HeldBy or Sealed lists for it. Each one it still holds is no longer held, so every open ask of it waits for its owner to put it in again; that one, and one sealed to it, read as untaken. Refused while halo places a secrets slot on the node.", example = crate::examples::unplaced)]
+    #[tool_op(ends = at_once, description = "The values a node held are gone once halo places no secrets slot on it. secrets lets go of them itself as halo tells it (Lost), so nobody has to send this; any account, or a node an account claimed, may send a page of the secrets HeldBy or Sealed lists for it. Each one it still holds is no longer held, so every open ask of it waits for its owner to put it in again; that one, and one sealed to it, read as untaken. Refused while halo places a secrets slot on the node.", example = crate::examples::unplaced)]
     Unplaced {
         node: Vec<u8>,
         secrets: Vec<SecretRef>,
@@ -274,6 +274,8 @@ pub enum Op {
     CarryOn = 23,
     #[tool_op(ends = at_once, description = "The next page of a secret's asks and readers follow what became of it: its value was held again or lost, who may read it changed, or it was removed. secrets books each page itself, so nobody has to send it; it changes nothing once all have followed. Any account, or a node an account claimed.", example = crate::examples::follow)]
     Follow { owner: AccountNumber, name: String } = 24,
+    #[tool_op(ends = at_once, description = "halo has the scheduler send this the block after a node runs less of this program. Once halo places no secrets slot on the node, taken away or gone with its computer, every value it held or was sealed one of is gone: each reads as untaken, with why, and every open ask of it waits for its owner to put it in again; what the node was still to delete is let go of too. secrets books each next page itself, so nobody has to send it. A node with a slot, running or idle, changes nothing. Any account, or a node an account claimed, may send it: it reads halo for all of it. limit is halo's page.", example = crate::examples::node_lost)]
+    Lost { node: Vec<u8>, limit: u64 } = 25,
 }
 
 #[derive(
@@ -441,7 +443,8 @@ fn op_variants_only_append() {
             "Unanswerable",
             "Deleted",
             "CarryOn",
-            "Follow"
+            "Follow",
+            "Lost"
         ]
     );
 }

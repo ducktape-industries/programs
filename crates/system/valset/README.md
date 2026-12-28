@@ -7,8 +7,15 @@ leave, and the validators' vote on members, the door, and an op of the program t
 fills a role (`Motion::Role`: programs changes, which include publishing a program with
 the roles it fills, and halo's lanes).
 
+A member that leaves by `Leave` gives up its membership alone, and its computer may go on lending itself on
+halo's list. A computer leaves the network whole by halo's `TakeOut`, sent by that key or the validators' vote: halo
+then sends `TakenOut { key }` in the same frame, once for each key the computer has, which valset takes
+from the program that fills the halo role alone. It runs as that key's `Leave` where the key is a member's,
+with its refusals, which refuse the whole. A vote to take that key out that still waits goes with it, and so
+do the requests for that vote: the computer is gone already.
+
 A vote stands until its motion passes, its voter takes it back (`Unvote`) or its validator loses
-its seat. An op that unseats a validator (`Leave`, a passed `Demote` or `Remove`) drops that
+its seat. An op that unseats a validator (`Leave`, `TakenOut`, a passed `Demote` or `Remove`) drops that
 validator's votes and counts every open motion again among those left: a motion with no vote is
 gone, and one that now has enough is enacted in the same op. That count walks the open motions,
 which only a validator can add.

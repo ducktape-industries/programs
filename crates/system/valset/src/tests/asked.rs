@@ -342,6 +342,30 @@ fn a_vote_cast_elsewhere_settles_its_request_and_one_that_passes_takes_the_rest_
     assert_eq!(motions(&chain), [], "a late approval opens nothing anew");
 }
 
+#[test]
+fn a_computer_that_is_gone_is_no_longer_voted_out_nor_is_anyone_asked_to() {
+    let out = |n: u8| Motion::Role {
+        role: abi::role::HALO.into(),
+        op: abi::encode(&halo_contract::Op::TakeOut { node: key(n) }),
+    };
+    const NO_MEMBER: u8 = 9;
+    for gone in [3, NO_MEMBER] {
+        let chain = network();
+        asks(&chain, &out(gone));
+        let adas = request(&chain, ADA);
+        sends(&chain, NOBODYS, &Op::Vote(out(gone))).unwrap();
+        sends(&chain, NOBODYS, &Op::Vote(out(1))).unwrap();
+        assert_eq!(motions(&chain).len(), 2);
+        let halo = Origin::Program(MockHost::role(abi::role::HALO));
+        let taken_out = Op::TakenOut { key: key(gone) };
+        chain.submit(halo, crate::PROGRAM, &taken_out).unwrap();
+        passes(&chain, SETTLED);
+        assert_eq!(motions(&chain).len(), 1, "the other computer's vote stands");
+        assert_eq!(asked(&chain), []);
+        assert_eq!(became(&chain, &adas), (State::Withdrawn, vec![]));
+    }
+}
+
 pub(super) fn motions(chain: &MockChain) -> Vec<Open<crate::Waiting>> {
     let page = PageRequest::default();
     match chain.query(crate::PROGRAM, &Query::Waiting { page }) {

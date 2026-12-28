@@ -1,12 +1,15 @@
 //! Closing a link ends all it holds, a page a block by itself: each packet owed and each blob asked
 //! for is ended and its sender told, a program that watched the link is told, and the offers, cards
 //! and hearing waits go. The closed row is proven to the other end, which closes its own end by it.
+//! `CloseAll` does so to every open link, one a block, booking itself until none is open.
 use ::program::{Error, ExecCtx, Reply as Wanted, code, wrong_state};
 use abi::Refusal;
 
-use super::{carriage, link, open_link, over, put_link, steward, tell, unowed};
+use super::{
+    carriage, link, note_open_links, open_link, over, put_link, reaching, steward, tell, unowed,
+};
 use crate::state::{
-    ASKED, AWAITED, CLOSED, HEARING, JOINED, LinkRow, OFFERS, OPEN_TO, OPENED, OUTBOX, PORTS,
+    ASKED, AWAITED, CLOSED, DOOR, HEARING, JOINED, LinkRow, OFFERS, OPEN_TO, OPENED, OUTBOX, PORTS,
     RECORDING, REPEATED, STOOD, UNTOLD, WATCHES, WRITTEN, WRITTEN_AT, WROTE, written_now,
 };
 use crate::{LinkId, MAX_PAGE, Op, Status};
@@ -28,6 +31,25 @@ pub(super) fn closed_there(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     }
     UNTOLD.remove(ctx, &id);
     forget_letters(ctx, id)
+}
+
+pub(crate) fn close_all(ctx: &ExecCtx) -> Result<(), Error> {
+    let goes_on = ctx.sent_by_program(&ctx.env().program)?;
+    if !goes_on {
+        steward(ctx)?;
+        DOOR.put(ctx, &None);
+        reaching::forget(ctx)?;
+    }
+    let every_link_noted = note_open_links(ctx, u64::from(MAX_PAGE))?;
+    let open = OPEN_TO.batch(ctx, None, 2)?.rows;
+    if let Some(((_, id), ())) = open.first() {
+        shut(ctx, *id, link(ctx, *id)?)?;
+    }
+    let done = every_link_noted && open.len() < 2;
+    match done {
+        true => Ok(()),
+        false => super::given::book(ctx, &Op::CloseAll),
+    }
 }
 
 fn said_closed(ctx: &ExecCtx, id: LinkId) {

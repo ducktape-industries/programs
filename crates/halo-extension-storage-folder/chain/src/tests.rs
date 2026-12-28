@@ -225,6 +225,27 @@ fn blobs_hears_of_a_listed_place_from_its_node_and_the_vote_takes_it_out_before_
 }
 
 #[test]
+fn blobs_hears_that_a_storage_whose_computer_left_stopped_and_the_place_goes_with_the_computer() {
+    let chain = world();
+    says(&chain, OWNER, &set(Some("files"))).unwrap();
+    says(&chain, &NODE, &tried(&chain, MINE, None)).unwrap();
+    listed(&chain);
+    let lost = Op::Lost {
+        node: NODE.to_vec(),
+        limit: 100,
+    };
+    says(&chain, OTHER, &lost).unwrap();
+    let stands = Some("its computer no longer runs it".to_owned());
+    assert_eq!(stopped(&chain), stands);
+    assert!(place(&chain).is_some(), "it may run here again");
+    chain
+        .submit(signed(&NODE), halo::PROGRAM, &halo::Op::Leave)
+        .unwrap();
+    says(&chain, OTHER, &lost).unwrap();
+    assert_eq!(place(&chain), None);
+}
+
+#[test]
 fn it_offers_its_kind_on_blobs_with_its_lane_open() {
     let chain = world();
     says(&chain, OTHER, &Op::Offer).unwrap();

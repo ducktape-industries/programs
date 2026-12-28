@@ -127,7 +127,7 @@ node stops it.
 | `Expire { id }` | workspace's own scheduled run, for a call that named a wait |
 | `Stopped { call, assigned }` | the node a withdrawn or expired call was on, once its command is stopped or was never started |
 | `Hear` | any account, or a node an account claimed. workspace names `Lost` to halo as the op it hears a node taking less by |
-| `Lost { node, limit }` | halo's scheduled run, or any account, or a node an account claimed, once the node holds the placement no more. Ends the calls that node had |
+| `Lost { node, limit }` | halo's scheduled run, or any account, or a node an account claimed, once the node holds the placement no more. Ends the calls that node had, and once the computer is off halo's list takes away what each agent reaches there |
 | `Unroutable { after, limit }` | any account, or a node an account claimed, and as `Lost` goes on to. Refuses the queued calls no slot takes any more |
 | `Reach { node, agent, reach }`, `ChangeReach { node, agent, open, close, connect, disconnect }` | the account that owns the node |
 | `CarryOn` | any account, or a node an account claimed: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it |

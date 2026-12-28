@@ -6,8 +6,9 @@ use notifications_contract::{
 };
 
 use super::*;
-use crate::Setting;
+use crate::notices::carried_out;
 use crate::protocol::{Activation, Upgrade, after_opening};
+use crate::{Part, Setting};
 
 const CID: AccountNumber = 15;
 pub(super) const FEED: &str = "feed";
@@ -295,6 +296,27 @@ fn a_vote_on_a_validator_names_its_computer() {
     assert_eq!(
         said.title,
         "account 10 proposes taking node-4 out of the validators"
+    );
+}
+
+#[test]
+fn a_vote_that_takes_a_computer_out_whole_says_so_alone_and_among_others() {
+    let store = network();
+    let role = abi::role::HALO.to_owned();
+    let op = abi::encode(&halo_contract::Op::TakeOut { node: key(4) });
+    let among_others = Part::Role {
+        role: role.clone(),
+        op: op.clone(),
+        with: Vec::new(),
+    };
+    let first = sends(&store, 20, Some(ADA), Op::Vote(Motion::Role { role, op }));
+    let said = words(&store, &first[0]).unwrap();
+    let title = "account 10 proposes removing node-4 from the network";
+    assert_eq!(said.title, title);
+    let first_digits = &abi::hex(&key(4))[..8];
+    assert_eq!(
+        carried_out(&[among_others]),
+        format!("take the computer {first_digits} out of the network")
     );
 }
 

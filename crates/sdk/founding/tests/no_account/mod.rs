@@ -35,9 +35,9 @@ const PAST_THE_FIRST_LINE: [Past; 5] = [
     },
     Past {
         program: halo::PROGRAM,
-        ops: &["Lacks", "Leave", "Register", "Unplace"],
+        ops: &["Beside", "Lacks", "Leave", "Register", "TakeOut", "Unplace"],
         leaves: &["Register"],
-        why: "a computer holds no account until it is claimed, and those waiting for that share a number of places",
+        why: "a computer holds no account until it is claimed, and one that keeps the chain may never hold one; those waiting for a claim share a number of places",
     },
     Past {
         program: identity::PROGRAM,

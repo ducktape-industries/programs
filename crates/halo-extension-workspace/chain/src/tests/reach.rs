@@ -185,6 +185,35 @@ fn a_reach_counts_while_the_account_that_set_it_owns_the_node_and_is_listed_to_b
     assert_eq!(listed(chain), [reached]);
 }
 
+#[test]
+fn a_computer_off_halos_list_takes_every_reach_on_it_along_and_one_without_its_slot_keeps_them() {
+    let world = world();
+    let chain = &world.chain;
+    for agent in [AGENT, AGENT + 1] {
+        set_for(chain, OWNER_KEY, agent, Some(Reach::Unconfined)).unwrap();
+    }
+    let by_its_key = |op: halo::Op| {
+        let its_key = Origin::Signed(NODE_A.to_vec());
+        chain.submit(its_key, halo::PROGRAM, &op).unwrap();
+    };
+    let lost = || {
+        let anyone = Origin::Signed(OTHER_KEY.to_vec());
+        let lost = Op::Lost {
+            node: NODE_A.to_vec(),
+            limit: 1,
+        };
+        chain.submit(anyone, PROGRAM, &lost).unwrap();
+        let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+        REACHES.all(&ctx).unwrap().len()
+    };
+    by_its_key(halo::Op::Unplace {
+        id: world.placed[0],
+    });
+    assert_eq!(lost(), 2);
+    by_its_key(halo::Op::Leave);
+    assert_eq!([lost(), lost(), lost()], [1, 0, 0]);
+}
+
 fn account_of(chain: &MockChain, key: &[u8]) -> AccountNumber {
     let of = identity_contract::Query::OfKey { key: key.to_vec() };
     let reply = chain.query(identity::PROGRAM, &of).unwrap();

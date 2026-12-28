@@ -13,6 +13,8 @@ identity-contract = { path = "../identity/contract" }
 notifications-contract = { path = "../../app/attribution/contract" }
 # the programs role's interface: which programs an op of the vote's changes, and which it left out
 programs-contract = { path = "../programs/contract" }
+# the halo role's interface: the computer an op of the vote's takes out of the network
+halo-contract = { path = "../halo/contract" }
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
 borsh = { workspace = true }

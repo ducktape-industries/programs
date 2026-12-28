@@ -91,8 +91,10 @@ pub enum Op {
         label: Label,
         stopped: Option<String>,
     } = 3,
-    #[tool_op(ends = at_once, description = "Anyone: opens this program's lane on halo and offers its kind of storage on blobs, as a network that publishes it gets by itself.", example = crate::examples::offer)]
+    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed: opens this program's lane on halo and offers its kind of storage on blobs, as a network that publishes it gets by itself.", example = crate::examples::offer)]
     Offer = 4,
+    #[tool_op(ends = at_once, description = "halo has the scheduler send this the block after a node stops running this program: where the network keeps files there, blobs hears that the storage stopped, and once the computer is off halo's list, gone for good, the place's settings and label go with it. A node that still runs the program changes nothing. Any account, or a node an account claimed, may send it: it reads halo for all of it. limit is halo's page, and one node has one place.", example = crate::examples::lost)]
+    Lost { node: Vec<u8>, limit: u64 } = 5,
 }
 
 #[derive(

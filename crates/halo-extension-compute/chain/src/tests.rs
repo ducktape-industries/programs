@@ -1784,6 +1784,32 @@ fn a_node_that_stops_running_compute_gives_its_runs_back_with_no_node_left_to_sa
 }
 
 #[test]
+fn a_computer_off_halos_list_takes_its_offer_along_and_one_without_its_slot_keeps_it() {
+    let World { chain, .. } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    at_once(&chain, OWNER_KEY, NODE, Some(AT_ONCE + 1)).unwrap();
+    let lost = || {
+        let anyone = Origin::Signed(OTHER_KEY.to_vec());
+        let lost = Op::Lost {
+            node: NODE.to_vec(),
+            limit: 10,
+        };
+        chain.submit(anyone, PROGRAM, &lost).unwrap();
+        let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+        let offers = OFFERS.get(&ctx, &NODE.to_vec()).unwrap().is_some();
+        let at_once = AT_ONCE_SAID.get(&ctx, &NODE.to_vec()).unwrap().is_some();
+        (offers, at_once)
+    };
+    unplaced(&chain, &NODE);
+    assert_eq!(lost(), (true, true));
+    let its_key = Origin::Signed(NODE.to_vec());
+    chain
+        .submit(its_key, halo::PROGRAM, &halo::Op::Leave)
+        .unwrap();
+    assert_eq!(lost(), (false, false));
+}
+
+#[test]
 fn a_told_loss_longer_than_its_limit_goes_on_in_the_next_block_until_none_is_left() {
     let World { chain, agent } = world();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();

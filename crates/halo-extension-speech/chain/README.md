@@ -30,7 +30,7 @@ person back. Shapes: `../contract`; checks: `src/rules.rs`; the placed code:
 | `Relay { node, asked }` | speech's own call from `Open` alone |
 | `Answer { id, answer }` | the node the ask was handed to, a block after it was |
 | `Lapse { id }` | speech's own scheduled run, for an ask made while asks still had a wait |
-| `Lost { node, limit }` | any account, or a node an account claimed; halo has it run when a node stops running speech: that node's open asks end `queue_node_lost` |
+| `Lost { node, limit }` | any account, or a node an account claimed; halo has it run when a node stops running speech: that node's open asks end `queue_node_lost`, and once the computer is off halo's list it is no longer named to open sessions |
 | `Hear` | any account, or a node an account claimed: names `Lost` to halo, as speech's placed code does when it loads |
 
 The app's side of a call is `crates/app/speech-view` (its README): the call screen, and the delegation handler that posts each ask to the agent's room and speaks its reply.

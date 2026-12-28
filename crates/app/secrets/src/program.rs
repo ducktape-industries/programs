@@ -12,8 +12,8 @@ use crate::noticed::words;
 use crate::readers::{may_read, offer, offered, offered_to, shared, withdraw};
 use crate::rules::{create, refs, relabel, remove, secret, set_access};
 use crate::vault::{
-    deleted, deleting, dropped, held, held_by, holder, store, unplaced, unplaced_holders, untaken,
-    value, values_of, vault, waiting_for,
+    deleted, deleting, dropped, held, held_by, holder, left, store, unplaced, unplaced_holders,
+    untaken, value, values_of, vault, waiting_for,
 };
 use crate::{Op, PROGRAM, Query, Reply, SecretRef, UNNUMBERED, ValueRef};
 
@@ -62,7 +62,7 @@ impl Program for Secrets {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, crate::upgrade::MOVES);
-        crate::upgrade::open_lane(ctx)
+        crate::upgrade::begins(ctx)
     }
 
     fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
@@ -117,6 +117,7 @@ impl Program for Secrets {
             Op::Unanswerable { id, why } => unanswerable(ctx, id, why),
             Op::Deleted { node, values } => deleted(ctx, node, values),
             Op::Follow { owner, name } => follow(ctx, &(owner, name)),
+            Op::Lost { node, .. } => left(ctx, node),
         }
     }
 

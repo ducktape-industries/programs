@@ -69,6 +69,7 @@ const LIVE_OPS: &[(&str, i64)] = &[
     ("JoinFounded", 65),
     ("Reach", 66),
     ("Seek", 67),
+    ("CloseAll", 68),
 ];
 
 const RETIRED_OPS: [i64; 2] = [6, 8];
@@ -114,6 +115,7 @@ const LIVE_QUERIES: &[(&str, i64)] = &[
     ("Links", 41),
     ("EveryLink", 42),
     ("Reaching", 43),
+    ("Untold", 44),
 ];
 
 const RETIRED_QUERIES: [i64; 4] = [1, 5, 6, 10];

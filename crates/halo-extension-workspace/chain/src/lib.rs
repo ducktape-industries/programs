@@ -209,6 +209,7 @@ impl Awaiting for Workspace {
                     settled(&ctx, held)?;
                 }
                 let left = left | stopping_nowhere(&ctx, &node, limit)?;
+                let left = left | reach::forgotten(&ctx, &node, limit)?;
                 let goes_on = match left {
                     true => Op::Lost { node, limit },
                     false => Op::Unroutable { after: None, limit },

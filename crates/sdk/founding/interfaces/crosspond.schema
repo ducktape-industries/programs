@@ -1748,6 +1748,11 @@
               67,
               "Seek",
               "Op__Seek"
+            ],
+            [
+              68,
+              "CloseAll",
+              "Op__CloseAll"
             ]
           ]
         }
@@ -1860,6 +1865,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__CloseAll",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -4192,6 +4205,11 @@
               43,
               "Reaching",
               "Query__Reaching"
+            ],
+            [
+              44,
+              "Untold",
+              "Query__Untold"
             ]
           ]
         }
@@ -4836,6 +4854,25 @@
               [
                 "link",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Untold",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
               ]
             ]
           }

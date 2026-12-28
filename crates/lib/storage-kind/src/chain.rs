@@ -107,6 +107,11 @@ const TABLES: &[Table] = &[PLACES.table()];
 fn offered<K: Kind>(ctx: &ExecCtx) -> Result<(), Error> {
     let form = K::form();
     halo_contract::open_lane(ctx, &form.lane, Class::Client)?;
+    let lost = Op::Lost {
+        node: Vec::new(),
+        limit: 0,
+    };
+    halo_queue::hear_lost(ctx, &lost)?;
     let title = Some(form.title);
     to_blobs(ctx, &Blobs::Offer { title })
 }
@@ -126,6 +131,7 @@ fn executed<K: Kind>(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             to_blobs(ctx, &Blobs::Stand { label, stopped })
         }
         Op::Offer => offered::<K>(ctx),
+        Op::Lost { node, .. } => lost(ctx, node),
     }
 }
 
@@ -210,11 +216,7 @@ fn dropped(ctx: &ExecCtx, node: Vec<u8>) -> Result<(), Error> {
     let Some(kept) = PLACES.get(ctx, &node)? else {
         return Err(not_found("this node keeps no bodies by this program"));
     };
-    let storage = match &kept.label {
-        Some(label) => listed(ctx, label)?.filter(|storage| storage.node == node),
-        None => None,
-    };
-    if let Some(storage) = storage {
+    if let Some(storage) = listed_on(ctx, &kept, &node)? {
         let role = abi::role::BLOBS;
         let unlist = format!(
             "Unlist of {}, as a vote of the role {role}",
@@ -228,6 +230,25 @@ fn dropped(ctx: &ExecCtx, node: Vec<u8>) -> Result<(), Error> {
     }
     untried(ctx, &node, Some(&kept), "the place was dropped")?;
     PLACES.remove(ctx, &node);
+    Ok(())
+}
+
+fn lost(ctx: &ExecCtx, node: Vec<u8>) -> Result<(), Error> {
+    if halo_queue::placed_on(ctx, &node)?.is_some() {
+        return Ok(());
+    }
+    let Some(kept) = PLACES.get(ctx, &node)? else {
+        return Ok(());
+    };
+    if let Some(storage) = listed_on(ctx, &kept, &node)? {
+        let stopped = Some("its computer no longer runs it".to_owned());
+        let label = storage.label;
+        to_blobs(ctx, &Blobs::Stand { label, stopped })?;
+    }
+    if halo_queue::off_the_list(ctx, &node)? {
+        untried(ctx, &node, Some(&kept), "the computer left the network")?;
+        PLACES.remove(ctx, &node);
+    }
     Ok(())
 }
 
@@ -317,6 +338,13 @@ fn tried(
     Ok(())
 }
 
+fn listed_on(ctx: &QueryCtx, kept: &Kept, node: &[u8]) -> Result<Option<Storage>, Error> {
+    match &kept.label {
+        Some(label) => Ok(listed(ctx, label)?.filter(|storage| storage.node == node)),
+        None => Ok(None),
+    }
+}
+
 fn listed(ctx: &QueryCtx, label: &Label) -> Result<Option<Storage>, Error> {
     let blobs = ctx.env().role(abi::role::BLOBS)?.clone();
     match ctx.query(blobs.clone(), &BlobsQuery::Storages)? {
@@ -370,6 +398,10 @@ pub fn describe(op: &Op) -> describe::Description {
             ],
         ),
         Op::Offer => ("Offer this kind of storage".to_owned(), Vec::new()),
+        Op::Lost { node, .. } => (
+            "Take in that a node keeps bodies no more".to_owned(),
+            on(node),
+        ),
     };
     describe::Description { title, fields }
 }

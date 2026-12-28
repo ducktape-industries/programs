@@ -307,6 +307,21 @@ fn an_answer_that_comes_after_the_link_was_opened_by_hand_opens_no_second_one() 
 }
 
 #[test]
+fn closing_every_link_gives_up_the_one_still_being_opened() {
+    let chain = offered();
+    vote(&chain, &reach(THERE)).unwrap();
+    after_the_next_block(&chain);
+    vote(&chain, &Op::CloseAll).unwrap();
+    assert_eq!(reaching(&chain), None);
+    let there = node_there();
+    let halos = halos_of(&there, &joining_relays());
+    answers(&chain, proved(&there.header, halos, Found::Absent));
+    assert!(link_of(&chain, LINK).is_none());
+    let again = submit(&chain, STRANGER, &Op::Seek { network: THERE });
+    assert_eq!(again.unwrap_err().code, code::NOT_FOUND);
+}
+
+#[test]
 fn an_answer_to_an_earlier_attempt_leaves_the_one_after_it_waiting() {
     let no_node = || egress_contract::Op::Answer {
         id: 0,

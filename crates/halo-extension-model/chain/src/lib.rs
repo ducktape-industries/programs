@@ -1549,7 +1549,7 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
         limit: Some(limit.clamp(1, u64::from(MAX_PAGE))),
     };
     let calls = halo_queue::pending_calls(ctx, &node, &page)?;
-    let left = calls.next.is_some();
+    let mut left = calls.next.is_some();
     ended |= !calls.items.is_empty();
     for call in calls.items {
         halo_queue::untimed(ctx, call.id).await?;
@@ -1570,6 +1570,11 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
         attempts::forgotten(ctx, call.id);
         halo_queue::lose(ctx, call.id, why).await?;
     }
+    let forgets_it = !left && halo_queue::off_the_list(ctx, &node)?;
+    if forgets_it {
+        left = forgotten(ctx, &node, limit)?;
+        ended = true;
+    }
     for provider in Provider::ALL {
         ended |= swept(ctx, provider.word()).await?;
     }
@@ -1579,6 +1584,17 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
         )));
     }
     halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await
+}
+
+fn forgotten(ctx: &ExecCtx, node: &Vec<u8>, limit: u64) -> Result<bool, Error> {
+    OPENERS.remove(ctx, node);
+    let first = PageRequest::first(limit.clamp(1, u64::from(MAX_PAGE)));
+    let sealed_to_it = ON_NODE.range_of(ctx, node, &first)?;
+    for (_, key) in sealed_to_it.items {
+        let kept = kept(ctx, &key)?;
+        let_go(ctx, key, kept)?;
+    }
+    Ok(sealed_to_it.next.is_some())
 }
 
 async fn limited(ctx: &Ctx, id: u64, ask: Ask) -> Result<(), Error> {

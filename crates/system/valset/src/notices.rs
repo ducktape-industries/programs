@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Reply};
 use abi::kernel::validators::PREPARATION_BYTES;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use halo_contract::Op as Halo;
 use identity_contract::CallsAccount as _;
 use notifications_contract::{
     Actor, Change, Object, Reason, Relation, Report, Strength, Words, WordsAsk, for_the_seat,
@@ -226,13 +227,13 @@ pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Erro
                 Some(instead.to_owned()),
             )
         }
-        Motion::Remove { key } => {
-            let computer = computer(ctx, key)?;
-            (format!("removing {computer} from the network"), None)
-        }
+        Motion::Remove { key } => (removing(ctx, key)?, None),
         Motion::Door { open: true } => called("letting any computer join"),
         Motion::Door { open: false } => called("letting computers join by invite only"),
-        Motion::Role { role, .. } => (format!("a change the {role} program makes"), None),
+        Motion::Role { role, op } => match taken_out(role, op) {
+            Some(key) => (removing(ctx, &key)?, None),
+            None => (format!("a change the {role} program makes"), None),
+        },
         Motion::Queries { policy } => called(match policy {
             QueryPolicy::Signed => "letting anyone with a key read this network",
             QueryPolicy::Open => "letting anyone read this network",
@@ -281,18 +282,25 @@ pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Erro
 
 /// What a motion of several parts does, as `update the web app and remove the program acme/app`. Anyone
 /// may ask for one with any note, so each kind of change is said here, and a role's op that changes no
-/// program counts as a setting of that role's program.
+/// program and takes no computer out counts as a setting of that role's program.
 pub(crate) fn carried_out(parts: &[Part]) -> String {
     let mut updated = Vec::new();
     let mut settings: BTreeMap<&str, usize> = BTreeMap::new();
     let mut ops = Vec::new();
+    let mut out = Vec::new();
     for part in parts {
         match part {
             Part::Core(_) => updated.push("the software its computers run".to_owned()),
             Part::Web(_) => updated.push("the web app".to_owned()),
             Part::Role { role, op, .. } => match programs_op(role, op) {
                 Some(op) if !op.changes().is_empty() => ops.push(op),
-                _ => *settings.entry(role).or_default() += 1,
+                _ => match taken_out(role, op) {
+                    Some(key) => out.push(format!(
+                        "take the computer {} out of the network",
+                        first_digits(&key)
+                    )),
+                    None => *settings.entry(role).or_default() += 1,
+                },
             },
         }
     }
@@ -330,7 +338,7 @@ pub(crate) fn carried_out(parts: &[Part]) -> String {
         several => format!("change {several} settings of the {role} program"),
     });
     let does = updates.into_iter().chain(to_each).chain(renames);
-    let mut does: Vec<String> = does.chain(fills).chain(settings).collect();
+    let mut does: Vec<String> = does.chain(fills).chain(out).chain(settings).collect();
     if let [_, .., last] = does.as_mut_slice() {
         last.insert_str(0, "and ");
     }
@@ -371,11 +379,27 @@ fn voter(ctx: &QueryCtx, key: &[u8]) -> Result<String, Error> {
     }
 }
 
+fn taken_out(role: &str, op: &[u8]) -> Option<Vec<u8>> {
+    let to_halo = role == abi::role::HALO;
+    match to_halo.then(|| abi::decode::<Halo>(op))? {
+        Ok(Halo::TakeOut { node }) => Some(node),
+        _ => None,
+    }
+}
+
+fn removing(ctx: &QueryCtx, key: &[u8]) -> Result<String, Error> {
+    Ok(format!("removing {} from the network", computer(ctx, key)?))
+}
+
+fn first_digits(key: &[u8]) -> String {
+    abi::hex(key).chars().take(8).collect()
+}
+
 fn computer(ctx: &QueryCtx, key: &[u8]) -> Result<String, Error> {
     if let Some(account) = account_of(ctx, key)? {
         return ctx.called(account);
     }
     let member = MEMBERS.get(ctx, &key.to_vec())?;
     let address = member.and_then(|member| member.address);
-    Ok(address.unwrap_or_else(|| abi::hex(key).chars().take(8).collect()))
+    Ok(address.unwrap_or_else(|| first_digits(key)))
 }

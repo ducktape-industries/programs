@@ -682,6 +682,7 @@ pub enum Op {
     Seek {
         network: NetworkId,
     } = 67,
+    CloseAll = 68,
 }
 
 impl Op {
@@ -907,6 +908,11 @@ pub enum Query {
     EveryLink { role: String } = 42,
     #[ask(Reply::Reaching(Option<Reaching>))]
     Reaching { network: NetworkId } = 43,
+    #[ask(Reply::Linked { links: Vec<LinkId>, next: Option<LinkId> })]
+    Untold {
+        after: Option<LinkId>,
+        limit: Option<u32>,
+    } = 44,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

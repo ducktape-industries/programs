@@ -15,6 +15,7 @@ use halo_contract::tables::{ACCEPTS, GRANTS, OWNER_GRANTS, STARTS_AGAIN, UNRUNNA
 use identity_contract::{AccountNumber, AsksAccount as _, Manages as _};
 use store::{Item, Map};
 
+use crate::coordinators::KEY;
 use crate::{
     Capability, Grants, HEARS, Hosting, MAX_PAGE, NODES, Node, Op, PLACED_FOR, Placement,
     PlacementId, ProgramGrants, ProgramPlacers, Removed, Running, Runs, Slot, TERMS, Terms,
@@ -40,6 +41,7 @@ pub(crate) const NODES_SEEDED: Item<Vec<u8>> = Item::new("mo");
 pub(crate) const NEXT_PLACEMENT: Item<PlacementId> = Item::new("np");
 pub(crate) const CLAIMED: Map<u64, Vec<u8>> = Map::new("claimed/");
 pub(crate) const NO_ACCOUNT: Map<Vec<u8>, String> = Map::new("no-account/");
+pub(crate) const BESIDE: Map<Vec<u8>, Vec<u8>> = Map::new("beside/");
 
 enum Admitted {
     Owner(AccountNumber),
@@ -319,12 +321,12 @@ fn not_admitted(ctx: &ExecCtx, node: &Node, program: &str) -> Result<Error, Erro
         true => unauthorized(format!(
             "only node {}'s owner, {program}'s placers or the validators' vote place, unplace and rule terms of {program} there; a slot its owner places takes the owner's calls alone, and one the vote places everyone's. {}",
             abi::hex(&node.key),
-            ask_its_owner_or_the_vote(ctx, node)?
+            ask_its_owner_or_the_vote(ctx, node.owner)?
         )),
         false => unauthorized(format!(
             "node {} does not let the chain place on it: only its owner places, unplaces and rules terms there until the owner turns that on with Attach. {}",
             abi::hex(&node.key),
-            ask_its_owner(ctx, node, "this op")?
+            ask_its_owner(ctx, node.owner, "this op")?
         )),
     })
 }
@@ -341,13 +343,13 @@ fn not_to_place(ctx: &ExecCtx, node: &Node, program: &str) -> Result<Error, Erro
     Ok(unauthorized(format!(
         "only node {}'s owner, {program}'s placers or the validators' vote place {program} there. A slot its owner places takes the owner's calls alone, and is asked for so: {}. A slot the vote places takes everyone's, and is asked for so: {}",
         abi::hex(&node.key),
-        ask_its_owner(ctx, node, "this op")?,
+        ask_its_owner(ctx, node.owner, "this op")?,
         ctx.env().ask_to_vote(abi::role::HALO)
     )))
 }
 
-fn ask_its_owner(ctx: &ExecCtx, node: &Node, what: &str) -> Result<String, Error> {
-    match node.owner {
+fn ask_its_owner(ctx: &ExecCtx, owner: Option<AccountNumber>, what: &str) -> Result<String, Error> {
+    match owner {
         Some(owner) => ctx.ask_account_to_sign(owner, what),
         None => {
             let claimer = "its owner, once one claimed it,";
@@ -357,9 +359,9 @@ fn ask_its_owner(ctx: &ExecCtx, node: &Node, what: &str) -> Result<String, Error
 }
 
 // a refusal ends with the request its reader sends on, so with the owner's where one signs
-fn ask_its_owner_or_the_vote(ctx: &ExecCtx, node: &Node) -> Result<String, Error> {
-    let asked = ask_its_owner(ctx, node, "this op")?;
-    let signs = match node.owner {
+fn ask_its_owner_or_the_vote(ctx: &ExecCtx, owner: Option<AccountNumber>) -> Result<String, Error> {
+    let asked = ask_its_owner(ctx, owner, "this op")?;
+    let signs = match owner {
         Some(owner) => ctx.why_nobody_signs(owner)?.is_none(),
         None => false,
     };
@@ -408,7 +410,7 @@ fn its_owners(ctx: &ExecCtx, node: &Node, said: &str, what: &str) -> Result<Erro
     Ok(unauthorized(format!(
         "only node {}'s owner says which grants it takes and whether the chain places on it. {said}{}",
         abi::hex(&node.key),
-        ask_its_owner(ctx, node, what)?
+        ask_its_owner(ctx, node.owner, what)?
     )))
 }
 
@@ -493,9 +495,13 @@ fn rule(
 }
 
 fn tell(ctx: &ExecCtx, node: &[u8], program: &str) -> Result<(), Error> {
-    let Some(lost) = HEARS.get(ctx, &program.to_owned())? else {
-        return Ok(());
-    };
+    match HEARS.get(ctx, &program.to_owned())? {
+        Some(lost) => tell_by(ctx, node, program, lost),
+        None => Ok(()),
+    }
+}
+
+fn tell_by(ctx: &ExecCtx, node: &[u8], program: &str, lost: u8) -> Result<(), Error> {
     let fields = abi::encode(&(node.to_vec(), u64::from(MAX_PAGE)));
     let told = scheduler_contract::Op::Schedule {
         height: ctx.env().height + 1,
@@ -848,7 +854,7 @@ pub(crate) fn start_again(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
         return Err(unauthorized(format!(
             "only node {}'s owner and the agents that owner manages have it start again. {}",
             abi::hex(&key),
-            ask_its_owner(ctx, &listed, "this op")?
+            ask_its_owner(ctx, listed.owner, "this op")?
         )));
     }
     let told = RUNS.get(ctx, &key)?.and_then(|told| told.read());
@@ -866,52 +872,183 @@ pub(crate) fn start_again(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
 pub(crate) fn leave(ctx: &ExecCtx) -> Result<(), Error> {
     let key = ctx.env().signer()?;
     let listed = listed_node(ctx, &key)?;
-    unlist_with_its_slots(ctx, listed)
+    let removed = unlist_with_its_slots(ctx, listed)?;
+    ctx.set_return_data(abi::encode(&removed));
+    Ok(())
 }
 
 pub(crate) fn unlist(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     let listed = listed_node(ctx, &key)?;
     let by_the_vote = ctx.env().authority().is_ok();
-    if by_the_vote {
-        return unlist_with_its_slots(ctx, listed);
-    }
-    let by = ctx.sender_account()?;
-    if listed.owner != Some(by) {
+    let by_its_owner = !by_the_vote && listed.owner == Some(ctx.sender_account()?);
+    let admitted = by_the_vote || by_its_owner;
+    if !admitted {
         return Err(unauthorized(format!(
             "only node {}'s owner or the validators' vote take it off the list: the node itself leaves with Leave. {}",
             abi::hex(&key),
-            ask_its_owner_or_the_vote(ctx, &listed)?
+            ask_its_owner_or_the_vote(ctx, listed.owner)?
         )));
     }
-    unlist_with_its_slots(ctx, listed)
+    let removed = unlist_with_its_slots(ctx, listed)?;
+    ctx.set_return_data(abi::encode(&removed));
+    Ok(())
 }
 
-fn unlist_with_its_slots(ctx: &ExecCtx, listed: Node) -> Result<(), Error> {
-    let key = listed.key;
-    let page = u64::from(MAX_PAGE);
-    let slots = SLOTS.scan(ctx, SLOTS.prefix_of(&key).limit(page + 1))?;
-    let more = slots.len() as u64 > page;
-    let mut removed = Removed {
-        slots: Vec::new(),
-        more,
+pub(crate) fn beside(ctx: &ExecCtx, other: Vec<u8>) -> Result<(), Error> {
+    let key = ctx.env().signer()?;
+    let names_another = other.len() == KEY && other != key;
+    if !names_another {
+        return Err(invalid(format!(
+            "a computer's other key is a {KEY}-byte node key that is not the one that signs"
+        )));
+    }
+    let of_this_network = node(ctx, &key)?.is_some() || is_a_member(ctx, &key)?;
+    if !of_this_network {
+        return Err(unauthorized(
+            "only a computer of this network says which other key is its own: this key is neither on halo's list nor a member of valset",
+        ));
+    }
+    BESIDE.put(ctx, &key, &other);
+    Ok(())
+}
+
+pub(crate) fn other_key(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Option<Vec<u8>>, Error> {
+    let Some(other) = BESIDE.get(ctx, key)? else {
+        return Ok(None);
     };
-    for (_, slot) in slots.into_iter().take(MAX_PAGE as usize) {
-        remove(ctx, &slot.node, slot.id, &slot.program)?;
-        removed.slots.push(slot.id);
+    let said_back = BESIDE.get(ctx, &other)?.as_ref() == Some(key);
+    Ok(said_back.then_some(other))
+}
+
+fn forget_other_key(ctx: &ExecCtx, key: &Vec<u8>) -> Result<(), Error> {
+    if let Some(other) = other_key(ctx, key)? {
+        BESIDE.remove(ctx, &other);
+    }
+    BESIDE.remove(ctx, key);
+    Ok(())
+}
+
+pub(crate) fn take_out(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
+    let other = other_key(ctx, &key)?;
+    let keys: Vec<Vec<u8>> = [key].into_iter().chain(other).collect();
+    let goes_on = ctx.env().sending_program().ok().as_ref() == Some(&ctx.env().program);
+    if !goes_on {
+        may_take_out(ctx, &keys)?;
+        let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
+        for key in &keys {
+            forget_other_key(ctx, key)?;
+            let taken_out = valset_contract::Op::TakenOut { key: key.clone() };
+            ctx.emit(validators.clone(), &taken_out, ::program::Reply::None);
+        }
+    }
+    let mut removed = Removed::default();
+    for key in keys {
+        let Some(listed) = node(ctx, &key)? else {
+            continue;
+        };
+        let page = unlist_with_its_slots(ctx, listed)?;
+        if page.more {
+            book_itself(ctx, &Op::TakeOut { node: key })?;
+        }
+        removed.slots.extend(page.slots);
+        removed.more |= page.more;
     }
     ctx.set_return_data(abi::encode(&removed));
-    if more {
+    Ok(())
+}
+
+fn may_take_out(ctx: &ExecCtx, keys: &[Vec<u8>]) -> Result<(), Error> {
+    let mut is_listed = false;
+    let mut is_member = false;
+    let mut owners = Vec::new();
+    for key in keys {
+        if let Some(listed) = node(ctx, key)? {
+            is_listed = true;
+            owners.extend(listed.owner);
+        }
+        is_member |= is_a_member(ctx, key)?;
+    }
+    let here = is_listed || is_member;
+    if !here {
+        return Err(not_found(
+            "no computer of this network has that key: Nodes lists those halo knows, valset's Members those that keep the chain",
+        ));
+    }
+    let by_itself = (ctx.env().signer()).is_ok_and(|signer| keys.contains(&signer));
+    let by_its_owner = (ctx.sender_account()).is_ok_and(|by| owners.contains(&by));
+    let by_the_vote = ctx.env().authority().is_ok();
+    let admitted = by_itself || by_the_vote || (by_its_owner && !is_member);
+    if admitted {
         return Ok(());
+    }
+    let key = abi::hex(&keys[0]);
+    let refusal = match is_member {
+        true => format!(
+            "computer {key} keeps the chain: only its own key or the validators' vote take it out of the network. {}",
+            ctx.env().ask_to_vote(abi::role::HALO)
+        ),
+        false => format!(
+            "only computer {key}'s own key, its owner or the validators' vote take it out of the network. {}",
+            ask_its_owner_or_the_vote(ctx, owners.first().copied())?
+        ),
+    };
+    Err(unauthorized(refusal))
+}
+
+fn is_a_member(ctx: &QueryCtx, key: &[u8]) -> Result<bool, Error> {
+    let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
+    let asked = valset_contract::Query::Membership { key: key.to_vec() };
+    match ctx.query(validators, &asked)? {
+        valset_contract::Reply::Membership(held) => Ok(held.is_some()),
+        _ => Err(wrong_state(
+            "the validators role answered Membership with another reply",
+        )),
+    }
+}
+
+fn book_itself(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
+    let next = scheduler_contract::Op::Schedule {
+        height: ctx.env().height + 1,
+        target: ctx.env().program.clone(),
+        payload: abi::encode(op),
+    };
+    let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
+    ctx.emit(scheduler, &next, ::program::Reply::None);
+    Ok(())
+}
+
+fn unlist_with_its_slots(ctx: &ExecCtx, listed: Node) -> Result<Removed, Error> {
+    let key = listed.key;
+    let page = u64::from(MAX_PAGE);
+    let mut slots: Vec<Slot> = (SLOTS.scan(ctx, SLOTS.prefix_of(&key).limit(page + 1))?)
+        .into_iter()
+        .map(|(_, slot)| slot)
+        .collect();
+    let more = cut_page(&mut slots, MAX_PAGE).is_some();
+    for slot in &slots {
+        take_slot(ctx, &slot.node, slot.id, &slot.program);
+    }
+    let removed = Removed {
+        slots: slots.iter().map(|slot| slot.id).collect(),
+        more,
+    };
+    if more {
+        for slot in &slots {
+            tell(ctx, &key, &slot.program)?;
+        }
+        return Ok(removed);
     }
     if let Some(owner) = listed.owner {
         OWNED.remove(ctx, &(owner, key.clone()));
     }
     waiting::leave_the_place(ctx, &key)?;
-    forget(ctx, key.clone());
-    node_acts(ctx, key, false).map(drop)
+    forget(ctx, key.clone())?;
+    tell_it_is_gone(ctx, &key)?;
+    node_acts(ctx, key, false)?;
+    Ok(removed)
 }
 
-pub(crate) fn forget(ctx: &ExecCtx, key: Vec<u8>) {
+pub(crate) fn forget(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     ACCEPTS.remove(ctx, &key);
     LACKS.remove(ctx, &key);
     RUNS.remove(ctx, &key);
@@ -920,6 +1057,16 @@ pub(crate) fn forget(ctx: &ExecCtx, key: Vec<u8>) {
     CHAIN_PLACES.remove(ctx, &key);
     NO_ACCOUNT.remove(ctx, &key);
     NODES.remove(ctx, &key);
+    forget_other_key(ctx, &key)
+}
+
+fn tell_it_is_gone(ctx: &ExecCtx, node: &[u8]) -> Result<(), Error> {
+    for (program, lost) in HEARS.all(ctx)? {
+        if rostered(ctx, &program)?.is_some() {
+            tell_by(ctx, node, &program, lost)?;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn place_on(
@@ -1179,6 +1326,11 @@ pub(crate) fn owners_seeded(ctx: &ExecCtx, size: u64) -> Result<bool, Error> {
 }
 
 fn remove(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) -> Result<(), Error> {
+    take_slot(ctx, node, id, program);
+    tell(ctx, node, program)
+}
+
+fn take_slot(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) {
     PLACED_AS.remove(ctx, &(node.to_vec(), program.to_owned()));
     PLACED_FOR.remove(ctx, &(program.to_owned(), node.to_vec()));
     TERMS.remove(ctx, &id);
@@ -1186,7 +1338,6 @@ fn remove(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) -> Result<
     SLOTS.remove(ctx, &(node.to_vec(), id));
     UNRUNNABLE.remove(ctx, &(node.to_vec(), id));
     open_slots::forget(ctx, program, id);
-    tell(ctx, node, program)
 }
 
 pub(crate) fn unplace(ctx: &ExecCtx, id: PlacementId) -> Result<(), Error> {
@@ -1247,14 +1398,7 @@ pub(crate) fn follow(ctx: &ExecCtx, to: String) -> Result<(), Error> {
         follow_slot(ctx, &from, &to, node, id)?;
     }
     if left {
-        let next = scheduler_contract::Op::Schedule {
-            height: ctx.env().height + 1,
-            target: ctx.env().program.clone(),
-            payload: abi::encode(&Op::Follow { program: to }),
-        };
-        let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
-        ctx.emit(scheduler, &next, ::program::Reply::None);
-        return Ok(());
+        return book_itself(ctx, &Op::Follow { program: to });
     }
     GRANTS.remove(ctx, &from);
     OPTIONAL.remove(ctx, &from);

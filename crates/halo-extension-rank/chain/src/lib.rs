@@ -427,10 +427,14 @@ fn remove(ctx: &ExecCtx, name: String) -> Result<(), Error> {
             kept.owner
         )));
     }
+    let_go(ctx, name, &kept.node)
+}
+
+fn let_go(ctx: &ExecCtx, name: String, node: &[u8]) -> Result<(), Error> {
     POOL.remove(ctx, &name);
-    ON_NODE.remove(ctx, &(kept.node.clone(), name.clone()));
-    WAITING.remove(ctx, &(kept.node.clone(), name.clone()));
-    unreadied(ctx, &kept.node, &name)?;
+    ON_NODE.remove(ctx, &(node.to_vec(), name.clone()));
+    WAITING.remove(ctx, &(node.to_vec(), name.clone()));
+    unreadied(ctx, node, &name)?;
     ctx.end(&name, withdrawn(&name, "removed"))
 }
 
@@ -542,7 +546,7 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
     if halo_queue::placed_on(ctx, &node)?.is_none() {
         never_checked(ctx, &node)?;
     }
-    let (ids, left) = halo_queue::left_by(ctx, &node, limit)?;
+    let (ids, mut left) = halo_queue::left_by(ctx, &node, limit)?;
     for id in ids {
         let row =
             halo_queue::row(ctx, id)?.ok_or_else(|| not_found(format!("no open ask {id}")))?;
@@ -562,6 +566,14 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
                 ASKED_BY.remove(ctx, &id);
             }
         }
+    }
+    if halo_queue::off_the_list(ctx, &node)? {
+        let first = PageRequest::first(limit.clamp(1, u64::from(MAX_PAGE)));
+        let sealed_to_it = ON_NODE.range_of(ctx, &node, &first)?;
+        for (_, name) in sealed_to_it.items {
+            let_go(ctx, name, &node)?;
+        }
+        left |= sealed_to_it.next.is_some();
     }
     halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await?;
     ctx.set_return_data(abi::encode(&left));

@@ -126,6 +126,14 @@ pub fn describe(op: &Op) -> describe::Description {
             "Take a node off the list".to_owned(),
             vec![field("node", Value::text(abi::hex(node)))],
         ),
+        Op::TakeOut { node } => (
+            "Take a computer out of the network".to_owned(),
+            vec![field("computer", Value::text(abi::hex(node)))],
+        ),
+        Op::Beside { key } => (
+            "Say which other key this computer has".to_owned(),
+            vec![field("key", Value::text(abi::hex(key)))],
+        ),
         Op::Coordinators { list } => (
             "Name the network's coordinators".to_owned(),
             vec![field(

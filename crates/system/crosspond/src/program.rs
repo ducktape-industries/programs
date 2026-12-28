@@ -10,7 +10,7 @@ use crate::queries::{
     cards, carriage, claimed, door as door_of, every_link, genesis, heard, hears, holder, home,
     link_row, link_told, linked, links, low, offered, offers, open_carriages, outbound,
     peer_reads as peer_reads_of, ported, ports, receipted, receipts, record, relays, speaking,
-    spoken, status, takes, to, trust_period, waiting,
+    spoken, status, takes, to, trust_period, untold, waiting,
 };
 use crate::rules::carriage::Requesting;
 use crate::rules::ends::Ran;
@@ -136,6 +136,10 @@ impl Program for Crosspond {
                 let (links, next) = takes(ctx, &role, after, limit)?;
                 Ok(Reply::Linked { links, next })
             }
+            Query::Untold { after, limit } => {
+                let (links, next) = untold(ctx, after, limit)?;
+                Ok(Reply::Linked { links, next })
+            }
             Query::Holder => Ok(Reply::Holder(holder(ctx)?)),
             Query::Relays { after, limit } => {
                 let (relays, next) = relays(ctx, after, limit)?;
@@ -232,6 +236,7 @@ impl Awaiting for Crosspond {
                 validators,
             } => repin(&ctx, link, epoch, kind, validators),
             Op::Close { link } => crate::rules::closing::close(&ctx, link),
+            Op::CloseAll => crate::rules::closing::close_all(&ctx),
             Op::Port { role, from } => port(&ctx, role, from),
             Op::Send {
                 to,

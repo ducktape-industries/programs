@@ -10,8 +10,8 @@ use borsh::BorshDeserialize as _;
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx, invalid, unauthorized};
 use secrets::lane::{Handed, Hello, LANE, Stream, batches};
 use secrets::{
-    AskRow, AskState, NodeValue, Op, PROGRAM, PageRequest, Query, Reply, SecretRef, To, UNNUMBERED,
-    Untaken, ValueRef, WaitingValue, bound_to,
+    AskRow, AskState, NodeValue, Op, PROGRAM, PageRequest, Query, Reply, To, UNNUMBERED, Untaken,
+    ValueRef, WaitingValue, bound_to,
 };
 use sha2::{Digest, Sha256};
 
@@ -66,18 +66,12 @@ pub fn written(event: &Event) -> Vec<Vec<u8>> {
     }
 }
 
-fn slots_values_are_kept_in(program: &str) -> Vec<Vec<u8>> {
-    let the_vault = halo_contract::open_slots_key(program);
-    let all_for_one_taken_away = halo_contract::slots_key(program);
-    vec![the_vault, all_for_one_taken_away]
-}
-
 async fn placed(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
     let program = own(ctx);
     let stored = vec![secrets::stored_for_of(me)];
     follow(ctx, STORED_FOLLOWED, &program, stored).await?;
     follow(ctx, ASKS_FOLLOWED, &program, vec![secrets::asks_all()]).await?;
-    let slots = slots_values_are_kept_in(&program);
+    let slots = vec![halo_contract::open_slots_key(&program)];
     follow(ctx, SLOTS_FOLLOWED, halo_contract::PROGRAM, slots).await?;
     let deleting = vec![secrets::deleting_of(me)];
     follow(ctx, DELETING_FOLLOWED, &program, deleting).await?;
@@ -262,76 +256,10 @@ async fn hand(ctx: &Ctx, next: &[u8]) -> Result<Stream, Error> {
     Ok(stream)
 }
 
-async fn gone(ctx: &Ctx, node: &[u8], secrets: Vec<SecretRef>) -> Result<(), Error> {
-    let node = node.to_vec();
-    match secrets.is_empty() {
-        true => Ok(()),
-        false => land(ctx, &Op::Unplaced { node, secrets }).await,
-    }
-}
-
-async fn unheld(ctx: &Ctx, node: Vec<u8>) -> Result<(), Error> {
-    let mut after = None;
-    loop {
-        let (held, next) = values(ctx, held_page(&node, after)).await?;
-        let named = |ValueRef { owner, name, .. }| SecretRef { owner, name };
-        gone(ctx, &node, held.into_iter().map(named).collect()).await?;
-        match next {
-            Some(next) => after = Some(next),
-            None => break,
-        }
-    }
-    let mut after = None;
-    loop {
-        let (waits, next) = waiting(ctx, &node, after).await?;
-        let named = |WaitingValue { owner, name, .. }| SecretRef { owner, name };
-        gone(ctx, &node, waits.into_iter().map(named).collect()).await?;
-        match next {
-            Some(next) => after = Some(next),
-            None => break,
-        }
-    }
-    let mut after = None;
-    loop {
-        let (deleting, next) = values(ctx, deleting_page(&node, after)).await?;
-        forgotten(ctx, &node, deleting).await?;
-        match next {
-            Some(next) => after = Some(next),
-            None => return Ok(()),
-        }
-    }
-}
-
-async fn unplaced(ctx: &Ctx) -> Result<(), Error> {
-    let mut after = None;
-    loop {
-        let asked = Query::Unplaced {
-            page: PageRequest { after, limit: None },
-        };
-        let Reply::Unplaced(page) = ours(ctx, &asked).await? else {
-            return Err(invalid("secrets answered Unplaced with another reply"));
-        };
-        for node in page.items {
-            unheld(ctx, node).await?;
-        }
-        match page.next {
-            Some(next) => after = Some(next),
-            None => return Ok(()),
-        }
-    }
-}
-
 async fn vault(ctx: &Ctx) -> Result<Option<Vec<u8>>, Error> {
     match ours(ctx, &Query::Vault).await? {
         Reply::Vault(vault) => Ok(vault),
         _ => Err(invalid("secrets answered Vault with another reply")),
-    }
-}
-
-async fn slots_changed(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
-    match vault(ctx).await?.as_deref() == Some(me) {
-        true => unplaced(ctx).await,
-        false => passed_on(ctx, me).await,
     }
 }
 
@@ -480,7 +408,7 @@ impl Awaiting for Vault {
                 match *id {
                     STORED_FOLLOWED => stored(&ctx, &me).await,
                     ASKS_FOLLOWED => delivered(&ctx, &me, &event).await,
-                    SLOTS_FOLLOWED => slots_changed(&ctx, &me).await,
+                    SLOTS_FOLLOWED => passed_on(&ctx, &me).await,
                     DELETING_FOLLOWED => deleted(&ctx, &me).await,
                     HELD_FOLLOWED if !written(&event).is_empty() => passed_on(&ctx, &me).await,
                     _ => Ok(()),

@@ -48,6 +48,10 @@ pub fn describe(op: &Op) -> describe::Description {
             ],
         ),
         Op::Leave => ("Leave".into(), vec![]),
+        Op::TakenOut { key } => (
+            "Take a computer out".into(),
+            vec![field("key", Value::text(abi::hex(key)))],
+        ),
         Op::SetHalo { halo } => (
             format!("Halo · {halo}"),
             vec![field("halo", Value::text(halo))],

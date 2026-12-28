@@ -3,10 +3,12 @@
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
-use ::program::{Env, Error, ExecCtx, MockHost, Program, QueryCtx, code};
+use ::program::{Cause, Env, Error, ExecCtx, MockHost, Program, QueryCtx, code};
 use halo_contract::Slot;
 
-use crate::state::{ASK_KEY, ASKS, ASKS_OF_SECRET, HELD_VALUE, NEXT_ASK, OPEN_NOTED, STORED_VALUE};
+use crate::state::{
+    ASK_KEY, ASKS, ASKS_OF_SECRET, HELD_VALUE, HOLDERS, NEXT_ASK, OPEN_NOTED, STORED_VALUE,
+};
 use crate::*;
 
 mod readers;
@@ -858,6 +860,105 @@ fn a_value_whose_holder_halo_unplaced_is_lost_and_its_open_asks_wait_for_it_agai
     held(&host, NEW_VAULT, None).unwrap();
     assert_eq!(state(&host, 0), AskState::WaitingOwner);
     assert!(unplaced(&host).is_empty());
+}
+
+/// The scheduler runs what halo has it say of the node; answers whether secrets booked a next page.
+fn halo_tells_of(host: &MockHost, node: [u8; 32]) -> bool {
+    host.take_emissions();
+    let lost = Op::Lost {
+        node: node.to_vec(),
+        limit: following::PAGE,
+    };
+    let next = scheduler_contract::Op::Schedule {
+        height: env().height + 1,
+        target: PROGRAM.into(),
+        payload: abi::encode(&lost),
+    };
+    let scheduled = Env {
+        cause: Cause::Scheduled { entry: 1 },
+        ..env()
+    };
+    host.attempt(|| Secrets::execute(&host.exec(scheduled), lost))
+        .unwrap();
+    let sent = host.take_emissions();
+    sent.iter().any(|sent| sent.payload == abi::encode(&next))
+}
+
+fn is_listed(host: &MockHost, node: [u8; 32]) -> bool {
+    HOLDERS.has(&host.query(env()), &node.to_vec())
+}
+
+#[test]
+fn what_the_only_vault_held_goes_with_it_though_no_other_vault_is_there_to_say_so() {
+    let host = world();
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    held(&host, VAULT, None).unwrap();
+    deliver(&host, PHONE).unwrap();
+    by(&host, ORTHORY, Op::Approve { id: 0 }).unwrap();
+    stored(&host, VAULT).unwrap();
+    let before = standing(&host);
+    assert!(!halo_tells_of(&host, VAULT));
+    assert_eq!(standing(&host), before, "halo still places its slot");
+    assert_eq!(state(&host, 0), AskState::Admitted);
+    WORLD.with_borrow_mut(|world| world.slots.clear());
+    assert!(!halo_tells_of(&host, VAULT));
+    let gone = ValueStanding {
+        held: None,
+        waiting: None,
+        untaken: Some(vault::VAULT_LEFT.to_owned()),
+    };
+    assert_eq!(standing(&host), gone);
+    assert_eq!(state(&host, 0), AskState::WaitingValue);
+    assert_eq!(deleting(&host, VAULT), []);
+    assert!(!is_listed(&host, VAULT));
+    assert!(!halo_tells_of(&host, VAULT), "said again, it finds nothing");
+}
+
+#[test]
+fn more_values_than_a_page_go_with_their_vault_a_page_a_block() {
+    let host = world();
+    let store = |name: String| {
+        let create = Op::Create {
+            name: name.clone(),
+            kind: SecretKind::Value,
+            label: String::new(),
+            access: Access::default(),
+        };
+        by(&host, ORTHORY, create).unwrap();
+        let sealed = Op::Store {
+            name,
+            node: VAULT.to_vec(),
+            sealed: b"sealed to the vault".to_vec(),
+        };
+        by(&host, ORTHORY, sealed).unwrap();
+    };
+    (0..=following::PAGE).for_each(|n| store(format!("key {n}")));
+    WORLD.with_borrow_mut(|world| world.slots.clear());
+    assert!(halo_tells_of(&host, VAULT));
+    assert!(is_listed(&host, VAULT));
+    assert!(!halo_tells_of(&host, VAULT));
+    assert!(!is_listed(&host, VAULT));
+}
+
+#[test]
+fn an_upgrade_looks_once_more_at_each_node_an_earlier_build_kept_values_of() {
+    let host = world();
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    host.take_emissions();
+    moves::walked(|| host.exec(env()), crate::upgrade::MOVES);
+    let lost = Op::Lost {
+        node: VAULT.to_vec(),
+        limit: following::PAGE,
+    };
+    let looks = scheduler_contract::Op::Schedule {
+        height: env().height + 1,
+        target: PROGRAM.into(),
+        payload: abi::encode(&lost),
+    };
+    let sent = host.take_emissions();
+    assert!(sent.iter().any(|sent| sent.payload == abi::encode(&looks)));
 }
 
 #[test]

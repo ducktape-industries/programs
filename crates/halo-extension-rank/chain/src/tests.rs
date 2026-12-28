@@ -722,6 +722,23 @@ fn halo_tells_rank_of_each_node_that_stopped_running_it() {
 }
 
 #[test]
+fn a_computer_off_halos_list_takes_the_rankers_sealed_to_it_along() {
+    let chain = trusting();
+    let anyone = Origin::Signed(UNPLACED.to_vec());
+    chain.submit(anyone, PROGRAM, &Op::Hear).unwrap();
+    ready(&chain, OTHER_KEY, NODE, "b-node");
+    ready(&chain, OWNER_KEY, SPARE, "c-spare");
+    let its_key = Origin::Signed(NODE.to_vec());
+    chain
+        .submit(its_key, halo::PROGRAM, &halo::Op::Leave)
+        .unwrap();
+    let env = chain.env(PROGRAM);
+    chain.at(env.height + 2, env.time);
+    assert!(on(&chain, NODE).is_empty());
+    assert_eq!(on(&chain, SPARE), ["c-spare"]);
+}
+
+#[test]
 fn op_variants_only_append_and_the_retired_tags_are_refused() {
     assert_eq!(
         describe::variants::<Op>(),

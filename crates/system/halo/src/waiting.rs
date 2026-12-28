@@ -16,7 +16,7 @@ pub(crate) fn take_a_place(ctx: &ExecCtx, key: &Vec<u8>) -> Result<(), Error> {
     let place = turn % WAITING_PLACES;
     if let Some(older) = WAITING.get(ctx, &place)? {
         WAITS_AT.remove(ctx, &older);
-        forget(ctx, older);
+        forget(ctx, older)?;
     }
     WAITING.put(ctx, &place, key);
     WAITS_AT.put(ctx, key, &place);

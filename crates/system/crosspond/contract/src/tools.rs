@@ -25,7 +25,7 @@ pub const ENDS: &str = "\
     Stuck at_once\nClosed at_once\nEnd at_once\nTold at_once\nLater at_once\n\
     Settle at_once\nWatch at_once\nBringCard at_once\nBringCards at_once\n\
     Run at_once\nEnded at_once\nJoinFounded at_once\n\
-    Wrote at_once\nReach later\nSeek at_once\n";
+    Wrote at_once\nReach later\nSeek at_once\nCloseAll at_once\n";
 
 pub struct Ops;
 
@@ -154,6 +154,11 @@ impl Described for Ops {
                 Op::Close { link: LINK },
             ),
             op(
+                "CloseAll",
+                "Close every link this network has, as Close does each, and let no new one come by itself: what a network that is about to end does, so that no other network goes on waiting for it. The Door shuts and a link Reach is still opening is given up at once; the open links close one a block, the first with this op, and crosspond books the rest itself. Each other end hears it from this network's halos and closes its own: Untold lists the links whose other end has yet to, so keep a computer that runs crosspond up until it is empty. With no link open it shuts the Door alone. A link opened before the last one is closed closes with them; one opened after that stays open. The validators' vote, or the holder it named.",
+                Op::CloseAll,
+            ),
+            op(
                 "Port",
                 "Set the links whose packets may run on the program bound to role here, kept sorted and once each; from is the whole list, so read Ported first and keep the links it names; an empty from closes the port. A protocol role whose program takes it from every link (EveryLink) needs no port, and one that would shut a link out of it is refused wrong_state: only other code or another program in the role does that. The validators' vote, or the holder it named.",
                 Op::Port {
@@ -204,7 +209,7 @@ impl Described for Ops {
             ),
             op(
                 "Hold",
-                "Name who decides, without a vote each time, which networks this one is linked with: who, beside the validators' vote, sends Open, Repin, Close, Port, Relays, Halos and Door: Vote (the vote alone), one Account, or any of several Accounts. The validators' vote alone, which can always name another holder; a list of no accounts is refused invalid_input.",
+                "Name who decides, without a vote each time, which networks this one is linked with: who, beside the validators' vote, sends Open, Repin, Close, CloseAll, Port, Relays, Halos and Door: Vote (the vote alone), one Account, or any of several Accounts. The validators' vote alone, which can always name another holder; a list of no accounts is refused invalid_input.",
                 Op::Hold {
                     holder: Holder::Account(17),
                 },
@@ -1002,6 +1007,15 @@ impl Described for Queries {
                 "Reaching",
                 "How the link Reach was sent for to a network stands until it is open: the public node asked, the number of the newest attempt, which each Reach and each Seek takes anew, and why that one opened none (null while it is under way); null where none is being opened, or it is open (To names it).",
                 Query::Reaching { network: NETWORK },
+            ),
+            answered_as(
+                "Linked",
+                "Untold",
+                "The links closed here whose other end has yet to prove it closed too, after `after`, at most `limit` (64 if omitted or larger); next names the link to go on after. This network's halos tell each of them once an epoch until it answers, so a network about to end keeps one of them up until there is none. A network that is gone for good never answers: Link's refused says why a link's letters do not get through, and a Relays with no relay ends the telling. Answered as Linked.",
+                Query::Untold {
+                    after: None,
+                    limit: Some(8),
+                },
             ),
         ]
     }

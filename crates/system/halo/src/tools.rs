@@ -12,7 +12,7 @@ pub const ENDS: &str = "\
     PlacersOf at_once\nUnlist at_once\nCoordinators at_once\nHears at_once\n\
     Lacks at_once\nCarryOn at_once\nFollow at_once\nChangeAllowed at_once\n\
     ChangeTerms at_once\nChangeGrants at_once\nChangeOptional at_once\n\
-    ChangeCoordinators at_once\nStartAgain at_once\n";
+    ChangeCoordinators at_once\nStartAgain at_once\nTakeOut at_once\nBeside at_once\n";
 
 pub(crate) struct Ops;
 
@@ -57,7 +57,7 @@ fn node_key() -> Vec<u8> {
 
 impl Described for Ops {
     const RETURNS: &'static [Return] = <crate::Contract as ::program::Interface>::RETURNS;
-    const ABOUT: &'static str = "What the network's machines can actually do. Before saying the network can't do something, look here: each node lists what its computer offers (http, a shell, a screen, input and the like) and which programs' off-chain code it runs (egress, compute, workspace, model and others); the toolchains a node builds with are its compute offer's and its provider accounts are model's. What a computer does for the network is the programs placed on it (Placements, by its key), while Hosting says what it is allowed to do. A computer that something is wrong with is looked after here too: this program's guide says how under ## When a computer is in trouble, and its owner, or an agent of theirs, has it start again with StartAgain. A node's owner places and unplaces programs on it here, and the validators' vote lets an account decide on its own which computers run one program, such as compute for the network's builds, with no vote each time (PlacersOf). What every halo runs: the lanes halo carries (a name with a wire id, the class its streams are served at most, whether it is served and whether the founding pinned it), the nodes that list themselves by their own key with what each one's computer can do, and the slots placed on them, each running the code its program runs on chain (the programs roster's), with its grants. A lane opens, changes or closes by the validators' vote or by the program its name is namespaced under. Each node's owner switches it by op: which programs it runs (PlaceOn and Unplace), which grants it takes, shell included (ChangeAllowed adds or takes back one, Allow replaces the whole list; a new node takes every default grant but shell), and whether the chain places on it too (Attach; off on a new node). Where the owner attached the node, each program's placers (PlacersOf) and the validators' vote place, unplace and rule terms as well. A node leaves the list by its own key (Leave), or its owner or the validators' vote take it off (Unlist), so one whose key is lost leaves too. That takes a computer off this list alone, never out of the network: which computers belong, listed here or not, is valset's Members, and its vote takes one out. Someone's computer that asks to join the network is on this list already and becomes theirs when they claim it (Claim). A claim gives the node's key an account of its own, which halo manages and stops when the node leaves the list.";
+    const ABOUT: &'static str = "What the network's machines can actually do. Before saying the network can't do something, look here: each node lists what its computer offers (http, a shell, a screen, input and the like) and which programs' off-chain code it runs (egress, compute, workspace, model and others); the toolchains a node builds with are its compute offer's and its provider accounts are model's. What a computer does for the network is the programs placed on it (Placements, by its key), while Hosting says what it is allowed to do. A computer that something is wrong with is looked after here too: this program's guide says how under ## When a computer is in trouble, and its owner, or an agent of theirs, has it start again with StartAgain. A node's owner places and unplaces programs on it here, and the validators' vote lets an account decide on its own which computers run one program, such as compute for the network's builds, with no vote each time (PlacersOf). What every halo runs: the lanes halo carries (a name with a wire id, the class its streams are served at most, whether it is served and whether the founding pinned it), the nodes that list themselves by their own key with what each one's computer can do, and the slots placed on them, each running the code its program runs on chain (the programs roster's), with its grants. A lane opens, changes or closes by the validators' vote or by the program its name is namespaced under. Each node's owner switches it by op: which programs it runs (PlaceOn and Unplace), which grants it takes, shell included (ChangeAllowed adds or takes back one, Allow replaces the whole list; a new node takes every default grant but shell), and whether the chain places on it too (Attach; off on a new node). Where the owner attached the node, each program's placers (PlacersOf) and the validators' vote place, unplace and rule terms as well. A node leaves the list by its own key (Leave), or its owner or the validators' vote take it off (Unlist), so one whose key is lost leaves too. That takes a computer off this list alone. TakeOut takes one out of the network whole, sold, broken or no longer wanted, as one op of its own key or the validators' vote, or of its owner where it does not keep the chain: off this list, out of valset's Members, and out of what every program kept of it. Which computers belong, listed here or not, is valset's Members. Someone's computer that asks to join the network is on this list already and becomes theirs when they claim it (Claim). A claim gives the node's key an account of its own, which halo manages and stops when the node leaves the list.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -90,7 +90,7 @@ impl Described for Ops {
             ),
             op(
                 "Leave",
-                "Unlist the signing key with the slots on it and their terms, a page of slots at a time: it answers the slots it took away and whether more remain, and while more do the key stays listed and Leave again goes on. Once it is off the list, the account identity keeps for the key at halo's word stops acting, so the key signs nothing more.",
+                "Unlist the signing key with the slots on it and their terms, a page of slots at a time: it answers the slots it took away and whether more remain, and while more do the key stays listed and Leave again goes on. Once it is off the list, the account identity keeps for the key at halo's word stops acting, so the key signs nothing more, and every program that hears (Hears) clears what it kept of the computer. Its membership in valset stays; TakeOut gives up both.",
                 Op::Leave,
             ),
             op(
@@ -169,8 +169,20 @@ impl Described for Ops {
             ),
             op(
                 "Unlist",
-                "Take a computer off halo's list, by its key, with the slots on it and their terms: off that list alone. One that is a member of the network stays one, listed here or not, until valset's Remove, by the validators' vote. It goes as Leave does, a page of slots at a time: it answers the slots it took away and whether more remain, and while more do the node stays listed and Unlist again goes on. Its owner or the validators' vote, so a node whose key is lost still leaves the list. Once it is off the list, its key's account stops acting.",
+                "Take a computer off halo's list, by its key, with the slots on it and their terms: off that list alone. One that is a member of the network stays one: TakeOut takes it out of the network whole, this with it. It goes as Leave does, a page of slots at a time: it answers the slots it took away and whether more remain, and while more do the node stays listed and Unlist again goes on. Its owner or the validators' vote, so a node whose key is lost still leaves the list. Once it is off the list, its key's account stops acting, and every program that hears (Hears) clears what it kept of the computer.",
                 Op::Unlist { node: node_key() },
+            ),
+            op(
+                "TakeOut",
+                "Take a computer out of the network whole, by its key, wherever the network knew it: it gives up its membership and its votes in valset as its own Leave there would, it goes off halo's list with its slots and their terms, its key's account stops acting, and every program that asked to hear is told in the next block, so each clears what it kept of the computer: the logins and the secrets' values it kept, its build offer, what agents reach there. One op is enough: past a page of slots halo books the rest itself. Its own key or the validators' vote may send it, and its owner too where the computer is only on halo's list: one that keeps the chain, a member of valset, goes by its own key or the vote. A computer that keeps the chain runs a halo beside its node, each with a key of its own (valset's Members has the one, Nodes the other): either key names the whole computer, once each has said so of the other (Beside). A key its person put on an account of theirs stays there until they send identity's RemoveKey. What valset refuses refuses all of it: the last validator, or a seat a voted version about to begin counts on. It is final for the key: the computer comes back only under a new one. It stops nothing on the computer itself, which its node does. To keep the computer in the network and only stop lending it, send Leave or Unlist; to keep it lending and only give up its seat, send valset's Leave.",
+                Op::TakeOut { node: node_key() },
+            ),
+            op(
+                "Beside",
+                "The signing key says which other key is of the same computer: a node that keeps the chain runs a halo beside itself with a key of its own, and nothing else tells the network that the two are one. It holds once each of the two has said so of the other, and from then on TakeOut of either takes out both, by the key of either. A node and its halo send it by themselves as they start; the last word of a key stands, and it goes with the computer. The key of a computer on halo's list or of a member of valset, for itself.",
+                Op::Beside {
+                    key: vec![0x0b; 32],
+                },
             ),
             op(
                 "Coordinators",
@@ -184,7 +196,7 @@ impl Described for Ops {
             ),
             op(
                 "Hears",
-                "A program names, for itself, the op of its own it hears by when a node takes less of its work, as that op's tag: its place among the program's ops. The op's fields are the node's key and a limit, a u64. Each time a node stops running the program, because its slot was taken away, its computer no longer offers a grant the program needs or the node told it cannot run the program's code, and each time a slot it keeps loses a grant it ran with or has its terms changed, the scheduler runs that op on the program in the next block with the node's key and a page's limit, so the program gives back what it handed that node and refuses what no node takes any more. The op reads halo to tell the two apart: a node that still holds the slot has lost none of its calls. It comes from halo, not from the program itself, so the op must take halo as its sender. The last name stands.",
+                "A program names, for itself, the op of its own it hears by when a node takes less of its work, as that op's tag: its place among the program's ops. The op's fields are the node's key and a limit, a u64. Each time a node stops running the program, because its slot was taken away, its computer no longer offers a grant the program needs or the node told it cannot run the program's code, and each time a slot it keeps loses a grant it ran with or has its terms changed, the scheduler runs that op on the program in the next block with the node's key and a page's limit, so the program gives back what it handed that node and refuses what no node takes any more. It runs too once a node is off halo's list, on every running program that named one, whether or not the node ran it, so the program clears what it kept of the computer. The op reads halo to tell them apart: a node that still holds the slot has lost none of its calls, and one that Node no longer answers is gone for good. So the op says ok where it finds nothing to do. It comes from halo, not from the program itself, so the op must take halo as its sender. The last name stands.",
                 Op::Hears { lost: 13 },
             ),
             op(
@@ -390,6 +402,11 @@ impl Described for Queries {
                     program: "ducktape-industries/compute".into(),
                     node: vec![0x7d; 32],
                 },
+            ),
+            query(
+                "Beside",
+                "The other key of the computer this key is of: a member's node and the halo it runs beside itself have a key each, and this names the one by the other, once each has said so (the op Beside). Null for a computer with one key, or one of whose two has not said so yet.",
+                Query::Beside { key: node_key() },
             ),
             query(
                 "OpenSlot",

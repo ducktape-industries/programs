@@ -37,6 +37,13 @@ pub(crate) fn offer() -> Op {
     Op::Offer
 }
 
+pub(crate) fn lost() -> Op {
+    Op::Lost {
+        node: node(),
+        limit: 100,
+    }
+}
+
 pub(crate) fn form() -> Query {
     Query::Form
 }

@@ -636,6 +636,16 @@
               29,
               "StartAgain",
               "Op__StartAgain"
+            ],
+            [
+              33,
+              "TakeOut",
+              "Op__TakeOut"
+            ],
+            [
+              34,
+              "Beside",
+              "Op__Beside"
             ]
           ]
         }
@@ -673,6 +683,21 @@
               [
                 "attached",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Beside",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1047,6 +1072,21 @@
     ],
     [
       "Op__StartAgain",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__TakeOut",
       {
         "struct": {
           "fields": {
@@ -1658,8 +1698,28 @@
               23,
               "PlacedSlot",
               "Query__PlacedSlot"
+            ],
+            [
+              30,
+              "Beside",
+              "Query__Beside"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Beside",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2188,8 +2248,25 @@
               22,
               "PlacedSlot",
               "Reply__PlacedSlot"
+            ],
+            [
+              30,
+              "Beside",
+              "Reply__Beside"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Beside",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Vec<u8>>"
+            ]
+          }
         }
       }
     ],
@@ -2543,6 +2620,10 @@
               [
                 "ChangeAllowed",
                 "Removed"
+              ],
+              [
+                "TakeOut",
+                "Removed"
               ]
             ]
           }
@@ -2819,6 +2900,10 @@
               [
                 "no-account/",
                 "String"
+              ],
+              [
+                "beside/",
+                "Vec<u8>"
               ],
               [
                 "waiting/",

@@ -341,6 +341,7 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::ServeRows { .. }
         | Op::Repin { .. }
         | Op::Close { .. }
+        | Op::CloseAll
         | Op::Port { .. }
         | Op::Hold { .. }
         | Op::Send { .. }

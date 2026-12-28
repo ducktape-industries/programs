@@ -189,3 +189,98 @@ fn a_program_that_watched_a_link_is_told_once_when_it_closes_with_its_newest_op(
     let late = watch(board(), PROTOCOL, "too late");
     assert_eq!(code_of(late), code::WRONG_STATE);
 }
+
+fn elsewhere(chain: &MockChain, peer: Option<LinkId>) -> LinkId {
+    let open = open_op(ELSEWHERE, "elsewhere", EPOCH_LENGTH, seat_keys(&[2]), peer);
+    abi::decode(&vote(chain, &open).unwrap()).unwrap()
+}
+
+fn closed_of<const N: usize>(chain: &MockChain, links: [LinkId; N]) -> [bool; N] {
+    links.map(|link| link_of(chain, link).is_some_and(|link| link.closed))
+}
+
+fn untold(
+    chain: &MockChain,
+    after: Option<LinkId>,
+    limit: Option<u32>,
+) -> (Vec<LinkId>, Option<LinkId>) {
+    ask(
+        chain,
+        &Query::Untold { after, limit },
+        |reply| match reply {
+            Reply::Linked { links, next } => Some((links, next)),
+            _ => None,
+        },
+    )
+}
+
+fn the_door(chain: &MockChain) -> Option<Door> {
+    ask(chain, &Query::Door, |reply| match reply {
+        Reply::Door(door) => Some(door),
+        _ => None,
+    })
+}
+
+#[test]
+fn one_op_shuts_the_door_and_closes_every_link_one_a_block() {
+    let chain = chain();
+    let links = [
+        open(&chain, &[1, 2, 3, 4]),
+        elsewhere(&chain, Some(9)),
+        elsewhere(&chain, None),
+    ];
+    let door = Door {
+        roles: vec![PORT.into()],
+        welcome: None,
+    };
+    vote(&chain, &Op::Door { door: Some(door) }).unwrap();
+    let stranger = submit(&chain, STRANGER, &Op::CloseAll);
+    assert_eq!(code_of(stranger), code::UNAUTHORIZED);
+    assert!(the_door(&chain).is_some());
+    vote(&chain, &Op::CloseAll).unwrap();
+    assert_eq!(the_door(&chain), None);
+    assert_eq!(closed_of(&chain, links), [true, false, false]);
+    let height = chain.env(PROGRAM).height;
+    chain.at(height + 2, 0);
+    assert_eq!(closed_of(&chain, links), [true, true, false]);
+    chain.at(height + 3, 0);
+    assert_eq!(closed_of(&chain, links), [true; 3]);
+    vote(&chain, &Op::CloseAll).unwrap();
+    let later = elsewhere(&chain, None);
+    let height = chain.env(PROGRAM).height;
+    chain.at(height + 2, 0);
+    assert_eq!(
+        closed_of(&chain, [later]),
+        [false],
+        "nothing is booked once none is open"
+    );
+}
+
+#[test]
+fn a_link_closed_here_is_untold_until_its_other_end_proves_it_closed() {
+    let chain = chain();
+    let first = open(&chain, &[1, 2, 3, 4]);
+    let second = elsewhere(&chain, Some(9));
+    elsewhere(&chain, None);
+    assert_eq!(untold(&chain, None, None), (Vec::new(), None));
+    vote(&chain, &Op::CloseAll).unwrap();
+    let height = chain.env(PROGRAM).height;
+    chain.at(height + 3, 0);
+    let paired = vec![first, second];
+    assert_eq!(untold(&chain, None, None), (paired, None));
+    assert_eq!(untold(&chain, None, Some(1)), (vec![first], Some(first)));
+    assert_eq!(untold(&chain, Some(first), Some(1)), (vec![second], None));
+    let closes = Epoch {
+        rows: vec![(crate::closed_key(THERE_LINK), Vec::new())],
+        ..Epoch::seated(&[1, 2, 3, 4], Vec::new())
+    };
+    let built = there(vec![closes]).remove(0);
+    let there_too = Op::Closed {
+        link: first,
+        height: built.height,
+        header: Some(built.header),
+        proof: built.rows[0].clone(),
+    };
+    submit(&chain, STRANGER, &there_too).unwrap();
+    assert_eq!(untold(&chain, None, None), (vec![second], None));
+}

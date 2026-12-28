@@ -185,7 +185,8 @@ pub enum Op {
     Coordinators { list: Vec<Coordinator> } = 19,
     /// A program names its own op, by its tag, that halo has the scheduler run on it, from halo, in
     /// the next block when a node takes less of its work: it stops running it, loses a grant it ran
-    /// with, or its slot's terms change. The op's fields are the node's key and a limit, a u64.
+    /// with, or its slot's terms change; and once a node is off the list, whether or not it ran it.
+    /// The op's fields are the node's key and a limit, a u64.
     Hears { lost: u8 } = 20,
     /// The signing node says why its computer can do none of a grant, the whole list.
     Lacks { grants: Vec<(Capability, String)> } = 21,
@@ -228,6 +229,13 @@ pub enum Op {
     /// The node's owner, or an agent it manages, has the node's computer start its halo again, and the
     /// node that runs it.
     StartAgain { node: Vec<u8> } = 29,
+    /// A computer leaves the network whole, by any key of its: its seat in valset, its place on the
+    /// list, its slots and what each program keeps of it. Its own key or the vote, and its owner while
+    /// no key of its is a member's.
+    TakeOut { node: Vec<u8> } = 33,
+    /// The signing key says that `key` is of the same computer, as a node and the halo it runs beside
+    /// it are. It holds once each has said so of the other, and `TakeOut` of either then takes both.
+    Beside { key: Vec<u8> } = 34,
 }
 
 /// One slot's terms: the labels a want names it by, whether it takes only wants naming one of
@@ -274,7 +282,7 @@ pub struct Writes {
 }
 
 /// The slots an op took off a node, and whether more are left for the same op sent again.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Removed {
     pub slots: Vec<PlacementId>,
     pub more: bool,
@@ -398,6 +406,9 @@ pub enum Query {
     /// `program`'s slot on `node`, running now or idle, or none.
     #[ask(Reply::PlacedSlot(Option<Slot>))]
     PlacedSlot { program: String, node: Vec<u8> },
+    /// The other key of the computer `key` is of, once each has said so of the other (`Beside`).
+    #[ask(Reply::Beside(Option<Vec<u8>>))]
+    Beside { key: Vec<u8> } = 30,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -453,6 +464,7 @@ pub enum Reply {
     },
     OpenSlot(Option<Slot>),
     PlacedSlot(Option<Slot>),
+    Beside(Option<Vec<u8>>) = 30,
 }
 
 /// What one listed node's halo says it runs.
@@ -476,6 +488,7 @@ impl program::Interface for Contract {
         ::program::schema::returns::<Removed>("Allow"),
         ::program::schema::returns::<Removed>("Unlist"),
         ::program::schema::returns::<Removed>("ChangeAllowed"),
+        ::program::schema::returns::<Removed>("TakeOut"),
     ];
 }
 
@@ -530,7 +543,12 @@ fn op_variants_only_append() {
             "ChangeGrants",
             "ChangeOptional",
             "ChangeCoordinators",
-            "StartAgain"
+            "StartAgain",
+            "-",
+            "-",
+            "-",
+            "TakeOut",
+            "Beside"
         ]
     );
 }

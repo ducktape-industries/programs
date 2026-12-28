@@ -66,6 +66,7 @@ pub fn describe(op: &Op) -> describe::Description {
             ],
         ),
         Op::Close { link: id } => ("Close a link".to_owned(), vec![link(id)]),
+        Op::CloseAll => ("Close every link and shut the door".to_owned(), Vec::new()),
         Op::Hold { holder } => (
             "Hand links and ports to a holder".to_owned(),
             vec![field("holder", Value::Text(format!("{holder:?}")))],

@@ -461,6 +461,34 @@ fn a_plain_offer_a_node_that_serves_no_sessions_or_a_short_key_is_refused() {
     assert!(world.session("talk").is_none());
 }
 
+fn serving(world: &World) -> Vec<Vec<u8>> {
+    let asked = Query::Serving {
+        page: PageRequest::first(8),
+    };
+    let Reply::Serving(page) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Serving answers Serving");
+    };
+    page.items.into_iter().map(|served| served.node).collect()
+}
+
+#[test]
+fn a_computer_off_halos_list_opens_no_sessions_any_more_and_one_without_its_slot_is_still_named() {
+    let world = world();
+    let lost = Op::Lost {
+        node: NODE.to_vec(),
+        limit: 8,
+    };
+    world.send(STRANGER, &lost).unwrap();
+    assert_eq!(serving(&world), [NODE.to_vec()]);
+    let its_key = Origin::Signed(NODE.to_vec());
+    world
+        .chain
+        .submit(its_key, halo::PROGRAM, &halo::Op::Leave)
+        .unwrap();
+    world.send(STRANGER, &lost).unwrap();
+    assert!(serving(&world).is_empty());
+}
+
 #[test]
 fn the_owner_alone_names_the_nodes_that_open_sessions() {
     let world = world();
@@ -477,21 +505,9 @@ fn the_owner_alone_names_the_nodes_that_open_sessions() {
     let refused = world.send(EDDY, &serve(Some(unsealed))).unwrap_err();
     assert_eq!(refused.code, code::INVALID_INPUT);
     world.send(EDDY, &serve(Some(endpoint()))).unwrap();
-    let listed = |world: &World| {
-        let asked = Query::Serving {
-            page: PageRequest::first(8),
-        };
-        let Reply::Serving(page) = world.chain.query(PROGRAM, &asked).unwrap() else {
-            panic!("Serving answers Serving");
-        };
-        page.items
-            .into_iter()
-            .map(|served| served.node)
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(listed(&world), [NODE.to_vec(), OTHER.to_vec()]);
+    assert_eq!(serving(&world), [NODE.to_vec(), OTHER.to_vec()]);
     world.send(EDDY, &serve(None)).unwrap();
-    assert_eq!(listed(&world), [NODE.to_vec()]);
+    assert_eq!(serving(&world), [NODE.to_vec()]);
 }
 
 #[test]

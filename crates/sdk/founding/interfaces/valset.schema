@@ -2155,6 +2155,11 @@
               19,
               "TellPassed",
               "Op__TellPassed"
+            ],
+            [
+              20,
+              "TakenOut",
+              "Op__TakenOut"
             ]
           ]
         }
@@ -2332,6 +2337,21 @@
               [
                 "halo",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__TakenOut",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
               ]
             ]
           }

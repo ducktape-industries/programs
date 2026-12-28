@@ -120,6 +120,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "Lose the values of an unplaced node".to_owned(),
             vec![field("secrets", Value::count(secrets.len() as u64))],
         ),
+        Op::Lost { node, .. } => (
+            "Let go of what a computer that runs no vault any more kept".to_owned(),
+            vec![field("computer", Value::text(abi::hex(node)))],
+        ),
         Op::CarryOn => (
             "Move secrets' older rows on by a page".to_owned(),
             Vec::new(),

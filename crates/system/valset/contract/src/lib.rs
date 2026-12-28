@@ -85,6 +85,11 @@ pub enum Op {
     TellPassed {
         vote: Vec<u8>,
     },
+    /// The halo role's program takes the computer of this key out of the network: its seat goes as with
+    /// `Leave`, where it holds one, and so does a vote to take it out that still waits.
+    TakenOut {
+        key: Vec<u8>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -620,7 +625,8 @@ fn op_variants_only_append() {
             "Begun",
             "ReplaceAsked",
             "CarryOn",
-            "TellPassed"
+            "TellPassed",
+            "TakenOut"
         ]
     );
 }

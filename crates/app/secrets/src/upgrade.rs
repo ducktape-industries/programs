@@ -5,6 +5,7 @@ use moves::Move;
 
 use crate::asks::{index_choices_page, note_open_page};
 use crate::state::{CHOSEN, OPEN_ASKS, OPEN_NOTED};
+use crate::vault::looked_at_again;
 use crate::{Op, PageRequest};
 
 fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
@@ -30,14 +31,26 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, &["o/", "t/"], after, 200))
     })
     .out_of(&["o/", "t/"]),
+    Move::new("values of computers that left let go", |ctx, after| {
+        looked_at_again(ctx, &page(after, 50))
+    }),
 ];
 
 pub(crate) fn open_lane(ctx: &ExecCtx) -> Result<(), Error> {
     halo_contract::open_lane(ctx, crate::lane::LANE, halo_contract::Class::Client)
 }
 
-pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
+pub(crate) fn begins(ctx: &ExecCtx) -> Result<(), Error> {
     open_lane(ctx)?;
+    let lost = Op::Lost {
+        node: Vec::new(),
+        limit: 0,
+    };
+    halo_queue::hear_lost(ctx, &lost)
+}
+
+pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
+    begins(ctx)?;
     moves::land(ctx, ASKS, &Op::CarryOn, work)
 }
 

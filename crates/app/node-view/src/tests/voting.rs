@@ -448,3 +448,15 @@ fn a_vote_waiting_for_its_yes_is_gone_once_the_app_connects_to_another_network()
     );
     assert!(submitted(&cx).is_empty());
 }
+
+#[test]
+fn a_vote_to_remove_a_member_takes_its_computer_out_of_the_network_whole() {
+    let mut cx = sheet(&THIS, 2, Vec::new());
+    click(&mut cx, "nodes-row-0");
+    click(&mut cx, "nodes-remove");
+    let out = halo_contract::Op::TakeOut {
+        node: THIS.to_vec(),
+    };
+    assert_eq!(submitted(&cx), [voted(hosting_view::motion(&out))]);
+    assert!(cx.has_text("Vote counted, 1 of 2"));
+}

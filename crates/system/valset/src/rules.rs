@@ -138,6 +138,7 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             | Op::VoteSince { .. }
             | Op::Unvote(_)
             | Op::TellAsked { after: None }
+            | Op::TakenOut { .. }
     );
     match op {
         Op::Enroll {
@@ -146,6 +147,7 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             invite,
         } => enroll(ctx, signer?, address, halo, invite),
         Op::Leave => leave(ctx, signer?),
+        Op::TakenOut { key } => taken_out(ctx, key),
         Op::Vote(motion) => vote(ctx, signer?, motion),
         Op::VoteSince { motion, since } => vote_since(ctx, signer?, motion, since),
         Op::Unvote(motion) => unvote(ctx, signer?, motion),
@@ -392,6 +394,29 @@ fn declare(ctx: &ExecCtx, key: Vec<u8>, mut speaks: Vec<String>) -> Result<(), E
         false => SPEAKS.put(ctx, &key, &speaks),
     }
     Ok(())
+}
+
+fn taken_out(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
+    let env = ctx.env();
+    let halo = env.role(abi::role::HALO)?;
+    let sender = env.sending_program()?;
+    if &sender != halo {
+        return Err(unauthorized(format!(
+            "{halo} alone says a computer is taken out of the network, not {sender}: send it TakeOut"
+        )));
+    }
+    let node = key.clone();
+    let to_take_it_out = Motion::Role {
+        role: abi::role::HALO.to_owned(),
+        op: abi::encode(&halo_contract::Op::TakeOut { node }),
+    };
+    let gone = WorkEnd::withdrawn("the computer it takes out of the network is gone");
+    dropped(ctx, &to_take_it_out, gone.clone())?;
+    crate::asked::over(ctx, &to_take_it_out, gone)?;
+    match MEMBERS.has(ctx, &key) {
+        true => leave(ctx, key),
+        false => Ok(()),
+    }
 }
 
 fn leave(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {

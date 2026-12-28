@@ -1198,6 +1198,27 @@ fn lost(chain: &MockChain, node: [u8; 32]) -> Result<Vec<u8>, Error> {
 }
 
 #[test]
+fn a_computer_off_halos_list_takes_its_accounts_along_and_one_without_its_slot_does_not() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    ask(&chain, HARNESS, Some("a"));
+    unplaced(&chain, NODE);
+    lost(&chain, NODE).unwrap();
+    assert_eq!(on(&chain, NODE), ["a"], "it may run model again");
+    assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
+    let its_key = Origin::Signed(NODE.to_vec());
+    chain
+        .submit(its_key, halo::PROGRAM, &halo::Op::Leave)
+        .unwrap();
+    lost(&chain, NODE).unwrap();
+    assert!(on(&chain, NODE).is_empty());
+    let left: Vec<String> = accounts(&chain).into_iter().map(|held| held.0).collect();
+    assert_eq!(left, ["b"]);
+    lost(&chain, NODE).expect("a computer that left nothing here fails nobody");
+}
+
+#[test]
 fn a_placed_node_keeps_its_calls_and_once_unplaced_they_go_back_for_another_ready_account() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");

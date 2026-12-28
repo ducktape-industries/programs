@@ -79,7 +79,7 @@ impl Act {
                 format!("Demote {named} to resident"),
             ),
             Self::Remove => (
-                Motion::Remove { key },
+                hosting_view::motion(&halo_contract::Op::TakeOut { node: key }),
                 format!("Remove {named} from the network"),
             ),
         };

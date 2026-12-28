@@ -807,6 +807,10 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<LostRuns, Error> {
         halo_queue::put_back(ctx, id, requeued(ctx, id, &hex, &why)).await?;
         hand_again(ctx, id).await?;
     }
+    if halo_queue::off_the_list(ctx, &node)? {
+        keep_offer(ctx, &node, None)?;
+        AT_ONCE_SAID.remove(ctx, &node);
+    }
     seat(ctx, &node)?;
     let stops = STOPS.range_of(ctx, &node, &page)?;
     for stop in &stops.items {

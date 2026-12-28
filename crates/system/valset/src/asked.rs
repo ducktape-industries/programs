@@ -83,6 +83,16 @@ pub(crate) fn ask(ctx: &ExecCtx, motion: Motion, note: String) -> Result<(), Err
     Unhindered(ctx).ending(Ending::later(&id, None))
 }
 
+/// Takes back what was asked for once the thing it changes is gone.
+pub(crate) fn over(ctx: &ExecCtx, motion: &Motion, end: WorkEnd) -> Result<(), Error> {
+    let id = named(ctx, motion);
+    if !ASKED.has(ctx, &id) {
+        return Ok(());
+    }
+    take_back(ctx, &id, apart)?;
+    Unhindered(ctx).end(&id, end)
+}
+
 /// Whoever asked for the motion, or voted for it, hears that nothing is left to wait for.
 fn given_up(ctx: &ExecCtx, id: &Vec<u8>, why: &str) -> Result<(), Error> {
     Unhindered(ctx).end(id, WorkEnd::failed(why))

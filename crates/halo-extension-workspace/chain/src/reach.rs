@@ -54,6 +54,18 @@ pub(crate) fn on(
     Ok(set.map(|((_, _, agent), reach)| Reached { agent, reach }))
 }
 
+pub(crate) fn forgotten(ctx: &ExecCtx, node: &Vec<u8>, limit: u64) -> Result<bool, Error> {
+    if !halo_queue::off_the_list(ctx, node)? {
+        return Ok(false);
+    }
+    let first = PageRequest::first(limit.clamp(1, u64::from(MAX_PAGE)));
+    let set = REACHES.range_of(ctx, node, &first)?;
+    for (key, _) in &set.items {
+        REACHES.remove(ctx, key);
+    }
+    Ok(set.next.is_some())
+}
+
 /// The paths and ports one change gives an agent and takes back, beside all else it has.
 pub(crate) struct Changed {
     pub open: Vec<Opened>,

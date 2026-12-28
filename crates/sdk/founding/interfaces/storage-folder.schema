@@ -148,6 +148,11 @@
               4,
               "Offer",
               "Op__Offer"
+            ],
+            [
+              5,
+              "Lost",
+              "Op__Lost"
             ]
           ]
         }
@@ -162,6 +167,25 @@
               [
                 "node",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Lost",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "limit",
+                "u64"
               ]
             ]
           }

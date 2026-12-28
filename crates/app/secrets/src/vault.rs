@@ -1,19 +1,19 @@
 //! Where each secret's value is: the vault slot that holds it, the sealed value a store leaves for
 //! the vault, and the ops that move a value in, across a handoff, or out, each moving every open
 //! ask of its secret along. Each value has a number, so a late word about one never moves another.
-use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized};
+use ::program::{Cause, Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized};
 use awaits_contract::{Ending, Ends as _, WorkEnd};
 use halo_contract::{Query as Halo, Reply as Halos};
 
 use crate::ends::Work;
-use crate::following::value_moved;
+use crate::following::{PAGE, value_moved};
 use crate::rules::stored;
 use crate::state::{
     DELETING, HELD, HELD_BY, HELD_VALUE, HOLDERS, Key, NEXT_VALUE, Name, STORED, STORED_FOR,
     STORED_VALUE, UNTAKEN,
 };
 use crate::{
-    NodeValue, PageRequest, PageResponse, SecretRef, Stored, UNNUMBERED, Untaken, ValueRef,
+    NodeValue, Op, PageRequest, PageResponse, SecretRef, Stored, UNNUMBERED, Untaken, ValueRef,
     ValueStanding, WaitingValue,
 };
 
@@ -242,23 +242,60 @@ pub(crate) fn unplaced(ctx: &ExecCtx, node: Key, secrets: Vec<SecretRef>) -> Res
         ));
     }
     for SecretRef { owner, name } in secrets {
-        let name = (owner, name);
-        if HELD.get(ctx, &name)?.as_ref() == Some(&node) {
-            lost(ctx, &name, VAULT_LEFT)?;
-        }
-        let awaited = STORED
-            .get(ctx, &name)?
-            .is_some_and(|kept| kept.node == node);
-        if awaited {
-            let left = format!(
-                "the vault did not take the value of {}: {VAULT_LEFT}",
-                name.1
-            );
-            forgo(ctx, &name, WorkEnd::failed(left))?;
-            UNTAKEN.put(ctx, &name, &VAULT_LEFT.to_owned());
-        }
+        lost_with(ctx, &node, &(owner, name))?;
     }
     Ok(())
+}
+
+fn lost_with(ctx: &ExecCtx, node: &Key, name: &Name) -> Result<(), Error> {
+    if HELD.get(ctx, name)?.as_ref() == Some(node) {
+        lost(ctx, name, VAULT_LEFT)?;
+    }
+    let awaited = STORED
+        .get(ctx, name)?
+        .is_some_and(|kept| &kept.node == node);
+    if awaited {
+        let left = format!(
+            "the vault did not take the value of {}: {VAULT_LEFT}",
+            name.1
+        );
+        forgo(ctx, name, WorkEnd::failed(left))?;
+        UNTAKEN.put(ctx, name, &VAULT_LEFT.to_owned());
+    }
+    Ok(())
+}
+
+pub(crate) fn left(ctx: &ExecCtx, node: Key) -> Result<(), Error> {
+    if placed(ctx, &node)? {
+        return Ok(());
+    }
+    let page = PageRequest {
+        after: None,
+        limit: Some(PAGE),
+    };
+    let held = HELD_BY.range_of(ctx, &node, &page)?.items;
+    let awaited = STORED_FOR.range_of(ctx, &node, &page)?.items;
+    for (_, owner, name) in held.into_iter().chain(awaited) {
+        lost_with(ctx, &node, &(owner, name))?;
+    }
+    for value in DELETING.range_of(ctx, &node, &page)?.items {
+        DELETING.remove(ctx, &value);
+    }
+    noted(ctx, &node)?;
+    let told_by_halo = matches!(ctx.env().cause, Cause::Scheduled { .. });
+    let goes_on = told_by_halo && HOLDERS.has(ctx, &node);
+    match goes_on {
+        true => scheduler_contract::again_next_block(ctx, &Op::Lost { node, limit: PAGE }),
+        false => Ok(()),
+    }
+}
+
+pub(crate) fn looked_at_again(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
+    let holders = HOLDERS.range(ctx, page)?;
+    for node in holders.items {
+        scheduler_contract::again_next_block(ctx, &Op::Lost { node, limit: PAGE })?;
+    }
+    Ok(holders.next)
 }
 
 pub(crate) fn deleted(ctx: &ExecCtx, node: Key, values: Vec<ValueRef>) -> Result<(), Error> {

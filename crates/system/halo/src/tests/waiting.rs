@@ -10,6 +10,7 @@ use halo_contract::WAITING_PLACES;
 
 use super::slots::as_node;
 use super::{PLACER, STRANGER, as_key, asking, chain, claimed, key, listed, owner_key, registered};
+use crate::placements::BESIDE;
 use crate::waiting::{NEXT_WAITING, WAITING, WAITS_AT};
 use crate::{Capability, Op, PROGRAM, Runs};
 
@@ -48,6 +49,32 @@ fn past_the_last_place_a_node_takes_that_of_the_one_that_waited_longest_which_ma
     asking(&chain, 20, PLACER);
     claimed(&chain, 20, PLACER).unwrap();
     assert_eq!(listed(&chain, 20).unwrap().owner, Some(PLACER));
+}
+
+#[test]
+fn a_node_whose_place_is_taken_leaves_nothing_of_the_other_key_it_named() {
+    let chain = chain();
+    asking(&chain, 20, PLACER);
+    let beside = Op::Beside { key: key(21) };
+    chain.submit(as_key(20), PROGRAM, &beside).unwrap();
+    let named = || {
+        let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+        BESIDE.get(&ctx, &key(20)).unwrap()
+    };
+    assert_eq!(named(), Some(key(21)));
+    after_a_round_of_every_place(&chain);
+    asking(&chain, 22, STRANGER);
+    assert_eq!(named(), None);
+}
+
+#[test]
+fn a_computer_no_account_claimed_takes_itself_out() {
+    let chain = chain();
+    asking(&chain, 20, PLACER);
+    let out = Op::TakeOut { node: key(20) };
+    chain.submit(as_key(20), PROGRAM, &out).unwrap();
+    assert_eq!(listed(&chain, 20), None);
+    assert_eq!(waiting(&chain), (None, None));
 }
 
 #[test]

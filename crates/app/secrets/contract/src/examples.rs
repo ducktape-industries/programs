@@ -128,6 +128,13 @@ pub(crate) fn unplaced() -> Op {
     }
 }
 
+pub(crate) fn node_lost() -> Op {
+    Op::Lost {
+        node: node(),
+        limit: 100,
+    }
+}
+
 pub(crate) fn unplaced_holders() -> Query {
     Query::Unplaced { page: first_page() }
 }

@@ -8,7 +8,7 @@ use crate::state::{
     AWAITED, CARDS, CARRIAGES, CLAIMS, DOOR, EVERY_LINK, GENESIS, HALOS, HEARD, HEARING, HOLDER,
     HOME, JOINED, LINKED, LINKS, LOWS, LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PEOPLE,
     PERIODS, PORTS, RECEIPTS, RECORDING, RECORDS, RELAYS, SINCE, SPOKEN, STATUSES, STUCK, TO,
-    UNCLAIMED, UNRECORDED, UNSPOKEN, UNWRITTEN,
+    UNCLAIMED, UNRECORDED, UNSPOKEN, UNTOLD, UNWRITTEN,
 };
 use crate::{
     AccountNumber, Anchor, Cards, Carriage, Crossing, Door, EveryLink, Genesis, Hears, Holder,
@@ -462,6 +462,20 @@ pub(crate) fn takes(
         }
         after = next;
     }
+}
+
+pub(crate) fn untold(
+    ctx: &QueryCtx,
+    after: Option<LinkId>,
+    limit: Option<u32>,
+) -> Result<Links, Error> {
+    let limit = page(limit);
+    let after = after.map(|link| UNTOLD.key(&link));
+    let batch = UNTOLD.batch(ctx, after.as_deref(), limit + 1)?;
+    Ok(paged(
+        batch.rows.into_iter().map(|(link, ())| link).collect(),
+        limit,
+    ))
 }
 
 pub(crate) fn to(

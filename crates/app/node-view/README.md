@@ -176,7 +176,9 @@ pressed on. No press is offered before the votes are read and it is known whethe
 this computer's, since what is said of that stands above the presses. Where valset refuses to read the
 votes the page says why. A vote whose answer never came is in doubt until the last block that could carry it has passed,
 and is then told as that block leaves it (`Host::ended`). A role vote, as a storage's are, shows the
-operation's own result, a refusal included even when the vote passed.
+operation's own result, a refusal included even when the vote passed. Remove is one too: halo's `TakeOut`,
+which takes the computer out of the network whole, off halo's list with what ran on it as well as out of
+valset's members.
 
 ### Whose votes nobody is asked for
 

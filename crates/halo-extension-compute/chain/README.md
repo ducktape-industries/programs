@@ -244,4 +244,5 @@ Every run is asked of its halo as one `Steps` ask; a halo whose `process.takes` 
 - `expire`: compute's own scheduled run for that run.
 - `carry_on`: any account, or a node an account claimed: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to
   send it.
-- `lost`: any account, or a node an account claimed. It acts only on a node that holds compute's placement no more.
+- `lost`: any account, or a node an account claimed. It acts only on a node that holds compute's placement no more, and takes away its offer
+  and how many runs it runs at once only when halo lists the computer no more.

@@ -23,8 +23,12 @@ at its end, and a reader takes those it knows. A reason a place does not work is
   opens one for the placement of the program it names alone, and answers the value without the id.
 - `Query::Place` says what one node's place is and whether it works. `set_at` is the block its settings
   were last set at, so whoever set them tells their own result from an earlier one.
-- `Op::Set` and `Op::Drop` are the node's owner's, `Op::Tried` and `Op::Stand` the node's own key's. A
+- `Op::Set` and `Op::Drop` are the node's owner's, `Op::Tried` and `Op::Stand` the node's own key's.
+  `Op::Lost` is halo's to send and any account may, or a node an account claimed, since it acts on what halo answers of the node alone. A
   place keeps its `label` through changed settings, and is not dropped while the network lists it.
+- `Op::Lost` says a node no longer runs the program. A storage listed there tells blobs that it stopped, as
+  a node that is gone can't say so itself, and once the node is off halo's list its place goes: a computer
+  that leaves the network leaves no settings behind.
 - `Op::Set` answers at once and ends later (awaits' README): done or failed as the node's `Tried` of those
   settings says, or withdrawn where newer settings or a `Drop` came first.
 - At `init`, as it is upgraded, and on `Op::Offer`, it opens its lane on halo (`Class::Client`) and sends blobs its own

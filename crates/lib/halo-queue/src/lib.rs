@@ -196,6 +196,21 @@ pub fn owner_of(ctx: &QueryCtx, node: &[u8]) -> Result<u64, Error> {
     })
 }
 
+/// Off halo's list a computer is gone for good, and what a program keeps of it goes with it.
+pub fn off_the_list(ctx: &QueryCtx, node: &[u8]) -> Result<bool, Error> {
+    Ok(on_the_list(ctx, node)?.is_none())
+}
+
+fn on_the_list(ctx: &QueryCtx, node: &[u8]) -> Result<Option<halo::Node>, Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let asked = HaloQuery::Node { key: node.to_vec() };
+    let answer = ctx.query_raw(halo, abi::encode(&asked))?;
+    match abi::decode(&answer).map_err(error_from)? {
+        HaloReply::Node(listed) => Ok(listed),
+        _ => Err(wrong_state("halo answered Node with another reply")),
+    }
+}
+
 pub fn admits(ctx: &QueryCtx, policy: u64, account: u64) -> Result<bool, Error> {
     let program = ctx.env().role(abi::role::OWNERSHIP)?.clone();
     let asked = ownership::Query::Admits { policy, account };

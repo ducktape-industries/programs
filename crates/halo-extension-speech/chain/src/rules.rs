@@ -291,6 +291,9 @@ pub(crate) async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Err
     for id in ids {
         halo_queue::lose_left(ctx, &node, id).await?;
     }
+    if halo_queue::off_the_list(ctx, &node)? {
+        SERVING.remove(ctx, &node);
+    }
     halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await?;
     ctx.set_return_data(abi::encode(&left));
     Ok(())
