@@ -753,6 +753,20 @@ impl World {
         }
     }
 
+    pub fn input_commit(&self, check: u64, path: &str) -> String {
+        let Reply::Offer(Some(offer)) = self.ask(&Query::Offer { check }) else {
+            panic!("check {check} is neither queued nor running");
+        };
+        let mut inputs = read(&offer).inputs.into_iter();
+        match inputs.find(|input| input.path == path) {
+            Some(runner::Input {
+                from: From::Forge { commit, .. },
+                ..
+            }) => commit,
+            other => panic!("{path}: {other:?}"),
+        }
+    }
+
     pub fn waiting_for_mac(&self) -> Vec<u64> {
         let offered = self.offered(MAC.1).into_iter();
         offered.map(|offer| offer.check).collect()

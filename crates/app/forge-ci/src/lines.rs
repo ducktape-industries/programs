@@ -4,8 +4,8 @@
 use ::program::{Error, ExecCtx, QueryCtx};
 use forge_ci_contract::Event;
 
-use crate::checks::{ended_all, go, supersede};
-use crate::runs::{Started, branch, short, tell_its_squash};
+use crate::checks::{ended_all, supersede};
+use crate::runs::{Started, branch, its_turn, short, tell_its_squash};
 use crate::state::{CheckRow, RUNS_ON_LINE, RUNS_WAITING, RunRow, load_run, of_run};
 
 fn line(repo: &str, event: &Event) -> Option<(String, Vec<u8>)> {
@@ -92,8 +92,7 @@ pub(crate) fn next_goes(ctx: &ExecCtx, moved: &RunRow) -> Result<(), Error> {
     }
     for run in standing {
         if run.workflow == moved.workflow && RUNS_WAITING.has(ctx, &run.id) {
-            RUNS_WAITING.remove(ctx, &run.id);
-            go(ctx, &run)?;
+            its_turn(ctx, run)?;
         }
     }
     Ok(())

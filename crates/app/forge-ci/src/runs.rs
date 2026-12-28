@@ -1,5 +1,6 @@
 //! Runs: which workflow files an event asks for, each file one run with its jobs, its target and
-//! its cache line read once, as it starts. What an older run does then is `lines`' to say.
+//! its cache line read once, as it starts, and its inputs' commits as it goes, which is later where
+//! it waits. What an older run does then is `lines`' to say.
 use std::collections::BTreeMap;
 
 use ::program::{Error, ExecCtx, Principal, QueryCtx, wrong_state};
@@ -189,12 +190,16 @@ fn asked_by_the_line(ctx: &QueryCtx, started: &Started) -> Result<Vec<Asked>, Er
         contexts: contexts_of(&file, &jobs),
         workflow: files
             .remove(&file)
-            .unwrap_or_else(|| Err(format!("{WORKFLOWS}/{file} is not at this commit")))
+            .unwrap_or_else(|| Err(not_there(&file)))
             .and_then(|text| parse(&text))
             .and_then(|parsed| holding(&file, parsed, &jobs)),
         file,
     });
     Ok(of_the_line.collect())
+}
+
+fn not_there(file: &str) -> String {
+    format!("{WORKFLOWS}/{file} is not at this commit")
 }
 
 fn contexts_of(file: &str, jobs: &[String]) -> Vec<String> {
@@ -302,13 +307,57 @@ pub(crate) fn tell_its_squash(ctx: &ExecCtx, head: &RunRow, n: u64) -> Result<()
                 checks::stand(ctx, &squash, &said)?;
                 RUNS_WAITING.remove(ctx, &squash.id);
             }
-            None => {
-                RUNS_WAITING.remove(ctx, &squash.id);
-                checks::go(ctx, &squash)?;
-            }
+            None => its_turn(ctx, squash)?,
         }
     }
     Ok(())
+}
+
+pub(crate) fn its_turn(ctx: &ExecCtx, run: RunRow) -> Result<(), Error> {
+    RUNS_WAITING.remove(ctx, &run.id);
+    match with_its_inputs_read_now(ctx, run.clone()) {
+        Ok(run) => checks::go(ctx, &run),
+        Err(refused) => {
+            let why = refused.message;
+            let run = RunRow {
+                error: Some(why.clone()),
+                ..run
+            };
+            RUNS.put(ctx, &run.id, &run);
+            checks::skip_all(ctx, &run, &why)?;
+            tell_it_could_not_start(ctx, &run, &why)
+        }
+    }
+}
+
+pub(crate) fn with_its_inputs_read_now(ctx: &ExecCtx, run: RunRow) -> Result<RunRow, Error> {
+    let run = RunRow {
+        jobs: jobs_with_inputs_read_now(ctx, &run).map_err(wrong_state)?,
+        error: None,
+        ..run
+    };
+    RUNS.put(ctx, &run.id, &run);
+    Ok(run)
+}
+
+fn jobs_with_inputs_read_now(ctx: &QueryCtx, run: &RunRow) -> Result<Vec<Job>, String> {
+    let file = &run.workflow;
+    let started = Started {
+        target: run.target.clone(),
+        ..Started::new(&run.repo, &run.commit, run.event.clone(), run.by.clone())
+    };
+    let files = forge::workflows(ctx, &started).map_err(|refused| refused.message)?;
+    let held = files.into_iter().find(|held| &held.name == file);
+    let parsed = parse(&held.ok_or_else(|| not_there(file))?.text?)?;
+    let read_now = |job: &Job| -> Result<Job, String> {
+        let planned = parsed.jobs.iter().find(|planned| planned.id == job.id);
+        let planned = planned.ok_or_else(|| format!("{file} has no job {}", job.id))?;
+        Ok(Job {
+            inputs: inputs_of(ctx, planned)?,
+            ..job.clone()
+        })
+    };
+    run.jobs.iter().map(read_now).collect()
 }
 
 fn answering<'a>(
@@ -321,7 +370,7 @@ fn answering<'a>(
     let asks_the_same = |run: &&RunRow| {
         run.commit == started.commit
             && run.workflow == file
-            && run.jobs == jobs
+            && does(ctx, run, jobs)
             && run.target == started.target
     };
     for run in standing.iter().filter(asks_the_same) {
@@ -333,6 +382,22 @@ fn answering<'a>(
         }
     }
     Ok(None)
+}
+
+fn does(ctx: &QueryCtx, run: &RunRow, jobs: &[Job]) -> bool {
+    let reads_its_inputs_later = RUNS_WAITING.has(ctx, &run.id);
+    match reads_its_inputs_later {
+        true => without_inputs(&run.jobs) == without_inputs(jobs),
+        false => run.jobs == jobs,
+    }
+}
+
+fn without_inputs(jobs: &[Job]) -> Vec<Job> {
+    let without = |job: &Job| Job {
+        inputs: Vec::new(),
+        ..job.clone()
+    };
+    jobs.iter().map(without).collect()
 }
 
 pub(crate) fn wanted(ctx: &QueryCtx, repo: &str) -> Result<BTreeMap<String, Vec<String>>, Error> {
@@ -385,17 +450,21 @@ fn broken(
     for context in contexts {
         checks::say(ctx, &run, context, CheckState::Errored, None)?;
     }
+    tell_it_could_not_start(ctx, &run, &why)?;
+    Ok(run.id)
+}
+
+fn tell_it_could_not_start(ctx: &ExecCtx, run: &RunRow, why: &str) -> Result<(), Error> {
     let red = red::Red {
         word: State::Errored.word(),
-        context: file.to_owned(),
+        context: run.workflow.clone(),
         about: format!("run {}, before it queued a check", run.id),
-        summary: &why,
+        summary: why,
         log: None,
         id: format!("run-{}", run.id),
         group: format!("run {}", run.id),
     };
-    red::tell(ctx, &run, red)?;
-    Ok(run.id)
+    red::tell(ctx, run, red)
 }
 
 fn stored(
@@ -481,7 +550,7 @@ fn pinned(ctx: &QueryCtx, started: &Started, parsed: &Workflow) -> Result<Vec<Jo
         .collect()
 }
 
-fn job(ctx: &QueryCtx, planned: &Planned, payload: Option<&str>) -> Result<Job, String> {
+fn inputs_of(ctx: &QueryCtx, planned: &Planned) -> Result<Vec<Input>, String> {
     let mut inputs = Vec::new();
     for (path, named) in &planned.inputs {
         let from = match named {
@@ -506,6 +575,11 @@ fn job(ctx: &QueryCtx, planned: &Planned, payload: Option<&str>) -> Result<Job, 
             from,
         });
     }
+    Ok(inputs)
+}
+
+fn job(ctx: &QueryCtx, planned: &Planned, payload: Option<&str>) -> Result<Job, String> {
+    let inputs = inputs_of(ctx, planned)?;
     let mut env = planned.env.clone();
     if let Some(payload) = payload {
         env.retain(|(name, _)| name != DISPATCH_PAYLOAD);

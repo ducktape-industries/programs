@@ -55,9 +55,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     LAST_RUN_PASSED.table(),
 ];
 
-/// One workflow file run for one event, with everything read when it started; once started itself,
-/// one that `goes_on` keeps its line beside a newer run. `awaited`: its file says someone waits on
-/// what a push of it makes.
+/// One workflow file run for one event, read when it started, but for the commits of its inputs
+/// where it waited: those as its turn came. Once started itself, one that `goes_on` keeps its line
+/// beside a newer run. `awaited`: its file says someone waits on what a push of it makes.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) struct RunRow {
     pub(crate) id: u64,
@@ -111,7 +111,7 @@ pub(crate) struct Cached {
     pub(crate) writes: bool,
 }
 
-/// A job as its workflow file states it, its forge inputs at the commits they named then.
+/// A job as its workflow file states it, its forge inputs at the commits its run last read.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) struct Job {
     pub(crate) id: String,

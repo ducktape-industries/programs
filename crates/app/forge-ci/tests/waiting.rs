@@ -1,6 +1,6 @@
 //! A file whose runs wait for each other (`supersede = "waiting"`): a push's run handed to a runner,
 //! and a dispatch's that started, go to their end, however it ends, and of those that came meanwhile
-//! only the newest goes next, once.
+//! only the newest goes next, once, with its inputs as they stand then.
 mod common;
 use common::*;
 
@@ -324,4 +324,154 @@ fn a_file_that_now_replaces_its_runs_ends_the_started_one_and_the_one_that_waits
     }
     let newest = world.check(&third.to_hex(), "build").id;
     assert_eq!(world.waiting_for_mac(), [newest]);
+}
+
+const RELEASE: &str = r#"
+[on]
+dispatch = ["stable"]
+supersede = "waiting"
+
+[[jobs]]
+id = "build"
+runs-on = ["mac"]
+runners = [4]
+steps = ["make"]
+inputs = [{path = "codes", forge = {repo = "project", rev = "codes"}}]
+"#;
+
+struct OneGoesAndOneWaits {
+    goes: u64,
+    waits: Check,
+    main: Oid,
+    codes: Oid,
+}
+
+fn one_release_goes_and_one_waits(world: &mut World) -> OneGoesAndOneWaits {
+    let codes = world.commit(&[], &[]);
+    world.push(None, codes, "codes");
+    let first = world.main_with(RELEASE);
+    world.forge(&world.dispatch("stable", b"")).unwrap();
+    let goes = world.check(&first.to_hex(), "build").id;
+    world.claim(goes);
+    let main = world.next_main(first, RELEASE);
+    let stable = world.dispatch("stable", b"");
+    world.asks(forge::PROGRAM, &stable).unwrap();
+    let waits = world.check(&main.to_hex(), "build");
+    assert_eq!(waits.state, State::Waiting);
+    OneGoesAndOneWaits {
+        goes,
+        waits,
+        main,
+        codes,
+    }
+}
+
+fn next_codes(world: &mut World, codes: Oid) -> Oid {
+    let next = world.commit(&[codes], &[]);
+    world.push(Some(codes), next, "codes");
+    next
+}
+
+#[test]
+fn a_run_that_waited_reads_its_inputs_as_its_turn_comes_and_keeps_its_own_commit() {
+    let mut world = World::new();
+    let release = one_release_goes_and_one_waits(&mut world);
+    let published = next_codes(&mut world, release.codes).to_hex();
+    world.next_main(release.main, RELEASE);
+    let of_the_one_that_goes = world.input_commit(release.goes, "codes");
+    assert_eq!(of_the_one_that_goes, release.codes.to_hex());
+
+    world.mac(&passed(release.goes)).unwrap();
+
+    let next = world.check_by_id(release.waits.id);
+    assert_eq!((next.state, next.summary.as_str()), (State::Queued, ""));
+    assert_eq!(next.commit, release.main.to_hex());
+    assert_eq!(world.input_commit(next.id, "codes"), published);
+}
+
+#[test]
+fn a_run_whose_input_is_gone_as_its_turn_comes_says_so_and_reads_it_as_it_is_run_again() {
+    let mut world = World::new();
+    let release = one_release_goes_and_one_waits(&mut world);
+    let gone = forge::Op::DeleteBranch {
+        repo: REPO.into(),
+        branch: b"refs/heads/codes".to_vec(),
+        expected: release.codes.to_hex(),
+    };
+    world.forge(&gone).unwrap();
+
+    world.mac(&passed(release.goes)).unwrap();
+
+    let ended = world.check_by_id(release.waits.id);
+    let why = world.run(ended.run).unwrap().error.expect("it says why");
+    let names_it = r#"job "build": input "codes" names project at codes, which forge cannot read"#;
+    assert!(why.starts_with(names_it), "{why}");
+    assert_eq!((ended.state, &ended.summary), (State::Skipped, &why));
+    let at = release.main.to_hex();
+    let status = world.status(&at, "ci.toml#build");
+    assert_eq!(status, Some(CheckState::Errored));
+    assert!(world.waiting_for_mac().is_empty());
+    let told = world.sent().pop().unwrap().ended.expect("it is over");
+    assert_eq!(told.went, WorkWent::Failed);
+    let first_line = why.lines().next().unwrap();
+    assert!(told.said.contains(first_line), "{}", told.said);
+
+    let again = Op::Rerun { check: ended.id };
+    let refused = world.ci(&again).unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE);
+    assert!(refused.message.contains(&why), "{refused}");
+    let back = world.commit(&[], &[]);
+    world.push(None, back, "codes");
+    world.ci(&again).unwrap();
+
+    let build = world.check(&at, "build");
+    assert_eq!((build.attempt, build.state), (2, State::Queued));
+    assert_eq!(world.input_commit(build.id, "codes"), back.to_hex());
+    assert_eq!(world.run(build.run).unwrap().error, None);
+}
+
+#[test]
+fn a_run_stopped_as_it_waited_reads_its_inputs_as_it_is_run_again_and_keeps_them_once_it_ran() {
+    let mut world = World::new();
+    let release = one_release_goes_and_one_waits(&mut world);
+    let run = release.waits.run;
+    world.ci(&Op::Stop { run }).unwrap();
+    let published = next_codes(&mut world, release.codes);
+
+    let check = release.waits.id;
+    world.ci(&Op::Rerun { check }).unwrap();
+
+    let at = release.main.to_hex();
+    let second = world.check(&at, "build").id;
+    assert_eq!(world.input_commit(second, "codes"), published.to_hex());
+    world.fail(second);
+    next_codes(&mut world, published);
+
+    world.ci(&Op::Rerun { check: second }).unwrap();
+
+    let third = world.check(&at, "build").id;
+    assert_ne!(third, second);
+    assert_eq!(world.input_commit(third, "codes"), published.to_hex());
+}
+
+#[test]
+fn a_run_that_waits_answers_a_dispatch_of_its_commit_wherever_its_inputs_have_moved() {
+    let mut world = World::new();
+    let release = one_release_goes_and_one_waits(&mut world);
+    let published = next_codes(&mut world, release.codes).to_hex();
+
+    world.forge(&world.dispatch("stable", b"")).unwrap();
+
+    let stable = Event::Dispatch {
+        event_type: "stable".into(),
+    };
+    let newest = world.runs(stable).pop().expect("the dispatch's own run");
+    let why = newest.error.expect("it says which run answers it");
+    let answers = format!("run {} already answers this dispatch", release.waits.run);
+    assert!(why.starts_with(&answers), "{why}");
+    let waits = release.waits.id;
+    assert_eq!(world.check_by_id(waits).state, State::Waiting);
+    world.mac(&passed(release.goes)).unwrap();
+    assert_eq!(world.waiting_for_mac(), [waits]);
+    assert_eq!(world.input_commit(waits, "codes"), published);
 }

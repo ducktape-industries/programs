@@ -511,6 +511,29 @@ fn a_squash_runs_the_file_itself_where_its_heads_run_is_stopped() {
 }
 
 #[test]
+fn a_squash_that_waited_for_its_head_and_runs_the_file_itself_reads_its_inputs_then() {
+    let mut world = World::new();
+    let tools = world.commit(&[], &[]);
+    world.push(None, tools, "tools");
+    let input = "inputs = [{path = 'tools', forge = {repo = 'project', rev = 'tools'}}]";
+    let with_tools = STANDS.replace("runners = [4]", &format!("runners = [4]\n{input}"));
+    let (_, topic) = opened_with(&mut world, &with_tools);
+    asked_in(&world, topic);
+    let staged = world.staged().expect("the change is staged");
+    assert_eq!(world.check(&staged, "build").state, State::Waiting);
+    let newer = world.commit(&[tools], &[]);
+    world.push(Some(tools), newer, "tools");
+
+    let run = world.check(&topic.to_hex(), "build").run;
+    world.ci(&Op::Stop { run }).unwrap();
+
+    for job in ["build", "lint"] {
+        let check = world.check(&staged, job).id;
+        assert_eq!(world.input_commit(check, "tools"), newer.to_hex());
+    }
+}
+
+#[test]
 fn a_squash_built_again_waits_for_the_same_checks_of_its_head() {
     let mut world = World::new();
     let base = world.main_with(STANDS);

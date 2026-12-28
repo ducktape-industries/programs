@@ -164,7 +164,7 @@ first three; an event added later says here which it is.
 | `runs-on` | the labels its machine must have, each one a machine on this network offers (compute's `Offers`); left out or empty, any machine; `pods`, which named the runner before compute, asks for none |
 | `image` | the toolchain, by the name its runner offers it under; left out, the machine's own tools |
 | `env` | variables; a dispatch adds its payload as `DISPATCH_PAYLOAD`, and a payload that is not UTF-8 text is a run with an error |
-| `inputs` | `{path, files}`, a file of files, or `{path, forge: {repo, rev}}`, a commit of a forge repository, one commit deep; `rev` is a branch, a full ref or a commit id, read once as the run starts |
+| `inputs` | `{path, files}`, a file of files, or `{path, forge: {repo, rev}}`, a commit of a forge repository, one commit deep; `rev` is a branch, a full ref or a commit id, read as the run goes (see Runs) |
 | `needs` | jobs of this file that must pass first, whose outputs are placed for it |
 | `runners` | the accounts that may take it; left out, the program forge-ci's params name |
 | `outputs` | the kind its outputs are kept as blobs of, such as `program` for code a Set can name |
@@ -173,7 +173,11 @@ first three; an event added later says here which it is.
 ## Runs
 
 An event starts one run per file that names it, and a run reads everything once, as it starts: its
-jobs, their inputs' commits, the branch its commit is read against, its cache line.
+jobs, their inputs' commits, the branch its commit is read against, its cache line. One that has to
+wait (`supersede = "waiting"`, or a squash that waits for its head's checks) reads its inputs' commits
+as its turn comes, so what landed in them meanwhile is in it. Its own commit stays the one it was
+started for. An input that cannot be read by then ends the run there: its `error` says which one and
+why, as it does where one cannot be read at the start, and its checks end `Skipped` with the same words.
 
 A change's run reads its files as a merge would leave them (forge's `Folder` with `into`), so a
 branch cut before its target dropped a job does not run it. A file both sides changed that does not
@@ -201,8 +205,9 @@ something newer happens on that line, one rule says what an older run does (`src
   whoever runs a check of an ended run again gets it at once, though the next one went meanwhile, and
   a run made after that waits for both. A run that left the line, or stands on none, holds nothing.
 - A run already doing what the event asks (the same commit, file, jobs, payload and input commits,
-  still going or passed) stands for the newer one, and no other starts. A dispatch still gets a run of
-  its own, which starts nothing and says which one answers it.
+  still going or passed) stands for the newer one, and no other starts. One that still waits does so
+  wherever its inputs have moved, since it reads them later than the event. A dispatch still gets a run
+  of its own, which starts nothing and says which one answers it.
 
 The line ends with its change, and every run on it gives way. One that gave way is not run again,
 but for those the exception covers. A trigger stands on no line, so nothing newer ends its run. A second
@@ -239,7 +244,7 @@ the line waits for its checks: forge's `MergeLeave` takes the change out and end
 ## A check
 
 `Waiting` until its run may go (see Runs; its summary says so) and every job it needs passed (`Skipped`
-once one ended otherwise), then `Queued` until a runner claims it, `Running`, and `Passed`, `Failed`, `Errored` (its runner broke, not the code) or
+once one ended otherwise, or where its run cannot go), then `Queued` until a runner claims it, `Running`, and `Passed`, `Failed`, `Errored` (its runner broke, not the code) or
 `Superseded`. On a network where no computer offers compute a check stays `Queued`, and starts once
 one does: compute's guide says how to add it (`## Attach a computer`), and its query `Offers` lists
 those there are. forge is told `Pending` as it is queued and how it ended, with its log. Two runs of
@@ -252,6 +257,9 @@ Running a check again is a new attempt, and the jobs of its run that need it, sk
 run somebody stopped, are `Waiting` again from that moment, unless another of their needs ended
 otherwise than passed: while a need goes, nothing after it reads red. In a run a newer one replaced
 they stay as they ended, so a check run again there publishes nothing old by itself.
+A check run again keeps the input commits its run read, so all jobs of a run build from the same ones.
+Only where no runner ever claimed a check of the run and none of them still goes, such as one stopped
+while it waited, does `Rerun` read them anew, and it is refused where one cannot be read.
 `Rerun` of a check whose newer attempt still goes starts no other, so two people who press it on one
 failure get one attempt; `Rerun` of that attempt takes it back and offers a new one.
 

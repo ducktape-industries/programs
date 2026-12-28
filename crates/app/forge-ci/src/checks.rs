@@ -10,7 +10,7 @@ use crate::state::{
     CHECKS, CHECKS_AT_COMMIT, CHECKS_GOING, CHECKS_OF_RUN, CHECKS_UNTAKEN, CheckRow, Job,
     LAST_CHECK, RUNS, RUNS_WAITING, RunRow, load_check, load_run, next, of_run,
 };
-use crate::{announced, asks, forge, keeps, lines, offers, red};
+use crate::{announced, asks, forge, keeps, lines, offers, red, runs};
 
 const WAITS_FOR_THE_RUN_BEFORE: &str = "waits for the run of this file before it to end";
 const WAITS_FOR_THE_HEAD: &str = "waits for what this file says at the change's head";
@@ -62,12 +62,7 @@ pub(crate) fn stand(ctx: &ExecCtx, run: &RunRow, on_the_head: &[CheckRow]) -> Re
                 log: said.log.clone(),
                 by: None,
             },
-            _ => Ending {
-                state: State::Skipped,
-                summary: ANOTHER_FAILED.to_owned(),
-                log: None,
-                by: None,
-            },
+            _ => Ending::skipped(ANOTHER_FAILED),
         };
         finish(ctx, check, ending)?;
     }
@@ -143,6 +138,15 @@ impl Ending {
         Ending {
             state: State::Errored,
             summary,
+            log: None,
+            by: None,
+        }
+    }
+
+    fn skipped(why: &str) -> Ending {
+        Ending {
+            state: State::Skipped,
+            summary: why.to_owned(),
             log: None,
             by: None,
         }
@@ -268,13 +272,7 @@ fn release(ctx: &ExecCtx, run: &RunRow) -> Result<(), Error> {
                     offers::offer(ctx, &check);
                 }
                 Settled::Blocked(why) => {
-                    let skipped = Ending {
-                        state: State::Skipped,
-                        summary: why,
-                        log: None,
-                        by: None,
-                    };
-                    close(ctx, run, check, skipped)?;
+                    close(ctx, run, check, Ending::skipped(&why))?;
                 }
             }
             moved = true;
@@ -355,6 +353,12 @@ pub(crate) fn rerun(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
             run.id
         )));
     }
+    let nothing_of_it_ran =
+        ended_all(&checks) && checks.iter().all(|check| check.started.is_none());
+    let run = match nothing_of_it_ran {
+        true => runs::with_its_inputs_read_now(ctx, run)?,
+        false => run,
+    };
     again(ctx, &run, &checks, &check)?;
     bring_back_what_needs_it(ctx, &run)?;
     lines::next_goes(ctx, &run)?;
@@ -428,9 +432,17 @@ pub(crate) fn supersede(
     why: &str,
     by: Option<&str>,
 ) -> Result<(), Error> {
+    end_each(ctx, run, || Ending::superseded(why, by))
+}
+
+pub(crate) fn skip_all(ctx: &ExecCtx, run: &RunRow, why: &str) -> Result<(), Error> {
+    end_each(ctx, run, || Ending::skipped(why))
+}
+
+fn end_each(ctx: &ExecCtx, run: &RunRow, ending: impl Fn() -> Ending) -> Result<(), Error> {
     for check in of_run(ctx, run.id)? {
         if check.state.going() {
-            close(ctx, run, check, Ending::superseded(why, by))?;
+            close(ctx, run, check, ending())?;
         }
     }
     asks::run_moved(ctx, run.id)

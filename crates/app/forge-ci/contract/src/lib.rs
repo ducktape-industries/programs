@@ -48,7 +48,7 @@ pub enum Op {
     Enroll { repo: String, change: Option<u64> } = 0,
     #[tool_op(ends = later, description = "Run the workflows that take a trigger at a commit (a full id, or a branch for its newest commit), beside what already ran there; a workflow whose triggered run still goes there starts no second one. The runs start in the next block, and Checks at that commit lists them. Whoever may push to the repository; refused where the repository is not turned on, and at a commit a merge line is checking, whose own checks decide it. Ends when the checks it asks for have, or says that none run or that no computer is there to run them.", example = crate::examples::trigger)]
     Trigger { repo: String, commit: String } = 1,
-    #[tool_op(ends = later, description = "Run one check again, as a new attempt of its job in the same run: one that ended, one that runs, or one no runner has claimed yet, whose own attempt is taken back. A check whose newer attempt still goes starts no other: name that attempt to take it back. The jobs of its run that need it, skipped or ended with a stopped run, wait for it again, unless a newer run replaced this one. Whoever may push to the repository; refused where a newer run took that one's place, and while the check waits for a job or a run before it. Start starts a whole change. Ends when every check of that run has.", example = crate::examples::rerun)]
+    #[tool_op(ends = later, description = "Run one check again, as a new attempt of its job in the same run: one that ended, one that runs, or one no runner has claimed yet, whose own attempt is taken back. It keeps the commits of its inputs its run read; a run of which no runner ever claimed a check and none goes, such as one stopped while it waited, reads them anew. A check whose newer attempt still goes starts no other: name that attempt to take it back. The jobs of its run that need it, skipped or ended with a stopped run, wait for it again, unless a newer run replaced this one. Whoever may push to the repository; refused where a newer run took that one's place, while the check waits for a job or a run before it, and where an input to read anew cannot be read. Start starts a whole change. Ends when every check of that run has.", example = crate::examples::rerun)]
     Rerun { check: u64 } = 2,
     #[tool_op(ends = at_once, description = "A runner takes a queued check: an account its job names, or the program it was offered to. at is where it runs, as a duck:// path, like @ducktape-industries/compute/run/1, if it has one.", example = crate::examples::claim)]
     Claim { check: u64, at: Option<String> } = 3,
@@ -199,8 +199,8 @@ pub enum State {
     /// A job it needs has not passed yet, its run waits for the one of its file before it to end, or,
     /// at a change's squash, for what its file says at the change's head.
     Waiting,
-    /// A job it needs ended other than passed, or, at a change's squash, another job of its file
-    /// failed at the change's head.
+    /// A job it needs ended other than passed, an input of its run could not be read as the run's
+    /// turn came, or, at a change's squash, another job of its file failed at the change's head.
     Skipped,
 }
 
