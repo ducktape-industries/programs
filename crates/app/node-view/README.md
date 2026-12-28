@@ -220,12 +220,14 @@ as it is.
 Disk, Blob store, Program state and Growth, then the votes on it, Storage and Network. Storage reads
 `tells::Storage`: the filesystem's total, free and available bytes and the workspace's allocated
 bytes (physical), the blob store's live, dead and large-blob bytes, and program state's logical keys
-and bytes per namespace, paged, with when and at which block they were counted. The view counts
-namespaces as it opens, on Count again and on paging,
-and again at the next head where a count was refused or its node changed; every other head observes
-the physical figures alone. Growth is the change between this session's
-first and newest observations of the same node; a rate an hour and the forecast at that rate are
-said once the two are an hour apart, since a few seconds of writes say nothing of a day. One
+and bytes per namespace, paged. The node has to count two of these, the namespaces and, file by
+file, the workspace's bytes, so the view asks for both only as this pane opens, on Count again and on
+paging, and again at the next head where a count was refused or its node changed. It says when and
+at which block they were counted. Until a count has landed the disk's bar is left out, and a refused
+one says why there, with a press that asks again. Every other head, and the meter in the list, asks
+for the disk's and the blob store's figures alone. Growth is the change between this session's first
+and newest observations of the same node; a rate an hour and the forecast at that rate are said once
+the two are an hour apart, since a few seconds of writes say nothing of a day. One
 observation shows no growth and none is invented. Network reads `tells::Traffic` as the view
 opens and at each new head while this pane is open: Peers and Lanes each page on their
 own cursor, with the node's blob transfer and HTTP outcome counts under Lanes. Out and In beside a

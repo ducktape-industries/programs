@@ -142,10 +142,13 @@ pub(super) fn serve_storage(cx: &TestAppContext, refused_counts: u64, first_read
                     free_bytes: free,
                     available_bytes: free - 10 * GIB,
                 }),
-                workspace: vec![storage::WorkspaceEntry {
-                    name: "state".into(),
-                    allocated_bytes: Some(80 * GIB - free),
-                }],
+                workspace: match ask.without_workspace.0 {
+                    true => vec![],
+                    false => vec![storage::WorkspaceEntry {
+                        name: "state".into(),
+                        allocated_bytes: Some(80 * GIB - free),
+                    }],
+                },
                 blobs: storage::BlobLog::default(),
                 namespaces: storage::NamespacePage {
                     total: 7,
@@ -186,8 +189,15 @@ fn opened_over(
 
 fn counted() -> storage::Ask {
     storage::Ask {
-        namespace_after: None,
         namespace_limit: crate::storage::ROWS,
+        ..storage::Ask::default()
+    }
+}
+
+fn observed() -> storage::Ask {
+    storage::Ask {
+        without_workspace: abi::open::Later(true),
+        ..storage::Ask::default()
     }
 }
 
@@ -265,16 +275,23 @@ fn a_member_off_the_tables_page_keeps_its_path_and_its_payload() {
 }
 
 #[test]
-fn storage_counts_state_on_open_and_observes_physical_figures_at_heads() {
+fn storage_is_counted_as_its_pane_opens_and_every_head_observes_the_disk_alone() {
     let (mut cx, heads) = opened(0);
+    heads.send(head());
+    cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Tells<tells::Storage>>(),
-        vec![counted()]
+        vec![observed(); 2],
+        "the list shows the disk's meter and has the node count nothing"
     );
-    assert!(texts_of(&cx, "nodes-row-0").contains(&"80%".to_owned()));
+    assert!(texts_of(&cx, "nodes-row-0").contains(&"81%".to_owned()));
     click(&mut cx, "nodes-row-0");
-    assert!(cx.has_text("80.0 GiB of 100.0 GiB"));
-    assert!(shows(&cx, "Needs a second observation"));
+    assert_eq!(
+        cx.host().requests::<Tells<tells::Storage>>().last(),
+        Some(&counted())
+    );
+    assert!(cx.has_text("82.0 GiB of 100.0 GiB"));
+    assert!(shows(&cx, "Workspace (allocated): state 62.0 GiB"));
     assert_eq!(
         texts_of(&cx, "nodes-storage-namespace-0"),
         ["chat", "chat", "12", "1.0 KiB"]
@@ -283,9 +300,10 @@ fn storage_counts_state_on_open_and_observes_physical_figures_at_heads() {
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Tells<tells::Storage>>().last(),
-        Some(&storage::Ask::default())
+        Some(&observed())
     );
-    assert!(cx.has_text("+1.0 GiB"), "{:?}", cx.texts());
+    assert!(cx.has_text("+3.0 GiB"), "{:?}", cx.texts());
+    assert!(shows(&cx, "Workspace (allocated): state 62.0 GiB"));
     assert!(!shows(&cx, "at that rate"), "{:?}", cx.texts());
     assert!(cx.find("nodes-storage-namespace-0").is_some());
     click(&mut cx, "nodes-storage-next");
@@ -293,7 +311,7 @@ fn storage_counts_state_on_open_and_observes_physical_figures_at_heads() {
         cx.host().requests::<Tells<tells::Storage>>().last(),
         Some(&storage::Ask {
             namespace_after: Some("chat".into()),
-            namespace_limit: crate::storage::ROWS,
+            ..counted()
         })
     );
 }
@@ -301,32 +319,60 @@ fn storage_counts_state_on_open_and_observes_physical_figures_at_heads() {
 #[test]
 fn a_failed_count_is_asked_again_at_each_next_head_and_never_in_a_loop() {
     let (mut cx, heads) = opened(2);
-    assert_eq!(
-        cx.host().requests::<Tells<tells::Storage>>(),
-        vec![counted()]
-    );
-    heads.send(head());
-    cx.run_until_parked();
-    assert_eq!(
-        cx.host().requests::<Tells<tells::Storage>>(),
-        vec![counted(); 2]
-    );
+    let counts = |cx: &TestAppContext| {
+        let asked = cx.host().requests::<Tells<tells::Storage>>();
+        asked.iter().filter(|ask| **ask == counted()).count()
+    };
     click(&mut cx, "nodes-row-0");
-    assert!(cx.find("nodes-storage-namespace-0").is_none());
+    assert_eq!(counts(&cx), 1);
+    assert_says_the_count_was_refused(&cx);
     heads.send(head());
     cx.run_until_parked();
-    assert_eq!(
-        cx.host().requests::<Tells<tells::Storage>>(),
-        vec![counted(); 3]
-    );
+    assert_eq!(counts(&cx), 2);
+    assert_says_the_count_was_refused(&cx);
+    heads.send(head());
+    cx.run_until_parked();
+    assert_eq!(counts(&cx), 3);
+    assert!(cx.find("nodes-storage-count-refused").is_none());
+    assert!(!shows(&cx, "not counted"));
     assert!(cx.find("nodes-storage-namespace-0").is_some());
+}
+
+fn assert_says_the_count_was_refused(cx: &TestAppContext) {
+    let said = texts_of(cx, "nodes-storage-count-refused").concat();
+    assert!(said.to_lowercase().contains("counting stopped"), "{said}");
+    assert!(shows(cx, "not counted"));
+    assert!(cx.find("nodes-storage-namespaces").is_none());
+}
+
+#[test]
+fn a_refused_count_is_asked_again_by_a_press() {
+    let (mut cx, _) = opened(1);
+    click(&mut cx, "nodes-row-0");
+    assert_says_the_count_was_refused(&cx);
+    click(&mut cx, "nodes-storage-count-retry");
+    assert!(cx.find("nodes-storage-count-refused").is_none());
+    assert!(cx.find("nodes-storage-namespace-0").is_some());
+}
+
+#[test]
+fn the_disk_is_split_only_by_a_count() {
+    let (mut cx, _) = opened(0);
+    cx.host().never::<Tells<tells::Storage>>();
+    click(&mut cx, "nodes-row-0");
+    assert!(cx.find("nodes-storage-blobs").is_some());
+    assert!(cx.find("nodes-storage-disk").is_none());
+    serve_storage(&cx, 0, 5);
+    cx.host().answer_held::<Tells<tells::Storage>>();
+    cx.run_until_parked();
+    assert!(cx.find("nodes-storage-disk").is_some());
 }
 
 #[test]
 fn counting_state_again_is_seen_to_go_on_and_says_when_it_was_counted() {
     let (mut cx, _) = opened(0);
     click(&mut cx, "nodes-row-0");
-    assert!(shows(&cx, "at block 4,200."));
+    assert!(shows(&cx, "at block 4,201."));
     cx.host().never::<Tells<tells::Storage>>();
     click(&mut cx, "nodes-storage-refresh");
     assert_eq!(

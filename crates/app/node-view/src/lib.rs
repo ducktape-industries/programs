@@ -369,7 +369,7 @@ impl Nodes {
         let this = self.tip().this().map(<[u8]>::to_vec);
         tell(&self.peers, cx, |peers, cx| peers.stand(is_member, cx));
         tell(&self.traffic, cx, |traffic, cx| traffic.stand(is_this, cx));
-        tell(&self.storage, cx, |storage, _| storage.stand(shown));
+        tell(&self.storage, cx, |storage, cx| storage.stand(shown, cx));
         tell(&self.stowed, cx, |stowed, cx| stowed.told_by(this, cx));
     }
 

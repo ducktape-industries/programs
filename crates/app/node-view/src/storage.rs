@@ -1,6 +1,9 @@
 //! The Storage section: each read is one observation of one node; growth comes only from two
 //! observations of the same node in this session, and its rate and forecast from two an hour apart.
-use node_wire::storage::{Ask, NamespacePage, Page};
+//! What the node has to count, its state's namespaces and the bytes its workspace takes, is asked for
+//! as this node's pane opens and on a press; every other read leaves it out.
+use abi::open::Later;
+use node_wire::storage::{Ask, NamespacePage, Page, WorkspaceEntry};
 use node_wire::tells;
 use view::prelude::*;
 
@@ -14,17 +17,11 @@ pub(crate) struct Point {
     pub(crate) at_ms: u64,
     pub(crate) used: Option<u64>,
     pub(crate) available: Option<u64>,
-    pub(crate) workspace: Option<u64>,
     pub(crate) blob_store: u64,
 }
 
 impl Point {
     pub(crate) fn of(page: &Page) -> Point {
-        let workspace = page
-            .workspace
-            .iter()
-            .map(|entry| entry.allocated_bytes)
-            .sum::<Option<u64>>();
         Point {
             at_ms: page.observed_at_ms,
             used: page
@@ -32,7 +29,6 @@ impl Point {
                 .as_ref()
                 .map(|disk| disk.total_bytes.saturating_sub(disk.free_bytes)),
             available: page.disk.as_ref().map(|disk| disk.available_bytes),
-            workspace,
             blob_store: page.blobs.segment_bytes + page.blobs.framed_bytes,
         }
     }
@@ -43,7 +39,6 @@ pub(crate) struct Growth {
     pub(crate) since_ms: u64,
     pub(crate) elapsed_ms: u64,
     pub(crate) used: Option<i128>,
-    pub(crate) workspace: Option<i128>,
     pub(crate) blob_store: i128,
     pub(crate) hourly: Option<i128>,
     pub(crate) available_lasts_ms: Option<u64>,
@@ -60,6 +55,7 @@ pub(crate) struct Observed {
 pub(crate) struct Counted {
     pub(crate) after: Option<String>,
     pub(crate) rows: NamespacePage,
+    pub(crate) workspace: Vec<WorkspaceEntry>,
     pub(crate) at_ms: u64,
     pub(crate) at_height: u64,
 }
@@ -75,6 +71,7 @@ impl Observed {
             _ => Some(Counted {
                 after: ask.namespace_after,
                 rows: page.namespaces.clone(),
+                workspace: page.workspace.clone(),
                 at_ms: page.observed_at_ms,
                 at_height: page.tip_height,
             }),
@@ -101,7 +98,6 @@ impl Observed {
             since_ms: first.at_ms,
             elapsed_ms,
             used,
-            workspace: change(first.workspace, last.workspace),
             blob_store: i128::from(last.blob_store) - i128::from(first.blob_store),
             hourly,
             available_lasts_ms,
@@ -125,7 +121,7 @@ pub(crate) struct Storage {
     shown: Shown,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum Shown {
     #[default]
     Meter,
@@ -161,8 +157,13 @@ impl Storage {
         );
     }
 
-    pub(crate) fn stand(&mut self, shown: Shown) {
+    pub(crate) fn stand(&mut self, shown: Shown, cx: &mut Context<Self>) {
+        let opens = shown == Shown::Pane && self.shown != Shown::Pane;
         self.shown = shown;
+        let was_asked = !self.observed.is_idle();
+        if opens && was_asked && !self.is_counted() {
+            self.read(cx);
+        }
     }
 
     pub(crate) fn room(&self) -> Option<u64> {
@@ -199,13 +200,26 @@ impl Storage {
         self.observed.ready()?.counted.as_ref()
     }
 
-    pub(crate) fn ask(&self) -> Ask {
-        let is_counted = self.counted().is_some_and(|counted| {
+    /// Why the disk was read and nothing is counted yet, where the node refused the count.
+    pub(crate) fn uncounted(&self) -> Option<&Error> {
+        match self.counted() {
+            Some(_) => None,
+            None => self.observed.refused(),
+        }
+    }
+
+    fn is_counted(&self) -> bool {
+        self.counted().is_some_and(|counted| {
             counted.after == self.after && Some(counted.at_ms) != self.outdated_count_at_ms
-        });
+        })
+    }
+
+    pub(crate) fn ask(&self) -> Ask {
+        let counts = self.shown == Shown::Pane && !self.is_counted();
         Ask {
             namespace_after: self.after.clone(),
-            namespace_limit: if is_counted { 0 } else { ROWS },
+            namespace_limit: if counts { ROWS } else { 0 },
+            without_workspace: Later(!counts),
         }
     }
 
@@ -214,7 +228,7 @@ impl Storage {
         match self.shown {
             Shown::Pane => Drawn::Pane(
                 observed.cloned().map(Box::new),
-                self.observed.failed().cloned(),
+                self.observed.failed().or(self.uncounted()).cloned(),
             ),
             Shown::Room => Drawn::Room(self.room(), self.disk()),
             Shown::Meter => Drawn::Meter(self.disk()),

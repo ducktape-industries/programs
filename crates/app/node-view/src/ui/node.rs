@@ -50,9 +50,17 @@ fn summary(
         .child(peer::head(view, node, ladder, theme, cx));
     let block = match &*view.storage().observed {
         Loadable::Ready(observed) | Loadable::Reloading(observed, _) => {
-            block.child(design::figures(figures(observed, ladder, theme), ladder))
+            let is_refused = view.storage().uncounted().is_some();
+            let figures = figures(observed, is_refused, ladder, theme);
+            block.child(design::figures(figures, ladder))
         }
-        Loadable::Failed(refusal) => block.child(unreported(refusal, ladder, theme, cx)),
+        Loadable::Failed(refusal) => {
+            let why = say!(
+                storage_unavailable_refusal,
+                refusal = design::sentence(refusal)
+            );
+            block.child(unreported("nodes-storage", refusal, why, ladder, theme, cx))
+        }
         _ => {
             let id = "nodes-storage-loading";
             let storage = design::coming(id, say!(reading_storage), ladder, theme).inset();
@@ -65,7 +73,9 @@ fn summary(
 }
 
 fn unreported(
+    name: &str,
     refusal: &Error,
+    why: String,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
@@ -74,17 +84,18 @@ fn unreported(
         let words = say!(this_node_does_not_report_its).to_owned();
         return parts::unread("nodes-storage-unread", words, theme);
     }
-    let why = say!(
-        storage_unavailable_refusal,
-        refusal = design::sentence(refusal)
-    );
     let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| {
         tell(&view.storage, cx, Storage::read);
     });
-    design::refused("nodes-storage", why, ladder, theme, retry)
+    design::refused(name, why, ladder, theme, retry)
 }
 
-fn figures(observed: &Observed, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
+fn figures(
+    observed: &Observed,
+    is_refused: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Vec<AnyElement> {
     let page = &observed.page;
     let disk = match &page.disk {
         Some(disk) => {
@@ -166,15 +177,19 @@ fn figures(observed: &Observed, ladder: &Ladder, theme: &Theme) -> Vec<AnyElemen
             )
             .note(note)
         }
-        None => design::figure(
-            "nodes-figure-state",
-            say!(program_state),
-            words::NO_VALUE,
-            ladder,
-            theme,
-        )
-        .note(COUNTING)
-        .waiting(),
+        None => {
+            let figure = design::figure(
+                "nodes-figure-state",
+                say!(program_state),
+                words::NO_VALUE,
+                ladder,
+                theme,
+            );
+            match is_refused {
+                true => figure.note(say!(not_counted)),
+                false => figure.note(COUNTING).waiting(),
+            }
+        }
     };
     let growth = match observed.growth() {
         Some(growth) => {
@@ -217,12 +232,10 @@ fn storage(
         return block;
     };
     let page = &observed.page;
-    let workspace: u64 = page
-        .workspace
-        .iter()
-        .filter_map(|entry| entry.allocated_bytes)
-        .sum();
-    let disk = page.disk.as_ref().map(|disk| {
+    let counted = observed.counted.as_ref();
+    let disk = page.disk.as_ref().zip(counted).map(|(disk, counted)| {
+        let entries = counted.workspace.iter();
+        let workspace: u64 = entries.filter_map(|entry| entry.allocated_bytes).sum();
         let used = disk.total_bytes.saturating_sub(disk.free_bytes);
         parts::split(
             "nodes-storage-disk",
@@ -256,23 +269,30 @@ fn storage(
         ladder,
         theme,
     );
-    let entries = page.workspace.iter().map(|entry| {
-        format!(
-            "{} {}",
-            entry.name,
-            entry
-                .allocated_bytes
-                .map_or(say!(unknown).to_owned(), bytes)
+    let workspace = counted.map(|counted| {
+        let entries = counted.workspace.iter().map(|entry| {
+            let allocated = entry.allocated_bytes;
+            let allocated = allocated.map_or(say!(unknown).to_owned(), bytes);
+            format!("{} {allocated}", entry.name)
+        });
+        design::quiet(
+            say!(
+                workspace_as_counted,
+                workspace = entries.collect::<Vec<_>>().join(" · "),
+                at_ms = design::clock(counted.at_ms),
+                at_height = counted.at_height
+            ),
+            theme,
         )
     });
     block
         .children(disk)
         .child(blob_store)
         .child(design::quiet(say!(bars_from_left_disk_nodes), theme))
+        .children(workspace)
         .child(design::quiet(
             say!(
-                workspace_and_blob_store,
-                workspace = entries.collect::<Vec<_>>().join(" · "),
+                blob_store_as_observed,
                 segment_bytes = bytes(blobs.segment_bytes),
                 segments = blobs.segments,
                 records = blobs.records,
@@ -295,6 +315,11 @@ fn namespaces(
     let names = [say!(namespace), say!(program), say!(keys), say!(bytes)];
     let columns = parts::Columns::of(&names, 4, ladder, cx);
     let header = parts::table_head("nodes-namespaces-head", columns, ladder, theme);
+    if let Some(refusal) = storage.uncounted() {
+        let why = say!(not_counted_refusal, refusal = design::sentence(refusal));
+        let name = "nodes-storage-count";
+        return unreported(name, refusal, why, ladder, theme, cx);
+    }
     let Some(counted) = &observed.counted else {
         let counted = design::coming("nodes-storage-counting", COUNTING, ladder, theme).inset();
         let counted = counted.names(design::Lead::Nothing, design::placeholder::ROWS);

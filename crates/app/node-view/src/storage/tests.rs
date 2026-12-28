@@ -1,6 +1,6 @@
 use super::*;
 use crate::words;
-use node_wire::storage::{BlobLog, Disk, WorkspaceEntry};
+use node_wire::storage::{BlobLog, Disk};
 
 fn page(key: u8, at_ms: u64, free: u64, segment_bytes: u64) -> Page {
     Page {
@@ -29,7 +29,7 @@ fn page(key: u8, at_ms: u64, free: u64, segment_bytes: u64) -> Page {
 }
 
 fn observed(pages: impl IntoIterator<Item = Page>) -> Observed {
-    let next = |before, page| Some(Observed::next(before, page, Ask::default()));
+    let next = |before, page| Some(Observed::next(before, page, observing(None)));
     pages.into_iter().fold(None, next).expect("a page")
 }
 
@@ -37,6 +37,15 @@ fn counting(after: Option<&str>) -> Ask {
     Ask {
         namespace_after: after.map(str::to_owned),
         namespace_limit: ROWS,
+        ..Ask::default()
+    }
+}
+
+fn observing(after: Option<&str>) -> Ask {
+    Ask {
+        namespace_after: after.map(str::to_owned),
+        without_workspace: Later(true),
+        ..Ask::default()
     }
 }
 
@@ -59,7 +68,6 @@ fn growth_is_the_change_since_the_first_observation_and_a_rate_once_an_hour_was_
             since_ms: 1000,
             elapsed_ms: 10_000,
             used: Some(100),
-            workspace: Some(100),
             blob_store: 20,
             hourly: None,
             available_lasts_ms: None,
@@ -88,11 +96,10 @@ fn shrinking_or_unknown_use_forecasts_nothing() {
     assert_eq!(growth.available_lasts_ms, None);
     let mut unknown = page(1, 1000 + 2 * HOUR_MS, 400, 0);
     unknown.disk = None;
-    unknown.workspace[0].allocated_bytes = None;
     let growth = observed(freed.into_iter().chain([unknown]))
         .growth()
         .unwrap();
-    assert_eq!((growth.used, growth.workspace), (None, None));
+    assert_eq!(growth.used, None);
     assert_eq!(growth.available_lasts_ms, None);
 }
 
@@ -100,10 +107,10 @@ fn shrinking_or_unknown_use_forecasts_nothing() {
 fn another_node_starts_its_own_observations_and_drops_the_old_rows() {
     let first = Observed::next(None, page(1, 1000, 600, 0), counting(None));
     assert!(first.counted.is_some());
-    let other = Observed::next(Some(first), page(2, 5000, 500, 0), Ask::default());
+    let other = Observed::next(Some(first), page(2, 5000, 500, 0), observing(None));
     assert_eq!(other.growth(), None);
     assert_eq!(other.counted, None);
-    let later = Observed::next(Some(other), page(2, 6000, 400, 0), Ask::default());
+    let later = Observed::next(Some(other), page(2, 6000, 400, 0), observing(None));
     assert_eq!(later.growth().unwrap().since_ms, 5000);
 }
 
@@ -112,9 +119,27 @@ fn a_count_answers_its_own_cursor_and_no_other() {
     let counted = Observed::next(None, page(1, 1000, 600, 0), counting(None));
     let mut storage = Storage {
         observed: Reread::from(Loadable::Ready(counted)),
+        shown: Shown::Pane,
         ..Storage::default()
     };
-    assert_eq!(storage.ask(), Ask::default());
+    assert_eq!(storage.ask(), observing(None));
     storage.after = Some("chat".into());
     assert_eq!(storage.ask(), counting(Some("chat")));
+    storage.shown = Shown::Meter;
+    assert_eq!(storage.ask(), observing(Some("chat")));
+}
+
+#[test]
+fn what_was_counted_stays_while_later_reads_leave_it_out() {
+    let counted = Observed::next(None, page(1, 1000, 600, 0), counting(None));
+    let mut lean = page(1, 2000, 500, 0);
+    lean.workspace.clear();
+    let later = Observed::next(Some(counted.clone()), lean, observing(None));
+    assert_eq!(later.counted, counted.counted);
+    let from_an_older_node = page(1, 3000, 400, 0);
+    let later = Observed::next(Some(later), from_an_older_node, observing(None));
+    assert_eq!(
+        later.counted, counted.counted,
+        "with the time it was counted at"
+    );
 }

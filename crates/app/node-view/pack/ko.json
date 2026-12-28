@@ -79,6 +79,10 @@
     "Blob store",
     "블롭 저장소"
   ],
+  "blob_store_as_observed": [
+    "Blob store {segment_bytes} in {segments, number} segments, {records, number} records, {framed_files, number} large-blob files · observed {observed_at_ms} at block {tip_height, number}",
+    "블롭 저장소 {segment_bytes}, 세그먼트 {segments, number}개, 레코드 {records, number}개, 큰 블롭 파일 {framed_files, number}개 · {observed_at_ms}, 블록 {tip_height, number}에서 관측"
+  ],
   "blob_transfers_fetching_started_started": [
     "Blob transfers: fetching {started, number} started, {failed, number} failed · serving {serving, number} started, {blobs, number} failed",
     "블롭 전송: 받기 {started, number}번 시작, {failed, number}번 실패 · 보내기 {serving, number}번 시작, {blobs, number}번 실패"
@@ -212,8 +216,8 @@
     "{count, number}개 켜짐"
   ],
   "count_program_state_again": [
-    "Count program state again",
-    "프로그램 상태 다시 세기"
+    "Count program state and the workspace again",
+    "프로그램 상태와 작업 공간 다시 세기"
   ],
   "counting_program_state": [
     "Counting program state",
@@ -810,6 +814,14 @@
   "not_connected_to_this_node": [
     "not connected to this node",
     "이 노드와 연결 안 됨"
+  ],
+  "not_counted": [
+    "not counted",
+    "세지 못함"
+  ],
+  "not_counted_refusal": [
+    "Program state and the workspace could not be counted: {refusal}",
+    "프로그램 상태와 작업 공간을 세지 못했습니다: {refusal}"
   ],
   "not_live": [
     "Not live",
@@ -1551,9 +1563,9 @@
     "Within recording: proposer {proposer_ms} ms · history {history_ms} ms (not added to the stack again)",
     "기록 단계 안: 제안자 {proposer_ms} ms · 기록 {history_ms} ms(다시 쌓지 않음)"
   ],
-  "workspace_and_blob_store": [
-    "Workspace (allocated): {workspace} · blob store {segment_bytes} in {segments, number} segments, {records, number} records, {framed_files, number} large-blob files · observed {observed_at_ms} at block {tip_height, number}",
-    "작업 공간(할당): {workspace} · 블롭 저장소 {segment_bytes}, 세그먼트 {segments, number}개, 레코드 {records, number}개, 큰 블롭 파일 {framed_files, number}개 · {observed_at_ms}, 블록 {tip_height, number}에서 관측"
+  "workspace_as_counted": [
+    "Workspace (allocated): {workspace} · counted {at_ms} at block {at_height, number}",
+    "작업 공간(할당): {workspace} · {at_ms}, 블록 {at_height, number}에서 셈"
   ],
   "you_vote_for_this_computer": [
     "You vote for this computer now. Approvals asks you for each vote that is open.",
