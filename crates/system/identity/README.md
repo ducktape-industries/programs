@@ -50,8 +50,16 @@ it. Whoever has none, such as an agent whose every act is an op, gives null: ide
 secret itself (`src/line.rs`) and answers the whole line to paste, in which core's
 `node_seal::reach` reads the secret, the network's name, its coordinators as halo keeps them and every
 seated validator, any of which lets the computer in. No node signed that text, so the computer
-believes it as it believes whoever handed it over. A network that names no coordinator is refused a
-line, since none would lead there.
+believes it as it believes whoever handed it over.
+
+Either way the op answers `join`, the command every such line begins with. The text after it names a
+validator by its key alone, by which only a coordinator leads there, and a coordinator need know no
+web address. So the command names, as `--through=<key>@<address>`, each seated validator whose
+address, as valset has it when the line is made, is a web address (`ws://` or `wss://`), and `halo
+join` calls those first. The key stands beside the address because it alone proves the node. valset
+keeps whatever its member wrote, so an address with anything in it but a host and a port is left out
+of the command, which a shell reads. A network that names no coordinator is refused a line, as the
+app and `ducktape invite-computer` refuse one there: nothing leads to a validator with no web address.
 
 `NodeInvite { key }` answers the owner and whether they are asked first:
 

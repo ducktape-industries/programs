@@ -1,6 +1,6 @@
-//! The line that adds a computer, made whole by the network for whoever sends one op: the secret of
-//! its invite, which everyone can read here, and how a computer finds the network. It is the open text
-//! of core's `node_seal::reach`, under no node's signature, since a program has no node's key.
+//! The line that adds a computer: the command each begins with, which names the validators at a web
+//! address, and, for whoever sends one op, the text after it with the invite's secret, which everyone
+//! can read here: core's `node_seal::reach`, unsigned, since a program has no node's key.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unexpected_reply, wrong_state};
 use abi::open::Open;
 use abi::role;
@@ -14,6 +14,7 @@ use crate::{ComputerInvite, JOIN};
 pub(crate) const LINES_MADE: Item<u64> = Item::new("lines-made");
 const SECRET: &[u8] = b"ducktape:identity:line";
 const LINK: &str = "duck://#";
+const THROUGH: &str = "--through=";
 const LETTERS: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 type Key = [u8; 32];
@@ -46,16 +47,53 @@ enum Way {
     Halo(String),
 }
 
+/// A validator, which lets a computer in, and the address it registered where that is a web address.
+struct Seated {
+    key: Key,
+    web: Option<String>,
+}
+
+pub(crate) fn by_a_secret_of_its_makers(
+    ctx: &QueryCtx,
+    key: Vec<u8>,
+) -> Result<ComputerInvite, Error> {
+    Ok(ComputerInvite {
+        key,
+        join: command(&seated(ctx)?),
+        line: None,
+    })
+}
+
 pub(crate) fn made(ctx: &ExecCtx, maker: AccountNumber) -> Result<ComputerInvite, Error> {
     let secret = secret(ctx, maker)?;
     let chain = String::from_utf8_lossy(&ctx.env().chain_id).into_owned();
-    let text = text(chain, members(ctx)?, coordinators(ctx)?, secret)?;
+    let seated = seated(ctx)?;
+    let join = command(&seated);
+    let text = text(chain, seated, coordinators(ctx)?, secret)?;
     let key = SigningKey::from_bytes(&secret).verifying_key();
     Ok(ComputerInvite {
         key: key.to_bytes().to_vec(),
-        join: JOIN.to_owned(),
-        line: Some(format!("{JOIN} '{text}'")),
+        line: Some(format!("{join} '{text}'")),
+        join,
     })
+}
+
+fn command(seated: &[Seated]) -> String {
+    let at_the_web = seated.iter().filter_map(|Seated { key, web }| {
+        let web = web.as_deref()?;
+        Some(format!("{}@{web}", abi::hex(key)))
+    });
+    let named: Vec<String> = at_the_web.collect();
+    match named.is_empty() {
+        true => JOIN.to_owned(),
+        false => format!("{JOIN} '{THROUGH}{}'", named.join(",")),
+    }
+}
+
+fn is_at_the_web(address: &str) -> bool {
+    let host = (address.strip_prefix("wss://")).or_else(|| address.strip_prefix("ws://"));
+    let is_plain = |letter: char| letter.is_ascii_alphanumeric() || ".-:[]".contains(letter);
+    host.is_some_and(|host| !host.is_empty() && host.chars().all(is_plain))
 }
 
 fn secret(ctx: &ExecCtx, maker: AccountNumber) -> Result<Key, Error> {
@@ -72,12 +110,28 @@ fn secret(ctx: &ExecCtx, maker: AccountNumber) -> Result<Key, Error> {
     Ok(ctx.sha256(drawn.concat()))
 }
 
-fn members(ctx: &QueryCtx) -> Result<Vec<Key>, Error> {
+fn seated(ctx: &QueryCtx) -> Result<Vec<Seated>, Error> {
     let env = ctx.env();
     let validators = env.role(role::VALIDATORS)?;
-    match ctx.query(validators, &valset_contract::Query::Validators)? {
-        valset_contract::Reply::Validators(seated) => Ok(keys(seated)),
-        other => Err(unexpected_reply(validators, "Validators", &other)),
+    let seated = match ctx.query(validators, &valset_contract::Query::Validators)? {
+        valset_contract::Reply::Validators(seated) => seated,
+        other => return Err(unexpected_reply(validators, "Validators", &other)),
+    };
+    let keys = seated.into_iter().filter_map(|key| Key::try_from(key).ok());
+    keys.map(|key| {
+        let web = web(ctx, validators, &key)?;
+        Ok(Seated { key, web })
+    })
+    .collect()
+}
+
+fn web(ctx: &QueryCtx, validators: &str, key: &Key) -> Result<Option<String>, Error> {
+    let asked = valset_contract::Query::Membership { key: key.to_vec() };
+    match ctx.query(validators, &asked)? {
+        valset_contract::Reply::Membership(membership) => Ok(membership
+            .and_then(|membership| membership.address)
+            .filter(|address| is_at_the_web(address))),
+        other => Err(unexpected_reply(validators, "Membership", &other)),
     }
 }
 
@@ -90,19 +144,14 @@ fn coordinators(ctx: &QueryCtx) -> Result<Coordinators, Error> {
     }
 }
 
-fn keys(listed: Vec<Vec<u8>>) -> Vec<Key> {
-    let keys = listed.into_iter().filter_map(|key| key.try_into().ok());
-    keys.collect()
-}
-
 fn text(
     chain: String,
-    members: Vec<Key>,
+    seated: Vec<Seated>,
     listed: Coordinators,
     secret: Key,
 ) -> Result<String, Error> {
-    let mut members = members.into_iter();
-    let node = members
+    let mut keys = seated.into_iter().map(|member| member.key);
+    let node = keys
         .next()
         .ok_or_else(|| wrong_state("no validator is seated to let a computer in"))?;
     let coordinators: Vec<Open<Listed>> = (listed.list.into_iter())
@@ -123,7 +172,7 @@ fn text(
         chain,
         coordinators,
         sequence: listed.sequence,
-        others: members.collect(),
+        others: keys.collect(),
     };
     let text = Text {
         told: abi::encode(&told),

@@ -12,6 +12,7 @@ const REMOVED: [u8; 32] = [0x37; 32];
 const READER: [u8; 32] = [0x38; 32];
 const FRESH: [u8; 32] = [0x39; 32];
 const NOT_ED25519: [u8; 33] = [0x3a; 33];
+const AT_THE_WEB: &str = "wss://member.example:443";
 
 fn as_halo(store: &MockHost) -> Env {
     let number = account_of(store, HALO);
@@ -221,6 +222,7 @@ fn node_invited(key: &[u8], name: &str, proof: Vec<u8>) -> Op {
 }
 
 fn invites(store: &MockHost, maker: &[u8], op: Op) -> ComputerInvite {
+    leads_somewhere(store);
     Identity::execute(&store.exec(signed(store, maker)), op).unwrap();
     abi::decode(&store.take_output()).unwrap()
 }
@@ -396,6 +398,15 @@ fn leads_somewhere(store: &MockHost) {
             let seated = vec![OTHER_NODE.to_vec()];
             Ok(abi::encode(&validators::Reply::Validators(seated)))
         }
+        validators::Query::Membership { key } => {
+            let seated = validators::Membership {
+                key,
+                address: Some(AT_THE_WEB.to_owned()),
+                halo: String::new(),
+                role: validators::Role::Validator,
+            };
+            Ok(abi::encode(&validators::Reply::Membership(Some(seated))))
+        }
         other => panic!("a line names the validators, and asks no {other:?}"),
     };
     let listed = |_: Env, asked: &[u8]| match abi::decode(asked).unwrap() {
@@ -432,16 +443,18 @@ fn whoever_sends_one_op_is_answered_the_whole_line_and_its_computer_asks_its_own
     let alice = create(&store, ALICE, "Alice");
     let scout = create_agent(&store, ALICE, "Scout");
     add_agent_key(&store, ALICE, scout, &FRESH).unwrap();
-    leads_somewhere(&store);
     let first = made_here(&store, &FRESH, None);
     let line = first.line.expect("the network writes the line it made");
-    let pasted = format!("{JOIN} 'duck://#");
-    assert!(line.starts_with(&pasted), "{line}");
+    let join = format!("{JOIN} '--through={}@{AT_THE_WEB}'", abi::hex(&OTHER_NODE));
+    assert_eq!(first.join, join);
+    assert!(line.starts_with(&format!("{join} 'duck://#")), "{line}");
     assert!(line.ends_with('\''), "{line}");
     assert_eq!(brings_in(&store, &first.key), Some((alice, true)));
     let second = made_here(&store, &FRESH, None);
     assert_ne!(second.key, first.key);
     assert_ne!(second.line, Some(line));
+    let by_her_secret = invites(&store, ALICE, for_a_computer_of(None));
+    assert_eq!(by_her_secret.join, join, "every line leads there alike");
     let her_own = made_here(&store, ALICE, None);
     assert_eq!(
         brings_in(&store, &her_own.key),

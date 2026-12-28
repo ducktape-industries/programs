@@ -25,13 +25,8 @@ fn founding(name: &str, cap: Class, pinned: bool) -> Founded {
     }
 }
 
-fn chain() -> MockChain {
-    let mut chain = MockChain::default();
-    identity_contract::mock::answer_identity(&chain);
+fn seat_validators(chain: &mut MockChain) {
     chain.seat_awaiting::<Valset>(valset::PROGRAM);
-    chain.seat::<awaits::Awaits>(awaits::PROGRAM);
-    chain.seat::<Halo>(PROGRAM);
-    chain.seat::<Roster>(programs_contract::PROGRAM);
     let validators = VALIDATORS
         .iter()
         .map(|n| Member {
@@ -46,6 +41,15 @@ fn chain() -> MockChain {
         queries: valset_contract::QueryPolicy::Signed,
     };
     chain.init(valset::PROGRAM, &seated).unwrap();
+}
+
+fn chain() -> MockChain {
+    let mut chain = MockChain::default();
+    identity_contract::mock::answer_identity(&chain);
+    seat_validators(&mut chain);
+    chain.seat::<awaits::Awaits>(awaits::PROGRAM);
+    chain.seat::<Halo>(PROGRAM);
+    chain.seat::<Roster>(programs_contract::PROGRAM);
     let lanes = Genesis {
         lanes: vec![
             founding("blobs", Class::Critical, true),

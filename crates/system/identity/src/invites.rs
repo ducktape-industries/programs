@@ -7,7 +7,7 @@ use store::{Map, Set};
 
 use crate::refusals::sent_by;
 use crate::rules::{account, add_key, create, person_of};
-use crate::{ComputerInvite, Consent, Control, JOIN, NodeInvite, invite_proven, line};
+use crate::{Consent, Control, NodeInvite, invite_proven, line};
 use crate::{PageRequest, PageResponse};
 use identity_contract::tables::INVITES;
 
@@ -39,11 +39,7 @@ pub(crate) fn invite_node(
     let is_secret = key.is_some();
     let made = for_whose(ctx, maker, owner, is_secret)?;
     let brings = match key {
-        Some(key) => ComputerInvite {
-            key,
-            join: JOIN.to_owned(),
-            line: None,
-        },
+        Some(key) => line::by_a_secret_of_its_makers(ctx, key)?,
         None => line::made(ctx, maker)?,
     };
     invite(ctx, brings.key.clone())?;
