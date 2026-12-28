@@ -156,15 +156,19 @@ fn a_variant_added_at_the_end_reads_old_bytes_the_same() {
 }
 
 #[test]
-fn a_variant_deleted_with_its_tag_kept_is_retired_and_the_next_append_counts_on_past_it() {
+fn an_op_that_is_gone_is_refused_though_its_tag_is_kept_and_the_next_append_counts_on_past_it() {
     let old = of::<appended::Op, before::Query, u8>();
     let gapped = of::<retired::Op, before::Query, u8>();
     assert_eq!(
         diff(&old, &gapped),
-        ["- op: variant 1 Delete retired, its tag kept"]
+        [
+            "! op: variant 1 Delete is gone, and whoever still sends it is not told what to use instead: keep it, deprecated"
+        ]
     );
     let found = pack::differences(&old, &gapped).unwrap();
-    assert_eq!(found[0].change, Change::Retired);
+    assert_eq!(found[0].change, Change::Unanswered);
+    assert!(found[0].change.is_refused());
+    assert_eq!(program::schema::diff::grew(&old, &gapped), Ok(true));
     let grown = of::<retired_then_appended::Op, before::Query, u8>();
     assert_eq!(
         diff(&gapped, &grown),
@@ -221,7 +225,7 @@ fn a_retired_op_takes_its_return_with_it_and_a_live_op_that_drops_its_return_bre
     assert_eq!(
         diff(&old, &gapped),
         [
-            "- op: variant 1 Delete retired, its tag kept",
+            "! op: variant 1 Delete is gone, and whoever still sends it is not told what to use instead: keep it, deprecated",
             "- returns: op Delete is gone, and what it returned with it",
         ]
     );
@@ -296,7 +300,7 @@ fn a_variant_retired_from_a_type_a_program_keeps_rows_of_breaks_the_rows_written
     assert_eq!(
         diff(&old, &new),
         [
-            "- op: variant 1 Delete retired, its tag kept",
+            "! op: variant 1 Delete is gone, and whoever still sends it is not told what to use instead: keep it, deprecated",
             "! tables::ops: variant 1 Delete is gone from a type the program keeps rows of, so a row written with it no longer reads",
         ]
     );

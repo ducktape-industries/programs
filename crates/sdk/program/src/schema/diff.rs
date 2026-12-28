@@ -15,8 +15,12 @@ pub enum Change {
     // Old bytes read the same: a variant added at an enum's end, an op that now names its return.
     Appended,
     Grown,
-    // A variant deleted while a later tag stays: its tag is still taken, so no other bytes move.
+    // A variant of an answer, a declared table or a row's last field that is gone: nothing sends it any
+    // more, and no other bytes move.
     Retired,
+    // An op, a query or a kind one of them carries that is gone, its tag kept: no other bytes move, and
+    // whoever still names it is told nothing of what to use instead.
+    Unanswered,
     // An answer gained a variant no `Open` holds: old bytes read the same, and a reader built earlier
     // that stays on its code can't read an answer that holds it.
     Outgrown,
@@ -27,7 +31,10 @@ pub enum Change {
 impl Change {
     // What a contract in use never does, whoever still reads it.
     pub fn is_refused(self) -> bool {
-        matches!(self, Change::Outgrown | Change::Breaking)
+        matches!(
+            self,
+            Change::Unanswered | Change::Outgrown | Change::Breaking
+        )
     }
 }
 
@@ -71,7 +78,7 @@ impl fmt::Display for Difference {
             Change::Appended => '+',
             Change::Grown => '~',
             Change::Retired => '-',
-            Change::Outgrown | Change::Breaking => '!',
+            Change::Unanswered | Change::Outgrown | Change::Breaking => '!',
         };
         write!(f, "{mark} {}: {}", self.at, self.what)
     }
@@ -113,8 +120,10 @@ fn spoken(
 ) -> Result<Vec<Difference>, &'static str> {
     let (was, is) = (named(old)?, named(new)?);
     let mut walk = Walk::over(old, new);
+    walk.asked = true;
     walk.types("op", was.op, is.op);
     walk.types("query", was.query, is.query);
+    walk.asked = false;
     walk.answers(&was, &is);
     Ok(walk.found)
 }
@@ -352,6 +361,7 @@ struct Walk<'s> {
     old: &'s BorshSchemaContainer,
     new: &'s BorshSchemaContainer,
     rows_kept: bool,
+    asked: bool,
     sending: bool,
     reading: bool,
     within: Within,
@@ -366,6 +376,7 @@ impl<'s> Walk<'s> {
             old,
             new,
             rows_kept: false,
+            asked: false,
             sending: false,
             reading: false,
             within: Within::Closed,
@@ -395,7 +406,7 @@ impl<'s> Walk<'s> {
         self.found
             .into_iter()
             .filter(move |found| match found.change {
-                Change::Outgrown | Change::Breaking => true,
+                Change::Unanswered | Change::Outgrown | Change::Breaking => true,
                 Change::Appended => !sending,
                 Change::Grown | Change::Retired => false,
             })
@@ -575,6 +586,12 @@ impl Walk<'_> {
                 }
                 let tag_still_held = new_last.is_some_and(|last| last > *old_tag);
                 match (tag_still_held, self.rows_kept) {
+                    (true, false) if self.asked => {
+                        let what = format!(
+                            "variant {old_tag} {old_name} is gone, and whoever still sends it is not told what to use instead: keep it, deprecated"
+                        );
+                        self.note(at, Change::Unanswered, what);
+                    }
                     (true, false) => {
                         let what = format!("variant {old_tag} {old_name} retired, its tag kept");
                         self.note(at, Change::Retired, what);

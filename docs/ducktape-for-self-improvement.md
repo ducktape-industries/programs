@@ -150,7 +150,7 @@ Each one is an assumption from somewhere else, why it's wrong here, and what it 
 
 **An update does not deploy at a new address.** `programs` `Set` swaps the code under the same id. The program's state, its account and its id stay, and `init` doesn't run again. So the new code must read every row the old code wrote. A stored type that gains a field is a new table, not a changed one ([the programs guide](../crates/system/programs/README.md) §5, "A changed stored type is a new table").
 
-**`Op`, `Query` and `Reply` only grow at their end.** Borsh encodes a variant by its index. Clients, views and other programs built at other commits read your bytes by that index, and old ops are described by today's code. Append, never insert or reorder. A variant you no longer want is deleted and its tag stays taken: the enum takes its tags from Rust's discriminants (`#[borsh(use_discriminant = true)]` with `#[repr(u8)]`), and the first variant after the gap names its own (`Vote { .. } = 2`), so every later one keeps its tag. Bytes that carry the deleted tag no longer decode and are refused ([the programs guide](../crates/system/programs/README.md) §2, "Retire by deleting, keep the tag").
+**`Op`, `Query` and `Reply` only grow at their end.** Borsh encodes a variant by its index. Clients, views and other programs built at other commits read your bytes by that index, and old ops are described by today's code. Append, never insert or reorder. An op or a query that a published release had stays for good, since other networks' agents and tool files name it: one no longer wanted is marked `#[deprecated]` and answers with what to use instead. A variant that no release had is deleted and its tag stays taken: the enum takes its tags from Rust's discriminants (`#[borsh(use_discriminant = true)]` with `#[repr(u8)]`), and the first variant after the gap names its own (`Vote { .. } = 2`), so every later one keeps its tag. Bytes that carry the deleted tag no longer decode and are refused ([the programs guide](../crates/system/programs/README.md) §2, "A published op or query stays").
 
 **Every key you write is everyone's cost, forever.** Every node stores it, every proof covers it, and every node that joins downloads it. Keep only what an op or another program's ask reads to decide something. A record of what happened belongs in an index someone rebuilds from the blocks ([the programs guide](../crates/system/programs/README.md) §3).
 
@@ -494,7 +494,7 @@ REPO=mine ../programs/tools/pack.sh --view tally-view tally ../tally-2.wasm
 cargo run --locked --quiet --manifest-path ../programs/Cargo.toml --package pack --bin schema-diff -- ../tally-1.wasm ../tally-2.wasm
 ```
 
-`schema-diff` prints each difference between two programs' code: `+` for one that old bytes read the same, and `!` for one that breaks what clients, stored rows and stored ops already hold, and then it fails. Here it prints only `+`. Networks that follow yours judge an update the same way before they set it by themselves (§10), which this page's own test holds these two builds to.
+`schema-diff` prints each difference between two programs' code: `+` for one that old bytes read the same, and `!` for one that breaks what clients, stored rows and stored ops already hold, or for an op or a query that is gone, and then it fails. Here it prints only `+`. Networks that follow yours compare an update the same way before they set it by themselves (§10), which this page's own test holds these two builds to. They hold back only one that reads old bytes otherwise. One that drops a name goes in there, and whoever used the name is refused, so stop at that `!` yourself.
 
 ## 9. Ship it on your network
 
@@ -617,7 +617,7 @@ cargo test --locked --workspace                                  # the program a
 cargo clippy --locked --workspace --all-targets -- -D warnings
 REPO=<repo> programs/tools/pack.sh --view <view crate> <program crate> OUT.wasm   # build, pack, code id
 REPO=<repo> programs/tools/pack.sh --alone <view crate> OUT.wasm # the same for a view with no program behind it
-cargo run --locked --manifest-path programs/Cargo.toml -p pack --bin schema-diff -- OLD NEW   # + appends, ! breaks
+cargo run --locked --manifest-path programs/Cargo.toml -p pack --bin schema-diff -- OLD NEW   # + appends, ! breaks or drops a name
 ducktape blob put OUT.wasm --kind program --wait                 # put, held
 ducktape blob get <id>                                           # framed bytes, from any node
 ducktape query programs '{"program": "<id>"}'                    # what runs

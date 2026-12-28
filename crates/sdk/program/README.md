@@ -140,7 +140,8 @@ interface the one built against `grew` from) or is the newer of the two. Each fi
 interfaces differ in. Of two codes of one app `no_way_back` says why the older one could not run again
 over what the newer one wrote: another set of tables, or a walk it does not name.
 `schema::diff` compares two interfaces. `differences`, `decoded` and `sent` say
-where a new interface reads old bytes otherwise (pack's `schema-diff` prints them), `met`
+where a new interface reads old bytes otherwise (pack's `schema-diff` prints them), and
+`differences` also which op or query is gone, `met`
 what each request of a caller built against one meets in the other (what it sends and the other
 can't read, and what it may be answered and can't read itself; an op that now says what it returns is
 met by no caller built before it did, which reads no return), and

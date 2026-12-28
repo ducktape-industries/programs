@@ -223,81 +223,26 @@ fn no_enum_of_any_program_has_two_variants_spelled_the_same() {
     assert!(clashes.is_empty(), "{clashes:#?}");
 }
 
-// The ops and queries that answer nobody of this build's, each with who or what still needs it to stand.
-// A network founded later carries every one of them for good, so this list only ever shrinks: a row
-// goes, and its variant with it, the tag kept, once what it names is gone.
-const KEPT_FOR_OLDER: &[(&str, &str, &str)] = &[
-    ("crosspond", "Introduce", LETTERS),
-    ("crosspond", "Connect", LETTERS),
-    ("crosspond", "DiscoveryFailed", LETTERS),
-    ("crosspond", "Discovered", LETTERS),
-    ("crosspond", "Serve", LETTERS),
-    ("crosspond", "ServeRows", LETTERS),
-    ("crosspond", "Said", LETTERS),
-    ("crosspond", "Written", LETTERS),
-    (
-        "egress",
-        "Injects",
-        "the last tag of Query: a schema without it would give the tag to the next query",
-    ),
-    ("conversations", "DropWatches", KEPT_WATCH),
-    ("files", "DropWatch", KEPT_WATCH),
-    ("forge", "DropWatch", KEPT_WATCH),
-    ("model", "Hand", HARNESS_OF_BEFORE),
-    ("model", "WaysHanded", HARNESS_OF_BEFORE),
-    (
-        "programs",
-        "ScheduleTold",
-        "a release from before ScheduleOverIn, which updates its network's programs with it",
-    ),
-    (
-        "release",
-        "SetEnded",
-        "a change such a release scheduled, which ends after its code moved on",
-    ),
-    (
-        "release",
-        "Settle",
-        "an apps page from before release heard how each change ended",
-    ),
-    ("secrets", "Stored", VAULT_OF_BEFORE),
-    ("secrets", "Waiting", VAULT_OF_BEFORE),
-];
-const HARNESS_OF_BEFORE: &str = "a harness built while model still handed work to a program, such as release 434 of duckpond's stable: it says that it may send both, and a network leaves it behind where model reads neither";
-const VAULT_OF_BEFORE: &str = "the vault of a build before the query Sealed, which a node runs until the build after it loads there: it asks for waiting values by this and has to be refused them";
-const KEPT_WATCH: &str = "a network that ran before the subscriptions role, whose programs kept a watch there: harness, task";
-const LETTERS: &str = "the letters between linked networks, which carry the whole of Op as it grew";
-
 #[test]
-fn an_op_or_a_query_nobody_needs_is_deleted_and_one_an_older_party_needs_is_named_with_it() {
-    let mut found = BTreeSet::new();
+fn an_op_or_a_query_that_is_dead_is_deprecated_so_that_it_says_what_to_use_instead() {
     let mut unmarked = Vec::new();
     for program in every() {
         let schema = borsh::to_vec(&founding::schema(program).unwrap()).unwrap();
         let interface = Interface::read(&schema).unwrap();
         let written = section(&interface, &founding::tools(program).unwrap()).unwrap();
         let told = read(&written).unwrap();
-        let short = program.rsplit('/').next().unwrap();
         for (name, tool) in told.ops.iter().chain(&told.queries) {
             let says_it_is_dead = ["Refused", "Retired", "Always empty", "Does nothing"]
                 .iter()
                 .any(|dead| tool.description.starts_with(dead));
-            match tool.deprecated.is_some() {
-                true => {
-                    found.insert((short, name.clone()));
-                }
-                false if says_it_is_dead => unmarked.push(format!("{program} {name}")),
-                false => {}
+            if says_it_is_dead && tool.deprecated.is_none() {
+                unmarked.push(format!("{program} {name}"));
             }
         }
     }
-    let named: BTreeSet<(&str, String)> = (KEPT_FOR_OLDER.iter())
-        .map(|(program, name, _)| (*program, (*name).to_owned()))
-        .collect();
-    assert_eq!(found, named, "delete a variant nobody needs, its tag kept");
     assert!(
         unmarked.is_empty(),
-        "delete these, or mark and name them: {unmarked:#?}"
+        "say in #[deprecated(note)] what to use instead of these: {unmarked:#?}"
     );
 }
 

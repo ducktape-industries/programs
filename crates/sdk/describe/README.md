@@ -96,12 +96,12 @@ Match the ops exhaustively, with no `_` arm, so whoever adds an op decides.
 
 A host describes with the program's current code, whatever height the op
 landed at. So old op bytes read the same under new code: an `Op` enum only
-grows at its end, and a retired variant is deleted with its tag kept
-(`crates/system/programs/README.md`, "Retire by deleting, keep the tag"). Each program's
+grows at its end, a published op stays, and one that goes before it was published
+leaves its tag taken (`crates/system/programs/README.md`, "A published op or query stays"). Each program's
 test holds it over `variants`: the variant names in tag order, read from the
 enum's borsh schema (the tags and names schema-diff reads), a tag no variant
-holds written `-`, up to the last tag. An op the module cannot read, a retired
-tag among them, is `None`, and the reader falls back to its bytes.
+holds written `-`, up to the last tag. An op the module cannot read, one of a
+tag no variant holds among them, is `None`, and the reader falls back to its bytes.
 
 ## Repository overview
 

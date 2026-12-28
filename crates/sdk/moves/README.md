@@ -129,9 +129,8 @@ the walks and tables each program had.
 **`CarryOn` is a program's only op for a walk.** Whoever needs the older rows moved is the network that
 holds them, while every op stands in the interface of every network founded later, offered to its agents
 and never to be taken back. So a walk gets no op of its own that starts or steps it and no query of how
-far it came, which stands in `moves/`, and nothing is left behind that only refuses. All that a retired
-op or query leaves is its tag (`crates/system/programs/README.md`, "Op, Query, Reply"); one that an older
-party still needs is marked `#[deprecated]` and named with that party in `founding`'s `tests/tools.rs`.
+far it came, which stands in `moves/`: once published it would have to stay after the walk is over
+(`crates/system/programs/README.md`, "A published op or query stays").
 The one exception is blobs: core owns the ops it takes (core `crates/blob/src/contract.rs`), so no
 `CarryOn` can be added to them here, and `Index` is its `CarryOn`.
 

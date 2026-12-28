@@ -112,7 +112,9 @@ fn compare(old: &Path, new: &Path, walked: Walked) -> pack::Result<bool> {
             "{all} differences, each appended or retired: old bytes of every variant still there read the same"
         ),
         (all, breaking) => {
-            format!("{all} differences, {breaking} of them (!) read old bytes otherwise")
+            format!(
+                "{all} differences, {breaking} of them (!) refused: what is in use reads otherwise or is gone"
+            )
         }
     };
     println!("{summary}");

@@ -237,11 +237,12 @@ The tree vocabulary, manifests, and five-function Wasm ABI are unchanged.
    `cargo run -p pack --bin schema-diff OLD NEW`, each a program's code or
    a `.schema` `make wasm-schemas` wrote, prints each difference, `+` for an
    enum that grew at its end (old bytes read the same) and `!` for one that
-   reads old bytes otherwise, and exits 1 on any `!`. `--decoded` compares only
+   reads old bytes otherwise and for an op or a query that is gone, and exits 1 on
+   any `!`. `--decoded` compares only
    the replies and op returns, what another program built against OLD reads of
    NEW. The tools repo's `schema-check.py` holds each Set to both, against the code that
-   runs and the program's listed readers (`crates/system/programs/README.md`, "Retire by
-   deleting, keep the tag").
+   runs and the program's listed readers (`crates/system/programs/README.md`, "A
+   published op or query stays").
 6. A new program: `make new-program NAME=x`, then `make new-view NAME=x-view`;
    each prints what to do next, down to its place in `crates/sdk/founding`
    ([`crates/system/programs/README.md`](../crates/system/programs/README.md) walks it).

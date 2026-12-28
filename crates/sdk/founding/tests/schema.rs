@@ -190,10 +190,10 @@ fn the_committed_interfaces_are_the_built_ones() {
         );
         assert!(
             otherwise.is_empty() || *asked == BREAKING,
-            "bytes a network or a reader keeps read otherwise: {otherwise:#?}. Keep the shape and append \
-             beside it. Where the shape has to go, its Set passes the schema check if no network runs it, or \
-             once a ruling in the tools repo's interfaces-ruled.txt covers it: write it with \
-             INTERFACES_WRITE={BREAKING}"
+            "a shape that a network or a reader keeps is read otherwise, or an op or a query is gone: \
+             {otherwise:#?}. Keep the shape and append beside it, and keep the name, deprecated. Where it has \
+             to go, its Set passes the schema check if no network runs it, or once a ruling in the tools \
+             repo's rulings/ covers it: write it with INTERFACES_WRITE={BREAKING}"
         );
     }
     for program in &every {

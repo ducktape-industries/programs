@@ -475,8 +475,8 @@ that encodes as its own variant. founding's
 for every program here, so a program a founding packs ships described. An op enum a program takes
 from elsewhere, such as a role's in abi (egress's), is described by a marker
 the program implements `Described` for by hand, gathered as
-`Tools::of::<Ops, Query>()`. A retired variant is deleted (below), so
-neither section lists it.
+`Tools::of::<Ops, Query>()`. A variant that is gone (below) is in neither
+section.
 
 **The crate's README.md is its guide.** It is the part `<program>.guide`, the
 `ducktape.guide` section, apart from `ducktape.tools`, so nothing but a guide
@@ -500,10 +500,10 @@ every variant, and an allow on the enum doesn't reach them
 `ducktape.tools`, with no example (it refuses a deprecated variant with no note,
 or with an example): `network_schema` shows the note when asked for that
 variant, and leaves it out of the program's index and of the list every
-agent's system prompt carries. What a deprecated op does when one still arrives
-is its program's choice. A deprecated op or
-query can later be retired with its tag kept (below); a deprecated variant of a
-row's type stays while rows may hold it.
+agent's system prompt carries. A deprecated op or query either still does what
+it did or is refused with what to use instead, in the words of its note, so
+whoever sends it learns the new name from the answer. It stays (below); a
+deprecated variant of a row's type stays while rows may hold it.
 
 `const FLUSHES: &'static [&'static str]` in `impl Program` names the op
 variants a node shows once it predicts them, before their block: the part
@@ -611,11 +611,20 @@ fn op_variants_only_append() {
 }
 ```
 
-**Retire by deleting, keep the tag.** A variant you no longer want is
-deleted, and its tag stays taken: the enum takes its tags from Rust's
-discriminants (`#[borsh(use_discriminant = true)]` with `#[repr(u8)]`), and
-the first variant after the gap names its own, so every later one keeps
-its tag:
+**A published op or query stays.** Other networks run these programs, and
+their people and agents write its ops and queries by name: in tool files,
+scripts, prompts and views of their own. None of that is in this repository, so
+finding no caller here says nothing of whether one is there. So an op or a query
+that a published release had keeps its name and its tag, and so does each kind
+its fields take. One that is no longer wanted is deprecated (above). schema-diff
+marks one that is gone `!`, its tag kept or not. Each stays in the interface of
+every network founded later, so publish one only once it is what you mean to
+keep.
+
+**What no release had goes, its tag kept.** So does a variant of `Reply` that
+nothing answers any more. The enum takes its tags from Rust's discriminants
+(`#[borsh(use_discriminant = true)]` with `#[repr(u8)]`), and the first variant
+after the gap names its own, so every later one keeps its tag:
 
 ```rust
 #[borsh(use_discriminant = true)]
@@ -627,11 +636,11 @@ pub enum Op {
 }
 ```
 
-Tag 1 (a retired `Rename`) is then in no schema, `network_schema`, tools
+Tag 1 (a `Rename` that is gone) is then in no schema, `network_schema`, tools
 section or `describe`; bytes that carry it no longer decode and are refused
-as invalid input; what a retired op returned leaves `returns` with it. The variants list shows the gap as `"-"`
+as invalid input; what that op returned leaves `returns` with it. The variants list shows the gap as `"-"`
 (`["Open", "-", "Vote", "Close"]`). A tag never means two things: a new
-variant goes past the highest. The last variant can't be retired until
+variant goes past the highest. The last variant can't go until
 something is appended after it, since the next schema would no longer show
 its tag as taken. A variant a stored row may hold stays, or that row stops
 decoding. Moving tags is what breaks clients: deleting `programs`'
@@ -645,8 +654,10 @@ needs, the tools repo's `schema-check.py`. It reads the interface out of the
 new code and out of the code that runs, and refuses any difference
 `schema-diff` marks `!` (a field added, removed or retyped, a variant
 renamed, retyped or dropped from the end, or a tag taken again, in `Op`,
-`Query` or `Reply`) that no ruling there covers. A variant retired
-with its tag kept is marked `-` and passes. founding's
+`Query` or `Reply`, and any variant gone from `Op` or `Query`) that no ruling
+there covers. Such a ruling lets an op or a query go only where it says that no
+published release had it. A variant gone from `Reply` with its tag kept is
+marked `-` and passes. founding's
 `the_committed_interfaces_are_the_built_ones` holds the files to the
 crates: a change that grows an interface writes them again with
 `INTERFACES_WRITE=1 cargo test -p founding --test schema`. That refuses every
@@ -1679,7 +1690,7 @@ every program that runs, so a network says which commit each program's code
 came from, from its first block. Before scheduling new code over a running program, `schema-diff`
 (`cargo run -p pack --bin schema-diff`) compares its interface with the running code's: an op
 or query that only grew at its end is safe, anything marked `!` breaks the
-bytes clients and stored ops already hold.
+bytes clients and stored ops already hold, or is an op or a query that is gone.
 `schema-diff --sent VIEW LIVE` turns it around for a program that calls
 another: VIEW is the callee's interface as the caller was built against it
 (its `.schema` at the caller's commit), LIVE the callee's running code, and
