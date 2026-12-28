@@ -45,7 +45,8 @@ that fills it send a message as a user of a linked network, and
 
 The template fills more roles than these, and a program added later may bring one of its own. The
 kernel calls none of them: each is an interface other programs, views and nodes ask by its name
-(`notifications`, `subscriptions`, `approvals`, `sessions`, `transcripts`), or the port a linked network's packets
+(`notifications`, `subscriptions`, `approvals`, `sessions`, `transcripts`), or finds code by (`sidebar`,
+`languages`), or the port a linked network's packets
 arrive at (`crosspond/messaging`, `crosspond/profile`), and the contract crate of the program that
 fills it states it.
 

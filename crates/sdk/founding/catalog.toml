@@ -271,5 +271,9 @@ id = "ducktape-industries/huddle"
 why = "calls are not finished enough to offer yet; once they are, they are an entry above"
 
 [[left_out]]
+id = "ducktape-industries/languages"
+why = "every app colours code by itself; a network that wants more languages, or its own, adds it like any program"
+
+[[left_out]]
 id = "ducktape-industries/mash"
 why = "one look of picture, which a network takes up by choice; one that wants it adds it like any program"

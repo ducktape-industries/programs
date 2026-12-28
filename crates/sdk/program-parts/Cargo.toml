@@ -36,6 +36,7 @@ harness = { path = "../../app/harness", optional = true }
 hierarchy = { path = "../../app/hierarchy", optional = true }
 huddle = { path = "../../app/huddle", optional = true }
 identity = { path = "../../system/identity", optional = true }
+languages = { path = "../../app/languages", optional = true }
 mash = { path = "../../app/mash", optional = true }
 model = { path = "../../halo-extension-model/chain", optional = true }
 ownership = { path = "../../system/ownership", optional = true }

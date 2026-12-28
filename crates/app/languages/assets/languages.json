@@ -1,0 +1,30 @@
+{
+  "languages": [
+    {"language": "bash", "names": ["env", "bashrc", "bash_profile", "profile"]},
+    {"language": "c-sharp", "names": ["csx"]},
+    {"language": "clojure", "names": ["cljs", "cljc", "edn"]},
+    {"language": "cmake", "names": ["cmakelists.txt"]},
+    {"language": "cpp", "names": ["cc", "cp", "hh", "hxx", "ipp", "ino", "metal"]},
+    {"language": "dockerfile", "names": ["containerfile"]},
+    {"language": "fsharp", "names": ["fsi", "fsx"]},
+    {"language": "graphql", "names": ["graphqls"]},
+    {"language": "groovy", "names": ["gradle", "jenkinsfile"]},
+    {"language": "hcl", "names": ["tfvars"]},
+    {"language": "ini", "names": ["desktop", "editorconfig", "gitconfig", "service", "socket", "timer"]},
+    {"language": "json", "names": ["geojson", "har", "ipynb", "jsonl", "ndjson", "webmanifest"]},
+    {"language": "just", "names": ["justfile"]},
+    {"language": "lua", "names": ["rockspec"]},
+    {"language": "make", "names": ["gnumakefile", "makefile", "mak", "mk"]},
+    {"language": "ocaml", "names": ["mli"]},
+    {"language": "python", "names": ["pyi", "pyw"]},
+    {"language": "ruby", "names": ["brewfile", "fastfile", "gemfile", "gemspec", "podfile", "rake", "rakefile", "vagrantfile"]},
+    {"language": "scala", "names": ["sbt", "sc"]},
+    {"language": "sql", "names": ["psql"]},
+    {"language": "toml", "names": ["cargo.lock", "poetry.lock", "uv.lock"]},
+    {"language": "vim", "names": ["vimrc"]},
+    {"language": "wgsl", "names": ["wesl"]},
+    {"language": "xml", "names": ["csproj", "entitlements", "plist", "rss", "storyboard", "xcprivacy", "xib", "xsd"]},
+    {"language": "yaml", "names": ["clang-format"]},
+    {"language": "zsh", "names": ["zprofile", "zshenv", "zshrc"]}
+  ]
+}
