@@ -11,7 +11,8 @@ pub enum Fit {
     Letters,
     /// A word of the title starts with what was typed.
     Word,
-    /// The title starts with what was typed.
+    /// The title starts with what was typed, or what stands after its last slash does: someone of a
+    /// linked network is titled harbor/mina, and whoever looks for her types mina.
     Start,
 }
 
@@ -19,11 +20,14 @@ impl Fit {
     /// Of a row to what was typed, folded ([`fold`]); none where it does not fit at all.
     pub fn of(folded: &str, title: &str, caption: &str) -> Option<Self> {
         let title = fold(title);
+        let starts_its_own_part =
+            (title.rsplit('/').next()).is_some_and(|own| own.starts_with(folded));
         let starts_a_word = title
             .split(|letter: char| !letter.is_alphanumeric())
             .any(|word| word.starts_with(folded));
         [
             (title.starts_with(folded), Self::Start),
+            (starts_its_own_part, Self::Start),
             (starts_a_word, Self::Word),
             (in_order(&title, folded), Self::Letters),
             (in_order(&fold(caption), folded), Self::Caption),
@@ -69,6 +73,16 @@ mod tests {
         assert_eq!(fit("zebra"), None);
         assert_eq!(fit("ton"), None, "the letters are there, out of order");
         assert!(Fit::Start > Fit::Word && Fit::Word > Fit::Letters && Fit::Letters > Fit::Caption);
+    }
+
+    #[test]
+    fn someone_of_a_linked_network_fits_by_their_own_name_as_a_file_that_starts_so_does() {
+        let fit = |typed: &str, title: &str| Fit::of(&fold(typed), title, "");
+        assert_eq!(fit("mina", "harbor/mina"), Some(Fit::Start));
+        assert_eq!(fit("mina", "mina-ask.md"), Some(Fit::Start));
+        assert_eq!(fit("harb", "harbor/mina"), Some(Fit::Start));
+        assert_eq!(fit("harbor/mi", "harbor/mina"), Some(Fit::Start));
+        assert_eq!(fit("mina", "old/harbor mina"), Some(Fit::Word));
     }
 
     #[test]
