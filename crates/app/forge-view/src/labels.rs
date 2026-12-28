@@ -18,18 +18,27 @@ pub(crate) struct Linked {
 
 impl Forge {
     pub(crate) fn labelled(&self, blocks: &[markdown::Block]) -> Vec<markdown::Block> {
-        let Linked {
-            labels,
-            asked,
-            missing,
-        } = &self.linked;
+        self.note_unasked(markdown::labels::bare_links(blocks));
+        let labels = &self.linked.labels;
+        markdown::labels::labelled(blocks, &|link| Some(labels.shown(link)))
+    }
+
+    pub(crate) fn are_links_named(&self, blocks: &[markdown::Block]) -> bool {
+        let Linked { labels, asked, .. } = &self.linked;
+        let links = markdown::labels::bare_links(blocks);
+        let is_named = |link: &String| asked.contains(link) & !labels.is_coming(link);
+        let are_named = links.iter().all(is_named);
+        self.note_unasked(links);
+        are_named
+    }
+
+    fn note_unasked(&self, links: Vec<String>) {
+        let Linked { asked, missing, .. } = &self.linked;
         missing.note(|missing| {
             let noted = missing.len();
-            let links = markdown::labels::bare_links(blocks).into_iter();
-            missing.extend(links.filter(|link| !asked.contains(link)));
+            missing.extend(links.into_iter().filter(|link| !asked.contains(link)));
             missing.len() > noted
         });
-        markdown::labels::labelled(blocks, &|link| Some(labels.shown(link)))
     }
 
     pub(crate) fn follow_links(&mut self, cx: &mut Context<Self>) {
@@ -38,6 +47,7 @@ impl Forge {
             |forge, links: BTreeSet<String>, cx| {
                 forge.linked.asked.extend(links);
                 forge.ask_labels(cx);
+                cx.notify();
             },
         )
         .detach();

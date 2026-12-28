@@ -331,7 +331,10 @@ root holds the path's first name.
 
 A link to a message opens the change's conversation and goes to that message once, marked (`landing.rs`).
 Conversations says which line it was said under (`LinkedAt`), the lines are read back as far as that one,
-the answers under it are unfolded where the message is among them, and the page is shown once it is there. A
+the answers under it are unfolded where the message is among them, and the page is shown once it is there.
+It goes there once every name on the page is read, of who said each line and of what each link leads to
+(`Forge::is_what_was_said_named`): a line that comes in above the message, or a link that takes two lines
+once it is named, would push the message out of view, and nobody would go after it. A
 message the change does not have is said in the notice. Following the link again goes there again; Back
 to the change does not.
 

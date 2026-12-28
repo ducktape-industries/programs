@@ -50,9 +50,17 @@ impl Forge {
         )
     }
 
+    pub(crate) fn is_page_read(&self) -> bool {
+        self.is_landed() && self.is_page_read_around_the_landing()
+    }
+
+    fn is_landed(&self) -> bool {
+        self.talk().is_none() || self.on_page.landing.is_none()
+    }
+
     /// Whether all that the page asked for now opens with is read, refused or not. How far one
     /// branch is from another is said on a row that stands, so nothing waits for it.
-    pub(crate) fn is_page_read(&self) -> bool {
+    pub(crate) fn is_page_read_around_the_landing(&self) -> bool {
         let is_said_on_a_row = |query: &Query| matches!(query, Query::Compares { .. });
         let needed = self.needed();
         let mut opens_with = needed.iter().filter(|query| !is_said_on_a_row(query));
@@ -77,9 +85,6 @@ impl Forge {
         let Some(talk) = self.talk() else {
             return true;
         };
-        if self.on_page.landing.is_some() {
-            return false;
-        }
         let lines = self.messages.get(&talk);
         let lines = lines.filter(|lines| !lines.is_loading());
         lines.is_some_and(|lines| self.are_named(lines.rows().iter().map(|line| &line.author)))

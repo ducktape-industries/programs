@@ -5,6 +5,8 @@ use conversations::{Address, MsgRow};
 use view::methods::{HostNavigate, HostReturn, HostRoute, Navigation};
 
 type Chat = ::conversations::Conversations;
+type Identities = ProgramQuery<Identity>;
+type Programs = ProgramQuery<programs::Programs>;
 
 const PHONE: (f32, f32) = (390., 844.);
 const WINDOW: (f32, f32) = (1440., 900.);
@@ -82,10 +84,19 @@ fn talks(cx: &TestAppContext, lines: Vec<MsgRow>) {
         });
 }
 
-fn opened_at((width, height): (f32, f32), route: &str) -> (TestAppContext, Entity<Forge>) {
+fn opened_at(size: (f32, f32), route: &str) -> (TestAppContext, Entity<Forge>) {
+    opened_while(size, route, |_| ())
+}
+
+fn opened_while(
+    (width, height): (f32, f32),
+    route: &str,
+    holds: impl FnOnce(&TestAppContext),
+) -> (TestAppContext, Entity<Forge>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx, "reviewed");
     talks(&cx, answered(&[OPENED, REVIEWED, seq_of_the_reply()]));
+    holds(&cx);
     let session = cx.host().stream::<HostSession>();
     let routes = cx.host().stream::<HostRoute>();
     let view = cx.open::<Forge>();
@@ -156,6 +167,77 @@ fn a_link_to_an_answer_unfolds_the_answers_it_is_among() {
             for other in roots.into_iter().filter(|other| *other != root) {
                 let shown = cx.find(&format!("forge-answers-{other}-shown"));
                 assert!(shown.is_none(), "{other} stays folded");
+            }
+        }
+    }
+}
+
+fn who_forge_is_comes_late(cx: &TestAppContext) {
+    cx.host().handle_or_hold::<Identities>(|query| {
+        let is_of_forge = match &query {
+            identity::Query::Faces { accounts } => accounts.contains(&FORGE),
+            _ => false,
+        };
+        (!is_of_forge).then(|| Ok(known(&query)))
+    });
+}
+
+fn who_forge_is_comes(cx: &TestAppContext) {
+    cx.host().handle::<Identities>(|query| Ok(known(&query)));
+    cx.host().answer_held::<Identities>();
+}
+
+fn what_a_link_leads_to_comes_late(cx: &TestAppContext) {
+    cx.host().handle::<Ask>(|query| {
+        let mut answered = answer(&query, "reviewed");
+        if let Reply::Change { change, .. } = &mut answered {
+            let link = format!(
+                "duck://testnet-0a1b2c3d/@{}/project/change/2",
+                forge::PROGRAM
+            );
+            change.body = format!("After {link}");
+        }
+        Ok(answered)
+    });
+    cx.host().handle_or_hold::<Programs>(|query| match query {
+        programs::Query::Roles => Some(Ok(programs::Reply::Roles(abi::Roles::default()))),
+        _ => None,
+    });
+}
+
+fn what_a_link_leads_to_comes(cx: &TestAppContext) {
+    cx.host().handle::<Programs>(|query| {
+        assert!(matches!(query, programs::Query::Program(_)), "{query:?}");
+        let (height, entry) = (1, None);
+        Ok(programs::Reply::Program { height, entry })
+    });
+    cx.host().answer_held::<Programs>();
+}
+
+#[test]
+fn the_page_goes_to_a_message_once_every_name_above_it_is_read() {
+    type Step = fn(&TestAppContext);
+    let names: [(Step, Step); 2] = [
+        (who_forge_is_comes_late, who_forge_is_comes),
+        (what_a_link_leads_to_comes_late, what_a_link_leads_to_comes),
+    ];
+    let reply = seq_of_the_reply();
+    let answer = 100 * reply + 1;
+    for size in [PHONE, WINDOW] {
+        for (comes_late, comes) in names {
+            for (seq, words) in [
+                (reply, "Reading it now".to_owned()),
+                (answer, format!("Answer 1 to {reply}")),
+            ] {
+                let route = format!("project/change/1/{seq}");
+                let (mut cx, view) = opened_while(size, &route, comes_late);
+                view.read(|forge| assert!(forge.landed_on(seq).is_none()));
+                assert!(cx.find("forge-linked-message").is_none());
+
+                comes(&cx);
+                cx.run_until_parked();
+                let said = said_at_the_mark(&cx, 1);
+                assert!(said.contains(&words), "{said}");
             }
         }
     }

@@ -1,6 +1,9 @@
 //! The message of a change's conversation that a link names. The conversations program says which line of the
 //! conversation it was said under, the lines are read back as far as that one, its answers unfolded where the
-//! message is one of them, and the page goes to it once.
+//! message is one of them, and the page goes to it once. It goes there when all that stands on the page is
+//! read, the names of who said each line and of what each link leads to among it: a line that comes in above
+//! the message, or a link that wraps once it is named, would push the message away again. Each name not read is
+//! asked for as it is looked for, so all are looked for at once.
 use conversations_contract::MsgRow;
 use view::Paged;
 use view::prelude::*;
@@ -99,14 +102,34 @@ impl Forge {
             let answers = self.on_page.answers_to.get_mut(&root);
             reached = answers.map_or(Reach::Reading, |lines| read_on_to(lines, seq, cx));
         }
-        self.on_page.landing = match reached {
-            Reach::Reading => return,
-            Reach::Held | Reach::Without => None,
-        };
+        let is_reached = !matches!(reached, Reach::Reading);
+        let is_still = self.is_page_read_around_the_landing() & self.is_what_was_said_named();
+        if !(is_reached & is_still) {
+            return;
+        }
+        self.on_page.landing = None;
         self.landings += 1;
         let nth = self.landings;
         self.on_page.landed = Some(Landed { seq, nth });
         cx.notify();
+    }
+
+    fn is_what_was_said_named(&self) -> bool {
+        let Some((change, .., reviews)) = self.change() else {
+            return true;
+        };
+        let reviews = reviews.items.iter().map(|review| &review.draft.body);
+        let written = std::iter::once(&change.body).chain(reviews);
+        let written = written.map(|words| ::markdown::parse(words));
+        let lines = self.talk_lines().into_iter();
+        let lines = lines.chain(self.on_page.answers_to.values());
+        let lines: Vec<&MsgRow> = lines.flat_map(|lines| lines.rows()).collect();
+        let said = lines.iter().map(|line| self.said(line));
+        let unnamed = written
+            .chain(said)
+            .filter(|words| !self.are_links_named(words));
+        let are_links_named = unnamed.count() == 0;
+        self.are_named(lines.iter().map(|line| &line.author)) & are_links_named
     }
 
     pub(crate) fn landed_on(&self, seq: u64) -> Option<Landed> {

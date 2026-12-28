@@ -21,7 +21,7 @@ pub(crate) fn with_its_answers(
     cx: &mut Context<Forge>,
     (ladder, theme): (&Ladder, &Theme),
 ) -> AnyElement {
-    let said = marked(forge, row.seq, said, ladder, theme);
+    let said = marked(forge, row, said, Stands::Line, (ladder, theme));
     let is_answered = row.reply_count > 0;
     if !is_answered | forge.in_a_card {
         return said;
@@ -102,13 +102,25 @@ fn answers(
     let earlier = earlier.map(IntoElement::into_any_element).into_iter();
     let said = rows.iter().rev().map(|row| {
         let answer = draws(forge, row, cx, ladder, theme);
-        marked(forge, row.seq, answer, ladder, theme)
+        marked(forge, row, answer, Stands::Under, (ladder, theme))
     });
     earlier.chain(said).collect()
 }
 
-fn marked(forge: &Forge, seq: u64, said: AnyElement, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let Some(landed) = forge.landed_on(seq) else {
+#[derive(Clone, Copy)]
+enum Stands {
+    Line,
+    Under,
+}
+
+fn marked(
+    forge: &Forge,
+    row: &MsgRow,
+    said: AnyElement,
+    stands: Stands,
+    (ladder, theme): (&Ladder, &Theme),
+) -> AnyElement {
+    let Some(landed) = forge.landed_on(row.seq) else {
         return said;
     };
     let ground = div()
@@ -117,9 +129,10 @@ fn marked(forge: &Forge, seq: u64, said: AnyElement, ladder: &Ladder, theme: &Th
         .aria_label(words::LINKED_MESSAGE)
         .aria_active_descendant()
         .absolute()
-        .map(|ground| match ladder.touch {
-            true => ground.inset_0(),
-            false => ground
+        .map(|ground| match (ladder.touch, stands) {
+            (true, Stands::Line) => ground.inset_0(),
+            (true, Stands::Under) => ground.inset_0().left(-space::SM).right(-space::SM),
+            (false, _) => ground
                 .top(-space::XS)
                 .bottom(-space::XS)
                 .left(-space::SM)
