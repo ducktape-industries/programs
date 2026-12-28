@@ -53,7 +53,7 @@ pub(crate) fn foreign_dm() -> Op {
 pub(crate) fn rename() -> Op {
     Op::RenameChannel {
         channel_id: room(),
-        name: "design review".into(),
+        name: "design/review".into(),
     }
 }
 
@@ -114,11 +114,14 @@ pub(crate) fn join() -> Op {
 
 pub(crate) fn create_inviting() -> Op {
     Op::CreateChannelInviting {
-        channel_id: room(),
-        name: room(),
+        channel_id: "summer-launch".into(),
+        name: "summer launch".into(),
         post_policy: PostPolicy::Open,
-        meta: BTreeMap::new(),
-        invited: vec![crate::Principal::Account(18)],
+        meta: BTreeMap::from([(
+            "description".to_owned(),
+            "Getting the summer release out, until it is out".to_owned(),
+        )]),
+        invited: vec![Principal::Account(18), Principal::Account(21)],
     }
 }
 

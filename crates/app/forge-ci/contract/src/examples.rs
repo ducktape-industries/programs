@@ -6,10 +6,10 @@ use forge_contract::Watched;
 use crate::runner::{CheckOutput, Ended};
 use crate::{Event, Op, PageRequest, Query};
 
-const COMMIT: &str = "0000000000000000000000000000000000000000";
+const COMMIT: &str = "26607f522099476177a45a8058a93108fba5a84d";
 
 fn repo() -> String {
-    "notes".into()
+    "bakery-site".into()
 }
 
 fn page() -> PageRequest {
@@ -25,14 +25,14 @@ fn push() -> Watched {
         reference: b"refs/heads/main".to_vec(),
         old: None,
         new: Some(COMMIT.into()),
-        by: Some(Principal::Account(1)),
+        by: Some(Principal::Account(30)),
     }
 }
 
 pub fn enroll() -> Op {
     Op::Enroll {
         repo: repo(),
-        change: Some(1),
+        change: Some(12),
     }
 }
 
@@ -48,25 +48,28 @@ pub fn trigger() -> Op {
 }
 
 pub fn rerun() -> Op {
-    Op::Rerun { check: 1 }
+    Op::Rerun { check: 418 }
 }
 
 pub fn stop() -> Op {
-    Op::Stop { run: 1 }
+    Op::Stop { run: 305 }
 }
 
 pub fn claim() -> Op {
-    Op::Claim { check: 1, at: None }
+    Op::Claim {
+        check: 418,
+        at: None,
+    }
 }
 
 pub fn report() -> Op {
     Op::Report {
-        check: 1,
+        check: 418,
         ended: Ended::Passed,
-        summary: "it built and its tests passed".into(),
-        log: Some("/home/alice/checks/1/log".into()),
+        summary: "41 tests passed".into(),
+        log: Some("/home/ada/checks/418/log".into()),
         outputs: vec![CheckOutput {
-            path: "app.tar".into(),
+            path: "site.tar".into(),
             blob: BlobId::Sha256([0; 32]),
             size: 1024,
         }],
@@ -75,7 +78,7 @@ pub fn report() -> Op {
 
 pub fn untaken() -> Op {
     Op::Untaken {
-        check: 1,
+        check: 418,
         why: "no computer of this network offers to run checks".into(),
     }
 }
@@ -117,7 +120,7 @@ pub fn not_acted() -> Op {
 }
 
 pub fn hand() -> Op {
-    Op::Hand { check: 1 }
+    Op::Hand { check: 418 }
 }
 
 pub fn enrolled() -> Query {
@@ -129,7 +132,7 @@ pub fn repos() -> Query {
 }
 
 pub fn run() -> Query {
-    Query::Run { id: 1 }
+    Query::Run { id: 305 }
 }
 
 pub fn runs() -> Query {
@@ -153,7 +156,7 @@ pub fn latest() -> Query {
 }
 
 pub fn check() -> Query {
-    Query::Check { id: 1 }
+    Query::Check { id: 418 }
 }
 
 pub fn checks() -> Query {
@@ -166,32 +169,32 @@ pub fn checks() -> Query {
 
 pub fn offered() -> Query {
     Query::Offered {
-        account: 1,
+        account: 30,
         page: page(),
     }
 }
 
 pub fn offer() -> Query {
-    Query::Offer { check: 1 }
+    Query::Offer { check: 418 }
 }
 
 pub fn unstarted() -> Query {
     Query::Unstarted {
         repo: repo(),
-        change: 1,
+        change: 12,
     }
 }
 
 pub fn start() -> Op {
     Op::Start {
         repo: repo(),
-        change: 1,
+        change: 12,
     }
 }
 
 pub fn link_ends() -> Query {
     Query::LinkEnds(::store::ends::LinkEnds {
-        paths: vec![vec!["check".into(), "1".into()]],
+        paths: vec![vec!["check".into(), "418".into()]],
         page: page(),
     })
 }

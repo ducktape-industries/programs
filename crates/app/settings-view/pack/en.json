@@ -206,7 +206,7 @@
     "make_invite_anyway": "Make an invite anyway",
     "move_everything_on_it_to": "Move everything on it to…",
     "move_everything_on_name": "Move everything on {name}",
-    "no_policies_yet_what_you": "No policies yet: what you own is open to anyone until you make one.",
+    "no_policies_yet_what_you": "No policies yet: only you may change what you own until you make one.",
     "on_agents_machine_sign_key": "On the agent's machine, sign a key request for account {number}, then paste it here.",
     "only_me": "Only me",
     "only_me_in_text": "only me",

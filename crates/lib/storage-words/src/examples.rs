@@ -10,7 +10,7 @@ fn node() -> Vec<u8> {
 pub(crate) fn set() -> Op {
     Op::Set {
         node: node(),
-        settings: vec![("folder".into(), Setting::Plain("bodies".into()))],
+        settings: vec![("folder".into(), Setting::Plain("archive".into()))],
     }
 }
 

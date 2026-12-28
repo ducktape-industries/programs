@@ -1,14 +1,113 @@
 # hierarchy
 
-`ducktape-industries/hierarchy`, shown to people as Workspace, keeps the one hierarchy every account of the network shares: folders,
-and entries that name resources, each placed under the top, a folder or another entry, in its own
-place among its siblings. Everyone sees the same hierarchy, but for kept folders (Personal Workspaces), each read by its owner alone. Each program registers the resources it
-makes and ends the ones it removes, so the workspace knows what exists without reading any program:
-a resource registered for everyone and filed nowhere is Ungrouped (`ungrouped`), and one registered
-for its few members alone, a direct room, is listed for each of them (`personal`) and never
-placed in the shared hierarchy. Its id ends in its crate's name, `crates/app/hierarchy`, as founding maps every id to its crate
-(`ducktape-industries/workspace` is the agent tool-call program's, `crates/halo-extension-workspace`). The program
-names itself by `ctx.env().program`.
+People see this program as **Workspace**: one tree of folders, the same for everyone, in which they browse
+for the network's rooms, pages, tasks, files and whatever else has an address. A folder has a name and one
+line that says what belongs in it. Anything else in the tree is an entry, which is the address of something
+another program keeps, and an entry may hold entries, as a page holds its sub-pages. Filing changes where a
+thing is found. It changes nothing about who may read it, save in a Personal Workspace (below).
+
+A room, page or task that sits nowhere is Ungrouped. It works, and nobody comes across it.
+
+## File what you make
+
+Do this as you make the thing and before you send its link, since a page filed tomorrow is a page somebody
+couldn't find today.
+
+1. **Read the folders' lines.** `{"level": {"parent": "top"}}` answers what is at the top, each folder with its
+   number, name and description, and `{"level": {"parent": {"folder": 3}}}` what is in one. Choose by what the
+   lines say belongs there. The name alone misleads: "Launch" may be the finished one.
+2. **Where nothing says it plainly, look at its neighbours.** `trails` with the address of the room it was asked
+   in, or of the page it follows from, answers the folders that one sits in. A page that is part of another goes
+   under that page, and a place the person named goes before all of this.
+3. **File it.** The names lead down from the top:
+
+   ```json
+   {"file_by_path": {"address": "@ducktape-industries/pages/402118003311", "folders": ["Launch", "Survey"]}}
+   ```
+
+   The address is the thing's link without `duck://` and the network. `file` does the same by the folder's
+   number, for several at once, under an entry, or at a spot among what is there: `"first"`, `"last"`,
+   `{"after": {"entry": "@ducktape-industries/chat/summer-launch"}}`.
+4. **Read it back** with `trails`, and say where it went when you send the link: "It is in Launch, under Survey."
+
+What goes wrong most is the second folder nobody meant. `file_by_path` makes each folder it doesn't find, and
+`launch` is not `Launch`, so copy names from what `level` answered. A folder made that way has no line yet:
+give it one with `describe_folder`.
+
+## Lay out a new network's Workspace
+
+A new network's Workspace holds its first rooms and no folder. A few folders with good lines, made before
+there is much to put in them, save sorting everything later:
+
+| folder | its line |
+|---|---|
+| Launch | Getting the summer release out: rooms, plans, the survey. Closed when it is out |
+| Design | How our things look: canvases, the rules for colour and type, reviews |
+| Customers | What people asked, told and complained about, and what we answered |
+| How we work | House rules, who takes care of what, how to ask for things |
+
+- **Folders by subject.** "Pages" and "Rooms" sort by the kind of thing, which each program's own list does
+  already, and a folder for each person splits one subject over several.
+- **The line says what belongs, and what doesn't where two are close.** It is all that the next agent reads
+  before it files something, so a good line keeps the folder in order without you.
+- **A folder once two or three things would go in it.** Five to nine at the top are taken in at a glance.
+  Go deeper only when one has grown long.
+
+```json
+{"create_folder": {"name": "Launch", "description": "Getting the summer release out: rooms, plans, the survey", "parent": null, "spot": "last"}}
+```
+
+It answers the folder's number, which `file` and `move_folder` take.
+
+## Tidy up
+
+`{"ungrouped": {"program": "ducktape-industries/pages"}}` lists the pages filed nowhere, and the same goes for
+chat and task. File what is alive where it belongs, and ask whoever made the rest. Everybody sees the one tree, so
+moving what is there moves it for all: do what you were asked, and propose the rest in words first.
+
+`move_folder` takes a folder along with all it holds. `delete_folder` deletes the folder alone: what it held
+becomes Ungrouped, which is easily missed, so file those somewhere before you delete it. `rename_folder` and
+`describe_folder` keep a folder true when its subject shifts.
+
+## Keep something to oneself
+
+A Personal Workspace is a folder that only the account which made it sees, with the pages and tasks in it. In
+every other account's Workspace it isn't there. It hides things from people and is no secret: every node
+holds the chain with all of it, so a password goes to secrets.
+
+Asked for one, tell the person to make it themselves, with **New Personal Workspace** in the + menu over
+the Workspace list, or ask them in approvals to sign `create_kept`. One you make is yours, and they could never
+open it. For the same reason you can't put a page into theirs, and what you wrote for them doesn't go in
+either: an entry goes in only while its owner alone made and changed it. They make the page there and paste.
+
+Taking something out, with `file` or `unfile`, shows it to everyone from then on. `file_kept` and
+`unfile_kept` move something private and refuse where that would show it.
+
+## Links
+
+A folder has no link, since the tree is part of the app's sidebar and no screen of its own. Send the link of
+the thing that is in it, and name the folder in words.
+
+# Inside hierarchy
+
+Every account of the network shares the one hierarchy, but for kept folders, each read by its owner alone. Each
+program registers the resources it makes and ends the ones it removes, so the workspace knows what exists
+without reading any program: a resource registered for everyone and filed nowhere is Ungrouped (`ungrouped`),
+and one registered for its few members alone, a direct room, is listed for each of them (`personal`) and
+never placed in the shared hierarchy. Its id ends in its crate's name, `crates/app/hierarchy`, as founding
+maps every id to its crate (`ducktape-industries/workspace` is the agent tool-call program's,
+`crates/halo-extension-workspace`). The program names itself by `ctx.env().program`.
+
+**Where a resource sits is this program's fact alone, from the moment it is made:** the program that makes it
+keeps no parent of its own. `register_made` registers and files in one act, and where `file` would refuse its
+maker the making is refused with it, so a page made under a private one is private at once or is not made.
+`register` with `under` never fails the program's own op on where the workspace places it: what `file` would
+refuse stays Ungrouped.
+
+A person who moves a private page under another means it to stay private, and another device of theirs may have
+taken that other page out a moment before. `file` can't tell that from showing it to everyone on purpose, so
+the sender says which: a drop nobody was asked about sends `file_kept` or `unfile_kept` for anything that may be
+private, and `file_kept` answers `{read_by_everyone}`, so whoever meant one to be private hears that it isn't.
 
 ## What it keeps
 
@@ -39,84 +138,6 @@ the one place an address crosses, reading it to the kept id before any rule sees
 under the id the program runs as now in every answer and refusal. `where`, `holds` and `trails`
 answer each address as it was asked. A registration's address and `under`, the addresses `end` and
 `moved` name, and the program `sweep` and `ungrouped` name are read the same way.
-
-## Ops
-
-Every op but `keep` is for any account of this network, and within a kept folder for its owner alone. An account of a linked network (its number carries
-`abi::FOREIGN`) is refused: the hierarchy is this network's own.
-
-- `create_folder {name, description, parent, spot}`: a folder under the top (`parent` null) or a
-  folder, at `spot` among what sits there. Returns its number.
-- `rename_folder {folder, name}`, `describe_folder {folder, description}`: the same text writes
-  nothing.
-- `move_folder {folder, parent, spot}`: never into itself or a folder it holds.
-- `delete_folder {folder}`: refused while it holds a folder. The entries it held are taken out, so
-  they are Ungrouped, and filing one again places it anew. A folder already deleted writes nothing,
-  so of two people who delete one folder neither is refused; a number no folder ever had is refused.
-- `file {filings}`: each `{address, parent, spot}` in order, the parent the top, a folder or an
-  entry; an address already filed moves. An address not in its one spelling, a folder that does not
-  exist, an entry put under itself or an entry it holds, a resource registered for its members
-  alone, or, of a program that registers every resource, an address or an entry parent that no
-  registration for everyone covers (its own or one of an address above it, as a page covers its
-  blocks' addresses) refuses the whole op. So does an address of the workspace itself past its
-  program: its folders are no resources, and one is named by its number, `{"folder": <n>}`.
-- `file_kept {filings}`: moves what is private already without showing it to others, and makes
-  nothing private by itself. It files as `file` does, and refuses the whole as stale where it would take
-  something out of the sender's kept folder. A person who moves a private page under another means
-  it to stay private, and another device of theirs may have taken that other page out a moment
-  before: `file` cannot tell that from showing it to everyone on purpose, so the sender says which.
-  It answers `{read_by_everyone}`: the addresses that sit in no kept folder after it, so whoever
-  meant one to be private hears that it is not.
-- `unfile {addresses}`: each is Ungrouped again; the entries under it stay under it.
-- `unfile_kept {addresses}`: as `unfile`, but one within the sender's kept folder goes last to the
-  top of that folder with what is under it, so a page dragged out from under another stays as
-  private as it was. A drop nobody was asked about sends one of these two for anything that may be
-  private: `file` and `unfile` show it to everyone.
-- `file_by_path {address, folders}`: files the address last in the folder the names lead to from
-  the top, making each missing folder last among its siblings, where a name taken twice leads to
-  the folder made first. With no names it files at the top. A view's create dialog and an agent use
-  it to place a new resource whose name a person wrote with `/`.
-- `register {resources}`: each `{address, members, under}`, sent by the program the address names
-  and no one else, as it makes the resource. Registering again replaces the members, and
-  changes nothing where the same members stand already: neither its place in their lists nor where
-  it is filed. With `under`, on a first registration or a later one, a resource for everyone that is filed nowhere is filed last under that parent where `file` would
-  take it; where `file` would refuse (a deleted folder, a parent for its members alone, a parent no
-  registration covers, an account of a linked network) it stays Ungrouped and the registration
-  still stands, so the program's own op never fails on where the workspace places it. An `under`
-  entry not in its one spelling refuses the op.
-- `register_made {address, by, parent}`: sent by the program the address names and no one else, as
-  the account `by` makes the resource under `parent`: registered for everyone and filed last there
-  as `file` files it for `by`, in the same act. **Where a resource sits is this program's fact
-  alone, from the moment it is made:** the program that makes it keeps no parent of its own, and
-  where `file` would refuse `by`, this op refuses and the making goes with it, so a page made under
-  a private one is private at once or is not made. An account of a linked network changes nothing
-  here, so what it makes under a parent everyone reads is registered and left Ungrouped. The program vouches for `by`, as it does for
-  `members`.
-- `end {addresses}`: sent by the program each address names as it removes the resource. The
-  address and every address under its path stop being registered and are taken out, and the
-  entries filed right under them are Ungrouped, keeping what sits under those. One within a kept
-  folder is gone and still its owner's alone (Kept folders, below).
-- `bring_back {address}`: undoes an `end`, sent by the program the address names as it brings the
-  resource back (Brought back, below).
-- `moved {moves}`: each `(from, to)`, both naming the sending program and sent by it alone, as it
-  moves a resource. Whatever was at `to` and under its path is ended first, as `end` ends it; then
-  `from` and every address under its path take the new path, keeping where each is filed, its
-  place, what is filed under it and its registration.
-- `registers_all`: the sending program says every resource of its own is registered, the ones made
-  before included, which turns on the filing check above and `sweep` for it.
-- `sweep {program, page}`: any account, a page at a time: ends each entry of a program that registers
-  all that no registration covers (left by a removal made before its program ended what it
-  removes) and takes out each left in a deleted folder. Answers the next cursor, null at the end.
-- `carry_on`: any account: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to
-  send it.
-- `create_kept {name, description, spot}`: a kept folder at the top, at `spot` among what sits
-  there (Kept folders, below). Returns its number.
-- `keep {hooks}`: from a program, as itself: the hooks by which its resources go into kept folders.
-
-A `spot` is `first`, `last`, `after` a sibling or `before` one, a folder or an entry alike, under
-the same parent; a sibling that sits under another parent now, or nowhere, is refused as stale
-(`program::stale`), since where the sender saw it is no longer there. `last` is after everything
-there, so a new folder made last goes after the entries already there.
 
 ## Brought back
 
@@ -229,42 +250,17 @@ registers a page at a time and sends `registers_all` at the end. pages, task and
 files registers nothing, ends the paths a commit removes and sends `moved` for the paths it moves,
 in the commit's step order.
 
-## Queries
+## Looking for something by its folder
 
-- `level {parent, page}`: a page of what sits under the top, a folder or an entry, in its one
-  order, each as its whole row. A folder that does not exist is refused.
-- `where {addresses}`: for each address asked, in order, what it sits under, or null when it is
-  Ungrouped (never filed, unfiled, filed in a folder since deleted, or not an address in its one
-  spelling).
-- `folder {folder}`: one folder, or null.
-- `trails {addresses}`: for each address asked, in order, everything it sits within, read from
-  the top down: each folder with its number and name, each entry by its address, the one it sits
-  right under last. Empty for an address filed at the top, null for one that is Ungrouped; an
-  entry filed under an Ungrouped entry answers from that entry down. This is how a reader shows
-  where an item sits (a breadcrumb) in one read, never walking `where` and `folder` a level at a
-  time.
-- `holds {addresses}`: for each address asked, in order, whether any entry is filed under it, so
-  a view draws a fold only on an entry that has something to unfold.
-- `ungrouped {program, page}`: a page of a program's resources registered for everyone and filed
-  nowhere, by address in order. On a phone, Resources shows them above each program's list.
-- `is_ungrouped {addresses}`: for each address asked, in order, whether it is one of those: registered
-  for everyone and filed nowhere. A reader offers to file what answers true; a null from `where` or
-  `trails` is no such answer, since it also stands for what is never filed, such as a direct room.
-- `personal {account, page}`: a page of the resources registered for an account among their few
-  members alone, newest registered first. Workspace lists the reader's as Direct Messages.
-- `kept {children}`: for each folder or entry asked, in order, the account whose kept folder it
-  sits within, or null. Answered for anyone.
-- `links_found {text, page}` (the contract `store::found`): what sits right in each folder whose name
-  has a word that starts so, in its order there, named by the folder and itself: `engineering / all`.
-  Desk names a row's folder ahead of its title, so a person looks for the room `all` in the folder
-  `engineering` by either: chat finds it by the first, and this by the second. The workspace keeps no
-  title, so each program is asked once, for all of its own among them, what it calls them
-  (`link_previews`, `store::labels::asked_each`), and what has no name there is left out. No kept
-  folder is found, nor what is in it: another program answers the workspace what everyone may read,
-  so it could not name a private page to its owner either. Until the names of the folders an earlier
-  build made are read (`by-name-whole`) it is refused, since a partial answer reads as no such thing.
+A person looks for the room `all` in the folder `engineering` by either word: chat finds it by the first, and
+`links_found` (the contract `store::found`) by the second, as `engineering / all`. The workspace keeps no title,
+so each program is asked once, for all of its own among what a page found, what it calls them (`link_previews`,
+`store::labels::asked_each`), and what has no name there is left out. No kept folder is found, nor what is in
+it: another program answers the workspace what everyone may read, so it could not name a private page to its
+owner either. Until the names of the folders an earlier build made are read (`by-name-whole`) it is refused,
+since a partial answer reads as no such thing.
 
-Every other query leaves out what sits within another account's kept folder (Kept folders, above).
+`trails` answers a breadcrumb in one read, so no reader walks `where` and `folder` a level at a time.
 
 ## A program's rename
 

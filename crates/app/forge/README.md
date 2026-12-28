@@ -1,49 +1,226 @@
-# Forge read and review contract
+# forge
 
-The source of truth is the `forge-contract` crate (`contract/src/contract.rs`,
-`contract/src/read_contract.rs` and `contract/src/review_contract.rs`), re-exported by `forge`. All forge requests, records,
-UI replies, and operation outputs use Borsh. Serde is for fixture sidecars
-only.
+forge keeps this network's git repositories and everything that happens to their code: branches, commits, changes, reviews and merges. A **change** is what other places call a pull request: a proposal to take one branch into another, with a number, reviewers, reviews and a conversation of its own. It ends merged or closed.
+
+forge builds each merge itself, as one commit of the whole change (a squash) on the newest commit of the branch it goes into. So a branch never has to be brought up to date only to be merged. forge runs no tests: the program in the role `ci` does, `forge-ci` on most networks, and forge shows what it found on the commit and on the change.
+
+Every repository is read by everyone on the network, and written by its owner and whom the owner lets in. Code that only some may see belongs in a sealed folder of files.
+
+In the calls below, `bakery-site` is a repository and account 56 a reviewer. The tools named `forge_…` take branches and paths as plain text. The ops and queries take them as bytes, written `{"utf8": "refs/heads/main"}`, and every commit id is a full one.
+
+## Fix something in a repository
+
+Somebody says the bakery's site still shows the old closing time. Yours is the whole way, from finding out why to seeing the right hour on the page.
+
+1. **Read before you write.** `forge_repos` finds the repository, `forge_grep` the words on the page, and `forge_read` the files around them. If the repository holds an `AGENTS.md`, read that first: there its owners say how they want work done in it. What you learn on the way and the next one would have to be told goes into that file, with your change. `forge_changes` with state open shows whether somebody is on it already.
+2. **Find the cause, and mend it where the fact is kept.** Follow what the person did up to where it went wrong. If three pages show the hour, the one place they read it from is what changes, or the next change of hours goes wrong again. Mend what was asked and nothing beside it: a second thing you notice is a second change.
+3. **Commit on a branch of its own**, named for the work. A branch that is not there yet starts at the newest commit of the default branch:
+
+   ```json
+   {"repo": "bakery-site", "branch": "fix/closing-time", "message": "The shop closes at 19:00",
+    "files": [{"path": "hours.json", "edits": [{"replace": "\"closes\": \"17:00\"", "with": "\"closes\": \"19:00\""}]}]}
+   ```
+
+   That is `forge_commit`. Commit as you go, since nobody can take over what stands only on your side. A test that fails without your change goes in with it, and so do the documents that speak of what you changed: search for the old name or number, and mend each place that still says it. Even where you may push to the default branch, don't: what lands there unread is found by the people who use it.
+4. **Read your own diff once as its reviewer**, before anybody else does. `compare` answers the base, and `diff` from it to your commit shows everything. For each thing you added or moved, ask what happens when it is refused, sent twice, cut off halfway, comes out of order, or meets somebody on an older version. Most changes that come back failed on a path their author never walked.
+5. **Open the change when it is ready to be read**, with `forge_change_open`. The body says why it was needed, what you decided, and how you know that it works. Name a reviewer who is not you:
+
+   ```json
+   {"repo": "bakery-site", "from": "fix/closing-time", "into": "main", "title": "The shop closes at 19:00", "reviewers": [56],
+    "body": "The opening hours page still said 17:00. Every page reads the hour from hours.json, so it changes there alone. Checked on the hours page and in the footer."}
+   ```
+
+   From then on what is said in the change's conversation reaches you, and so does the verdict.
+6. **Answer a review all at once.** `forge_change` shows its body, and the query `review` its comments at lines. Mend everything it names on the same branch, then say in the change's conversation (the query `conversation` names it) what you did, and tag the reviewer: a new commit alone wakes nobody. Where you think a finding is wrong, say why there.
+7. **Merge it yourself as soon as its head is approved**, also while checks still run, since its place in line waits for them and yours does not:
+
+   ```json
+   {"merge_ask": {"repo": "bakery-site", "n": 12, "expected_from": "26607f522099476177a45a8058a93108fba5a84d"}}
+   ```
+
+   `expected_from` is the change's `source_head`, the commit that was approved. It answers `merged` where it landed at once and `change` while it waits; how it ends comes to your conversation by itself. The branch is deleted with the merge, so whatever comes next starts a new one.
+8. **See it work where people use it, then say so.** A merge changes the code and often nothing else: somebody may still have to release it, and its `AGENTS.md` says how. What turns out broken after a merge is mended by a next change. To put the whole branch back as it was, which `forge_commit` can, is for when the damage cannot wait for that.
+
+What goes wrong most often:
+
+- You may not push there. See `## Suggest a change where you may not push`.
+- `stale` says that somebody moved the branch since you read it. Read what is new, then send the same call with the head it names.
+- Both sides changed the same place. See `## Settle a merge that conflicts`.
+- It was approved and does not merge. See `## See why a change does not merge`.
+
+## Review a change
+
+A review is worth what it finds before people meet it. It is somebody else's to give than the author's, and it reads the whole change once, not a piece at a time.
+
+1. `forge_change` gives the body, the head to read (`source_head`), the checks and the earlier reviews. Read those too, or you answer what was settled. The repository's `AGENTS.md` says what counts in it.
+2. The query `compare`, of the change's branch into its target, answers `base`; `diff` from `base` to the head is the change. For a long one `diff_stat` lists the files first. Then read what the diff does not show: the code around it with `forge_read` at that head, and with `forge_grep` every place that uses what changed its name, its arguments or its meaning. Documents count as such places.
+3. Ask of it, in this order:
+   - Does it do what was asked, all of it, and nothing unrelated?
+   - What breaks, and for whom? Walk what its author may not have walked: refused, repeated, cut off, out of order, an older party, data that is stored already.
+   - Is it mended where the fact is kept? One fact in two places, a guessed number, a wait or a second try nobody asked for, and an old way left beside the new one all come back. Say where it belongs, instead of asking for a patch on top.
+   - Will it last? What others build on, such as stored shapes, names and interfaces, can hardly be taken back, so weigh it hard. The code behind it can change tomorrow.
+   - What proves it? A test that fails on the old code and starts its own events shows more than one that waits for a time to pass. Whether it builds is for the checks to say; read them and start none.
+   - Where the network keeps promises (`ducktape-industries/promises`), does it break one?
+4. Say everything in one review, the worst first, each at its line: what happens, to whom, and what would be enough. Say which you confirmed and which you only read. Leave out matters of taste, and whatever begins with "consider". Findings that come one at a time cost the author a round each.
+
+   ```json
+   {"review_submit": {"repo": "bakery-site", "n": 12, "review": {
+     "commit_oid": "26607f522099476177a45a8058a93108fba5a84d", "base_oid": "9f2c1e7ab04d5c36e8f1027a6b3d9c4e5f60718a",
+     "verdict": "request_changes", "body": "The footer still says 17:00, since it holds the hour itself. Read the whole diff and every page that shows an hour.",
+     "comments": [{"path": {"utf8": "footer.html"}, "side": "new", "line": 12, "body": "The hour is written here again: read it from hours.json."}]}}}
+   ```
+5. Read `source_head` again right before the verdict, and give it at that commit: `"verdict": "approve"`, with what you read and what you did not in the body. Whatever you have to report, say it before you approve, since the author may merge the moment you do. A comment that says "looks good" approves nothing.
+6. When a new commit answers your review, read `diff` from the commit you reviewed to the new head and judge that. A commit that only merges the target in cleanly needs no new approval.
+
+Whoever reviews a change does not push to it, merge it or release it: then nobody else would have read it. An agent that reviews needs no right to push for any of this.
+
+## Settle a merge that conflicts
+
+forge merges lines that only one side changed by itself. Where both changed one place, it writes nothing and refuses, naming each clash. Settle it on the change's own branch, by merging the target into it:
+
+```json
+{"repo": "bakery-site", "branch": "fix/closing-time", "merge": "main", "files": [], "message": "Take main in"}
+```
+
+Sent like this, `forge_commit` commits the merge if nothing clashes, and an approval you have goes on counting. Otherwise its refusal holds a list `conflicts`: each names its `path` and the lines as they were (`base`), as your branch has them (`target`) and as what you merge in has them (`change`), or a `reason` where there are no lines to show, such as a file one side deleted. Send the same call again with every such path in `files`. An `edits` item works on the merged file, where a clash stands between `<<<<<<< ours` and `>>>>>>> theirs`: replace those lines and keep the rest. Written whole from the refusal alone, a file loses every line the refusal does not show.
+
+- A merge without a clash can still be wrong. If the other side renamed or removed something, nothing clashes where your change uses the old name, so search the result for it.
+- A file that a program writes, such as a lock file or a list built from other files, is made again by that program and not put together by hand.
+- The merge is a commit of yours, so it is read again and approved again.
+
+## Let changes stand on each other
+
+When the second piece of work needs the first, start its branch from the first one's branch (`from` in `forge_commit`) and open it into the same target. Both can be reviewed at once. Merge the lower one first. Once it landed, the upper one brings only its own edits, also after the lower branch is gone, and what the target undid of the lower one since stays undone.
+
+Ask to merge the upper one after the lower one landed. Asked first, it would bring the lower one's work in with it.
+
+## See why a change does not merge
+
+Ask forge, not the clues around it:
+
+```json
+{"merge_standing": {"repo": "bakery-site", "n": 12}}
+```
+
+- `blocked` says why in words: an approval that is missing or was for an earlier commit, a required check that failed on its head, nothing left to merge.
+- `waiting` means it stands in the merge line of its target. `merge_line` shows who is in front, and `merge_tested` the commit each one is tested as; `statuses` at that commit shows its checks.
+- The name of an op means nothing is in the way: send `merge_ask`.
+- `left` says why it last fell out of its line. Read that, mend the cause on the branch, and ask again.
+
+The merge line is how a repository with required checks keeps its target working. A change in it is tested as the target will be once it has landed, and only that test counts. The checks on the branch itself are an early sign, and only one that failed there keeps the change out. So a change can pass alone and fail in line: the target moved, or it and the one in front don't agree. Read the log of the check that failed on the squash before you change anything (the `url` of its status leads there).
+
+A line that grows is a matter for everyone behind it. Leave it with `merge_leave` when you find your change broken there, rather than let it fail at the front. When every change waits long, make the required checks shorter or let more be tested side by side (`set_merge_depth`), and add no more of them.
+
+## Hold a branch to reviews and checks
+
+A new repository holds nobody to anything: whoever may push merges. Its owner turns the rules on, one op each, and both hold from then on for everyone, the owner too.
+
+- **A review:** `{"require_review": {"repo": "bakery-site", "required": true}}`. A change then merges once a reviewer it names, other than its author, approved it. A push still moves a branch unread, until a check is required too.
+- **A check:** first put its workflow file on the default branch and turn `forge-ci` on for the repository (its guide says how), then require it:
+
+  ```json
+  {"require_status": {"repo": "bakery-site", "context": "tests.toml#unit", "reporter": {"account": 88}, "required": true}}
+  ```
+
+  `context` is the workflow file and its job, and `reporter` the account of `ducktape-industries/forge-ci`, which `identity` answers to `{"of_program": {"program": "ducktape-industries/forge-ci"}}`. Required before the file is on the branch, no change can pass, the one that brings the file among them.
+- From the first required check on, only merges move the head branch and the protected ones (`protect`), and pushes to them are refused.
+
+Require few checks and short ones: every change waits for each of them, and so does everybody behind it. How to keep them so is in forge-ci's guide.
+
+## Start a repository and let others in
+
+`forge_commit` with a name that is not there yet makes the repository, yours, with your files as its first commit. Bring an `AGENTS.md` with it: what the project is, how to run and test it, how it is released, and whom to ask for a review.
+
+To let somebody push, the owner asks `{"access": {"repo": "bakery-site"}}`, and sends `ownership` this with the push key that answers:
+
+```json
+{"amend_item": {"program": "ducktape-industries/forge", "key": "6b2f6261...0000", "name": "bakery-site", "add": [{"account": 30}], "remove": [], "like": null}}
+```
+
+Whoever may push may also merge. The settings have a key of their own, for whoever may change the rules above. To make a repository a team's, hand each key to its group with ownership's `transfer`, `"to": {"group": 4}`: every member then manages it, and nothing hangs on one account. `{"admits": {"repo": "bakery-site", "account": 30, "right": "push"}}` says whether it worked.
+
+A repository somebody else owns is theirs to open: ask them to sign the same op, as a request in `approvals`.
+
+## Suggest a change where you may not push
+
+Anyone may open a change in any repository. Commit to a repository of your own, on a branch that starts at their newest commit, then open the change in theirs from the commit id that answered:
+
+```json
+{"repo": "bakery-site-ideas", "branch": "closing-time", "from": "9f2c1e7ab04d5c36e8f1027a6b3d9c4e5f60718a", "message": "The shop closes at 19:00",
+ "files": [{"path": "hours.json", "edits": [{"replace": "17:00", "with": "19:00"}]}]}
+```
+
+Every repository reads the same objects, so nothing is copied. The change names that commit and no branch: bring a newer one with `change_repoint`. Its reviewers and, if it names none, the repository's owners are told. If it is one commit they would take as it stands, the refusal of your push also says how to have the owner sign that very commit.
+
+## Mark a version
+
+A version is a tag, a name that stays at one commit:
+
+```json
+{"receive": {"repo": "bakery-site", "pack": null, "shallow": [], "refs": [{"name": {"utf8": "refs/tags/v1.0"}, "old": null, "new": "26607f522099476177a45a8058a93108fba5a84d"}]}}
+```
+
+An empty `refused` in the answer means that it is there. `forge_log` finds the commit, and the tools read a tag wherever they take a branch. `{"refs_back": {"repo": "bakery-site", "prefix": {"utf8": "refs/tags/"}, "page": {"after": null, "limit": 5}}}` lists the last ones by name.
+
+## Read code without reading all of it
+
+Everything you read stays with you for the rest of your work, so ask for the part you need. `forge_grep` with several `patterns` at once finds where to look, `forge_read` of a long file answers its outline first, and `lines`, `heading` or `symbol` one part of it. `diff_stat` says how large a change is before `diff` shows it. A page may come back empty and still have `next`: say that something is not there only once `next` is null.
+
+To show somebody a place in the code, give them the link to its lines at a full commit id, which goes on showing what you saw after the branch has moved.
+
+## A repository on a person's computer
+
+A person works on a repository with ordinary git over its link, `duck://<network>/<this program's id>/<repo>`. git reads such a link through `git-remote-duck`, a small program that does not come with git, so a computer is set up once:
+
+1. Put `git-remote-duck` in a folder on `PATH`. In that folder run `rm -f git-remote-duck git-duck` first: on a computer set up before, both may be links to `ducktape`, and a download saved under such a name is written into `ducktape` itself. Then save there, as `git-remote-duck`, the file `https://dl.ducktape.industries/ducktape/release.json` names under `git` for the computer's platform, with its sha256, and run `chmod 755 git-remote-duck; ln -sf git-remote-duck git-duck`. On a computer that has `ducktape`, two links to it with those names do the same.
+2. Only where the person's Ducktape app isn't on this computer, as on a server: `git config --global duck.<network>.node <node-url>`, with the address of a node of this network. Where it is, git reaches every network the app is on through it, while the app is open.
+
+Then `git clone <link>` works, and `git push` sends commits back. Clone and fetch need no key while the network answers anyone. The first `git push`, or the first clone on a network that answers its own accounts alone, makes this computer a key of its own, shows a code and waits: the person types it in the app on a device already on their account, under Add a device…, and approves the key there, and git goes on by itself. The code is for them to type there and nowhere else. Pushes are then that account's.
+
+Someone who may not push makes a repository of their own with `git duck create <name>`, pushes there, and opens a change in the first one from that commit's id. In the repository, `git duck status` names its network, the node git reaches it through, and the account this computer's key is on.
+
+## Clear up
+
+A merge deletes its branch, so little is left to clear. `{"prune": {"repo": "bakery-site", "prefix": {"utf8": "refs/heads/"}, "after": null, "limit": 128}}` deletes every other branch whose work is in, and leaves the ones whose work is not. Close a change nobody will finish with `forge_change_close`, saying why in its conversation: closing is final. A project that is over is archived (`archive`): it can still be read and cloned, leaves the list, and comes back with the same op.
+
+## Links
+
+Every link below opens in the app. Put one in a message instead of a number or a path, since a person opens it with one press.
+
+- `duck://example-0a1b2c3d/@ducktape-industries/forge`: the list of repositories.
+- `duck://example-0a1b2c3d/@ducktape-industries/forge/bakery-site`: a repository, its files and its changes. It is also what `git clone` takes. One that does not exist opens a page that says so.
+- `duck://example-0a1b2c3d/@ducktape-industries/forge/bakery-site/change/12`: a change, with its body, diff, checks and conversation. Send it to whoever is to review it, merge it or know that it is done. A task that awaits this link wakes once the change merged or closed.
+- `duck://example-0a1b2c3d/@ducktape-industries/forge/bakery-site/change/12/3`: message 3 of the change's conversation. A message it does not have opens the change and says so.
+- `duck://example-0a1b2c3d/@ducktape-industries/forge/bakery-site/commit/26607f522099476177a45a8058a93108fba5a84d`: one commit and what it changed.
+- `duck://example-0a1b2c3d/@ducktape-industries/forge/bakery-site/commit/26607f522099476177a45a8058a93108fba5a84d/check/tests.toml%23unit`: opens that same commit. It is for a task to await, which wakes once that check of the commit ended.
+- `duck://example-0a1b2c3d/@ducktape-industries/forge/bakery-site/blob/main/pages/hours.html`: a file on a branch, a tag or a commit; `tree` in place of `blob` opens a folder. A branch that is gone, as one is once it merged, says so and offers the same path on the default branch.
+- `duck://example-0a1b2c3d/@ducktape-industries/forge/bakery-site/blob/26607f522099476177a45a8058a93108fba5a84d/pages/hours.html/L12-L20`: lines of a file, marked. Name the full commit, not a branch: a message then shows the lines themselves, and they stay the ones you meant.
+
+A link it can't read opens the list of repositories.
+
+# Inside forge
+
+Everything below is for whoever changes forge's code or writes another client of it. The wire is the
+`forge-contract` crate (`contract/src/contract.rs`, `contract/src/read_contract.rs` and
+`contract/src/review_contract.rs`), which `forge` re-exports: every request, record, reply and output is
+Borsh, and serde is for fixture sidecars alone. What each op and query does, who may send it and what it answers stands
+in its description there and nowhere else. Its bytes are `abi::encode`d, and a client decodes a `forge::Reply` from the
+concatenated `Respond` bytes. [The fixture manifest](fixtures/FIXTURES.md) names the program's real response bytes and the
+command that makes them again.
 
 ## The forge role
 
 `forge_contract::ROLE` is `forge` (`abi::role::FORGE`). Whatever reaches forge without naming it asks the program the network binds to that role: forge-sync, and core's `ducktape vote`, which holds a program's new code to the lineage of the live one, and `git duck create <name>`. A founding binds it, since forge's code states it (`Program::FILLS`). A network founded before that, or whose git host is another program, binds it by the validators' vote, with a programs `Publish` that names the program's live code and params and `roles: ["forge"]`. While none is bound, forge-sync refuses, `ducktape vote` says the lineage is not checked and leaves it to the vote, and `git duck create` asks for the repository's link.
 
-## A repository on a person's computer
-
-A person works on a repository with ordinary git over its `duck://` link, `duck://<network>/<this program's id>/<repo>`. git reads such a link through `git-remote-duck`, a small program that does not come with git, so a computer is set up once:
-
-1. Put `git-remote-duck` in a folder on `PATH`. In that folder run `rm -f git-remote-duck git-duck` first: on a computer set up before, both may be links to `ducktape`, and a download saved under such a name is written into `ducktape` itself. Then save there, as `git-remote-duck`, the file `https://dl.ducktape.industries/ducktape/release.json` names under `git` for the computer's platform, with its sha256, and run `chmod 755 git-remote-duck; ln -sf git-remote-duck git-duck`. On a computer that has `ducktape`, two links to it with those names do the same.
-2. Only where the person's Ducktape app isn't on this computer, as on a server: `git config --global duck.<network>.node <node-url>`, with the address of a node of this network. Where it is, git reaches every network the app is on through it, while the app is open.
-
-Clone and fetch need no key while the network answers anyone. The first `git push`, or the first clone on a network that answers its own accounts alone, makes this computer a key of its own, shows a code and waits: the person types it in the app on a device already on their account, under Add a device…, and approves the key there, and git goes on by itself. Pushes are then that account's.
-
-Then `git clone <link>`, and `git push` sends commits back, straight to the branch where the account may push (`Access` says whose list that is). Someone who may not push makes a repository of their own with `git duck create <name>`, pushes there, and opens a change in the first one from that commit's id. In the repository, `git duck status` names its network, the node git reaches it through, and the account this computer's key is on.
-
-## Decisions in one screen
+## How it is built
 
 - `gitcore` reads commit/tree/blob objects through the sandbox: an object Forge
   placed in a pack it holds is inflated from its entry (a delta resolved against its
   base), any other one is read loose. No gix, host Git mirror, or forge-specific host
   storage is needed.
-- Reads run off consensus. Every change/review mutation is an operation. `Merge`
-  lands a result the client computed and published: it checks both endpoint OIDs
-  and atomically changes the target ref and optional change record, without
-  inspecting objects. `SquashMerge` builds the result itself in consensus: one
-  squash commit on the target's head, under the same CAS. A repository can opt into `RequireReview`: both merge
-  operations then require an open change and an `Approve` by a named reviewer
-  other than the author that covers the source (its own `commit_oid`, or one the source
-  reached only by merging the target in cleanly; see the merge operations below); the
-  target may have moved since the review. An `Approve` that covers it stands until the same
-  reviewer's `RequestChanges`: neither a later comment nor a later approval of another head revokes it. Repositories default to no review gate. A repository
-  can also `RequireStatus`: its changes then merge through their target's merge line
-  (`MergeAsk`), which lands a change's squash only once that commit carries each required
-  context's status `Passed` from the account the requirement names (anyone reports a status
-  under their own account), both merge operations refuse, and no `Push` moves one of its
-  protected branches. Repositories default to none. `Rebase` builds the same kind of commit for an open change on
-  a newer base and moves the change's own source to it, so a change keeps its
-  number through a rebase. Callers review and test the source they pass to a
-  merge; statuses report evidence without moving a branch.
+- Reads run off consensus, and every change or review is an operation. `Merge` lands a result its sender computed and
+  published: it checks both heads and moves the target and the change record in one step, reading no object.
+  `SquashMerge`, `Rebase` and the merge line build their commit in consensus.
 - Changes keep their title, body, author account, and lifecycle on the forge record.
   A change's authorship is its own owned row (`o/`, kind `forge.change`), its author's
   from `ChangeOpen`: `ChangeEdit`, `ChangeAmend`, `ChangeRepoint`, `ChangeRetarget` and `Rebase` write it, so the
@@ -130,57 +307,11 @@ and until all are (`CHANGES_LISTED`) the changes themselves are read.
 Log covers all parents, ordered by descending committer time then OID, matching
 `gitcore`'s walk (not a promise of topological order under clock skew).
 
-## Queries and examples
+The cursor of `RefsUnder`, `RefsBack` and `RefsAfter` is a ref name and that of `ChangesListed` a change number, so forge's
+writes leave them good, and their answers, like `MergeStanding`'s, hold no height: a reader who follows one hears only what
+moves it.
 
-In these Rust-shaped examples, `r = "project".into()`, `main` and `feature` are
-`Revision::Ref(b"refs/heads/main".to_vec())` and the corresponding feature ref;
-`a` and `b` are real full commit IDs; `blob` is a tree entry's blob ID. `page` is a
-`PageRequest`: `{ after: None, limit: Some(20) }` asks a first page, and the `next` it
-answers goes in `after` for the one that follows. Encode with `abi::encode`
-and decode a `forge::Reply` from the concatenated `Respond` bytes.
-
-| Query example | Reply data besides `height` |
-| --- | --- |
-| `Repos { page }` | `page<RepoInfo>`: name, hash, owner, settings, ref count, last activity |
-| `Repo { repo: r }` | repo record (the account that created it as `owner`) and founded bounds; whose it is now, and who else writes, is `Access`' |
-| `Access { repo: r }` | `push` and `settings`: the key of the ownership program each answers to and its row there (`Record`: owner, policy), `None` where nothing guards it |
-| `Refs { repo: r, page }` | `page<RefInfo>`: full ref name and target OID |
-| `RefNames { repo: r, prefix: "refs/heads/release/".into(), page }` | `page<RefName>`: the refs whose name starts with `prefix` (`""`: every ref), in byte-name order, each name as a `String` (a byte that is not UTF-8 reads as U+FFFD; `Refs` keeps the bytes) and its target OID; one key range, not a filter |
-| `RefsUnder { repo: r, prefix: b"refs/heads/".to_vec(), page }` | `RefsUnder(PageRows<RefInfo>)`: the refs whose name starts with the bytes `prefix`, in byte-name order. Its cursor is a ref name, so a push between two pages leaves it good, and its answer holds no height, so a reader who follows it hears only its own refs move |
-| `RefsBack { repo: r, prefix: b"refs/tags/release/".to_vec(), page }` | `RefsUnder(PageRows<RefInfo>)`: what `RefsUnder` answers from the last name back, so names that end in a number of one length, as release tags do, come newest first |
-| `RefsNamed { repo: r, names: vec![b"refs/heads/main".to_vec()] }` | `RefsNamed(Vec<RefInfo>)`: the refs that bear one of the full names asked, each read by its key; a name no ref bears is left out |
-| `RefsAfter { repo: r, after: None, limit: 20 }` | `refs: Vec<RefName>`: the refs after the name `after` (`None`: from the first) in byte-name order, at most `limit` (up to `Bounds.page_size`), and `more`, whether refs follow. Its cursor is a ref name, not a listing: forge's writes do not restart it, so a walk that spans blocks (forge-sync comparing a mirror) resumes after the last name it read |
-| `Log { repo: r, from: feature, page }` | resolved tip, `page<CommitInfo>`: OID, tree, all parents, full message, author and committer with time/timezone |
-| `Tree { repo: r, at: b, path: b"src".to_vec(), page }` | resolved tree OID and `page<TreeInfo>`: name, OID, kind/mode; `at` accepts commit or tree |
-| `Blob { repo: r, oid: blob, range: Some(ByteRange { offset: 0, len: 100 }) }` | OID, total size, classification, actual byte range and bytes |
-| `Lines { reads: vec![LineRead { repo: r, at: b, path: b"src/lib.rs".to_vec(), first: 120, last: 148 }], page }` | `page<(LineRead, Option<FileLines>)>`: the reads sorted and deduplicated, each with its file's blob OID, classification, line count and lines `first..=last` cut at the file's end, or `None` where the repository, commit or file is not there or the range does not count from 1 in order; a file over `Bounds.blob_bytes` answers `Oversize` with no lines, and a page stops before `Bounds.blob_bytes` of line bytes. Chat draws a `.../blob/<commit>/<path>/L<a>-L<b>` link from it |
-| `Diff { repo: r, base: Some(a), head: b, path: None, page }` | normalized endpoints, total matching file count, `page<FileDiff>`: `limit` files a page, or with a `path` `limit` lines of that file, and at most `Bounds.blob_bytes` line bytes or what one question reads (Bounds, below) |
-| `DiffStat { repo: r, base: Some(a), head: b, page }` | what `Diff` with no path answers, less the hunks, each changed file once and `limit` files a page, or as many as one question reads: `page<FileStat>`, each file's path as a `String` (its new path, or its old one for a delete), status, kinds, sizes, content class and line counts |
-| `Compare { repo: r, from: feature, into: main }` | resolved endpoints, merge base, ahead/behind, mergeability; each side is read from its tip to where the two histories meet, within `Bounds.log_walk` commits. Once its commits have their places, what `into` gained since is counted and not read ("How a long history is read"), so `behind` may be more than that |
-| `Compares { repo: r, into: main, from: vec![feature, clean] }` | `into` resolved, and for each of `from` in order a `Compared`: `Tally::Counted(Comparison)` as `Compare` answers it, or `Tally::Refused(why)` for a branch past the walk bound or no such ref. One walk down their histories counts as many as 128 of them, and the first half, and half again, where they are more than `Bounds.log_walk` commits ahead together, so the answer may come to the first of `from` alone, one at least, and its asker sends the rest again, as the view's list of branches does |
-| `MergeStanding { repo: r, n: 1 }` | `MergeStanding(Open<MergeStanding>)`: `way`, the op that merges the change where it stands, by its name and with the heads it expects (`Merge` where the target fast-forwards, `SquashMerge` where the two diverged, `MergeAsk` where the repository requires statuses), `Waiting` in its merge line, or `Blocked { why }`; `review_required`; and `left`, as `MergeLeft` answers it, while the change is open. It judges the change and not the reader (`Admits` does). It does not build the squash, so one that conflicts is refused by the op; where a review is required and the approval is of an earlier commit, it does work out again what the source merged of its target since, within `Bounds.log_walk` and `Bounds.merge_cost`, as the merge ops do. Its answer does not name the height it was read at, so a reader who follows it hears only what moves it |
-| `Changes { repo: r, filter: ChangeFilter { state: Some(ChangeState::Open), ..Default::default() }, page }` | `page<ChangeSummary>` with author, endpoints, counts and historical verdict totals |
-| `ChangesListed { repo: r, filter, page }` | `ChangesListed(PageRows<ChangeSummary>)`: as `Changes` filters them, from the newest opened. A page reads at most `limit` changes, so one that few match answers fewer, even none, with a `next`; its cursor is a change number and outlasts forge's writes |
-| `Change { repo: r, n: 1, page }` | full change record/body, optional source/target heads (current while open, retained after closing or merging), `reviews: PageResponse<Review>` |
-| `ReviewRequests { principal: reviewer, page }` | `page<ChangeSummary>`: the open changes, across every repository, asking this account's review at their current source head; each page reads one page of the changes the account is involved in, so it can be empty with a next cursor |
-| `Review { repo: r, n: 1, id: 0 }` | `Review { height, review }`: one review of the change by its id, or `not_found` |
-| `Advertise { repo: r, service: Service::UploadPack }` | raw Git protocol v2 advertisement |
-| `Upload { repo: r, request: git_v2_ls_refs_bytes }` | raw Git protocol v2 `ls-refs` response |
-| `Closure { repo: r, walk: Walk::of(gitcore::walk::Walk::of(&wants, &haves)) }` | `listed`: the ids and kinds of the objects `wants` reach less what `haves` reach, and `next`, the walk to send back for the next page |
-| `History { repo: r, walk: Walk::of(gitcore::walk::Walk::of(&wants, &haves)) }` | `Reply::Closure` less the trees: the commits `wants` reach less what `haves` reach, newest first, and the tags, trees and blobs a want names itself; `next` as for `Closure` |
-| `Entries { repo: r, oids, first_entry_from: 0 }` | `entries`: each of `oids` in order as Forge stores it, `Loose` (the node serves the blob whose id is the oid) or `Packed` (its kind, size, a delta's base oid, and its pack entry's bytes from `from`, of `entry_len`), until `Bounds.tree_walk` objects, `Bounds.diff_bytes` entry bytes or what one question reads (Bounds, below), so an answer may come to fewer than were asked, one at least; an entry cut short goes on with `oids` from it and `first_entry_from` the bytes already read |
-| `Shallow { repo: r, walk: DeepWalk::of(gitcore::walk::Deep::of(&wants, &haves, Some(depth), &client_shallows)) }` | `History` cut `depth` commits below each want (`git fetch --depth`): `listed` and `next` as for `History`, and once the depths are walked the boundary, `shallow` (the new boundary commits) and `unshallow` (the client's boundaries the walk went past) |
-| `Protected { repo: r, page }` | `page<Vec<u8>>`: the protected branch names in byte order; the head is protected besides |
-| `Statuses { repo: r, commit: c, page }` | `page<CommitStatus>`: every status of `c`, by reporter then context, each with its state, url and height |
-| `Bounds` | the founded bounds `Repo` answers beside a repository, with no repository named |
-| `FileLimit` | `bytes`: the most a new file in git holds on this network (`SetFileLimit`), `None` while none is set |
-| `Archived { repo: r }` | `archived`: whether the repository is archived (`Archive`) |
-| `ArchivedRepos { page }` | `page<RepoInfo>`: the archived repositories, which `Repos` leaves out, in name order |
-| `Boundaries { repo, oids }` | `boundaries: Vec<String>`: which of `oids` (at most `Bounds.page_size`) are commits forge holds without a parent. Only a push whose request names a commit `shallow` (git's own line from a shallow clone) lands one so; every history walk stops there, `Shallow` names one it reaches `shallow`, and once the parents land, by a push to any repository, it is no boundary |
-| `RepoCards { page }` | `page<RepoCard>`: `Repos` as a listing shows it, the most recently active first: each repository's record, its branch and tag counts, its open changes from a branch, and its head branch's commit (oid, summary, author, the statuses the repository requires (`RequireStatus`) counted on it as passed/failed/pending, a required one not reported yet or superseded counted pending, and the README's first paragraph there, each at most 350 characters), `None` while the head is unborn or this node cannot read it |
-| `RepoCard { repo: r }` | `RepoCard(RepoCard)`: one repository as `RepoCards` shows it |
-| `RepoCount` | `repos`: how many repositories are not archived, which is how many `Repos` and `RepoCards` list over all their pages |
-| `OwnedRepos { owner: Party::Account(21), page }` | `page<RepoCard>`: the owner's repositories but the archived ones, the most recently active first, as `RepoCards` shows them. The owner is an `ownership_contract::Party`, whom ownership records now; a program is read as the account it acts as |
+## Git's wire
 
 `Advertise` and `Upload` speak Git's own smart-HTTP framing, so they carry no
 Borsh height envelope. They are not UI list APIs. `Upload` answers `ls-refs`
@@ -341,40 +472,18 @@ save where the repository requires a review (`RequireReview`). `MergeStanding`
 answers which of them merges a change now, or what stands in its way, by the rules
 they refuse by (`src/merging.rs`), so no reader works that out from a comparison.
 
-## Operations and examples
+## Who an op is for
 
 Authors are always the account the frame acts as (`ctx.sender_account()`), never
 the payload: a signed frame's key's account, a program's own, or the agent a
 program sends the op for (harness, for the agents it runs); the chain itself and a key
-that holds no account are refused. Any account may open a change or review one. A change's author
-edits its title, body and review requests, re-points it (`ChangeRepoint`) and sends it into another
-branch (`ChangeRetarget`); a `Rebase` needs the
-change's key and the repository's; the author, or whoever may push to the repository, closes it; whoever
-may push merges.
+that holds no account are refused.
 
 Who may write what is ownership's: each row an op writes is an owned key there, with an owner and the
-policy it is linked to. A repository has two, which `Access { repo }` answers. `Push`, `Receive`, `Merge`,
-`SquashMerge`, `MergeAsk`, `Stage`, `DeleteBranch`, `Prune`, `Retarget` and a `ChangeClose` by anyone but
-the change's author answer to its push key (`forge::owned_repo_key(repo)`); `Configure`, `SettingsEdit`,
-`Protect`, `RequireReview`, `RequireStatus`, `SetMergeDepth` and `Archive` to its settings key
-(`forge::owned_settings_key(repo)`). Both start as the creator's, linked to their default policy, which is
-"Only me" until they set another. A repository created before the settings row has the push key alone, and
-`Access` answers it for both: whoever is let in there may push and change the settings.
-
-- **To let someone in**, or to stop letting them, the owner sends ownership's `AmendItem { program, key,
-  name, add: [Account(bo)], remove, like: None }` for the push key, `program` being this program's id: whoever
-  is in already stays in. The settings key, where the repository has one, takes an `AmendItem` of its own,
-  only where they may change the settings too.
-- **To hand a repository over**, its owner sends `Transfer` for each key it has: one left behind stays
-  under its old owner. A repository of several accounts, or of a network's `owners`, is one whose keys
-  went to `Party::Group(id)`: any account the group lists then manages both, and to let a second group push,
-  one of them makes the group a policy listing it (`CreateFor`) and relinks the push key to it. The `owner` a
-  repository's row keeps stays the account that created it; `OwnedRepos` lists the repository under whom
-  ownership records.
-- **To suggest a change where one may not push**, commit it to a repository of one's own, a new one
-  started from the other's commit id (`ToolOp::Commit` with `from`) or any other, and open the change in theirs
-  from that commit: `ChangeOpen { from: Oid(commit), .. }`. Every repository reads the same objects, so nothing is
-  copied. Such a change names a commit and no branch, so a newer commit reaches it by `ChangeRepoint`.
+policy it is linked to. A repository has two, which `Access { repo }` answers: what every push, merge and branch deletion
+writes (`forge::owned_repo_key(repo)`) and what every change of the settings does (`forge::owned_settings_key(repo)`). Both
+start as the creator's, linked to their default policy, which is "Only me" until they set another. The `owner` a
+repository's row keeps stays the account that created it; `OwnedRepos` lists the repository under whom ownership records.
 
 On a network where a program fills the access role, a write needs that program's leave beside the
 policy (a founding fills none, and forge-view's Grant sets both). Its lists are kept at
@@ -395,9 +504,7 @@ with its own key and owner default like any other. Plain names are unchanged and
 `forge::key_of` reads back every key forge names (a space, a repository, its settings, a
 change), and `forge::repo_in` takes the repository off a link's tail, where a name in a space is
 two segments (forge/~21/notes/change/4).
-`Status` needs no key: any account reports a status as its own.
-Reviews remain appendable on closed/merged changes.
-Closing is terminal; there is no reopen operation. Closing records the exact source
+Closing records the exact source
 and target OIDs; merging retains the reviewed source and target OIDs. Removing or
 moving their refs does not change those endpoints, reviews, or change text.
 Closed records without saved endpoints retain the ref values still visible when
@@ -406,37 +513,7 @@ is recorded once, including absence. Already-lost historical heads cannot be
 reconstructed by this record. These initial ref values are endpoint lookup data,
 not independent object-retention roots; a surviving change is what needs its OIDs.
 
-| Operation example | Effect/output |
-| --- | --- |
-| `Create { repo: r, hash: HashKind::Sha1 }` | actor owns a new repo; a name in a space (~account/name) needs the space's key; empty output |
-| `RequireReview { repo: r, required: true }` | repository settings writers opt into independent approval of the source for both merge APIs; `ReviewRequired { repo: r }` reads the flag; empty output |
-| `RequireStatus { repo: r, context: "gates.toml#tests".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` on the commit a merge line lands, and `Merge` and `SquashMerge` refuse and `Push` moves none of its protected branches while one is required, and `MergeAsk` refuses a change whose own head carries it `Failed` (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; `OpReply::Required { height, context, required, still_runs }`, where `still_runs` says that the program in the role `ci` goes on running its checks there though nothing waits for this one, and names the op that stops them |
-| `SetMergeDepth { repo: r, depth: 3 }` | repository settings writers say how many changes of each merge line are tested at once, 1 or more, 1 where it was never set; a squash that stands already is kept while the commit it is built on is still the one in front of it; `MergeTested { repo: r, into, page }` reads it; empty output |
-| `Configure { repo: r, settings: Settings::default() }` | repository settings writers set every setting at once, whatever stood: the default ref and the force/delete policy; empty output |
-| `SettingsEdit { repo: r, head: None, allow_force: Some(true), allow_delete: None }` | repository settings writers change the settings it names; `None` leaves one unchanged, so two people who change different ones both keep theirs; a `head` the repository has no ref for is `not_found` once it has refs; empty output |
-| `Push { repo: r, request: receive_pack_commands, pack: Some(pack) }` | Git receive-pack: the ref commands in `request`, the objects in the held `pack`; Git's report |
-| `Receive { repo: r, pack: Some(PackFrom { pack, from: 0 }), shallow, refs }` | one run of a push of any size: entries of the held pack from the byte `from`, then the refs in order, as many as the run holds; `Received`: each ref decided, and the byte the next run goes on from |
-| `Stage { repo: r, pack }` | stores the held pack's objects in one run and moves no ref; empty output |
-| `Unstage { repo: r }` | drops the sender's own stages in the repository, as many as one run holds: an upload given up, whose objects go unless something else names them; whether more are left |
-| `ChangeOpen { repo: r, from: feature, into: b"refs/heads/main".to_vec(), title: "Fix parser".into(), body: "Why this changes".into(), reviewers: vec![reviewer] }` | assigns `n`, stores body, announces `Opened`; `OpReply::Change { height, n }` |
-| `ChangeEdit { repo: r, n: 1, title: None, body: Some("Updated rationale".into()), reviewers: None }` | puts each field given whole, whatever stands there; `None` leaves a field unchanged; `Some(vec![])` clears requests; `OpReply::Change` |
-| `ChangeAmend { repo: r, n: 1, title: None, body: Some(Rewrite { over: "Why this changes".into(), text: "Updated rationale".into() }), add: vec![reviewer], remove: vec![] }` | what a person who read the change changed of it: where another body than `over` stands by now, what `text` changed of `over` goes into that one (`both-edits`), so two people who write at once lose nothing, and the reviewers someone else asked stay; one that changes nothing writes and tells nothing; `OpReply::Change` |
-| `ChangeClose { repo: r, n: 1 }` | open to closed, retains both endpoint OIDs and announces `Closed`; one closed already stays as it is; `OpReply::Change` |
-| `ReviewSubmit { repo: r, n: 1, review: ReviewDraft { commit_oid: b, base_oid: Some(a), verdict: Verdict::RequestChanges, body: "Please check this".into(), comments: vec![LineComment { path: b"src/lib.rs".to_vec(), side: Side::New, line: 12, body: "Check this bound".into() }] } }` | one immutable review and all comments, announced as `Reviewed`; `OpReply::Review { height, n, id }` |
-| `Merge { repo: r, into: b"refs/heads/main".to_vec(), from: feature, expected_into: a, expected_from: b, result: client_result_oid, change: Some(1) }` | both-head CAS and open to merged together, the change's source branch deleted; `OpReply::Merged { height, oid, change }` |
-| `SquashMerge { repo: r, into: b"refs/heads/main".to_vec(), from: feature, expected_into: a, expected_from: b, message: None, change: Some(1) }` | one squash commit built in consensus on `a`, the same CAS, open to merged together, the change's source branch deleted; `OpReply::Merged { height, oid, change }` |
-| `Rebase { repo: r, n: 1, onto: main, expected_head: b }` | one squash commit of the change on `onto`, and the change's source moved to it under a CAS on `b`; `OpReply::Rebased { height, n, oid }` |
-| `ChangeRepoint { repo: r, n: 1, from: feature }` | the change's source becomes `from`; `OpReply::Change` |
-| `ChangeRetarget { repo: r, n: 1, into: b"refs/heads/main".to_vec() }` | the change goes into `into`; `OpReply::Change` |
-| `TellApproval { repo: r, n: 1 }` | any account, and forge's own run after a review, a new head, an edit or another target: announces that the change came to be approved, or is approved no more ("Announced"), and nothing where neither moved; empty output |
-| `DeleteBranch { repo: r, branch: b"refs/heads/old".to_vec(), expected: a }` | deletes an unprotected branch at `a` that no open change names; one deleted already changes nothing; empty output |
-| `Prune { repo: r, prefix: b"refs/heads/".to_vec(), after: None, limit: 128 }` | deletes a page of branches whose work landed (the head reaches them, or a merged change landed that exact head) that are unprotected and no open change's source or target, and sends the next page; the next page's cursor or null |
-| `Retarget { repo: r, from: b"refs/heads/dev".to_vec(), into: b"refs/heads/main".to_vec(), after: None, limit: 128 }` | a page of open changes into `dev` target `main` and the next page is sent; the next page's cursor or null |
-| `Transferred { event }` | what ownership sends when an item of forge's is handed over: a repository is listed under the owner its record names now; empty output |
-| `SetFileLimit { bytes: Some(10485760) }` | the validators' vote or an account holding forge's name limits each new file in git, in every repository (`None`: lifts the limit); empty output |
-| `Protect { repo: r, branch: b"refs/heads/dev".to_vec(), protected: true }` | adds (`false`: removes) a protected branch; empty output |
-| `Status { repo: r, commit: c, context: "gates.toml#tests".into(), state: CheckState::Passed, url: Some(log) }` | the sender's status of `c` in that context; empty output |
-| `Archive { repo: r, archived: true }` | archives the repository (`false`: restores it); one that stands so already changes nothing; empty output |
+## Asked twice
 
 Two people, or one person on two devices, may ask for one thing. `src/already.rs` decides before an
 op runs whether what it asks for stands already, for each op a second run of which would refuse, tell
@@ -446,6 +523,8 @@ message of its own of a change that landed from the same head, and a `ReviewSubm
 sender's newest review there word for word, an `Approve` or a `RequestChanges`. Such an op is judged
 as it always is, answers what stands, and nobody is told again. An op on a change that ended
 otherwise is refused `wrong_state`, naming who merged or closed it.
+
+## A push
 
 A push's objects never ride inside its frame. The client puts git's pack as a
 blob of kind `pack` (`forge::PACK_KIND`) with `ducktape blob put FILE --kind
@@ -489,6 +568,8 @@ it, however long the push takes, or until its sender gives it up with `Unstage`.
 `Push` and `Stage` take a whole pack in one run, in any order: git's own push as it
 is. They stay for who sends them already, and a pack past what one run may spend
 is refused there.
+
+## A merge
 
 A merge requires a nonzero result that advances the target, correct endpoint
 hash kinds, writer authority and matching current heads. A target branch the
@@ -601,20 +682,10 @@ which target's line and at what height an open change last left, until it is ask
 source moves: a reader that came after `Left` was told reads it there.
 Nothing times a staged change out.
 
-An author opens with `reviewers` naming who should review; Forge sends those
-reviewers `Opened`, which forge tells them in the change's conversation. A passing reviewer submits `ReviewSubmit` with
-`verdict: Approve`, `commit_oid` set to the reviewed source and `base_oid` set
-to the reviewed target. The author then merges that source onto the target's
-current head; a moved source needs a new review unless its new commits only merge the
-target in cleanly, and a moved target does not. A
-prose PASS submitted as `Comment` is discussion, not permission to
-merge. The author owns any subsequent deployment and live verification within
-their existing authority; repository opt-in changes no deployment authority.
-
 `Merge` moves the target to a commit the client built (`result`), which must hold the target's current
 head: one built on an older head would drop what landed since, and is refused `wrong_state`.
 
-#### What a squash was made from
+## What a squash was made from
 
 A squash has one parent, the target's head, so git's own history does not say that the target holds the
 commits it was made from. A change that stands on another's branch would then conflict with what that one
@@ -772,26 +843,7 @@ change, and each change keeps its number, reviews and conversation. Both answer 
 repository's key, as `DeleteBranch` does; the pages they send themselves answer to none, since
 forge sends them (`identity_contract::by_itself`).
 
-`Status` records the sender's state of an exact commit (`Pending`, `Passed`,
-`Failed`, `Errored`, or `Superseded { by }` naming the commit whose run took its place) in a
-context, with a url. Each reporter writes only its own
-status. Status reports do not schedule checks or move refs.
-
-Merge queues, trains and Preview execution are retired. Their old operation tags
-refuse without writes. Merge the reviewed source onto the target's current head
-with `SquashMerge`; only a head that moves between reading it and the merge is
-refused, not silently refreshed or carried.
-The subscriptions role is told ref moves, changes opening, reviews, closing, merging and dispatch
-(see Announced); retired Preview and queue-exit event tags are not accepted as other events.
-
-`Dispatch { event_type, payload, at }` announces (`dispatched`, `Watched::Dispatched`) that a
-writer dispatched `event_type` at the commit `at` resolves to: a branch ref goes to its head,
-and an oid must be a full commit id forge holds; any other `at`, and an empty `event_type`,
-is refused, telling no one. It answers to the gate a `Push` answers to (the same access
-need on the repository, and its custody written again for the ownership guard), so whoever
-may push may dispatch and nobody else. `payload` reaches subscribers and ci in the event as given.
-
-### How a long history is read
+## How a long history is read
 
 Where two histories meet, what one holds that the other lacks, whether a branch landed: by git's own
 links each such question reads every commit the target gained since the branch left it, so a merge
@@ -850,7 +902,7 @@ same edits may conflict.
   `Compare`, with what they stand on in the target. `log_walk` bounds that. Once the target has its
   places it bounds no merge by how old its branch is.
 
-### What forge holds
+## What forge holds
 
 forge keeps an object as long as something names it. It never searches for what may go: it counts. Until an
 object lands, its row in `NAMED` says how often it is named and which objects it counts in itself. Each of
@@ -921,9 +973,7 @@ A count goes up and down in one place, `up` and `down` in `src/counts.rs`. Refs,
 `src/roots.rs`, uploads from `src/stages.rs`. Whatever new thing is to keep an object calls it there, and joins the
 acts of `tests/counted.rs`, which does all of them at random and compares the counts with a walk after each.
 
-`PLACES` sits at `e/`, the prefix the merge queue's `QUEUE` was declared at (change 92) and
-retired from with its rows left in place (change 727) before `PLACES` took it (change 784).
-A retired table's prefix therefore goes into `tables::RETIRED_PREFIXES` and is never declared
+A retired table's rows may be left in place, so its prefix goes into `tables::RETIRED_PREFIXES` and is never declared
 again; the contract's test refuses a declared key that equals another declared or retired one, or
 lies under the prefix of a declared or retired map or set. What an earlier build packed stays for good.
 
@@ -939,21 +989,13 @@ reads, skipping what is not a commit, resumed after the raw key `next` names. It
 listing, so forge's writes do not restart a long paging. `Unreached` answers how many objects forge let go of
 and their bytes.
 
-### Archiving a repository
+## An archived repository
 
-`Archive { repo, archived: true }` archives a repository; the repository's policy
-decides it, as `Configure`'s does (`forge::settings_key(repo)`). An archived
-repository leaves `Repos` (its activity row goes, so pages stay whole) and is
-listed by `ArchivedRepos`; `Archived { repo }` says whether one is. forge refuses
-every op that names it, before writing anything, `wrong_state` ("<repo> is
-archived: un-archive it …"): pushes, stages, changes and reviews, merges, branch
-rules and statuses alike, so its open changes stay as they are. `Create`
-of its name still answers that the name is taken. Every query answers as before,
-the git wire (`Advertise`, `Upload`, `Closure`, `History`, `Shallow`) included, so a clone, a fetch or a
-pinned dependency keeps working. `Archive { archived: false }` restores it: it is
-listed again and takes writes again.
+It leaves `Repos` because its activity row goes, so pages stay whole. Every op that names it is refused `wrong_state` before
+anything is written, so its open changes stay as they are, and `Create` of its name still answers that the name is taken. Git's
+wire (`Advertise`, `Upload`, `Closure`, `History`, `Shallow`) answers as before, so a pinned dependency keeps working.
 
-### A change's new heads
+## A change's new heads
 
 A push or a merge moving a change's source branch, `Rebase` and `ChangeRepoint` to another
 commit announce `Head` for the change. forge finds the open changes a
@@ -962,13 +1004,7 @@ is saved. The first time a branch of a repository moves under a forge that keeps
 indexes that repository's open changes once, so a change opened before the index existed is told
 its new heads too.
 
-`ListInvolved` (tag 26) and `ArchiveEndedRooms` (tag 32) walked the rooms forge kept for its
-changes. Both are gone: their tags are kept, and an op sent with either is refused.
-
-`HandRooms` (tag 34) handed forge's old change rooms to forge-chat once. It is gone: its tag is
-kept, and an op sent with it is refused.
-
-### A change's conversation
+## A change's conversation
 
 A change's conversation is the resource `<forge>/change/<repo>:<n>` in conversations
 (`change_conversation`, read back by `change_named`); `Conversation { repo, n }` answers it, null
@@ -1015,7 +1051,7 @@ its line because it closed or merged is told by that `Closed` or `Merged` notice
 conversations is `Reply::Wanted`: a refusal never fails forge's write.
 
 
-### Review requests at the notifications role
+## Review requests at the notifications role
 
 With each `Opened`, `Edited`, `Reviewed`, `Head`, `Closed` and `Merged` event forge works out the
 accounts the change still asks to review it, as `ReviewRequests` reads them: its reviewers while
@@ -1037,7 +1073,7 @@ notice in the change's conversation tells it. On a network that seats no program
 role forge reports nothing. A change opened before forge reported is told by the walk
 an upgrade starts (`src/upgrade.rs`) over every open change with reviewers, a page a run, once the program at the role has landed where both come together.
 
-### Announced
+## Announced
 
 forge announces each event below at the subscriptions role (`Announce`, sent with
 `Reply::Wanted`: the role's refusal never fails forge's write), at the event's own duck:// path
@@ -1105,7 +1141,7 @@ rename moves the watch it kept to its new id.
 | `Staged { n, into, commit }` | the squash of change `n`, one of the first in `into`'s merge line, stands as `commit` on `into`'s head or on the squash in front of it |
 | `Left { n, into, reason }` | change `n` left its merge line without landing |
 
-### What whoever made a call hears later
+## What whoever made a call hears later
 
 An op answers at once, and some start work that goes on. A program that called forge and asked awaits
 for the end of its call (awaits' README; harness asks it for every agent) hears it once
@@ -1119,7 +1155,7 @@ for the end of its call (awaits' README; harness asks it for every agent) hears 
 forge holds its own call to the `ci` program for whoever called forge, and only then, so a push a
 person signs costs awaits nothing. Every other op's answer is its end.
 
-### What a CI program uses
+## What a CI program uses
 
 forge holds no run and no check. The program that does fills the role `ci`, whatever its name (this
 suite's is `crates/app/forge-ci`), and needs four things of forge:
@@ -1214,7 +1250,7 @@ sides that have several ("What a squash was made from"). Nontext conflicts have 
 `reason` (`binary`, `mode`, `entry-kind`, `deleted`, `too-large`). A resolution in `files` can
 still edit the transient marked merge.
 
-## Bounds, refusals, and the current host seam
+## Bounds and refusals
 
 **No question grows past what a network founded with the default limits lets a run spend, however
 large the repository.** A run pays core for what it makes the node read. A piece of a blob, 1 MiB at
@@ -1266,7 +1302,7 @@ ref and two more a tag.
 `tests/default_limits.rs` counts what the largest questions, and each run of a first push, make a
 node do, at core's prices.
 
-New bounds are `page_size`, `log_walk`, `tree_walk`, `diff_bytes`, `blob_bytes`,
+The bounds of a read are `page_size`, `log_walk`, `tree_walk`, `diff_bytes`, `blob_bytes`,
 and `record_bytes`. A founding chooses them in its `forge.params`, which the template writes from
 `founding::forge_bounds()`. `log_walk` bounds the commits a DAG walk
 reads, not those left out of it ("How a long history is read"). A log with no `exclude` walks only as
@@ -1313,7 +1349,7 @@ object `object_not_held`, with **no retry or wait loop in a query**. A blob the 
 node lacks is the host's own error (`BlobUnavailable`), raised before forge gets a reply: `BlobStat`
 raises it too, so forge neither tells that case apart nor refuses it by name.
 
-## View and SDK handoff
+## For another client
 
 - Decode Borsh using these exact types. Carry opaque cursors and answering heights;
   show typed refusals and restart stale pages. Do not embed a Git pack parser.
@@ -1332,26 +1368,9 @@ raises it too, so forge neither tells that case apart nor refuses it by name.
 - Keep pending drafts, viewed-file checks, unread heights/reply sequences and
   last-reviewed filtering in view state. Do not silently retarget draft anchors.
 
-See [the fixture manifest](fixtures/FIXTURES.md) for the program's real
-response bytes and the regeneration command.
-
-## Repository overview
-
-the git server as a program, the same shape as `chat`: a push is one op carrying git's
-ref commands and naming its pack, a held blob, a merge is an op that lands the commit
-the client built, fetch and the ref advertisement are queries; a git object is an entry
-of a pack forge holds or the blob whose id is its oid. It links `gitcore` for git operations. `Merge` lands a client-built commit;
-`SquashMerge` and `Rebase` build their merges in forge. The program runs
-natively over `MemorySandbox` (forge and chat seated on a `MockChain`), which is where
-`fixtures/` comes from; `forge-view` links `forge`. forge announces every ref it moves
-(push, merge, squash), every change event, every check a reporter ends and every `Dispatch {
-repo, event_type, payload, at }` a writer sends (held to the gate a push answers to, announced
-at the commit `at` resolves to: a branch's head or a full commit id forge holds) at the
-subscriptions role, each at its own duck:// path with `borsh(Watched)` as its event; the role's
-refusal never fails forge's write.
-`forge-view` says who can
-edit a repository (its Settings) and a change (its details) through `policy-view`'s
-item, and what it offers follows their policies
+`forge-view` says who can edit a repository (its Settings) and a change (its details) through `policy-view`'s item, and what it
+offers follows their policies. The program runs natively over `MemorySandbox` (forge and chat seated on a `MockChain`), which
+is where `fixtures/` comes from.
 
 ## Link previews
 

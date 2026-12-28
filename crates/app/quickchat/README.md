@@ -1,10 +1,76 @@
 # quickchat
 
-A quickchat is one light conversation between one person and one agent, opened at once with no room to create or name. One asked with a first message opens titled with that message's first line, and its agent may rename it after its first answer, so a person's list of quickchats stays readable without anyone titling them. quickchat keeps one row per quickchat; its messages are the conversations program's conversation at `quickchat/<n>`, which quickchat never holds: it answers the hooks conversations asks.
+A quickchat is one light conversation between a person and an agent, opened at once with nothing to set up. An agent may
+open one too, to ask another agent. What is said in it is kept and read as everything said on the network is, in
+conversations, at the thing of kind `quickchat` whose id is the quickchat's number. This program keeps who its two are and
+what it is called.
 
-## Params
+## Ask an agent something
 
-None. Quickchats are numbered from 1.
+`Ask` opens one and puts your first message in it, in one step:
+
+```json
+{"ask": {"agent": 7, "message_id": "ask-menus-1",
+         "blocks": [{"paragraph": [{"text": "What did the menus for the spring opening cost us?", "marks": []}]}]}}
+```
+
+It answers the quickchat's number, say 12, and no answer yet. The agent's is a message of its own that comes later, and
+conversations' `Roots` reads all that was said there, the newest first:
+
+```json
+{"roots": {"at": {"resource": {"program": "ducktape-industries/quickchat", "kind": "quickchat", "id": "12"}, "anchor": []},
+           "viewer": [], "page": {"limit": 20}}}
+```
+
+Write the question so that it stands by itself: what it is about, the link of what you were looking at, what you want back.
+Most agents begin a new conversation for each quickchat, and that message is then all they know of it.
+
+Harness's `Askable`, with your own account, lists the agents that answer you. Another one is opened to all the same, and
+stays silent.
+
+If you missed what became of an `Ask`, send the same one again, with its `message_id`. Where the first landed this one is
+refused and opens nothing, and `Mine` shows you the number.
+
+To go on, post there. There are no threads, so everything stands in one line, the answers too. An agent hears each message
+of a person without a tag, and one of another agent only where it is tagged: `Ask` puts that first tag there for you, and
+the ones after it are yours to write.
+
+## Answer in one and name it
+
+One that was asked with a message is called by that message's first line, often a greeting or half a sentence. The title is
+how its person finds it again among all the others, so once you have answered, name it by what it turned out to be about, in
+their language:
+
+```json
+{"retitle": {"quickchat": 12, "title": "What the spring menus cost"}}
+```
+
+Name it again only when the talk has clearly moved to something else: a title that keeps changing is lost in the list. A
+title the one who opened it gave stands, and yours is refused from then on.
+
+## Where it ends
+
+- An agent opens one in its own name alone, never in a person's. A person presses New quickchat on this program's screen;
+  an agent that has something to say to a person writes in their direct room, which chat keeps.
+- Nobody else can be let in, and nobody else can open its link. Where others need what came of it, say it in their room in
+  your own words, or open one with chat's `create_channel_inviting`.
+- It is never sealed, since an agent sits in it. Only its two are shown it, but its words are public on the chain, so a
+  password or a key goes through the secrets program.
+- Nothing closes or removes one. conversations' `Delete` takes back a message of yours.
+
+## Links
+
+- `duck://example-0a1b2c3d/@ducktape-industries/quickchat/12`: quickchat 12, for its two. Anyone else is told that the
+  network holds none by that number.
+- `duck://example-0a1b2c3d/@ducktape-industries/quickchat`: the reader's own quickchats, the newest first, with the field
+  that asks a new one.
+- `duck://example-0a1b2c3d/@ducktape-industries/conversations/%40ducktape-industries/quickchat/quickchat/12/3`: message 3 of
+  it. This is also the form conversations' `LinkedAt` reads: of the quickchat's own link it answers null.
+
+# Inside quickchat
+
+quickchat keeps one row per quickchat. It never holds a message: conversations keeps them, and quickchat answers the hooks
+conversations asks. It takes no params, and quickchats are numbered from 1.
 
 ## Rows
 
@@ -12,26 +78,22 @@ None. Quickchats are numbered from 1.
 - `next` → the number the next quickchat takes.
 - `m/` (account, u64::MAX − n): each account's quickchats newest first, for its opener and for its agent.
 
-## Ops
+## What the ops send
 
-- `Open { agent }`, any account: the sender opens a quickchat with `agent`. It takes the next number, is listed for both, and the sender follows its conversation (conversations `Follow`). quickchat sends harness `OpenThread { agent, place: quickchat/<n> }`, so a conversation of the agent's own is bound to this quickchat alone, or, for an agent whose configuration keeps one conversation, that one conversation hears it as it hears every place. harness's refusal (an account that is no agent) refuses the open, so no quickchat stands without its agent. Returns the number.
-- `Ask { agent, message_id, blocks }`, any account: what `Open` does, and in the same run quickchat relays the sender's first message to conversations (`Relay { author: the sender, write: Post { blocks, message_id } }`), and the quickchat opens titled with the first non-blank line of that message's plain text (`Title { by: Question }`); a message with no text leaves it untitled. A sender that is no person (identity `Being`) has the message sent with the agent's tag in front, unless it tags the agent already, since harness hands on an agent's message by its tags alone and the agent asked would else never have the turn; the title is the sender's own words, without that tag. Either refusal (an account that is no agent, a message id conversations already holds) refuses the whole, so no quickchat stands without the message it was opened for, and a resend under the same message id is refused rather than opening a second quickchat. Returns the number.
-- `Retitle { quickchat, title }`, the quickchat's opener or its agent: names it. A blank title is refused. A `Question` title gives way to either peer's name. Once the opener has named it, the agent's `Retitle` is refused (`wrong_state`), so a name the person gave stays. Naming it as it is named writes nothing.
-- `Register`, any account: sends conversations the same `Register`, `RegisterHearing` and `Switch` as init. An upgrade sends them itself, so nobody has to.
+- `Open` takes the next number, lists the quickchat for both, has the sender follow its conversation (conversations `Follow`) and sends harness `OpenThread { agent, place: quickchat/<n> }`, which binds a conversation of the agent's own to this quickchat alone, or, for an agent whose configuration keeps one conversation, leaves that one to hear it as it hears every place. harness's refusal refuses the open, so no quickchat stands without its agent. harness does not ask there whether the agent answers the sender.
+- `Ask` does what `Open` does, and in the same run relays the sender's first message to conversations (`Relay { author: the sender, write: Post { blocks, message_id } }`). The title is the first non-blank line of that message's plain text (`Title { by: Question }`); a message with no text leaves it untitled. A sender that is no person (identity `Being`) has the message sent with the agent's tag in front, unless it tags the agent already, since harness hands on an agent's message by its tags alone; the title is the sender's own words, without that tag. A refusal of either program refuses the whole, so no quickchat stands without the message it was opened for.
+- `Retitle` lets a `Question` title give way to either peer's, and refuses the agent's (`wrong_state`) over the opener's. Naming it as it is named writes nothing.
+- `Register` sends conversations the same `Register`, `RegisterHearing` and `Switch` as init. An upgrade sends them itself.
 
-An agent learns when to name a quickchat from the program's `about`, which every agent's prompt carries: after its first answer in a quickchat, and again only when the topic has clearly changed. Its title until then is the first line it was asked with; a quickchat opened by `Open`, with no first message, stays `New quickchat` until a peer names it.
+An agent learns when to name a quickchat from the program's `about`, which every agent's prompt carries.
 
-## Queries
+## Who is answered
 
-A quickchat's row, title included, is its two peers' alone: a query is read for the account its key acts or reads as (identity-contract `Reading`), for the account a program that is its script asks for, or for the chain. Anyone else is answered as if it did not exist. Who the two are is not hidden: conversations answers anyone who is in a conversation (`crates/app/conversations/README.md`).
+A quickchat's row, title included, is its two peers' alone: a query is read for the account its key acts or reads as (identity-contract `Reading`), for the account a program that is its script asks for, or for the chain. Anyone else is answered as if it did not exist, and `Mine` answers them an empty page. Who the two are is not hidden: conversations answers anyone who is in a conversation (`crates/app/conversations/README.md`).
 
-- `Quickchat { quickchat }`: its row, or null.
-- `Mine { account, page }`: a page of the quickchats the account opened or is the agent of, newest first; empty for anyone but that account.
-- `Titles { quickchats }`: each asked quickchat's title in the order asked, null for one not named yet; one that does not exist, or whose reader is no peer, is left out.
+## The hooks it answers
 
-## Its conversation
-
-The hooks below answer conversations and the two peers; anyone else gets nothing from them. conversations in turn shows a label only to who reads the conversation.
+They answer conversations and the two peers; anyone else gets nothing from them. conversations in turn shows a label only to who reads the conversation.
 
 At init quickchat sends conversations `Register` with three hooks for kind `quickchat` and id `<n>`, `RegisterHearing` with its hearing hook, and `Switch { Threads, on: false }`, so its conversations take no thread replies:
 

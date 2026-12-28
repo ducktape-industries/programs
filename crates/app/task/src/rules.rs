@@ -43,9 +43,11 @@ pub(crate) fn stamp(ctx: &ExecCtx) -> Result<Stamp, Error> {
 }
 
 pub(crate) fn stored(ctx: &QueryCtx, task: TaskId) -> Result<TaskRow, Error> {
-    TASKS
-        .get(ctx, &task)?
-        .ok_or_else(|| not_found(format!("there is no task {task}")))
+    TASKS.get(ctx, &task)?.ok_or_else(|| {
+        not_found(format!(
+            "there is no task {task}: Search finds one by a word of its title"
+        ))
+    })
 }
 
 pub(crate) fn newest_first(task: TaskId) -> TaskId {
@@ -416,7 +418,7 @@ pub(crate) fn hand(
     let task = stored(ctx, id)?;
     if task.status.is_finished() {
         return Err(wrong_state(format!(
-            "task {id} is {:?}: a finished task is handed to no one",
+            "task {id} is {:?}: a finished task is handed to no one. Set it Active first (SetStatus) if its work goes on, or open a new one that links it",
             task.status
         )));
     }
@@ -558,7 +560,7 @@ pub(crate) fn wait(
     let task = stored(ctx, id)?;
     if task.status.is_finished() {
         return Err(wrong_state(format!(
-            "task {id} is {:?}: a finished task waits on nothing",
+            "task {id} is {:?}: a finished task waits on nothing. Set it Active first (SetStatus) if its work goes on, or open a new one that links it",
             task.status
         )));
     }

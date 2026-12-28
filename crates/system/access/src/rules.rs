@@ -189,7 +189,7 @@ fn owner_setting(ctx: &ExecCtx, program: &ProgramId, key: &str) -> Result<Option
     let owns = owner.as_ref().is_some_and(|owner| actor.contains(owner));
     if !owns {
         return Err(unauthorized(format!(
-            "only the owner of {key} in {program}, or {program} itself, sets its list"
+            "only the owner of {key} in {program}, or {program} itself, sets its list: Resource answers whose it is, to ask through approvals"
         )));
     }
     Ok(owner)
@@ -201,7 +201,11 @@ fn known(ctx: &QueryCtx, list: &Ownership) -> Result<(), Error> {
     for number in list.accounts() {
         match ctx.query::<Query, Reply>(&identity, &Query::Profile { number })? {
             Reply::Profile(Some(_)) => {}
-            Reply::Profile(None) => return Err(not_found(format!("account {number}"))),
+            Reply::Profile(None) => {
+                return Err(not_found(format!(
+                    "there is no account {number}: identity's Named finds one by its name"
+                )));
+            }
             other => return Err(unexpected_reply(&identity, "Profile", &other)),
         }
     }
@@ -213,7 +217,11 @@ fn known(ctx: &QueryCtx, list: &Ownership) -> Result<(), Error> {
             },
         )? {
             Reply::Number(Some(_)) => {}
-            Reply::Number(None) => return Err(not_found(format!("program {program}"))),
+            Reply::Number(None) => {
+                return Err(not_found(format!(
+                    "there is no program {program}: programs' Programs lists what runs"
+                )));
+            }
             other => return Err(unexpected_reply(&identity, "OfProgram", &other)),
         }
     }

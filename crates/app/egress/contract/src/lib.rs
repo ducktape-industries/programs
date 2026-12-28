@@ -238,25 +238,25 @@ mod query {
         #[tool_query(description = "The open requests elected to a node, by its key, a page at a time in the order they were made.", example = crate::tools::assigned)]
         Assigned { key: Vec<u8>, page: PageRequest },
         #[ask(Reply::Request(Option<RequestRow>))]
-        #[tool_query(description = "One open request, or null once it is over. expiry names the scheduled run that would end it, or the largest number when its caller named no wait.", example = crate::tools::request)]
+        #[tool_query(description = "One open request by its number, or null once it is over. expiry names the scheduled run that would end it, or the largest number where its caller named no wait.", example = crate::tools::request)]
         Request { id: u64 } = 2,
         #[ask(Reply::Service(Option<RegisteredService>))]
-        #[tool_query(description = "One registered service: its owner (the party ownership records as its row's owner, which a Transfer moves; for a row ownership never recorded, the account that registered it), the nodes assigned to it and the block it was registered, or null.", example = crate::tools::service)]
+        #[tool_query(description = "One registered service: its owner, the nodes assigned to it and the block it was registered, or null. The owner is whom ownership records for its row, which a Transfer moves.", example = crate::tools::service)]
         Service { name: String } = 4,
         #[ask(Reply::Services(PageResponse<RegisteredService>))]
-        #[tool_query(description = "Every registered service, a page at a time.", example = crate::tools::services)]
+        #[tool_query(description = "The names this network has for outside systems, a page at a time, each with its owner. Look here before you ask somebody for an address.", example = crate::tools::services)]
         Services { page: PageRequest },
         #[ask(Reply::Sender(Option<AccountNumber>))]
         #[tool_query(description = "The account an open request was sent as, or null.", example = crate::tools::sender)]
         Sender { id: u64 },
         #[ask(Reply::Endpoint(Option<Endpoint>))]
-        #[tool_query(description = "A service's endpoint: the code id it names, the grants a node's egress placement needs to answer it and the base its requests go under, or null for none, which no node answers. http has none: its requests name their own url.", example = crate::tools::endpoint)]
+        #[tool_query(description = "Where a service's requests go: its base, the grants a computer must lend to answer it and the code it names, or null while it has none, and then no computer answers it. http has none, since its requests name their own url.", example = crate::tools::endpoint)]
         Endpoint { service: String },
         #[ask(Reply::ServingPage(PageResponse<Vec<u8>>))]
-        #[tool_query(description = "The nodes that may answer a service now, by key, a page at a time: each runs egress on halo with every grant the service's endpoint needs (for http, the http grant), and is admitted by its Servers or named by its Assign list (the vote's for http, relay and crosspond), and its halo terms take at least one account. A node whose terms name the accounts that may call it answers those alone (halo Terms). Read from halo as it is asked, so it is always where egress runs now. A page may hold fewer keys than its limit and still have next.", example = crate::tools::serving_page)]
+        #[tool_query(description = "The computers that may answer a service now, by key, a page at a time: ask it for http to see whether the public web is on, and which computers carry it. Each runs egress with the grants the service needs, is let in by its Servers or its Assign list, and takes requests from at least one account; a computer whose terms name accounts answers those alone (halo Terms). Read from halo as it is asked. A page may hold fewer keys than its limit and still have next.", example = crate::tools::serving_page)]
         ServingPage { service: String, page: PageRequest } = 9,
         #[ask(Reply::Servers(Option<Servers>))]
-        #[tool_query(description = "Who may serve a service: nobody, anyone, or the keys whose identity account an ownership policy admits; null for a service still on its Assign key list (Service's nodes), whose nodes may all have left egress: ServingPage names those that answer now. A service with neither answers anyone while it has an endpoint (any node that runs egress with the grants it needs) and nobody while it has none, as relay and crosspond do until the vote sets them. http takes no endpoint, so with neither it is nobody; a new network starts it at anyone. Refused for a name not registered, but for http, relay and crosspond.", example = crate::tools::servers)]
+        #[tool_query(description = "Who may answer a service: nobody, anyone, or the keys whose account an ownership policy admits; null where an Assign list says it (Service's nodes), some of whose nodes may have left egress: ServingPage names those that answer now. A service with neither is answered by any computer that runs egress with the grants it needs once it has an endpoint, and by nobody before. http takes no endpoint, so with neither it is nobody; a new network starts it at anyone. Refused for a name nobody registered, but for http, relay and crosspond.", example = crate::tools::servers)]
         Servers { service: String },
         #[ask(Reply::Injects(Vec<Inject>))]
         #[deprecated(

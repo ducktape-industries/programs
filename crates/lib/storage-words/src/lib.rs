@@ -73,27 +73,27 @@ pub struct Place {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = later, description = "The owner of a node sets the place this program keeps bodies in there: every field Form names. One that Form calls secret is sealed to the node's key, which the app's Nodes screen does as the owner types it there: never ask for one in a message, which all can read. Every other, such as a folder's name, is written in this op as plain, so where Form names no secret nobody goes to a screen: send the op, and where the node is someone else's the refusal says whom to ask to sign it. A field left out keeps what it was set to before. The placement tries the place and says its label or why it does not work; settings changed later must lead to the same place, and no settings at all try it again. Ends when the placement has tried them, or when newer settings or a drop take their place first.", example = crate::examples::set)]
+    #[tool_op(ends = later, description = "The owner of a node sets the place this program keeps files' contents in there. Which settings there are differs by kind, so read Form first: a folder's one is folder, a bucket's are address, bucket, key_id and secret_key. One that Form calls secret comes sealed to the node's key, which the app's Nodes screen does as the owner types it there: never ask for one in a message, which all can read. Every other comes plain, so where Form names no secret nobody goes to a screen: send the op, and where the node is someone else's the refusal says whom to ask to sign it. A field left out keeps what it was set to before. The placement tries the place and says its label or why it does not work; settings changed later must lead to the same place, and no settings at all try it again. Ends when the placement has tried them, or when newer settings or a drop take their place first.", example = crate::examples::set)]
     Set {
         node: Vec<u8>,
         settings: Vec<(String, Setting)>,
     } = 0,
     #[tool_op(ends = at_once, description = "The owner of a node drops its place's settings and label. What the place has stays there. Refused while the network's list has it, which is the validators' to change first.", example = crate::examples::drop_place)]
     Drop { node: Vec<u8> } = 1,
-    #[tool_op(ends = at_once, description = "A node's placement says what it found with the settings of this sha256: the label written in the place, or why it does not work.", example = crate::examples::tried)]
+    #[tool_op(ends = at_once, description = "Sent by a node's own placement, never by an account. It says what it found with the settings of this sha256: the label written in the place, or why it does not work.", example = crate::examples::tried)]
     Tried {
         settings: [u8; 32],
         label: Option<Label>,
         why: Option<String>,
     } = 2,
-    #[tool_op(ends = at_once, description = "A node's placement says why it stopped, or null as it starts working; the program carries it to blobs. Only the node the network lists this label on.", example = crate::examples::stand)]
+    #[tool_op(ends = at_once, description = "Sent by a node's own placement, never by an account. It says why it stopped, or null as it starts working; the program carries it to blobs. Only the node the network lists this label on.", example = crate::examples::stand)]
     Stand {
         label: Label,
         stopped: Option<String>,
     } = 3,
-    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed: opens this program's lane on halo and offers its kind of storage on blobs, as a network that publishes it gets by itself.", example = crate::examples::offer)]
+    #[tool_op(ends = at_once, description = "Goes on by itself as a network takes this program, so nobody has to send it: opens its lane on halo and offers its kind of storage on blobs. Any account, or a node an account claimed.", example = crate::examples::offer)]
     Offer = 4,
-    #[tool_op(ends = at_once, description = "halo has the scheduler send this the block after a node stops running this program: where the network keeps files there, blobs hears that the storage stopped, and once the computer is off halo's list, gone for good, the place's settings and label go with it. A node that still runs the program changes nothing. Any account, or a node an account claimed, may send it: it reads halo for all of it. limit is halo's page, and one node has one place.", example = crate::examples::lost)]
+    #[tool_op(ends = at_once, description = "Goes on by itself, so nobody has to send it. halo has the scheduler send this the block after a node stops running this program: where the network keeps files there, blobs hears that the storage stopped, and once the computer is off halo's list, gone for good, the place's settings and label go with it. A node that still runs the program changes nothing. Any account, or a node an account claimed, may send it: it reads halo for all of it. limit is halo's page, and one node has one place.", example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 } = 5,
 }
 

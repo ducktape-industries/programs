@@ -8,7 +8,7 @@ use conversations_contract::Resource;
 use identity_contract::PageRequest;
 use ownership_contract::{self as ownership, Policy, Writers};
 use program::{Ask, Interface};
-use starting_team::{ONBOARDING, Reader, Setting};
+use starting_team::{Model, ONBOARDING, Reader};
 
 use super::call::{self, Batch};
 use super::network;
@@ -82,12 +82,8 @@ async fn seat_newcomers(port: &impl Port, batch: &mut Batch) -> Result<(), Refus
     Ok(())
 }
 
-pub async fn set_up(
-    port: &impl Port,
-    founder: u64,
-    setting: &Setting<'_>,
-) -> Result<Team, Refused> {
-    let plan = starting_team::plan(&Network(port), setting).await?;
+pub async fn set_up(port: &impl Port, founder: u64, model: &Model) -> Result<Team, Refused> {
+    let plan = starting_team::plan(&Network(port), model).await?;
     if let Some(team) = standing(port, founder).await? {
         let mut batch = Batch::default();
         batch.extend(rewriting(port, &plan.files, team.policy).await?);

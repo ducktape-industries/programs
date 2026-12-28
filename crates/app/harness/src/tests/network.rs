@@ -837,7 +837,7 @@ fn the_model_finds_a_program_unfolds_one_op_and_sends_its_example_edited() {
         (
             "d_roots",
             "network_schema",
-            json!({ "program": ::conversations::PROGRAM, "query": "roots" }),
+            json!({ "program": ::conversations::PROGRAM, "query": "Roots" }),
         ),
         (
             "d_commit",
@@ -971,7 +971,7 @@ fn a_variant_the_program_lacks_or_a_mixed_ask_is_refused_with_what_there_is() {
     assert!(
         variant.starts_with(code::INVALID_INPUT)
             && variant.contains(&format!(
-                "program {} has no op Shout; its ops are ",
+                "program {} has no op shout; its ops are ",
                 chat::PROGRAM
             ))
             && variant.contains("create_channel"),

@@ -67,7 +67,7 @@ impl Reader {
         match self.sees(ctx, change)? {
             true => Ok(()),
             false => Err(unauthorized(format!(
-                "change {} is read by its recipient and by the program whose object it is about: you are neither",
+                "change {} is read by its recipient and by the program whose object it is about: you are neither, so ask that program about the object itself",
                 change.seq
             ))),
         }

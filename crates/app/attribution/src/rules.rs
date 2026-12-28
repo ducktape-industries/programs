@@ -89,16 +89,20 @@ fn well_formed(report: &Report) -> Result<(), Error> {
     };
     if !actor_named {
         return Err(invalid(
-            "an actor is a live account, a key, a program, the system or a foreign user",
+            "name who acted: an account other than 0, a key, a program or the system",
         ));
     }
     let mut seen = BTreeSet::new();
     for relation in &report.relations {
         if relation.recipient == 0 {
-            return Err(invalid("a recipient is a live account"));
+            return Err(invalid(
+                "account 0 is nobody: give each relation the number of the account it concerns",
+            ));
         }
         if unnamed(&relation.reason) {
-            return Err(invalid("a defined reason has a name"));
+            return Err(invalid(
+                "a defined reason needs a name, like thread in {\"defined\": \"thread\"}",
+            ));
         }
         let distinct = seen.insert((relation.recipient, relation.reason.clone()));
         if !distinct {
@@ -258,7 +262,7 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
         .is_some_and(|previous| report.revision <= previous.revision);
     if reported {
         return Err(stale(format!(
-            "{program}/{}/{} was already reported at revision {}: read the latest revision before reporting a newer one",
+            "{program}/{}/{} was already reported at revision {} or later: give a revision above the last one",
             source.object.kind(),
             source.object.id(),
             report.revision
@@ -349,7 +353,9 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
 
 pub(crate) fn index_notices_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     if limit == 0 {
-        return Err(invalid("a notices walk reads at least one change"));
+        return Err(invalid(
+            "a page of 0 reads nothing: give a limit of 1 or more",
+        ));
     }
     let after = match NOTICE_WALK.get(ctx)? {
         Some(Walk::Done) => {
@@ -578,7 +584,7 @@ pub(crate) fn received(ctx: &ExecCtx, through: u64) -> Result<(), Error> {
     let past_the_newest = through > newest;
     if past_the_newest {
         return Err(invalid(format!(
-            "change {through} is past the newest change, {newest}"
+            "change {through} is past the newest change, {newest}: give the number of the last notice this device showed"
         )));
     }
     let held = RECEIVED.get(ctx, &account)?.unwrap_or(0);
@@ -602,7 +608,7 @@ pub(crate) fn read(ctx: &ExecCtx, after: u64, reads: Vec<SealedRead>) -> Result<
     let account = ctx.sender_account()?;
     let named: BTreeSet<&[u8; 32]> = reads.iter().map(|read| &read.place).collect();
     if named.len() < reads.len() {
-        return Err(invalid("each place is named once"));
+        return Err(invalid("a place stands twice in reads: name each once"));
     }
     let mut replaced = Vec::new();
     for read in &reads {

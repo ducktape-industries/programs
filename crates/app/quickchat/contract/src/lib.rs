@@ -79,23 +79,23 @@ impl QuickchatRow {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The quickest way for a person to talk with one agent, with no room to set up. Quickchats: a light conversation between one person and one agent, opened at once with no room to name. Each quickchat's row holds who opened it, its agent and its title, which one asked with a first message takes from that message's first line; its messages are its conversation at quickchat/<n>, which those two alone read and write, with no threads. An agent answering in a quickchat names it with retitle after its first answer, and renames it only when the topic has clearly changed; once the person renames it, only the person does."
+    "One light conversation between a person and an agent, opened at once with nothing to set up. Reach for it to put a question to an agent (ask) where a room would be too much; a talk others join or find later belongs in a room (chat). Nobody joins one later and only its two are shown it, though its words are public on the chain like every plain message, so no secret goes in it. Answering in one, name it with retitle after your first answer, and again only when what it is about has clearly changed: its person finds it by that title. Once they name it themselves, the name is theirs."
 )]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Open a quickchat with an agent: the sender opens it and follows its conversation, it takes the next number, and harness binds a conversation of the agent's there, or, for an agent that keeps one conversation, that one hears it. harness's refusal (an account that is no agent) refuses the open. Nothing is asked yet: a person's first message there wakes the agent, and an agent's wakes it only by tagging it (`<@N>` in harness's post), so an agent that has something to ask sends ask instead. Returns its number. Any account.", returns = u64, example = crate::examples::open)]
+    #[tool_op(ends = at_once, description = "Open a quickchat with an agent and say nothing yet, for a sender who writes the first message afterwards; to ask something send ask, which does both. Any account, in its own name alone. It is called New quickchat until one of its two names it. A person's first message there wakes the agent, an agent's only by tagging it. Refused for an account that is no agent harness runs; an agent that does not answer you is not refused, and stays silent. Returns the quickchat's number.", returns = u64, example = crate::examples::open)]
     Open { agent: AccountNumber },
-    #[tool_op(ends = at_once, description = "Name a quickchat. Its opener and its agent alone; a blank title is refused, and so is the agent's once the opener has named it. Writes nothing when unchanged.", example = crate::examples::retitle)]
+    #[tool_op(ends = at_once, description = "Name a quickchat, by its opener or its agent: a few words of what it is about, in its person's language, since that is how they find it in their list. Refused when blank, and from the agent once the opener has named it. The name it has already changes nothing.", example = crate::examples::retitle)]
     Retitle {
         quickchat: QuickchatId,
         title: String,
     },
-    #[tool_op(ends = at_once, description = "Open a quickchat with an agent and post its first message, in one op: it opens as open does, titled with the first line of that message's text, then conversations posts blocks as the sender under message_id, and a refusal of either (an account that is no agent, a message id already taken) refuses the whole. The agent has the turn at once and answers there: an agent's own message wakes another only by tagging it, so where the sender is no person ask puts the agent's tag in front of the message, unless blocks tag the agent already. What comes back at once is the number alone: the answer is a later message there, which gives an agent that asked the turn, so whoever asked for someone else tells them once it has come. Returns its number. Any account.", returns = u64, example = crate::examples::ask)]
+    #[tool_op(ends = at_once, description = "Open a quickchat with an agent and put the first question to it, in one op. Any account, in its own name alone. blocks is the message: say in it what it is about, since most agents begin a new conversation there and know nothing else; message_id is one of your own that no message has. It is titled with the message's first line until one of its two names it. Returns the quickchat's number at once, and no answer yet: that comes as a later message at quickchat/<number>, which gives an agent that asked the turn, so whoever asked for someone else tells them once it has come. From an agent the message goes out with the asked agent's tag in front, unless blocks tag it already, since an agent's words wake only whom they tag. Refused whole, with nothing opened, for an account that is no agent harness runs and for a message_id already taken, so the same ask sent twice asks once. An agent that does not answer you is not refused and stays silent: harness Askable lists those that do.", returns = u64, example = crate::examples::ask)]
     Ask {
         agent: AccountNumber,
         message_id: String,
         blocks: Vec<conversations_contract::Block>,
     },
-    #[tool_op(ends = at_once, description = "Send conversations quickchat's registrations again, as init does: its hooks, its hearing (each quickchat's agent hears it whole) and threads off. init runs only when the program is first admitted, so a Set whose code registers something new is followed by one Register. Any account.", example = crate::examples::register)]
+    #[tool_op(ends = at_once, description = "Nobody has to send this: quickchat tells conversations of its hooks itself, as it first runs and at each new code. It tells them once more, which changes nothing that stands. Any account.", example = crate::examples::register)]
     Register,
 }
 
@@ -113,32 +113,32 @@ pub enum Op {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Quickchat(Option<QuickchatRow>))]
-    #[tool_query(description = "One quickchat by number, answered to its opener, its agent and the chain; null for none, and to anyone else.", example = crate::examples::quickchat)]
+    #[tool_query(description = "One quickchat by its number: who opened it and when, its agent, and its title once it has one. Answered to those two; null to anyone else, as for a number no quickchat has. What was said in it is a conversation: conversations Roots, at kind quickchat with the number as id.", example = crate::examples::quickchat)]
     Quickchat { quickchat: QuickchatId },
     #[ask(Reply::Quickchats(PageResponse<QuickchatRow>))]
-    #[tool_query(description = "A page of the quickchats an account opened or is the agent of, newest first, answered to that account and the chain; an empty page to anyone else.", example = crate::examples::mine)]
+    #[tool_query(description = "The quickchats an account opened or is the agent of, newest first, each with its title: how to find one again. Answered to that account; an empty page to anyone else.", example = crate::examples::mine)]
     Mine {
         account: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Titles(Vec<(QuickchatId, Option<String>)>))]
-    #[tool_query(description = "The titles of the quickchats asked, in the order asked: null for one not named yet; one that does not exist, or that the asker neither opened nor is the agent of, is left out.", example = crate::examples::titles)]
+    #[tool_query(description = "The titles of several quickchats at once, in the order asked: null for one that has none yet. One that does not exist, or that you neither opened nor are the agent of, is left out.", example = crate::examples::titles)]
     Titles { quickchats: Vec<QuickchatId> },
     #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
-    #[tool_query(description = "For conversations: a quickchat's access, read by its opener and its agent and posted in by them alone; none where there is no such quickchat, and to an asker that is neither of them nor conversations.", example = crate::examples::discussable)]
+    #[tool_query(description = "For conversations: who reads and who posts in a quickchat, its opener and its agent alone. Null where there is no such quickchat, and to an asker that is neither of them.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String },
     #[ask(Reply::MayPost(bool))]
-    #[tool_query(description = "For conversations: whether a sender may post in a quickchat, its opener or its agent.", example = crate::examples::may_post)]
+    #[tool_query(description = "For conversations: whether a sender may post in a quickchat, true for its opener and its agent.", example = crate::examples::may_post)]
     MayPost {
         kind: String,
         id: String,
         sender: Principal,
     },
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
-    #[tool_query(description = "For conversations, its opener and its agent: a quickchat's title, New quickchat until it has one, and its link path, [n]; null to anyone else.", example = crate::examples::label)]
+    #[tool_query(description = "For conversations: a quickchat's title, New quickchat until it has one, and its link path, [n]. Null to an asker that is neither of its two.", example = crate::examples::label)]
     Label { kind: String, id: String },
     #[ask(Reply::Hearing(Option<conversations_contract::Hearing>))]
-    #[tool_query(description = "For conversations: who hears a quickchat by default, its agent at level all, so every message a person who opened it writes there gives the agent the turn without a tag; none where there is no such quickchat, and to an asker that is neither of its peers nor conversations.", example = crate::examples::hearing)]
+    #[tool_query(description = "For conversations: who hears a quickchat by default, its agent at level all, so what the person who opened it writes there gives the agent the turn without a tag. Null where there is no such quickchat, and to an asker that is neither of its two.", example = crate::examples::hearing)]
     Hearing { kind: String, id: String },
 }
 

@@ -84,8 +84,8 @@ pub(crate) fn bring_back() -> Op {
 
 pub(crate) fn file_by_path() -> Op {
     Op::FileByPath {
-        address: "@ducktape-industries/chat/general".into(),
-        folders: vec!["tf".into()],
+        address: "@ducktape-industries/chat/summer-launch".into(),
+        folders: vec!["Launch".into(), "Rooms".into()],
     }
 }
 
@@ -187,8 +187,8 @@ pub(crate) fn sweep() -> Op {
 pub(crate) fn moved() -> Op {
     Op::Moved {
         moves: vec![(
-            "@ducktape-industries/files/shared/jobs/1565/draft.md".into(),
-            "@ducktape-industries/files/shared/jobs/1565/build.md".into(),
+            "@ducktape-industries/files/shared/launch/draft.md".into(),
+            "@ducktape-industries/files/shared/launch/plan.md".into(),
         )],
     }
 }

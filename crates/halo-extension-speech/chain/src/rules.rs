@@ -116,7 +116,7 @@ fn agent(ctx: &QueryCtx, with: AccountNumber) -> Result<String, Error> {
             ..
         }) => Ok(name),
         _ => Err(invalid(format!(
-            "account {with} is not an agent: a speech session talks with an agent"
+            "account {with} is not an agent, and a voice session is between a person and an agent: people call each other with huddle's Start"
         ))),
     }
 }
@@ -172,7 +172,9 @@ pub(crate) async fn open(ctx: Ctx, opening: Opening) -> Result<(), Error> {
             return Err(wrong_state(match given {
                 RingAnswer::Session(_) => "you answered this call already",
                 RingAnswer::Declined => "you declined this call already",
-                RingAnswer::RanOut => "this call rang out before it was answered",
+                RingAnswer::RanOut => {
+                    "this call rang out before it was answered: open a session that names no ring"
+                }
             }));
         }
         let answer = RingAnswer::Session(session.clone());
@@ -322,7 +324,7 @@ pub(crate) fn serve(ctx: &Ctx, node: Vec<u8>, endpoint: Option<Endpoint>) -> Res
     };
     if endpoint.url.is_empty() || !endpoint.sealed.starts_with(SEALED) {
         return Err(invalid(
-            "a serving node names the url sessions are created at and the key sealed to it",
+            "url is the address the voice service creates sessions at, and sealed is what `ducktape seal` printed for this program and this node, whole",
         ));
     }
     SERVING.put(ctx, &node, &endpoint);
@@ -337,9 +339,11 @@ pub(crate) fn serving(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse
 }
 
 fn rung(ctx: &QueryCtx, id: &str, by: AccountNumber) -> Result<Ring, Error> {
-    let ring = RINGS
-        .get(ctx, &id.to_owned())?
-        .ok_or_else(|| not_found(format!("no ring {id}")))?;
+    let ring = RINGS.get(ctx, &id.to_owned())?.ok_or_else(|| {
+        not_found(format!(
+            "no ring {id}: Ringing lists the calls an account is being rung for"
+        ))
+    })?;
     if ring.to != by {
         return Err(unauthorized(format!(
             "ring {id} rings account {}, not {by}: only the person rung answers it",
@@ -442,7 +446,9 @@ pub(crate) fn expire(ctx: &Ctx, id: String) -> Result<(), Error> {
         ));
     }
     let Some(ring) = RINGS.get(ctx, &id)? else {
-        return Err(not_found(format!("no ring {id}")));
+        return Err(not_found(format!(
+            "no ring {id}: Ringing lists the calls an account is being rung for"
+        )));
     };
     if !ring.rings() {
         return Ok(());

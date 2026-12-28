@@ -53,8 +53,12 @@ pub(crate) fn still_reads(ctx: &QueryCtx, ask: &AskRow) -> Result<(), Error> {
 
 pub(crate) fn refused(account: Option<AccountNumber>) -> Error {
     match account {
-        Some(account) => invalid(format!("account {account} may not read this secret")),
-        None => invalid("a device of no account may not read this secret"),
+        Some(account) => invalid(format!(
+            "account {account} may not read this secret: its maker lets an account read it with Offer"
+        )),
+        None => invalid(
+            "a device of no account may not read this secret: sign in with an account its maker let read it",
+        ),
     }
 }
 

@@ -37,7 +37,7 @@ pub fn lands_in_time() -> Terms {
             seconds: 20 * MINUTE,
         },
         share: Share { kept: 10, of: 20 },
-        takers: vec![21, 34],
+        takers: vec![7, 12],
     }
 }
 

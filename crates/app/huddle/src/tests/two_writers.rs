@@ -194,5 +194,8 @@ fn a_join_that_lands_as_the_last_one_leaves_is_told_the_call_ended() {
     };
     line.ok(ADA, open);
     line.ok(ADA, leave());
-    assert_eq!(why(line.send(BO, join())), "the call has ended");
+    assert_eq!(
+        why(line.send(BO, join())),
+        "the call has ended: start another"
+    );
 }

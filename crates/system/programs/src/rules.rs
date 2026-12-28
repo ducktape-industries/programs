@@ -325,7 +325,7 @@ pub(crate) fn let_update(ctx: &ExecCtx, account: AccountNumber, may: bool) -> Re
     let was_let = UPDATERS.get(ctx, &account)?;
     match (by_the_vote, by_itself, may) {
         (false, false, _) => Err(unauthorized(format!(
-            "account {account} asks to put new code under every name that runs, and the validators' vote lets it"
+            "only account {account} asks this for itself, and only the validators' vote lets it put new code under every name that runs: have the validators asked with valset ask, as a vote of the role programs"
         ))),
         (false, true, true) => {
             UPDATERS.put(ctx, &account, &was_let.unwrap_or(false));

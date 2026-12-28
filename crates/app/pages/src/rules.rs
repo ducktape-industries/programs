@@ -143,7 +143,7 @@ pub(crate) fn create_page(
         let same_place = above.place == place;
         if !same_place {
             return Err(invalid(format!(
-                "page {parent} lives in another place than the page made under it"
+                "page {parent} is in another place, and a page is made in the place of the one above it: name that place, or give parent null and file the page under it with hierarchy's file"
             )));
         }
     }
@@ -205,7 +205,9 @@ pub(crate) enum Found {
 }
 
 pub(crate) fn no_page(page: PageId) -> Error {
-    not_found(format!("there is no page {page}"))
+    not_found(format!(
+        "there is no page {page}: search finds one by its title or its words, and removed lists what an account may bring back"
+    ))
 }
 
 fn who_removes(row: &Page) -> AccountNumber {
@@ -573,9 +575,12 @@ impl Editing<'_> {
     }
 
     fn block(&self, block: BlockId) -> Result<PageBlock, Error> {
-        BLOCKS
-            .get(self.ctx, &(self.page, block))?
-            .ok_or_else(|| not_found(format!("page {} has no block {block}", self.page)))
+        BLOCKS.get(self.ctx, &(self.page, block))?.ok_or_else(|| {
+            not_found(format!(
+                "page {} has no block {block}: blocks answers the ones it has",
+                self.page
+            ))
+        })
     }
 
     fn touch(&mut self, block: BlockId) -> Result<(), Error> {
@@ -625,7 +630,7 @@ impl Editing<'_> {
                 let is_a_sibling = anchor.parent == parent;
                 if !is_a_sibling {
                     return Err(invalid(format!(
-                        "block {after} is not under the parent it was named after"
+                        "block {after} does not stand right under the parent you name, so nothing goes after it there: name a block that does (blocks gives each one's parent), or null for the first place"
                     )));
                 }
                 Some(anchor.pos)

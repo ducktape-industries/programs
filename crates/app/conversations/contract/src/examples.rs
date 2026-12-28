@@ -6,8 +6,8 @@ use crate::{
     Principal, Query, Resource, Span, Tags,
 };
 
-fn folder() -> Resource {
-    Resource::new("ducktape-industries/files", "files.path", "/shared/design")
+fn page() -> Resource {
+    Resource::new("ducktape-industries/pages", "page", "7")
 }
 
 fn room() -> Resource {
@@ -25,10 +25,6 @@ fn thread_of(resource: Resource, root: u64) -> Address {
     )
 }
 
-fn me() -> Vec<Principal> {
-    vec![Principal::Account(21)]
-}
-
 fn twenty() -> PageRequest {
     PageRequest {
         after: None,
@@ -38,18 +34,18 @@ fn twenty() -> PageRequest {
 
 fn hello() -> Vec<Block> {
     vec![Block::Paragraph(vec![
-        Span::plain("Reorganize this folder by area, "),
+        Span::plain("Could you print the new menu by Friday, "),
         Span {
-            text: "@tech".into(),
-            marks: vec![Mark::Mention(Principal::Account(21))],
+            text: "@rosa".into(),
+            marks: vec![Mark::Mention(Principal::Account(7))],
         },
     ])]
 }
 
 pub(crate) fn post() -> Op {
     Op::Post {
-        at: Address::of(folder()),
-        message_id: "design-1".into(),
+        at: Address::of(room()),
+        message_id: "menu-1".into(),
         blocks: hello(),
         in_timeline: false,
     }
@@ -58,32 +54,32 @@ pub(crate) fn post() -> Op {
 pub(crate) fn post_text() -> Op {
     Op::PostText {
         at: thread_of(room(), 4),
-        message_id: "design-2".into(),
-        text: "Done: the folder is sorted by area.".into(),
+        message_id: "menu-2".into(),
+        text: "The new menu is printed and lies at the bar.".into(),
     }
 }
 
 pub(crate) fn notify() -> Op {
     Op::Notify {
         at: Address::of(room()),
-        message_id: "pods-builds-1-ended".into(),
+        message_id: "backup-41-failed".into(),
         notice: Notice {
-            kind: "pod".into(),
-            group: "builds-1".into(),
-            subject: "pod builds-1".into(),
+            kind: "backup".into(),
+            group: "backup-41".into(),
+            subject: "Nightly backup".into(),
             link: None,
             status: Status::Failed,
-            detail: "exit code 1".into(),
-            concerns: vec![21],
+            detail: "the disk is full".into(),
+            concerns: vec![7],
         },
-        by: Some(Principal::Account(15)),
-        text: Some("The log stops at `make check`.".into()),
+        by: None,
+        text: Some("The last whole one is from Sunday.".into()),
     }
 }
 
 pub(crate) fn edit() -> Op {
     Op::Edit {
-        resource: folder(),
+        resource: room(),
         seq: 1,
         blocks: hello(),
         base_rev: Some(0),
@@ -92,16 +88,16 @@ pub(crate) fn edit() -> Op {
 
 pub(crate) fn edit_over() -> Op {
     Op::EditOver {
-        resource: folder(),
+        resource: room(),
         seq: 1,
         blocks: hello(),
-        over: vec![Block::paragraph("hello")],
+        over: vec![Block::paragraph("Could you print the new menu?")],
     }
 }
 
 pub(crate) fn delete() -> Op {
     Op::Delete {
-        resource: folder(),
+        resource: room(),
         seq: 1,
     }
 }
@@ -161,7 +157,7 @@ pub(crate) fn started() -> Query {
 
 pub(crate) fn react() -> Op {
     Op::React {
-        resource: folder(),
+        resource: room(),
         seq: 1,
         emoji: "👍".into(),
         on: true,
@@ -183,7 +179,7 @@ pub(crate) fn remove_emoji() -> Op {
 
 pub(crate) fn save() -> Op {
     Op::Save {
-        resource: folder(),
+        resource: room(),
         seq: 1,
         saved: true,
     }
@@ -191,7 +187,7 @@ pub(crate) fn save() -> Op {
 
 pub(crate) fn listen() -> Op {
     Op::Listen {
-        resource: folder(),
+        resource: room(),
         listening: true,
     }
 }
@@ -212,7 +208,7 @@ pub(crate) fn watch() -> Op {
 
 pub(crate) fn choose_for_many() -> Op {
     Op::ChooseForMany {
-        accounts: vec![21, 56],
+        accounts: vec![7, 8],
         resource: room(),
         listening: true,
         notices: None,
@@ -221,8 +217,8 @@ pub(crate) fn choose_for_many() -> Op {
 
 pub(crate) fn follow() -> Op {
     Op::Follow {
-        resource: folder(),
-        account: 21,
+        resource: room(),
+        account: 7,
         following: true,
     }
 }
@@ -337,8 +333,8 @@ pub(crate) fn register() -> Op {
             }),
             told: Some(70),
             link: Some(Tags {
-                query: 61,
-                reply: 61,
+                query: 62,
+                reply: 52,
             }),
             hand: None,
             label: None,
@@ -349,8 +345,8 @@ pub(crate) fn register() -> Op {
 pub(crate) fn register_hearing() -> Op {
     Op::RegisterHearing {
         hearing: Tags {
-            query: 62,
-            reply: 52,
+            query: 64,
+            reply: 54,
         },
     }
 }
@@ -382,13 +378,13 @@ pub(crate) fn label() -> Query {
 }
 
 pub(crate) fn hearing() -> Query {
-    Query::Hearing { resource: folder() }
+    Query::Hearing { resource: page() }
 }
 
 pub(crate) fn hears() -> Query {
     Query::Hears {
         resource: room(),
-        accounts: vec![15, 21],
+        accounts: vec![3, 7],
     }
 }
 
@@ -402,14 +398,14 @@ pub(crate) fn hearers() -> Query {
 pub(crate) fn members() -> Query {
     Query::Members {
         resource: room(),
-        accounts: vec![15, 21],
+        accounts: vec![3, 7],
     }
 }
 
 pub(crate) fn nameable() -> Query {
     Query::Nameable {
         resource: room(),
-        accounts: vec![15, 21],
+        accounts: vec![3, 7],
     }
 }
 
@@ -424,10 +420,7 @@ pub(crate) fn register_part_label() -> Op {
 
 pub(crate) fn place_label() -> Query {
     Query::PlaceLabel {
-        at: Address::at(
-            Resource::new("ducktape-industries/pages", "page", "7"),
-            vec![Part::new("block", "5")],
-        ),
+        at: Address::at(page(), vec![Part::new("block", "5")]),
     }
 }
 
@@ -469,7 +462,7 @@ pub(crate) fn register_sealing() -> Op {
 }
 
 fn dm_across() -> Resource {
-    Resource::new("ducktape-industries/chat", "room", "dm-15-18@5")
+    Resource::new("ducktape-industries/chat", "room", "dm-3-4@5")
 }
 
 pub(crate) fn ask_keys() -> Op {
@@ -481,7 +474,7 @@ pub(crate) fn ask_keys() -> Op {
 pub(crate) fn take_news() -> Op {
     Op::TakeNews {
         resource: dm_across(),
-        ours: 15,
+        ours: 3,
         theirs: crate::FOREIGN | 1,
         news: crate::News::Asked {
             package: Some(vec![0; 306]),
@@ -512,7 +505,7 @@ pub(crate) fn archive_there() -> Op {
 pub(crate) fn answer_asks() -> Op {
     Op::AnswerAsks {
         program: "ducktape-industries/chat".into(),
-        account: 15,
+        account: 3,
     }
 }
 
@@ -549,7 +542,7 @@ pub(crate) fn welcome_there() -> Query {
 pub(crate) fn last_resort() -> Query {
     Query::LastResort {
         program: "ducktape-industries/chat".into(),
-        account: 15,
+        account: 3,
     }
 }
 
@@ -557,7 +550,7 @@ pub(crate) fn archived_there() -> Query {
     Query::ArchivedThere {
         resource: dm_across(),
         room: 1,
-        account: 15,
+        account: 3,
         from: 0,
         limit: 10,
     }
@@ -650,7 +643,7 @@ pub(crate) fn reread() -> Query {
         read: crate::Rows::Thread {
             resource: room(),
             root_seq: 4,
-            viewer: me(),
+            viewer: vec![],
             page: twenty(),
         },
         held: vec![crate::RowHeld {
@@ -662,20 +655,20 @@ pub(crate) fn reread() -> Query {
 
 pub(crate) fn by_id() -> Query {
     Query::MessageById {
-        message_id: "design-1".into(),
+        message_id: "menu-1".into(),
     }
 }
 
 pub(crate) fn refused() -> Query {
     Query::Refused {
-        message_id: "design-1".into(),
+        message_id: "menu-1".into(),
     }
 }
 
 pub(crate) fn roots() -> Query {
     Query::Roots {
-        at: Address::of(folder()),
-        viewer: me(),
+        at: Address::of(room()),
+        viewer: vec![],
         page: twenty(),
     }
 }
@@ -683,7 +676,7 @@ pub(crate) fn roots() -> Query {
 pub(crate) fn roots_between() -> Query {
     Query::RootsBetween {
         at: Address::of(room()),
-        viewer: me(),
+        viewer: vec![],
         from: 1,
         before: Some(42),
         limit: 20,
@@ -694,7 +687,7 @@ pub(crate) fn around() -> Query {
     Query::MessagesAround {
         resource: room(),
         seq: 42,
-        viewer: me(),
+        viewer: vec![],
         page: twenty(),
     }
 }
@@ -703,7 +696,7 @@ pub(crate) fn around_at() -> Query {
     Query::MessagesAroundAt {
         at: crate::Address::of(room()),
         seq: 42,
-        viewer: me(),
+        viewer: vec![],
         page: twenty(),
     }
 }
@@ -712,7 +705,7 @@ pub(crate) fn thread_page() -> Query {
     Query::Thread {
         resource: room(),
         root_seq: 4,
-        viewer: me(),
+        viewer: vec![],
         page: twenty(),
     }
 }
@@ -720,7 +713,7 @@ pub(crate) fn thread_page() -> Query {
 pub(crate) fn tag_search() -> Query {
     Query::TagSearch {
         tag: "roadmap".into(),
-        viewer: me(),
+        viewer: vec![],
         resource: None,
         page: twenty(),
     }
@@ -728,9 +721,9 @@ pub(crate) fn tag_search() -> Query {
 
 pub(crate) fn text_search() -> Query {
     Query::TextSearch {
-        text: "folder by area".into(),
-        viewer: me(),
-        resource: Some(folder()),
+        text: "menu price".into(),
+        viewer: vec![],
+        resource: None,
         page: twenty(),
     }
 }
@@ -770,7 +763,7 @@ pub(crate) fn replies_between() -> Query {
     Query::RepliesBetween {
         resource: room(),
         root_seq: 4,
-        viewer: me(),
+        viewer: vec![],
         from: 0,
         before: Some(9),
         page: twenty(),
@@ -781,7 +774,7 @@ pub(crate) fn replies_from() -> Query {
     Query::RepliesFrom {
         resource: room(),
         root_seq: 4,
-        viewer: me(),
+        viewer: vec![],
         from: 7,
         page: twenty(),
     }
@@ -789,7 +782,7 @@ pub(crate) fn replies_from() -> Query {
 
 pub(crate) fn listening() -> Query {
     Query::Listening {
-        account: 21,
+        account: 7,
         page: twenty(),
     }
 }
@@ -797,35 +790,35 @@ pub(crate) fn listening() -> Query {
 pub(crate) fn followed() -> Query {
     Query::Followed {
         resource: room(),
-        account: 21,
+        account: 7,
         roots: vec![4],
     }
 }
 
 pub(crate) fn notices() -> Query {
     Query::Notices {
-        account: 21,
+        account: 7,
         page: twenty(),
     }
 }
 
 pub(crate) fn watching() -> Query {
     Query::Watching {
-        account: 21,
+        account: 7,
         page: twenty(),
     }
 }
 
 pub(crate) fn following() -> Query {
     Query::Following {
-        account: 21,
+        account: 7,
         page: twenty(),
     }
 }
 
 pub(crate) fn chosen() -> Query {
     Query::Chosen {
-        account: 21,
+        account: 7,
         resource: room(),
     }
 }
@@ -833,27 +826,27 @@ pub(crate) fn chosen() -> Query {
 pub(crate) fn chosen_by() -> Query {
     Query::ChosenBy {
         resource: room(),
-        accounts: vec![21, 56],
+        accounts: vec![7, 8],
     }
 }
 
 pub(crate) fn has_posted() -> Query {
     Query::HasPosted {
-        account: 21,
+        account: 7,
         resource: room(),
     }
 }
 
 pub(crate) fn posted_in() -> Query {
     Query::PostedIn {
-        account: 21,
+        account: 7,
         page: twenty(),
     }
 }
 
 pub(crate) fn reached() -> Query {
     Query::Reached {
-        message_id: "general-4".into(),
+        message_id: "menu-1".into(),
         page: twenty(),
     }
 }
@@ -862,7 +855,7 @@ pub(crate) fn busy() -> Query {
     Query::Busy {
         resource: room(),
         thread: Some(4),
-        for_account: 21,
+        for_account: 7,
     }
 }
 
@@ -904,14 +897,14 @@ pub(crate) fn quotes() -> Query {
 
 pub(crate) fn saved() -> Query {
     Query::Saved {
-        account: 21,
+        account: 7,
         page: twenty(),
     }
 }
 
 pub(crate) fn saved_in() -> Query {
     Query::SavedIn {
-        account: 21,
+        account: 7,
         resource: room(),
         page: twenty(),
     }
@@ -969,7 +962,7 @@ pub(crate) fn show_web_page() -> Op {
 pub(crate) fn transcribed() -> Op {
     let said = transcripts_contract::Said::Words("Shall we meet at three?".into());
     Op::Transcribed {
-        message_id: "design-hello-1".into(),
+        message_id: "menu-3".into(),
         said: said.into(),
     }
 }
@@ -982,10 +975,10 @@ pub(crate) fn link_previews() -> Query {
     Query::LinkPreviews(::store::labels::LinkPreviews {
         paths: vec![vec![
             "@ducktape-industries".into(),
-            "files".into(),
-            "files.path".into(),
-            "/shared/design".into(),
-            "1".into(),
+            "chat".into(),
+            "room".into(),
+            "design".into(),
+            "42".into(),
         ]],
         page: twenty(),
     })
@@ -995,27 +988,27 @@ pub(crate) fn link_preview() -> Query {
     Query::LinkPreview {
         path: vec![
             "@ducktape-industries".into(),
-            "files".into(),
-            "files.path".into(),
-            "/shared/design".into(),
-            "1".into(),
+            "chat".into(),
+            "room".into(),
+            "design".into(),
+            "42".into(),
         ],
         lines: 3,
     }
 }
 
 pub(crate) fn access() -> Query {
-    Query::Access { resource: folder() }
+    Query::Access { resource: room() }
 }
 
 pub(crate) fn as_reader() -> Query {
     let asked = Query::Roots {
         at: Address::of(sealed_room()),
-        viewer: me(),
+        viewer: vec![],
         page: PageRequest::default(),
     };
     Query::As {
-        reader: Principal::Account(21),
+        reader: Principal::Account(7),
         query: abi::encode(&asked),
     }
 }
@@ -1185,7 +1178,7 @@ pub(crate) fn post_account_mls() -> Op {
 pub(crate) fn account_uploads() -> Query {
     Query::AccountUploads {
         program: "ducktape-industries/chat".into(),
-        account: 15,
+        account: 3,
         from: 0,
         limit: 10,
     }
@@ -1194,14 +1187,14 @@ pub(crate) fn account_uploads() -> Query {
 pub(crate) fn account_pool() -> Query {
     Query::AccountPool {
         program: "ducktape-industries/chat".into(),
-        account: 15,
+        account: 3,
     }
 }
 
 pub(crate) fn pool_uploads() -> Query {
     Query::PoolUploads {
         program: "ducktape-industries/chat".into(),
-        account: 15,
+        account: 3,
         from: 0,
         limit: 10,
     }
@@ -1210,28 +1203,28 @@ pub(crate) fn pool_uploads() -> Query {
 pub(crate) fn leaf_keys() -> Query {
     Query::LeafKeys {
         program: "ducktape-industries/chat".into(),
-        accounts: vec![15, 18],
+        accounts: vec![3, 4],
     }
 }
 
 pub(crate) fn account_key_query() -> Query {
     Query::AccountKey {
         program: "ducktape-industries/chat".into(),
-        account: 15,
+        account: 3,
     }
 }
 
 pub(crate) fn device_group() -> Query {
     Query::DeviceGroup {
         program: "ducktape-industries/chat".into(),
-        account: 15,
+        account: 3,
     }
 }
 
 pub(crate) fn device_commits() -> Query {
     Query::DeviceCommits {
         program: "ducktape-industries/chat".into(),
-        account: 15,
+        account: 3,
         generation: 0,
         from: 0,
         limit: 10,
@@ -1241,7 +1234,7 @@ pub(crate) fn device_commits() -> Query {
 pub(crate) fn device_welcome() -> Query {
     Query::DeviceWelcome {
         program: "ducktape-industries/chat".into(),
-        account: 15,
+        account: 3,
         generation: 0,
         epoch: 1,
     }
@@ -1250,7 +1243,7 @@ pub(crate) fn device_welcome() -> Query {
 pub(crate) fn archive_chain() -> Query {
     Query::ArchiveChain {
         program: "ducktape-industries/chat".into(),
-        account: 15,
+        account: 3,
         generation: 0,
         from: 1,
         limit: 10,
@@ -1285,7 +1278,7 @@ pub(crate) fn archived_at() -> Query {
     Query::ArchivedAt {
         resource: sealed_room(),
         room: 1,
-        account: 15,
+        account: 3,
         from: 0,
         limit: 10,
     }
@@ -1302,7 +1295,7 @@ pub(crate) fn restarts() -> Query {
 pub(crate) fn archived() -> Query {
     Query::Archived {
         resource: sealed_room(),
-        account: 15,
+        account: 3,
         from: 0,
         limit: 10,
     }
@@ -1318,7 +1311,7 @@ fn reported() -> Box<notifications_contract::Reported> {
                 .expect("a message has a kind and an id"),
         },
         revision: 0,
-        recipient: 21,
+        recipient: 7,
         reason: Reason::Mention,
         kind: Kind::Added,
         detail: Vec::new(),

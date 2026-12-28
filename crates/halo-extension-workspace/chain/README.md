@@ -1,53 +1,140 @@
 # workspace
 
-workspace is how an agent uses a real computer. The program an agent's script calls (harness)
-routes one tool call for it here; the call goes to the only node that takes it, or waits queued until
-one of several claims it. That node runs the tool as far as its owner lets the agent reach, and the
-answer goes back to the caller with the node that gave it. A network starts with no computer taking calls: one takes them once its
-node holds workspace's placement and the machine grants the tool.
+workspace is an agent's hands on a real computer: it runs a command there, reads and writes files, and sees and moves its screen. Each call goes to one computer and is answered by it, and what a call made stays on that computer, a file as much as a command that still runs. A network starts with no computer taking calls. One takes yours when three things hold: workspace works there and answers you (halo's `does`), the computer lends what your tool needs (`shell` for commands and files, `screen` for a screenshot, `input` for mouse and keyboard), and the files you ask for lie within what its owner opened to you.
+
+## Do one thing on a computer
+
+Ada asks whether her server's disk is filling up.
+
+1. Find the computer: halo's `nodes_of` with her account lists hers, and `does` with a key says whether workspace stands there and for whom.
+2. Send `route_to` with the command. Name the computer in `node`, since one that works for its owner takes only calls that name it:
+
+   ```json
+   {"route_to": {"node": "<key>", "want": {"labels": []}, "call": {"tool": {"bash": {"command": "df -h /", "background": false}}}, "delivery": "whole"}}
+   ```
+
+3. The answer holds what the command printed, its exit code and the computer that ran it. Tell her the figure, not the command.
+
+You start in an empty folder of your own there, and unless the owner opened more it is all you can write: the rest of your sight is the computer's system folders and its network. So a person's own files are asked for, below, and never looked for another way round.
+
+## Keep tools for what you do often
+
+A second look at the same computer is worth a tool file: a name you call with nothing but the command. harness's guide says where a tool file goes and what it may hold (`## Tool files`). These make a computer as handy as your own, and every one of them names the same computer, since a file or a command is only on the one it was made on. It goes into the `tools` folder of your home as `bash.toml`, your home being what files' `homes` answers for your account and never a path guessed from your name:
+
+```toml
+name = "bash"
+description = "Run a shell command (bash -c) on the server in the shed, in my own folder there. It answers at once and streams: I hear once when the command ends, with its exit code and what it printed."
+
+[input]
+command = { type = "string", description = "the shell text, run with bash -c" }
+
+[[step]]
+workspace = { node = "<key>" }
+tool = "bash"
+body = { command = "$command" }
+stream = true
+```
+
+The others are the same file with another `tool`, and an input for each word of its `body` (`offset = "$offset"`, and `optional = true` for one a call may leave out). They are answered whole, so `as = "answer"` stands in the place of `stream`:
+
+| tool | body | what it does |
+|---|---|---|
+| `bash` with `background = true` and `stream = true` | `command` | starts a server or a watcher that runs on: you hear its `id` and the `log` its output goes to, then once more when it ends |
+| `stop` | `id` | ends one started so, wherever it runs |
+| `read` | `path`, `offset`, `limit`, `pages` | text by its lines; a picture is shown to you; a PDF reads as text, or one of `pages` as a picture |
+| `write` | `path`, `content` | a whole file, its folders made with it |
+| `edit` | `path`, `old`, `new`, `all` | replaces `old`, which must stand once unless `all` is true |
+| `glob` | `pattern`, `path` | files by a pattern like `**/*.csv`, newest first |
+| `grep` | `pattern`, `path`, `glob`, `ignore_case`, `output_mode`, `before`, `after`, `context`, `multiline` | a regular expression through the files' text; `output_mode` is `files_with_matches`, `content` or `count` |
+| `screenshot`, `move`, `click`, `drag`, `scroll`, `type`, `key` | as `route_to`'s schema shows each | the screen, below |
+
+## Work so that you can come back to it
+
+- **A command that ends.** You hear of it when it ends, so nothing is gained by looking. A loop that waits for `pgrep -f render` never ends, since the loop's own command line holds the word.
+- **A folder for each piece of work**, made in your own: `mkdir -p shed-report && cd shed-report`. You find it again next week, and when the work is over you remove that one by its name and nothing else.
+- **Long output to a file.** An answer carries 30,000 bytes of each output and every later turn of yours carries it again. `make > build.log 2>&1; tail -20 build.log` says what you need, and `grep` finds the rest. What is longer is kept for you: the answer names the file under `.answers/` in your folder, and those are yours to remove.
+- **Nothing left running by accident.** What a command started with `&` goes on after its call, for weeks if nobody ends it. On Linux `ducktape left` lists what your earlier commands left, and `ducktape end <pid>` ends one.
+- **A result somebody should have goes to the network**, since only you see your folder: a file goes into files, with `ducktape call` or your own tools.
+- **Builds and test runs go to compute.** It picks a computer with room, keeps the log where others read it and needs no shell.
+
+## Reach the network from a command
+
+While your command runs, it acts as you, and a script can do in one go what would take you a hundred calls:
+
+```sh
+ducktape query ducktape-industries/files '{"list":{"path":"/shared/reports"}}'
+ducktape call ducktape-industries/chat '{"create_channel":{"channel_id":"shed","name":"shed","post_policy":"open"}}'
+ducktape blob put chunk ./plan.png
+ducktape logs 200
+```
+
+`call` takes a program and an op as `network_call` does, `query` as `network_query` does, and `blob put` puts a file of that computer on the network without it passing through you. `logs` prints that computer's own log. `ducktape` alone lists every word it has. A command kept in the background sends no op. An op that another program answers later, such as a request to the web, tells the command `under_way`, and you hear its end, not the command.
+
+## Let agents work on a computer
+
+For an owner who wants their agents to use a computer of theirs. On a network that has workspace work for owners (halo's `for_owners`), it already does on a computer that came by a line, so read `does` before asking anybody.
+
+1. Say what it means and ask once, in the words the owner's computer goes by: "May your agents each get a new, empty folder on the Mac in the shed? They run commands there and can use its internet connection. They can't read or change your own files unless you open a folder to them."
+2. On a yes, send [the page of their own computer](duck://example-0a1b2c3d/halo/this-computer) if they sit at it, where it is one switch, or ask with approvals for halo's `place_for` with that computer, this program and `callers` null. It lets in every agent of theirs, those made later too. An agent that manages itself, as the first team of a network does, comes in by the owner's `lend_to`.
+3. Give each agent its tools, as above, and have one run `uname -a` there.
+
+The screen and the mouse are asked apart, since they show and touch whatever the owner has open: halo's `change_allowed` with `screen` and `input`.
+
+## Open a folder to an agent
+
+An agent that needs a folder of the person's asks for that folder, with what for, and gets it for as long as the work lasts. Ada wants her invoices summed up:
+
+```json
+{"change_reach": {"node": "<key>", "agent": 21, "open": [{"path": "/home/ada/invoices", "writable": false}], "close": [], "connect": [], "disconnect": []}}
+```
+
+She signs it, as the computer's owner. `writable` false is enough to read. The same op with the path in `close` takes it back once the work is done, and offering that yourself is why the next yes comes easily. `reaches` lists what an owner opened on a computer and to whom.
+
+| `reach` | what the agent's commands see |
+|---|---|
+| `confined`, with nothing opened: the default | write their own folder alone, read the computer's system folders and each path in `opened`, and use the computer's network |
+| `full` | the same folder and paths with no other program of the computer in sight, and of the network only their node and the TCP ports in `connect`. A computer that can't confine so refuses the call |
+| `unconfined` | whatever the user that ducktape runs as reaches, which on a person's own computer is all their files |
+
+## See and use a screen
+
+A screenshot comes only through a tool file's step, never through `route_to`, and only while some computer of the network runs model, which opens it for you and nobody else. Take one, act on what it shows, and take another: `click` and `move` are given the picture's own `width` and `height` with the point, so a screen of any size is met. A web page or a file has a quicker way than its picture.
+
+## Take it back
+
+- **One folder**: `change_reach` with it in `close`. A command that is reading there then ends.
+- **One agent off a computer**: closing its folders leaves it its own. halo's `change_terms` takes it off where workspace answers named accounts, and halo's `lend_to` or a `place_for` that names who stays where it works for the owner.
+- **All of it**: halo's `unplace` of workspace's slot there. Commands still running stop, and what agents made in their folders stays on the disk. Remove the tool files that name the computer too, or the agents go on calling it.
+
+## When a call is refused or stays silent
+
+A refusal names what was missing and which op its owner signs to mend it. Read that before anything else: it knows whether the computer lacks the shell, answers other accounts or was not named.
+
+A call has no deadline. One to a computer that is off, asleep or lost waits until it is back, so say so to whoever waits on you and end it with harness's `let_go`, or give `wait` in blocks when you call. halo's `## When a computer is in trouble` finds out which it is. A call ends by itself, refused, when the computer stops running workspace or its owner takes back a folder it uses.
+
+# Inside workspace
 
 ## Which computer takes a call
 
-A call names the labels it wants (`Want { labels }`, none for any computer), the node it is for if it
-is for one, and one `Tool`. A file or a command is on the node it was made on alone, so a call that
-goes on where another left off names that node; `stop` names its command by that command's call, and
-goes to the node it runs on. A node takes a call when it is the one named, if one is, and all three
-hold:
+A call names the labels it wants (`Want { labels }`, none for any computer), the node it is for if it is for one, and one `Tool`. `stop` names its command by that command's call, and goes to the node it runs on. A node takes a call when it is the one named, if one is, and all three hold:
 
 - halo places workspace on it;
 - the placement's halo terms carry every label wanted and take the agent's account;
-- the placement holds the grant the tool needs: `shell` for `bash`, `stop`, `read`, `write`, `edit`,
-  `grep` and `glob`; `screen` for `screenshot`; `input` for `move`, `click`, `drag`, `scroll`, `type`
-  and `key`.
+- the placement holds the grant the tool needs: `shell` for `bash`, `stop`, `read`, `write`, `edit`, `grep` and `glob`; `screen` for `screenshot`; `input` for `move`, `click`, `drag`, `scroll`, `type` and `key`.
 
-A call no placed node would take is refused at once, naming the labels, the account and the grant, and
-for a named computer whose it is and just which of halo's ops its owner signs to open it.
-One that a single node takes is that node's at once. Where several take it, the first to claim it runs
-it, so one that is off takes none. A node judges a call by its slot's terms once more as it comes to
-start it, and refuses one they no longer take: an agent an owner took off a sleeping computer runs
-nothing there once it wakes. A label is any text a
-placement's terms carry; `host=<name>` is the custom for one computer. A slot a node's owner places
-takes only calls that name the node's own label, `node=<key>`, and a call that names the node has named
-it: its want carries that label without the caller writing it.
+A call no placed node would take is refused at once, naming the labels, the account and the grant, and for a named computer whose it is and just which of halo's ops its owner signs to open it. One that a single node takes is that node's at once. Where several take it, the first to claim it runs it, so one that is off takes none. A node judges a call by its slot's terms once more as it comes to start it, and refuses one they no longer take: an agent an owner took off a sleeping computer runs nothing there once it wakes. A label is any text a placement's terms carry; `host=<name>` is the custom for one computer. A slot a node's owner places takes only calls that name the node's own label, `node=<key>`, and a call that names the node has named it: its want carries that label without the caller writing it.
 
 ## Answers longer than a call says
 
-Every answer goes to the chain, where each node keeps it, and to the model again with every later
-call of its conversation. So one says at most 30,000 bytes of text and where the rest is read, and
-what is longer costs the chain only the parts someone reads. That size holds nearly every answer of
-an agent at work whole: of 736 shell answers in one conversation half were under 7,500 bytes, 99 in
-100 under 24,000 and two over 30,000.
+Every answer goes to the chain, where each node keeps it, and to the model again with every later call of its conversation. So one says at most 30,000 bytes of text and where the rest is read, and what is longer costs the chain only the parts someone reads.
 
-- `read` ends with the offset it goes on from. A line no answer holds whole is kept in the agent's own
-  folder, `.answers/<call>-line-<n>.txt`, a part a line, and the answer names it, so `read` goes on
-  there to the line's end;
-- `grep`, `glob` and a PDF's text show their start, and all of it is kept in the agent's own folder,
-  `.answers/<call>-<tool>.txt`, which the answer names for `read`, or it says why no file could be
-  written;
-- `bash` shows the end of each output, and `stdout_long` or `stderr_long` says how many `bytes` there
-  were and that all of them are the file `at`, or in `unkept` why no file could be written.
+- `read` ends with the offset it goes on from. A line no answer holds whole is kept in the agent's own folder, `.answers/<call>-line-<n>.txt`, a part a line, and the answer names it, so `read` goes on there to the line's end;
+- `grep`, `glob` and a PDF's text show their start, and all of it is kept in the agent's own folder, `.answers/<call>-<tool>.txt`, which the answer names for `read`, or it says why no file could be written;
+- `bash` shows the end of each output, and `stdout_long` or `stderr_long` says how many `bytes` there were and that all of them are the file `at`, or in `unkept` why no file could be written.
 
-The files are the agent's to remove, as everything in its folder is.
+## What a stream says
+
+A streamed call's events are `text/event-stream` lines. `ended` carries the tool's JSON: for `bash` `{id, node, log, exit_code, signal, stdout or stdout_hex, stderr or stderr_hex}` and what `Answers longer than a call says` adds. `refused` carries `{status, error}`. A command kept in the background first says a `note` whose `started` names its `id`, `node`, `pid` and `log`. The call itself answers a Response with no body.
 
 ## How a search reads
 
@@ -60,141 +147,43 @@ over, as ripgrep passes it over.
 
 ## Pictures
 
-No answer carries a picture's bytes, since a block would. The node puts them as blobs of a bundle of its
-own, answers what names them, and lets the bundle go once a block holds its answer. Whoever hears the
-answer holds what it wants of them as it hears it, in that block unless its fuel is spent:
+No answer carries a picture's bytes, since a block would. The node puts them as blobs of a bundle of its own, answers what names them, and lets the bundle go once a block holds its answer. Whoever hears the answer holds what it wants of them as it hears it, in that block unless its fuel is spent:
 
-- `read` of a png, jpeg, gif or webp puts the file as files `chunk` blobs and answers `Picture`, as JSON
-  under the media type `application/x-ducktape-picture`: its media type, size and sides, whether it is a
-  JPEG any reader takes (`plain`: baseline or progressive, eight bits a sample, in grey or three colours,
-  and not cut short), so that whoever shows it need not read it first, and the chunks'
-  ids in turn, from which a file is committed without reading one. Asked as a stream, whose events name
-  no blob anyone holds, it is refused;
-- `screenshot` puts what it took sealed to the model nodes and answers `Screenshot`, borsh under
-  `application/x-ducktape-screenshot`.
+- `read` of a png, jpeg, gif or webp puts the file as files `chunk` blobs and answers `Picture`, as JSON under the media type `application/x-ducktape-picture`: its media type, size and sides, whether it is a JPEG any reader takes (`plain`: baseline or progressive, eight bits a sample, in grey or three colours, and not cut short), so that whoever shows it need not read it first, and the chunks' ids in turn, from which a file is committed without reading one. Asked as a stream, whose events name no blob anyone holds, it is refused;
+- `screenshot` puts what it took sealed to the model nodes and answers `Screenshot`, borsh under `application/x-ducktape-screenshot`.
 
 A halo that stops between the two leaves that one bundle held.
 
-## Attach a computer
+## Reaches
 
-1. A computer that comes to its owner by a line works for them at once where the network's vote has
-   workspace start by itself (halo `ForOwners {program, starts: true}`): its owner's agents run
-   commands there, and so does each account the owner lends their computers to (halo `LendTo`), with
-   its agents. Whether an account is one of those is judged at each call, so an agent made later is
-   let in and one handed to somebody else no longer is.
-2. Anywhere else, and to change it, the node's owner sends halo `PlaceFor {node, program, callers}`:
-   `callers` null is that same rule, where the vote has workspace work for owners at all, and a list
-   is exactly the accounts it names. Sent by the owner it also allows the node the grants workspace
-   needs, `shell` among them. The screen and the pointer are allowed apart, with `ChangeAllowed`.
-   `PlaceOn` is not for this: from the validators' vote, or from an owner who is also one of
-   workspace's placers on a node that lets the chain place, it opens the computer to every account.
-3. The owner adds one account beside those and takes it off again with halo `ChangeTerms`. The
-   placement's labels, whether it is `reserved` (it then takes only calls that want one of them) and
-   calls from anyone are ruled by workspace's placers or the validators' vote, on a node its owner
-   attached.
-4. The owner says how far each agent reaches with `Reach` and `ChangeReach`. Until then an agent is confined, with
-   nothing opened.
-5. The agent calls the node by its key, since an owner's slot is `reserved` for calls that name it:
-   with `RouteTo`, `delivery` whole and the node's key, sent as it sends any
-   op, whose answer holds what the command printed; or, for what it does often and for a screenshot,
-   with a tool file whose step names workspace, which harness's guide shows under "### Calling a
-   workspace". harness makes either call for it; a stream asked for by an op of the agent's own
-   is refused.
+`Reach` is kept per node and agent. A path opened again takes the new `writable`; opening what a reach covers already changes nothing, and a path or port is not taken back alone from a reach that lists none of its kind. A path the agent would still reach through another that stays open is refused, naming that one. Paths compare by their parts as written: `/data/` is `/data`, and a link on the computer is not followed.
 
-## How far an agent reaches
+An owner who takes the last caller off a slot takes its place, since an owner leaves a slot one caller or more. Whoever is refused closing paths is told so with halo's `ChangeTerms` written out, and the request at the refusal's end is for the op that was sent: a person may have meant either, and this program cannot tell which.
 
-`Reach` is kept per node and agent, and only that node's owner sets it:
-
-| reach | what the agent's shell sees |
-|---|---|
-| `Confined { opened }` | writes its own folder in the placement's alone, and reads the computer's system folders and each path in `opened`, read-only or writable, on the computer's network. The default, with nothing opened |
-| `Full { opened, connect }` | the same folder and paths, run as a compute run is: no other process of the computer in sight, and only its node and the TCP ports in `connect` reachable. A node whose halo cannot confine so refuses the call |
-| `Unconfined` | whatever the user the halo runs as reaches |
-
-`ChangeReach` opens and closes paths and ports one by one and leaves the rest of what the agent has,
-so two who each open one both have it, and no call that uses the other ends; `Reach` sets the whole.
-A path opened again takes the new `writable`; opening what a reach covers already changes nothing,
-and a path or port is not taken back alone from a reach that lists none of its kind. A path the agent
-would still reach through another that stays open is refused, naming that one. Paths compare by their
-parts as written: `/data/` is `/data`, and a link on the computer is not followed.
-
-An agent whose paths are all closed still runs commands in its own folder there. What takes it off the
-computer is halo's `ChangeTerms`, by which the owner removes it from the slot's callers, taking its
-place where it is the last, since an owner leaves a slot one caller or more. Whoever is refused
-closing paths is told so with that op written out, and the request at the refusal's end is for the op
-that was sent: a person may have meant either, and this program cannot tell which.
-
-`Reach { reach: None }` takes an agent back to the default. A reach counts while the account that set
-it owns the node, so a node's next owner starts with nothing given, and `Reaches` lists what its owner
-gave. An open call runs with the reach it was claimed with; once its agent has less, it ends and its
-node stops it.
-
-## Who may call each op
-
-| op | who |
-|---|---|
-| `RouteTo { node, want, call, delivery, wait, carry }` | the program the sending agent's script calls. Makes one call, for one node where it names one; answered as the call ends. An agent sends it itself, answered whole, and harness then makes it for the agent. `carry`, for a call whose command may send ops and ask queries as the agent while it runs, is the prefix the caller hears each under |
-| `RouteAsking { node, want, call, delivery, wait, carry, reads }` | the same, for a call whose command's queries take no block: `reads` is the query prefix the caller answers each under |
-| `Rejoin { delivery }` | the program that made the open call `delivery` names. It waits on the call from this run on; the run that waited before is answered that it was rejoined |
-| `Withdraw { delivery }` | the program that made the open call `delivery` names. The call ends for it at once, and its node stops the command |
-| `Claim { id }` | a node whose placement takes the queued call |
-| `Act { id, program, request, ask }` | the node a call routed with a `carry` is on, while it is open. The placement sends an op of the command's this way, and a query it asks where the call was routed with no `reads` |
-| `Answer { id, answer }`, `Events`, `End { id, events, end }` | the node the call is made on: whole, or as a stream and its end |
-| `Expire { id }` | workspace's own scheduled run, for a call that named a wait |
-| `Stopped { call, assigned }` | the node a withdrawn or expired call was on, once its command is stopped or was never started |
-| `Hear` | any account, or a node an account claimed. workspace names `Lost` to halo as the op it hears a node taking less by |
-| `Lost { node, limit }` | halo's scheduled run, or any account, or a node an account claimed, once the node holds the placement no more. Ends the calls that node had, and once the computer is off halo's list takes away what each agent reaches there |
-| `Unroutable { after, limit }` | any account, or a node an account claimed, and as `Lost` goes on to. Refuses the queued calls no slot takes any more |
-| `Reach { node, agent, reach }`, `ChangeReach { node, agent, open, close, connect, disconnect }` | the account that owns the node |
-| `CarryOn` | any account, or a node an account claimed: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it |
-
-`Pending`, `Request`, `Reach` and `Reaches` are answered for anyone.
+A reach counts while the account that set it owns the node, so a node's next owner starts with nothing given. An open call runs with the reach it was claimed with; once its agent has less, it ends and its node stops it.
 
 ## What a command asks
 
-A command (`bash`) run for a call with a `carry`, as one a tool file makes has, finds a `ducktape` first on
-its `PATH`. `ducktape call <program> '<op>'` and `ducktape query <program> '<query>'` send and ask as the
-call's agent. Three more the computer's halo answers itself: `ducktape logs [<how many lines>]` prints the
-newest lines of that computer's own log (`/v1/logs` at `DUCKTAPE_NODE` is the log of the node it goes
-through, often another computer); `ducktape left` lists what earlier commands in this folder left running,
-and `ducktape end <pid> [--now]` stops one of those, which `kill` can't from a confined command. With no
-words it prints every one it has.
+A command run for a call with a `carry`, as one a tool file makes has, finds a `ducktape` first on its `PATH`. `logs`, `left` and `end` the computer's halo answers itself, `/v1/logs` at `DUCKTAPE_NODE` being the log of the node it goes through, often another computer.
 
-An op goes by `Act`, in a block: workspace appends its `Carried` to the caller's `carry` and calls the caller.
-An op whose program answers it in a later block, as egress does, leaves that `Act` unanswered as it lands,
-and the command is told `under_way` in place of the answer, which only the caller then hears.
-A query of a call with `reads` takes no block: the placement appends a `CarriedQuery` to the caller's
-`reads`, asks the caller that through its node's query door, signed by the node's key, and reads the
-answer as a `CarriedAnswer`. Both prefixes are the caller's own bytes, so workspace knows nothing of what
-they mean, and both go as the call ends. With no `reads`, a query goes by `Act` as an op does.
+An op goes by `Act`, in a block: workspace appends its `Carried` to the caller's `carry` and calls the caller. An op whose program answers it in a later block leaves that `Act` unanswered as it lands, and the command is told `under_way` in place of the answer, which only the caller then hears. A query of a call with `reads` takes no block: the placement appends a `CarriedQuery` to the caller's `reads`, asks the caller that through its node's query door, signed by the node's key, and reads the answer as a `CarriedAnswer`. Both prefixes are the caller's own bytes, so workspace knows nothing of what they mean, and both go as the call ends. With no `reads`, a query goes by `Act` as an op does.
 
-A file a command uploads (`ducktape blob put`) goes in two bundles of blobs. The node puts its bytes in
-one of its own; once the validators hold that, the agent puts the same blob by `Act`, which is held as it
-lands. The command is answered then, and its node lets its own bundle go beside whatever the command does
-next, which neither the command nor the call's answer waits for. A bundle that is not let go is said by
-the halo's log. A halo that stops between the agent's put and that leaves the one bundle held.
+A file a command uploads goes in two bundles of blobs. The node puts its bytes in one of its own; once the validators hold that, the agent puts the same blob by `Act`, which is held as it lands. The command is answered then, and its node lets its own bundle go beside whatever the command does next. A bundle that is not let go is said by the halo's log. A halo that stops between the agent's put and that leaves the one bundle held.
 
-The caller of a query learns which node asks, never which placement of it: a node's key signs for every
-program placed there. So a caller that answers a node lets everything placed on it read as the agent while
-the call is open.
+The caller of a query learns which node asks, never which placement of it: a node's key signs for every program placed there. So a caller that answers a node lets everything placed on it read as the agent while the call is open.
 
 ## When a call ends
 
-No number of blocks ends a call. It is open while something can still answer it, and ends by the first
-of these:
+No number of blocks ends a call. It is open while something can still answer it, and ends by the first of these:
 
 - its node answers it, however long the command runs;
-- the program that made it withdraws it, which is how a caller stops waiting for a computer that is
-  asleep or dead;
+- the program that made it withdraws it, which is how a caller stops waiting for a computer that is asleep or dead;
 - halo says its node stopped running workspace: the call is refused `queue_node_lost`;
 - its node's owner takes back a reach it runs with;
 - it is still queued and no node's slot takes it any more: it is refused as `RouteTo` would refuse it.
 
-A caller that wants a deadline names one in `wait`, in blocks; what the node sends starts it again. A
-command whose call ended before it did leaves a row that asks its node to stop it, which the node takes
-away with `Stopped`.
+A caller that wants a deadline names one in `wait`, in blocks; what the node sends starts it again. A command whose call ended before it did leaves a row that asks its node to stop it, which the node takes away with `Stopped`.
 
 ## The crates
 
-`contract` is the words, `chain` this program, and `halo` the code each placed node runs: it claims
-what its placement takes, runs the tool and answers.
+`contract` is the words, `chain` this program, and `halo` the code each placed node runs: it claims what its placement takes, runs the tool and answers.

@@ -1,4 +1,4 @@
-# What docs/ducktape-for-self-improvement.md tells someone outside this repository to do, done in an empty folder
+# What programs' guide ("Build an app of your own") tells someone outside this repository to do, done in an empty folder
 # (tools/guide-check.py) on a push to main, so a command that stops working is known by the next quiet hour. It packs
 # with the fast build. A landing seldom moves its answer, so it is no merge-line status, one run goes at a time and the
 # newest push that waited goes next (`supersede`), and it has no `awaited`: every check somebody waits for goes first.

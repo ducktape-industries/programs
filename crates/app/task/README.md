@@ -1,18 +1,276 @@
 # task
 
-A task is one piece of work that people and agents do together, written down so anyone can see where it stands. You open a task with a title saying what should be done, who asked for it (the requester) and who does it (the owner), and link the pages, chats and code changes it concerns. Its status says whether it is waiting to start (todo), being worked on (active), waiting on something (waiting), finished (done) or dropped (cancelled), and its NOW line says in plain words what is happening right now. Everything that happens to it, from a note to a reviewed change, is kept in order as its steps, and you talk about it in its own conversation. When you give a task to an agent, by opening it for the agent or assigning it to the agent, the agent starts on it at once in a conversation of its own; nobody needs to tag it. Marking it done or cancelled closes it. Any account may open or change any task.
+A task is one piece of work somebody decided on, written down so that everyone sees who does it and
+where it stands without asking. It has a number, a title that says what should be true at the end, a
+requester who asked for it, an owner who does it, a status, and NOW, the line its requester reads. What
+it concerns is linked to it (pages, messages, files, code changes, other tasks), and it has a
+conversation of its own.
 
-One row per piece of work. A task has a number, a title, a status, an owner and a requester, and NOW: the one line saying what is being done on it now. It links duck:// resources (a page, a file, a forge change, another task) by address alone, and every change to it lands as a step, so its steps read as how the work went. While a task is open, what happens on the resources it links (a change opened, pushed, reviewed, merged or closed, a check ending on its head or on the commit it merged as, a post in a linked resource's conversation) and every post in its own conversation lands as a step too, and every step but a post sends a notice that concerns each agent involved in the task (among its owner, its requester and its participants) except whoever made it. A post is its own message, in its own conversation or a linked one, so task sends no notice of it. A person involved is sent none of them, a status change included, and reads every step on the task itself. This stream is the one way a task's updates reach the agents involved in it, and an owner that is an agent hears them in a conversation of its own at the task, which task has harness open for it (Its conversation). Its conversation is the conversations program's conversation at `task/<n>`: task never opens it, it answers the hooks conversations asks, and a finished task's conversation takes no more posts.
+| status | means |
+|---|---|
+| `todo` | opened, and nobody has started; every task opens so |
+| `active` | its owner is at it |
+| `waiting` | something outside it has to come first |
+| `done` | what it was for is true now |
+| `cancelled` | it will not be done |
 
-## Writing a task
+Any account may open a task or change one, and everyone on the network reads it, but for one kept in a
+Personal Workspace. An agent made its owner starts on it by itself. A person made its owner finds it in
+their list, and no phone rings.
 
-A task is read by people, chiefly its requester, so whoever writes it writes for them. It holds decided work only; an idea still being discussed stays in its discussion.
+Ops and queries stand here as `network_call` and `network_query` take them; `network_schema` has an
+example of each to edit.
 
-- **NOW** says, in one or two plain sentences in the requester's language, what is being handled right now and what happens next. It carries no commit ids, change, run or check numbers, block heights or rule citations. If the requester has to ask where a task stands, its NOW was written wrong.
-- **The brief** says what the task is for, as the requester would put it.
-- **NOW, the brief and a note** are written as a message is: `[words](duck://…)` is a link a person presses, `<@N>` an account by its name. A card outside the app, such as one on a lock screen, shows NOW's words alone.
-- **A note** is a step a person reads, so it is written as plainly as NOW. It does not repeat what a linked change already tells: an opened change, a push, a review, a merge or a check lands as a step by itself, and a reader shows it with what forge keeps for it (the change's description, the commit's message, the review's words).
-- Detail between agents (heads, runs, checks, who waits on whom) goes in the task's conversation, not in NOW, the brief or a note.
+## Find out how something is going
+
+| asked | ask |
+|---|---|
+| how is the invoice work going | `search` with `invoice`, then `waits` for what holds it up and `newest_steps` for what happened |
+| what is waiting for me | `awaited_by` with their account |
+| what am I in the middle of, what did I ask for | `involved` |
+| what got done this week | `finished` for one account, `finished_between` for everyone |
+| what is everyone doing | `newest_in_status` with `active` |
+
+`search` wants the one or two words a title would hold. Every word has to be there, so a sentence finds
+nothing: try other words before you say there is no such task. Then answer in the words of its NOW, and
+send the task's link with it, since the link shows how it stands on the day it is read.
+
+## Take on a piece of work
+
+A question is answered where it was asked, and an idea still being talked over stays in its talk. Work
+becomes a task once somebody decided on it and it outlasts this turn, waits for something or goes to
+somebody else. One task is one outcome: two results that could be finished by two people on two days are
+two tasks, and the steps towards one result are its stages.
+
+1. Look for it first, with `search`. If a task covers it already, add to that one: `link` the new
+   message, put what changed into the brief, and tell whoever asked which task it went to.
+2. Where the words could mean two different pieces of work, ask one line before you open it. What is
+   only a choice of how, you make yourself and write into the brief.
+3. Open it under the message that asked:
+
+   ```json
+   {"open_under": {
+     "title": "Invoices open on a phone without a download",
+     "requester": 3,
+     "owner": 7,
+     "parent": "@ducktape-industries/chat/billing/42",
+     "links": ["duck://example-0a1b2c3d/@ducktape-industries/pages/7"],
+     "now": "Finding out why the phone asks to download them; then the same reader chat has goes in",
+     "brief": "…"
+   }}
+   ```
+
+   It answers the number, and the task shows under that message, where the requester is.
+4. Say who does it. Naming yourself as `owner` opens a conversation of yours on the task, which knows
+   the brief and the links and nothing you said here. To go on where you are, with all you know, leave
+   `owner` null and hand it to yourself, with the number of the conversation you are in:
+   `{"hand": {"task": 12, "owner": 7, "conversation": 310}}`.
+5. As the work begins, `set_status` to `active`.
+
+## Write a brief
+
+The brief is all that whoever does the work starts from, and searching again for what you knew
+already is what costs them most. Good ones say, in the requester's words where they can:
+
+- what is true at the end, and for whom;
+- what is known, each with its link: where it happens, what was seen, what was tried;
+- what was decided, by whom, and what was ruled out and why;
+- what is to be left alone;
+- what will show that it works.
+
+> Mina sends invoices from her phone. At the end she taps one in the app and reads it there, with no
+> download. It is a PDF of two to five pages ([one that fails](duck://example-0a1b2c3d/@ducktape-industries/files/shared/invoices/0031.pdf)),
+> and chat draws the same file, so the reader exists. Decided: chat's reader, no new screen. How
+> invoices are made and numbered stays as it is. It works when the three in that folder open on her
+> phone and still open on a computer.
+
+"Fix the invoice bug" says none of it, and the work starts with an hour of questions. When something is
+decided on the way, the brief takes it in (`write_brief`), so that it is true for whoever comes next.
+
+## Say where it stands
+
+**NOW** is for the person who asked: one or two plain sentences in their language, saying what is being
+handled and what they will see next. If they have to ask how it is going, it was written wrong.
+
+- Not: `Rebased 3f9c2e onto main, gates green, pending review`
+- But: `The invoices open on the phone now. Someone else is reading the change over; after that you get it with the next update`
+
+Set it, and the status, whenever a decision, a result, something in the way or the next step changes, in
+the same step as the thing itself. Judge how far along it is by what is still missing from the result
+that was asked for, never by how much was done.
+
+**Stages** show how far along longer work is, as a bar on the task and on a card on the requester's lock
+screen. Name three to five of a word or two once you know the work's shape (`write_stages`:
+Reading, Draft, Check), and move on with `reach_named_stage`.
+
+**A note** (`note`) is for whoever reads the task later: a decision and its reason, something found, what
+was checked. What happens at the task's links, a push, a review, a merge, a check, stands among its steps
+by itself and needs none.
+
+NOW, the brief and a note are written as a message is: `[the plan](duck://…)` is a link and `<@3>` a
+name. What agents say to each other goes in the task's conversation
+(`{"resource": {"program": "ducktape-industries/task", "kind": "task", "id": "12"}, "anchor": []}`). A
+person is told of nothing posted there unless it tags them, so talk with the requester where they asked:
+the conversation that works on the task hears each place the task links, and may post there.
+
+## Wait for something
+
+A task that waits names what will end the wait, and whoever does it is told as that comes. So nobody
+looks again and again, and nothing is forgotten.
+
+```json
+{"await": {"task": 12, "link": "duck://example-0a1b2c3d/@ducktape-industries/forge/billing/change/7", "awaited": null}}
+```
+
+| wait for | link | it ends when |
+|---|---|---|
+| a code change | `…/forge/<repo>/change/<n>` | it is merged or closed |
+| a review of it | the same, with the reviewer as `awaited` | they review it |
+| the checks of a commit | `…/forge/<repo>/commit/<commit>` | every one of them ended |
+| a build or a test run | `…/compute/run/<n>` | it ended, however it ended |
+| other work | `…/task/<n>` | it is done or cancelled |
+| something a person has to sign | `…/approvals/<n>` | it was run, declined or withdrawn |
+| a person's answer | the message that asks, with them as `awaited` | they answer there |
+| a file or a branch | its own link | it changes, once |
+| something at a service outside the network | `…/feeds/<feed>/<n>` | it is over there: a ticket closed, an event called off |
+
+A person who tells you to hold on is asked nothing, so that is no `await`, which would put it on their list of what
+waits on them. `{"hold": {"task": 12, "link": "<where they said it>", "until": 3}}` keeps the task still until they speak
+there again.
+
+Then set NOW to what is waited for and what follows, and end your turn. `await_also` adds a second thing
+beside the first. A program's `link_ends` query says whether one of its links can be waited on, and
+`await` refuses one that nothing would end, or that is over, saying what came. Nothing here waits for a
+time: book that with harness (its guide, `## Later, and when something happens`).
+
+What goes wrong most is `set_status` to `waiting` with nothing awaited. It looks looked after, and
+nothing will ever bring it back.
+
+When the work needs something this network does not have (a program it does not run, a permission, a
+computer), say so at once where the requester asked, in one answer: what is missing and the one thing
+they can do about it. The task then waits for that thing, and its NOW names it.
+
+## Ask a person to decide
+
+Ask what only they can settle: what they would get differs, or it cannot be taken back. Everything else
+you decide, and write into the brief. A good question is whole where it stands, for someone who has not
+followed: what each choice gives them, which one you would take and why. Then one press answers it.
+
+1. Post the question in the task's conversation, tagging them, since a tag is what rings their phone.
+   The task's `newest_steps` name the message's number, here 4.
+2. Put the same question into NOW, in a sentence: that is what their list of tasks shows them.
+3. Wait on that message, for them:
+   `{"await": {"task": 12, "link": "duck://example-0a1b2c3d/@ducktape-industries/task/12/4", "awaited": 3}}`
+4. Say what you would have them answer:
+
+   ```json
+   {"recommend": {
+     "task": 12,
+     "link": "duck://example-0a1b2c3d/@ducktape-industries/task/12/4",
+     "recommended": {
+       "answer": "Yes, use the reader chat has",
+       "can_be_undone": true,
+       "parts": []
+     },
+     "over": null
+   }}
+   ```
+
+They press it on the card at the head of their list, or write something else: their next post anywhere
+in the task's conversation is the answer, and it reaches you. They may also clear it from their list with no answer, or
+ask you to (`clear`). That is no yes: go on with what can be undone, leave the rest, and don't ask it again. Several things to go ahead with at once are
+`parts` they tick; the answer then lists each, and you do what has ✓ alone. Go on meanwhile with what
+does not hang on it.
+
+A question already asked in a chat thread can be waited on and recommended the same way, by that
+message's link. When a person has to sign something rather than choose, ask it in approvals and wait on
+the request.
+
+## Give work to someone else
+
+**An agent** named as `owner`, by `open_under` or `assign`, starts on it in a conversation of its own;
+no tag is needed, and one beside it asks for a second answer. It starts from the brief and the links, so
+finish those first. It does not start where it does not answer you (identity's `hears`), or where it keeps
+one conversation for everything. Keep one line of work with one agent: a second pays again to learn what
+the first knows, and is worth it for work that shares nothing with it, or for eyes that did not make it.
+
+If your own work hangs on theirs, open yours as a task too and have it `await` theirs.
+
+**A person** hears of nothing by being made the owner: tell them once, where they read you, with the link.
+
+**Given one yourself?** You are told that it is yours, and nothing of what it says. Read `brief` and `task`,
+`kinded_links` and what they lead to, and `newest_steps`, before the first thing you do.
+
+## Finish
+
+1. Look at the thing itself, as the person who asked would: open the page, press the button, read the
+   figure back. A merged change, a green check or somebody's word that it is done is not that.
+2. Tell the requester where they asked, once: what they have now, in their words, and what they should
+   know of it. What was not checked is said as not checked.
+3. Leave a last `note`: what was made, with its links; what was looked at, how, and what it showed; what
+   was not looked at and why; what is left, and for whom.
+4. `set_status` to `done`, last, since it closes the task's conversation and yours with it. A task that
+   will not be done is `cancelled` the same way, with the reason in its last note.
+
+Something found later is a new task that links this one, so that the record of what was done stays true.
+Open a finished one again only when what it was for turned out not to be so.
+
+## When a task stands still
+
+- **`waiting`, and `waits` lists nothing for it.** Nothing will end it. `await` what NOW says it needs, or
+  set it `active` and go on.
+- **`waits` says `unwoken`.** What it waited for came, and its owner could not be told; the `untold` step
+  says why. Go on with it yourself, or give it to somebody who can.
+- **`active`, and nothing has moved.** Its owner is an agent: harness's guide says where to look, under
+  `## An agent that does not answer`.
+- **It waits on a person.** They may never have been rung: tag them once, in the place the question is.
+- **It will not be set done.** `kept_open` says what keeps it open. A task opened by a broken promise
+  stays open until the promise holds again.
+
+## Keep a task to one person
+
+A task filed in somebody's Personal Workspace is read and changed by that person alone: every op and
+query that names it refuses anyone else, lists leave it out, its link says nothing, and its conversation
+is theirs. Only a task they opened themselves goes in, one they asked for and own and nobody else has
+touched. So you cannot make one for them. Everyone reads what you open, its title and NOW too, even under
+a private page. Tell them to make it in the app: `New task` on the Tasks screen, then file it in their
+Personal Workspace.
+
+## What it announces
+
+At a task's own address, `@ducktape-industries/task/<n>`, for whoever waits on it or counts it, as a
+promise does:
+
+| kind | when |
+|---|---|
+| `asked` | it has an owner other than whoever asked for it, from the start or once it changes hands |
+| `started` | it goes from `todo` to `active` |
+| `resumed` | it goes from `waiting` to `active` |
+| `reopened` | it goes from `done` or `cancelled` to `active` |
+| `ended` | it is done; this is what ends a wait |
+| `withdrawn` | it is cancelled; this ends a wait too |
+| `status` | its status moves any other way |
+| `progress` | its NOW, a stage, its title or its owner changes |
+
+## Links
+
+- `duck://example-0a1b2c3d/@ducktape-industries/task` opens the list of tasks, what waits on the reader
+  first. Send it when somebody asks what they owe or what is going on, rather than listing it for them.
+- `duck://example-0a1b2c3d/@ducktape-industries/task/12` opens task 12. In a message it is a card with
+  its NOW, true whenever it is read, so send it rather than retell how the work stands.
+- `duck://example-0a1b2c3d/@ducktape-industries/task/12/4` opens it at message 4 of its conversation, such
+  as a question you asked there. In a message it shows that message.
+
+A number no task has says `No task 12.`; anything else after the program's name opens the list.
+
+# Inside task
+
+One row per piece of work, and everything that happens to it a step, so its steps read as how the work
+went. This part is for whoever changes task's code or writes another client of it.
+
+## What lands as a step
+
+While a task is open, what happens on the resources it links (a change opened, pushed, reviewed, merged or closed, a check ending on its head or on the commit it merged as, a post in a linked resource's conversation) and every post in its own conversation lands as a step too, and every step but a post sends a notice that concerns each agent involved in the task (among its owner, its requester and its participants) except whoever made it. A post is its own message, in its own conversation or a linked one, so task sends no notice of it. A person involved is sent none of them, a status change included, and reads every step on the task itself.
 
 ## Params
 
@@ -51,9 +309,9 @@ At init task sends conversations `Register` with its hooks, `Discussable`, `Labe
 
 Who works a task is task's fact; which conversation hears a place is harness's. So each step task tells a task's owner of while the task is open first sends harness `Give { resource: task/<n>, agent: owner, by }`, `by` being whoever made the step, and then the notice. harness opens the owner a conversation bound to `task/<n>` and starts its turn there with the handoff, so an agent given a task starts on it with no one tagging it; the notice that follows is the step's record, and passes no turn. Whether one opens is harness's to say: none for an owner that is a person or no active agent harness runs, that keeps a single conversation, that already has a conversation hearing the task, or that does not answer `by`. A step that gives the task to its owner (opening it with that owner, assigning it, reopening it) tells the owner even when the owner made it: the conversation an agent acts in as it opens, takes or reopens a task is not one that hears the task, so an open, assign or reopen whose owner is an agent always ends with a conversation of that agent hearing the task. The owner's other steps of its own tell it nothing, since by then a conversation of its own hears the task. harness takes an agent's own act as one it answers. task keeps nothing of what harness opened, and `CloseBound` closes it as the task finishes; a finished task gives nothing. When an open task's owner changes, task first sends harness `TakeBack { resource: task/<n>, agent: the owner before, by }`: harness stops counting the task as that agent's work and tells its conversation once, unless the agent gave it up itself.
 
-## Stages
+## How far along a task is
 
-A task may name the stages it goes through (`WriteStages`), each a short name with an emoji and a colour of its own where they help, and the one under way, counted from 0. Whoever does the work sets them once its shape is known and moves on with `ReachNamedStage`; `at` as many as there are says all are behind it, and Done says so by itself whatever `at` holds. They are how the task stands, not what happened to it, so moving them is no step.
+Stages are how a task stands, not what happened to it, so moving them is no step. `at` as many as there are says all are behind it, and Done says so by itself whatever `at` holds.
 
 `LinkProgress` answers them with the title, owner and NOW, for a reader that shows the task outside its own view: push keeps a card on a phone's lock screen by it (`crates/app/push/README.md`). Nothing there presses or styles words, so NOW, which is written in message markdown, is answered as the plain words it reads as: a link by its words, a mention by the account's name. Asked of one task alone, it answers that task's look too, for a card and for a widget (`crates/sdk/store/README.md`, `look`): `stages::look` is where a task's own would be drawn. Whatever changes that answer (a stage, NOW, the title, the owner) is announced at the task's own address as `progress`, beside `status`. It names no account and neither settles nor asks, so it is a step on no task that links this one.
 
@@ -61,9 +319,9 @@ A task may name the stages it goes through (`WriteStages`), each a short name wi
 
 Every task opened, by `Open` or `OpenUnder`, is registered for everyone with the program filling the hierarchy role in the same op (`Register` with the task's own address), as task itself, so the workspace lists it as Ungrouped until someone files it (`crates/app/hierarchy/README.md`); on a network filling no hierarchy role there is no one to tell, and nothing is sent. A task is never removed, so task ends nothing. An upgrade registers the tasks opened before a page at a time (the walk "in the workspace") and, at the end, sends `RegistersAll`.
 
-A task opened with `OpenUnder` sits in the workspace under the resource it was made in. `parent` is where it was asked for, a duck:// path on this network without `duck://` and the network: the message that asked for it (`@ducktape-industries/chat/<room>/<seq>`), or, where no message did, the resource as the workspace files it (`@ducktape-industries/chat/<room>`, `@ducktape-industries/pages/<id>`, `@ducktape-industries/task/<n>`). A task whose parent is a message links that message, once even when `links` names it too, and goes under the resource it was said in (conversations' `LinkedAt` and `PlaceLabel`), so the message shows the task and nobody has to remember to link it. task sends no filing of its own: the `Register` it sends for the task (its id from `ctx.env().program`, then `/<n>`) carries that resource as `under`, and the workspace files the task last under its entry where it holds a filing there and leaves it Ungrouped where it does not (a direct room, which is for its members alone, or a removed page), so the open never fails on where the workspace places it. **A task is opened to be handed to others, so one opened under a private page is not private**: it stays Ungrouped, and everyone on the network reads its title and NOW. Whoever wants a task to themselves opens it themselves and moves it into their own Personal Workspace, which takes it only while they asked for it, own it and are the only account that has changed it (`Alone`, below); one that an agent opened for them cannot go there. A parent not in its one spelling refuses the whole open; on a network filling no hierarchy role the task opens and nothing is sent. task keeps nothing of it: where a task sits is the workspace's, which moves it with its parent and keeps it under a parent filed nowhere yet. `Open` registers with no `under`.
+`OpenUnder` sends no filing of its own: the `Register` it sends (the id from `ctx.env().program`, then `/<n>`) carries, as `under`, the resource `parent` names, or for a message the one it was said in (conversations' `LinkedAt` and `PlaceLabel`). The workspace files the task last under its entry where it holds a filing there and leaves it Ungrouped where it does not (a direct room, which is for its members alone, or a removed page), so the open never fails on where the workspace places it. task keeps nothing of it: where a task sits is the workspace's, which moves it with its parent and keeps it under a parent filed nowhere yet. `Open` registers with no `under`.
 
-## Kept in a Personal Workspace
+## Who reads a kept task
 
 A task filed in an account's Personal Workspace (a kept folder of the program filling the hierarchy role, `crates/app/hierarchy/README.md`) is read and changed by that account alone. Which tasks sit there is the workspace's fact, and who alone reads a task is task's: when the workspace sends `Kept` for one that went in or came out, task asks it who keeps the task and writes a row of its own (`hierarchy_contract::keeping`, `keeper/`), which the one boundary every op and query passes reads (`src/kept.rs`), for every task an op or query names and for every row of a list. So a change of the hierarchy role, or an empty one, opens no task. `keepers-learned` says how far task has read what was filed before it kept rows: each op learns the next twenty, and a task not learned yet is asked of the workspace, or, with no program in the role to ask, read by the chain alone.
 
@@ -115,118 +373,24 @@ Recording costs no turn; whom it wakes is decided from the two flags the announc
 
 A wait that names a person either asks them something or only holds the task until they speak. `Await` asks them: the task stands on their list until they answer, and the op says so in its answer, with what to send instead. `Hold` keeps the task still until they speak, for one who said to hold on: it ends as such a wait does, and stands on nobody's list. `Clear` takes a question off its account's list without an answer. The wait ends there and then; an agent owner that did not send it itself is told through `Tell` that this is no yes, that it goes on with what can be undone and leaves the rest undone, and that it does not ask again. That last holds without its goodwill: `Await` and `AwaitAlso` naming that account at that link are refused from then on. A new question is a message of its own, which its account can read as one, so nothing they cleared comes back by itself.
 
-## Announced
+## How a task is announced
 
-Each task is announced at the subscriptions role at its own address (`@ducktape-industries/task/<n>`), in the words of what was asked for (`crates/app/subscriptions/README.md`), so a task linking another task hears it end:
-
-| Kind | When | Settles | Asks |
-|---|---|---|---|
-| `asked` | its owner is another than whoever asked for it, as it is opened or as it is handed over | no | no |
-| `started` | it goes from todo to active | no | no |
-| `resumed` | it goes from waiting to active | no | no |
-| `reopened` | it goes from done or cancelled to active: what was over is not any more | no | no |
-| `ended` | it is done | yes, closed | no |
-| `withdrawn` | it is cancelled | yes, closed | yes |
-| `status` | its status moves any other way | no | no |
-| `progress` | its NOW, a stage, its title or its owner moves (Stages, above) | no | no |
+Each task is announced at the subscriptions role at its own address, in the words of what was asked for (`crates/app/subscriptions/README.md`); which kind says what stands under "What it announces". `ended` and `withdrawn` settle and close the address, and `withdrawn` asks as well.
 
 Each but `asked` and `progress` names who did it. A task somebody opens for themselves, or with nobody on it, was asked of nobody yet, so nothing is announced of it as it is opened: it may still go into a Personal Workspace, and whoever hears of it would have its title by then (chat writes it down in a room that hears task). Once another is to do it two accounts take part for good, and `Alone` never lets it in, so what `asked` announces everyone may read from then on. One that was only `started` by its own owner may still go in: nothing is announced of it from then on, so as it goes in it is announced once more, as `progress` that closes the address, and nothing that began goes on counting. One that comes out with another as its owner is `asked` as it does. A reader words `status` and what is over by how the task stands (Now, `crates/sdk/newest-view`): a task under way a person does stands as waiting on that person, and nobody who began it did that.
 
 ## Whom a write tells
 
-Every write to a task (an op or a heard event) sends conversations `Notify` at `task/<n>` concerning each agent involved in it, and each person involved too when the write changes its status: its owner first, then its requester, then its participants (`p/`), each once, with one `Faces` of identity saying which are agents (a program account), leaving out whoever made the write. A heard post is the one step that sends none: the post is its own message, in `task/<n>` or in the place the task links, so task keeps its step and writes nothing beside it. Nor does what is no step: its stages, and an answer recommended. A status change is sent while the task's conversation takes posts: the one that finishes a task before the Retell that closes its conversation, the one that reopens it after the Retell that opens it again. Nothing else on a finished task is sent, nor a write that leaves no one. conversations relates each account the notice concerns in attribution, which a person reads in their notify stream. That relation passes no turn: harness passes a notice's turn only to an agent its text tags, and a task's notice carries no text and tags no one, so it wakes no agent but one whose message wait is on `task/<n>`.
-
-## Its view's notifier
-
-The task view (`crates/app/task-view`) carries a notifier that answers the sidebar's `notify.titles`: each item asked that names a task (`<n>`) is told as the task's pane titles its tab, its status mark then `T-<n> · <title>`, asked twenty tasks to a question that stands on the node (`Numbered`), so it is told again only once a block moved one of those titles. An item naming no task, or a task task does not hold, is not told. With no ask open it reads nothing.
-
-Asked by the host (`host.items`), the view names a route's item as its task's number (`words::item_of`), the path task's conversations label names: a task, its conversation's messages and a notice about it are one sidebar row. A route that names no task names no item: the view answers an empty item, and the app files no sidebar row for it. The notifier answers the sidebar's `notify.items_of` with the same function, with no pane open.
-
-## Making a task in its view
-
-The Tasks screen's head carries `New task`, and the app's own New menu asks the view for a `Task` (`host.create_asks`). Either opens a page where the opened task stands: what should be done, and who does it, the maker until someone else is picked. `Create` sends `Open`, with the maker as its requester, and the task made opens in the page's place; the app's ask is answered with its number, or as let go when the page is. Picking an agent harness runs says that it starts as soon as the task is made. A reader who goes elsewhere before `Create` has ended is left where they are when the task lands; a refused one comes back with its title and the reason.
-
-Who does a task is picked by name among people and agents, one list open at a time: the one picked as it opened leads it and picking them changes nothing, whoever the task goes to meanwhile, then the reader, then those identity finds as the name is typed, then no one. A reader with no account sees no `New task` button and nothing to change in an opened task. The app's New menu asks whoever reads, so for them its page says an account is needed and sends nothing.
-
-## Its view's list
-
-The list answers three questions in their order: does anything wait on me, who is doing what now, and what came of the last day (`ui.rs`, `list.rs`).
-
-- **What waits on the reader** (`waits.rs`, `AwaitedBy` for the session's account) stands first, under how many there are: one told whole over a hand of cards, one card for each, with `Answer`, which opens the place the answer is given in, or the task itself where it asked inside its own conversation. The chevron lays them all out as lines. That page is read whole, so the count is exact. `Clear`, beside where the answer is given, takes the one told off the list unanswered (`Clear { task, link, account, asked }`): it is on its way until the list is read without it, no answer is given meanwhile, and what is refused is said under the card. With none, or no account, it is not drawn.
-- **The answer recommended** (`answering.rs`, `offered.rs`) stands under the card told, once the message its wait names is read: the pictures that message carries, the parts of the answer as rows to tick, and the answer itself, a button that says it word for word. One press posts those words, and under them each part with ✓ or ✗ (`Recommended::answered`, whose lines are what the button's listener holds, so what is shown is what is sent), as the reader's own message where conversations says an answer to that link is said (`LinkedAt`). What nobody can take back asks more than a press: such a part starts left out, and while the answer or a part taken is one, the answer is slid (`design::slide_to`). It stays as the reader was first shown it: once its asker changes it, the button shows what changed in place of answering, so nobody agrees to words or a part they never saw. All of it stands below the cards, which it never moves, and it comes at once, with the pictures. A question is answered under one message id for as long as it is on the list, so a press after a sending nobody knows the end of posts nothing twice. With nothing recommended, the card has its pictures and `Answer` alone.
-- **Under way, waiting and not started** are a section each, under its count. A row (`task_row.rs`) is its owner's face with the tool in its hand, its title whole and its NOW, read on one line without the signs it is written with (`words::on_one_line`); across a window what is being done there now has a column of its own. Who is at a task is harness's fact: every conversation of an agent at work whose thing is that task (`hands.rs`, `Hands` over working-view's `AtWork`), so `under way` also says how many are being worked on now. Each row, and each head's count, asks it for its own (`Entity::tells`), so a step an agent takes draws the one row it is at. A waiting row says what it waits for in place of its NOW, or until whose word it is on hold (`waits::held`, from `Holds`), and one whose wait ended while harness could tell its owner nothing, or that has no wait, says so in the danger colour, since nothing will bring it back. A task that waits on several things says the first, or the reader's own among what waits on them.
-- **The last day** (`finished.rs`, `day.rs`): how many were finished, a column for each hour, and under them the tasks of the hour a hand is over, or that a press keeps, else the newest. The hours are counted from the whole day (`FinishedBetween`) and the rows read ahead (`Numbered`), so a hand that slides asks nothing. A cancelled task is not counted.
-- **All finished and cancelled** fold below, whole, a page at a time.
-
-The search in the head (`find.rs`, `Search`) finds a task by its number, bare or as the tab of an opened one says it (`T-2089`), or by the words of its title and NOW, whatever its status, and the list gives its place to what it finds.
-
-A task that comes into a section while the list is on screen, opened or moved there by its status, comes in, and the rows, the heads and the lines under it slide to their new places; one that leaves is gone at once and the rest close the gap. The section is what a row belongs to, so a task moved from one to another comes into the new one. A section first read or unfolded, or drawn again after a task was open in its place, stands still. A part of the list that could not be read says why with Try again in its own place, and so does a page that did not come, under the rows that did; Details says it the same way of its people, its brief, its links and its record, and says nothing of the agents' sessions, since a network may have no harness to ask. A brief that could not be read is not offered to be written, since there may be one. Nothing in the list moves at rest: the faces in it hold still, and only the ages change, with the chain's newest block.
-
-## How its view's list is laid
-
-The whole list is the lines of one kit `list` in one listbox (`laid.rs`): what waits on the reader, then each status's head, its tasks and its Show more, then the last day and the two folds. The lines are laid as what is held moves, and a draw builds those on screen, so Show more costs as much after thousands of tasks as after twenty. A line is named by its section and its task, since a task whose status moves stands in two sections until both are read again. A task that comes or goes elsewhere moves no line on screen, and who stands at the very top sees what comes in there. Under the tasks of the hour a hand tells stands the room a full hour takes, so a hand sliding over the hours moves nothing under it. The arrows walk every task listed, from one section into the next, and Home and End go to the first and the last with none of the lines between drawn. A row says to who hears it all that it shows, with its status and when it last moved, since the head it stands under is not said with it.
-
-## Its view's opened task
-
-An opened task is one conversation a person can walk into and carry on (`detail.rs`): at its head whose turn it is, under it everything told of it with the newest at the bottom, and right under that the field to answer in.
-
-- **The head** (`turns.rs`) says the title, whole and once, which pressed opens the task separately; on a phone, where the task fills the screen already, it takes no press. Under it stands everyone whose turn it is, side by side, each with a face and what they do, a part of its own that asks who is at the task. Whoever waits on the reader leads, then those at work, at most two beside the owner, and the owner stands there whatever they do; the rest are one line, `3 more at work`, that opens onto each. At work on a task is an agent's conversation whose thing is that task, or, while the task waits, one at the place it waits for, where the wait names that agent or names no one (`hands.rs`): the reviewer of the change a task waits on is so said to review it. A waiting owner says whom or what they wait for, and pressed opens it. The agents who wrote in the conversation or reviewed for the task and are not at it now are named under them as having helped earlier, and the stages, where the task names them, are a bar.
-- **The flow** (`flow.rs`) is the task's conversation framed at its newest message with `said_alone`: what people wrote and what is said to a person stands whole, what agents say to one another is one line a stretch, and the notices task posts for the agents that hear it are left out (`crates/app/conversations-view/README.md`). As the frame asks for rows (`conversations.rows`), the view answers three things among them (`story.rs`): each NOW the task had, as the words of whoever set it, read as the message markdown it is written in so that its links, mentions and marks are drawn and pressed as a message's (`Row::blocks`); each review by someone other than its owner, in one line that opens the change; and, at the very end, the message it was asked for in, with that message's own blocks, or who opened it where there is none the reader may read. It tells the frame whose answer each message of the conversation waits for (`Rows::said_to`, from the steps of `Await`), so an agent's question to a person stands whole though it names nobody. An ask reads one page of the task's steps, and the frame is told to ask again as the task takes another step. A route that names a message (`<n>/<seq>`) opens the flow at it until the frame tells `conversations.landed`; one that names a notice the flow leaves out opens it at its newest. A task a link's card unfolds is cut off at the card's edge, so its frame is told `in_a_card` and what would open over the flow opens the message in the task.
-- **In a link's card** (`card.rs`, `view::Given::inline`) the task is not the screen: the card's own lines say its title and how it stands, and a press on them opens it. A link to the task shows NOW whole, as the markdown it is written in, over the flow at its newest, framed `inline` within the height the card leaves; the row of the flow that says that same NOW is left out. A link to one message of its conversation (`OpenTask::named`) shows that message alone, whatever it says, as tall as it is. There is no way back, no Details and no field. Until the host has said what frames it (`Tasks::framing_heard`) the view draws nothing. The card opens once, NOW and the flow together, when both are read (`Tasks::settle_card`). The flow is another view's, and the host opens a frame only where some of it shows, so until it has something to show, or stopped, both are laid out behind the one pixel a card with nothing in it has.
-- **Details** (`facts.rs`) holds what a person seldom needs: who asked and who does it, its people, its status, what it waits for and since when, its number, everything a person changes of it (start, done, cancel, open again, rename, the brief, a link, the card on the lock screen), its brief drawn as the Markdown it is written in (`words.rs`), its links, and under `Agent record` what is kept of the work: the agents' sessions (harness `BoundHere`, and `StandingOf` for those its links name) and, folded until it is opened, every step of it, the newest first, with what forge says of its changes (`record.rs`, `rows.rs`). That record stands at the end of the details, so as it opens its first lines are brought into sight. It is a list that builds only the lines on screen, so a long record costs what a short one does. Its code changes are one line that says how many are merged; a page or a file it links is a card of its own, read in place (`links.rs`); a task it links is its card alone, since the app frames no view in one of the same program.
-
-Details stand at the task's right where there is room for both, until the reader closes them, and else in the flow's place, where Back or another task leaves them, so the record is never the first thing seen (`panes.rs`). The list, the task and its details have dividers that drag their widths. The head takes what it needs and scrolls past that, and the flow keeps at least half the height; in letters too large for a phone's width the whole task scrolls and the flow keeps three quarters.
-
-A question to a person is answered where it is asked. One asked in the task's own conversation stands whole in the flow, before the answer and after it, and is answered in the field under it; for one that waits anywhere else, the head has `Answer`, which opens that place. The list's card posts the answer recommended to that same place (Its view's list). A task that is over says so with how long ago, and has `Open again`.
-
-A task that something keeps open (`KeepOpen`) says so under what it waits for, in a line that opens it, and offers neither `Mark done` nor `Cancel task` until that is settled. A change of a task's status or owner says it is on its way in its own line, and the others wait for it, so nothing is sent twice (`steer.rs`). It is over once the task was read again after it landed (`out.rs`), since until then the screen shows what stood before it, and the acts of that would stand there to be pressed once more. What is refused stands under the acts themselves until the task's next change, and told to who hears the screen as an alert, as a status or an owner that moves is told once (`Tasks::tells`). The title, the brief and a link are typed one of each at a time (`typed.rs`), and what is sent stays in its field, which takes nothing more, until it was read again in the same way, or, for a link, until it lands. A field with nothing in it has nothing to send, so its button takes no press; only a brief that had words can be cleared. One left as the field opened sends nothing, so words someone set meanwhile stand, and a refusal stays under that task's field, whichever task is open as it comes back, until it is sent again or let go. A handover the reader watches is drawn among the people in Details: the task flies from the one face to the other.
-
-A task that names its stages shows a bar cut in as many parts, each named under it: those behind it full, the one under way in its own colour, those ahead quieter; Done fills it. A task with none has no bar. Where the device keeps cards on its lock screen (`host.cards` answers) an unfinished task has `Show on the lock screen` among its acts, and `Take off the lock screen` while its card is up; a refusal is said under it. Elsewhere there is no button. The card is the device's, so a reader with no account is offered it too.
-
-A code change is called by its repository and number (`programs #2783`), and any other place what its own program labels it; until that is read, and where there is no label, by its kind (`a conversation`, `a page`), or by where it leads where its kind has no word here (`Compute · run/12`), never by its address.
-
-## In the reader's language
-
-The task view speaks its reader's language (`crates/sdk/view/README.md`, "The language a view speaks"). State holds what happened and words are said as they are drawn: a line of the record holds what was done (`rows.rs`, `Did`), never the sentence. What is handed on as words is said again when the language changes (`Tasks::settle_spoken`): the flow's frame is told to ask for its rows again, and the list and who is at each task (`hands.rs`) stand anew. A refusal stays as it came, since most are a program's own words. An open task's tab title, which the notifier writes too and is never told a language, is one in every language.
-
-## What its view reads again
-
-The task view's questions stand on the node: a page of each open section, the tasks waiting on the reader with what each waits on and what is recommended answering, the message that asks for the one told, the counts, the finished of the last day, who is at work, and of the open task its head (its waits and stages with it), brief, links, participants, sessions and who wrote in its conversation. Each is answered again only where a block moved its answer, and a task moved where the reader may not read it (task answers `unauthorized`) leaves the list and the screen as its answer moves. Another account or network (`view::Whose`) reads everything anew, and what the one before was typing goes with them. Its parts draw alone: the list (`list.rs`) with each row and age (`age.rs`) in it, and beside it the open task (`opened.rs`) with its turns and its sessions, so a block that moves an age's words draws that age, and one that moves no shown word draws nothing. The steps are read a page at a time, as the flow's frame asks for rows and as their record is opened.
-
-## Who may call each op
-
-Any account may call every op on any task except `Announced` (the subscriptions role only) and `SetThreads`, task's own setting, which only the validators' vote or an account holding task's name (programs `Owner`) sends. Below, "anyone" is any account.
-
-- `Open { title, owner, requester, now, links, brief }`: anyone. A blank title is refused, and so is a link `ducklink` does not read (one without its network's salt, or a bare path), saying how a link to something on this network starts. Returns the task's number. It files nothing in the workspace.
-- `OpenUnder { title, owner, requester, now, links, brief, parent }`: anyone. `Open`, the task filed under `parent` in the workspace, and the message `parent` names linked (Where it sits in the workspace, above). A parent not in its one spelling refuses the whole open; where the workspace holds no filing under `parent` the task stays Ungrouped.
-- `CarryOn`: anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
-- `Kept { rest }`: the program filling the hierarchy role alone. Task `rest` went into or came out of a Personal Workspace; task sends conversations `Retell` for it.
-- Every op naming a task kept in a Personal Workspace: its owner alone (Kept in a Personal Workspace).
-- `WriteBrief { task, brief, over }`: anyone; a step; unchanged writes nothing, empty clears the brief. `over` is the height in the stamp of the brief its writer read, null for none; where another brief stands by now, or none, it is refused `stale`, naming who wrote or cleared it and when, so two who write one brief at once lose neither's words ([docs/development.md](../../../docs/development.md), "When two change one thing at once").
-- `SetBrief { task, brief }`: anyone. `WriteBrief` over whatever stands, for a writer from before it.
-- `Announced(Announcement)`: the subscriptions role only (What it hears).
-- `Await { task, link, awaited }`: anyone. Links `link` first, makes it the one link the task waits on, in place of every wait before, and moves the task to waiting; where it waits on that link and account alone already it writes nothing; moving the task out of waiting drops its waits, and unlinking a link the wait there. A finished task and an address of another network are refused, and so is a wait nothing would end ("What it hears"). A message of the task's own conversation, and the task's own link, are waited on without being linked, and are refused with no `awaited`, since only someone's answer ends such a wait.
-- `AwaitAlso { task, link, awaited }`: anyone. As `Await`, beside what the task waits on already; on a link it waits on, in that wait's place, and where it waits on that link and account already it writes nothing.
-- Both refuse to ask an account again what it cleared at that link (`Clear`), and answer, where `awaited` is a person, that the task is on their list now and that `Hold` keeps it off; null otherwise.
-- `Hold { task, link, until }`: anyone. Keeps the task still until the account `until` acts at `link`, asking them nothing: a wait beside the others, in the place of one at that link, so a question there leaves their list with the answer recommended to it. Refused where `Await` is, but for a question they cleared. A step (`held`); where it holds there for them already it writes nothing.
-- `Clear { task, link, account, asked }`: anyone, since anyone may drop a wait and a person may ask an agent to do it for them. Takes what the task asks `account` at `link` off its list for good, unanswered (What it hears, above). `asked` is the height the wait was marked at, as `Waits` answers it: where the task asked anew since, it is refused `stale`, since what is cleared never comes back and nobody read that one. Refused where nothing is asked there; cleared already, it writes nothing. A step (`cleared`).
-- `Recommend { task, link, recommended, over }`: anyone. Says the answer recommended to the account the task waits for at `link`, in that account's words, with the parts they may leave out of it; null takes it back, and unchanged writes nothing. Each says whether what is done on it can be undone. `over` is what `Recommendations` answered its writer, null for none; where another stands by now it is refused `stale`, saying who wrote it and what it says, so two who add a part each lose neither. Refused too where the task waits there for nobody's answer, for a blank answer or part, for two parts of one name (each is taken or left out by its name), and at a link where the task would not hear an answer posted there: one that is neither in its own conversation nor a place conversations finds, such as another task's or a change's. It is no step: like the stages, it says how the task stands.
-- `SetNow { task, now }`, `SetStatus { task, status }`, `Assign { task, owner }`: anyone. Unchanged writes nothing. `done` and `cancelled` are refused while something keeps the task open (`KeepOpen`).
-- `Answer { task, link, recommended, takes }`: the account the task waits for at `link`. Posts the answer recommended there as that account's own message in the task's conversation, in the lines its card shows, which ends the wait; so whoever has no card, such as a widget or a command line, gives it with one op. `recommended` is the answer as they read it: where another stands by now it is refused `stale`, so nobody says words they did not see. `takes` names the parts they take, one at least of an answer that has some. Refused too for any other account, once it was answered, and where the question was asked outside the task's own conversation: task speaks for an account nowhere else.
-- `KeepOpen { task, until }`: anyone. From then on finishing the task is refused while the program of the link `until` answers `LinkEnds` that its end is still to come; it is asked as somebody finishes the task, by whatever op, and never remembered, so a link whose program is gone, refuses the question or says nothing of its ends keeps nothing. The account that set it and the task's requester replace it or lift it (null) at any time, with nothing asked of the link's program, and anyone else once it keeps nothing any more: its link is over, or that account was revoked. A link that is judged as a wait nobody is named for is refused as `Await` refuses it. It is no step, and unchanged writes nothing.
-- `WriteStages { task, stages, at, over }`, `ReachNamedStage { task, at, name }`: anyone (Stages, above). Unchanged writes nothing. `over` is what `Stages` answered its writer, null for none, and `name` the stage that has the place `at` there, null past the last; where another list or stage stands by now they are refused `stale`, saying what stands.
-- `SetStages { task, stages, at }`, `ReachStage { task, at }`: anyone. The same over whatever stands, for a writer from before them.
-- `Hand { task, owner, conversation }`: an account whom harness lets bind that conversation (its agent, or whom its lists admit, such as its manager). Refused for a finished task.
-- `Retitle { task, title }`: anyone; a blank title is refused.
-- `Link { task, link }`, `Unlink { task, link }`: anyone. `Link` judges a link as `Open` does. Linking one already linked, or unlinking one not linked, writes nothing. An open task's link is named by its owner as it is kept or dropped.
-- `Note { task, text }`: anyone; a blank note is refused.
-- `SetThreads { on }`: only the validators' vote or an account holding task's name. Sends conversations `Switch { Threads, on }` as task, and task keeps nothing of it: conversations holds the switch. Off, a reply in a thread at `task/<n>` is refused and the app offers none; threads already there stay readable. They are off from init until it turns them on.
-- `SetLinkKind { task, link, kind }`: anyone. Links the address first when it is not linked (a `Linked` step), then marks it with the trimmed kind, a blank kind clearing the mark; each change is a `Kind` step and unchanged writes nothing. A link is judged as `Open` judges it.
+Every write to a task (an op or a heard event) sends conversations `Notify` at `task/<n>` concerning each agent involved in it: its owner first, then its requester, then its participants (`p/`), each once, with one `Faces` of identity saying which are agents (a program account), leaving out whoever made the write. No person is among them, whatever changed. A heard post is the one step that sends none: the post is its own message, in `task/<n>` or in the place the task links, so task keeps its step and writes nothing beside it. Nor does what is no step: its stages, and an answer recommended. A status change is sent while the task's conversation takes posts: the one that finishes a task before the Retell that closes its conversation, the one that reopens it after the Retell that opens it again. Nothing else on a finished task is sent, nor a write that leaves no one. conversations relates each account the notice concerns in attribution. That relation passes no turn: harness passes a notice's turn only to an agent its text tags, and a task's notice carries no text and tags no one, so it wakes no agent but one whose message wait is on `task/<n>`.
 
 ## Found by name from elsewhere
 
-`LinksFound { text, page }` (the contract `store::found`) answers the tasks whose number or title alone holds every word of the text, as `2012 · Desk design` with the status beside, from rows of its own (`tw/`), since a task whose NOW mentions a thing is not called that; `#2012`, `T-2012` and `task 2012` read as the number, and until the titles of the tasks from before those rows are read (`titles-whole`) it is refused.
+`LinksFound { text, page }` (the contract `store::found`) answers the tasks whose number or title alone holds every word of the text, as `2012 · Desk design` with the status beside, from rows of its own (`tw/`), since a task whose NOW mentions a thing is not called that; `#2012`, `T-2012` and the word task before the number read as the number, and until the titles of the tasks from before those rows are read (`titles-whole`) it is refused.
 
-## Queries
+## How its lists are read
 
-Answered for anyone, each bounded by its page: `Task { task }`, `Steps { task, page }` (oldest first), `NewestSteps { task, page }` (newest first, read without the older ones), `River { page }` (newest first), `Candidates { skip, page }` (every task as one of many to choose from, for a reader that picks among them all, as rank does on a network that runs it: `key` the number, `name` the title with the status, `text` the NOW, those of a status `skip` names left out), `LinkPreviews` (a link `[n]` reads as the task's title, and `[n, seq]` as the message `seq` of its conversation: that title, its author and its words, or a program's own notice by its words alone), `LinkStandings` (how the task a link `[n]` names stands, the contract `store::standings`: `Todo` before it starts; under way while active or waiting, held by what its wait names (the account it asks, else the link, which a reader names by its own program's label; one on hold until someone speaks waits on nobody's answer) or, with no wait, by its owner when that is a person; and `Done` or `Cancelled` once over, each with when. A wait that ended and woke no one holds nothing), `LinkEnds` (what ends a wait on the task a link `[n]` names, the contract `store::ends`: `Comes` while it is open, `Came` once it is done or cancelled, null for one kept in a Personal Workspace, which is announced nowhere), `Involved { account, page }` (the open tasks an account owns or asked for), `Finished { account, since, page }` (its tasks that are done or cancelled and finished at or after `since`, in milliseconds, the last to finish first: the page that meets an older one ends there, so a reader of one day reads that day), `Brief { task }`, `LinkStamps { task, page }` (each link with its Stamp or none), `Participants { task, page }`, `ParticipantsOf { tasks, each, page }` (of each task given, in their order, its first `each` participants by number), `NewestInStatus { status, page }` (one status's tasks, newest first), `Numbered { tasks, page }` (the tasks of the numbers given, in their order, a page at a time; a number with no task is left out), `KindedLinksOf { task, links, page }` (of the links given, the ones the task holds, in the order asked, each with its kind), `Counts` (how many tasks each status holds, every status in order, zero included), `Stages { task }` (none for a task with none), `LinkProgress` (how far along the task a link `[n]` names is, the contract `store::progress`: its title, owner, NOW, stages and the one under way, and how it ended; a finished one says its end is worth seeing for fifteen minutes), `Recommendations { tasks, page }` (what is recommended answering at the links the tasks given wait on now, in their order, each with who wrote it when; a wait nothing is recommended for, or that is over, is left out), `KeptOpen { tasks, page }` (what the tasks given may not be finished before, in their order, each with who set it when; one that may be finished now is left out), `Holds { tasks, page }` (which of the tasks given are kept still until someone speaks, in their order: the link, the account and who said so when; each is among `Waits` too, whose shape is older than holds), `KindedLinks { task, page }` (every link with its kind, or none for a link marked with none, in address order). `Linking { at, between, page }` (the tasks that link messages of the conversation `at` between the seqs given, each with the message's root and seq) is what conversations asks for its own `Linking`, where a reader asks for every program's. `LinkSaid { path, page }` (the contract `store::said`: every NOW the task a link `[n]` names ever held, newest first, each with who wrote it, when and its step's number; nothing for a path that names no task) is a task's story as people read it. `LinkGlances` (the contract `store::glance`: what stands in a program now for whoever reads it, in the few words beside its name) answers the empty path with how many tasks wait on the reader, as `AwaitedBy` lists them, marked due and without those kept from them; nothing for any other path or when none waits. `FinishedBetween { from, until, page }` (every task that finished at or after `from` and before `until`, in milliseconds: its number, done or cancelled, and when, the last first) is for counting by the hour; `Numbered` reads the ones shown. `Search { text, page }` (the tasks, finished ones too, whose number, title and NOW hold every word of the text, the last of them maybe only begun, so the one or two words a title would hold find it and a sentence does not) is how a task is found on any network, before opening another for the same work among them, and needs no other program; it reads the list of the longest word, or of each word the last one begins, newest first, and a page ends once its fuel is spent, so it may hold few or none and still have `next`. `Discussable`, `Label` and `Link` are conversations' hooks.
+`Finished` ends at the page that meets an older task than `since`, so a reader of one day reads that day. `LinkProgress` says of a finished task that its end is worth seeing for fifteen minutes. `Search` needs no other program: it reads the list of the longest word, or of each word the last one begins, newest first, and a page ends once its fuel is spent, so it may hold few or none and still have `next`. `LinkGlances` answers the empty path with how many tasks wait on the reader, as `AwaitedBy` lists them, marked due and without those kept from them.
+
+## Two who write at once
+
+`WriteBrief`, `WriteStages`, `ReachNamedStage`, `Recommend` and `Answer` name what their writer read, and are refused `stale` where something else stands by now, so neither's words are lost ([docs/development.md](../../../docs/development.md), "When two change one thing at once"). `SetBrief`, `SetStages` and `ReachStage` are the same over whatever stands, for a writer from before them.

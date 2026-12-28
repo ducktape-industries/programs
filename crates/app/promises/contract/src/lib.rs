@@ -225,21 +225,21 @@ pub struct Counted {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "What this network agreed to keep, whether it holds now, and who takes it up when it breaks. Use it whenever somebody reaches a figure worth holding, says what should always be so, or complains that something went back to how it was: propose it as a promise and nobody has to watch it again. A promise is a sentence people agree on (an approved change lands within 20 minutes, the nightly backup is made every day, a question from outside is answered within a day) with a measure beside it: which announcements of which program begin, keep or break it, in how long, how many of the last so many have to be kept, and who takes it up. Anyone proposes one, and it is counted from then on without opening any work, so whoever agrees sees its real figures first; one member of the network's owners group agrees for all. From then on it is kept by itself: every announcement at its address is counted, a deadline that passes in silence counts against it, and once more broke than its share allows it is broken: it says so at its own address, and opens a task for the first of its takers who acts. That task cannot be finished before the promise is back, whoever holds it and whatever they say, and goes to the next taker when its holder is suspended or revoked. An agent is woken only when a promise breaks and when it is back. Before you change something a promise is about, read Promises: where two cannot both be kept, look for a way that keeps both, and else propose one of them otherwise. A program is measured by what it announces through the subscriptions role; what no program announces, an account measures itself and says with Report. Everyone on the network reads every promise."
+    "What this network agreed to keep, and whether it holds now. Reach for it when somebody says what should always be so (the backup is there every morning, a question gets its answer within a day), complains that something went back to how it was, or when you have just brought something to where they wanted it: propose it, and nobody has to watch it again. It is counted by itself, and where it breaks a task opens for whoever it names; you are told when one you hold breaks and when it is back. Read promises before you change what somebody may have promised. Proposing is anyone's; it holds once a member of the network's owners group agrees. What is to be reached once is a task, not a promise. It mends nothing and measures nothing by itself: it counts what programs announce, or what an account you name reports. Guide: ## Keep something, ## Measures, ## When one breaks."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Any account: propose something to keep. terms.words is the sentence itself, in the language of those who agree on it, and terms.why what it was like before and why it should stay so. terms.measure is one of four. in_time: what begins at an address (at, a duck:// path without the network where a step written * is any one step, like @ducktape-industries/forge/notes/change/*) has to come to something there in so many seconds: begins, kept, broken and off are the kinds its program announces there, broken counting against it at once, such as what was asked for and could not be done, and off calling one that began off without counting it, as its address closing with a kind you did not name does; the same kind as begins and kept makes a beat, such as a backup that has to be made again every day, and each time that passes in silence counts against it. as_told: each announcement says by itself whether it was kept, by its kind: a check that passed or failed. done: each announcement becomes a task for the first taker, which has to be done in so many seconds, for news somebody has to answer; one that is cancelled is not counted. reported: the account by says each time with Report, and has to every so many seconds where seconds is given. A program's guide names the kinds it announces, and its Subscribers and a trial tell: a proposal is counted from now on, so look at Counted after a while. terms.share says how many of the last how many have to be kept; 1 of 1 breaks at the first that was not. terms.takers are the accounts that take it up, the first who acts then. over names a promise this one is proposed in place of: that one stands until somebody agrees to this. A done proposal opens no task and so counts nothing before it is agreed to. Returns its number. Then ask a member of the owners group for Agree, through the approvals program, saying what it will hold and what it counted so far.", returns = PromiseId, example = crate::examples::propose)]
+    #[tool_op(ends = at_once, description = "Propose something to keep. It is counted from now on and opens no work, so whoever agrees sees real figures first; then have a member of the owners group agree. terms.words is the sentence itself, in the language of those who agree on it, and terms.why how it was before and why it should stay so. terms.measure is one of four (guide: Measures): reported, one account says each time with report, every so many seconds where seconds is given; in_time, what begins at an address comes to something there within so many seconds; as_told, each announcement at an address says by its kind whether it was kept; done, each announcement becomes a task for the first taker, done within so many seconds, and as a proposal counts nothing yet. An address (at) is a duck:// path without the network, a step written * being any one step, and begins, kept, broken and off are the kinds its program announces there, as that program's guide lists them: a wrong one is taken and counts nothing, so look at counted after a while. terms.share says how many of the last how many have to be kept: 1 of 1 breaks at the first that was not. terms.takers are the accounts that take it up, the first of them who acts then. over names the promise this one is proposed in place of: that one stands until somebody agrees to this. Returns its number. Refused where it could never be judged: no words, no takers or one that does not exist or is revoked, a share such as 3 of 2, no time at all, no kind named, a program that does not run here, or more than 4,096 bytes. Any account.", returns = PromiseId, example = crate::examples::propose)]
     Propose {
         terms: Terms,
         over: Option<PromiseId>,
     } = 0,
-    #[tool_op(ends = at_once, description = "A member of the network's owners group (ownership's Owners names it): agree to a proposal for the whole network. From now on its breaking opens work, and what begins is counted from here on; one whose figures are broken already breaks at once, as they stand. One proposed in place of another ends that one: its open work is let go, or goes on under this one where this one is broken too. Agreeing again changes nothing.", example = crate::examples::agree)]
+    #[tool_op(ends = at_once, description = "A member of the network's owners group (ownership's owners names it): agree to a proposal for the whole network. From now on its breaking opens work. What begins is counted from here on, and one whose figures are broken already breaks at once. One proposed in place of another ends that one, whose open work goes on under this one where this is broken too. Agreeing again changes nothing. Anyone else asks a member through approvals.", example = crate::examples::agree)]
     Agree { promise: PromiseId } = 1,
-    #[tool_op(ends = at_once, description = "A member of the network's owners group, or for a proposal whoever proposed it: keep a promise no more, or take a proposal back. What it counted and when it broke stay to be read, and its open task may be finished. To change one, Propose it otherwise with over naming it.", example = crate::examples::end)]
+    #[tool_op(ends = at_once, description = "A member of the network's owners group, or for a proposal whoever proposed it: keep a promise no more, or take a proposal back. What it counted and when it broke stay to be read, and its open task may be finished. To change one, propose it otherwise with over naming it.", example = crate::examples::end)]
     End { promise: PromiseId } = 2,
-    #[tool_op(ends = at_once, description = "The account a reported promise names: say whether it was kept this time, and what you found in one line.", example = crate::examples::report)]
+    #[tool_op(ends = at_once, description = "The account a reported promise names: say whether it was kept this time, and in one line what you found. Refused from anyone else, for a promise counted by what is announced, and for one that ended.", example = crate::examples::report)]
     Report {
         promise: PromiseId,
         kept: bool,
@@ -247,24 +247,24 @@ pub enum Op {
     } = 3,
     #[tool_op(
         ends = at_once,
-        description = "From the subscriptions role alone: an activity at an address a promise is measured at, a task this program opened, or an account. It is only taken down here, once for the promises agreed to and once for the proposals where either listen, and counted by Count in a run of its own."
+        description = "Only the subscriptions role sends it: something happened at an address a promise is measured at. An account says how one stands with report."
     )]
     Announced(Announcement) = 4,
-    #[tool_op(ends = at_once, description = "Any account, and this program's own booked run: the time one that began had to be kept by has come. Nothing before that, and nothing where it was kept.", example = crate::examples::due)]
+    #[tool_op(ends = at_once, description = "Nobody has to send it: promises books it for when one that began has to be kept by. Nothing before that, and nothing where it was kept. Any account.", example = crate::examples::due)]
     Due { promise: PromiseId, address: String } = 5,
-    #[tool_op(ends = at_once, description = "Any account, and this program's own booked run: count what was taken down for the promises agreed to, or for the proposals, in the order it came, some at a time. The two never wait for each other.", example = crate::examples::count)]
+    #[tool_op(ends = at_once, description = "Nobody has to send it: promises books it, to count what was taken down for the promises agreed to, or for the proposals, some at a time. Any account.", example = crate::examples::count)]
     Count { which: Which } = 6,
-    #[tool_op(ends = at_once, description = "Any account, and this program's own booked run: bring the work on a promise in line with how it stands. Broken with no open task, it opens one; held by someone who no longer acts, it goes to the next taker who does; back with nobody holding it, it is done. case is the address of one that began, for a promise whose cases are tasks. Nothing where all is as it should be.", example = crate::examples::tend)]
+    #[tool_op(ends = at_once, description = "Nobody has to send it: promises books it after whatever may have moved the work on a promise, and it brings that work in line with how the promise stands. case is the address of one that began, for a done promise. Nothing where all is as it should be. Any account.", example = crate::examples::tend)]
     Tend {
         promise: PromiseId,
         case: Option<String>,
     } = 7,
-    #[tool_op(ends = at_once, description = "Any account, and this program's own booked run: take away what had begun under a promise that ended, or before it was agreed to, some at a time, by address after the one given.", example = crate::examples::sweep)]
+    #[tool_op(ends = at_once, description = "Nobody has to send it: promises books it, to take away what had begun under a promise that ended or before it was agreed to, some at a time. Any account.", example = crate::examples::sweep)]
     Sweep {
         promise: PromiseId,
         after: Option<String>,
     } = 8,
-    #[tool_op(ends = at_once, description = "From the scheduler alone: a booked Count was refused. The next one counts one thing by itself, and where that one is refused too it is passed over, so nothing holds up what came after it, and its promise says so (passed_over).", example = crate::examples::count_refused)]
+    #[tool_op(ends = at_once, description = "Only the scheduler sends it: a booked count was refused, so the next judges one thing by itself or passes it over.", example = crate::examples::count_refused)]
     CountRefused { which: Which, refused: RunRefused } = 9,
 }
 
@@ -284,16 +284,16 @@ pub enum Op {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Promises(PageResponse<Open<Card>>))]
-    #[tool_query(description = "Every promise that is kept or proposed, the newest first: its terms, who proposed and agreed to it, how many were counted and how the last few went (tally), and since when it is broken and in which task, if it is. Read it before you change what somebody may have promised.", example = crate::examples::promises)]
+    #[tool_query(description = "Every promise that is kept or proposed, the newest first, a page at a time: its terms, who proposed and agreed to it, how many were counted and how the last few went (tally), since when it is broken and in which task, if it is. Read it before you change what somebody may have promised.", example = crate::examples::promises)]
     Promises { page: PageRequest } = 0,
     #[ask(Reply::Promises(PageResponse<Open<Card>>))]
-    #[tool_query(description = "The promises that are kept no more, and the proposals taken back, the newest first, each with who ended it and what stands in its place.", example = crate::examples::ended)]
+    #[tool_query(description = "The promises that are kept no more and the proposals taken back, the newest first, each with who ended it and what stands in its place.", example = crate::examples::ended)]
     Ended { page: PageRequest } = 1,
     #[ask(Reply::Promise(Option<Open<Card>>))]
-    #[tool_query(description = "One promise, as Promises answers it, also once it ended; null where there is none.", example = crate::examples::promise)]
+    #[tool_query(description = "One promise, as promises answers it, also once it ended; null where there is none.", example = crate::examples::promise)]
     Promise { promise: PromiseId } = 2,
     #[ask(Reply::Counted(PageResponse<Open<Counted>>))]
-    #[tool_query(description = "What was counted for a promise, the last first, as many as its share is of: where, since when, whether it was kept, and when it came after all where it was late.", example = crate::examples::counted)]
+    #[tool_query(description = "The last few that were counted for a promise, as many as its share is of, the last first: where, since when, whether it was kept, and when it came after all where it was late. Empty some time after something should have come, an address or a kind was named wrong.", example = crate::examples::counted)]
     Counted {
         promise: PromiseId,
         page: PageRequest,
@@ -311,7 +311,7 @@ pub enum Query {
         page: PageRequest,
     } = 5,
     #[ask(Reply::LinkPreviews(Labels))]
-    #[tool_query(description = "What a promise's link, or a link to a time it broke, is called: its sentence.", example = crate::examples::link_previews)]
+    #[tool_query(description = "What a link to a promise (<n>), or to a time it broke (<n>/break/<m>), is called: its sentence.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews) = 6,
     #[ask(Reply::LinkStandings(Standings))]
     #[tool_query(description = "How what a link names stands: a proposal is not begun, a promise is kept, broken or ended, and a time it broke is under way until it is back.", example = crate::examples::link_standings)]

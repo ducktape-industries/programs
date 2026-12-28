@@ -555,7 +555,7 @@ impl Eligible {
             (Some(needs), _) => {
                 let needs: Vec<&str> = needs.iter().map(|need| need.as_str()).collect();
                 format!(
-                    "no node that may answer {service} runs egress with the grants it needs ({})",
+                    "no node that may answer {service} runs egress with the grants it needs ({}): halo's guide says how one comes to, for everybody, under ## Put a program to work on a computer",
                     needs.join(", ")
                 )
             }

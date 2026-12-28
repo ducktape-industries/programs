@@ -159,7 +159,7 @@ pub(crate) fn start_in(
         let held_call = open(ctx, &held)?;
         if !held_call.over() {
             return Err(already_exists(format!(
-                "call {held} is live there already: join it"
+                "call {held} is on there already, and a place has one at a time: join it"
             )));
         }
     }
@@ -408,7 +408,9 @@ pub(crate) fn decline(ctx: &ExecCtx, me: u64, id: String) -> Result<(), Error> {
     }
     let invited = call.invited.iter().any(|invitee| invitee.account == me);
     if !invited {
-        return Err(unauthorized(format!("you were not invited to call {id}")));
+        return Err(unauthorized(format!(
+            "you were not asked into call {id}, so there is nothing to decline"
+        )));
     }
     if call.joined.contains(&me) {
         return Err(wrong_state("you are in the call already: leave it"));
@@ -617,7 +619,7 @@ fn open(ctx: &ExecCtx, id: &str) -> Result<Call, Error> {
 
 fn not_ended(call: &Call) -> Result<(), Error> {
     match call.ended {
-        Some(_) => Err(wrong_state("the call has ended")),
+        Some(_) => Err(wrong_state("the call has ended: start another")),
         None => Ok(()),
     }
 }

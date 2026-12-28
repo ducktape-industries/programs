@@ -18,7 +18,9 @@ pub(crate) fn alert_me_of(
 ) -> Result<(), Error> {
     let account = ctx.sender_account()?;
     if reasons.iter().any(unnamed) {
-        return Err(invalid("a defined reason has a name"));
+        return Err(invalid(
+            "a defined reason needs a name, like thread in {\"defined\": \"thread\"}",
+        ));
     }
     let runs_as = ctx.runs_as(program)?;
     for name in names_newest_first(ctx, &runs_as)? {

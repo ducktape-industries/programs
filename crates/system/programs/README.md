@@ -1,6 +1,370 @@
 # programs
 
-the boot set's root: `programs`, the program that fills the programs role (its `Op`,
+Every app of a network is a program: code that all the network's computers run, under a name such as
+`ducktape-industries/chat`, with rows only it writes. This program keeps the list of what runs and
+changes it. A change is scheduled for a block to come, goes in there by itself, and leaves a record of
+who made it. New code under a name that runs takes over the rows, the account and the links of the code
+before it, for everyone at once, while people go on using the app.
+
+Each name has a holder, who alone changes what runs under it. For what the network was founded with that is
+the validators' vote. A name nobody holds belongs to the first account that puts something there, an agent's
+included, so an app of your own needs nobody's leave.
+
+## See what runs, and what changed
+
+- **What runs here?** `programs` lists the names a page at a time, and `network_schema` with no program says what
+  each is for. `sources` has the commit each was built from.
+- **"Since yesterday this behaves differently."** `landed` answers the changes, newest first: which name, who, when
+  and the code before it. Where nothing landed then, no app changed. Look at the app's own settings and at what was
+  written to it, and at `release`, which also brings new versions of the app on people's own devices.
+- **Is something under way?** `scheduled` has what is still to land, `preparations` what the validators' computers have
+  yet to prepare, and `unlanded` what never came, with why.
+
+## Build an app of your own
+
+Much of what people ask an app for needs none, and the rest of this table works today with nobody to look after it later:
+
+| what they want | what does it |
+|---|---|
+| something an app here does, or one this network can add | that app (`network_schema` with no program), or Software, which updates' guide has under `## Add an app` |
+| you, or every agent, to do several steps in one call | a tool file: harness's guide, `## Tool files` |
+| a list, a count or a chart where people talk or read | a drawn block in a post or a page, which can ask any program for its values |
+| other words in a screen | profile's `say` |
+| one thing kept in common that nobody may write past a rule: who may do what, what counts, what comes next | a program |
+| that thing seen and pressed by people | its view, which the same code carries |
+
+A program has no clock but the block's, no randomness and no way to the internet (egress goes there and answers in a
+later block), and everyone on the network can read what it keeps.
+
+**Building takes a computer** that reaches the internet and runs commands for you. The workspace program gives an agent one once
+a person lends it, and its guide says how. On it stand `git`, `python3` 3.11 or newer and [rustup](https://rustup.rs), and to
+pack what ships, Binaryen's `wasm-opt` 132 and `wasm-tools`; all of them install into your own folder. A computer that only takes
+compute's runs does too, where it offers those tools and the ports 443 and 53: each block of commands below is then a run, and what
+it leaves in `$OUT` you commit to forge yourself. Look for the computer before you promise the app: without one there is no way to
+build it, and the person has to hear that first, with the one thing to do about it.
+
+### Choose its name
+
+An app runs under an id, `<publisher>/<name>`. The publisher is one word for everything your team puts up; a name with none
+belongs to the programs that make up the network itself. Choose before it first goes live: a rename keeps the app's data, its
+account and its old links, but the old name is never free again, and each network that runs the app has a rename of its own to
+do.
+
+- **Name what it does,** never the person, computer or network it was first made for, and not the product either, since the
+  next one makes that name untrue. `storage-folder` holds for a laptop's disk and for a shared drive. An adapter is the
+  exception: it exists for one product, so it is named after it, its family first, as in `model-adapter-anthropic`.
+- **One word where one says it,** as `compute` and `egress` do. Where several apps belong together, the family comes first and
+  then what sets each apart, so that they stand together in every list: `storage-folder` and `storage-bucket`, `forge-ci` and
+  `forge-sync`.
+- **What it owns carries its id.** Its lanes on halo begin with `<publisher>/<name>/`, and its crates have its name. A
+  permission that a computer gives carries none, since it belongs to halo.
+
+### Get the source, and a repository of your own
+
+The source of the SDK and of every app a network can be founded with is public. Any git reads it, with no key and no
+account:
+
+```sh run
+git config --global url."https://dl.ducktape.industries/source/".insteadOf duck://duckpond-725bcad1/forge/
+git clone duck://duckpond-725bcad1/forge/programs
+programs/tools/scaffold.py workspace yourteam/tally mine
+cd mine
+git init --quiet
+git add --all
+git commit --quiet --message "tally and its view, as scaffolded"
+```
+
+The first line has git, and so cargo, read that address from its public copy; what you build names its SDK by the
+address, so the line stays. A git that was never used on that computer wants a name before it commits (`git config --global
+user.name`, and `user.email`). The clone takes all of its history, some 120 MB, since the copy serves no shallow one, and
+cargo's first build fetches it once more with core's, some 160 MB. A copy is made as a stable release goes out and ends at
+that release's commits.
+
+`yourteam/tally` is the id it will run under and `tally` its crate. Put your own words in both places
+here and below. `mine` then holds a program that counts and its view, whole and working:
+
+| | |
+|---|---|
+| `mine/tally/contract/src/lib.rs` | what others may send and ask: `Op`, `Query`, `Reply`, each with the words and the example an agent reads |
+| `mine/tally/src/lib.rs` | the rules: which rows it keeps, what each op checks and writes, what each query answers |
+| `mine/tally/src/tests.rs` | its tests |
+| `mine/tally/README.md` | its guide, which the code carries |
+| `mine/tally-view/src/lib.rs` | what a person sees and presses |
+| `mine/tally/program`, `mine/tally/describe`, `mine/tally/examples` | what turns those into the code that ships, a line each |
+
+### Write it
+
+Change the example into yours a step at a time, with the tests passing in between. How each part is written is in this
+guide from `# Writing a program` on, a heading for each part, such as `## 2. Op, Query, Reply` and `## 5. Sender, origin,
+identity`. Your copy has the same for the view, `programs/crates/sdk/view/README.md`, what a view need not draw itself,
+`programs/docs/sdk.md`, and every app a network is founded with, to read as an example.
+
+What people get wrong who know other systems:
+
+- **Rows outlive code.** The next version finds the rows this one wrote and no step moves them, so a row's type is not changed
+  later: a new field is a new table. The same holds for `Op`, `Query` and `Reply`, which others send and read by position: add at
+  the end, take nothing out.
+- **Everything kept is kept by every computer, for good.** Keep what a rule reads, not a record of what happened.
+- **Nothing here is secret.** A password or a private note in a row can be read by whoever runs a node. The secrets program is for those.
+- **A refusal undoes all of it.** Check first, then write, and end the refusal with what to do instead.
+- **Say in the words what it does and what it can't.** The next agent here knows your app from its description, its examples and
+  its guide alone. Write those as you write the op, and have the guide say what the app is for.
+
+### Test and pack it
+
+```sh run
+cargo test --locked --workspace
+REPO=mine ../programs/tools/pack.sh --view tally-view tally ../tally-1.wasm
+```
+
+The tests run the program's real code on your computer, as a node would, with accounts that send ops to it. Packing builds
+the program and its view, puts its words, guide and interface into the one file, and ends with two lines to keep:
+
+```
+source: mine <the commit>
+code id: <64 hex digits> /…/tally-1.wasm
+```
+
+The code id is what the network calls this code; it is not the file's own sha256. `REPO` is the name of its repository here, which
+`sources` will answer with the commit. **Commit first, and keep the source on this network before you put the app up:** only code
+packed from a committed checkout names its commit, an agent's change of a running app is refused without one, and whoever changes the
+app after you starts from there. In a command that a computer runs for you, `ducktape` and git act as you, with no key:
+
+```sh
+ducktape call ducktape-industries/forge '{"create": {"repo": "mine", "hash": "sha1"}}'
+git push duck://example-0a1b2c3d/@ducktape-industries/forge/mine HEAD:refs/heads/main
+```
+
+### Put it up
+
+```sh
+ducktape blob put program ../tally-1.wasm
+```
+
+It answers once the network holds the code. (`blob_put` with the kind `program`, then blobs `put` with the `entry` it
+answered, does the same for a file in files.) Then read what stands under the name, and schedule over exactly that:
+
+```json
+network_query {"program": "programs", "query": {"program": "yourteam/tally"}}
+network_call  {"program": "programs", "op": {"schedule_over_in": {"blocks": 60, "expected": null,
+  "change": {"set": {"program": "yourteam/tally", "code": {"sha256": "<the code id>"}, "params": ""}}}}}
+```
+
+The call ends by itself, a minute or so later, with what became of the change. Then look at it as its person will: send its op,
+ask its query, and give the person its link, `duck://example-0a1b2c3d/@yourteam/tally`. Tell them who may use it, which is
+everyone here unless your code says otherwise, and hand them a share in it (`## Share an app, or hand it on`).
+
+### The next version
+
+An update meets rows, screens and other programs that were there before it, so it is checked against the code that runs.
+This one lets an account take back what it added. It adds an op at the end of `Op`, its rule, its test and the words
+that tell of it:
+
+```diff run
+--- a/tally/README.md
++++ b/tally/README.md
+@@ -5,6 +5,8 @@
+
+ - `Add { by }` adds to the count as the account that signs, and returns the new total. An add that
+   would overflow is refused `invalid_input` and changes nothing.
++- `Take { by }` takes back what the signing account added, and returns the new total. More than it
++  added is refused `invalid_input` and changes nothing.
+ - `Total` answers the count; `Added { account }` answers what one account has added.
+
+-A query answers any reader. Nothing takes an add back.
++A query answers any reader.
+--- a/tally/contract/src/examples.rs
++++ b/tally/contract/src/examples.rs
+@@ -5,6 +5,10 @@
+     Op::Add { by: 1 }
+ }
+
++pub(crate) fn take() -> Op {
++    Op::Take { by: 1 }
++}
++
+ pub(crate) fn total() -> Query {
+     Query::Total
+ }
+--- a/tally/contract/src/lib.rs
++++ b/tally/contract/src/lib.rs
+@@ -24,6 +24,13 @@
+         example = examples::add
+     )]
+     Add { by: u64 },
++    #[tool_op(
++        ends = at_once,
++        description = "Take back what your own account added. Refused past what it added. Returns the new total.",
++        returns = u64,
++        example = examples::take
++    )]
++    Take { by: u64 },
+ }
+
+ #[derive(
+--- a/tally/src/lib.rs
++++ b/tally/src/lib.rs
+@@ -30,6 +30,7 @@
+         let account = ctx.sender_account()?;
+         match op {
+             Op::Add { by } => add(ctx, account, by),
++            Op::Take { by } => take(ctx, account, by),
+         }
+     }
+
+@@ -58,3 +59,15 @@
+     ctx.set_return_data(program::abi::encode(&total));
+     Ok(())
+ }
++
++fn take(ctx: &ExecCtx, account: AccountNumber, by: u64) -> Result<(), Error> {
++    let added = ADDED.get(ctx, &account)?.unwrap_or(0);
++    let left = added
++        .checked_sub(by)
++        .ok_or_else(|| invalid(format!("your account added {added}, less than {by}")))?;
++    let total = TOTAL.get(ctx)?.unwrap_or(0) - by;
++    TOTAL.put(ctx, &total);
++    ADDED.put(ctx, &account, &left);
++    ctx.set_return_data(program::abi::encode(&total));
++    Ok(())
++}
+--- a/tally/src/tests.rs
++++ b/tally/src/tests.rs
+@@ -48,6 +48,18 @@
+     assert_eq!(asked(&chain, Query::Added { account: BO }), Reply::Added(0));
+ }
+
++#[test]
++fn an_account_takes_back_what_it_added_and_no_more() {
++    let chain = chain();
++    add(&chain, ADA, 5).unwrap();
++    add(&chain, BO, 3).unwrap();
++    let take = |by| chain.submit(Origin::Signed(key_of(BO)), PROGRAM, &Op::Take { by });
++    assert_eq!(take(4).unwrap_err().code, code::INVALID_INPUT);
++    assert_eq!(asked(&chain, Query::Total), Reply::Total(8));
++    assert_eq!(take(2).unwrap(), program::abi::encode(&6u64));
++    assert_eq!(asked(&chain, Query::Added { account: BO }), Reply::Added(1));
++}
++
+ #[test]
+ fn a_key_that_holds_no_account_adds_nothing() {
+     let chain = chain();
+@@ -68,5 +80,5 @@
+
+ #[test]
+ fn op_variants_only_append() {
+-    assert_eq!(describe::variants::<Op>(), ["Add"]);
++    assert_eq!(describe::variants::<Op>(), ["Add", "Take"]);
+ }
+```
+
+```sh run
+cargo test --locked --workspace
+git commit --quiet --all --message "tally: an account takes back what it added"
+REPO=mine ../programs/tools/pack.sh --view tally-view tally ../tally-2.wasm
+cargo run --locked --quiet --manifest-path ../programs/Cargo.toml --package pack --bin schema-diff -- ../tally-1.wasm ../tally-2.wasm
+```
+
+`schema-diff` compares the code that runs with the new one. `+` is an addition that everything there reads as before. `!` is
+something that rows, screens or other programs already hold and the new code reads otherwise, or an op or a query that is
+gone: stop there and add beside it instead. Then put it up as above, with `expected` the code `program` answers now.
+
+- **One change at a time**, each seen working before the next, so that when something is wrong it is clear what did it.
+- **Keep the code id that ran before.** `before` answers it too. It is the way back in one op.
+- **`wrong_state` means somebody else is changing the app.** `scheduled` and `landed` say who. Build yours on theirs; sending yours
+  again as it is would take theirs back out.
+
+## Change an app that runs here
+
+An app the network came with can be changed too, by the same steps, and then this network looks after it: the next version from
+where it came from does not go in by itself any more, but waits for a person, because it would undo your change. Somebody then has
+to bring that change along each time. Tell the person who asks before you start, and look for the smaller way first: a
+setting of the app, other words (profile's `say`), a tool file, or an app of your own beside it that reads and writes the first
+one by its ops and queries.
+
+1. **Read what runs.** `sources` answers the repository and commit of the app's code, `program` its code and params, `owner` who may
+   change it, and `landed` whether somebody here changed it before you.
+2. **Get exactly that source.** Where the repository is in this network's forge, start from there. Otherwise it is an app from the
+   public copy, cloned as above, and `git -C programs switch --create ours <the commit>` starts from it. Commits newer than the
+   copy are not in it: a network that takes new versions as they come out can run code whose source is not public yet. Where this
+   network is linked with the one that made it, forge-sync can bring that repository here whole, once both sides allow it. Else say
+   so and wait for the next copy. Starting from an older commit would take out what this one
+   brought and may misread its rows.
+3. **Pack it as it is,** before you change a word: `make wasm-program P=chat` in the root of the copy packs `ducktape-industries/chat`
+   with its view into `target/wasm32-unknown-unknown/release/program/chat.wasm`. Copy that file away. It shows that your computer can
+   build the app, and stands for the code that runs. Its code id may be another, since a founding packs its apps together; the
+   commit is what has to be the same.
+4. **Make the smallest change that does it,** with a test that fails without it, and commit. Push the branch to a repository
+   `programs` in forge here, the name that packing stamps, so that whoever comes next starts from yours.
+5. **Pack again and compare** the two files with `schema-diff`, as under "The next version". This packing prints the code id you put up.
+6. **Put it up,** with `params` exactly as `program` answers them. A name of the vote's is changed by the vote: send
+   `schedule_over_in` all the same, since the refusal changes nothing and says whom to ask and how. In the request say what will
+   be different for people, and how it is taken back.
+7. **Use it** as the person will, and tell them what changed and that it is theirs now.
+
+As an agent you are held to the source as well: where this network's forge has the commit that runs, code that was not built on it is
+refused, because it would take back what somebody else did.
+
+## Put up code you were handed
+
+Put the file here as a blob of the kind `program`, as under "Put it up", and ask `written` for its code id before you schedule
+anything. It answers the name the code was written as, which is the one to put it up under, since screens and other programs look for
+it there, and the programs and roles it needs here. Where somebody holds the part of that name before the `/`, as whoever founded
+the network often does (`namespace`), only they put it up: ask them. Nobody here checked what such code does. It can write only its own
+rows and act only as itself, but people will trust what stands under its name, so say where it came from, and prefer what you can
+read the source of.
+
+What another ducktape network publishes comes by release, which keeps it up to date: its guide, `## Turning updates on`.
+
+## When a change does not come
+
+| what you see | what it is, and what to do |
+|---|---|
+| it is in `scheduled`, its height still ahead | nothing yet: wait for the call to end |
+| in `scheduled`, its height gone by | the validators' computers are still preparing the code. `preparations` says which are done and how many must be. It lands by itself; if none moves for long, one of those computers is off (halo's guide, `## When a computer is in trouble`) |
+| in `unlanded`, refused | the reason is the kernel's own: the code did not load, its `init` refused its params, or a row it reads did not fit. The code before it runs on, untouched. Mend that, pack again, send again |
+| in `unlanded`, cancelled or overruled | somebody took it back, and the entry names who. Ask them before you send it again |
+| it landed and the app does not do what it should | take it back first (below), then look for the cause |
+
+## Take a change back
+
+One that has not landed: `cancel` with its name and the height `scheduled` answers.
+
+One that has: `before` answers the code that ran before it, and `schedule_over_in` sets that code again, with `expected` the code that
+runs now and `params` as they are. The network kept it, so there is nothing to build. An agent's `network_call` takes
+`rollback: true` beside such an op, which it needs where forge here has the commits. What people wrote in the meantime stays. The
+older code may not read rows that the newer one wrote, though: the app's pane in Software (updates) judges that and offers the way back only
+where it can, and `schema-diff` with the two codes the other way round shows it to you.
+
+An app that should go altogether is a `remove`, `expected` the code that runs. **Its rows go with it and nothing brings them
+back,** though its name stays its holder's. Ask the person for that very thing first, and offer to save what is in it.
+
+## Share an app, or hand it on
+
+What you put up under a free name is yours alone, and stops being changeable the day you are gone. So as soon as others rely on it, give it a
+holder that lasts: `own` with an ownership group of the people and agents who look after it, or with several accounts, your own among
+them. `own_namespace` does it for all names still to come under one `owner/`, and for none that is there.
+
+What a program may send and who may use it is not changed by that; it is only about who changes the code.
+
+## Links
+
+- `duck://example-0a1b2c3d/@yourteam/tally` opens an app's own screen. Send it whenever you say that an app is there.
+- `duck://example-0a1b2c3d/programs/<page>` opens a page of the reader's own Settings: `account`, `agents`, `invites` and
+  `notifications` stand in identity's `## Links`, `policies` in ownership's. Any other word leaves Settings where it was.
+- Explorer shows what happened on the network, and `views` lists it as `explorer` where it runs.
+  `duck://example-0a1b2c3d/explorer/program/ducktape-industries/chat` is an app's page there, with its commit, holder
+  and changes: send it to somebody who asks what an app is or who changed it. `tx/<height>/<position>` in place of
+  `program/…` is one op with what it did, `block/<height>` a block, `account/<number>` what one account did, and
+  `txs/ducktape-industries/chat` the ops sent to one app. One that names nothing leaves the reader where they are and says so.
+- `duck://example-0a1b2c3d/explorer/program/ducktape-industries/chat/send/<op>` opens a form with that op filled in, which
+  says what it does and goes out only when the reader presses Send, as them. The op is its JSON, percent-encoded, or its
+  bytes in URL-safe base64 where it has a `/` in it or is over 256 bytes long. Prefer a request in approvals: the reader finds that again, and you hear
+  how it ended.
+
+# Inside programs
+
+`programs` fills the programs role (its `Op`,
 `Query`, `Reply`). It keeps the network's role table (`Query::Roles`): genesis fills it
 from the roles each founding program names, and the validators' vote changes it by
 publishing a program with the roles it fills (`Change::Publish`). The kernel asks
@@ -54,6 +418,8 @@ for a `ScheduleAt` of that very op, which the scheduler sends as the vote. Of a 
 or one a read list keeps from it) they say so and send to the names that run. These checks and the types are `programs-contract`, which whatever
 speaks to this program links; the wasm is built from the crate's `program/` and `describe/` crates.
 
+## Code is prepared before it lands
+
 New code is prepared first. A compiler can be kept busy for hours by a small module, so on a
 network that runs `Version::Prepared` or later no block compiles new code: each node prepares what
 the waiting changes bring beside the chain, and a seated validator's node signs each code it
@@ -80,6 +446,8 @@ puts another under their name. What ran or waited before this program first held
 its `upgraded` is called. A network below the protocol version that calls it (`Version::Upgraded`)
 may take this code, but there those codes stand on their putters' bundles alone until that version
 begins, and no putter may end its claim on one before.
+
+## What a code carries
 
 `Query::Sections { page }` lists running programs' code ids and custom-section
 layouts at the query height. Its `PageResponse` is bounded by default and
@@ -111,6 +479,8 @@ without. Any free id takes any code, but the programs that call it ask for the i
 written as and follow only a `Rename` away from it, so under another id they do not find it. The
 app does: it reads that id out of each code that runs, and leads there what a view asks by it.
 
+## How a scheduled change ends
+
 `Query::Landed { page }` lists the changes that have landed, newest first: each one's height,
 the time of the block that took it in, the name it landed under, the change itself (`Change`, so
 its verb, code and names read from it) and the code it replaced, who scheduled it (null for the vote) and in which block and at what time, and what its
@@ -138,6 +508,8 @@ without it waits with it. Until the kernel says it landed, a query for a height 
 one answers what runs, the old code, while the kernel itself is answered what it is to bring about
 (`Listed::wanted`). `Landed` lists it by the height it was scheduled for, with the time of the block
 that took it in.
+
+## Which change lands first
 
 A program's changes land one after another, each over what the one before it left, and so do the
 changes of a role: the ones that give it and the ones of the program that fills it. While one waits,
@@ -204,6 +576,8 @@ with how many programs change and not with how often each is judged, since a run
 however many ask (`Codes` in `src/laid.rs`): a run pays for the whole piece of a code that each read lies
 in, and that is most of what a change costs. Landing holds to the same.
 
+## The code that ran before
+
 The code a name ran before its last change of code is what that change is taken back to, and it stays
 held as said above (`src/held.rs`), since whoever put it up may let go of it once it runs.
 `Query::Before { names }` answers it with the block and time of that change. Once a Set of it lands the
@@ -221,6 +595,8 @@ program runs, and a change scheduled for such a height asks the scheduler role t
 (`Op::Fold`, any account's), so its record is made in the block it lands in. The change does not depend
 on that run: a network that fills no scheduler role, or whose scheduler refuses, changes its
 programs all the same.
+
+## Who is told
 
 `Query::Standing { names, at_height }` answers a few names whole: every id each runs or ran by, the
 program and the view under it at that height, and the changes to it still to land. It reads the rows
@@ -248,6 +624,8 @@ is booked with the scheduler and runs in the next block, with fuel of its own
 (`scheduler_contract::run_apart`): a program that refuses it, or spends all the fuel there is, reaches
 no op, no vote and no landing. With no program at the subscriptions or the scheduler role nobody is
 told, and `Scheduled`, `Landed` and `Unlanded` keep the answer either way.
+
+## The same change asked twice
 
 Two people, or one on two devices, may ask for one change at the same moment. The very same change
 scheduled again while it waits, by whoever may change that name, is done already: it lands once, at the
@@ -293,10 +671,24 @@ on by people and agents, closed by its opener. Its snippets are the real
 thing; nothing here is generated. The crate is what a reader follows: plain
 types, plain functions, one host call per context method.
 
-Read [README.md](../../../docs/../README.md) for the map of the repository and
+Read [README.md](../../../README.md) for the map of the repository and
 [roles.md](../../../docs/roles.md) for the roles and the account model first. A program
-kept in a repository of its own, built, packed and shipped to a running
-network, is [ducktape-for-self-improvement.md](../../../docs/ducktape-for-self-improvement.md).
+kept in a repository of its own, built, packed and put on a running network, is "Build an app of
+your own" above, and all that this part says of its crate holds there too.
+
+## A program and its view
+
+| | Program | View |
+|---|---|---|
+| Runs | on every node, inside consensus, the same bytes everywhere | on one device, in the app, for one person |
+| Holds | consensus state: its own key space, replicated to every node | serde UI state, and the device's own store |
+| Entry points | `execute(op)`, `query(q)` (and `init`, `reply`, `access`, `resource`) | `attach`, `render`, listeners |
+| Talks to | other programs: `ctx.query`, `ctx.emit`, `ctx.call` | programs, through the host only: queries, which stand while the view shows their answers, and ops (`Submit`) |
+| Identity | `ctx.sender()`: the account the frame acts as | the reader's session (`HostSession`); its ops are signed by the reader's key |
+| Updated by | programs `Set` under the same id: state, account and id stay | packed into its program's code, or listed alone with `SetView` |
+| Wrong here | a clock, randomness, a network call (egress answers in a later block) | a fetch, a timer, a direct read of a node |
+
+**How they talk.** The view links the program's contract crate, so it gets the program's types and nothing else, never its code: another program that honours the same contract could stand behind it. `Query<Tally>` and `Submit<Tally>` are typed by them (`Tally` is `tally_contract::Contract`). A query is answered at the node the view is connected to, from the state at that block. An op is signed by the reader's key and lands as a frame in a later block. A question asked in `cx.reread` stands: the node answers it again when a block moves the answer, and the view draws the new one. The view never names a table of the program, so the program may move its rows without telling anyone.
 
 ## 1. The crate
 
@@ -304,7 +696,8 @@ network, is [ducktape-for-self-improvement.md](../../../docs/ducktape-for-self-i
 make new-program NAME=poll
 ```
 
-writes `crates/app/<NAME>/` (here `poll`), a copy of
+writes `crates/app/<NAME>/` (here `poll`; how to choose one is under "Choose its name" above, and a name that puts its
+family last, such as `sync-forge`, is refused with the one to take), a copy of
 [`examples/tally`](../../../examples/tally/src/lib.rs) under that name, adds its line to
 `crates/sdk/founding/Cargo.toml` and `crates/sdk/program-parts/Cargo.toml`, which link a program to
 write what its code carries (all of them for a founding, the one a deploy ships), and prints what to do next. Nothing else lists it but the catalog, which
@@ -1723,3 +2116,58 @@ A program kept in a repository of its own packs the same way, with
 `tools/pack.sh` ([development.md](../../../docs/development.md), "Building"): the same parts, embedded in the
 same order by the same `crates/sdk/pack`, so its code reads as a
 founding's does to `network_schema`, `Sources`, `schema-diff` and release's judge.
+
+## 11. Signatures to copy
+
+Copy these; do not infer them.
+
+```rust
+impl Program for P {
+    const NAME: &'static str;
+    type Op;
+    type Query;
+    type Reply;
+    const TABLES: &'static [Table] = &[TOTAL.table(), ADDED.table()]; // every table it keeps, or &[]
+    const ANSWERS: Option<Answers<Query, Reply>> = Some(Query::ANSWERS); // what `#[ask]` says answers each query
+    fn calls() -> Option<Calls> { program::calls!() }                 // the contracts its Cargo.toml links
+    fn tools() -> Tools { Tools::of::<Op, Query>() }
+    fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error>;
+    fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error>;
+}
+impl Interface for Contract { const NAME; type Op; type Query; type Reply; const RETURNS: &'static [Return] = <Op as Described>::RETURNS; }
+program::export!(p::P);         // the whole of its program/ crate
+describe::export!(p::Op);       // the whole of its describe/ crate
+parts::interface!(p::P);   // the whole of its examples/interface.rs
+
+ctx.sender() -> Result<Principal, Error>
+ctx.sender_account() -> Result<AccountNumber, Error>
+ctx.env().height, ctx.env().time
+ctx.set_return_data(bytes)
+ctx.query::<Q, R>(program, &q) -> Result<R, Error>
+ctx.emit(target, &op, reply) -> MessageId
+
+Item::<T>::new(key)              .get(ctx) -> Result<Option<T>, Error>   .put(ctx, &v)   .update(ctx, |v| ..)
+Map::<K, V>::new(prefix)         .get(ctx, &k)   .put(ctx, &k, &v)   .remove(ctx, &k)   .range(ctx, &page)
+
+MockChain::default()   .seat::<P>(id)   .hold(key, account)   .submit(Origin::Signed(key), id, &op)
+                       .submit_raw(origin, id, bytes)   .query::<Q, R>(id, &q)   .at(height, time)
+MockHost::default()    .exec(env)   .query(env)   .refused(|| ..)
+
+impl View for V { const NAME; const DESCRIPTION; const CAPABILITIES; fn attach(&mut self, &mut Window, &mut Context<Self>); }
+export_view!(V);
+cx.reread(self, |view| &mut view.slot, |view, reading| reading.host().query(p::ask::Variant { .. }), Self::read)
+cx.host().query(p::ask::Variant { .. }).await -> Result<Reply, Error>
+cx.host().ask::<Submit<P>>(op)   cx.land(work, |view, answer, cx| ..)
+```
+
+## 12. Traps
+
+- An `Op` appended by an update needs its entry in `RETURNS` too, when it returns something: the contract takes it from
+  `#[tool_op(returns = ..)]`, and a contract that says otherwise than its program fails the pack.
+- An `Op` whose work goes on after its answer says `ends = later` and ends that work once, on every way it can stop
+  ([awaits](../awaits/README.md)).
+- A field added to an existing variant changes its bytes. That's a new variant.
+- An owned row deleted and written again belongs to its new writer.
+- A view whose SDK pin is older than a reply it reads can't decode it.
+- A build without `--locked` can move the lock and the bytes. `tools/pack.sh` builds with it.
+- A test that presses keys focuses the node first, and every frame a view test reaches passes the accessibility audit.

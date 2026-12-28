@@ -96,50 +96,50 @@ pub enum Packing {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Mirrors of linked networks' forge repositories: Mirror names a repository of the network over a link and the name of its mirror in this forge, which forge-sync creates with the other's hash and head and alone writes, and starts its first sync. A mirror does not follow by itself: what is pushed there later comes with the next Sync somebody sends, so an account that means to keep it in step books that. Sync walks the other network's refs, as its chain proves them over crosspond's crosspond/forge-sync role, and the mirror's own side by side a page at a time, and pushes each page's changes with one pack of what it lacks, its parts fetched one by one and taken by forge a run at a time, deleting the refs the other network no longer has. Repoint gives a mirror another link or repository, End ends one. It answers the same for the networks that mirror this forge: what a repository is, a page of its refs, and one live pack per link and repository, built by forge-sync's halo and offered to that link alone until its asker lets it go."
+    "Keeps copies of a linked network's repositories in this network's forge, so that people here read, clone and build from code that lives over there. Use it when somebody wants another network's code here, or asks why such a copy, a mirror, is behind or failed (the query Mirrors says). A mirror doesn't follow by itself: after the first sync, what is pushed there comes over only when somebody sends Sync, which anyone may, so book it to keep one in step. It is read-only here, and changes are opened where the repository lives. Making one (Mirror) is for the validators' vote or the holder of forge-sync's name, over a link crosspond holds open. Code that is on no ducktape network comes in by an ordinary git push instead (forge). Its guide: `## Mirror a repository of another network`, `## When a sync fails`."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = later, description = "Sync mirror local: ask what the other repository is, setting the mirror's head to its, then walk the other network's refs, as its chain proves them, and the mirror's own a page at a time in name order, push each page's changes with one pack of what it lacks, and delete the refs the other has no more. Any account, or a node an account claimed, while the mirror is idle or failed. The vote or forge-sync's holder restarts a sync that has not ended under a fresh ask, cancelling its fetch, except while forge answers it. What the other network refuses fails the sync with its reason, as one where no program fills crosspond/forge-sync does, or one that speaks only the protocol's first version, which cannot tell what a repository is. It ends once the mirror is in step with the other repository, or with why its sync failed or was stopped.", example = crate::examples::sync)]
+    #[tool_op(ends = later, description = "Bring mirror local in step now: every branch and tag comes to stand where the other network has it, those it has no more are deleted, and its head branch is taken over. Any account, while the mirror is idle or failed; while a sync goes, only the validators' vote or the holder of forge-sync's name, which starts it afresh, except while forge answers it. It answers at once and ends once the mirror is in step, or with why its sync failed or was stopped, which Mirror goes on saying. No sync starts by itself afterwards.", example = crate::examples::sync)]
     Sync { local: String } = 1,
-    #[tool_op(ends = at_once, description = "Compare mirror local's next page of refs with the proven page, up to the first name after which either side has more: push what changed with the pack it lacks, or go on to the next page. forge-sync books each page itself; any account, or a node an account claimed, may run one sooner.", example = crate::examples::compare)]
+    #[tool_op(ends = at_once, description = "forge-sync books this step itself: compare mirror local's next page of refs with the proven one and push what changed, or go on to the next page. Any account may run one sooner.", example = crate::examples::compare)]
     Compare { local: String } = 2,
-    #[tool_op(ends = at_once, description = "The live pack n cannot be built, for why: forge-sync tells the asking network and lets the pack go. Only the node that began it sends it.", example = crate::examples::unpackable)]
+    #[tool_op(ends = at_once, description = "The node that began pack n alone: it cannot be built, for why. forge-sync tells the asking network and lets the pack go.", example = crate::examples::unpackable)]
     Unpackable { n: u64, why: String } = 4,
-    #[tool_op(ends = at_once, description = "What the network over mirror local's link answered forge-sync's Repo, Refs or Pack asked under ask. Only crosspond sends it, once the packet's ack lands; an answer to another ask than the sync's current one is ignored.", example = crate::examples::answered)]
+    #[tool_op(ends = at_once, description = "crosspond alone: what the network over mirror local's link answered to ask. An answer to another ask than the sync's current one is ignored.", example = crate::examples::answered)]
     Answered {
         local: String,
         ask: u64,
         delivery: Delivery,
     } = 5,
-    #[tool_op(ends = at_once, description = "How fetching a part of mirror local's pack ended. Only crosspond sends it, once the request ends; the end of another request than the sync's own is ignored.", example = crate::examples::carried)]
+    #[tool_op(ends = at_once, description = "crosspond alone: how fetching a part of mirror local's pack ended. The end of another request than the sync's own is ignored.", example = crate::examples::carried)]
     Carried { local: String, carried: Carried } = 6,
-    #[tool_op(ends = later, description = "Mirror repo of the network over link in local, a repository of this forge that forge-sync creates with the other's hash and head, owns and alone pushes to, with force and delete allowed so it follows the other exactly; its first sync starts now, and no later one starts by itself: whoever wants what was pushed there since sends Sync. The vote or forge-sync's holder. Refused if a mirror local exists, or this forge holds another account's repository of that name; a repository an ended mirror left is taken up again. What that network refuses fails the sync with its reason, as one where no program fills crosspond/forge-sync does, one that does not take that role from this network yet (crosspond's Port, which each network opens to the other first), or one that speaks only the protocol's first version, which cannot tell what a repository is; Mirrors shows it, and Sync tries again. The network that holds the repository must have placed forge-sync on a node, or the sync fails saying so. It ends as Sync does, with the end of that first sync.", example = crate::examples::mirror)]
+    #[tool_op(ends = later, description = "Mirror repo of the network over link here as local, a new repository of this forge that forge-sync makes with the other's hash and head branch, owns and alone pushes to. Its first sync starts now, and no later one by itself: whoever wants what is pushed there since sends Sync. The validators' vote or the holder of forge-sync's name. link is this network's number for the link, as crosspond's Links answers it; both networks open the role crosspond/forge-sync to each other first (crosspond's Port), and the other one runs forge-sync on a computer. Refused if a mirror local exists, or this forge holds another account's repository of that name; a repository an ended mirror left is taken up again. It ends as Sync does, with the end of that first sync.", example = crate::examples::mirror)]
     Mirror {
         local: String,
         link: LinkId,
         repo: String,
     } = 7,
-    #[tool_op(ends = later, description = "Point mirror local at repo of the network over link instead, and sync it from there: refs the new repository lacks are deleted. A sync under way is stopped. The vote or forge-sync's holder, except while forge answers the mirror's sync. The sync fails if the new repository's hash is another: end the mirror and make one under another name. It ends as Sync does, with the end of the sync it starts.", example = crate::examples::repoint)]
+    #[tool_op(ends = later, description = "Have mirror local follow repo of the network over link from now on, and sync it from there: refs the new repository lacks are deleted, and a sync under way is stopped. For a link that closed and was made anew, or a repository that moved. The validators' vote or the holder of forge-sync's name, except while forge answers the mirror's sync. The sync fails if the new repository's hash is another: end the mirror and make one under another name. It ends as Sync does.", example = crate::examples::repoint)]
     Repoint {
         local: String,
         link: LinkId,
         repo: String,
     } = 8,
-    #[tool_op(ends = at_once, description = "End mirror local: a sync under way is stopped, forge-sync forgets the mirror, and its repository is archived with everything it holds. A later Mirror of the same name takes that repository up again. The vote or forge-sync's holder, except while forge answers the mirror's sync.", example = crate::examples::end)]
+    #[tool_op(ends = at_once, description = "Stop mirroring local: a sync under way is stopped, forge-sync forgets the mirror, and its repository is archived with everything it holds, so it can still be read and cloned. A later Mirror of the same name takes that repository up again. The validators' vote or the holder of forge-sync's name, except while forge answers the mirror's sync.", example = crate::examples::end)]
     End { local: String } = 9,
-    #[tool_op(ends = at_once, description = "This node begins building the live pack n: it alone adds parts to it and ends it. Only a node forge-sync is placed on sends it, for a pack no node has begun, or whose node forge-sync is placed on no more.", example = crate::examples::begin)]
+    #[tool_op(ends = at_once, description = "A node that runs forge-sync alone: it begins building the live pack n, and it alone adds parts to it and ends it. For a pack no node has begun, or whose node runs forge-sync no more.", example = crate::examples::begin)]
     Begin { n: u64 } = 10,
-    #[tool_op(ends = at_once, description = "The next part of the live pack n, a pack of its own held here, whose objects build only on earlier parts, itself and what the asker has: forge-sync holds it, so the node may let its own custody go. Only the node that began the pack sends it.", example = crate::examples::part)]
+    #[tool_op(ends = at_once, description = "The node that began pack n alone: the next part of it, a pack of its own held here, whose objects build only on earlier parts, itself and what the asker has. forge-sync holds it, so the node may let its own custody go.", example = crate::examples::part)]
     Part { n: u64, part: Code } = 11,
-    #[tool_op(ends = at_once, description = "Every part of the live pack n is held: forge-sync offers them to the asking link and tells that network. Only the node that began it sends it.", example = crate::examples::built)]
+    #[tool_op(ends = at_once, description = "The node that began pack n alone: every part of it is held. forge-sync offers them to the asking link and tells that network.", example = crate::examples::built)]
     Built { n: u64 } = 12,
-    #[tool_op(ends = at_once, description = "End what waits on a link that has closed: each mirror waiting for a pack from it fails with that reason, and each live pack asked over it is let go. crosspond sends it as the link closes, which forge-sync asks of it with each pack; any account, or a node an account claimed, may send it for a closed link, and it does a page a block until nothing waits.", example = crate::examples::closed)]
+    #[tool_op(ends = at_once, description = "crosspond sends this as a link closes: each mirror waiting for a pack from it fails with that reason, and each live pack asked over it is let go, a page a block until nothing waits. Any account may send it for a link that is closed.", example = crate::examples::closed)]
     Closed { link: LinkId } = 13,
-    #[tool_op(ends = at_once, description = "Have forge take the next run of what mirror local's sync brought it: the entries of the part it holds, then the page's refs, as many as one run of forge's Receive has room for. forge-sync books each run itself, a block after the one before it; any account, or a node an account claimed, may run one sooner.", example = crate::examples::take)]
+    #[tool_op(ends = at_once, description = "forge-sync books this step itself: have forge take the next run of what mirror local's sync brought it, the entries of the part it holds, then the page's refs. Any account may run one sooner.", example = crate::examples::take)]
     Take { local: String } = 14,
-    #[tool_op(ends = at_once, description = "Give up in forge the next page of what a stopped or failed sync of mirror local stored there without a ref. forge-sync books each page itself; any account, or a node an account claimed, may run one sooner. Does nothing once none is left, and while another sync of the mirror stores there: that one's end goes on with it.", example = crate::examples::unstage)]
+    #[tool_op(ends = at_once, description = "forge-sync books this step itself: give up in forge the next page of what a stopped or failed sync of mirror local stored there without a ref. Any account may run one sooner. Does nothing once none is left, and while another sync of the mirror stores there: that one's end goes on with it.", example = crate::examples::unstage)]
     Unstage { local: String } = 15,
 }
 
@@ -159,10 +159,10 @@ pub enum Op {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Mirror(Option<Mirror>))]
-    #[tool_query(description = "Mirror local: the repository it mirrors, over which link, and where its sync stands; null for none.", example = crate::examples::one_mirror)]
+    #[tool_query(description = "One mirror, by its name here: the repository it mirrors and over which link, synced, the block it was last in step at, and state: idle between syncs, failed with why, or the step its sync is at. null for none.", example = crate::examples::one_mirror)]
     Mirror { local: String } = 0,
     #[ask(Reply::Mirrors(PageResponse<Mirror>))]
-    #[tool_query(description = "A page of this forge's mirrors, by local name.", example = crate::examples::mirrors)]
+    #[tool_query(description = "Every mirror of this forge by its name here, a page at a time, each as Mirror answers it. Read it when a copy looks old.", example = crate::examples::mirrors)]
     Mirrors { page: PageRequest } = 1,
     #[ask(Reply::Pack(Option<Pack>))]
     #[tool_query(description = "Pack n a linked network asked of this forge, while it is that link's live pack of its repository: its link, repository, wants and haves, and whether a node has begun or built it, with its parts; null for none, or once its asker let it go, a newer pack replaced it or it could not be built.", example = crate::examples::pack)]

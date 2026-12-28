@@ -1,22 +1,78 @@
 # forge-sync
 
-forge-sync keeps a mirror of a repository that a linked network's forge holds, in this network's forge. It also answers the networks that mirror this forge's repositories. Nothing but protocol ops crosses the link: the `crosspond/forge-sync` role, written in `forge-sync-protocol` (`crates/protocols/forge-sync`). The only bytes that cross are packs, in parts, each carried once by crosspond's Offer and Request.
+forge-sync copies a repository of a linked network into this network's forge, and brings the copy in step when somebody asks. The copy, a **mirror**, is an ordinary repository for everyone who reads: they open it, search it, clone it and build from it. Nobody pushes to it but forge-sync, so it holds what the other network's chain proved and nothing else, and the repository's own checks run nothing here until somebody turns them on.
 
-forge-sync names no program. It reaches forge through the `forge` role (`forge_contract::ROLE`), and crosspond, identity, the scheduler and halo through theirs. The founding binds the `forge` role to its forge, and adding forge-sync from Software binds the `crosspond/forge-sync` role to it in the same change (`crates/sdk/founding/catalog.toml`); a network founded before that binds either by the validators' vote. It then ports that role to each link it syncs over.
+It works between two networks that crosspond links. Code from anywhere else comes in by an ordinary git push (forge's guide, `## A repository on a person's computer`).
+
+## Mirror a repository of another network
+
+People here build on `menu-tools`, which the linked network harbor keeps in its forge.
+
+1. **Find the link.** crosspond's `links` answers its number here, 3 say. Where there is none, two networks have to link first (crosspond's guide, `## Link with another network`).
+2. **See that both sides are ready.** Each network opens the role `crosspond/forge-sync` to the other with crosspond's `port`, whose `from` replaces the whole list, so keep the links it names already. The other one also runs forge-sync on at least one computer, or nobody packs the code there. Their half is theirs to do: ask their people, in the room you share if there is one, and name both things.
+3. **Have the mirror made.** This is for the validators' vote or the holder of forge-sync's name. Sent without that right it changes nothing, and the refusal says whom to ask.
+
+   ```json
+   {"mirror": {"local": "harbor-menu-tools", "link": 3, "repo": "menu-tools"}}
+   ```
+
+   A name that says where the code comes from keeps people from opening their changes here.
+4. **See it stand.** `{"mirror": {"local": "harbor-menu-tools"}}` as a query answers `state`: `idle`, with a block in `synced`, once everything is over. A large repository takes a while, and the end comes by itself to whoever sent the op.
+
+Tell people two things with the link: the mirror shows the code as it was at the last sync, and what they want changed in it they open where it lives. To build on it here, they start a repository of their own from one of its commits.
+
+## Keep it in step
+
+Nothing comes over by itself after that. `{"sync": {"local": "harbor-menu-tools"}}` fetches what is new, and anybody may send it. For a mirror that should be fresh every morning, book that op with `schedule_run`, and the next one each time it ran.
+
+A sync makes the mirror the same as the other repository, so a branch deleted there goes here too. Where something here depends on the code, have it name a commit or a tag, not a branch.
+
+## When a sync fails
+
+The mirror keeps what it held, `state` says `failed` with `why`, and nothing tries again. Mend the cause, then send `sync`. Most often it is one of these:
+
+| What is wrong | Who mends it |
+|---|---|
+| the other network has not opened the role to this one, or no program fills it there | its people: crosspond's `port`, or adding forge-sync |
+| no computer there runs forge-sync | its people, with halo's `place_on` |
+| its forge-sync is so old that it can't say what a repository is | its people, by updating it |
+| the repository's name is wrong, or it has another one there now | whoever may send `mirror`: `repoint` gives it the right one and starts a sync |
+| the link is closed | whoever makes a new one; then `repoint` the mirror to it |
+| the repository there has another kind of ids (sha1, sha256) than the mirror | you: `end` the mirror and make one under another name |
+
+A sync that stays at one step for long waits on the other network, and nothing ends that wait. crosspond's guide says what to look at (`## When nothing arrives`). The vote or the holder of forge-sync's name may send `sync` in the middle, which starts it afresh.
+
+## Let a linked network mirror yours
+
+Open the role to its link (crosspond's `port`) and have a computer's owner put forge-sync to work on it (halo's `place_on`). The rest is done there. The role is one for all: that network can then copy every repository of this forge, not one you choose.
+
+## Stop mirroring
+
+`end` forgets the mirror and archives its repository, which can still be read and cloned. A link that closes ends no mirror: it stays as it was, and only its next sync fails.
+
+## Links
+
+forge-sync has no screen of its own. A mirror opens as any repository does, as `duck://example-0a1b2c3d/@ducktape-industries/forge/harbor-menu-tools`. Say when it was last in step as you send it, since the link shows only what is there.
+
+# Inside forge-sync
+
+Everything below is for whoever changes forge-sync, or writes a program that speaks its protocol from another network. Nothing but protocol ops crosses the link: the `crosspond/forge-sync` role, written in `forge-sync-protocol` (`crates/protocols/forge-sync`). The only bytes that cross are packs, in parts, each carried once by crosspond's Offer and Request.
+
+forge-sync names no program. It reaches forge through the `forge` role (`forge_contract::ROLE`), and crosspond, identity, the scheduler and halo through theirs. The founding binds the `forge` role to its forge, and adding forge-sync from Software binds the `crosspond/forge-sync` role to it in the same change (`crates/sdk/founding/catalog.toml`); elsewhere the validators' vote binds either.
 
 Every step handles one page of refs or one part of a pack, and forge takes a part in as many runs as it needs, each in a block of its own, so no op's work grows with the size of a repository. A page is `PAGE` (64) names or ids, a number of the protocol's own: both networks check it, so it lives in `forge-sync-protocol` beside the versions that carry it. Both sides are read by ref name, with forge's `RefsAfter`, whose cursor is a ref name and so outlasts forge's writes between blocks.
 
 ## A mirror's life
 
-`Mirror { local, link, repo }` is sent by the vote or by the holder of forge-sync's name, and starts the first sync. What the repository is, its hash and its head branch, is the other network's to say and never typed here: every sync begins by asking it. The first answer makes `local` in this forge as forge-sync's own repository with that hash and head, with force and delete allowed so the mirror can follow the other repository exactly. Later answers keep the head right. No sync after the first starts by itself: a mirror stands where its last sync left it (`synced`) until someone sends `Sync`. forge-sync is the only account that writes there, so the mirror's refs only ever come from what the other chain proved.
+What the mirrored repository is, its hash and its head branch, is the other network's to say and never typed here: every sync begins by asking it. The first answer makes `local` in this forge as forge-sync's own repository with that hash and head, with force and delete allowed so the mirror can follow the other repository exactly. Later answers keep the head right. forge-sync is the only account that writes there, so the mirror's refs only ever come from what the other chain proved.
 
-`Repoint { local, link, repo }` gives a mirror another link or another repository and syncs from there. `End { local }` forgets the mirror and archives its repository; a later `Mirror` of that name takes the repository up again, if the hash still fits. The hash, the head and whether the repository exists or is archived are forge's facts: forge-sync reads them from forge when it needs them and keeps no copy.
+`End` keeps the repository, archived, so that a later `Mirror` of that name takes it up again, if the hash still fits. The hash, the head and whether the repository exists or is archived are forge's facts: forge-sync reads them from forge when it needs them and keeps no copy.
 
-The other network must speak version 2 of the protocol, since version 1 cannot say what a repository is. A sync asks all the same, whatever is known of the network over the link: one that speaks only version 1, or where no program fills the role, refuses the first ask, and the sync is `Failed` with its reason until someone sends `Sync` again. The network that holds the repository runs forge-sync on at least one node (halo's `PlaceOn`), or no pack is built there and the sync fails, saying so.
+The other network must speak version 2 of the protocol, since version 1 cannot say what a repository is. A sync asks all the same, whatever is known of the network over the link: one that speaks only version 1, or where no program fills the role, refuses the first ask, and the sync is `Failed` with its reason until someone sends `Sync` again.
 
 ## A sync, from the mirroring network
 
-Any account, or a node an account claimed, may send `Sync { local }` while the mirror is idle or failed. A sync walks both sides in name order, one page at a time, and its `state` moves through these steps:
+A sync walks both sides in name order, one page at a time, and its `state` moves through these steps:
 
 1. `Asking { ask }`: forge-sync asks `Repo { repo }` under a fresh `ask` number of its own. The answer comes back through crosspond's ack, proven under the other network's root, as `Answered { local, ask, delivery }`; an answer under any other `ask` is ignored. A repository of another hash than `local`'s fails the sync.
 2. `Making { head }`: only when forge holds no `local` yet. forge-sync waits on forge's answer to `Create`, then sets the head.
@@ -59,7 +115,7 @@ A network that crosspond has heard only version 1 from, or that asked in version
 
 ## When a link closes
 
-crosspond tells forge-sync the end of every packet it sent and every blob it requested. Two waits hold neither: a mirror in `Packing` waits for the other network to tell its pack, and a pack held here waits for its asker to let it go. So with each pack it asks or is asked, forge-sync names crosspond an op with `Watch`, `Closed { link }`, which crosspond sends once as the link closes. It fails each mirror waiting on that link's pack and lets go of each pack asked over it, a page of each a block. Any account, or a node an account claimed, may send it for a link that is closed.
+crosspond tells forge-sync the end of every packet it sent and every blob it requested. Two waits hold neither: a mirror in `Packing` waits for the other network to tell its pack, and a pack held here waits for its asker to let it go. So with each pack it asks or is asked, forge-sync names crosspond an op with `Watch`, `Closed { link }`, which crosspond sends once as the link closes. It fails each mirror waiting on that link's pack and lets go of each pack asked over it, a page of each a block.
 
 ## What it keeps
 

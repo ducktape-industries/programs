@@ -310,7 +310,7 @@ fn admitted(ctx: &ExecCtx, invite: Option<Invite>) -> Result<(), Error> {
     }
     let Some(invite) = invite else {
         return Err(unauthorized(
-            "the door is closed: enrolling takes an invite",
+            "the door is closed: enrolling takes an invite, which `ducktape invite` prints on a validator's computer",
         ));
     };
     redeem(ctx, &invite)
@@ -1034,7 +1034,7 @@ fn removable(ctx: &QueryCtx, key: &[u8]) -> Result<(), Error> {
 fn member(ctx: &QueryCtx, key: &[u8]) -> Result<Membership, Error> {
     MEMBERS
         .get(ctx, &key.to_vec())?
-        .ok_or_else(|| not_found("the key is not a member"))
+        .ok_or_else(|| not_found("the key is not a member: Members lists the keys that are"))
 }
 
 fn holds(ctx: &QueryCtx, key: &[u8], role: Role) -> Result<bool, Error> {
@@ -1134,7 +1134,7 @@ fn room(ctx: &QueryCtx) -> Result<(), Error> {
     let cap = member_cap(ctx)?;
     if MEMBERS.all(ctx)?.len() >= cap as usize {
         return Err(capacity(format!(
-            "the network is full: it holds at most {cap} members"
+            "the network is full: it holds at most {cap} members. Take a computer out with halo's TakeOut, or have the validators raise MemberCap"
         )));
     }
     Ok(())

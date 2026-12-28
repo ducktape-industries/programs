@@ -789,80 +789,80 @@ pub struct AskingAnswer {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Who is who on the network. Use it to look up an account by number or name, see whether it is a person or an agent and who manages it, create an agent's account (CreateAgent; it answers nobody until SetScript, and harness's guide has every step), choose whom you or an agent of yours answers and whom not (NarrowTo, AnswerParty), pause an agent (Suspend), get rid of one for good (Revoke) or hand it to someone else (SetManager), give an account its name, bio, status and picture (SetAvatar; SetLook for a second one shown only while it is asleep or at work), block someone (for the sender alone: a person signs their own), invite a person (they make the link themselves, in the app: a press on their own name, or on a phone the Settings tab, shows Invite someone… first), or add or remove a signing key. A program asks it for an account of a resource it keeps, to act as that resource and nothing else. Accounts and who acts as each: users and the keys they hold, program accounts (agents) with their manager, keys and script, the accounts of resources, each acted as by the program that keeps the resource, and each program's own system account."
+    "Who is who here, and who acts as each account: people, agents, programs, computers. Reach for it to make somebody an agent, invite a person or add their computer, turn a name into an account's number, see who manages an agent, choose whom an agent answers, pause, hand on or end one, set a name, picture, bio or status, block somebody, or take a lost device off an account. What is a person's own (their name, keys, blocks, invites) they sign themselves. What an agent is told, its model and why it is silent are harness's; who may change a thing, and teams, are ownership's; getting somebody's signature is approvals'. Most uses begin with Named, which finds an account by its name. The guide goes step by step: ## Make an agent, ## Pause, hand on or end an agent, ## Invites, ## Add a computer, ## When an op on an account is refused."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
     /// A user's account, holding the signing key.
-    #[tool_op(ends = at_once, description = "Create a user's account for the signing key, which must hold no account yet; it becomes the account's first key. Refused on a network that answers its own accounts and computers alone (the validators role's QueryPolicy says Closed), where an account takes an invite: CreateInvited. Returns the new account's number.", returns = AccountNumber, example = examples::create)]
+    #[tool_op(ends = at_once, description = "Make a person's account for the signing key, which must be on no account yet and becomes the new account's first key. A new device sends it, never an agent for somebody: ## Invites in the guide is how a person comes in. Refused on a network that answers its own accounts and computers alone (valset's QueryPolicy says Closed), where CreateInvited takes its place. Returns the new account's number.", returns = AccountNumber, example = examples::create)]
     Create { name: String, scheme: Scheme } = 1,
-    #[tool_op(ends = at_once, description = "Create a program account of the Agent category that you manage, with no key and no script yet: it answers nobody until SetScript names the program that runs it and the settings file that program reads. One that no program runs and whose every key is a computer's of this network, as the validators role or the halo role lists it, is told as that computer (Computer) for as long as that is so, and is offered nowhere as an agent. The guide of the program that runs agents has every step, up to the check that it runs (harness: network_schema with guide). Any account that acts may. Returns its number.", returns = AccountNumber, example = examples::create_agent)]
+    #[tool_op(ends = at_once, description = "Make an agent's account: a program account that you manage, with no key and nothing that runs it. It answers nobody until SetScript names the program that runs it and its settings file; the guide's ## Make an agent leads there and up to the check that it runs. One you make for a person is yours until SetManager hands it to them. A person makes such an account too for a computer of theirs that votes: while no program runs it and every key on it is a computer's of this network, it reads as that computer and is offered nowhere as an agent. Any account that acts may. Returns its number.", returns = AccountNumber, example = examples::create_agent)]
     CreateAgent { name: String },
-    #[tool_op(ends = at_once, description = "Add the signing key to consent.account: a key already on it signs the consent (Admission under ducktape:identity:consent). Or a program account's manager signs and the new key consents to itself. Never a system account's or a revoked one's. For an account that manages itself or whose manager is revoked, a key already on it consents as for any account; otherwise only the validators' vote, as its manager. A key that is on the account already and sends this again changes nothing.", example = examples::add_key)]
+    #[tool_op(ends = at_once, description = "Add the signing key to the account consent names. A key on that account signs the consent: Admission { network, scheme, key, generation, account, expires_at } in borsh, under ducktape:identity:consent, with the new key's Generation. For a program account its manager may send this instead, and the new key consents to itself. Where the account manages itself or its manager is revoked, a key on it consents, or else the validators' vote sends it. Sent by the key itself, one the account holds already changes nothing; a manager who names such a key is refused, already_exists. Refused for a program's own account, a resource's, one of another network and a revoked one.", example = examples::add_key)]
     AddKey {
         scheme: Scheme,
         label: Option<String>,
         consent: Consent,
     },
-    #[tool_op(ends = at_once, description = "Remove a key, as when the device that holds it is lost: Get lists the keys that act as an account, each under the label its device was added with. An account's own key removes itself or a junior one. A junior key asking to remove a senior key records its agreement; the senior key goes once two of the account's other keys have agreed, or one where the account holds only two keys (RemovalAgreements reads what is recorded). Never the last key. A program account's manager removes any of its keys. A key that was on the account and went before changes nothing.", example = examples::remove_key)]
+    #[tool_op(ends = at_once, description = "Take a key off an account, as when the device that holds it is lost: Get lists the keys, each under the label its device was added with. On a person's account one of its own keys sends it: it removes itself or a key added after it at once, while a key added before it goes once two of the account's other keys asked, or one where the account has two keys in all (RemovalAgreements says who asked). A program account's manager removes any of its keys. Also takes away a reader key. Never the last key. A key that went before changes nothing.", example = examples::remove_key)]
     RemoveKey {
         account: AccountNumber,
         key: Vec<u8>,
     },
-    #[tool_op(ends = at_once, description = "Rename an account: a user or a system account itself, a program account's manager or the account itself; not a revoked account. account names whose name it is: a person who says \"my name\" means their own number, not yours, and signs it themselves (approvals AskFrom asks them). The name it has already changes nothing.", example = examples::set_name)]
+    #[tool_op(ends = at_once, description = "Rename an account: the account itself, or for a program account its manager. \"My name\" from a person means their account's number, not yours, and they sign it. Refused for a revoked account and for one of another network. The name it has already changes nothing.", example = examples::set_name)]
     SetName {
         account: AccountNumber,
         name: String,
     },
-    #[tool_op(ends = at_once, description = "Set an account's avatar (a blob) and bio, both at once, as an account just made does. To change one of them use SetAvatar or SetBio: the other, read a moment ago and sent back here, undoes what someone else set since. Whoever may rename it. identity holds the avatar while the account shows it, so whoever put it may end their own upload once this applies; an avatar no one holds is refused.", example = examples::set_profile)]
+    #[tool_op(ends = at_once, description = "Set an account's picture and bio both at once, as for an account just made. To change one of them send SetAvatar or SetBio: the other, read a moment ago and sent back here, undoes what somebody else set since. The account itself, or for a program account its manager. The picture is a blob as SetAvatar takes it.", example = examples::set_profile)]
     SetProfile {
         account: AccountNumber,
         avatar: Option<BlobId>,
         bio: Option<String>,
     },
-    #[tool_op(ends = at_once, description = "Stop an account acting; its keys stay for Resume. From a program account's manager or the account itself it is that account's pause (for an account that manages itself or whose manager is revoked, the validators' vote pauses it). From an operator of the network (Operates) or the vote, for any other user or program account, it is the network's suspension: every account it manages stops with it, and no manager lifts it. One stopped already the same way stays as it is.", example = examples::suspend)]
+    #[tool_op(ends = at_once, description = "Stop an account acting; its keys, settings and conversations stay for Resume. Sent by a program account's manager or by the account itself it is that account's pause. Sent by an operator of the network (Operators) or by the validators' vote, for any other person's or program account, it is the network's suspension: every account it manages stops with it, and no manager lifts it. An account that manages itself or whose manager is revoked is paused by the vote. One stopped already the same way stays as it is.", example = examples::suspend)]
     Suspend { account: AccountNumber },
-    #[tool_op(ends = at_once, description = "Let a suspended account act again. A program account's manager or the account itself lifts its pause; an operator of the network or the validators' vote lifts the network's suspension. An account that was both paused and suspended acts once both are lifted. One that acts already stays as it is.", example = examples::resume)]
+    #[tool_op(ends = at_once, description = "Let a suspended account act again. Its manager or the account itself lifts a pause; an operator of the network or the validators' vote lifts the network's suspension. One that was both acts once both are lifted. One that acts already stays as it is.", example = examples::resume)]
     Resume { account: AccountNumber },
-    #[tool_op(ends = at_once, description = "Stop an account for good, which is how an agent is got rid of (Suspend only pauses one): its keys are dropped and its avatar, looks, bio and status cleared; its number, name and history stay. The account itself, a program account's manager, and the validators' vote for any user or program account; only the vote revokes another user's account, one that manages itself or one whose manager is revoked. One revoked already stays as it is.", example = examples::revoke)]
+    #[tool_op(ends = at_once, description = "End an account for good, which is how an agent is got rid of. Nothing brings it back, and Suspend stops it just as well until you are sure. Its keys, picture, looks, bio and status go; its number, its name and what it wrote stay, and what it owns can no longer be handed on by it. The account itself, a program account's manager, or the validators' vote; only the vote ends another person's account, or one that manages itself or whose manager is revoked. One revoked already stays as it is.", example = examples::revoke)]
     Revoke { account: AccountNumber },
-    #[tool_op(ends = at_once, description = "Set whom a program account answers: Anyone (the default), Owner (its manager only) or Listed (its manager and these accounts or programs). Its manager or the account itself, not once revoked.", example = examples::set_ownership)]
+    #[tool_op(ends = at_once, description = "Say anew whom a program account answers, in place of the whole list it had: anyone (as every account starts), owner (its manager alone) or listed (its manager and these accounts or programs). AnswerParty and NarrowTo change it by one and keep the rest. Its manager or the account itself; not a revoked one's.", example = examples::set_ownership)]
     SetOwnership {
         account: AccountNumber,
         ownership: Ownership,
     },
-    #[tool_op(ends = at_once, description = "Name the program that runs a program account's actions (calls) and the config it reads (harness: the agent's config file in files), or null to take it back. Nothing here opens that file: ask the program whether it can run the agent (harness: its query Agent) before you say it is ready. Its manager or the account itself, not once revoked.", example = examples::set_script)]
+    #[tool_op(ends = at_once, description = "Name the program that runs a program account (calls) and the settings it reads (config: for harness, the path of the agent's settings file), or null to take it back. The path is not opened here, so a wrong one is taken: ask the program whether it can run the agent (harness's query Agent) before you say it is ready. Its manager or the account itself; not a revoked one's, nor a resource's.", example = examples::set_script)]
     SetScript {
         account: AccountNumber,
         script: Option<Script>,
     },
-    #[tool_op(ends = at_once, description = "Move a program account to a new manager at once, dropping every reader key it has (whoever reads as it for the new manager gets one of theirs), and, while a program fills the access role, clear the list on its key there. Its signing keys stay, whoever added them: a key the old manager holds still signs as the account until the new manager takes it off (RemoveKey). Its manager sends it; for an account that manages itself or whose manager is revoked, only the validators' vote. Naming the account itself makes it manage itself: it then runs its own name, profile, script and whom it answers, and only the validators' vote suspends, resumes, revokes or moves it, or adds a key to it that no key of its own consents to. Not a user's, a system account's or a revoked one's, and never to a revoked account or one the network suspended. Naming the manager it has already changes nothing.", example = examples::set_manager)]
+    #[tool_op(ends = at_once, description = "Hand a program account to another manager at once: from then on they alone rename, pause, end or hand it on, beside the account itself. Its signing keys stay whoever added them, so a key the old manager holds still signs as it until the new one sends RemoveKey; its reader keys go. Its manager sends it; where the account manages itself or its manager is revoked, the validators' vote. Naming the account itself makes it manage itself, and then the vote alone pauses, ends or moves it. Refused for a person's, a program's own, a resource's or a revoked account, and for a new manager who is revoked or suspended by the network. The manager it has already changes nothing.", example = examples::set_manager)]
     SetManager {
         account: AccountNumber,
         manager: AccountNumber,
     } = 14,
-    #[tool_op(ends = at_once, description = "Set or clear an account's custom status, under the same authority as profile editing. account names whose status it is: a person who says \"my status\" means their own number, not yours, and signs it themselves (approvals AskFrom asks them). The execution actor is recorded as its setter. Blank or null clears it. The text that stands already changes nothing, its setter included.", example = examples::set_status)]
+    #[tool_op(ends = at_once, description = "Set the line an account shows beside its name of what it is doing, or clear it with null or blanks. It is what somebody said, and says nothing of whether they are here or at work. The account itself, or for a program account its manager; \"my status\" from a person means their account's number, and they sign it. Who set it is kept with it.", example = examples::set_status)]
     SetStatus {
         account: AccountNumber,
         text: Option<String>,
     },
-    #[tool_op(ends = at_once, description = "Revoke each of accounts as Revoke does, all or none, passing over those revoked already: one validators' vote revokes a whole list.", example = examples::revoke_many)]
+    #[tool_op(ends = at_once, description = "End each of accounts as Revoke does, all or none, passing over those revoked already.", example = examples::revoke_many)]
     RevokeMany { accounts: Vec<AccountNumber> },
-    #[tool_op(ends = at_once, description = "Add a reader key to an account: a query it signs reads as the account while the account acts, and it signs nothing for it, so a frame it signs is one of a key on no account. What a device hands a server that reads the account's notices for it. The account itself, or a program account's manager; never a system account's or a revoked one's, nor an empty key or one that already belongs to an account. The key itself is not asked, so its own signature outranks this op: it stops being a reader key once it joins an account or gets one of its own (Create, AddKey, NodeAccount). It keeps the key that signed this op (added_by) and goes when that key leaves its account. RemoveKey takes it away, and revoking the account or moving it to a new manager (SetManager) drops it.", example = examples::add_reader_key)]
+    #[tool_op(ends = at_once, description = "Give an account a reader key: a query it signs reads as the account while the account acts, and it signs nothing for it. It is what a device hands a server that reads the account's notices. The account itself, or a program account's manager. Refused for an empty key, one that is on an account already, and a program's own, another network's or a revoked account. It goes by RemoveKey, with the key that signed this op, when the account is revoked or gets another manager, and once the key itself joins an account or makes one.", example = examples::add_reader_key)]
     AddReaderKey {
         account: AccountNumber,
         scheme: Scheme,
         key: Vec<u8>,
         label: Option<String>,
     },
-    #[tool_op(ends = at_once, description = "The program bound to the crosspond role alone: the account the user account of the network over link acts as here, issued from FOREIGN up the first time and its name kept as the packet names it. It holds no key and only crosspond runs it. Returns its number.", returns = AccountNumber, example = examples::foreign)]
+    #[tool_op(ends = at_once, description = "For the program at the crosspond role alone: the account the user account of the network over link acts as here, made the first time, named name. It holds no key. Returns its number.", returns = AccountNumber, example = examples::foreign)]
     Foreign {
         link: LinkId,
         account: AccountNumber,
         name: String,
     } = 19,
-    #[tool_op(ends = at_once, description = "Put one program's entry on the device record of the key that signs this frame, a key your account holds: that program's X25519 agreement key and Ed25519 MLS signature key. An empty signature leaves the entry to the frame's own, by this same key; one that is not empty must be this key's under VIEW_SIGN (ducktape/view-sign/v1) over device_entry_statement (borsh of program, device-entry/v1 and borsh(chain id, account, key, agreement key, MLS signature key)), as an older view of that program signed it with key.sign. kind says whether the device is a person's or a node's. An entry the program already had, under this id or one the program was renamed from or to, is replaced: one with other keys raises Departed under its own id, and one with the same keys goes quietly.", example = examples::publish_device_entry)]
+    #[tool_op(ends = at_once, description = "From a device: put program's entry on the record of the key that signs this frame, a key on your account: that program's X25519 agreement key and Ed25519 MLS signature key. signature is empty; one that is not must be this key's under VIEW_SIGN (ducktape/view-sign/v1) over the borsh of program, device-entry/v1 and borsh(chain id, account, key, agreement key, MLS signature key). kind says whether the device is a person's or a node's. It replaces the entry the program had, under any id it ran under, and where the keys differ whoever used the old entry is out.", example = examples::publish_device_entry)]
     PublishDeviceEntry {
         kind: DeviceKind,
         program: ProgramId,
@@ -870,34 +870,34 @@ pub enum Op {
         mls_signature_key: [u8; 32],
         signature: Vec<u8>,
     },
-    #[tool_op(ends = at_once, description = "Take one program's entry, under any id the program had across renames, off the device record of the key that signs this frame, which raises Departed under that id; a record left with no entry goes. The key's own.", example = examples::retire_device_entry)]
+    #[tool_op(ends = at_once, description = "From a device: take program's entry, under any id the program ran under, off the record of the key that signs this frame. A record left with no entry goes.", example = examples::retire_device_entry)]
     RetireDeviceEntry { program: ProgramId },
-    #[tool_op(ends = at_once, description = "The program bound to the crosspond role, acting as itself, alone: the account the account of the network over link acts as here, issued as Foreign issues it, with the card that network's packet carries: its name, its picture, when it changed there and what it is (a person, an agent with its standing, or a program's own account). Crossed carries what an account is in a form that takes later kinds. A card older at home than the one kept changes nothing. Its picture must be readable on this network, and identity holds it on the account's own line; a card naming a picture this network can't read is refused. The copy's own updated_at stays the time it changed here. It holds no key and only crosspond runs it. Returns its number.", returns = AccountNumber, example = examples::foreign_card)]
+    #[tool_op(ends = at_once, description = "For the program at the crosspond role alone, built before Crossed: as Foreign, with a card in the older shape HomeCard answers. Returns the account's number.", returns = AccountNumber, example = examples::foreign_card)]
     ForeignCard {
         link: LinkId,
         account: AccountNumber,
         card: HomeCard,
     },
-    #[tool_op(ends = at_once, description = "Start the device group of your account for program: the MLS group (RFC 9420) whose leaves are your account's devices, each under the MLS key of its entry for program. The key that signs this frame, which holds a live entry for program, becomes its first leaf at epoch 0; the group's id is device_group_id (borsh of the chain id and devices/<program>/<account>/<generation>). The first group takes the generation you name, so a group kept elsewhere before goes on with its numbering; a later one is the next generation, which any live device of the account may start, in the current group or out of it, so none waits for another; it then adds the others with CommitDeviceGroup. chain is what the founder carries over, sealed under this group's first archive key: the archive keys of earlier generations it still holds, or empty. A person's account only.", example = examples::found_device_group)]
+    #[tool_op(ends = at_once, description = "From a device: start the device group of your account for program, an MLS group (RFC 9420) whose leaves are the account's devices, each under the MLS key of its entry for program. The key that signs this frame needs a live entry and is its first leaf at epoch 0; the group's id is the borsh of the chain id and devices/<program>/<account>/<generation>. The first group takes the generation you name; a later one is the next, and any live device may start it, inside the current group or out of it. chain is the archive keys of earlier generations it still holds, sealed under this group's first archive key, or empty. A person's account only.", example = examples::found_device_group)]
     FoundDeviceGroup {
         program: ProgramId,
         generation: u64,
         chain: Vec<u8>,
     },
-    #[tool_op(ends = at_once, description = "Commit your account's device group for program on its current epoch: an MLS commit that adds your devices by the KeyPackages they offered (PublishDeviceKeyPackages), removes leaves or updates the committer's, checked against each device's live entry; a commit that adds carries the welcome. Every leaf that stays must be a live device of yours, so the commit after a key or an entry left removes its leaf, which clears behind. chain is the archive key of the epoch it leaves sealed under the one it makes, never empty: a device that joins later opens earlier epochs by it. Framed by the committer's own key.", example = examples::commit_device_group)]
+    #[tool_op(ends = at_once, description = "From a device: commit your account's device group for program on its current epoch. The MLS commit adds your devices by the KeyPackages they offered (PublishDeviceKeyPackages), removes leaves or updates the committer's; one that adds carries the welcome. Every leaf that stays must be a live device of yours, so the commit after a device left removes its leaf, which clears behind. chain is the archive key of the epoch it leaves, sealed under the one it makes, never empty: a device that joins later opens earlier epochs by it. Framed by the committer's own key.", example = examples::commit_device_group)]
     CommitDeviceGroup {
         program: ProgramId,
         commit: Vec<u8>,
         welcome: Option<Vec<u8>>,
         chain: Vec<u8>,
     },
-    #[tool_op(ends = at_once, description = "Offer KeyPackages for the key that signs this frame, under the MLS key of its live entry for program, so another device of your account adds it to the device group: one-time ones, each used by one add, and an optional last-resort one that replaces the one kept and is used only when no one-time one is left.", example = examples::publish_device_key_packages)]
+    #[tool_op(ends = at_once, description = "From a device: offer KeyPackages for the key that signs this frame, under the MLS key of its live entry for program, so another device of your account adds it to the device group. Each of key_packages serves one add; last_resort replaces the one kept and serves when none of those is left.", example = examples::publish_device_key_packages)]
     PublishDeviceKeyPackages {
         program: ProgramId,
         key_packages: Vec<Vec<u8>>,
         last_resort: Option<Vec<u8>>,
     },
-    #[tool_op(ends = at_once, description = "Set the MLS signature key your account sits under as one leaf in program's groups (a room, a folder): its public key, and its secret sealed under the archive key of the device group's epoch, so every device of the group opens it. On the current generation and epoch, while the group is not behind, from a device that holds a live leaf. It replaces the key kept and is live until a key or an entry leaves of a device that held a leaf of the generation it was set at or a later one, which retires it in that same op; the devices that stay set a new one after their commit.", example = examples::set_account_mls_key)]
+    #[tool_op(ends = at_once, description = "From a device: set the MLS signature key your account sits under as one leaf in program's groups (a room, a folder): its public key, and its secret sealed under the archive key of the device group's epoch. Taken from a device with a live leaf, on the current generation and epoch, while the group is not behind. It is retired as a device that could open it leaves; the devices that stay set a new one after their commit.", example = examples::set_account_mls_key)]
     SetAccountMlsKey {
         program: ProgramId,
         generation: u64,
@@ -905,7 +905,7 @@ pub enum Op {
         mls_signature_key: [u8; 32],
         sealed: Vec<u8>,
     },
-    #[tool_op(ends = at_once, description = "Keep a secret a device of your account's device group leaves for the account's other devices, under a 32-byte name the device chooses: bytes sealed under the archive key of the current group's current epoch, which identity never opens (a program's own secret that a device joining later cannot derive, such as what the account leaf's keys of one period come from). The first secret kept under a name stays, across generations; a later one under the same name changes nothing. From a device that holds a live leaf of the current group, naming its generation and current epoch, and only while the group is not behind, so no device it lost opens the secret; a device that joins later opens it through the chain.", example = examples::share_secret)]
+    #[tool_op(ends = at_once, description = "From a device: keep a secret for your account's other devices under a 32-byte name you choose, sealed under the archive key of the device group's current epoch, which nothing here opens. A device that joins later opens it through the chain. The first secret kept under a name stays, and a later one changes nothing. Taken from a device with a live leaf, on the current generation and epoch, while the group is not behind.", example = examples::share_secret)]
     ShareSecret {
         program: ProgramId,
         name: [u8; 32],
@@ -913,20 +913,20 @@ pub enum Op {
         epoch: u64,
         sealed: Vec<u8>,
     },
-    #[tool_op(ends = at_once, description = "The program bound to the halo role, acting as itself, alone, for a node it lists by key. active gives an Ed25519 key that never held an account a program account halo manages (Computer, no script, named machine- and the key's first 8 hex digits, the key labelled halo node), and lets the account halo manages for the key act again; not active stops it acting, its key kept. active refuses, saying why, a key that is no Ed25519 key, a key that held an account before and one whose account is revoked. A key on an account halo does not manage changes nothing but what that account is told as (Computer, where only computers' keys act as it), and the same state twice changes nothing. Returns the account halo manages for the key, or null.", returns = Option<AccountNumber>, example = examples::node_account)]
+    #[tool_op(ends = at_once, description = "For the program at the halo role alone, for a node it lists by key: active gives a key that never held an account one of its own, a computer's account that halo manages, or lets that account act again; not active stops it, its key kept. Refused for a key that is no Ed25519 key, one that held an account before and one whose account is revoked. A key on an account halo does not manage is left there. Returns the account halo manages for the key, or null.", returns = Option<AccountNumber>, example = examples::node_account)]
     NodeAccount { key: Vec<u8>, active: bool },
-    #[tool_op(ends = at_once, description = "Make an invite. The person who invites makes it, on their own device: in the app they press their own name, or on a phone the Settings tab, and choose Invite someone…, where Make invite makes a link and its QR code, which they send to whom they invite, and who opens it comes in. An agent tells them that and sends no op, since whoever holds the invite's secret can come in with it. key is the 32-byte Ed25519 public key of that secret, which the inviting device made and hands over with the node's access info. It stands under your account until CreateInvited or AddKeyInvited uses it up or you withdraw it; while it stands, a node's halo takes a device that proves that secret over the node's key and its own (node_seal::reach). Any account that acts may.", example = examples::invite)]
+    #[tool_op(ends = at_once, description = "From a person's own device, for a person or one more device: keep an invite under your account, by key, the 32-byte Ed25519 public key of a secret that device made. An agent sends none, since whoever holds the secret comes in: answer somebody who wants to invite with duck://<network>/programs/invites, which opens their own screen to make the link and its QR code on. While it stands, a node's halo takes the device that proves the secret. It ends as CreateInvited or AddKeyInvited uses it up, or by WithdrawInvite. Any account that acts may.", example = examples::invite)]
     Invite { key: Vec<u8> },
-    #[tool_op(ends = at_once, description = "Withdraw an invite before it is used, by the key it stands under, which Invites lists for its maker. The account that made it alone.", example = examples::withdraw_invite)]
+    #[tool_op(ends = at_once, description = "Take an invite back before it is used, by its key: Invites lists those its maker still has standing. The account that made it alone; for a computer's invite too.", example = examples::withdraw_invite)]
     WithdrawInvite { key: Vec<u8> },
-    #[tool_op(ends = at_once, description = "Create as Create does, using up the invite key names in the same op: refused unless it stands and proof is the invite secret's Ed25519 signature, under INVITE_NAMESPACE, over InviteUse { network, scheme, the signing key }. Returns the new account's number.", returns = AccountNumber, example = examples::create_invited)]
+    #[tool_op(ends = at_once, description = "Make a person's account as Create does, by an invite, which it uses up: proof is the invite secret's Ed25519 signature under ducktape:identity:invite over the borsh of InviteUse { network, scheme, the signing key }. Refused where the invite was used, withdrawn or made for a computer. Returns the new account's number.", returns = AccountNumber, example = examples::create_invited)]
     CreateInvited {
         name: String,
         scheme: Scheme,
         invite: Vec<u8>,
         proof: Vec<u8>,
     },
-    #[tool_op(ends = at_once, description = "Add a key as AddKey does, using up the invite key names in the same op: refused unless it stands and proof is the invite secret's Ed25519 signature, under INVITE_NAMESPACE, over InviteUse { network, scheme, the signing key }.", example = examples::add_key_invited)]
+    #[tool_op(ends = at_once, description = "Add a key as AddKey does, by an invite, which it uses up as CreateInvited does, with the same proof.", example = examples::add_key_invited)]
     AddKeyInvited {
         scheme: Scheme,
         label: Option<String>,
@@ -934,12 +934,12 @@ pub enum Op {
         invite: Vec<u8>,
         proof: Vec<u8>,
     },
-    #[tool_op(ends = at_once, description = "Say that the key that signs this frame, one your account holds, is a recovery key: the public sealing key its secret (words on paper) derives, and scheme, the name of how bytes are sealed to it. From then on each program's devices leave it the archive key of their device group (SealToRecoveryKey), so whoever holds the secret opens what the account kept sealed after every device is lost. The same key again changes nothing; another one replaces it, drops what was sealed to the one before and marks those device groups behind, so nothing sealed later opens with what the old one was left. It goes when the key leaves the account, with the same effect.", example = examples::publish_recovery_key)]
+    #[tool_op(ends = at_once, description = "From a recovery key on your account, one whose secret is words on paper: publish the public sealing key that secret derives, and scheme, the name of how bytes are sealed to it. The account's devices then leave it their groups' archive keys (SealToRecoveryKey), so whoever holds the words opens what the account kept sealed after every device is lost. The same key again changes nothing; another replaces it and drops what was sealed to the one before, as does taking the key off the account.", example = examples::publish_recovery_key)]
     PublishRecoveryKey {
         scheme: String,
         sealing_key: Vec<u8>,
     },
-    #[tool_op(ends = at_once, description = "Leave the archive key of the current epoch of your account's device group for program to a recovery key of the account that published a sealing key: bytes sealed to that sealing key, which identity never opens. It replaces what was sealed to that key of the same generation, since a later epoch's archive key opens the earlier ones by the chain. From a device that holds a live leaf of the current group, naming its generation and current epoch, and only while the group is not behind, so what a removed key knew is never sealed again.", example = examples::seal_to_recovery_key)]
+    #[tool_op(ends = at_once, description = "From a device: leave a recovery key of your account the archive key of the device group's current epoch, sealed to the sealing key it published. RecoveryKeysToSeal lists the keys that still lack it. It replaces what was sealed to that key for the same generation. Taken from a device with a live leaf, on the current generation and epoch, while the group is not behind.", example = examples::seal_to_recovery_key)]
     SealToRecoveryKey {
         key: Vec<u8>,
         program: ProgramId,
@@ -947,18 +947,18 @@ pub enum Op {
         epoch: u64,
         sealed: Vec<u8>,
     },
-    #[tool_op(ends = at_once, description = "The program bound to the crosspond role, acting as itself, alone: the account the account of the network over link acts as here, issued as Foreign issues it, with its card as that network's identity wrote it, kept in its own bytes: fields and kinds added after this network's identity was built stay in it. A card older at home than the one kept changes nothing. pictured says this network holds the picture the card names, which identity then holds on the account's own line; where it is false the account shows no picture until the card comes again with it. The copy's own updated_at stays the time it changed here. It holds no key and only crosspond runs it. Returns its number.", returns = AccountNumber, example = examples::crossed)]
+    #[tool_op(ends = at_once, description = "For the program at the crosspond role alone: as Foreign, with the account's card as its own network wrote it (what that network's Crossing answers), kept in its own bytes. pictured says this network holds the picture the card names; where false the account shows none until the card comes again with it. A card older at home than the one kept changes nothing. Returns the account's number.", returns = AccountNumber, example = examples::crossed)]
     Crossed {
         link: LinkId,
         account: AccountNumber,
         card: Open<Crossing>,
         pictured: bool,
     },
-    #[tool_op(ends = at_once, description = "Ask to join an account, signed by a key that holds none. Returns the request's number, which no other request ever has, and its place, one of 32,768, where a later request takes over once they went round. The device then shows a code of 8 letters (Crockford base32): the place in the first 3, highest first, and 5 it drew itself and sends nowhere. hello is side A's 33-byte message of SPAKE2 over Ed25519 with those 5 letters, upper case, as the password, borsh(the network's id as bytes, scheme, key) as A's identity and ducktape:device-code:v1 as B's. It hears answers with AskingAnswers, and joins with AddKey by the consent it opens. A device whose request took every answer, or lost its place, asks again only when its person says so: a code drawn unasked would give whoever guesses as many guesses again. The request ends when the key joins an account, at StopAsking or when the key asks again; nothing expires it.", returns = Asked, example = examples::ask_to_join)]
+    #[tool_op(ends = at_once, description = "From a new device whose key is on no account: ask to join one. Returns the request's number and its place, one of 32,768. The device shows a code of 8 letters (Crockford base32): the place in the first 3, highest first, and 5 it drew itself and sends nowhere. hello is side A's 33-byte message of SPAKE2 over Ed25519 with those 5 letters, upper case, as the password, borsh(the network's id as bytes, scheme, key) as A's identity and ducktape:device-code:v1 as B's. AskingAnswers has the answers, and AddKey takes the consent it opens. The request ends as the key joins an account, at StopAsking or when the key asks again. A code used up or lost is replaced only when its person says so, since each code gives whoever guesses more guesses.", returns = Asked, example = examples::ask_to_join)]
     AskToJoin { scheme: Scheme, hello: Vec<u8> },
-    #[tool_op(ends = at_once, description = "Take back the request to join an account of this number, which the key signing this frame made with AskToJoin. One that key made since stands.", example = examples::stop_asking)]
+    #[tool_op(ends = at_once, description = "Take back the request to join of this number, by the key that made it with AskToJoin. One that key made since stands.", example = examples::stop_asking)]
     StopAsking { request: u64 },
-    #[tool_op(ends = at_once, description = "Answer a request to join (AskToJoin), read with Asking at the place its code's first 3 letters name. hello is side B's 33-byte message of the same SPAKE2 exchange, by the code's last 5 letters, and sealed is borsh of the Consent that AddKey takes, for the key that asks, in ChaCha20-Poly1305 under the exchange's 32-byte key, with a zero nonce and the request's number, 8 bytes little-endian, as associated data. Only a device that shows that code opens it, and only for this request. Any account: identity reads none of it, and AddKey judges the consent. A request takes 1,024 answers, each kept beside the others, so guessing at a code opens one in 32,768; sealed takes at most 16,312 bytes, the longest a sealed Consent is (by an SLH-DSA-SHA2-192s key). They stay after the request ended, read by nobody, until a later request at its place writes over them.", example = examples::answer_asking)]
+    #[tool_op(ends = at_once, description = "From a device of the account somebody's new device is to join: answer the request that Asking shows at the place the code's first 3 letters name. hello is side B's 33-byte message of the same SPAKE2 exchange, by the code's last 5 letters; sealed is the borsh of the Consent AddKey takes, for the key that asks, in ChaCha20-Poly1305 under the exchange's 32-byte key, with a zero nonce and the request's number, 8 bytes little-endian, as associated data, at most 16,312 bytes. Any account; a request takes 1,024 answers. Nothing here can tell a right answer from a wrong one: the new device opens it, and AddKey judges the consent.", example = examples::answer_asking)]
     AnswerAsking {
         request: u64,
         hello: Vec<u8>,
@@ -966,62 +966,62 @@ pub enum Op {
     },
     #[tool_op(
         ends = at_once,
-        description = "The next page of what identity's rows from earlier builds need. An upgrade starts it and identity books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account."
+        description = "For identity itself after an upgrade: the next page of moving older rows. Nobody has to send it."
     )]
     CarryOn,
-    #[tool_op(ends = at_once, description = "Block an account for the account that sends this op and for no one else, or with blocked false take the block back. A person who asks you to block someone signs it themselves, asked as a request in approvals: sent by you, it blocks that account for you and still lets it reach them. While it stands, what the blocked account sends straight to the sender of this op is refused (a direct message, a notice, a call), and what it posts where others read too is left out of what the sender reads. The list is public, as everything on the chain is.", example = examples::block)]
+    #[tool_op(ends = at_once, description = "Block an account for the account that sends this, and for nobody else, or with blocked false take the block back. A person who asks you to block somebody signs it themselves: sent by you, it blocks that account for you and still lets it reach them. While it stands, what the blocked account sends straight to the blocker (a direct message, a notice, a call) is refused, and what it posts where others read too is left out for the blocker. The list is public.", example = examples::block)]
     Block {
         account: AccountNumber,
         blocked: bool,
     },
-    #[tool_op(ends = at_once, description = "The program bound to the crosspond role, acting as itself, alone: renew the card of the account the account of the network over link acts as here, by the rules of Crossed. It makes no account: for one never issued here it changes nothing, so a card that comes beside no message of the account's own shows only where that account is known already.", example = examples::recrossed)]
+    #[tool_op(ends = at_once, description = "For the program at the crosspond role alone: renew a card as Crossed does, for an account that is known here already. For any other it changes nothing.", example = examples::recrossed)]
     Recrossed {
         link: LinkId,
         account: AccountNumber,
         card: Open<Crossing>,
         pictured: bool,
     },
-    #[tool_op(ends = at_once, description = "Give an account a picture (a blob) of its own for one look: Asleep while it has no work, Working and WorkingOn shown in turn while it works, Asking while it waits for a person's answer, Glad as it finishes, Stuck when its work failed. Null takes the look away. Where an app knows what the account is at, its face is the picture of that look, or the avatar for a look it has none for; everywhere else its face stays the avatar. Whoever may rename it, one look an op. identity holds the picture while the account shows it, so whoever put it may end their own upload once this applies; one no one holds is refused.", example = examples::set_look)]
+    #[tool_op(ends = at_once, description = "Give an account a picture for one look: asleep while it has no work, working and working_on shown in turn while it works, asking while it waits for a person's answer, glad as it finishes, stuck when its work failed; null takes that look away. An app shows it where it knows what the account is at, and the avatar everywhere else. The account itself, or for a program account its manager. The picture is a blob as SetAvatar takes it.", example = examples::set_look)]
     SetLook {
         account: AccountNumber,
         look: Look,
         picture: Option<BlobId>,
     },
-    #[tool_op(ends = at_once, description = "Have a program account answer one more account or program (party), or with answered false stop it answering that one. Everyone else it answers stays as they are now, so nothing you read earlier is sent back. A party that is there already, or gone already, changes nothing, and its manager is always answered. An account that answers Owner comes to answer party beside its manager. One that answers Anyone answers party already and goes on answering Anyone whichever is asked: NarrowTo narrows it to a party and SetOwnership to its manager. Its manager or the account itself, not once revoked.", example = examples::answer_party)]
+    #[tool_op(ends = at_once, description = "Have a program account answer one more account or program (party), or with answered false stop answering it; everyone else it answers stays. Its manager is always answered. On an account that answers anyone it changes nothing, whichever is asked: NarrowTo narrows that one to a party, SetOwnership to its manager. A party there already, or gone already, changes nothing. Its manager or the account itself; not a revoked one's.", example = examples::answer_party)]
     AnswerParty {
         account: AccountNumber,
         party: Party,
         answered: bool,
     },
-    #[tool_op(ends = at_once, description = "Set an account's avatar (a blob, so its bytes are put on the network first: harness's blob_put takes them from a file), or clear it with null, and leave its bio as it is now. account names whose picture it is: a person who says \"my picture\" means their own number, not yours, and signs it themselves (approvals AskFrom asks them). A picture shown only while it is asleep, at work or in another state is SetLook's. Whoever may rename it; not a revoked account. identity holds the avatar while the account shows it, as for SetProfile, and an avatar no one holds is refused.", example = examples::set_avatar)]
+    #[tool_op(ends = at_once, description = "Set an account's picture, or clear it with null, and leave its bio as it is. A picture is a blob the network holds: harness's blob_put uploads a file and answers the id, and blobs' Put keeps it; one not held yet is refused, saying so, and once this applied your upload may end (blobs' Taken). The account itself, or for a program account its manager; \"my picture\" from a person means their account's number, and they sign it.", example = examples::set_avatar)]
     SetAvatar {
         account: AccountNumber,
         avatar: Option<BlobId>,
     },
-    #[tool_op(ends = at_once, description = "A program, acting as itself, alone: the account of one resource it keeps, by the kind and id it knows the resource by. The program is the one that sends this, so none asks for another's. The first time identity gives the resource an account of its own, of the Resource category; from then on it answers the same one, and shows it by name. That program then sends messages as the account and reads what is private to it (Runs), and nothing else ever sends as it: it takes no signing key, no script and no other manager. When the resource goes, its program revokes the account (Revoke), after handing on what it owns; the resource then has no account again, so one made later under the same kind and id is refused. Returns its number.", returns = AccountNumber, example = examples::resource_account)]
+    #[tool_op(ends = at_once, description = "For a program, acting as itself: the account of one resource it keeps, by the kind and id the program knows it by. The first ask makes it, and every later one answers the same number and shows it as name. The program then sends messages as that account and reads what is private to it, and nothing else ever does: it takes no key, no script and no other manager. When the resource goes, the program hands on what the account owns and sends Revoke; the same kind and id is refused from then on. Returns its number.", returns = AccountNumber, example = examples::resource_account)]
     ResourceAccount {
         kind: String,
         id: String,
         name: String,
     },
-    #[tool_op(ends = at_once, description = "Set an account's bio, or clear it with null, and leave its avatar as it is now. account names whose bio it is: a person who says \"my bio\" means their own number, not yours, and signs it themselves (approvals AskFrom asks them). Whoever may rename it; not a revoked account. The bio it has already changes nothing.", example = examples::set_bio)]
+    #[tool_op(ends = at_once, description = "Set an account's bio, or clear it with null, and leave its picture as it is. For an agent it is where others read what it takes care of and when to ask it. The account itself, or for a program account its manager; \"my bio\" from a person means their account's number, and they sign it. The bio it has already changes nothing.", example = examples::set_bio)]
     SetBio {
         account: AccountNumber,
         bio: Option<String>,
     },
-    #[tool_op(ends = at_once, description = "Have a program account that answers Anyone answer its manager and this account or program (party) alone from now on. One narrowed already, by you or by someone at the same moment, keeps everyone it names and answers party too, so of two people who each name one neither is dropped. Its manager or the account itself, not once revoked.", example = examples::narrow_to)]
+    #[tool_op(ends = at_once, description = "Have a program account that answers anyone answer only its manager and party, an account or a program, from now on. One narrowed already keeps everyone it names and answers party too, so two people who each name one at the same moment both stand. Its manager or the account itself; not a revoked one's.", example = examples::narrow_to)]
     NarrowTo {
         account: AccountNumber,
         party: Party,
     },
-    #[tool_op(ends = at_once, description = "Set the faces the network lends its people and agents: one that set no picture of its own is shown with one of these everywhere, chosen by its number, until it sets one. faces is the whole list in order and takes the place of the one before (StandIns answers it), so send the others back as they are to change one; an empty list lends none, and each app then draws what it draws for an account with no picture. A face added at the end moves nobody but those who come to wear it. Each is a picture (a blob) and one for each look it has one of, as SetLook names them, shown where an app knows what the account is at. An operator of the network (Operators) or the validators' vote. identity holds the pictures while they are lent, so whoever put them may end their own uploads once this applies; one no one holds is refused.", example = examples::set_stand_ins)]
+    #[tool_op(ends = at_once, description = "Set the faces this network lends its people and agents that set no picture of their own, each shown one by its number. faces is the whole list in order, in place of the one before (StandIns answers it), so send the others back to change one; an empty list lends none. One added at the end changes nobody's face but those who come to wear it. Each is a picture, and one for each look of SetLook it has, all blobs as SetAvatar takes them. An operator of the network (Operators) or the validators' vote.", example = examples::set_stand_ins)]
     SetStandIns { faces: Vec<StandIn> },
-    #[tool_op(ends = at_once, description = "Make an invite that adds a computer, and with it the line somebody pastes on that computer. key null has the network make all of it: this op answers line, whole and ready to paste, which you give to whoever sits at the computer, and the coordinators' and the validators' keys in it are what lead the computer here. Everyone can read a line made so, so the computer it brings in asks: it stands in halo's Asking, by its key and under the name it calls itself, until its owner says yes (halo's Claim) or no (Unlist). Anyone can run the line first and call a computer what they like, so tell the owner to compare the key with the one their computer's own terminal shows, and to say yes to that one alone. A person who wants no question makes the secret themselves and gives key, the 32-byte Ed25519 public key of it: no one else can know that secret, so for a computer of their own the first one to prove it is theirs at once, and what the validators' vote starts by itself on each computer a line brings (halo's ForOwners) runs there for their agents, so they keep the line to themselves until it is pasted. That line is join of the answer whole, which also names each validator that registered a web address (valset's Membership) by its key and that address, so that a computer finds this network where no coordinator leads to it, then a space and in single quotes the access info a node answers at GET /v1/access with the secret put in it (node_seal::reach::Pass); the app's Nodes screen and ducktape invite-computer each make it so. owner says whose computer it will be: null is yourself for a person, and for an agent the person above it, who manages it or whoever does; an agent with no person above it names the owner. What an agent makes, and what anyone makes for somebody else, asks that owner whoever made the secret. NodeInvite answers which. The invite stands under your account, among Invites, until a computer uses it up or you withdraw it (WithdrawInvite, by the key this answers); while it stands, a node's halo takes a device that proves that secret over the node's key and its own. It lets no person in: CreateInvited and AddKeyInvited refuse it. Any account that acts may.", returns = ComputerInvite, example = examples::invite_node)]
+    #[tool_op(ends = at_once, description = "Make an invite that adds a computer; the guide's ## Add a computer has the steps. With key null the answer's line is whole, for whoever sits at that computer to paste into its terminal. Everyone can read such a line here, so the computer it brings waits in halo's Asking until its owner says yes (halo's Claim) or no (Unlist). With key, the 32-byte Ed25519 public key of a secret made on a person's own device, line is null and join is the command that goes before the access text holding that secret; a computer that person adds for themselves this way is theirs at once. owner is whose computer it will be: null is yourself, and for an agent the person above it. What an agent makes, or anyone for somebody else, asks that owner whoever made the secret (NodeInvite says which). It stands under your account until one computer uses it, or until WithdrawInvite with the key this answers. It lets no person in. Refused where no person stands above you and owner is null, and with key null where the network names no coordinator (halo's ChangeCoordinators). Any account that acts may.", returns = ComputerInvite, example = examples::invite_node)]
     InviteNode {
         key: Option<Vec<u8>>,
         owner: Option<AccountNumber>,
     },
-    #[tool_op(ends = at_once, description = "The program bound to the halo role, acting as itself, alone, for the node of key, which it lists by an invite: use up the invite and give key the account NodeAccount gives an active node, named name. Refused unless invite stands, was made for a computer (InviteNode) and proof is its secret's Ed25519 signature, under INVITE_NAMESPACE, over InviteUse { network, the Ed25519 scheme, key }; refused too where NodeAccount refuses key. A key on an account halo does not manage keeps it, name and all.", example = examples::node_invited)]
+    #[tool_op(ends = at_once, description = "For the program at the halo role alone: use up an invite made for a computer (InviteNode) and give the node's key an account as NodeAccount does, named name. proof is the invite secret's signature over InviteUse { network, Ed25519, key }. A key on an account halo does not manage stays there, name and all.", example = examples::node_invited)]
     NodeInvited {
         key: Vec<u8>,
         name: String,
@@ -1057,16 +1057,16 @@ pub enum Query {
     /// not act), a program's account, one account's profile and every
     /// account's.
     #[ask(Reply::Number(Option<AccountNumber>))]
-    #[tool_query(description = "The account a key acts as, or null, as for a reader key, which acts as no account; refused while that account does not act. The other way round, an account's keys, each under its label, are in Get.", example = examples::of_key)]
+    #[tool_query(description = "The account a key acts as, or null, as for a reader key; refused while that account does not act. An account's keys, the other way round, are in Get.", example = examples::of_key)]
     OfKey { key: Vec<u8> },
     #[ask(Reply::Number(Option<AccountNumber>))]
     #[tool_query(description = "A program's own account number, or null.", example = examples::of_program)]
     OfProgram { program: ProgramId },
     #[ask(Reply::Profile(Option<Profile>))]
-    #[tool_query(description = "One account's number, name and kind (user, program account with its manager and standing, or system), or null.", example = examples::profile)]
+    #[tool_query(description = "One account's number, name and kind (a person's, a program account with its manager, standing and script, a program's own, or another network's), or null.", example = examples::profile)]
     Profile { number: AccountNumber },
     #[ask(Reply::Profiles { profiles: Vec<Profile>, next: Option<AccountNumber> })]
-    #[tool_query(description = "Every account's profile in number order, after a number, at most limit of them; next is where to go on.", example = examples::profiles)]
+    #[tool_query(description = "Every account's profile in number order. next is where to go on. For whoever needs every account, such as a program that seats everyone: Named finds one, Among lists people or agents.", example = examples::profiles)]
     Profiles {
         after: Option<AccountNumber>,
         limit: u32,
@@ -1078,37 +1078,37 @@ pub enum Query {
         account: AccountNumber,
     },
     #[ask(Reply::Account(Option<Account>))]
-    #[tool_query(description = "One account's whole record: its card and who acts as it, keys included, or null.", example = examples::get)]
+    #[tool_query(description = "One account's whole record, or null: its name, own picture and bio, and who acts as it, with each key, its label and when it was added.", example = examples::get)]
     Get { number: AccountNumber },
     #[ask(Reply::Generation(u64))]
-    #[tool_query(description = "A key's generation: what a consent to it signs, so an old consent can't be replayed.", example = examples::generation)]
+    #[tool_query(description = "How many times a key has joined an account, which a consent to it signs, so an old consent can't be used again.", example = examples::generation)]
     Generation { key: Vec<u8> },
     #[ask(Reply::Resolved(Vec<Option<AccountNumber>>))]
-    #[tool_query(description = "The account each reference (a number, a key or a name) names, in order, null where none. A name is a whole one, whatever its case, and stands for the one account of this network that goes by it: null where several do, or only a revoked one.", example = examples::resolve)]
+    #[tool_query(description = "The number each reference (a number, a key or a name) stands for, in order, null where none. A name is whole, whatever its case, and stands for the one account of this network that goes by it: null where several do, or only a revoked one, and then Named shows them.", example = examples::resolve)]
     Resolve { references: Vec<Reference> },
     #[ask(Reply::Accounts(PageResponse<Account>))]
     #[tool_query(description = "Every account's whole record, a page at a time.", example = examples::list)]
     List { page: PageRequest },
     #[ask(Reply::Accounts(PageResponse<Account>))]
-    #[tool_query(description = "The program accounts an account manages, a page at a time.", example = examples::managed)]
+    #[tool_query(description = "The program accounts an account manages, its agents among them, each whole, a page at a time.", example = examples::managed)]
     Managed {
         by: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Answers(Option<Ownership>))]
-    #[tool_query(description = "Whom a program account answers: Anyone until it or its manager narrows it with SetOwnership (AnswerParty adds one party to those it names, or takes one away); null for an account that is no program account.", example = examples::answers)]
+    #[tool_query(description = "Whom a program account answers: anyone until it was narrowed; null for an account that is no program account.", example = examples::answers)]
     Answers { account: AccountNumber },
     #[ask(Reply::Hears(bool))]
-    #[tool_query(description = "Whether a program account takes a message from account from: its manager always, anyone else as Answers says, and a program's own account as that program too. The one rule every runtime that delivers to an agent asks.", example = examples::hears)]
+    #[tool_query(description = "Whether a program account takes a message from the account from: its manager always, others as Answers says. Ask it when an agent is silent to one person alone.", example = examples::hears)]
     Hears {
         account: AccountNumber,
         from: AccountNumber,
     },
     #[ask(Reply::Narrowed(PageResponse<(AccountNumber, Ownership)>))]
-    #[tool_query(description = "Every program account that narrowed whom it answers, with what Answers says for it, in number order a page at a time; an account not listed answers Anyone.", example = examples::narrowed)]
+    #[tool_query(description = "Every program account that was narrowed, with whom it answers, in number order a page at a time. One not listed answers anyone.", example = examples::narrowed)]
     Narrowed { page: PageRequest },
     #[ask(Reply::Status(Option<Status>))]
-    #[tool_query(description = "An account's custom status and who set it, or null when unset. Anyone may read it.", example = examples::status)]
+    #[tool_query(description = "An account's status line and who set it, or null.", example = examples::status)]
     Status { account: AccountNumber },
     #[ask(Reply::RemovalAgreements(Vec<RemovalAgreement>))]
     #[tool_query(description = "The removals of a senior key an account's keys have agreed to and that have not happened yet: each the key to remove and the key that agreed.", example = examples::removal_agreements)]
@@ -1146,16 +1146,16 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Number(Option<AccountNumber>))]
-    #[tool_query(description = "The account of whoever founded the network, the one its founding named by key, or null for a network whose founding named none.", example = examples::founder)]
+    #[tool_query(description = "The account of whoever founded the network, or null where its founding named nobody.", example = examples::founder)]
     Founder = 22,
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[tool_query(description = "Labels of identity links, sorted and deduplicated, a page at a time: an account link [account] reads as the account's name; null for an account that does not exist or a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::Being(Option<Being>))]
-    #[tool_query(description = "What an account is, in the three kinds it was first told in (Crossing tells a computer's account and a resource's apart, which read as a program's here): a person, an agent with its standing, or a program's own account; for an account of a linked network, what its network's last card said, null before one came; null for no account.", example = examples::being)]
+    #[tool_query(description = "What an account is, as readers built before Crossing know it: a person, an agent with its standing, or a program, as which a computer's and a resource's read too; null for no account, and for another network's before its first card.", example = examples::being)]
     Being { number: AccountNumber },
     #[ask(Reply::HomeCard(Option<HomeCard>))]
-    #[tool_query(description = "The card this network gives linked networks for one of its own accounts: its name, picture, when it changed and what it is; null for no account and for another network's.", example = examples::home_card)]
+    #[tool_query(description = "Crossing in the shape networks built before it read, for this network's own accounts alone; null for any other.", example = examples::home_card)]
     HomeCard { number: AccountNumber },
     #[ask(Reply::DeviceGroup(Option<DeviceGroup>))]
     #[tool_query(description = "An account's current device group for program: its generation, group id, epoch, leaves (each device's key, MLS key and the epoch it was added at, null where a leaf is blank), whether it is behind (a key or an entry of one of its devices left since its last commit), and the account's MLS key with its sealed secret and whether it is retired; null before the account founds one.", example = examples::device_group)]
@@ -1216,10 +1216,10 @@ pub enum Query {
     #[tool_query(description = "Departed for each of accounts, in their order, in one read: what a program that keeps a group of several accounts' devices compares with the numbers it kept at that group's last commit.", example = examples::departures)]
     Departures { accounts: Vec<AccountNumber> },
     #[ask(Reply::Number(Option<AccountNumber>))]
-    #[tool_query(description = "The account that made the invite key names, while it stands; null once it is used or withdrawn, or if it was never made.", example = examples::invite_of)]
+    #[tool_query(description = "Who made the invite a key names, while it stands; null once it was used or withdrawn, or was never made.", example = examples::invite_of)]
     Invite { key: Vec<u8> },
     #[ask(Reply::Invites(PageResponse<Vec<u8>>))]
-    #[tool_query(description = "The keys of the invites an account made that still stand, a page at a time: what WithdrawInvite takes. maker is that account's number: a person's own invites are under that person's, never under yours.", example = examples::invites)]
+    #[tool_query(description = "The keys of the invites maker made that still stand, a page at a time: what WithdrawInvite takes. A person's own stand under that person's number.", example = examples::invites)]
     Invites {
         maker: AccountNumber,
         page: PageRequest,
@@ -1254,7 +1254,7 @@ pub enum Query {
     #[tool_query(description = "The account a key was first on, for good: it stays that account's after the key leaves it, and whichever account the key joins later. Null for a key no account held, and for one that changed accounts before identity recorded this. What a permission given to a key belongs to.", example = examples::first_account_of)]
     FirstAccountOf { key: Vec<u8> },
     #[ask(Reply::Crossing(Option<Open<Crossing>>))]
-    #[tool_query(description = "What a network tells linked networks of an account, whichever network it belongs to: its name, picture, when it changed there and what it is (a person, an agent, a computer or a resource with its standing, or a program's own account), kept as that network's identity wrote it, so a kind added later than this network's code is carried and read as unknown; null for no account and for another network's before its first card.", example = examples::crossing)]
+    #[tool_query(description = "What a network tells the networks linked to it of an account, this network's or another's: its name, picture, when it changed there and what it is (a person, an agent, a computer or a resource, each with its standing, or a program). A kind this network's code does not know reads as unknown. Null for no account, and for another network's before its first card.", example = examples::crossing)]
     Crossing { number: AccountNumber },
     #[ask(Reply::Asking(Option<Open<Asking>>))]
     #[tool_query(description = "The request to join an account that stands at place: its number, the key that asks, the key's scheme, its device's hello, and how many answers it took of those it takes; null where none stands. A device whose request is at its place no more was let in, took it back, asked again or lost the place to a later request.", example = examples::asking)]
@@ -1263,13 +1263,13 @@ pub enum Query {
     #[tool_query(description = "The answers a request to join took, in the order they came, from the from-th (0 the first), at most limit; none once the request ended.", example = examples::asking_answers)]
     AskingAnswers { request: u64, from: u32, limit: u32 },
     #[ask(Reply::Acts(Acting))]
-    #[tool_query(description = "Whether key acts for account: Now, Until the height it stopped at (removed, or the account suspended or revoked), or Never. What a program asks that settles later what the key signed before.", example = examples::acts)]
+    #[tool_query(description = "Whether key acts for account: now, until the height it stopped at (removed, or the account suspended or revoked), or never. For a program that settles later what the key signed before.", example = examples::acts)]
     Acts {
         account: AccountNumber,
         key: Vec<u8>,
     },
     #[ask(Reply::Statuses(PageResponse<Open<Stated>>))]
-    #[tool_query(description = "Every account that has a custom status, with the status Status answers for it, in number order a page at a time; an account not listed has none. What shows a status beside a name asks Status for that account.", example = examples::statuses)]
+    #[tool_query(description = "Every account that has a status line, with who set it, in number order a page at a time. Beside one name, ask Status.", example = examples::statuses)]
     Statuses { page: PageRequest },
     #[ask(Reply::Blocks(Vec<bool>))]
     #[tool_query(description = "For each pair (by, account), in the order given, whether by blocks account: what a program asks before it delivers something from one account to others.", example = examples::blocks)]
@@ -1283,19 +1283,19 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Operates(bool))]
-    #[tool_query(description = "Whether an account operates the network: a member of the group ownership names as the network's owners (NameOwners); nobody while it names none.", example = examples::operates)]
+    #[tool_query(description = "Whether an account operates the network: whether it is in the group ownership names as the network's owners. False for everyone while none is named.", example = examples::operates)]
     Operates { account: AccountNumber },
     #[ask(Reply::Operators(PageResponse<AccountNumber>))]
-    #[tool_query(description = "The accounts that operate the network, a page at a time: whom a report reaches.", example = examples::operators)]
+    #[tool_query(description = "The accounts that operate the network, a page at a time: who may suspend an account without a vote, and whom a report reaches.", example = examples::operators)]
     Operators { page: PageRequest },
     #[ask(Reply::Standings(Vec<Option<Standing>>))]
     #[tool_query(description = "For each account, in the order given, whether it acts, is suspended or is revoked, a user's as well as a program account's; null for no account.", example = examples::standings)]
     Standings { accounts: Vec<AccountNumber> },
     #[ask(Reply::Faces(Vec<Option<Open<Face>>>))]
-    #[tool_query(description = "What a screen shows of each account asked for, in the order asked, null where there is none: its number, name, picture, kind, whether it is revoked, what it is (a person, an agent, a program's own account, as which a computer's and a resource's read too: kind tells them apart; a linked network's account as that network's last card says it), for a program account that narrowed it, whom it answers, the pictures it shows for what it is at, one for each look it was given (SetLook), and home, for a linked network's account what this network calls that network, as crosspond's Called says it, null where it says nothing. Such an account is called by its home and its name, harbor/mina, or link 4/mina where home is null: its name alone may be one that somebody here goes by. A person or an agent that set no picture is shown with the one the network lends it (StandIns). No keys: Get has the whole record, which says whether the picture is its own.", example = examples::faces)]
+    #[tool_query(description = "What to show of each account, in the order asked, null where there is none: number, name, picture (or the one the network lends it), kind, whether it is revoked, what it is, for a program account that was narrowed whom it answers, its pictures for each look (SetLook), and home, for another network's account what this network calls that network. Say such an account by both, harbor/mina, or link 4/mina where home is null: mina alone may be somebody here. No keys: Get has the whole record.", example = examples::faces)]
     Faces { accounts: Vec<AccountNumber> },
     #[ask(Reply::Found(PageRows<Open<Face>>))]
-    #[tool_query(description = "The accounts whose name starts with starts, or has a word that does, whatever its case, by that word a page at a time, each as Faces shows it; every account by its name where starts is empty. In a script written without spaces a letter inside a word starts one too: 철수 finds 김철수. A linked network's accounts are among them, each called by its home and its name as Faces says them, harbor/mina, and found by either; the accounts of programs, their resources and computers only where programs is true, a revoked account never.", example = examples::named)]
+    #[tool_query(description = "The accounts a word of whose name starts with starts, whatever its case, a page at a time, each as Faces shows it; every account by its name where starts is empty. In a script written without spaces any letter starts a word: 철수 finds 김철수. Another network's are found by its name or theirs, harbor/mina. The accounts of programs, resources and computers come only with programs true, a revoked one never.", example = examples::named)]
     Named {
         starts: String,
         programs: bool,
@@ -1308,7 +1308,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Found(PageRows<Open<Face>>))]
-    #[tool_query(description = "This network's people, its agents, its computers' accounts, or its programs' accounts and their resources', in number order a page at a time, each as Faces shows it. Neither a revoked account nor a linked network's user is among them.", example = examples::among)]
+    #[tool_query(description = "This network's accounts of one sort, in number order a page at a time, each as Faces shows it: person, agent, computer, program (a resource's among them), or linked, those of other networks seen here. A revoked one is in none.", example = examples::among)]
     Among { sort: Sort, page: PageRequest },
     #[ask(Reply::Count(u64))]
     #[tool_query(description = "How many accounts Among pages through for a sort.", example = examples::count)]
@@ -1327,16 +1327,16 @@ pub enum Query {
     #[tool_query(description = "The faces the network lends its people and agents that set no picture (SetStandIns), in order, a page at a time.", example = examples::stand_ins)]
     StandIns { page: PageRequest },
     #[ask(Reply::LinksFound(::store::found::Found))]
-    #[tool_query(description = "The people and agents that text finds, this network's and those of the networks linked to it, for whoever looks for something without saying which program keeps it: each whose name has a word that starts so, or in a script written without spaces holds it, as its link, its name and whether it is a person or an agent. One of a linked network is called by its network and its own name, harbor/mina, is found by either, and says that it is on a linked network instead. The account of a program or a computer is not among them. A page may hold fewer than its limit, or none, and still have next.", example = examples::links_found)]
+    #[tool_query(description = "For a search over every program: the people and agents, here and on linked networks, whose name has a word that starts with text, each as its link, its name and what it is. A page may hold fewer than its limit, or none, and still have next. Named asks the same of this program alone.", example = examples::links_found)]
     LinksFound(::store::found::LinksFound),
     #[ask(Reply::ActsFor(bool))]
-    #[tool_query(description = "Whether an account acts for any of any_of now: it is one of them, or one of them manages it, however many managers up, as a person does each agent of theirs and each agent those make. Each account from the one asked about up to that one has to act itself: an agent under one that is paused, suspended or revoked acts for nobody above that one, though its own ops may still go through. False for an account nobody holds.", example = examples::acts_for)]
+    #[tool_query(description = "Whether an account acts for any of any_of now: it is one of them, or one of them manages it, however many managers up, as a person does each agent of theirs and each agent those make. Every account on the way up to that one has to act itself, so an agent under a paused one acts for nobody above that one. False for an account nobody holds.", example = examples::acts_for)]
     ActsFor {
         account: AccountNumber,
         any_of: Vec<AccountNumber>,
     },
     #[ask(Reply::NodeInvite(Option<Open<NodeInvite>>))]
-    #[tool_query(description = "What the invite key names does while it stands, where it was made for a computer (InviteNode): owner, whose computer it brings in, and asks, whether that owner says yes before it is theirs. Null for an invite that lets a person in, and once it is used or withdrawn.", example = examples::node_invite)]
+    #[tool_query(description = "Whose computer an invite made with InviteNode brings in, and whether that owner is asked before it is theirs. Null for a person's invite, and once it was used or withdrawn.", example = examples::node_invite)]
     NodeInvite { key: Vec<u8> },
 }
 

@@ -1,8 +1,42 @@
 # awaits
 
-awaits keeps a ticket for each call a parked frame waits on, and hands the frame its
-answer when the called program resolves the ticket; a wait has no deadline. It also brings the end of
-a call to whoever asked for it, however long after the call's first answer that end comes.
+When one program calls another and has to have its answer, awaits keeps the open call as a ticket: who called, who owes
+the answer, since when. It also carries the end of longer work, which often comes long after the first answer ("it is in
+line", then "it is merged"), to whoever asked to hear it. A call has no deadline.
+
+To wait for something yourself, have a task wait on its link (task's guide, `## Wait for something`). Come here to see
+what a call that does not end is waiting for, or to write a program that calls or is called.
+
+## See what a call waits for
+
+A run, a request or a page was asked for, and nothing comes back:
+
+1. `owed` with the program that should answer, such as `ducktape-industries/egress`, lists each call it has not answered,
+   who called and at which height. The oldest one says since when it stands still.
+2. `held_from` lists the calls it did answer whose work is not over yet, each with the address of that work: look there.
+3. Look at the program that owes it, most often for its computer: halo's guide, `## When a computer is in trouble`. A
+   program that is taken off the network ends all it owes as refused, so nobody waits for one that is gone.
+4. A call of your own you no longer want is let go through harness (`let_go`).
+
+An end that came and did not reach whoever asked for it stands in `holders` with its refusal. Once that is mended, `bring`
+sends it again.
+
+## Answer later from a program of your own
+
+A call is answered once, often before the work is over. So answer what you know at once, and say in the same run that this is
+not the end:
+
+1. `later` with the call's ticket, a name you give the work (`merge 7`), and its address, so that whoever shows it can link it.
+2. `end` with the same name when it is over: how it went (`done`, `failed`, `withdrawn`), one sentence anyone can read, and a
+   link where there is one. Say it once, however many wait on it.
+
+Saying either where nobody waits is right and costs nothing, so do it always. An answer that is a refusal is the end by itself.
+An op that may end its work within itself says `later` first.
+
+A program that wants the end of a call it makes sends `hold` just before the call, naming the op of its own that is to
+hear it. One that tells its caller another way as well asks `waited` first, so that each end is said once.
+
+# Inside awaits
 
 From protocol version `Settled` (core's `abi::version::Version`) the kernel resumes the frame
 after the submission that resolved it, on a budget and depth of the frame's own, so neither what
@@ -27,17 +61,9 @@ ticket is open or many.
 
 A call is answered once, and a program often has to use that answer on "it is in line" or "it rings".
 What the work came to is known later, when no call is left to answer. So a call has two ends that may
-fall together: its answer, and the end of the work it started. Three words carry the second:
-
-- `Hold { call, to }`, from whoever wants the end: the program that makes the call, just before it
-  runs, or any program that learns of one still open. `to` is an op of its own that awaits finishes
-  with what came (`CallBrought`), or work the holder owes an end of itself, which then ends the same
-  way.
-- `Later { ticket, work, about }`, from the program that was called, in the run that answers: this
-  answer is not the end. The work goes on under a name that program gives it, and `about` is its
-  address in the form `ducklink::path` gives, for whoever shows it.
-- `End { work, outcome }`, from the same program: that work is over. `outcome` says how it went
-  (`Done`, `Failed`, `Withdrawn`) in one sentence, with a link and bytes where there are some.
+fall together: its answer, and the end of the work it started. `Hold`, `Later` and `End` carry the second.
+A holder is an op of a program's own that awaits finishes with what came (`CallBrought`), or work the
+holder owes an end of itself, which then ends the same way.
 
 The called program names its work and awaits keeps which calls wait on it, so a program says one End
 however many wait, and nobody makes its op dearer by calling it often. Several calls may wait on one
@@ -67,14 +93,5 @@ Every type here that another program's op can hold (`WorkEnd`, `WorkWent`, `Call
 `AwaitedCall`) has a name no program would give a type of its own, because a program's schema names
 each type once and refuses two that share a name.
 
-## Who may call each op
-
-| Op | Who |
-|---|---|
-| `Resolve` | the program a ticket's call went to, through the kernel |
-| `Hold` | a program, for itself: what comes goes to an op or work of its own |
-| `Later` | the program that was called |
-| `End` | the program that said `Later` of that work |
-| `Bring`, `Stopped` | any account: what they do is read from what awaits and `programs` hold, never from the sender |
-
-Queries answer anyone: `Ticket`, `Owed`, `Held`, `HeldFrom`, `Holders`, `Waited`.
+`Resolve` comes from the program a ticket's call went to, through the kernel. `Bring` and `Stopped` are any account's: what
+they do is read from what awaits and `programs` hold, never from the sender.

@@ -6,10 +6,14 @@ use crate::{ChannelRow, is_direct};
 
 pub(crate) fn id(what: &str, id: &str) -> Result<(), Error> {
     if id.is_empty() {
-        return Err(invalid(format!("{what} is empty")));
+        return Err(invalid(format!(
+            "{what} is empty: give it a word or two joined by '-', like design-review"
+        )));
     }
     if id.contains('/') {
-        return Err(invalid(format!("{what} holds a '/'")));
+        return Err(invalid(format!(
+            "{what} holds a '/': write it without one, like design-review, for a '/' groups rooms in their names alone"
+        )));
     }
     Ok(())
 }
@@ -56,7 +60,9 @@ pub(crate) fn channel_id(channel_id: &str, ctx: &QueryCtx) -> Result<(), Error> 
 
 pub(crate) fn name(name: &str) -> Result<(), Error> {
     if name.trim().is_empty() {
-        return Err(invalid("a name is not blank"));
+        return Err(invalid(
+            "a room's name is not blank: say in a word or two what it is for",
+        ));
     }
     Ok(())
 }

@@ -26,7 +26,7 @@ pub(crate) fn run() -> Op {
         body: body.written(),
         want: Want::default(),
         every: 32_000,
-        keep: "/shared/jobs/J-1-x/runs/r1".into(),
+        keep: "/shared/shop/tests".into(),
         deliver: vec![2],
         wait: None,
         unclaimed: None,
@@ -51,7 +51,7 @@ pub(crate) fn events() -> Op {
 
 pub(crate) fn kept_files() -> Op {
     let script = KeptFile {
-        path: "/shared/jobs/J-1-x/runs/r1/out/run.sh".into(),
+        path: "/shared/shop/tests/out/run.sh".into(),
         size: 0,
         chunks: Vec::new(),
         exec: true,

@@ -1,12 +1,128 @@
 # release
 
+release carries finished apps between networks. A network puts a release in a channel, `stable` as a rule: the code of one
+app, a line on what it changes, and the address its source stands at. Every network that follows the channel is told,
+fetches the code once, holds it against what runs there, and puts it in or asks its people. What goes over is code that is
+built already. The source stays with whoever made it, and what an app keeps on one network never leaves it.
+
+A network that was founded from another one's programs is often linked with it and follows it from the first day. `follows`
+says so. Then most new versions go in by themselves and nobody has to be asked anything.
+
+## Turning updates on
+
+What a person means by "take updates by themselves" is one vote, whatever is still missing for it: a link to the network that
+publishes, its channel followed with `auto`, and release's right to install. An agent reads what stands and has the
+validators' people asked for the rest, once, with valset `ask`:
+
+```json
+{"ask": {"note": "<what it brings, in the person's own language>", "motion": {"together": [
+  {"role": {"role": "crosspond", "with": [], "op": {"reach": {"network": "<its id>", "origin": "https://<its public node>"}}}},
+  {"role": {"role": "crosspond/release", "with": [], "op": {"follow_network": {"network": "<its id>", "channel": "stable", "auto": true, "ring": 0}}}},
+  {"role": {"role": "programs", "with": [], "op": {"let_update": {"account": 0, "may": true}}}}
+]}}}
+```
+
+- The order is the one above: programs refuses the right while release does not ask for it, which it does as it follows.
+  `ring` is the account told of a release that needs a person, most often who asked; `account` is release's own (identity
+  `of_program`).
+- Which network: the one its founding offered (crosspond `offered`), by the name it has there. `origin` is the address of a public
+  node of it: `reaching` answers it, or `introduction` on a network an earlier build founded. Both are null where nobody here
+  has asked for that link yet. Then no program here knows the address, and the people of that network have to say it, as they say
+  the id too of a network that was never offered.
+- Leave out what stands: the first part where crosspond `to` names an open link to it, the second where `follows` has the
+  channel with `auto` on, or `wanted` does, the third where programs `may_update` of release's account says true. A link opened
+  by hand may not carry `crosspond/release`: crosspond's `port`, naming that role and every link it already takes beside this
+  one, then takes the first part's place.
+- Nothing more is asked. Where the link does not come up, `reaching` says why, and crosspond `seek`, which any account sends,
+  tries once more after the cause is gone. Never have a person copy keys.
+- Where no program fills the role `crosspond/release`, a person adds Releases in Software first (updates' guide,
+  `## Add an app`).
+
+Before they say yes, a person should know what they give: from then on whoever publishes on that network changes the
+apps here with nobody looking first. What still waits for them is the part that can go wrong or gives somebody a power. That is
+the nodes' own core and the web app, a version that would misread what the app has kept, one that changes the app's settings or takes
+on a new role, and one that may be older than what runs. Code put up here by hand, or by an older founding, counts as that last kind the
+first time, so bring the network's apps up to date first.
+
+With `auto` false in the same request each batch is asked for in one vote as it comes. Off again: `settings_edit` with `auto`
+false over the link in `follows`, or `unfollow_network` to take nothing more at all, each by release's holder or the vote.
+
+## When an update has not come
+
+Read in this order, and stop at the first that explains it:
+
+1. `follows`: is anybody followed, and does it say following? Not in it but in `wanted`, the link is what is missing, and
+   crosspond's `reaching` says why.
+2. `latest`: did a release of this app arrive, and where does it stand? None did where the other network has not published one,
+   or where the app runs here under another name.
+3. `coming`: what waits for a vote, whether the publisher said that all of it is sent, and why the validators could not be asked.
+   Who has still to answer is in valset's `asked`.
+
+| `latest` says | what it means | what to do |
+|---|---|---|
+| `announced` | a version of the nodes' core or the web app, with `auto` off | a `go` fetches it, and then the validators' people are asked |
+| `requesting`, `held` | its code is on its way or being judged | wait; it moves by itself |
+| `scheduled`, `landed` | it goes in, or runs | nothing, or look at what else is wrong (programs, `## See what runs, and what changed`) |
+| `ready_to_set` | it fits and waits for the validators' people | see `coming`, and remind whoever valset `asked` names |
+| `review` | it was held back, and `why` says for what | tell the person what `why` means for them. Needing newer rules, or an app that has not come yet, goes away by itself. For the rest a `go` puts it in as it is |
+| `failed`, `withdrawn` | its code never got here | `go` fetches it again, once the other network answers |
+| `set_refused`, `not_landed` | programs or the kernel refused it, and `why` says what for | mend that, then `go` |
+| `superseded` | a newer one took its place | look at that one |
+
+`go` is for the account the channel rings, or release's holder or the vote. Where that is a person, say in plain words what the
+version brings and what could go wrong, and ask them for the `go` in one request of approvals. **Never say `go` to one in
+review to be done with it:** it was held because the app here may not be able to read its own rows afterwards, and the code before it cannot
+bring those back.
+
+An app this network changed for itself gets no more versions by itself. They wait in review, since the publisher never
+released the code they would replace, and saying `go` takes the change made here out again. Bring that change into the new version instead
+(programs, `## Change an app that runs here`).
+
+## Share an app with other networks
+
+Whoever holds an app's name shares it. A network that follows your channel gets each new version of it, as long as **it runs the app
+already**, under the same name: release adds no app anywhere, and answers `not_running` for it. The first time, the other network puts the
+code up itself, from the file (programs, `## Put up code you were handed`).
+
+1. **Have it run here first, and use it.** Others get no chance to try it before their people see it. Then read `subscribers`
+   for who will be told. A network can follow you once you are linked and the link carries `crosspond/release`.
+2. **Hold the new code against the one they run** with `schema-diff` (programs, `### The next version`). What only grew goes in there
+   by itself. What reads old rows otherwise, changes `params` or takes on a role stops at every one of them and waits for a
+   person.
+3. **Publish**, with a note a stranger understands. "You can take back an order you entered by mistake" tells them whether they want it,
+   and "refactored take()" tells them nothing. Say in it what people or agents there can no longer do, and whether the version before
+   could still read what this one writes, since that decides if they can take it back. The note stands as you send it: the same code with
+   other words is refused. Name the commit in `source`: it is what they check when something is wrong. An app that calls
+   another's new op goes out after that other one.
+4. **Say `bundle`** when all of it is out, one app too. It names what the whole brings, and until it is said the networks that vote on
+   updates ask nobody.
+5. **Read `answers`** for what each made of it.
+
+A release is not taken back: fix what is wrong in a new version and publish that.
+
+## Hold a file against its checksum
+
+Somebody got an app's file in a mail or from a site and asks whether it is the real one. `compare` answers that, given the
+file's code id and the checksum text, which the publishing network's `checksums` answers for each code it released:
+
+```
+(printf 'program %s\0' "$(stat -c %s tally-2.wasm)"; cat tally-2.wasm) | sha256sum
+```
+
+prints the code id. The text has to come from the publisher's own network, for it carries no signature: one that came along with
+the file proves nothing.
+
+What people see of all this is on the Software page, which updates' guide links to.
+
+# Inside release
+
 A network publishes prebuilt program, view, core and web app releases in named channels. A network
 that follows a channel fetches each release, and once its publisher said that what it sent goes
 together it asks its validators for one vote for all of it, or installs each release by itself where
 that vote let it. Only metadata travels as release's ops; the bytes a release names cross a link once,
 when the following network asks for them, by crosspond's `Offer` and `Request`. release fills the
 protocol role `crosspond/release` by implementing the `release-protocol` crate's trait `Release`
-(crosspond README, "Protocol roles and carrying blobs").
+(crosspond's guide).
 
 ## Publishing
 
@@ -430,98 +546,13 @@ What people are asked for is valset's to say, whoever asked, so release reads it
 What still waits as rules begin is judged again and asks for the next ones. Those held on an automatic
 channel are judged again as a newer valset lands, too.
 
-## Turning updates on
+### What an upgrade moves
 
-What a person means by "take updates by themselves" is one vote, whatever is still missing for it: a link
-to the network that publishes, its channel followed with `auto`, and release's right to install. An agent
-reads what stands and has the validators' people asked for the rest, once, with valset `ask`:
-
-```json
-{"ask": {"note": "<what it brings, in the person's own language>", "motion": {"together": [
-  {"role": {"role": "crosspond", "with": [], "op": {"reach": {"network": "<its id>", "origin": "https://<its public node>"}}}},
-  {"role": {"role": "crosspond/release", "with": [], "op": {"follow_network": {"network": "<its id>", "channel": "stable", "auto": true, "ring": 0}}}},
-  {"role": {"role": "programs", "with": [], "op": {"let_update": {"account": 0, "may": true}}}}
-]}}}
-```
-
-- The order is the one above: programs refuses the right while release does not ask for it, which it does
-  as it follows. `ring` is the account told of a release that needs a person, most often who asked;
-  `account` is release's own (identity `of_program`).
-- Which network: the one its founding offered (crosspond `offered`), by the name it has there. Its public
-  node is the `origin` of `reaching`, or on a network an earlier build founded of `introduction`.
-- Leave out what stands: the first part where crosspond `to` names an open link to it, the second where
-  `follows` has the channel with `auto` on, or `wanted` does, the third where programs `may_update` of
-  release's account says true. A link opened by hand may not carry `crosspond/release`: crosspond's
-  `port`, naming that role and every link it already takes beside this one, then takes the first part's place.
-- Nothing more is asked. Where the link does not come up, `reaching` says why, and crosspond `seek`, which
-  any account sends, tries once more.
-- Code that came by hand or with an older founding is code the publisher may never have released, and its
-  first update then waits for a person's `go`. So the network's programs are brought up to date first.
-- Off again: `settings_edit` with `auto` false over the link in `follows`, or `unfollow_network`, by the
-  same vote. Releases are then asked for in a vote as they come, or do not come at all.
-
-Where no program fills the role `crosspond/release`, a person adds Releases in Software first.
-
-## How a call ends
-
-`Go` and `GoLatest` answer as the Sets are scheduled, and end once every release they moved landed,
-was refused, or was taken back or replaced. One that waits for the vote or a person (`ReadyToSet`,
-`Review`) is not over: the change that lands it ends it. Said again for one under way, they end as it does; a `Go` for
-one that landed is over at once. `Follow` ends as the other network answers that it is
-followed, or refuses, or as the follow is taken back.
-
-## Who may call each op
-
-Below, "anyone" is any account.
-
-- `Publish`: the validators' vote, or for a program or view the account holding its name
-  (programs `Owner`); for core and web, the account holding release's own name.
-- `Bundle`: whoever published the channel's newest release, the validators' vote, or the account
-  holding release's own name. It and `Publish` are refused while `CarryOn` still reads how far each
-  follower was told.
-- `Follow`, `FollowNetwork`, `Unfollow`, `UnfollowNetwork`, `Settings`, `SettingsEdit`, `Source`: the validators' vote or the holder of
-  release's name; the vote alone where one of them turns a channel `auto`.
-- `Go { arrival }` (fetch a failed or withdrawn release, then Set it where release may Set
-  its name itself, or Set one held for review, or one still to hear what it replaces, as it is, but
-  never one that needs newer rules),
-  `Withdraw { arrival }`: the account its channel rings, or the vote or the holder of release's name.
-- `GoLatest { after }` (update all): anyone; it says go only to the newest arrivals that wait for
-  one (as `Go` takes, but never one in `Review`) and whose go the sender gives, a
-  page of subjects at a time, and returns the subject to resume after.
-- `Send`, `SendBundle`, `CatchUp`: anyone; release books each run itself, and one that finds nothing left
-  to tell, or an answer still to come, does nothing.
-- `Announced`: the subscriptions role alone, with what programs, valset or crosspond announced.
-- `Judge { arrival }`: release alone, as an arrival's bytes are held or a program it was held for
-  moves. `JudgeRefused`: the scheduler alone, as such a run is refused.
-- `AskForVotes`: release alone, once what a channel brings is whole. `NotAsked`: the scheduler alone, as
-  such a run is refused.
-- `Hear { after }`: release alone, as another program fills the subscriptions, programs or validators
-  role.
-- `SetEnded` (deprecated): programs alone, once a Set scheduled with `ScheduleTold` ended.
-- `Settle { arrival }` (deprecated): anyone, at any block; it only reads.
-- `Answered`, `Taken`, `BundleTaken`, `OriginTold`, `Carried`: crosspond alone, when a sent op is acked or
-  a requested blob's fetch ends.
-- `CarryOn`: anyone: the next page of what an upgrade began (`crates/sdk/moves`): the index of the codes
-  published before by channel (`ISSUED`), which answers another network's `Origins`, what each channel
-  brings (`COMING`) from the arrivals kept, and the end of the notices an earlier build kept of how many
-  waited. What waited then is asked for with the publisher's next word. Then what each channel carries, in
-  order (`CARRIES`), and how far each follower was told (`TOLD_TO`), from how far that build had come with
-  each release (`SENT_TO`, `BUNDLED_TO`). A release published before that is read could pass a follower
-  by, so none is until then, and a link that begins to follow meanwhile waits in `CAUGHT_UP_TO`, where that
-  build kept those it still brought up to date, and is told from the first place as the walk ends.
-
-## Queries
-
-`Published` and `Release` read what this network published, `Subscribers` the links following a
-channel, `Answers` what each made of its releases, `Followable` the links a follow can go over,
-`Follows` the channels followed here, `Wanted` those it will follow once their network is linked, `Coming` what each of them brings next and why nobody could be asked, `Sources` where
-each subject takes its releases
-from, `Arrival` and `Arrivals` what arrived, `Latest { page, asker }` each subject's newest arrival (where the update
-of each program, view, core or web app stands, which a page that shows updates reads) with whether
-it waits for a go and
-whether `asker` gives it: the account its channel rings, or one release's holder lists, `Notes { codes
-}` the note of the release that
-carried each code, published here or arrived and held, `Origins { link, codes }` what the network
-over a link says each code is, `Checksums { codes }` the checksum a code first came
-with or was issued here, as text to copy, and `Compare { code, checksum }` whether such a text is of a
-file, wherever either came from. Every list is a page.
+`CarryOn` is the next page of what an upgrade began (`crates/sdk/moves`): the index of the codes
+published before by channel (`ISSUED`), which answers another network's `Origins`, what each channel
+brings (`COMING`) from the arrivals kept, and the end of the notices an earlier build kept of how many
+waited. What waited then is asked for with the publisher's next word. Then what each channel carries, in
+order (`CARRIES`), and how far each follower was told (`TOLD_TO`), from how far that build had come with
+each release (`SENT_TO`, `BUNDLED_TO`). A release published before that is read could pass a follower
+by, so none is until then, and a link that begins to follow meanwhile waits in `CAUGHT_UP_TO`, where that
+build kept those it still brought up to date, and is told from the first place as the walk ends.

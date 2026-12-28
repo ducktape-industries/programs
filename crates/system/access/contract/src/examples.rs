@@ -4,7 +4,7 @@ use ::program::{Need, Ownership, Party};
 
 use crate::{Op, PageRequest, Query, Reader};
 
-const PATH: &str = "/home/tech/notes";
+const PATH: &str = "/home/ada/notes";
 
 fn files() -> String {
     "ducktape-industries/files".into()
@@ -31,7 +31,7 @@ pub(crate) fn moved() -> Op {
     Op::Move {
         program: files(),
         from: PATH.into(),
-        to: "/home/tech/archive".into(),
+        to: "/home/ada/archive".into(),
     }
 }
 

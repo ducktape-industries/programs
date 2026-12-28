@@ -30,7 +30,6 @@ pub const POLICY: &str = "Team";
 pub const CATALOG_SERVICE: &str = "app-catalog";
 const CATALOG: &str = "/shared/tools/app_catalog.toml";
 const CATALOG_TOOL: &[u8] = include_bytes!("app_catalog.toml");
-const WHERE: &str = "/shared/network/where.md";
 const STEP: &str = "[[step]]\n";
 const ROOM: &str = "room";
 
@@ -57,18 +56,6 @@ pub struct Model {
     pub thinking: Option<Thinking>,
 }
 
-pub struct Node {
-    pub key: Vec<u8>,
-    pub reads: Option<Vec<String>>,
-    pub workspace: bool,
-}
-
-pub struct Setting<'a> {
-    pub network: &'a str,
-    pub model: &'a Model,
-    pub nodes: &'a [Node],
-}
-
 pub trait Reader {
     fn asked<A: Ask + 'static>(&self, ask: A) -> impl Future<Output = Result<A::Reply, String>>;
 }
@@ -78,8 +65,8 @@ pub struct Plan {
     rooms: Vec<Step>,
 }
 
-pub async fn plan(reader: &impl Reader, setting: &Setting<'_>) -> Result<Plan, String> {
-    let mut files = files_of(setting);
+pub async fn plan(reader: &impl Reader, model: &Model) -> Result<Plan, String> {
+    let mut files = files_of(model);
     if catalog_answers(reader).await? {
         files.push((CATALOG.to_owned(), CATALOG_TOOL.to_vec()));
     }
@@ -152,17 +139,16 @@ fn at_the_top(address: &str) -> hierarchy_contract::Op {
     }
 }
 
-fn files_of(setting: &Setting<'_>) -> Vec<(String, Vec<u8>)> {
+fn files_of(model: &Model) -> Vec<(String, Vec<u8>)> {
     let members = ONBOARDING.members.iter().map(|member| {
-        let written = configuration(member, setting.model).into_bytes();
+        let written = configuration(member, model).into_bytes();
         (configuration_path(member.name), written)
     });
     let tools = ONBOARDING.tools.iter().map(|(tool, text)| {
         let path = format!("/shared/agents/workspace-tools/{tool}.toml");
         (path, text.as_bytes().to_vec())
     });
-    let at = (WHERE.to_owned(), where_things_run(setting).into_bytes());
-    members.chain(tools).chain([at]).collect()
+    members.chain(tools).collect()
 }
 
 fn step_on(node: &[u8]) -> String {
@@ -199,31 +185,6 @@ fn configuration(member: &Seeded, model: &Model) -> String {
         ..Pin::default()
     };
     config.write(&pin)
-}
-
-fn where_things_run(setting: &Setting<'_>) -> String {
-    let nodes: String = setting
-        .nodes
-        .iter()
-        .map(|node| {
-            let reads = match node.reads.as_deref() {
-                None => String::new(),
-                Some([]) => " Folders it reads: none.".to_owned(),
-                Some(reads) => format!(" Folders it reads: {}.", reads.join(", ")),
-            };
-            let runs = match node.workspace {
-                true => {
-                    "model and the agents' workspace, which answers the founder's agents and whom the founder lends their computers to (halo's `lent_to`): this team, and each agent chief manages later"
-                }
-                false => "model",
-            };
-            format!("- Node {}: {runs}.{reads}\n", abi::hex(&node.key))
-        })
-        .collect();
-    format!(
-        "# Where things run on {}\n\n{nodes}\nWritten as the team was set up. halo's `placements` says what a node runs now.\n",
-        setting.network,
-    )
 }
 
 fn pieces(bytes: &[u8]) -> std::slice::Chunks<'_, u8> {

@@ -1,5 +1,66 @@
 # updates
 
+updates carries the Software page: a list of what this network runs, each beside the newest version there is of it. Its
+rows are the core and halo of the network's computers, the web app, every app that runs, and at the end each app that could be
+added. Everyone reads it, and anyone with an account may start a vote there. What changes is then up to the
+validators' people, who each find the request in Approvals; whoever holds an app's name changes that one alone.
+
+New versions come from the network this one follows (release). Where it follows none, they come with the ducktape that the
+reader's own node runs, so two people on different nodes may be offered different ones.
+
+## Add an app
+
+1. **Look whether something here does it.** `network_schema` with no program says what each app that runs is for, and one of
+   them doing it well enough is better than one more to look after.
+2. **Read what can be added.** A network founded with agents has the tool `app_catalog`, or for any other agent the egress service
+   `app-catalog`: `POST /` with `{"limit": 20}`, and `after` for the next page. Each entry has its id, its title, a line on what it is for and
+   `needs`, the apps it can't do without. Take out what programs `programs` lists already and what `scheduled` brings. It is
+   what one computer offers, named in `halo`. Where neither is there, you cannot see the offers, so say that and send
+   the person to the end of the list on the page; it doesn't mean that there is no such app.
+3. **Say what they get.** The app by its title and what it does for what they asked, which others come along because it needs
+   them, and what is left to do after: one that works on a computer reads "Needs a node" until somebody lets it run on one
+   (halo), and others want an account or a key first, as their own guides say.
+4. **Send the link to that app,** `duck://example-0a1b2c3d/@ducktape-industries/updates/ducktape-industries/sketch`. They press Add
+   there, once more where the page shows that something else comes along, and the validators' people approve it. **You can't do it for
+   them:** the code lies with the node the page is open on, and only the page puts it on the network.
+5. **See it run.** programs `program` answers it a minute or so after the last approval, and `network_schema` with its name how to
+   use it. Then tell the person, with a first thing to try.
+
+Nothing offered does it? Say so plainly, and say what would: an app of the network's own (programs, `## Build an app of your
+own`) where an agent here has a computer to build on.
+
+## Say what is new, or why it stands still
+
+What came from another network is in release: `latest` has the newest version of each app, what it brings and where it
+stands. What a node offers by itself only the page shows. The words people quote from it mean:
+
+| on the page | what it means | what to do |
+|---|---|---|
+| "Vote on all" | several new versions fit together | press it, look through the list, start the vote. New rules of the network are never in it, since they can't be undone and take a vote of their own |
+| a vote is open | the validators' people have been asked | valset `asked` says who has yet to answer |
+| "Updates first" | other apps have to be updated before or with this one | its pane names them |
+| "Not updated" | this very version was tried and did not go in, and all runs as before | its pane has the reason, as programs `unlanded` has. Start the vote again once that is mended |
+| "Needs a node", "Not allowed yet" | the part of the app that works on a computer runs nowhere, or was not given what it asks for | the pane has the button, or the vote, for it |
+| it fits nowhere | an app of that name was changed or made here | the network looks after that one itself (programs, `## Change an app that runs here`) |
+
+A new version changes an app for everyone at once and keeps what is in it. So read its note before you recommend it, say what
+will be different for the people here, and start with one app rather than all where they depend on it today.
+
+## Put an app back as it was
+
+"Take back" stands in the pane of an app whose change has not come yet. After it came, the pane has "Start a vote to undo it", for as
+long as the version before can still read what the app has kept since, and says why where it can't. An agent does the same with programs
+(`## Take a change back`), and has to look at that itself.
+
+## Links
+
+- `duck://example-0a1b2c3d/@ducktape-industries/updates` opens Software at its list. Send it to somebody who asks what is new.
+- `duck://example-0a1b2c3d/@ducktape-industries/updates/ducktape-industries/chat` opens it at one app, by the name it runs or is offered
+  under. Send it with whatever you ask to be pressed there. One that names an app that is neither running nor offered opens the list.
+  The core, the halo and the web app have no link of their own: name the row.
+
+# Inside updates
+
 The program that carries the Software page (crates/app/software-view): what a network runs, beside the newest
 version of it, and the vote that brings what is new. A page needs a program to ride on, and this one's
 name is on every network that updates its apps from a page, so an update of it reaches them all.

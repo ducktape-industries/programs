@@ -106,7 +106,7 @@ pub(crate) fn owners_of(ctx: &ExecCtx) -> Result<GroupId, Error> {
     match ctx.query::<OwnershipQuery, OwnershipReply>(&ownership, &asked)? {
         OwnershipReply::InGroup(true) => Ok(group),
         OwnershipReply::InGroup(false) => Err(unauthorized(format!(
-            "account {account} is no member of group {group}, whose members write the profile. {}",
+            "account {account} is no member of group {group}, the network's owners, who write the profile: ownership's Members lists them. {}",
             ctx.env().ask_to_sign("one of them", "this op")
         ))),
         other => Err(unexpected_reply(&ownership, "InGroup", &other)),

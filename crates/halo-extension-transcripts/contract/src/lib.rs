@@ -137,23 +137,23 @@ impl Default for Config {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Writes down what a recording says. Use it for the words of a voice message or any other recorded speech the network holds, and to see why one has none. A sound is named by the blobs its file's bytes are in, in order, so the same recording is written down once wherever it is posted, and its words are kept for every reader. The network does it itself: the node this program is placed on that holds the fewest sounds, and of equals the one it was placed on first, of those whose slot takes the labels the params name, fetches the open speech model and the engine they name once, hears one sound at a time with them, and no sound leaves the network's own computers. The words are a machine's and may be wrong; a sound in which nobody speaks has none. It is off until this program is placed on a computer: sounds written down before keep their words, and no other gets any."
+    "Voice to text: writes down what a recording says, on this network's own computers, so nothing said leaves it. Voice messages are written down by themselves and read as their words, so use this for a recording that lies in files, and to find out why a voice message shows no words (## When a voice message has no words). It does nothing until a computer of the network runs it, which its owner switches on once. The words are a machine's: a name or a number that matters is worth hearing again. Live talk is huddle's, and talk with an agent speech's."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed: have a sound written down. sound is the blobs its file's bytes are in, in order. One already written down is answered at once with its words, one being written down is waited for with the others who asked, and one that could not be is tried again. Where no computer of this network writes sounds down, the answer is off at once and nothing of the ask is kept. A program that awaits the call is answered once it is over, with the words, nothing where nobody speaks in it, or why there are none. A program that does not wait names tell, the bytes of an op of its own: once it is over it is sent that op, tell followed by what became of the sound, and sent it again each time a sound that could not be written down is tried again by any account, until it has words or nobody speaks in it. With neither, Said tells it later.", returns = Open<Said>, example = crate::examples::write)]
+    #[tool_op(ends = at_once, description = "Have a recording written down. `sound` is the blobs its file's bytes are in, in order: files' `Spans` names them. Anyone may ask, and asking again for one already written down answers its words at once. The answer is `writing`, and `Said` has the words when it is over; `off` where no computer of this network does this, and then nothing is kept of the ask. One that could not be written down is tried again. Voice messages in a conversation need no asking. A program that calls and waits is answered with the words; one that doesn't wait names `tell`, an op of its own that is sent with what became of the sound.", returns = Open<Said>, example = crate::examples::write)]
     Write {
         sound: Vec<BlobId>,
         tell: Option<Vec<u8>>,
     } = 0,
-    #[tool_op(ends = at_once, description = "The node a sound is on, with its own key, says what became of it. key is the sound's: the sha256 of its blobs' ids as borsh.", example = crate::examples::written)]
+    #[tool_op(ends = at_once, description = "From the computer a sound is on, with its own key: what became of it.", example = crate::examples::written)]
     Written { key: [u8; 32], said: Open<Said> } = 1,
-    #[tool_op(ends = at_once, description = "halo has the scheduler run it when a node stops running this program (this program named it with Hear), and any account, or a node an account claimed, may send it once a node holds the placement no more: up to limit of the sounds that node had left go to the next node that takes them, or end with why there is none. Answers whether more are left, which a scheduled run books itself again for in the next block.", returns = bool, example = crate::examples::lost)]
+    #[tool_op(ends = at_once, description = "From halo, as a computer stops running this program: the sounds it had go to another, or end saying why none takes them. Anyone may send it once that computer is gone.", returns = bool, example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 } = 2,
-    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed: this program names Lost to halo as the op it hears each node that stops running it by. Its placed code sends it when it loads and halo names no such op for it yet.", example = crate::examples::hear)]
+    #[tool_op(ends = at_once, description = "From this program's own part on a computer, as it loads: be told when a computer stops running it.", example = crate::examples::hear)]
     Hear = 3,
-    #[tool_op(ends = at_once, description = "A node this program is placed on, with its own key, says what kind of computer it is: system, as the params name the engine of that kind. Its placed code finds it out at the first sound it is handed and says it once, so no later sound waits for the question.", example = crate::examples::computer)]
+    #[tool_op(ends = at_once, description = "From a computer this runs on, with its own key: what kind of computer it is, so that it fetches the engine built for it.", example = crate::examples::computer)]
     Computer { system: String } = 4,
 }
 
@@ -172,7 +172,7 @@ pub enum Op {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
-    #[tool_query(description = "What each of these sounds says, in the order asked: its words, that nobody speaks in it, that a computer is at it, why it could not be written down, or null for one nobody asked to have written down. off in place of the last two where no computer of this network writes sounds down now, so asking brings no words.", example = crate::examples::said)]
+    #[tool_query(description = "What each of these sounds says, in the order asked: `words`, which a machine heard and may have wrong; `nothing` where nobody speaks; `writing` while a computer is at it; `unwritten` with why; `off` where no computer of this network writes sounds down; null where nobody asked (Write).", example = crate::examples::said)]
     #[ask(Reply::Said(Vec<Option<Open<Said>>>))]
     Said { sounds: Vec<Vec<BlobId>> } = 0,
 }

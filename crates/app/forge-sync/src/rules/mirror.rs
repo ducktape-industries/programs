@@ -57,9 +57,11 @@ fn oid_width(hash: HashKind) -> usize {
 }
 
 fn mirror_of(ctx: &QueryCtx, local: &str) -> Result<Mirror, Error> {
-    MIRRORS
-        .get(ctx, &local.to_owned())?
-        .ok_or_else(|| not_found(format!("no mirror {local}")))
+    MIRRORS.get(ctx, &local.to_owned())?.ok_or_else(|| {
+        not_found(format!(
+            "no mirror {local}: Mirrors lists them by their names here"
+        ))
+    })
 }
 
 fn local_repo(ctx: &QueryCtx, local: &str) -> Result<Option<Repo>, Error> {
@@ -92,7 +94,9 @@ pub(crate) fn mirror(
         "mirrors another network's repository",
     )?;
     if MIRRORS.has(ctx, &local) {
-        return Err(already_exists(format!("mirror {local} exists already")));
+        return Err(already_exists(format!(
+            "mirror {local} exists already: Sync brings it in step, and Repoint has it follow another repository"
+        )));
     }
     local_repo(ctx, &local)?;
     let row = Mirror {

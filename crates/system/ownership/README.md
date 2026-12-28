@@ -1,17 +1,159 @@
 # ownership
 
-the ownership role: who may write each owned key a program holds. The kernel asks it
-once per run that wrote owned keys (the kernel's `ownership::Ask::Guard`, which reaches
-`Program::kernel`, never an `Op`); it records each new
-key's owner and the policy its owner's defaults choose, and admits a change or delete
-only where the key's policy admits the actor. Its owners' ops: `Create`, `CreateFor`, `Edit`,
-`Amend`, `Regrant`, `Retire`, `Switch`, `Relink`, `AmendItem`, `Transfer`, `SetDefault`; and
-`Adopt`, which a program sends to record owners for owned rows of its own that no claim
-recorded: those it kept before the guard, each on the policy matching what the access program
-enforces for it today (its one-time `AdoptOwners`), and those it writes with no claim (a plain
-`set`) since who writes them is not the owner's default to say, each on one policy per list it
-names; and `Offer`, `Withdraw` and `Take`, by which a program hands the records of its
-keys to another as it hands their rows
+Things people make here have an owner: a room, a message, a guarded folder, a repository. ownership keeps who
+that is and whom else the owner lets change it, and refuses anybody else's change as it is made, whatever app or
+command sent it. It says nothing about reading: everyone on the network reads what no program encrypts.
+
+Three words carry all of it:
+
+- An **item** is one such thing. Its one owner may always change it, hand it on, and say who else changes it.
+- A **policy** is a rule its owner made: anyone may write, the owner alone, or the parties it lists. Each item
+  follows one policy of its owner's, and one policy may stand over many items, so changing it changes them all.
+  A new item follows its owner's `Only me` until they say otherwise.
+- A **group** is a team: accounts under one name, and a manager who says who is in it. A policy can list it,
+  and it can own things itself.
+
+A listed party may change the item and no more: handing it on, and changing who writes it, stay with the owner.
+
+Not everything is an item. A task or a shared page is anyone's to change. An agent is its manager's in
+identity, a program's code goes with its name in programs, and a computer has its owner in halo.
+
+## See who may change something
+
+1. Find the item's key, the name ownership knows it by. The program that keeps the thing answers it:
+
+   | item | where its key is |
+   |---|---|
+   | a folder or a file | files' `guard_key` with its path. `null` means that nothing guards it and anyone writes it: `guard` it first |
+   | a repository and its settings | forge's `access` |
+   | a room | chat's guide, `## Who reads a room, and who posts` |
+   | what you were just refused | the refusal |
+   | anything else | its owner's `policies`, then `linked` for each: it lists all that follows that policy, by program and key |
+
+   A key is bytes. Send the hex you were given, or `{"utf8": "guarded//shared/launch\u0000\u0000"}`. The bare name in
+   its place is refused with the whole key.
+2. `{"effective": {"program": "ducktape-industries/files", "key": "67756172…0000"}}` answers the policy that
+   stands over it and whom that lists, and `record` whose item it is.
+3. For a yes or no about one account, `{"admits": {"policy": 12, "account": 30}}` counts the teams they are in.
+
+Tell a person the names and what each may do, never the numbers, with the policy's link beside it.
+
+## Let somebody change one thing
+
+Its owner sends `amend_item`, which says only who comes and who goes, so what two people change at once both
+stands:
+
+```json
+{"amend_item": {
+  "program": "ducktape-industries/files",
+  "key": "67756172…0000",
+  "name": "Launch folder",
+  "add": [{"account": 30}],
+  "remove": [],
+  "like": null
+}}
+```
+
+`name` is what the new policy is called: the name people know the thing by. Read whose number it is before you
+add it (identity's `named`), since a policy takes one that nobody has yet. Somebody you take out who was not
+there comes back in `not_listed`, which is how a wrong number shows.
+
+From then on the item has a policy of its own, and later changes to the one it left no longer reach it. So
+where several things go to the same people, make one policy and put each thing under it, as below.
+
+If the thing isn't yours, the op is its owner's to send: send it yourself first, and the refusal names whom
+approvals has to ask.
+
+## Make a team and give it something
+
+1. Look first: `{"groups": {"page": {"after": null, "limit": 50}}}`. With two teams of one name, each is let into
+   half of what the other is.
+2. Make it, with whoever asked for it as its manager:
+
+   ```json
+   {"create_group": {"name": "Launch", "manager": {"account": 3}, "members": [3, 18, 30]}}
+   ```
+
+   It answers the team's number, here 4. Agents go in like people, by their account.
+3. The owner of the things makes one policy for the team and puts each thing under it, by the number that
+   answers. An item takes only a policy of its own owner's:
+
+   ```json
+   {"create": {"name": "Launch team", "write": {"listed": [{"group": 4}]}}}
+   {"relink": {"program": "ducktape-industries/files", "key": "67756172…0000", "policy": 12}}
+   ```
+4. See that it holds, from their side: `admits` with policy 12 and the number of somebody in the team.
+
+From then on the team is the one list to keep. `{"set_members": {"group": 4, "add": [41], "remove": [30]}}`, which
+its manager sends, counts at once for everything the team was let into. When somebody leaves for good, look too
+for policies that list them by their own number: no change to a team takes them off those.
+
+A team is no place to talk. chat's rooms are that.
+
+What should outlive any one account is best **owned by the team**: hand it over with `transfer` and
+`"to": {"group": 4}`. Every member then acts as its owner, and each alone may let others in or hand it on. Its
+items follow policies of the team's own, which any member makes with `create_for`.
+
+## Have others write all that somebody makes from now on
+
+```json
+{"set_default": {"scope": {"program": "ducktape-industries/files"}, "policy": 12}}
+```
+
+What the sender guards in files from then on follows policy 12. `scope` is one kind of thing, one program or
+everything (`"global"`), and the narrowest wins. What is there already stays as it is: `relink` those. It speaks
+of the sender's own things alone, so where a person asks for it, the person signs it, together with the `create`
+before it, in one request in approvals.
+
+## Hand something to a new owner
+
+```json
+{"transfer": {"program": "ducktape-industries/files", "key": "67756172…0000", "to": {"account": 30}}}
+```
+
+It counts at once. Nobody asks the new owner, and only they can hand it back, so have the owner's own word for
+that very thing before you send it. Whoever was let in is out: the item now follows the new owner's policy for
+new things, and it is they who let the others in again. A repository goes whole only with both its keys, its own
+and its settings'. `record` shows that it went.
+
+## Add an owner of the network
+
+The people who own this network are a group: `"owners"` answers its number and `members` who is in it. Its
+manager adds somebody with `set_members`. It gives them what the network leaves to its owners, such as its model
+accounts, what every agent is told and its logo. It gives them no vote: who casts one is valset's.
+
+## When a write is refused
+
+The refusal names the thing, whose it is, the policy that kept you out and the item's whole key, and then both
+ways on: its owner signs this one op, or lets you in from then on. Ask for the second where you will write there
+again, so that they are asked once. Where it says that nobody signs for the owner, a program or a computer owns
+the thing, and that program's own ops are the way.
+
+Ask rather than write a copy somewhere open: two versions of one thing cost its owner more than the wait.
+
+## Links
+
+- `duck://example-0a1b2c3d/identity/group/4` opens a team: its manager, who is in it and its policies. Send it
+  when somebody asks who is in a team.
+- `duck://example-0a1b2c3d/identity/policy/12` opens a policy: whom it lets write, and all that follows it. Send it
+  with your answer to who may change something.
+- `duck://example-0a1b2c3d/programs/policies` opens the reader's own policies in their Settings, where they make,
+  change and retire them and choose what new things follow. Send it to somebody who would rather do it by hand.
+
+A number that no team or policy has opens on words saying so.
+
+# Inside ownership
+
+The program fills the ownership role. The kernel asks it once per run that wrote owned keys (the kernel's
+`ownership::Ask::Guard`, which reaches `Program::kernel`, never an `Op`): it records each new key's owner and the
+policy its owner's defaults choose, and admits a change or delete only where the key's policy admits the actor. That comes after the run returns, so a
+program asks about a row it has just made in a later run of its own.
+
+A program sends `Adopt` to record owners for owned rows of its own that no claim recorded: those it kept before
+the guard, each on the policy matching what the access program enforces for it today (its one-time
+`AdoptOwners`), and those it writes with no claim (a plain `set`) since who writes them is not the owner's
+default to say. Each item's `rule` picks its policy: `Open` the owner's open one, `OwnerOnly` their `Only me`, `List`
+one policy per list, under the name the program gives it and owned by the party it names.
 
 ## An item's key
 
@@ -23,72 +165,37 @@ from a table. A program that moves such a row keeps its records under the key th
 
 ## Changing a policy
 
-Two people, or one person on two devices, change the same policy from what each read a moment
-before. What both changed stands, because an op says only what is to change and ownership changes
-the policy as it stands:
+`Amend`, `Regrant` and `AmendItem` say only what is to change, and ownership changes the policy as it stands, so what
+two people change from what each read a moment before both stands. A sender names in `like` the policy it saw say
+what the item is to say (policy-view `link::Act`); one that changed or was retired since is passed over.
 
-- `Amend { policy, name, add, remove }` adds and removes parties and renames.
-- `Regrant { policy, name, to, add, remove }` picks anew who may write: anyone, the owner alone, or
-  the parties listed, which are those it lists now, less `remove`, plus `add`. Two who narrow an
-  open policy at once both have their person on it.
-- `AmendItem { program, key, name, add, remove, like }` lets a party write one item, or stops
-  letting them, and leaves every other item on its policy as it is: the item links to `like` where
-  that policy of its owner's still says exactly what the item is to say, else to a new one called
-  `name`. A sender names the policy it saw say so (policy-view `link::Act`); one that changed
-  or was retired since is passed over.
-
-`Edit` writes a policy whole, its name and everyone who may write, and a list sent whole was read
-earlier, so it lets back in whoever was taken away since. It is for a sender that means to say all
-of it.
-
-A change that is already so applies and writes nothing, no revision either: the same change again,
-`Retire` of a policy retired already, the same `Switch`, `Relink` to the policy an item is on,
-`Transfer` to the one who owns it. A change to a policy whose items were switched to another would
-reach none of them, so it is refused naming that one, as is retiring it. A retired policy still
-governs the items on it and still takes a change.
-
-Two may take out one party at once, so taking out whoever is not there applies, and the answer names
-them: `Amend`, `Regrant` and `AmendItem` answer `Amended { not_listed }`, `SetMembers`
-`MembersSet { not_members }`. A number that was a guess shows there. Whoever may not make the change is
-told so before they are sent to its owner, with whom the list does name, and nobody is asked to sign a
-change that takes out nobody (the contract's `absent`, whose words `files_set_list` uses too).
+A change that is already so applies and writes nothing, no revision either. A retired policy still governs the items
+on it and still takes a change. Whoever may not make a change is told so before they are sent to its owner, with whom
+the list does name, and nobody is asked to sign a change that takes out nobody (the contract's `absent`, whose words
+`files_set_list` uses too).
 
 ## What a refusal says
 
-A write the guard refuses names the item, whose it is, the policy that kept the writer out and the
-item's key whole, which its owner needs for `AmendItem`, `Relink` and `Transfer`. It names whom to
-ask, through the program that fills the approvals role (`program`'s `Env::ask_to_sign`), and the
-two things they can sign: this one op, or an `AmendItem` that lets the writer into this item from
-then on. Where the policy is one the item's owner made, it says too that `Amend` of it does so for
-every item it governs. An op on a policy, an item or a group that is another's ends with whom to ask
-the same way. An account number is not always someone who can sign: identity says what the account
-is, and where it is a program's own, a resource's, a computer's or another network's, the refusal says that nobody
-signs for it (identity-contract's `nobody_signs_for`). `src/refusals.rs` words them all; whom to ask
-is worded once, by the contract's `signer::asked_to_sign`, for this program and for any other that
-refuses an op as someone else's to send: hand it the `Party` that may.
+`src/refusals.rs` words them all. A refused write names the item's key whole, which its owner needs for `AmendItem`,
+`Relink` and `Transfer`, and whom to ask, through the program that fills the approvals role (`program`'s
+`Env::ask_to_sign`). Where the policy is one the item's owner made, it says too that `Amend` of it lets the writer into
+every item it governs. An op on a policy, an item or a group that is another's ends the same way. Whom to ask is
+worded once, by the contract's `signer::asked_to_sign`, for this program and for any other that refuses an op as
+someone else's to send: hand it the `Party` that may. Where identity says that the account is a program's own, a
+resource's, a computer's or another network's, it says that nobody signs for it (identity-contract's
+`nobody_signs_for`).
 
-`SetDefault` with a policy that is not the sender's sends nobody to that policy's owner, whose
-signature on it would set the owner's own default. It says what a default takes and sends whoever asked
-the sender: to this op, or, where the number is a team's, to the `Create` of a policy that lists the
-team. `Switch` to a policy of another owner's is refused the same way, with no one to ask.
+`SetDefault` with a policy that is not the sender's sends nobody to that policy's owner, whose signature on it would
+set the owner's own default. It sends whoever asked the sender to this op, or, where the number is a team's, to the
+`Create` of a policy that lists the team. `Switch` to another owner's policy names nobody to ask either.
 
 ## What a policy reads as
 
-An op names a policy or a group by its number, which tells whoever is asked to sign it nothing. So its
-description carries each as a link of this program's (`policy/<id>`, `group/<id>`, `src/links.rs`), and
-`LinkPreviews { paths, page }` answers the link_previews contract (`store::labels`) for them: a policy as
-who may write by it now, with the name its owner gave it after that (`only ada (account 9) may write ·
-Only me (#2)`), since a name says nothing of what it lets in, and a group as its name and number. One
-whose items were switched reads as who may write them since. An app that does not ask shows the number.
-
-## Handing an item over
-
-An item links to a policy of its owner's. `Transfer { program, key, to }` changes the owner, so it
-moves the item to the new owner's policy in the same op: the one a new item of theirs gets, by
-their most specific default (`SetDefault`), else their Only me. The former owner's policy no longer
-lets anyone write it, and no `Edit`, `Amend`, `Regrant` or `Switch` of that policy reaches it: they, and whoever they
-had let in, write it only where the new owner's policy lists them. The new owner links it to
-another policy of theirs with `Relink`.
+An op names a policy or a group by its number, which tells whoever is asked to sign it nothing. So its description
+carries each as a link (`policy/<id>`, `group/<id>`, `src/links.rs`), which `LinkPreviews` answers by the link_previews
+contract (`store::labels`): a policy as who may write by it now, with its name after that (`only ada (account 9) may
+write · Only me (#2)`), since a name says nothing of what it lets in. One whose items were switched reads as who may
+write them since. An app that does not ask shows the number.
 
 ## Handing records over
 
@@ -127,20 +234,11 @@ write.
 
 - **Group** (`Party::Group(id)`): a named set of accounts with a manager. Any account it lists
   acts for it: writes the rows it owns, edits, relinks and transfers them and its policies, and
-  writes what a policy listing the group lets it write. `CreateGroup { name, manager, members }`
-  makes one, for any account, under any manager that exists, as handing it over in the next op would
-  (each member exists), and returns its id;
-  `SetMembers` adds and removes accounts, `AmendGroup` renames it, hands it to another manager,
-  or both, and `EditGroup` says its name and manager whole, each by the manager. What a group is
-  already writes nothing. A manager is an account, another group (any of its accounts
-  manages) or the vote. Queries: `Groups` (every group with its number, name and manager, a page at
-  a time: where a team a person calls by its name is found), `Group`, `Members` (a page), `InGroup`.
+  writes what a policy listing the group lets it write. Its manager is an account, another group
+  (any of its accounts manages) or the vote. What a group is already writes nothing.
 - **Vote** (`Party::Vote`): the validators' vote, sent as a valset `Motion::Role` for the
   ownership role. It acts as every party in these ops: it manages any group, edits any policy
   and relinks or transfers any row. A frame that writes a guarded row is judged as before.
-
-`CreateFor { owner, name, write }` makes a policy for an owner the sender acts as, so a group's
-rows link to the group's own policies (`Relink` keeps an item on its owner's policies).
 
 ## The network's owners
 
@@ -157,16 +255,10 @@ refusal naming the vote.
 
 ## Revisions
 
-One network-wide edit sequence stamps each policy write (`Create`, `CreateFor`, `Edit`, `Amend`,
-`Regrant`, `AmendItem` where it makes one, `Retire`, `Switch`, a migration) and each group write
-(`CreateGroup`, `EditGroup`, `AmendGroup`, `SetMembers`) with its next number. `Revision { policy }` answers the largest stamp on the policy, on each policy its
-switches lead to, and on each group those name as owner or writer. A program that keeps the
-revision it last acted at (files, for a folder's read policy) sees any change of who that policy
-names by one query. Rows written before the sequence read stamp 0.
+One network-wide edit sequence stamps each policy write and each group write with its next number, and a change that
+writes nothing takes none. files keeps the revision it last acted at for a folder's read policy, and so sees any
+change of whom that policy names by one query. Rows written before the sequence read stamp 0.
 
-`SwitchedInto { policy, page }` answers the retired policies switched into one, so a reader
-that lists what a policy covers asks it for the policy and for each one found, in turn.
-
-Tiers are presets made of groups, not fixed kinds. A network that wants owners and members
-makes `owners` managed by the vote and `members` managed by `owners`; a row owned by `owners`
-and linked to a policy listing `members` is written by both, and managed only by owners.
+Tiers are presets made of groups, not fixed kinds. A network that wants owners and members makes `owners` managed by
+the vote and `members` managed by `owners`; a row owned by `owners` and linked to a policy listing `members` is written
+by both, and managed only by owners.

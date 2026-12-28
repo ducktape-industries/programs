@@ -18,18 +18,31 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
 - A design that seems to need a new restriction is a question for the user
   before it is built.
 
-## Who May Call Each Op
+## What a program tells an agent
 
-- Each program's README contract names, for every op, who may call it:
-  any account; anyone; programs only (a call from another program); one
-  named program or a role's program (forge only, the egress role only);
-  the owner of what it writes, or whom that key's access list names; the
-  program's own scheduled run; a member node; a validators' vote.
-- Write it from the check in the code (`sent_by`, `sending_program`,
-  `sender_account`, the `Cause`, the op's `Need`s), never from intent, and
-  change it in the same change as the check. An op with no check says
-  "anyone". Queries are answered for anyone unless the contract says
-  otherwise.
+An agent on a network founded yesterday has none of this repository's files and nobody to ask. What its
+programs say is all it knows of what can be done, what can't, and how to do it well. So a program's
+words are part of what it does, and they are written for that agent.
+
+- **`about`** is in front of every agent at every answer: when to reach for the program, in the words a
+  person asks in, then what it can't do and which program does, then the guide's headings worth
+  opening. Nothing of how it works inside.
+- **An op's or a query's description** is its whole contract, and the only place it stands: what it does,
+  who may send it, what is refused and what to do then, what it answers, and what comes later. Who may
+  send it is written from the check in the code (`sent_by`, `sending_program`, `sender_account`, the
+  `Cause`, the op's `Need`s), never from intent, and changes with that check. An op only another program,
+  the program itself or the validators' vote sends says so in its first words. A query says who may ask
+  only where that is not anyone.
+- **The guide**, the crate's README, is for a whole piece of work: a heading names what somebody wants done,
+  and under it stand the steps, an example with names that look real, how to see that it worked, and
+  the habit that makes it go well, with its reason. It lists no ops. `## Links` has every link that opens a
+  screen of the program, with when to send it. What only a reader of the code needs, or whoever writes
+  another client, stands last, under `# Inside <program>`.
+- **A refusal** ends with what to do instead.
+- **Each fact stands once**, in the program that owns it; another names the program and the heading. A
+  program that needs a file to be understood, a prompt or a page included, is not finished.
+- `tools/check-words.py` refuses above `# Inside` a path of this repository, a name of a network of ours,
+  a program with a screen and no `## Links`, and a heading named that no guide has.
 
 ## A fact is its owner's answer
 

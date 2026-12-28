@@ -516,8 +516,8 @@
     "쓰이지 않은 내 다른 초대가 없습니다."
   ],
   "no_policies_yet_what_you": [
-    "No policies yet: what you own is open to anyone until you make one.",
-    "아직 정책이 없습니다. 하나를 만들 때까지 내 것은 누구나 바꿀 수 있습니다."
+    "No policies yet: only you may change what you own until you make one.",
+    "아직 정책이 없습니다. 하나를 만들 때까지 내 것은 나만 바꿀 수 있습니다."
   ],
   "no_report_is_new": [
     "No report is new.",

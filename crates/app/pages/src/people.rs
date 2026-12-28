@@ -25,7 +25,9 @@ fn shows_people(ctx: &QueryCtx, page: PageId) -> Result<bool, Error> {
 pub(crate) fn prepare(ctx: &ExecCtx, page: PageId) -> Result<(), Error> {
     let shows = shows_people(ctx, page)?;
     if !shows {
-        return Err(invalid(format!("page {page} shows nobody who is on it")));
+        return Err(invalid(format!(
+            "page {page} shows nobody who is on it: one that is missing, removed or in a Personal Workspace has no live room"
+        )));
     }
     live::grant(ctx, &room(page), None, grant());
     Ok(())

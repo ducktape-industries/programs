@@ -37,7 +37,7 @@ fn by_an_owner(ctx: &ExecCtx) -> Result<(), Error> {
     match owns {
         true => Ok(()),
         false => Err(unauthorized(
-            "a member of the network's owners group connects a domain, opens an address and says who reads it",
+            "a member of the network's owners group connects a domain, opens an address and says who reads it: ask one of them (ownership's Owners) to sign this, through approvals",
         )),
     }
 }
@@ -72,7 +72,10 @@ pub(crate) fn connect(ctx: &ExecCtx, carrier: Carrier) -> Result<(), Error> {
     by_an_owner(ctx)?;
     let named = address(&format!("any@{}", carrier.domain));
     let Some(domain) = named.as_deref().map(domain).map(str::to_owned) else {
-        return Err(invalid(format!("{:?} is no domain", carrier.domain)));
+        return Err(invalid(format!(
+            "{:?} is no domain: write it as in example.org",
+            carrier.domain
+        )));
     };
     if carrier.opens.len() != X_WING_KEY {
         return Err(invalid(format!(
@@ -90,13 +93,15 @@ pub(crate) fn connect(ctx: &ExecCtx, carrier: Carrier) -> Result<(), Error> {
 fn people(ctx: &QueryCtx, readers: Vec<AccountNumber>) -> Result<Vec<AccountNumber>, Error> {
     let readers: BTreeSet<_> = readers.into_iter().collect();
     if readers.is_empty() {
-        return Err(invalid("a mailbox has a reader"));
+        return Err(invalid(
+            "readers is empty: name at least one person who reads this address",
+        ));
     }
     for reader in &readers {
         let is_a_person = conversations_contract::foreign::is_a_person(ctx, *reader)?;
         if !is_a_person {
             return Err(invalid(format!(
-                "account {reader} is no person of this network: a mailbox is sealed to its readers' own devices"
+                "account {reader} is no person of this network, and only people read an address: its mail is sealed to its readers' own devices"
             )));
         }
     }
@@ -112,10 +117,16 @@ fn begins_to_read(ctx: &ExecCtx, mailbox: MailboxId, reader: AccountNumber) -> R
 
 pub(crate) fn open(ctx: &ExecCtx, written: &str, readers: Vec<AccountNumber>) -> Result<(), Error> {
     by_an_owner(ctx)?;
-    let address = address(written).ok_or_else(|| invalid(format!("{written:?} is no address")))?;
+    let address = address(written).ok_or_else(|| {
+        invalid(format!(
+            "{written:?} is no address: write it as in support@example.org"
+        ))
+    })?;
     carrier_of(ctx, &address)?;
     if ADDRESSES.has(ctx, &address) {
-        return Err(already_exists(format!("{address} is open already")));
+        return Err(already_exists(format!(
+            "{address} is open already: SetReaders changes who reads it"
+        )));
     }
     let readers = people(ctx, readers)?;
     let mailbox = NEXT_MAILBOX.get(ctx)?.unwrap_or(1);
@@ -189,7 +200,7 @@ pub(crate) fn takes_mail_under(ctx: &QueryCtx, row: &MailboxRow, key: u32) -> Re
     let taking = taking(ctx, row)?;
     if taking != Taking::Mail {
         return Err(wrong_state(format!(
-            "{} waits for a reader's device to make its key",
+            "{} takes no mail yet: one of its readers opens Email once, and their app makes its key",
             row.address
         )));
     }

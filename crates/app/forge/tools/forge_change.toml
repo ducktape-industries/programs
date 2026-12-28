@@ -1,4 +1,4 @@
-description = "Read one change of a repository: its title, description, branches, heads, the reviewers it asks, the checks of its source head and its reviews, each review with its number on the change (id, counted from 1). checks says how its tests and other checks stand, whoever ran and reported them, the first 20; where more_checks is true, forge's query statuses at source_head lists every one. None means that nobody has said anything of that head: where an open change holds workflow files that have not run, why_no_checks says so and gives the op that starts them. Default review history fits the text reply boundary; follow next as cursor, appending partial review body slices by body_offset. whole explicitly returns the full requested review page. A merged change's target_head is the target as the merge found it; merged_as is the commit the merge made. Its diff is forge's query diff, from its base to its head. To land an open one, send forge's op squash_merge with its number as change (merge_ask where the repository requires checks); to approve it or write at its lines, review_submit. Reading it starts no watch: to hear later that it merged or closed, open a task that awaits its link, or bind your conversation to the change's own, whose resource conversation names (harness bind, open_work, post)."
+description = "Read one change (a pull request) of a repository: its title, body, branches and heads, whom it asks to review it, how the checks of its head stand (the first 20; more_checks says there are more, which forge's query statuses lists), and its reviews, each with its number (id). A review's comments at lines are not in this answer: forge's query review with its id has them. No checks means that nobody said anything of that head; why_no_checks then names the op that starts them, where the repository's files say some should run. The change's diff is forge's query diff, from the base its query compare answers to source_head. Forge's op review_submit reviews it, merge_ask merges it, and the query merge_standing says why it does not merge. A long history of reviews comes in parts: go on with next as cursor, and join a body cut short by its body_offset. Reading it wakes you for nothing later: a task of yours that awaits its link does."
 name = "forge_change"
 doing = "reading a change"
 icon = "git-pull-request"
@@ -17,6 +17,7 @@ type = "integer"
 minimum = 1
 
 [input.number]
+description = "the change's number, as forge_changes lists them"
 type = "integer"
 
 [input.repo]
@@ -24,7 +25,7 @@ description = "a repository name, as forge_repos lists them"
 type = "string"
 
 [input.whole]
-description = "return the entire requested review page without the default serialized history boundary"
+description = "the whole page of reviews at once, however long"
 optional = true
 type = "boolean"
 

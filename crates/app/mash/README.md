@@ -1,16 +1,56 @@
 # mash
 
-`ducktape-industries/mash` sets a photograph in small print. A files path and a few words go in. Out comes the same picture made of those words: its darks are bare ground, and its lights are filled with print, faint where the photograph is dim and dense where it is bright. With no words it answers the photograph itself, toned to the same ground and ink, so that the two stand side by side.
+A photograph goes in with a few words, and out comes the same picture made of those words: bare black ground where it
+was dark, small print where it was light. It gives a post, a page, an invitation or a talk one look, and turns a
+plain photograph into something people stop at. With no words it answers the photograph itself on the same ground and
+in the same tone, so the two stand well side by side.
 
-It prints a picture somebody has and draws none: harness's `image_generate` draws a photograph, and its path goes in here.
+It draws nothing of its own. `image_generate` (harness) makes a photograph, or somebody hands you theirs.
 
-## Ops
+## Make a picture for a text
 
-- `Print { picture, words, exposure }`, any account: prints the file at `picture` and keeps the print in files at `/shared/mash/<16 hex digits of its sha256>.png` (`.jpeg` without words), as mash's own account. It returns the path, the snapshot, the length, the sides and the content type, which are what a message's attachment takes. The name is the picture's own bytes, so the same print asked twice is the same file. It is refused where the path names no file, the file is no png, jpeg, webp or gif, a word is blank or holds a letter the typeface has not (the refusal names it), or files takes no write there.
+The scene decides whether the picture is any good, so most of the thought goes there.
 
-## Queries
+1. **Find the scene.** Write the point of the text as one sentence, the one a reader should still have tomorrow. Then
+   ask what it looks like when ordinary objects do it. Show what happens in the sentence, and never the subject's name:
 
-- `Sheet { picture, words, exposure }`, anyone: the bytes `Print` would keep, with nothing written.
+   | the text | its point | the scene |
+   |---|---|---|
+   | We link up with the harbour team | Each keeps its own place, and only things cross | Two separate pools, one plank between them, a parcel halfway over |
+   | Read before you approve | Reading comes first, then the stamp | A hand holds a big stamp just above a sheet that is still blank |
+   | Only you two can read it | A third one is right there and sees nothing | A huge sealed envelope between two chairs, a third chair turned away |
+
+2. **Make it a photograph.** One thing is big: a small set of things can't be read at the size of a thumbnail. What
+   the picture is about is pale and lit hard from one side. Everything under and behind it is black, with black between
+   things too, since a grey table takes print of its own and swallows what lies on it. Say in the prompt how many of
+   each thing there are, where each stands and how big it is beside the others, and end with "no text, no letters". For
+   pictures that belong together give `image_generate` one of them as the reference each time.
+3. **Look at it** with `image_view` before you print. Where the point doesn't show without the text beside it, change
+   the scene's words and draw again. Where one thing is wrong and the rest is right, have it edited: say what changes and
+   that all else stays. Count hands, legs and heads.
+4. **Print it.**
+
+   ```json
+   {"print": {"picture": "/shared/images/2027-01-04/cfe75d90b4c98f76.png", "words": ["hello", "from next door"], "exposure": null}}
+   ```
+
+   Two or three short words out of the text, in its reader's language, such as somebody in the scene would say: only
+   their mood is read. A text in two languages gets a print in each from the one photograph.
+5. **Look again, at the print.** What is dark goes missing. Where a whole thing did, print once more with `exposure`
+   140, or up to 240 for a very dark one. Where only a thin line between two pale faces went, exposure fills the ground
+   with print and doesn't bring it back: have the photograph edited, with a thick black gap where the line is.
+
+Then send it. The answer's `path`, `snapshot`, `size` and `content_type` are what an attachment of `post` takes, and a
+page takes the path. Describe it for somebody who can't see it by what is in it: "Two square pools joined by a plank,
+a parcel halfway across."
+
+## Print a photograph somebody gave you
+
+A photograph on a light background comes out as print all over. Have it edited first, the same thing on black under hard
+side light, and say that you did. It has to be in files as a png, jpeg, webp or gif, and the print is kept beneath
+`/shared/mash/`, where everyone on the network can see it: ask before you print a picture of a person there.
+
+# Inside mash
 
 ## How a picture comes about
 
@@ -22,8 +62,6 @@ A block never draws. `Print` asks mash's own `Sheet` with `Ctx::query_outside`, 
 2. `kinds.rs` gives each cell one of five kinds: ground, faint, middle, deep or bare ink. Grain is evened out where nothing happens, what is beside a thing sets it off, and a speck goes with its neighbours. A deep part keeps a rim of bare ink, and one too narrow for letters is bare all through, so a thing keeps its outline.
 3. `print.rs` fills one sheet with the words for each of the three lettered kinds, and each cell shows what it covers of its kind's sheet. The words are picked by a row of numbers that is the same on every computer, so the same photograph and words make the same picture.
 4. `picture.rs` writes it: a png of 16 shades from the ground to the ink, 30 to 70 KB, or a jpeg where there are no words.
-
-`exposure` is how much of the light is taken, in hundredths, 100 where none is named. A photograph whose subject is dim loses it in print, and 130 to 240 brings it back without drawing the photograph again.
 
 The typeface is Pretendard, whole, from `crates/sdk/design`: Latin, Hangul and kana.
 

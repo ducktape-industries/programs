@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs what docs/ducktape-for-self-improvement.md tells someone outside this repository to run, from
+"""Runs what programs' guide ("Build an app of your own") tells someone outside this repository to run, from
 this checkout, in an empty folder: every block marked `sh run`, and each `diff run` applied, in the
 order the page has them, but for one word: what the page packs to ship is packed with `pack.sh --fast`
 here, since nothing ships from a check. Beside the page, `make new-program` and `make new-view` in a checkout of
@@ -18,7 +18,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-GUIDE = ROOT / "docs/ducktape-for-self-improvement.md"
+GUIDE = ROOT / "crates/system/programs/README.md"
 BLOCK = re.compile(r"^```(sh|diff) run\n(.*?)^```$", re.M | re.S)
 NETWORK = "duckpond-725bcad1"
 BUILT = ((ROOT, ("pack", "release")), (ROOT / "examples", ("tally", "tally-program", "tally-describe", "tally-view")))

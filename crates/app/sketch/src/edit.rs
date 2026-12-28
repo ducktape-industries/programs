@@ -180,7 +180,9 @@ fn resolve(value: &mut Value, names: &BTreeMap<String, u64>) -> Result<(), Error
 fn validate(kind: Kind, value: &Value) -> Result<(), Error> {
     let field = value.field();
     if !kind.takes(value) {
-        return Err(invalid(format!("{kind:?} takes no {field:?}")));
+        return Err(invalid(format!(
+            "{kind:?} takes no {field:?}: a Line or an Arrow lies between its Start and End, any other kind in an Area, and Shade goes on a shape, a note or a text"
+        )));
     }
     let wrong = match value {
         Value::Links(_) => Some("is counted by the sketch, never set"),
@@ -215,7 +217,9 @@ fn write(
         resolve(&mut value, names)?;
         let field = value.field();
         if !written.insert(field) {
-            return Err(invalid(format!("{field:?} is named twice for one object")));
+            return Err(invalid(format!(
+                "{field:?} is named twice for one object: give each field one value"
+            )));
         }
         if obj.value(field) != Some(&value) {
             obj.write(Cell {
@@ -434,7 +438,9 @@ fn renamed(ctx: &QueryCtx, board: &Board, title: &str, since: u64) -> Result<(),
 
 fn once(slot: &mut Option<String>, title: String) -> Result<(), Error> {
     match slot.replace(title) {
-        Some(_) => Err(invalid("an edit names its sketch once")),
+        Some(_) => Err(invalid(
+            "an edit names its sketch once: leave one Title or Rename in it",
+        )),
         None => Ok(()),
     }
 }

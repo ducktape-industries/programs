@@ -1,4 +1,4 @@
-description = """Read a file of a repository as text, by its path at a branch or commit, or by its object id (from forge_tree): the whole file (one longer than forge answers whole comes back as its size, line count and outline, a Rust file's items or a markdown file's headings with their lines, the answer naming the bound; whole: true reads it whole), some of its lines, one Rust item by name (symbol: a fn, struct, enum, union, trait, type, const, static, mod, macro_rules! or impl, at the top, in an inline mod or in an impl or trait, like main, Config::new or impl Display for Config, generics left out, from its attributes and doc comment to its end; found by a token scan, so an item a macro makes or one inside a fn body is not), the file's Rust items with their lines (symbols), the section a markdown heading opens, or a byte range of it. A name several items share is refused naming each with its lines; a name no item has is refused naming the items whose last part it is, or, when there are none, pointing to symbols. Forge refuses a range longer than it serves at once; a file larger than that reads by lines or by ranges, and as oversize whole. Such a file's range is judged on its own bytes: "binary in this range"."""
+description = "Read a file of a repository as text, by its path at a branch or commit, or by its object id: the whole file, some of its lines, the section a markdown heading opens, one Rust item by its name (symbol), or a byte range. A long file asked for whole answers its size, its line count and an outline instead (a Rust file's items or a markdown file's headings, each with its lines), to read one part of; whole: true reads all of it. A name that several items share is refused naming each with its lines, and one no item has is refused naming what is near it. A binary file has no text to read: git clone the repository for those."
 name = "forge_read"
 doing = "reading code"
 icon = "book-open"
@@ -57,7 +57,7 @@ optional = true
 type = "string"
 
 [input.symbol]
-description = "instead of lines: one Rust item by name, like main, Config::new or impl Display for Config"
+description = "instead of lines: one Rust item by name, like main, Config::new or impl Display for Config, with its attributes and doc comment; generics left out, and nothing a macro makes or a fn body holds"
 optional = true
 type = "string"
 

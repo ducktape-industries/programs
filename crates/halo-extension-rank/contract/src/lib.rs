@@ -112,38 +112,38 @@ pub struct Asked {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Picks the relevant few out of many: give it a question and items, and a model scores them. Use it to find related tasks, documents or messages without reading them all. Ranks items against a question from one network pool of rankers: any account, or a node an account claimed, adds a ranker (the wire its service speaks, one of the addresses rank's params name for that wire, a model and a key sealed to the node) to any node rank is placed on, that node says it ready once its key opens, and a program's ask that names no ranker goes to the node with the fewest asks open, of those that hold a ready ranker and whose rank slot's terms take the asker, and there to the node's first ready ranker by name; that node scores each item and answers the most relevant ones, and a ranker whose service refuses its key fails and its ask goes to the next ready one."
+    "Picks the few that matter out of many: hand Find a question and a list, such as ninety tasks or a year of threads, and a scoring model answers the best ones with a score, so you read those whole and not all of them. It works once somebody gave the network a ranker, which a new network has none of: Rankers lists them, and until one is ready judge the items yourself. A list of twenty titles you read sooner without it. What you hand it is public and goes to the service that scores. The guide has ## Pick the few that matter and ## Give the network a ranker."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "The node an ask names answers it whole, or fails it.", example = crate::examples::answer)]
+    #[tool_op(ends = at_once, description = "The node an ask was given to alone, by its key: the ask's whole answer, or why it failed.", example = crate::examples::answer)]
     Answer { id: u64, answer: Answer } = 2,
-    #[tool_op(ends = at_once, description = "rank's own scheduled run alone: an ask whose program named a wait and that is unanswered when it runs out expires, refusing its program.", example = crate::examples::expire)]
+    #[tool_op(ends = at_once, description = "Sent by itself: rank's own scheduled run alone. An ask whose sender named a wait and that is unanswered when it runs out ends, refused to its sender.", example = crate::examples::expire)]
     Expire { id: u64 },
-    #[tool_op(ends = at_once, description = "Remove a ranker: the account that added it alone.", example = crate::examples::remove)]
+    #[tool_op(ends = at_once, description = "Take a ranker out of the pool: the account that added it alone.", example = crate::examples::remove)]
     Remove { name: String } = 5,
-    #[tool_op(ends = at_once, description = "The node a ranker is on, with its own key, says what became of the seal it opened, named by its sha256: ready once it opened and names this ranker, its owner and its url, failed with why it did not. A seal added again since is said of again.", example = crate::examples::ranker)]
+    #[tool_op(ends = at_once, description = "The node a ranker is on alone, by its key: what became of the seal it opened, named by its sha256. Ready once it opened and names this ranker, its owner and its url, failed with why it did not. A seal added again since is said of again.", example = crate::examples::ranker)]
     Ranker {
         name: String,
         seal: [u8; 32],
         state: State,
     },
-    #[tool_op(ends = at_once, description = "The node an ask names says its ranker's service refused the ranker's key, in the service's words: the ranker fails, and the ask goes to the next ready ranker's node whose terms take the account that asked, or fails when none is ready; one that named its ranker fails, since no other scores it.", example = crate::examples::refused)]
+    #[tool_op(ends = at_once, description = "The node an ask was given to alone, by its key: the ranker's service refused the ranker's key, in the service's words. The ranker fails, and the ask goes to the next ready ranker's node whose terms take the account that asked, or fails where none is ready; one that named its ranker fails, since no other scores it.", example = crate::examples::refused)]
     Refused { id: u64, why: String } = 9,
-    #[tool_op(ends = at_once, description = "halo has the scheduler run it on rank when a node stops running it or takes less of its work (rank named it with Hear), and any account, or a node an account claimed, may send it, once a node holds rank's placement no more: up to limit of the asks named to it go to the next ready ranker's node whose terms take the account that asked, or end refused queue_node_lost when none is ready or the ask named its ranker. Of a computer off halo's list, the rankers sealed to it go too, which no other can open. Answers whether more are left, which a scheduled run books itself again for in the next block; a node that still holds the placement loses nothing.", returns = bool, example = crate::examples::lost)]
+    #[tool_op(ends = at_once, description = "Sent by itself: halo has the scheduler run it on rank when a node stops running it or takes less of its work (rank named it with Hear). Any account, or a node an account claimed, may send it once a node holds rank's placement no more: at most limit of the asks named to it go to the next ready ranker's node whose terms take the account that asked, or end refused queue_node_lost where none is ready or the ask named its ranker. Of a computer off halo's list the rankers sealed to it go too, which no other can open. Answers whether more are left, which a scheduled run books itself again for in the next block; a node that still holds the placement loses nothing.", returns = bool, example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 },
-    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed: rank names Lost to halo as the op it hears each node that stops running it by. rank's placed code sends it when it loads and halo names no such op for rank yet.", example = crate::examples::hear)]
+    #[tool_op(ends = at_once, description = "Sent by itself: rank names Lost to halo as the op it hears each node that stops running it by. Its placed code sends it when it loads and halo names no such op for rank yet. Any account, or a node an account claimed, may.", example = crate::examples::hear)]
     Hear,
-    #[tool_op(ends = at_once, description = "The program that asked with Find under a name ends the ask, whether or not its node still answers: the run that waits on it is answered queue_withdrawn, and what its node sends later is refused. Refused when no open ask of that program, or more than one, has the name.", example = crate::examples::withdraw)]
+    #[tool_op(ends = at_once, description = "For the program that asked with Find under a name alone: end that ask, whether or not its node still answers. The run that waits on it is answered queue_withdrawn, and what its node sends later is refused. An agent ends one of its own with harness's LetGo. Refused where no open ask of that program, or more than one, has the name.", example = crate::examples::withdraw)]
     Withdraw { name: Vec<u8> } = 13,
-    #[tool_op(ends = at_once, description = "Ask for the items scored: an agent sends it with network_call or as a tool file's step, and hears the answer as the call's result; a program asks it as itself. The items are scored against the question by the ranker named, or, with none named, by the first ready ranker by name on the node with the fewest asks open that takes the ask (so a name alone puts no ranker ahead of one on another node). An item is a key of the asker's own, such as the resource's duck:// address, the name the answer calls it by, and the text judged beside that name. It answers the limit items scored highest, each by its key and name with its score from 0 to 1, and of how many. name is what the asking program ends the ask by with Withdraw while its node has not answered; null, it cannot. wait names a number of blocks after which the ask ends unanswered; null, it waits for its node.", returns = Open<Found>, example = crate::examples::find)]
+    #[tool_op(ends = at_once, description = "Have a list judged against a question: send it with network_call or as a tool file's step, and the answer comes back to you. An item is a key of your own, best the thing's duck:// link, the name the answer calls it by, and the text judged beside that name. It answers the limit items scored highest, each by key and name with its score from 0 to 1, and of how many. ranker names one to use; left out, any ready one that takes your account's asks judges. name is what a program ends the ask by with Withdraw; null, it cannot. wait names a number of blocks after which the ask ends unanswered; null, it waits for its node. The question and the items are public and go to the service that scores. Refused where no ranker is ready, the question or the list is empty, limit is 0, or two items have one key.", returns = Open<Found>, example = crate::examples::find)]
     Find {
         ask: Open<Search>,
         name: Option<Vec<u8>>,
         wait: Option<u64>,
     },
-    #[tool_op(ends = later, description = "Any account, or a node an account claimed, adds a ranker to a node rank is placed on, or adds one they added again, which replaces it and may move it to another node: its name and its service, that is the wire the service speaks (Jev), the address it is called at (one rank's params name for that wire, or jev's own https://api.typesafe.ai/v1/systemone on a network whose rank states no params), the model it is asked for and its key sealed to the node's key. What is sealed is the JSON {ranker, owner, url, key}: the name and url of this op, the number of the account sending it, and the key. The node refuses a seal that names another ranker, account or url, so bytes copied from someone else's ranker add nothing. It is picked once the node says it ready, which is this op's end; the node failing it, and the ranker added again or removed before that, end it too.", example = crate::examples::add)]
+    #[tool_op(ends = later, description = "Give the network a ranker, or replace one you added, which may move it to another computer: its name, the computer rank runs on that is to hold its key, and its service, that is the wire it speaks (jev), the address it is called at (one rank's params name, https://api.typesafe.ai/v1/systemone where the network states none), the model asked for, and its key sealed to that computer. What is sealed is the JSON {ranker, owner, url, key}: the name and url of this op, the number of the account that sends it, and the key; the guide's ## Give the network a ranker has the command, and the key itself never stands in an op. The computer refuses a seal that names another ranker, account or url. The op ends as the computer says it ready, or failed and why, or as the ranker is added again or removed before that. Any account, or a node an account claimed; a name another account added is refused.", example = crate::examples::add)]
     AddRanker {
         node: Vec<u8>,
         name: String,
@@ -171,13 +171,13 @@ pub enum Op {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
-    #[tool_query(description = "The asks named to a node and not answered yet, a page at a time.", example = crate::examples::pending)]
+    #[tool_query(description = "The asks named to a node and not answered yet, a page at a time: what its placed code answers.", example = crate::examples::pending)]
     #[ask(Reply::Pending(PageResponse<Row>))]
     Pending { node: Vec<u8>, page: PageRequest },
-    #[tool_query(description = "An ask still open, or null.", example = crate::examples::request)]
+    #[tool_query(description = "One ask still open, by its number, or null once it is over.", example = crate::examples::request)]
     #[ask(Reply::Request(Option<Row>))]
     Request { id: u64 },
-    #[tool_query(description = "The rankers of the pool, by name, or of one node where node names it: each one's node, the wire its service speaks, its url and model, the account that added it and whether it waits for its node, is ready or failed; one whose node rank is placed on no longer reads failed, and as its node last said it once rank is placed there again; a page at a time.", example = crate::examples::rankers)]
+    #[tool_query(description = "The scoring models this network has, by name, or those of one computer where node names it: each one's computer, address and model, the account that added it, and whether it waits for its computer, is ready or failed and why. One whose computer runs rank no more reads failed. Empty on a new network. A page at a time.", example = crate::examples::rankers)]
     #[ask(Reply::Rankers(PageResponse<Open<Pooled>>))]
     Rankers {
         node: Option<Vec<u8>>,

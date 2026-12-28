@@ -4,6 +4,17 @@ const CONTEXT: &str = "/home/Ada/network";
 const RULE_TEXT: &str = "Rewrite whole; keep it short.";
 
 fn networked() -> World {
+    let world = networked_without_a_rule();
+    commit(
+        &world.chain,
+        ADA,
+        &format!("{CONTEXT}/revise.md"),
+        RULE_TEXT,
+    );
+    world
+}
+
+fn networked_without_a_rule() -> World {
     let mut world = world_without_access();
     world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     let manifest = "[[section]]\nname = \"Network\"\nfile = \"network.md\"\n";
@@ -18,12 +29,6 @@ fn networked() -> World {
         ADA,
         &format!("{CONTEXT}/network.md"),
         "A test network.",
-    );
-    commit(
-        &world.chain,
-        ADA,
-        &format!("{CONTEXT}/revise.md"),
-        RULE_TEXT,
     );
     let set = Op::SetContext {
         root: CONTEXT.into(),
@@ -137,6 +142,10 @@ fn revise_call(path: &str, seq: u64) -> Value {
 }
 
 fn repassed(chain: &MockChain, height: u64, new_body: &str) {
+    repassed_under(chain, height, new_body, RULE_TEXT);
+}
+
+fn repassed_under(chain: &MockChain, height: u64, new_body: &str, rule: &str) {
     chain.at(height, 0);
     let [request] = called(chain).try_into().expect("one repass asked");
     let sent = body(chain, &request).to_string();
@@ -144,7 +153,7 @@ fn repassed(chain: &MockChain, height: u64, new_body: &str) {
         sent.contains("Keep notes in /shared/notes from now on."),
         "{sent}"
     );
-    assert!(sent.contains(RULE_TEXT), "{sent}");
+    assert!(sent.contains(rule), "{sent}");
     let text = format!("{new_body}\n=== note ===\nNotes moved to /shared/notes.");
     let message = json!({
         "id": "msg_1",
@@ -299,6 +308,23 @@ fn revise_commits_the_repassed_text_as_the_agent_that_sends_it() {
         read_file(chain, CONFIG),
         Some(format!("{front}Keep notes in /shared/notes.\n"))
     );
+}
+
+#[test]
+fn a_prompt_is_revised_under_harness_own_rule_where_the_network_keeps_none() {
+    let mut world = networked_without_a_rule();
+    with_programs_listed(&mut world);
+    the_agent_writes(&world, CONFIG);
+    let chain = &world.chain;
+    let said = "Keep notes in /shared/notes from now on.";
+    world.post(ADA, "general", "s1", said);
+    let call = revise_call(CONFIG, seq_of(chain, "s1"));
+    let thread = world.opened("m1", "move the notes", Some(WINDOW));
+    super::schedule::turn(&world, 3, &[("rev", "network_call", call)]);
+    let own = crate::prompts::RULE_WHERE_NONE_IS_KEPT.lines().next();
+    let own = own.expect("the rule says something");
+    repassed_under(chain, 5, "Keep notes in /shared/notes.", own);
+    super::schedule::succeeded(chain, thread, "rev");
 }
 
 #[test]

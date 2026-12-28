@@ -6,7 +6,8 @@ guide says first what a person or an agent asks of harness, a section each; how 
 under "Inside harness" at the end.
 
 Ops and queries are written here by name, as `network_call` and `network_query` take them, in
-snake_case (`CreateAgent` is `create_agent`). `network_schema` gives an example of each to edit.
+snake_case (`CreateAgent` is `create_agent`). `network_schema` takes either spelling and gives an example of each to
+edit.
 
 ## Make an agent
 
@@ -83,24 +84,66 @@ manager chooses that for it with conversations' `ChooseForMany`, or the agent it
 The file's `listen` names rooms too, but only for a room it has no choice in yet: a choice made
 stands over the file.
 
+## What an agent is told, and what it remembers
+
+A conversation starts from the agent's settings file and the network's rules, and from nothing any
+other conversation of it heard. What it found out yesterday is gone, unless somebody wrote it where it
+is read again. So what has to last goes where its reader looks:
+
+| what | where |
+|---|---|
+| who the agent is, what it is for, how it works | the body of its settings file |
+| what it would have to find out again: who does what, how a thing here really behaves, what was decided and by whom | a file in its home folder, which its settings file names and it reads as a piece of work starts |
+| what every agent has to keep to | "Rules every agent is told", below |
+| where a piece of work stands | the task it is done in |
+
+- **What it is for, and why, comes before what to do.** "Whoever writes to the shop hears back within
+  the hour, because the ones who wait cancel" also decides the case nobody wrote down. A rule without
+  its reason is obeyed in the wrong place and ignored in the right one.
+- **Rewrite, don't append.** When somebody corrects an agent, find the sentence that should have
+  prevented it, make that one clearer and take out what it makes stale. A line added for each mistake
+  makes every other line weigh less, and the file grows until nobody follows it. `Revise` does this
+  with fresh eyes: a model that saw none of the conversation writes the file whole again, from the message that
+  corrected the agent and your reason.
+- **A fact carries where it came from**, in a few words ("Mina in #orders, 3 March"), so that it can be
+  checked, and goes once it no longer holds. What changes by itself, such as a version or a count, is
+  read when it is needed and never remembered.
+- **All that a conversation reads is sent again with every answer after it.** Read a heading, a few
+  lines or a count rather than the whole, and put a long result in a file and read the part the next
+  step needs. An agent that has read too much gets slower, dearer and worse.
+
+A long conversation is summed up by itself and goes on from the summary (`compact_at`, below). What it
+must not lose is said in a `compaction.md` beside the settings file, and for every agent in one in the
+network's folder; without either, the provider sums up in its own way. "Keep each decision with its
+reason and who made it, say what is unfinished and what comes next, and copy order numbers exactly" is
+the kind of thing that keeps an agent from applying a decision whose ground has moved.
+
 ## Rules every agent is told
 
 `SetContext { root }` names a folder of files whose text every agent of the network is told, also
-those made later: `context.toml` in it lists the parts in order, and each names a file beside it.
+those made later: `context.toml` in it lists the parts in order, and each names a file beside it, or a
+folder with one entry for each agent, `<account>.md`.
 
 ```toml
 [[section]]
 name = "house rules"
 file = "rules.md"
+
+[[section]]
+name = "agents"
+folder = "agents"
 ```
+
+Worth telling everyone: who the people are and what each decides, words this network uses in its own
+way, where a kind of thing is kept, and for each agent what it takes care of and when to ask it, so that
+work reaches the right one. What only one agent needs stays in its own file, since everyone pays for
+these words at every answer.
 
 A change to a file reaches every agent before its next turn. The network's owners decide who may
 write the folder. Naming it takes an account that holds harness's name (programs' `Owner`) or the
 validators' vote, which holds that name on a new network. harness fills no role a vote could name, so
-the vote sends it through the scheduler: ask the validators through approvals (`AskFrom`, with a
-`vote` target of the role `scheduler`) for the scheduler's `ScheduleAt { time, target, payload }`, its
-`time` 0, its `target` harness and its `payload` the `SetContext`. `network_call` takes each op there
-as the JSON it is, beside the program or the role it goes to. Nobody has to be handed the name for it.
+the vote reaches it through the scheduler, whose guide shows how under its
+`## Have the validators' vote send an op to any program`. Nobody has to be handed the name for it.
 
 An agent whose settings say `light` is told the rules too, unless `context.toml` says otherwise. Above
 the first `[[section]]`, `untold` names the ones that go without, by account, or is `"light"` for all of
@@ -134,6 +177,17 @@ each is about.
 | end one | `Close`; for all those nothing has happened in for a while, `CloseQuiet` |
 | say who else may do these | `ClaimConversations`, and right after it, in the same request, ownership's `AmendItem` with the key `ClaimKey` answers |
 | see what was done in one, step by step | `Gists`, or `Frames` for every word |
+
+One line of work goes best in one conversation: it holds the decisions, the files and what was tried,
+and a second one beside it pays to learn them again. Another is worth it when the work shares nothing
+with this one, or runs long while people go on talking to you here. It knows only the brief you write it, so write what
+should be true at the end and for whom, what is known with its links, what was decided and what was
+ruled out, what is not its to do, how to show that it worked, and where to say so. "Look into the
+payment errors" sends it looking for what you had already found.
+
+Another agent, rather than another conversation, is worth it for a responsibility that stays, for
+something it alone should be allowed to do, or to look at work with eyes that didn't make it. Before
+one more is made to go faster, `UsageByAgent` and `AtWork` say what those there now do and cost.
 
 Any account may open a conversation for an agent and read all of them, but for what was said in private: work
 asked in a direct room or a quickchat is told to the people in it and to the agent, and everyone else is
@@ -180,9 +234,8 @@ Every message says when the agent heard it, one of harness's own too: `time=`, i
   there, and have it wait on the other thing's link with task's `Await`; for someone's reply,
   `awaited` says whose. The task gets a conversation of its own, which is told when that is over.
   Until `Await` is sent the task watches nothing, whatever its title or NOW say.
-- **When a person tells you to hold on or to wait**: keep the task still with task's `Hold`, which tells
-  you once they speak there. `Await` with them as `awaited` asks them something instead: the task
-  stands on their list of what waits on them until they answer or clear it.
+- **When a person tells you to hold on or to wait**: task's `Hold` keeps the task still, asks nothing of
+  them, and tells you once they speak there (task's guide, `## Wait for something`).
 - **When someone writes in a room**: conversations' `Listen`, there.
 - **When something changes that nobody finishes**, such as a file or a branch: the same way, with
   `Await` on its link. The wait ends at the first change, so `Await` it again to hear of the next.
@@ -195,6 +248,22 @@ Every message says when the agent heard it, one of harness's own too: `time=`, i
 
 `UsageByAgent { from, to }` sums each agent's tokens between two times, in milliseconds since 1970,
 and `UsageStats` splits one agent's by model, tool or conversation. `AtWork` says who works now.
+
+## Links
+
+- `duck://example-0a1b2c3d/@ducktape-industries/harness/agents`: the agents of the network, and where a
+  person makes one. Send it to who wants an agent and has none.
+- `duck://example-0a1b2c3d/@ducktape-industries/harness/12`: agent 12, with its conversations, its
+  settings and what it used. `/metrics`, `/conversations`, `/calls`, `/setup` or `/work` after it opens that tab, and
+  `/24h`, `/7d` or `/30d` after the tab the time it covers: `…/harness/12/metrics/7d` for "what did it cost this week".
+- `duck://example-0a1b2c3d/@ducktape-industries/harness/12/~345`: its conversation 345, step by step, for
+  who asks what it did.
+- `duck://example-0a1b2c3d/@ducktape-industries/harness/12/chat/orders`: the one it holds in that room;
+  a page's or a task's conversation is named as `Sessions` names its place.
+- `duck://example-0a1b2c3d/@ducktape-industries/harness/create/12`: the form that finishes agent 12, whose account
+  stands but which has no settings yet, with its name filled in. The person picks the model and says who may ask it.
+- `duck://example-0a1b2c3d/@ducktape-industries/harness/work`: what every agent is working on now, and what waits
+  for a person. `…/harness/stats`: what all of them used, by agent, model and hour, and which are failing.
 
 ## The settings file
 
@@ -281,7 +350,9 @@ Harness reads every other key from the file at the head when it uses it.
 
 ## Tool files
 
-A tool file is a TOML file in files that harness offers an agent as a tool. Nothing is compiled or
+A tool file is a TOML file in files that harness offers an agent as a tool. One is worth writing when
+agents make the same few calls again and again, or get one of them wrong. A single op needs none, since
+`network_call` sends it, and every tool's description is read with every answer, used or not. Nothing is compiled or
 deployed per tool: writing the file is the whole of it, and the agent has the tool on its next model
 call. A tool file only sends queries, ops and egress service calls its agent could send itself, as
 that agent, so it adds no power. "Steps that reach further", below, has the steps that branch or
@@ -360,7 +431,7 @@ indexes (`$found.items.0.name`). `$conversation` is the number of the conversati
 the tool, so a step can name it (forge_change_open's last step binds the change's room to it);
 no input is called `conversation`. `$$` is a dollar sign. There are no expressions: a step's only
 logic is an `if` on a boolean and an `each` over an array ("Choosing and repeating", below), and a tool that
-needs more belongs in a program (as an op or a query) or a script in the tools repo.
+needs more belongs in a program, as an op or a query.
 
 In a service step's `target`, each value a reference fills in is percent-encoded (`%XX`, the
 upper-case hex of each UTF-8 byte); the file's own text is sent as written. Before the target's
@@ -407,8 +478,6 @@ meanwhile; a result asks the model again as the agent's `tool_continuation` says
 says a stream opened does not: the turn rests until news of it arrives. An op whose work goes on after
 its answer (`ends = later` in its program) says so beside that answer, and how it ends arrives as a
 message of its own.
-
-The code: `crates/app/harness/src/tools/file.rs`; the schema check is `borsh_json::fits`.
 
 ## Steps that reach further
 
@@ -2147,7 +2216,8 @@ conversation that reads the file the same way, whoever made it: before its next 
 that changed (`kept_system.rs`, `network_context.rs`), and whole after its next summary.
 `Revise { path, source, reason, model_of }` is one way to write one: harness reads the source
 message itself (as the sender reads it: `channel` is a chat room's id, or any other place's key,
-`/<program> <kind> <id>`), the context's `revise.md` whole and the file, asks the
+`/<program> <kind> <id>`), the rule it is rewritten by (the context's `revise.md` whole, or harness's own
+where the network keeps none, `src/prompts/revise.md`) and the file, asks the
 model of `model_of` (else the sender) afresh, the rule its system prompt and none of the asking
 conversation in it, and commits the answer's text before its `=== note ===` line as the new body,
 the front matter byte for byte, as the sending agent on the snapshot it read (stale otherwise), so

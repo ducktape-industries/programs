@@ -111,7 +111,7 @@ pub(crate) fn store(ctx: &ExecCtx, name: Name, node: Key, sealed: Vec<u8>) -> Re
     stored(ctx, &name)?;
     if the_vault(ctx)? != node {
         return Err(invalid(
-            "a value is sealed to the vault's node: the one the Vault query answers",
+            "a value is sealed to the vault's node: ask Vault for its key as it is now, and seal the value to that one",
         ));
     }
     let replaced = format!("a newer value of {} took the place of this one", name.1);

@@ -1,33 +1,152 @@
 # promises
 
-A promise is a sentence the people of a network agreed to keep, with a measure beside it: an approved change lands within 20 minutes, the nightly backup is made every day, a question from outside is answered within a day. Once agreed to it is kept by itself. What other programs announce is counted for and against it, and where too many of the last few were not kept it is broken: it says so at its own address and opens a task for somebody who acts. That task stays open until the promise is kept again, whoever holds it and whatever they say, and goes to the next in line when its holder is suspended or revoked. An agent is woken only when a promise breaks and when it is back.
+A promise is a sentence the people of a network agreed to keep, with a measure beside it: the nightly
+backup is made every day, a question from outside is answered within a day, an approved change lands
+within 20 minutes. Once agreed to it is kept by itself. What other programs announce is counted for and
+against it, and where too many of the last few were not kept it is broken: it says so, and opens a task
+for somebody who acts. That task stays open until the promise is kept again. An agent is woken when a
+promise breaks and when it is back, and never in between.
 
-A new network has none. What is worth keeping, and by how much, is each network's own to say, so no figure stands in this code.
+A new network has none. What is worth keeping, and by how much, is its people's own to say.
+
+## When to propose one
+
+- **You brought something to where somebody wanted it**, and tell them that it holds now. A figure
+  somebody worked for goes back unless somebody keeps it, so propose it in the same work.
+- **Somebody says what should always be so**, or that something went back to how it was.
+- **Nobody would notice** if it stopped: what fails in silence is what a promise is best at.
+
+One thing to be reached once is a task, not a promise.
+
+Before you change something, read `promises`: where the change would break one, look first for a way
+that keeps both, and only then propose that promise otherwise and say what it costs.
 
 ## Keep something
 
-1. **Say the sentence.** `terms.words` is what people agree on, in their own language, and `terms.why` what it was like before and why it should stay so. It is the title of the task a break opens, so write it to be read alone.
-2. **Find the measure.** See below. Measure what somebody asked for, never whether a part of what does it is on: not that a computer answers, but that the build asked of it came in time. A computer nobody needs may sleep, and one that says all day that it is there may do nothing else. Read in the guide of the program it is about which announcements it makes and where, and what they are called.
-3. **Say how much of it.** `terms.share` is how many of the last how many have to be kept: 9 of 10 lets one be late, and 1 of 1 breaks at the first. Take the figure from what people said they want, not from what the last few came to.
-4. **Say who takes it up.** `terms.takers` in order: the first of them who acts when it breaks.
-5. **Send `Propose`,** as any account. From then on it is counted and opens no work, so whoever agrees sees what it comes to. After a while read `Counted`: where nothing came, an address or a kind was named wrong.
-6. **Ask for `Agree`.** One member of the network's owners group (ownership `Owners`) agrees for everyone. Ask for it through approvals, saying what it holds and what was counted so far. Agreeing to one whose figures are broken already breaks it at once.
+Mina says: "the shop's backup has to be there every morning, last month we found out too late."
 
-To change one, `Propose` it otherwise with `over` naming it: the one that stands goes on until somebody agrees to the other. Where two promises cannot both be kept, look first for a way that keeps both, and only then propose one of them otherwise and say what that costs.
+1. **Say the sentence.** `words` is what people agree on, in their language, and `why` how it was before
+   and why it should stay so. A break opens a task with that sentence as its title, so it is read alone.
+2. **Find the measure** ("Measures", below). Measure what somebody asked for, never whether a part of what
+   does it is on: that the backup was made, not that the computer making it answers. A computer nobody
+   needs may sleep, and one that says all day that it is there may do nothing else.
+3. **Say how much of it.** `share` is how many of the last how many have to be kept: 9 of 10 lets one be
+   late, 1 of 1 breaks at the first. Take it from what people said they want, not from what the last few
+   came to.
+4. **Say who takes it up.** `takers`, in order: the first of them who acts when it breaks. Name who can
+   mend it, most often an agent.
+5. **Propose it.** Here the agent that makes the backup says each time how it went:
+
+   ```json
+   {"propose": {
+     "terms": {
+       "words": "The shop's backup is made every night",
+       "why": "In May it had stopped for nine days before anyone looked.",
+       "measure": {"reported": {"by": 7, "seconds": 93600}},
+       "share": {"kept": 1, "of": 1},
+       "takers": [7]
+     },
+     "over": null
+   }}
+   ```
+
+   It answers the promise's number. From then on it is counted and opens no work, so whoever agrees sees
+   what it comes to.
+6. **Look at `counted`** once something should have come. Where nothing did, an address or a kind was
+   named wrong.
+7. **Have it agreed to.** One member of the network's owners group (ownership's `owners` names them) sends
+   `agree` for everyone. Ask one through approvals: the sentence itself, what breaking it opens and for
+   whom, and how the last few went.
 
 ## Measures
 
-A program is measured by what it announces through the subscriptions role. An address is a `duck://` path without the network, and a step written `*` is any one step of it, so `@ducktape-industries/forge/notes/change/*` is every change of the repository `notes`. What stands below such an address, or above it, is not at it. The kinds named are the `kind` of an announcement there; forge lists its own in its README under "Announced", and each program that announces does the same.
+`in_time`, `as_told` and `done` count what a program announces, and `reported` what one account says.
 
-- `InTime { at, begins, kept, broken, off, seconds }`: what begins at an address has to come to something there in time. `begins: ["approved"]`, `kept: ["merged"]`, `off: ["unapproved"]`, `seconds: 1200` keeps "An approved change lands within 20 minutes". A clock runs at each address by itself, and one that runs is not started again. What comes in `broken` counts against it at once, however soon it came: what was asked for and could not be done. What comes in `off`, or an announcement of a kind you did not name that closes the address, calls it off and nothing is counted, unless it was late by then. So name in `broken` what its program calls a failure: one you leave out is taken for called off. Late is counted as the time passes, and one that comes after all stays late and says when it came.
-- `InTime` whose `kept` names a kind that `begins` names too is a beat: each one starts the next, as a backup made again every day does. Each time that passes in silence is counted against it, for as long as the silence lasts, and one in `broken` starts the next as well. At one address the first clock starts with the promise itself, so one that is silent from the start is late too; where a step is left open, the first that comes there starts it.
-- `AsTold { at, kept, broken }`: each announcement says by itself how it went. `at: "@ducktape-industries/forge/notes/check/after-landing.toml%23tests"`, `kept: ["passed"]`, `broken: ["failed", "errored"]` keeps "What is on main passes its tests". A step that holds a `/` or a `#` is written encoded.
-- `Done { at, begins, seconds }`: each one that begins becomes a task for the first taker who acts, with a link to what came in, and is kept where that task is done in time: "A question from outside is answered within a day". One finished as cancelled is not counted. As a proposal it opens no task, so nothing is counted before it is agreed to.
-- `Reported { by, seconds }`: what no program announces, one account measures and says with `Report`, a line of what it found each time. With `seconds` it has to say so that often, and its silence is counted against the promise.
+An address is a `duck://` path without the network, and a step written `*` is any one step of it, so
+`@ducktape-industries/forge/notes/change/*` is every change of the repository `notes`. What stands below
+or above such an address is not at it. A step that holds a `/` or a `#` is written encoded (`%2F`,
+`%23`). The kinds are the words the address's program announces there, listed in its guide under "Announced"
+or "What it announces".
 
-Whatever somebody asked for (a build, a check, a task, an approval) is announced in the same five words by every program that is asked, as `subscriptions`' guide has it under "What was asked for". So one `InTime` fits them all: `begins: ["asked"]`, or `["started"]` for what may wait its turn, `kept: ["ended"]`, `broken: ["errored"]`, `off: ["withdrawn"]`. It needs nobody to say that a part stopped: what was asked and is not over in time says it.
+- **`in_time`**: what begins at an address has to come to something there in time.
+  `{"in_time": {"at": "@ducktape-industries/forge/notes/change/*", "begins": ["approved"], "kept": ["merged"], "broken": [], "off": ["unapproved"], "seconds": 1200}}`
+  keeps "An approved change lands within 20 minutes". A clock runs at each address by itself, and one that
+  runs is not started again. What comes in `broken` counts against it at once: what was asked for and
+  could not be done. What comes in `off` calls it off uncounted, and so does any kind you did not name that
+  closes the address, unless it was late by then. So name in `broken` what its program calls a failure, or
+  it is taken for called off.
+- **A beat** is an `in_time` that names one kind in `begins` and in `kept`: each one starts the next, as a
+  report posted every day does. Each time that passes in silence counts against it, for as long as the
+  silence lasts, and so does one that was silent from the start, where the address has no `*`.
+- **`as_told`**: each announcement says by itself how it went.
+  `{"as_told": {"at": "@ducktape-industries/forge/notes/check/after-landing.toml%23tests", "kept": ["passed"], "broken": ["failed", "errored"]}}`
+  keeps "What is on main passes its tests".
+- **`done`**: each one that begins becomes a task for the first taker who acts, and is kept where that task is
+  done in time: "A question from outside is answered within a day". A cancelled one is not counted. As a
+  proposal it opens no task, so nothing is counted before it is agreed to.
+- **`reported`**: what no program announces, one account measures and says with `report`, a line of what it
+  found each time. With `seconds` it has to say so that often, and its silence counts against the promise.
+  An agent that reports books its next look each time (harness's guide, `## Later, and when something happens`).
 
-Whatever comes from outside is measured the same way once a program announces it here. A source needs to know nothing of promises: it announces what happened, and whoever listens decides what that means.
+Whatever somebody asked for (a build, a check, a task, an approval) is announced in the same five words by
+every program that is asked (subscriptions' guide, `## What was asked for`), so one `in_time` fits them
+all: `begins` `asked`, or `started` for what may wait its turn, `kept` `ended`, `broken` `errored`, `off`
+`withdrawn`. It needs nobody to say that a part stopped: what was asked and is not over in time says it.
+
+A promise may be about promises: `@ducktape-industries/promises/*/break/*` with `begins` `broken`, `kept`
+`back` and `off` `ended` keeps "What breaks is mended within a day", and its takers hear when it is not.
+
+## When one breaks
+
+It opens a task, titled with the sentence, for the first taker who acts. If that is you:
+
+1. Read `breaks` and `counted` of the promise: since when, and which ones were not kept.
+2. Find what changed since the last one that was, and mend that. The next few are what bring the promise
+   back, once `share.kept` of the last `share.of` since it broke were kept.
+3. Say in the task what had broken it. You are told when the promise is back, and finish the task then:
+   until it is, nobody can.
+
+You can hand the task to somebody else. If you put it down, it stays open with nobody on it until someone
+takes it. Where its holder is suspended or revoked, it goes to the next taker by itself.
+
+If the promise asks for more than people want by now, that is theirs to say: propose it otherwise.
+
+## Change one, or end one
+
+`propose` it otherwise with `over` naming the one that stands: that one goes on until somebody in the
+owners group agrees to the other, and then ends. `end` keeps one no more, or takes a proposal back; what it
+counted stays to be read.
+
+## What it announces
+
+| address | kind | when |
+|---|---|---|
+| `<promise>` | `proposed`, `agreed`, `ended` | it is proposed, agreed to, kept no more |
+| `<promise>/break/<n>` | `broken` | it broke for the n-th time |
+| `<promise>/break/<n>` | `back`, `ended` | it is kept again, or was ended while it was broken |
+
+A task can wait on either link: on a proposal until it is agreed to or taken back, on a break until it is
+over.
+
+## Links
+
+- `duck://example-0a1b2c3d/@ducktape-industries/promises` opens the list: what is kept, broken or proposed.
+  Send it when somebody asks what this network keeps, or whether it all holds.
+- `duck://example-0a1b2c3d/@ducktape-industries/promises/3` opens promise 3: how it stands, a square for each
+  of the last few, who is on it. A member of the owners group agrees or ends it there. Send it when you ask
+  for `agree`, and when somebody asks how it is kept.
+- `duck://example-0a1b2c3d/@ducktape-industries/promises/3/break/2` opens promise 3 too; in a message it
+  says how its second break stands.
+- `duck://example-0a1b2c3d/@ducktape-industries/promises/3/talk` opens what people say of it.
+- `duck://example-0a1b2c3d/@ducktape-industries/promises/3/change` and
+  `duck://example-0a1b2c3d/@ducktape-industries/promises/new` open a page where a person writes a sentence and an
+  agent they pick finds its measure and proposes it.
+
+Anything else after the program's name opens the list.
+
+# Inside promises
+
+No figure stands in this code: what is worth keeping is each network's own.
 
 ## How it is counted
 
@@ -37,7 +156,9 @@ Agreeing starts every clock anew: what began before it is not counted for the ag
 
 Nothing is counted in the run of whoever announces. `Announced` takes an activity down, at one cost however many promises it concerns, and `Count` counts it in a run of its own in the next block, in the order it came. The promises agreed to and the proposals have a line each, so no number of proposals keeps an agreed one waiting. A deadline is booked with the scheduler as its clock starts, and `Due` puts it in the same line: what came in time and was not counted yet is counted first. A count that is refused comes back as `CountRefused`; the next judges one by itself, and where that is refused too that one is passed over, and its promise says how often, why and when last (`passed_over`).
 
-## When it breaks
+At one address the first clock of a beat starts with the promise itself, so one that is silent from the start is late too; where a step is left open, the first that comes there starts it. Late is counted as the time passes, and one that comes after all stays late and says when it came.
+
+## What a break opens
 
 `Tend` brings the work in line with how the promise stands. Anyone may send it, as often as they like; promises books it itself after each thing that may have moved it.
 
@@ -49,41 +170,15 @@ Nothing is counted in the run of whoever announces. `Announced` takes an activit
 
 On a network that runs no task program a promise still breaks and says so, and opens nothing.
 
-A promise may be about promises: `@ducktape-industries/promises/*/break/*` with `begins: ["broken"]`, `kept: ["back"]` and `off: ["ended"]` keeps "What breaks is mended within a day", and its takers are who hears when it is not. A promise never counts what is announced of itself.
+A promise never counts what is announced of itself.
 
-## Ops
+## How what it says settles
 
-| Op | Who | What |
-|---|---|---|
-| `Propose { terms, over }` | any account | a new promise, counted from now on and opening no work; returns its number |
-| `Agree { promise }` | a member of the network's owners group | it is kept from now on; the one it is proposed `over` ends, and its open work goes on under this one where this one is broken too |
-| `End { promise }` | a member of the owners group; for a proposal also who proposed it | it is kept no more; what it counted stays to be read, and its task may be finished |
-| `Report { promise, kept, said }` | the account a `Reported` promise names | one more is counted |
-| `Announced(activity)` | the subscriptions role | taken down to be counted |
-| `Due { promise, address }` | any account; booked by promises | what began there and is late is taken down; nothing before its time or where it was kept |
-| `Count { which }` | any account; booked by promises | the next few of a line are counted |
-| `Tend { promise, case }` | any account; booked by promises | the work on it, or on one `case` of a `Done` promise that was agreed to, is brought in line; a case of any other is only timed, and stays so |
-| `Sweep { promise, after }` | any account; booked by promises | what had begun under one that ended, or before it was agreed to, goes, a page at a time |
-| `CountRefused { which, refused }` | the scheduler | the next count judges one by itself, or passes it over |
+`agreed` and `ended` at `<promise>` settle, with the `Promise` as their event, and `ended` closes the address; `proposed` does neither. `broken` at `<promise>/break/<n>` asks, with the `Break`; `back` and `ended` there settle, ask and close.
 
-Terms are refused where they could never be judged: no words, no takers, a taker there is not or who is revoked, a share such as 3 of 2, no time at all, no kind named, an address of a program that does not run here, or more than 4,096 bytes, since they are read with every one that is counted.
+## Its conversation
 
-## Announced
-
-| Address | Kind | Settles | Asks |
-|---|---|---|---|
-| `<promise>` | `proposed`, with the `Promise` | no | no |
-| `<promise>` | `agreed`, with the `Promise` | yes | no |
-| `<promise>` | `ended`, with the `Promise`; closes it | yes | no |
-| `<promise>/break/<n>` | `broken`, with the `Break` | no | yes |
-| `<promise>/break/<n>` | `back`, with the `Break`; closes it | yes | yes |
-| `<promise>/break/<n>` | `ended`, with the `Break`; closes it | yes | yes |
-
-A task may wait on either link (`LinkEnds`): on a proposal until it is agreed to or taken back, on a break until it is over.
-
-## Queries
-
-`Promises` lists those kept or proposed and `Ended` those kept no more, the newest first; `Promise` reads one. `Counted` answers the last few of one, `Waiting` what began and is not over, `Breaks` each time it broke. `LinkPreviews`, `LinkStandings` and `LinkEnds` say what a link here is called, how it stands and what ends a wait on it. `Discussable`, `Label` and `Hearing` answer conversations: a promise's conversation is at `promise/<n>`, everyone writes there also once it ended, and whoever proposed it hears it.
+A promise's conversation is at `promise/<n>`: everyone writes there, also once it ended, and whoever proposed it hears it (`Discussable`, `Label`, `Hearing`).
 
 ## Rows
 

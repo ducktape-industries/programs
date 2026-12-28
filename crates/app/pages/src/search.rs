@@ -119,7 +119,9 @@ pub(crate) fn search(
 ) -> Result<PageResponse<Hit>, Error> {
     let terms = words::search_terms(text);
     if terms.is_empty() {
-        return Err(invalid("nothing to search for"));
+        return Err(invalid(
+            "text holds no word to search for: name one or two that the title or the page would hold",
+        ));
     }
     let asked = Asked::of(place, terms)?;
     let listing = list.listing(ctx, PageRequest::scope_of(&(&asked.place, &asked.terms)))?;

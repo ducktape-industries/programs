@@ -349,7 +349,7 @@ pub(crate) fn rerun(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     }
     if lines::given_up(ctx, &run)? {
         return Err(wrong_state(format!(
-            "run {} gave way to a newer one, or its change ended: run the newest one's check again",
+            "run {} gave way to a newer one, or its change ended: Latest names the newest run of that event, whose check is the one to run again",
             run.id
         )));
     }

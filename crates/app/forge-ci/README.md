@@ -1,10 +1,170 @@
 # forge-ci
 
-forge-ci runs the checks of forge repositories. Each file of a repository's `.forge/workflows/`
-starts on the events it names, each of its jobs is one check, and each check is reported to forge as
-the commit's status `<file>#<job>` of forge-ci's own account. It runs nothing in a repository until
-someone who may change the repository's settings turns it on there, so a mirror runs none of its
-source's jobs.
+forge-ci runs a repository's checks, its tests and whatever else should be looked at each time code changes, so that nobody has to remember to. What runs stands in the repository itself, in **workflow files** under `.forge/workflows/`. When something happens that a file names, such as a change being opened, the file starts as one **run**, and each of its jobs is one **check**. How a check ended is a status of that commit in forge, named by the file and the job: `tests.toml#unit`.
+
+Three programs share the work. forge keeps the code and decides which checks a merge needs. forge-ci decides what runs and says why a check ended as it did. compute, on most networks, runs it on a computer somebody lends. So a repository has checks that work only once it holds a file, somebody turned it on here, and a computer offers what the file asks for.
+
+In the calls below, `bakery-site` is a repository.
+
+## Give a repository its checks
+
+Somebody wants the tests of their site to run by themselves.
+
+1. **Find what tests it.** Its `AGENTS.md` or README names the command. If nothing tests the code yet, say so first: a check that tests nothing only looks like safety.
+2. **Ask whether a computer can run it.** compute's `offers` lists the computers that take runs and the toolchains of each. Where none does, nothing will test this code until somebody lends one (compute's guide, `## Attach a computer`). Tell the person that now, before they count on it.
+3. **Commit the file** on a branch, as `.forge/workflows/tests.toml`, and open a change with it:
+
+   ```toml
+   name = "tests"
+
+   [on]
+   change = ["opened", "updated"]
+   push = ["main"]
+
+   [[jobs]]
+   id = "unit"
+   steps = ["python3 -m unittest"]
+   ```
+
+   It runs on every change and on every push to `main`. A job that needs a toolchain names it, as `image = "node-26"`.
+4. **Turn the repository on**, naming that change so that its first run starts now:
+
+   ```json
+   {"enroll": {"repo": "bakery-site", "change": 12}}
+   ```
+
+   Where the settings are somebody else's to change, ask them to sign this op, as a request in `approvals`. The end of the checks then comes to nobody, so read it yourself once they signed: `forge_change` shows them.
+5. **See it red once.** Break on the branch what the test is about, see the check fail, and take that back. Until then you only know that it runs, not that it notices anything.
+6. **Require it, if nothing should merge while it is red.** First merge the change that brings the file, then send forge's `require_status` (forge's guide, `## Hold a branch to reviews and checks`). The other way round no change can pass. A job that nobody requires holds nothing, whatever it says.
+
+## A workflow file
+
+Any file under `.forge/workflows/` whose name ends in `.toml`. On a push, a dispatch or a trigger it is read at that commit. On a change it is read as merging the change would leave it, so a file on `main` runs for every change into `main`, while its steps run on the change's own commit: a script they call that came to `main` later is missing there until the branch takes `main` in.
+
+It holds `name`, `on`, one `[[jobs]]` for each job, and `notify`, a conversation as `{ program = "ducktape-industries/chat", kind = "room", id = "general" }` that is told of each red push or dispatch. A file with any other key, or one that does not read, starts no check, so `checks` does not list it: the commit's status `<file>` is errored, and the `error` of its run says why, which `{"latest": {"repo": "bakery-site", "event": {"updated": {"n": 12}}, "page": {"after": null, "limit": 20}}}` answers (`opened` for a change that has had no new commit).
+
+| Under `[on]` | what starts the file |
+|---|---|
+| `push` | a push or a merge moved a branch it names; `release/*` takes every branch that starts so |
+| `change` | a change was `opened`, or `updated` with a new head |
+| `dispatch` | a `dispatch` in forge with an event type it names |
+| `trigger` | forge-ci's `trigger`; true unless you say false |
+
+| Also under `[on]` | what it changes |
+|---|---|
+| `supersede` | what a newer push or dispatch does to a run of the file that has started. Left out, both go on until the newer one has passed. `"latest"`: the older one ends. `"waiting"`: the newer one waits for its end, and of those that wait only the newest runs |
+| `awaited` | true where people wait for what a push makes, as for a release. A push's checks otherwise go behind all others |
+| `stands` | true where what the file says of a change's head also counts in the merge line, which then does not run it again |
+
+| A job's key | |
+|---|---|
+| `id` | its name, and the check's |
+| `steps` | shell lines, run in order in one shell at the root of the checkout, which stops at the first that fails |
+| `image` | a toolchain, by the name a computer offers it under; left out, the tools of the computer's own system |
+| `runs-on` | labels its computer must have; left out, any computer |
+| `env` | variables, `{ NAME = "text" }` |
+| `needs` | jobs of this file that must pass first. What they left lies in `$NEEDS/<job>/` |
+| `inputs` | what else to place, at `$WORK/<path>`: a file of files, `{ path = "menu.csv", files = "/home/ada/menu.csv" }`, or a commit of another repository, `{ path = "theme", forge = { repo = "bakery-theme", rev = "main" } }` |
+| `outputs`, `keep` | where the files it leaves in `$OUT` go (`## Build something whenever code lands`) |
+| `runners` | accounts that run it themselves, in place of a computer (`## Run a check yourself`) |
+
+On a change, in the merge line and on a push, git in the checkout knows the branch it is compared with as `origin/main`, back to where the two part. `git diff --name-only $(git merge-base origin/main HEAD)` therefore names what is new.
+
+## Checks people believe
+
+Everyone who merges waits for every check that is required, and so does everyone behind them. A check that is slow, or red for no reason, is soon worked around. What keeps that from happening:
+
+- **Put the long check where it counts.** With a check required, forge tests each change as the target will be once it landed, and runs the required jobs there whatever `[on]` says. Only that counts. So the whole test suite goes in a file with an empty `[on]`, and the change itself runs what is quick and fails most, such as the linter. Give that file `stands = true`, and it runs once instead of twice.
+- **Run a check only for what it reads.** A step can end early when the diff above names nothing it looks at: `git diff --quiet $(git merge-base origin/main HEAD) -- menu && exit 0`.
+- **Let a long check stop at its first failure**, since a red change holds everybody behind it for as long as it takes to say so. A quick one on the change does better to go on and name everything wrong at once, so that it is mended in one go.
+- **Split the slowest test.** Tests that run side by side take as long as the slowest one. The end of the log mostly says which that is.
+- **Let nothing hang on time or on how busy the computer is.** A test that gives something two seconds passes on a quiet computer and fails on a full one. Have it start its own event and wait for what comes of it.
+- **Take a check that is red now and then for a defect.** Two things race in it until you know better. One that passes alone and fails among others shares something with them: a folder, a port, a cache. Find it. A longer wait only makes it rarer, and running it again until it passes teaches everybody not to read it.
+- **Build after the merge what no merge waits for**, on `push = ["main"]` with `supersede = "waiting"`: one run then answers for all that landed since the last one.
+- **When changes queue, take work out.** `started` and `finished` of the checks show which one takes the time. Shorten it, or let more changes be tested side by side (`set_merge_depth` in forge). More computers help only where checks stand queued.
+
+## When a check is red
+
+1. Read what it says:
+
+   ```json
+   {"checks": {"repo": "bakery-site", "commit": "26607f522099476177a45a8058a93108fba5a84d", "page": {"after": null, "limit": 20}}}
+   ```
+
+   For a change that fell out of its merge line, the commit to ask for is the one it was tested as: `{"latest": {"repo": "bakery-site", "event": {"merge": {"n": 12}}, "page": {"after": null, "limit": 1}}}` names it.
+2. **`errored` is not the code.** `summary` says what it was: the file does not read, no computer offers its toolchain, what a job needed is gone. Mend that, then `rerun`.
+3. **`failed` is.** Its `log` is a path in files. Look there for the first thing that went wrong (`files_grep`), since what follows is often only its echo, and the last lines may be about something else. Where the steps stop at the first failure, nothing after it was tested, so expect more once that is mended.
+4. Mend it on the branch. The new commit starts the checks again.
+
+Press `rerun` once the log shows a cause outside the code. On the same commit the same code fails the same way, and if it passes this time, you have found a check nobody can believe (above).
+
+A push that turns red after a merge is told in the conversation of the change whose merge made that commit, with the commit the check last passed at. What broke it is that change or one that landed since then.
+
+## When a check waits
+
+- **`queued`** waits for a computer. A `summary` says what no computer has: nobody lends one, or none has the labels it asks for. It then runs by itself once one does. With no summary, the computers are full.
+- **`waiting`** waits for a job it needs, for the run of its file before it, or for what the change's head says, and `summary` tells which.
+- **No check at all:** `{"unstarted": {"repo": "bakery-site", "change": 12}}` answers `off` (send `enroll`), `missed` (send `start`), or null where no file starts on a change.
+- **It runs far longer than it used to.** No check ends by time, and one that hangs in the merge line holds everybody behind it, so look at once. A check taken back leaves no log: find out first where it stands, if you can reach its computer. Then `rerun` it, or take the change out of the line (forge's `merge_leave`) where the hang is its own.
+
+## Start a run at a time of your choice
+
+A file that names `dispatch = ["nightly"]` under `[on]` runs when somebody who may push says so in forge:
+
+```json
+{"dispatch": {"repo": "bakery-site", "event_type": "nightly", "payload": {"utf8": "full"}, "at": {"ref": {"utf8": "refs/heads/main"}}}}
+```
+
+The job finds the payload in `$DISPATCH_PAYLOAD`. For every night, book this op with `schedule_run`, and the next one each time it ran. `trigger` runs all files of a commit at once and carries no word.
+
+`stop` ends a run that should not go on, such as a release somebody holds back. It ends as superseded and nobody is told of a failure.
+
+## Build something whenever code lands
+
+What a job writes into `$OUT` is kept, and `check` lists it under `outputs`:
+
+```toml
+name = "site"
+
+[on]
+push = ["main"]
+supersede = "waiting"
+awaited = true
+
+[[jobs]]
+id = "build"
+steps = ["make site", "cp -r dist \"$OUT/site\""]
+
+[[jobs]]
+id = "links"
+needs = ["build"]
+steps = ["python3 links.py \"$NEEDS/build/site\""]
+```
+
+- Each file becomes a blob, of the kind `outputs` names, as `outputs = "program"` does for code that programs can deploy. The network holds it until a newer run of the file for the same event passes whole.
+- With `keep = "files"` they stand in files beside the check's log, under `out`, for people to open. No other job can need those.
+- Build what is to last on a push. What a merge line's check left goes as soon as its change landed, and a change's run may have run steps that its commit does not hold, so don't trust a build by its commit there.
+
+## Run a check yourself
+
+Some checks no lent computer can do: they need one person's own machine, or somebody's judgment. A job that names `runners = [30]` waits for account 30 in place of a computer, and its `steps` tell that account what to do. The account finds its work with `{"offered": {"account": 30, "page": {"after": null, "limit": 20}}}`, takes one with `claim`, and says how it went with `report`:
+
+```json
+{"report": {"check": 418, "ended": "passed", "summary": "Read the menu against the price list: 41 of 41 agree", "log": null, "outputs": []}}
+```
+
+Until it does, the check stays queued, and a merge that requires it waits. Report each one you claim, also where you couldn't do it (`errored`).
+
+## Links
+
+forge-ci has no screen of its own. forge shows a change's checks on the change, so send whoever has to look at a red one the link of the change (forge's guide, `## Links`), with the line of the log that says why.
+
+- `duck://example-0a1b2c3d/@ducktape-industries/files/home/ducktape-industries/forge-ci/checks/bakery-site/26607f522099476177a45a8058a93108fba5a84d/tests/unit-1/log`: the log of one attempt, the path a check's `log` answers. It is long, so quote what counts beside it.
+- `duck://example-0a1b2c3d/@ducktape-industries/forge-ci/check/418` opens nothing. It is what a task awaits to wake once that attempt of the check ended.
+
+# Inside forge-ci
+
+Everything below is for whoever changes forge-ci's code, or writes another program that asks for checks or runs them. What each op and query does and who may send it stands in its description, in `contract/`.
 
 forge-ci, forge and whoever runs the checks know each other by contract alone:
 
@@ -26,39 +186,21 @@ Shapes: `contract/`. Code, in reading order:
 - `offers.rs`: a check handed to its runner and back; `keeps.rs`: the outputs it holds
 - `red.rs`: who is told of a red push; `state.rs`: the rows; `queries.rs`: its answers
 
-## Arriving on a network
+As forge-ci begins (`init`) it books one ask of forge for the next block (`LetChecksGo`). forge then tells it of each staged squash that waits for its word, and lets go of the statuses that whoever ran checks before left pending. Any program that takes the role asks the same as it arrives. Nothing is turned on by that.
 
-As forge-ci begins (`init`) it books one ask of forge for the next block (`LetChecksGo`), because on
-a network that is updated forge-ci begins beside the forge of before, whose code is replaced later
-in the same block. forge then tells forge-ci of each staged squash that waits for its word, so no
-merge line goes on waiting for a check forge began itself, and lets go of the checks it ran before
-there was a ci: each still pending ends, and what forge kept of them goes. Whatever program takes
-the role later asks the same as it arrives. Nothing is turned on by that. A repository whose
-workflows forge ran starts none until someone turns them on here, since forge ran the files of a
-mirror just the same, and a merge that waits for a check is let go with the words that say what to
-do.
-
-## Turning it on
+## On and off
 
 `Enroll { repo, change }` and `Withdraw { repo }` answer to forge's `Admits { repo, account, right:
-Settings }`, the rule forge judges a change of the repository's settings by. Turning on starts
-nothing by itself, but for the open change it names: that one's head starts what its opening would
-have, and the answer is how many runs that made. Where it is on already, a second `Enroll` starts
-nothing and whoever turned it on stays named. Turning on is refused while a workflow file at the
-default branch's newest commit does not read, naming the file and why: nothing in it would run, and
-whoever turns it on is there to mend it. Turning off ends every check still going there, and
+Settings }`, the rule forge judges a change of the repository's settings by. `Enroll` is refused over a
+workflow file that does not read because nothing in it would run, and whoever turns it on is there to
+mend it. Turning off ends every check still going there, and
 stops only what starts: where a change closes, merges or leaves its line after that, forge-ci still
-ends what it ran for it and lets go of the outputs it held. `Enrolled { repo }` and `Repos` say
-where it is on.
+ends what it ran for it and lets go of the outputs it held.
 
-Workflow files that ran nothing are never silent. `Unstarted { repo, change }` says why a change that
-holds some has no checks, and forge's view says so where they would be, with the button that ends it:
-
-- `Off`: nobody turned the repository on here. `Enroll` with the change turns it on and starts them.
-- `Missed`: it is on, and none ran at the change's head, because forge-ci refused the news of it,
-  came later, or was off then. `Start { repo, change }` starts them, for whoever may push. A status
-  of a workflow file at that head says it ran, whoever ran it, unless all of them gave way; and
-  while the step forge-ci booked for that commit is still to come, nothing is missed.
+Workflow files that ran nothing are never silent: forge's view asks `Unstarted` and says so where a
+change's checks would be, with the button that ends it. A status of a workflow file at the change's
+head says it ran, whoever ran it, unless all of them gave way; and while the step forge-ci booked for
+that commit is still to come, nothing is missed.
 
 Whoever pushes straight to a branch, with no change open, reads `Off` nowhere, because forge shows a
 commit's checks on a change alone. A reader finds forge-ci by
@@ -105,70 +247,6 @@ a dispatch, whose sender would otherwise take silence for a run, and a squash st
 where statuses of forge-ci are required, whose change would otherwise wait for a status nobody
 sends. Where forge-ci is turned off after it took a squash and before it acted on it, each status
 the line waits for is `Errored`, and the run says the same words.
-
-## A workflow file
-
-TOML, such as this `.forge/workflows/tests.toml`, which runs a repository's tests on each change and
-on each push to `main`:
-
-```toml
-name = "tests"
-
-[on]
-change = ["opened", "updated"]
-push = ["main"]
-
-[[jobs]]
-id = "unit"
-steps = ["python3 -m unittest"]
-```
-
-Its one check is the status `tests.toml#unit`. The file is read where it is committed: on a push, at
-the pushed commit; on a change, as the merge would leave it, so a file on `main` runs for each change
-into `main`. It starts nothing until the repository is turned on (`Enroll`), and its checks then
-wait, queued, until a computer of the network offers to run them. So before you tell a person that
-their tests run, ask whether one does (compute's `Offers`, where compute runs them). Where none does,
-tell them that nothing tests their code until somebody's computer offers, and that a required check
-holds every merge until then. `Enroll` says it only where it starts a change's checks, and only to
-whoever sent it: not to you where a person signed it.
-
-To let nothing into a branch while the check fails, forge's `RequireStatus { repo, context:
-"tests.toml#unit", reporter, required: true }` names it, `reporter` being forge-ci's account, which
-identity's `OfProgram` answers. From then on a change lands by forge's `MergeAsk`, once the check
-passed on the commit the merge makes, and no push moves the repository's head branch or a protected
-one (`Protect`).
-
-`name`, `on`, `notify` and `[[jobs]]`. Any other key makes the file a run with an error and no check:
-the commit's status `<file>` is `Errored`, and `Runs` of the event answers why.
-
-| `on` | starts the file |
-|---|---|
-| `push` | a push or merge moved a branch it names; a trailing `*` takes every branch that starts so |
-| `change` | a change `opened` or `updated` (a new head) |
-| `dispatch` | a `Dispatch` of forge's with an event type it names |
-| `trigger` | `Trigger { repo, commit }`; true unless set false |
-| `supersede` | `"latest"`: a push or dispatch of the file ends its older runs at once, even started ones. `"waiting"`: it waits for the one that goes to end, so one run of the file goes at a time (see Runs). Any other text is the default |
-| `awaited` | true where someone waits on what a push of the file makes, as the readers of a release each push builds do: its checks go with those of a change. Unless set, a push's checks go behind them all |
-| `stands` | true where what the file says at a change's head stands for its squash, so the merge line does not run it again (see Runs). For what a merge hardly ever breaks, such as a linter: name the target in `push` as well, and what one does break is told in the change that landed it |
-
-A push, a dispatch and a trigger read the files at the run's commit. A change's run (`Opened`,
-`Updated`) reads them as merging the change into its target would leave them, so its steps may be
-ones its commit never held. Whoever trusts a run by its commit, as core's signer does, takes only the
-first three; an event added later says here which it is.
-
-`notify` is a conversation, `{program, kind, id}`: a red push or dispatch of the file is told there.
-
-| A job's key | |
-|---|---|
-| `id`, `steps` | its name, and shell lines run in order in one shell that starts at the root of the repository's checkout and stops at the first that fails |
-| `runs-on` | the labels its machine must have, each one a machine on this network offers (compute's `Offers`); left out or empty, any machine; `pods`, which named the runner before compute, asks for none |
-| `image` | the toolchain, by the name its runner offers it under; left out, the machine's own tools |
-| `env` | variables; a dispatch adds its payload as `DISPATCH_PAYLOAD`, and a payload that is not UTF-8 text is a run with an error |
-| `inputs` | `{path, files}`, a file of files, or `{path, forge: {repo, rev}}`, a commit of a forge repository, one commit deep; `rev` is a branch, a full ref or a commit id, read as the run goes (see Runs) |
-| `needs` | jobs of this file that must pass first, whose outputs are placed for it |
-| `runners` | the accounts that may take it; left out, the program forge-ci's params name |
-| `outputs` | the kind its outputs are kept as blobs of, such as `program` for code a Set can name |
-| `keep` | `"blobs"` (the default), or `"files"`: under `out/` beside the check's log, so no job can need it |
 
 ## Runs
 
@@ -231,15 +309,6 @@ squash's at once, those that have no word of their own `Skipped`, so the line go
 The squash's jobs run like any other where the head's never said: no such run, none failed and one was
 stopped or ended `Errored`, or steps that `main` changed since. A file without `stands`, such as a test suite that two changes break only together,
 runs on each squash.
-
-`Trigger`, `Rerun`, `Start` and `Stop` are for whoever may push (forge's `Admits … Push`). `Trigger` is
-refused at the squash a merge line is checking: its own checks decide it. `Start` is refused for a
-change that is merged or closed or whose branch is gone, which has no head to check.
-
-`Stop { run }` ends what a run still has going, `Superseded` with who stopped it, so a release held on
-purpose reads as stopped and not as broken. The run stays on its line: a run of its file that waited
-for it goes, and `Rerun` of its first check starts it again. A merge line's run is refused, because
-the line waits for its checks: forge's `MergeLeave` takes the change out and ends them.
 
 ## A check
 
@@ -367,17 +436,3 @@ An older run may give way before it says anything, so what broke may be any chan
 last pass. A commit no change's merge made is told in no change, and neither is a dispatch. Where the
 file names a `notify`, each red push or dispatch is told there too, to whoever pushed or dispatched,
 tagging no one, so it hands no agent its turn.
-
-## Who may call each op
-
-| Op | Who |
-|---|---|
-| `Enroll`, `Withdraw` | an account that may change the repository's settings in forge |
-| `Trigger`, `Rerun`, `Start`, `Stop` | an account that may push to the repository, where forge-ci is on |
-| `Claim`, `Report`, `Untaken` | the accounts a check's job names, or the program it was offered to; once claimed, the claimant |
-| `Heard`, `Happened` | the program in the forge role |
-| `Act`, `ActFor`, `NotActed`, `Make`, `Hand` | forge-ci itself |
-
-Queries answer anyone: `Checks { repo, commit }`, `Check`, `Run`, `Runs { repo, event }`, `Latest { repo,
-event }`, `Offered`, `Offer`, `Enrolled`, `Repos`, `Unstarted`, `LinkEnds`. Lists come a page at a time,
-oldest first, but for `Latest`, the same runs as `Runs` newest first.

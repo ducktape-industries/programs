@@ -535,9 +535,11 @@ pub(crate) fn changed_since(
     n: u64,
     list: &PageRequest,
 ) -> Result<PageRows<ChangedBlock>, Error> {
-    let version = FROZEN
-        .get(ctx, &(page, !n))?
-        .ok_or_else(|| not_found(format!("page {page} has no version {n}")))?;
+    let version = FROZEN.get(ctx, &(page, !n))?.ok_or_else(|| {
+        not_found(format!(
+            "page {page} has no version {n}: versions lists the ones it has"
+        ))
+    })?;
     let listing = list.listing(ctx, PageRequest::scope_of(&(page, n)))?;
     let (edited, next) = edited_since(ctx, page, version.seq, &listing)?;
     let mut items = Vec::new();

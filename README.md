@@ -11,7 +11,7 @@ that link core alongside the SDK use that same revision so their ABI types agree
 - [Writing a program](crates/system/programs/README.md)
 - [Roles and accounts](docs/roles.md)
 - [SDK](docs/sdk.md)
-- [Building an agent workspace](docs/ducktape-for-self-improvement.md)
+- [Building an app of your own](crates/system/programs/README.md#build-an-app-of-your-own)
 - [Tool files](crates/app/harness/README.md#tool-files)
 - [Widgets](docs/widgets.md)
 

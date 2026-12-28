@@ -40,48 +40,48 @@ fn op(variant: &'static str, description: &'static str, value: Op) -> Tool {
 impl Described for Ops {
     const RETURNS: &'static [Return] =
         &[returns::<HttpResponse>("Request"), returns::<bool>("Lost")];
-    const ABOUT: &'static str = "The network's one door to the world outside the chain. Nothing on chain reaches the internet by itself: through egress a program, or an agent through harness's network_call, sends an HTTP request to any public http(s) URL or to a registered service, and a node running egress brings the answer back on chain. An outside system gets a name every agent calls it by, in place of its address, with three ops: Register the name, Endpoint with its address, Servers with who answers it. A new network starts with the public web on; the validators' vote turns it off and on again (the op Servers for service http: nobody, or anyone), and a network from before that has it on only where its vote chose nodes that run egress. ServingPage { service: http } names the nodes that answer it now, none while it is off, and a request refused for that says which op turns it on. Reach for it whenever work needs something only the outside world has: a web page, a feed, a public API, a provider to call, a webhook to post; keep what comes back in files and book a later op to fetch it again. Each request is answered by a node elected among those that run egress with what the service needs, whole or as streamed events, for as long as that takes: it ends early only when its caller withdraws it, its node leaves egress, or a wait its caller named runs out.";
+    const ABOUT: &'static str = "The way out to the internet: a page, an API, a webhook, or an outside system the network has given a name. Reach for it when somebody wants something from outside fetched, sent, kept or looked up again at an hour, or wants your agents to talk to another service. Request, sent with network_call, asks any public address (service http) or a named one (Services lists them), and the answer comes back to you. All of it, headers too, is on the chain for everybody to read, so no key or password ever goes into one. Not here: an address inside a home or an office network, or a service that needs a secret, is asked by a command on a computer there (workspace), and news of a calendar or a feed is feeds'. The guide has ## Fetch something from the web, ## Look again every morning and ## Give an outside system a name.";
 
     fn tools() -> Vec<Tool> {
         vec![
             op(
                 "Register",
-                "Reserve a name for an outside system, owned by your account: the first of three ops, for by itself the name answers nothing. Endpoint gives it its address and Servers says who answers it, and only then does a request to it work. The name takes lowercase letters, digits, -, _ and . alone. http, relay and crosspond are egress's own and never registered; a name taken is refused. An unregistered name stays reserved to its last owner; that owner or the validators' vote may register it again, retaining that owner.",
+                "Reserve a name for an outside system, owned by your account: the first of three ops. Endpoint then gives it its address and Servers says who answers it, and until both stand a request to it is refused. The name takes lowercase letters, digits, -, _ and . alone. Refused for one that is taken, for http, relay and crosspond, which are egress's own, and for one somebody unregistered: that stays its last owner's, who alone, or the validators' vote, registers it again for them.",
                 Op::Register {
-                    service: "pods".into(),
+                    service: "stock".into(),
                 },
             ),
             op(
                 "Assign",
-                "Set the nodes, by key, that may answer a service, replacing its list and its Servers: a non-empty list admits only the nodes it names, each while it runs egress, and an empty one admits nobody. A slot its owner placed or reserved (halo Terms, label node=<key>) answers only a service whose list names its node, for the accounts its terms name. A registered service's owner, or whom its policy admits; the validators' vote for http, relay and crosspond.",
+                "Keep a service to the computers you name, by key, whole: each answers while it runs egress, and an empty list means nobody. For an outside system that lets in only those computers' addresses, and the only way to one whose owner placed egress there for some accounts, since its slot takes a request only where a list names it. The service's owner, or whom its policy admits; the validators' vote for http, relay and crosspond. It takes the place of what Servers said.",
                 Op::Assign {
-                    service: "pods".into(),
+                    service: "stock".into(),
                     nodes: vec![key()],
                 },
             ),
             op(
                 "Servers",
-                "Choose who answers a service, replacing its Assign list: nobody (where Register starts it), any node that runs egress, or the nodes whose key's identity account the ownership policy admits, asked at each election, so an edit of the policy counts from the next request and a key it no longer admits is passed over. A retired or unknown policy is refused. For http it is the public web's switch: nobody turns it off, anyone turns it on through every node whose egress placement holds the http grant and whose halo terms take the account that asks, whoever owns the node, and the validators' vote alone writes it, so ask each validator through approvals with target vote, its role egress and its op this op's bytes. Turning it off stops http alone: a service an account registered still reaches the address it names, and any account may register one (Services lists them; the guide's \"## The public web\" says what stops those). The same write as Assign.",
+                "Say who answers a service: anyone, any computer that runs egress; nobody, as Register leaves it; or policy, the computers whose key's account an ownership policy admits, asked at each request, so an edit of the policy counts from the next. The service's owner, or whom its policy admits. For http it is the public web's switch, which the validators' vote alone turns, nobody off and anyone on: ask each validator through approvals with target vote and role egress. Turning it off stops http alone; the guide's ## Turn the web off and on says what else reaches outside. A retired or unknown policy is refused. It takes the place of an Assign list.",
                 Op::Servers {
-                    service: "pods".into(),
-                    servers: Servers::Policy(150),
+                    service: "stock".into(),
+                    servers: Servers::Anyone,
                 },
             ),
             op(
                 "Endpoint",
-                "Give a registered service its address: base is the url its requests go under, so a caller names the service and a path and never the address. No code of your own is needed: code is the code id programs Program answers for egress itself (Coded lists services by it; a node runs egress's live code whatever it names), and needs is the grants a node's egress placement must hold to answer it, http for a url. Endpoint null clears it; base catalog: reads only the serving node's release offers with a whole POST to / and JSON {after?, limit?}; base health: reads only what the serving node says of the chain, its /v1/health, with a whole GET to / or /?since=<block>, also where the network answers its own accounts and computers alone. The service's owner, or whom the service's policy admits; for relay and crosspond, the validators' vote. It is what a node answers a service by: one without an endpoint is answered by no node. http takes none and refuses this op: its requests name their own url, a node answers them with the http grant, and Servers is its switch. It chooses nobody to answer: a service Register made is answered by no node until Servers or Assign says who, so send Servers with it.",
+                "Give a registered service its address: base is the url its requests go under, on the public internet and with no query, so a caller names the service and a path and never the address. code is the code programs Program answers for egress itself, and needs the grants a computer must lend to answer it, http for a url. It says nothing about who answers: send Servers with it. The service's owner, or whom its policy admits; for relay and crosspond, the validators' vote; refused for http, whose requests name their own url. null clears it, and no computer answers the service until it has one again. Two bases are no url: catalog: reads the serving computer's shelf of releases with a whole POST to / and JSON {after?, limit?}; health: reads what the serving node says of the chain, its /v1/health, with a whole GET to / or /?since=<block>, also where the network answers its own accounts and computers alone.",
                 Op::Endpoint {
-                    service: "pods".into(),
+                    service: "stock".into(),
                     endpoint: Some(Endpoint {
                         code: BlobId::Sha256([7; 32]),
                         needs: vec![Capability::Http],
-                        base: Some("https://pods.example".into()),
+                        base: Some("https://stock.example.org/api".into()),
                     }),
                 },
             ),
             op(
                 "Request",
-                "Fetch or send anything on the web: a page, a feed, an API, a webhook. A program sends it as a call it awaits, and an agent sends it with network_call, which harness makes such a call; a person's own frame is refused. An HTTP request to the public internet (service http, a full http:// or https:// target; refused, saying how the validators' vote turns it on, while the network has the web off) or to a registered service (a target path), its body parts blobs put first. Refused unauthorized, saying what to change, where every node that could answer keeps to accounts or labels its halo terms name. The elected node answers whole, or as events egress delivers to the caller after the bytes of deliver. It stays open until its node answers, its caller withdraws it or its node loses egress's placement; wait names a number of blocks after which it ends instead (null: none).",
+                "Fetch or send something outside: send it with network_call, and the answer comes back to you as status, headers and body. service http takes a full http:// or https:// target on the public internet; a registered service takes a path, added to its base. method is get, post, put, patch or delete, headers are [name, value] pairs with the name in lowercase, and body names blobs put first with kind part, empty for none. Everybody on the network can read all of it, so no secret goes in. A redirect is not followed: it comes back as the answer, its location among the headers. delivery whole waits for the whole answer, which may be as large as one block carries; named, events and batches are for a program that hears a stream or ends its own request. wait is a number of blocks after which it ends unanswered, null for never. Refused, saying who changes what, while the web is off, where no computer that runs egress takes your account, and for an address on the computer's own network. For a program it is a call it awaits; a person's own frame is refused.",
                 Op::Request {
                     request: Request::Http {
                         service: "http".into(),
@@ -98,7 +98,7 @@ impl Described for Ops {
             ),
             op(
                 "Answer",
-                "Signed by the node a request was elected to, in a block after the one that made it: the request's whole answer, its output or why it failed.",
+                "The node a request was given to alone, by its key, in a block after the one that made it: the request's whole answer, its output or why it failed.",
                 Op::Answer {
                     id: 1,
                     answer: Answer::Output(b"{}".to_vec()),
@@ -106,7 +106,7 @@ impl Described for Ops {
             ),
             op(
                 "Events",
-                "Signed by the node a streamed request was elected to: its events, each with its seq; egress delivers them to the caller in seq order, and each block that carries one moves the expiry of a request that named a wait on by it.",
+                "The node a streamed request was given to alone, by its key: its events, each with its seq; egress delivers them to the caller in seq order, and each block that carries one moves the expiry of a request that named a wait on by it.",
                 Op::Events(vec![Event {
                     id: 1,
                     seq: 0,
@@ -115,7 +115,7 @@ impl Described for Ops {
             ),
             op(
                 "EndStream",
-                "Signed by the node a streamed request was elected to: the stream ends after events events, complete with its HTTP status and headers, or cut with a reason.",
+                "The node a streamed request was given to alone, by its key: the stream ends after events events, complete with its HTTP status and headers, or cut with a reason.",
                 Op::EndStream {
                     id: 1,
                     events: 1,
@@ -127,26 +127,26 @@ impl Described for Ops {
             ),
             op(
                 "Expire",
-                "egress's own scheduled run alone: a request whose caller named a wait and that is unanswered when it runs out ends, refused to its caller.",
+                "Sent by itself: egress's own scheduled run alone. A request whose caller named a wait and that is unanswered when it runs out ends, refused to its caller.",
                 Op::Expire { id: 1 },
             ),
             op(
                 "Rejoin",
-                "The program that made a streamed or Named request waits on it again from this run, naming it by the delivery it asked for: the request answers this op as it would have answered Request, however it ends, and a run that waited on it before is answered that it was rejoined. Refused when no open request, or more than one, is delivered so; one asked with Whole is named by nothing.",
+                "For the program that made a streamed or Named request alone: wait on it again from this run, naming it by the delivery it asked for. The request answers this op as it would have answered Request, however it ends, and a run that waited on it before is answered that it was rejoined. Refused when no open request, or more than one, is delivered so; one asked with Whole is named by nothing.",
                 Op::Rejoin {
                     delivery: Delivery::Events { deliver: vec![7] },
                 },
             ),
             op(
                 "Withdraw",
-                "The program that made a request ends it, whether or not its node still answers, naming it by the delivery it asked for: the run that waits on it is answered queue_withdrawn, and what its node sends later is refused. A program that may want to end a request it is answered whole asks it with Named. Refused when no open request, or more than one, is delivered so; one asked with Whole is named by nothing.",
+                "For the program that made a request alone, which names it by the delivery it asked for: end it, whether or not its computer still answers. The run that waits on it is answered queue_withdrawn, and what its node sends later is refused. An agent ends one of its own with harness's LetGo. A program that may want to end a request it is answered whole asks it with Named. Refused when no open request, or more than one, is delivered so; one asked with Whole is named by nothing.",
                 Op::Withdraw {
                     delivery: Delivery::Events { deliver: vec![7] },
                 },
             ),
             op(
                 "Lost",
-                "halo has the scheduler run it on egress when a node stops running it or takes less of its work (egress named it with Hear), and any account, or a node an account claimed, may send it, once a node holds egress's placement no more: its open requests end refused queue_node_lost, at most limit of them a call. Answers whether more are left, which a scheduled run books itself again for in the next block; a node that still holds the placement loses nothing.",
+                "Sent by itself: halo has the scheduler run it on egress when a node stops running it or takes less of its work (egress named it with Hear). Any account, or a node an account claimed, may send it once a node holds egress's placement no more: its open requests end refused queue_node_lost, at most limit of them a call. Answers whether more are left, which a scheduled run books itself again for in the next block; a node that still holds the placement loses nothing.",
                 Op::Lost {
                     node: key(),
                     limit: 100,
@@ -154,7 +154,7 @@ impl Described for Ops {
             ),
             op(
                 "Hear",
-                "Any account, or a node an account claimed: egress names Lost to halo as the op it hears each node that stops running it by. egress's placed code sends it when it loads and halo names no such op for egress yet.",
+                "Sent by itself: egress names Lost to halo as the op it hears each node that stops running it by. Its placed code sends it when it loads and halo names no such op for egress yet. Any account, or a node an account claimed, may.",
                 Op::Hear,
             ),
             op(
@@ -164,9 +164,9 @@ impl Described for Ops {
             ),
             op(
                 "Unregister",
-                "Take a registered service off egress by name: its owner, or whom the service's policy admits. Its Assign list goes with it. The name stays reserved to its last owner. Open requests do not block it and remain answerable by their elected node; new requests are refused.",
+                "Take a registered service away by name: its owner, or whom its policy admits. New requests to it are refused, open ones are still answered, and the name stays its last owner's to register again. Refused while a group or the vote owns it: Transfer it to an account in ownership first.",
                 Op::Unregister {
-                    service: "pods".into(),
+                    service: "stock".into(),
                 },
             ),
         ]
@@ -182,7 +182,7 @@ pub(crate) fn assigned() -> Query {
 
 pub(crate) fn serving_page() -> Query {
     Query::ServingPage {
-        service: "pods".into(),
+        service: "stock".into(),
         page: page(),
     }
 }
@@ -207,12 +207,12 @@ pub(crate) fn sender() -> Query {
 
 pub(crate) fn endpoint() -> Query {
     Query::Endpoint {
-        service: "pods".into(),
+        service: "stock".into(),
     }
 }
 
 pub(crate) fn servers() -> Query {
     Query::Servers {
-        service: "pods".into(),
+        service: "stock".into(),
     }
 }

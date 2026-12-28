@@ -55,9 +55,9 @@ pub(crate) fn linked() -> Op {
 pub(crate) fn say() -> Op {
     let line = Wording {
         of: "task-view".into(),
-        name: "rooms".into(),
-        english: "{count, plural, one {# room} other {# rooms}}".into(),
-        line: "{count}部屋".into(),
+        name: "all_finished".into(),
+        english: "All finished".into(),
+        line: "すべて完了".into(),
     };
     Op::Say {
         language: "ja".into(),
@@ -90,7 +90,7 @@ pub(crate) fn worded() -> Query {
 pub(crate) fn languages() -> Query {
     Query::Languages {
         of: "task-view".into(),
-        name: "all_tasks".into(),
+        name: "all_finished".into(),
     }
 }
 

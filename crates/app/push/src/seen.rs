@@ -25,7 +25,9 @@ pub(crate) fn seen(ctx: &ExecCtx, sender: Key, sealed: Vec<u8>) -> Result<(), Er
         return Ok(());
     };
     if reads != sender {
-        return Err(wrong_state("seal to the home network's current sender"));
+        return Err(wrong_state(
+            "another computer sends for this network now: seal to the key SeenTo answers",
+        ));
     }
     let order = next_order(ctx)?;
     SEEN.put(ctx, &(account, order), &Said { key, sealed });

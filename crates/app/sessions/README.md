@@ -1,5 +1,50 @@
 # sessions
 
+A live room is a game or a shared place that moves faster than blocks do. One computer of the network runs it, the
+room's leader, from the code of the program the room belongs to, and commits what happened there to the chain every few
+blocks. Every computer the network lists as a member may run rooms, so nothing has to be placed on halo for it. When the
+leader goes, another takes the room over from its last commit.
+
+The room's own program opens it and says what happens in it. sessions keeps who runs it and what was committed.
+
+## Nobody gets into a room
+
+`sessions` lists the rooms with their program and room, such as `ducktape-industries/town` and `field`. Then read `session`
+with the two:
+
+| what it answers | what it means, and what to do |
+|---|---|
+| null | Nobody opened it yet. Send the op of its program that does: arena's `open`, town's `prepare`. |
+| a leader, and `ended` false | The room is open. What keeps one person out is on their side: signed out, offline, an app too old. |
+| the same, with people in it and no new commit | Its computer has stopped. Another takes the room once two commit periods (`commit_every` blocks each) have passed. |
+| no leader, and `failure` null | The computers take turns, one each commit period. Wait that long before you do anything. |
+| no leader, and a `failure` | It says why the last one could not. Send the op that opens the room once more, and all of them try again. |
+| `ended` true | Its program closed it, or runs no longer. programs' `roster` says which programs run. |
+
+You see that it worked when `session` names a leader. Opening it again does nothing while a computer still has its turn, so
+once is enough. The same reason twice is a fault of the program or the network, not of the person: `code_missing` and
+`code_refused` want new code from whoever keeps the program (programs' `owner`), and `commit_refused` says in its
+sentence what the chain refused. `too_large` means that the room holds more than one may, which its program has to mend.
+
+Where every computer stands in `barred`, no room runs until the validators' vote lifts one (`lift`). A barred
+computer committed something that did not happen, so ask why before you ask for that.
+
+An empty room keeps its leader and makes no commits, however long it is empty. That is how it should be.
+
+## A live room in a program of your own
+
+It fits what many people change many times a second and nobody needs a record of, such as where each one stands. What
+has to last or be read by other programs belongs in an ordinary op.
+
+1. An op of your program opens the room: `sessions_contract::declare` with the room's name, the length of a tick and the
+   blocks between two commits, and a `live::grant` that lets players publish their own input track and hear the room's state.
+2. Your program's `session` handler takes each input, which comes with the account that signed it. The same inputs
+   have to come to the same state on every computer, so it asks nothing of other programs and reads no clock.
+3. `sessions_contract::turns::takes` answers whether an input is new, so one sent twice counts once.
+4. Say in your program's words which op opens the room and that sending it again is how a room that stopped comes back.
+
+# Inside sessions
+
 The sessions role. A member node runs a room's session off chain: the room program's own code, on the kernel's runtime, one call per player input. Each period it commits the session here. A tick whose root the node forged is settled by the kernel replaying that tick alone. `Op`, `Query` and `Reply` are `sessions_contract`'s (`contract/`); it re-exports the shapes they carry (`Row`, `Committed`, `Log`), which are `abi::session`'s, since the node reads them too.
 
 A node sends `Unsigned` and `Fail` from the protocol version `RoomFaults` on, so a network Sets this program before that version begins there. An earlier `sessions` does not know `Fail`, so a room does not say why nobody leads it. It also asks for the range of a commit found unsigned with only that one input left out, which no such node commits, so that room waits for the Set.

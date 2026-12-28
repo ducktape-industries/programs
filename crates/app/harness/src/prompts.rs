@@ -16,6 +16,7 @@ use crate::{Body, Configured, Frame, PromptSource, Revised, Role, Said};
 
 const NOTE: &str = "=== note ===";
 const RULE: &str = "revise.md";
+pub(crate) const RULE_WHERE_NONE_IS_KEPT: &str = include_str!("prompts/revise.md");
 const COMPACTION: &str = "compaction.md";
 
 fn sending_agent(ctx: &QueryCtx) -> Result<Agent, Error> {
@@ -75,17 +76,19 @@ fn split(text: &str) -> (&str, &str) {
     }
 }
 
-async fn rule_text(ctx: &Ctx) -> Result<(String, String), Error> {
+async fn rule_text(ctx: &Ctx) -> Result<String, Error> {
     let Some(context) = crate::network_context::root(ctx)? else {
-        return Err(not_found(
-            "rule: this network names no context (SetContext), so it has no revise rule: write the file with files instead",
-        ));
+        return Ok(RULE_WHERE_NONE_IS_KEPT.to_owned());
     };
     let path = format!("{context}/{RULE}");
-    let (_, bytes) = read_all(ctx, &path, None)
-        .await
-        .map_err(|error| not_found(format!("rule: {path}: {}", error.message)))?;
-    Ok((path, String::from_utf8_lossy(&bytes).into_owned()))
+    match read_all(ctx, &path, None).await {
+        Ok((_, bytes)) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+        Err(error) if error.code == code::NOT_FOUND => Ok(RULE_WHERE_NONE_IS_KEPT.to_owned()),
+        Err(error) => Err(Error::new(
+            error.code,
+            format!("rule: {path}: {}", error.message),
+        )),
+    }
 }
 
 fn repassing(
@@ -337,7 +340,7 @@ pub(crate) async fn revise(
     let by = sending_agent(ctx)?.number;
     let (snapshot, before) = before_revise(ctx, &path).await?;
     let message = source_message(ctx, by, &source)?;
-    let (_, rule) = rule_text(ctx).await?;
+    let rule = rule_text(ctx).await?;
     let agent = repassing(ctx, model_of, by)?;
     crate::copies::ready(ctx, [agent.path.clone()]).await?;
     let text = String::from_utf8(before.unwrap_or_default())

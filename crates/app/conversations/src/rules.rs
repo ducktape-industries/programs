@@ -57,7 +57,7 @@ pub(crate) fn emoji_name(name: &str) -> Result<(), Error> {
 
 pub(crate) fn standing(row: &MsgRow) -> Result<(), Error> {
     if row.deleted {
-        return Err(wrong_state("the message is deleted"));
+        return Err(wrong_state("the message is deleted: say it in a new one"));
     }
     Ok(())
 }

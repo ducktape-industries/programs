@@ -22,8 +22,7 @@ use crate::state::{
 };
 use crate::{announced, asks, keeps, lines, state};
 
-const NO_RUNNER: &str =
-    "this network's forge-ci names no program that runs checks, nor does the job name an account";
+const NO_RUNNER: &str = "this network's forge-ci names no program that runs checks, nor does the job name an account: name one in the job's runners";
 
 pub(crate) fn offer(ctx: &ExecCtx, check: &CheckRow) {
     let hand = Op::Hand { check: check.id };

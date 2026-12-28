@@ -433,7 +433,9 @@ pub(crate) fn report(ctx: &ExecCtx, id: PromiseId, kept: bool, said: String) -> 
         )));
     }
     if promise.stands() == Stands::Ended {
-        return Err(wrong_state(format!("promise {id} is kept no more")));
+        return Err(wrong_state(format!(
+            "promise {id} is kept no more, so nothing is counted for it: Promise says who ended it and what stands in its place"
+        )));
     }
     let reported = What::Reported {
         promise: id,

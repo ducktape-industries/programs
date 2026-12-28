@@ -543,13 +543,8 @@ fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
         id: "claude-opus-5-5".into(),
         thinking: None,
     };
-    let setting = starting_team::Setting {
-        network: "pond",
-        model: &model,
-        nodes: &[],
-    };
     let reader = Asking(&chain);
-    let planned = starting_team::plan(&reader, &setting);
+    let planned = starting_team::plan(&reader, &model);
     let plan = futures::executor::block_on(planned).unwrap();
     let chunks = starting_team::chunks(&plan.files).into_iter();
     let chunks = chunks.map(|bytes| chain.put_blob(files::CHUNK, bytes).unwrap());

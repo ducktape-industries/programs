@@ -13,18 +13,8 @@ fn planned() -> Plan {
         id: "claude-opus-5-5".into(),
         thinking: None,
     };
-    let nodes = [Node {
-        key: vec![3; 32],
-        reads: Some(Vec::new()),
-        workspace: false,
-    }];
-    let setting = Setting {
-        network: "pond",
-        model: &model,
-        nodes: &nodes,
-    };
     Plan {
-        files: files_of(&setting),
+        files: files_of(&model),
         rooms: opened(rooms(), true).unwrap(),
     }
 }

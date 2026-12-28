@@ -32,13 +32,13 @@ impl Described for Ops {
         returns::<Voted>("Unvote"),
         returns::<Voted>("VoteSince"),
     ];
-    const ABOUT: &'static str = "The network's governance: who validates, who may join, and the votes that make changes no single account may. Use it to see which computers belong to the network, by key (Members), to let one in, and when a change needs the validators' vote (a system program's upgrade, a role program's op): each validator casts their own vote, so ask for it with Ask, or through approvals, naming the person who manages each validator's computer, on a small network often the very person who asked you. Who validates and who resides on the network, by ed25519 key: a key enrolls as a resident through an open door or with a validator's invite, and the validators' vote, by more than two thirds of them, promotes, demotes or removes a member (a computer that was sold or lost goes out of the network whole by halo's TakeOut, this with it), opens or closes the door, says whether whoever holds no account here may read (QueryPolicy), sets the protocol schedule, puts up the web app every node serves, limits what a run and a block may spend, moves the member cap or the block time, or sends a role's program an op. The guide's ## Letting a computer in says what both sides do.";
+    const ABOUT: &'static str = "Which computers make up this network, and the votes that decide what no single account may. Reach for it when somebody wants another computer in the network or one out of it, asks who decides or validates here, wants to change what the whole network runs on (who may read it, how fast blocks come, its limits, its own software), or when an op was refused because only the validators' vote may do it. A change passes with more than two thirds of the validators, and Ask puts it before every person whose vote it needs, with what it brings in your words: on a small network that is often the very person who asked you. Asked says whom one waits on, Decision what came of it. Its members are computers: people and agents are accounts, which identity invites; what a computer does here, and taking one out for good, is halo's; which programs run is programs'. In the guide: `## Letting a computer in`, `## Make a computer a validator, or take it out`, `## Have the validators decide something`, `## Change what the network runs on`, `## When a vote does not pass`.";
 
     fn tools() -> Vec<Tool> {
         vec![
             told(
                 "Enroll",
-                "Enroll the signing key as a resident, with the address its node answers at, if it has one, and its halo, the host:port other members dial (no loopback or unspecified host). A node with no address others can dial, such as one behind a home router, gives an empty halo: members then meet it by its key, as after ClearHalo, through the network's coordinators. A member that enrolls again replaces its address and halo. While the door is closed it takes an invite a validator signed for this network, unexpired and not yet redeemed; refused once the network holds as many members as its cap (MemberCap).",
+                "A computer's own, signed by its node key as it joins, which `ducktape run --join` sends: nobody sends it for a computer. It becomes a resident, which follows the network and does not vote. address is where its node answers, if anywhere, and halo the host:port other computers reach it at, never a loopback one; empty for one behind a home router, which the others then meet by its key. A member that enrolls again replaces both. Refused while the network is full (MemberCap), and, while the Door is closed, without an invite a validator signed for this network that has not expired, been used or been taken back: the guide's `## Letting a computer in` says how one is made.",
                 Op::Enroll {
                     address: Some("wss://node.example:443".into()),
                     halo: "node.example:9100".into(),
@@ -47,7 +47,7 @@ impl Described for Ops {
             ),
             told(
                 "Leave",
-                "The signing key gives up its membership, its pending promote, demote and remove motions gone with it, and the votes it cast; a motion that then holds more than two thirds of the validators left is enacted at once. The last validator cannot leave. The computer stays on halo's list if it is there and goes on running what is placed on it; halo's TakeOut takes it out of the network whole, this with it.",
+                "A computer's own, signed by its node key: it gives up its membership, the votes it cast and every waiting motion about it. A motion that then has enough of the validators left passes at once. Refused for the last validator. The computer stays on halo's list and goes on with what is placed on it, so to take one out of the network for good send halo's TakeOut instead, which does this too.",
                 Op::Leave,
             ),
             told(
@@ -57,36 +57,36 @@ impl Described for Ops {
             ),
             told(
                 "SetHalo",
-                "Set the signing member's halo, the host:port other members dial.",
+                "A member computer's own, signed by its node key: the host:port other computers reach it at, in place of the one it had. No loopback or unspecified host.",
                 Op::SetHalo {
                     halo: "node.example:9100".into(),
                 },
             ),
             told(
                 "ClearHalo",
-                "The signing enrolled member explicitly has no direct halo address. Its registered address and membership stay unchanged; SetHalo, or enrolling again with a halo address, undoes this, as do leaving or removal; enrolling again with an empty halo leaves it so. Other members reach it through the existing relay or punch path.",
+                "A member computer's own, signed by its node key: it has no address others can reach it at, so they meet it by its key. The address it had stays registered, and SetHalo, or enrolling again with one, puts it in use again.",
                 Op::ClearHalo,
             ),
             told(
                 "Declare",
-                "The signing member declares the node-wire extensions its node reads, replacing what it declared before; an empty list clears it. Each name is 1 to 64 bytes of a-z, 0-9 and -, and one declaration names at most 100 (halo's lane-name and page bounds). Peers read every member's declaration and use an extension only with a peer that declares it, so a node declares one only while it runs code that reads it. A node declares stated (stated fetch) itself through $carrier.",
+                "A node's own, signed by its node key without anybody asking: the node-wire extensions it reads (such as stated, stated fetch), in place of what it declared before; an empty list clears it. Its peers use an extension only with a node that declares it, so none declares what its code can't read. At most 100 names of 1 to 64 bytes of a-z, 0-9 and -.",
                 Op::Declare {
                     speaks: vec!["stated".into()],
                 },
             ),
             told(
                 "WithdrawInvite",
-                "The validator that signed an invite takes it back by its nonce, before anyone redeems it: whoever holds the invite can no longer enroll with it. Refused once it was redeemed or withdrawn.",
+                "The validator's own that signed the invite, by its node key: takes the invite back by its nonce, so that whoever holds its text can no longer join with it. Refused once it was used or taken back.",
                 Op::WithdrawInvite { nonce: [7; 16] },
             ),
             told(
                 "Unvote",
-                "Take back what you voted for a motion that has not passed: as a validator's node key its own vote, as the account that manages validators' accounts each vote cast for them. A motion no validator votes for any more is gone. Refused once the motion passed, naming the block; where none of those votes stands it changes nothing. Answers counted, with the votes left and needed.",
+                "Take back a vote for a motion that has not passed yet. Sent as a validator's node key it takes back that one's vote, as an account every vote cast for the validators it manages. A motion nobody votes for any more is gone. Answers counted, with the votes left and needed, and changes nothing where none of yours stands. Refused once the motion passed, naming the block: what passed is undone only by another vote.",
                 Op::Unvote(Motion::Door { open: true }),
             ),
             told(
                 "Carry",
-                "valset's own: the run a passed Role motion's op goes out to the role's program in. Refused from anyone else.",
+                "valset's own, refused from anyone else: sends the op of a Role motion that passed to the program filling the role.",
                 Op::Carry {
                     role: "programs".into(),
                     op: vec![0],
@@ -94,17 +94,17 @@ impl Described for Ops {
             ),
             told(
                 "Lapse",
-                "valset's own, booked for the block a protocol motion begins at: each open motion that can no longer pass ends. Refused from anyone else.",
+                "valset's own, refused from anyone else: ends the motions that can pass no more, at the block a protocol motion names.",
                 Op::Lapse,
             ),
             told(
                 "Tell",
-                "This program's own, refused from anyone else: it books one for the next block after an op that moved a vote or a seat, and the run tells each account that manages a validator still to vote, through the notifications role. The run is apart from the vote, so nothing it is refused costs a vote.",
+                "valset's own, refused from anyone else: tells each account that manages a validator still to vote, through the notifications role, in a run apart from the vote.",
                 Op::Tell,
             ),
             told(
                 "VoteSince",
-                "Vote for a motion as you knew the network once block since had run: the height the Waiting page answered, or the block before the one you were asked in. It is Vote in all but one thing: where the motion passed in a later block, others decided it while you were at it, so nothing is voted and it answers enacted, where a Vote would open the motion again with yours alone. Decision with the same motion says at which block it passed and what became of it.",
+                "Vote for a motion you read as waiting or were asked to vote on. since is the last block you knew the network at: the height Waiting answered, or the block before the one you were asked in. It is Vote but for one thing: where the motion passed after since, nothing is voted and it answers enacted, where a Vote would open the motion again with yours alone. Decision with the same motion says when it passed and what came of it.",
                 Op::VoteSince {
                     motion: Motion::Door { open: true },
                     since: 5_820_000,
@@ -130,7 +130,7 @@ impl Described for Ops {
             ),
             told(
                 "CarryTogether",
-                "valset's own: the run a passed Together's Role parts go out to their programs in. Refused from anyone else.",
+                "valset's own, refused from anyone else: sends the ops of the Role parts of a Together that passed to their programs, in their order.",
                 Op::CarryTogether(vec![crate::Part::Role {
                     role: "programs".into(),
                     op: vec![0],
@@ -139,22 +139,22 @@ impl Described for Ops {
             ),
             told(
                 "Begun",
-                "valset's own, booked for the block newer rules begin at: announces them at valset/rules. Refused from anyone else.",
+                "valset's own, refused from anyone else: announces at valset/rules that newer rules have begun.",
                 Op::Begun,
             ),
             told(
                 "TellPassed",
-                "Sent by valset itself, once a vote that passed has been carried out and a part of it was not: tells who asked for the vote and the people who vote what was left out. Refused from anyone else.",
+                "valset's own, refused from anyone else: tells who asked for a vote that passed, and the people who vote, which part of it was not done.",
                 Op::TellPassed { vote: vec![7; 32] },
             ),
             told(
                 "TakenOut",
-                "Sent by the program that fills the halo role, as its TakeOut takes a computer out of the network whole, once for each key the computer has: a member's key leaves as it would by its own Leave, under the same refusals, which then refuse the TakeOut, and a vote to take that key out that still waits is dropped with the requests for it. A key that is no member's has no seat to give up. Refused from anyone else.",
+                "The halo role's program's own, refused from anyone else: sent for each key of a computer that halo's TakeOut takes out of the network. A member's key leaves as by its own Leave, and what that refuses refuses the TakeOut. A vote that waits to take the key out goes with it.",
                 Op::TakenOut { key: KEY.to_vec() },
             ),
             told(
                 "ReplaceAsked",
-                "valset's own, a page a run: takes back the requests for motions that change nothing the motion does not change too, where one frame could not look at all of them. Refused from anyone else.",
+                "valset's own, refused from anyone else: takes back, a page a run, the requests for motions that a newer one replaces.",
                 Op::ReplaceAsked {
                     motion: Motion::Door { open: true },
                     since: 0,
@@ -163,7 +163,7 @@ impl Described for Ops {
             ),
             told(
                 "CarryOn",
-                "The next page of what valset's rows from earlier builds need. An upgrade starts it and valset books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account.",
+                "Nothing to send: valset moves its rows from earlier builds a page a run after an upgrade and books each next page itself. Any account may send it to move one page more; it writes nothing once all are moved.",
                 Op::CarryOn,
             ),
         ]

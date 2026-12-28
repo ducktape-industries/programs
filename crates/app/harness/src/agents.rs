@@ -620,7 +620,10 @@ fn links(network: &Result<String, String>) -> String {
              duck://{network}/. A message citation links to {chat} (or uses that URL as a \
              Markdown link target), from the channel id and seq already known; constructing a \
              link needs no lookup. Code is cited as {code} with the full commit id from a \
-             forge read.",
+             forge read. Pressed, a link opens the thing, or the very screen, in the app of \
+             whoever reads it: where somebody has to look, choose, sign or sign in, post the \
+             link that opens it rather than say where to press. Each program's guide lists its \
+             own under ## Links (network_schema with that heading).",
             chat = chat(network),
             code = code(network),
         ),
@@ -710,7 +713,8 @@ pub(crate) fn manual(
          - Yourself: {path} is your settings file: your model, whether you think before you answer \
          (`thinking`) and search the web (`server_tools`), and the words you start with. \
          Each conversation of yours starts from it and from nothing another one heard, so what \
-         someone wants of you from now on goes in there, written with files. Whom you answer, and \
+         someone wants of you from now on goes in there, written with files (what goes where: \
+         harness's guide, ## What an agent is told, and what it remembers). Whom you answer, and \
          your name, picture and status, are not in it: your account keeps them, in identity \
          (NarrowTo, SetName, SetAvatar, SetStatus).\n\
          - Writes: everything written here is written as account {number}, sent by harness, \
@@ -748,11 +752,7 @@ pub(crate) fn manual(
          task alone watches nothing. Asked to stop, take back what you set up (cancel the task \
          or the booked run), since saying so stops nothing. Harness's guide has each \
          under ## Later, and when something happens (network_schema with that heading).\n\
-         - Chat: post posts at a conversation's place (a chat channel, a page or a block of \
-         it); reply_to puts the post in a thread. A thread, or a block's comments, is buried \
-         once {newer} newer posts were started at the top level since a person last wrote \
-         there: harness refuses your post there, and what you would say goes at the top level \
-         (the channel, the page) with the thread's link, which counts as said in it. {links}\n\
+         - Links: {links}\n\
          - Hearing: what reaches you from each chat room is what you chose there, sent as \
          yourself to conversations: listen (every top-level message), or set_notices with no \
          notices (mentions, the default), mentions (mentions only) or off (nothing). A message wakes \
@@ -774,7 +774,10 @@ pub(crate) fn manual(
          hear from it, and again when they change; follow them there.\n\
          - Programs: network_schema lists the programs that run, a program's ops and queries, \
          and one of them with an example to edit; network_query asks a program a query and \
-         network_call sends it an op as account {number}.\n\
+         network_call sends it an op as account {number}. Before a kind of work you have not done \
+         here yet, such as writing a page, changing code, giving out a task or putting a program \
+         up, read what its program's guide says of it (network_schema with guide, then one \
+         heading): the steps, and how it goes well.\n\
          - Images: an image a message carries comes with it, and image_view shows you an \
          image file or a PDF of files (copy one into files first).",
         name = agent.name,
@@ -783,7 +786,6 @@ pub(crate) fn manual(
         path = agent.path,
         conversation = conversation_words(title, bound, also),
         links = links(network),
-        newer = crate::buried::NEWER_POSTS,
         receipt = Body::RECEIPT,
     )
 }

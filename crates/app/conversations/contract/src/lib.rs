@@ -121,25 +121,25 @@ pub const GENERATION_TAKEN: &str = "another device of this account posted at thi
     BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq, ::program::Described,
 )]
 #[tool_about(
-    "Everything said anywhere on the network, in rooms, on pages, tasks, changes or any other resource, lives here. Use it to read, search or post messages, threads and reactions wherever they are, to correct what was said (edit) or take it back (delete), to hold a question while you answer it or end such a hold (take, break), to report a message to whoever operates the network, to make a picture an emoji of the network's own, and to choose what you hear. Every conversation on the network, at the address of what it is about: a resource (program, kind, id) as its program names it, and a part inside it, such as a message's thread. Messages, threads, reactions, emoji, attachments, mentions, read state, who hears a conversation, search and sealing."
+    "Everything people and agents have said on this network, wherever they said it: in rooms, on pages, tasks, code changes and every other thing with a conversation. Reach for it to find who said what and when, to read a discussion behind a link, to correct or take back your own words, to react, to choose what you or an agent you manage hears, to say that you are the one answering (take), to make a picture an emoji of the network's own, and to report a message to whoever operates the network. It opens no room, page or task (chat, pages and task do), rings no phone (the notifications program and push do), and shows no agent what a sealed conversation says. Start with LinkedAt, which reads the place a duck:// link names, then Thread or Roots; TextSearch finds words in every place you may read. Its guide has ## Write what someone reads, ## Draw what is compared and ## Choose who hears what."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Post in the conversation at an address: a resource's own (anchor []) or a thread, anchor [{kind: message, id: <root seq>}], which lands under the root. message_id is yours to choose, unique across conversations, no '/'. blocks are markdown as Paragraph spans with marks (Bold, Italic, Code, Link, Mention), Quote, Code, Divider. A mention tells the one it names; the room mentions tell more at once: all or channel every person in the room, here those following it now, agents its agents. in_timeline also shows a thread reply in the resource's timeline. Who may post is the resource's program's to say (its discussable answer): anyone who reads it unless it asks or is closed.", example = examples::post)]
+    #[tool_op(ends = at_once, description = "Say something at an address, in blocks: at a resource's own place (anchor []), at a part of it ([{kind: block, id: 5}]) or in a thread ({kind: message, id: <the number of any message in it>} as the last part). PostText takes markdown instead; an agent mostly speaks through harness's post, which picks the id and writes the mentions. message_id is yours to choose: new among all messages, no '/', and with a ':' only from the program its prefix names. One that is taken is refused, so a post sent twice under one id is said once: MessageById tells whether the first landed. in_timeline shows a thread's reply at the top level too. Who may post is the resource's program's to say, and its refusal says who; also refused are a thread where the program uses none (post at the place itself), a sealed conversation, and a Notice block, which Notify writes.", example = examples::post)]
     Post {
         at: Address,
         message_id: String,
         blocks: Vec<Block>,
         in_timeline: bool,
     } = 0,
-    #[tool_op(ends = at_once, description = "Post text, read as markdown, at an address as Post does. In it `<@N>` or an unambiguous `@name` mentions an account, `@all` or `@everyone` tells every person in the room and `@here` those following it now; a person's `@here` or `@agents` also gives every agent that takes part in the room a turn, in a thread too.", example = examples::post_text)]
+    #[tool_op(ends = at_once, description = "Say something at an address in markdown, as Post does in blocks, and refused as it is. `<@N>` mentions account N, and `@name` the one account that goes by it; a name nobody or several go by stays text. `@all`, `@everyone` and `@channel` call every person in the room, `@here` those following it now. A person's `@here` or `@agents` also gives every agent that takes part in the room a turn, in a thread too; an agent's own calls no agent, so it names the one it needs.", example = examples::post_text)]
     PostText {
         at: Address,
         message_id: String,
         text: String,
     } = 1,
-    #[tool_op(ends = at_once, description = "Post a notice at an address: who it concerns, an optional line of text under it and an optional account by that acted, who then follows the thread.", example = examples::notify)]
+    #[tool_op(ends = at_once, description = "Post a status line about something that happened elsewhere, such as a build that failed: what it is about (subject), how it stands, a link, and the accounts it concerns, who are told. text is markdown shown under the line; an account it mentions isn't told of it, though an agent it mentions gets the turn. by names the account whose act this is, who then follows the thread as if it had written there. A later state of the same thing is a new notice of the same group: one is never edited. Sent and refused as Post is.", example = examples::notify)]
     Notify {
         at: Address,
         message_id: String,
@@ -147,70 +147,70 @@ pub enum Op {
         by: Option<Principal>,
         text: Option<String>,
     } = 2,
-    #[tool_op(ends = at_once, description = "Replace a message's blocks. Its author, or whom the author lists. base_rev is the rev you edited from, recorded and never judged, so this writes over an edit made since you read the message: EditOver keeps both.", example = examples::edit)]
+    #[tool_op(ends = at_once, description = "Replace a message's blocks, over whatever stands there now. Send EditOver instead: this one loses an edit made since you read the message, and only records base_rev, the rev you edited from. Sent and refused as EditOver is.", example = examples::edit)]
     Edit {
         resource: Resource,
         seq: u64,
         blocks: Vec<Block>,
         base_rev: Option<u32>,
     } = 3,
-    #[tool_op(ends = at_once, description = "Delete a message, leaving a tombstone. Its author; whoever operates the network (identity's Operates), any message; or the resource's program, which carries its moderators' deletes: a room's owner deletes another's message with chat's DeleteMessage.", example = examples::delete)]
+    #[tool_op(ends = at_once, description = "Take a message back: a line saying it was deleted stays in its place, with whatever was answered to it, and the files put for it go. From its author, even one who may no longer post there; from whoever operates the network (identity's Operators), any message; from a room's owner, through chat's DeleteMessage. Its words stay in the blocks of the chain that carried them, so a password or key that was posted is changed where it is used.", example = examples::delete)]
     Delete { resource: Resource, seq: u64 } = 4,
-    #[tool_op(ends = at_once, description = "React to a message as yourself with one emoji, or take your reaction back (on false): a fully-qualified Unicode emoji, like 👍, or a custom emoji the network holds (Emojis lists them), written :name:. A sealed conversation takes only Unicode's.", example = examples::react)]
+    #[tool_op(ends = at_once, description = "React to a message as yourself with one emoji, or take your reaction back (on false): a fully-qualified Unicode emoji, like 👍, or a custom emoji the network holds (Emojis lists them), written :name:. A sealed conversation takes only Unicode's. From whoever may post there. A reaction gives no agent a turn: what needs an answer is a post.", example = examples::react)]
     React {
         resource: Resource,
         seq: u64,
         emoji: String,
         on: bool,
     } = 5,
-    #[tool_op(ends = at_once, description = "Add a custom emoji :name: with a picture: image is the blob of a png, jpeg, gif or webp the network holds: an agent puts it first with blob_put, its source the picture's file, and anyone else through the blobs program, held once a quorum of validators has it. conversations keeps it from then on while the emoji stands. Refused while the network holds no such blob. The row is yours, so only you remove it. Refused while a program still hands its history over (Move), since its emoji come with it.", example = examples::add_emoji)]
+    #[tool_op(ends = at_once, description = "Add a picture as an emoji of the network's own, written :name: in a message or a reaction. name is free and holds lowercase letters, digits, _ and - alone. image is the blob of a png, jpeg, gif or webp the network holds: an agent puts it with blob_put, its source the picture's path in files, and anyone else through the blobs program. Refused not_found while the network holds no such blob, also for the moment until enough validators have one just put: send it again then. Anyone may add one, and it is theirs to remove. Refused while a program still hands its history over (Move), since its emoji come with it.", example = examples::add_emoji)]
     AddEmoji { name: String, image: BlobId } = 6,
-    #[tool_op(ends = at_once, description = "Remove a custom emoji you added.", example = examples::remove_emoji)]
+    #[tool_op(ends = at_once, description = "Remove a custom emoji: whoever added it, or whom ownership names for it. Where it was used, its :name: reads as text again.", example = examples::remove_emoji)]
     RemoveEmoji { name: String } = 7,
-    #[tool_op(ends = at_once, description = "Save a message for yourself, or take it back out.", example = examples::save)]
+    #[tool_op(ends = at_once, description = "Keep a message on your own list to come back to, or take it off again (saved false). Saved reads the list, which answers anyone who asks for it. No reminder comes of it: for one, book an op for later.", example = examples::save)]
     Save {
         resource: Resource,
         seq: u64,
         saved: bool,
     } = 8,
-    #[tool_op(ends = at_once, description = "Hear every top-level message of a resource's conversation yourself (listening), or stop, which keeps mentions as your choice there; SetNotices with null puts back the default. It sets what the account that sends it hears and nobody else: for an agent you manage send ChooseForMany, and for one another manages put that op to them through approvals.", example = examples::listen)]
+    #[tool_op(ends = at_once, description = "Hear every message at the top level of a resource's conversation (listening true), or only what is meant for you there (false). Where anyone may post, listening also makes you follow it. It chooses for the account that sends it and nobody else: ChooseForMany does for agents you manage, and for an agent another manages, put that op to them through approvals. SetNotices with null goes back to the default.", example = examples::listen)]
     Listen { resource: Resource, listening: bool } = 9,
-    #[tool_op(ends = at_once, description = "Cut what a resource's conversation tells you: mentions, only what is meant for you there (your mentions, calls to everyone, a direct room, a thread you are in), or off, nothing (an agent still hears its own direct room). What of it rings a phone is another choice: what calls you directly does, and to have an answer in a thread you are in ring too (thread), or every message of a room you listen to (thread, listen and here), send the notifications role's program AlertMeOf. null takes your choice back, Listen's too, and the default stands. To hear every message send Listen, which replaces this as this replaces it.", example = examples::set_notices)]
+    #[tool_op(ends = at_once, description = "Cut what a resource's conversation tells you: mentions, only what is meant for you there (your mentions, calls to everyone, a direct room, a thread you are in), or off, nothing (an agent still hears its own direct room). null takes your choice back, Listen's too, and the default stands. It and Listen replace each other. What of it rings a phone is another choice: what calls you directly does, and to have an answer in a thread you are in ring too (thread), or every message of a room you listen to (thread, listen and here), send the notifications role's program AlertMeOf.", example = examples::set_notices)]
     SetNotices {
         resource: Resource,
         notices: Option<Notices>,
     } = 10,
     #[tool_op(ends = at_once, description = "Be told every message of a resource's conversation without its counting as for you (watching), or stop.", example = examples::watch)]
     Watch { resource: Resource, watching: bool } = 11,
-    #[tool_op(ends = at_once, description = "Set listening and the notify level in a resource for many accounts at once, each yours or one you manage.", example = examples::choose_for_many)]
+    #[tool_op(ends = at_once, description = "Choose what several accounts hear at a resource, each yourself or an agent you manage: listening true for every message at its top level, notices mentions or off for less, both left (false, null) for the default. All are set or none. Refused for an account another manages, which its manager signs, and with listening and notices together.", example = examples::choose_for_many)]
     ChooseForMany {
         accounts: Vec<AccountNumber>,
         resource: Resource,
         listening: bool,
         notices: Option<Notices>,
     } = 12,
-    #[tool_op(ends = at_once, description = "Follow a resource's conversation or stop: it lists in your conversations and its unread count, and never wakes you. You for yourself, where the resource is not kept to its members; its own program for anyone in it.", example = examples::follow)]
+    #[tool_op(ends = at_once, description = "Follow a resource's conversation or stop: it then stands in your list of conversations with its unread count. By itself that tells you nothing, though a person's @agents or @here calls the agents that follow a place they take part in. For yourself, where anyone may post; anywhere else its own program sends it, as chat does for whoever it seats.", example = examples::follow)]
     Follow {
         resource: Resource,
         account: AccountNumber,
         following: bool,
     } = 13,
-    #[tool_op(ends = at_once, description = "Say that you are the one answering at a resource's timeline foot, or in a thread (thread its root seq): Holders and Busy tell others so, and nobody else takes the place while you hold it. It keeps nobody from posting there. Your post there, Release, Break or losing the right to post ends it.", example = examples::take)]
+    #[tool_op(ends = at_once, description = "Say that you are the one answering at a resource's timeline foot (thread null), or in a thread (its first message's number), so that two don't answer the same. Refused while another holds it, naming who. It keeps nobody from posting. Your post there ends it, or Release, Break or losing the right to post; no time does. From whoever may post there.", example = examples::take)]
     Take {
         resource: Resource,
         thread: Option<u64>,
     } = 14,
-    #[tool_op(ends = at_once, description = "Let go of your hold on a place: a resource's timeline foot with thread null, or one thread by its root seq, and never both. Returns whether you held it: false where you held nothing there, and nothing changed.", returns = bool, example = examples::release)]
+    #[tool_op(ends = at_once, description = "Let go of your hold on a place: a resource's timeline foot with thread null, or one thread by its first message's number. Returns whether you held it: false where you held nothing there, and nothing changed.", returns = bool, example = examples::release)]
     Release {
         resource: Resource,
         thread: Option<u64>,
     } = 15,
-    #[tool_op(ends = at_once, description = "End everyone's hold on a place you may post in: a resource's timeline foot with thread null, or one thread by its root seq. A hold in a thread is not the foot's, so where a hold is in the way name the place it names; Holders says who holds which. Returns whether anyone held it: false where nobody did, and nothing changed.", returns = bool, example = examples::break_hold)]
+    #[tool_op(ends = at_once, description = "End everyone's hold on a place you may post in, for one that was forgotten: a resource's timeline foot with thread null, or one thread by its first message's number. A hold in a thread is not the foot's; Holders says who holds which. Returns whether anyone held it: false where nobody did, and nothing changed.", returns = bool, example = examples::break_hold)]
     Break {
         resource: Resource,
         thread: Option<u64>,
     } = 16,
-    #[tool_op(ends = at_once, description = "Publish your device's MLS key packages, and a last-resort one, signed under its identity entry for program, for the sealed conversations of that program's resources to add it.", example = examples::publish_key_packages)]
+    #[tool_op(ends = at_once, description = "From a person's device, as their app does by itself: publish its MLS key packages, and a last-resort one, signed under its identity entry for program, for the sealed conversations of that program's resources to add it.", example = examples::publish_key_packages)]
     PublishKeyPackages {
         program: String,
         key_packages: Vec<Vec<u8>>,
@@ -218,24 +218,24 @@ pub enum Op {
     } = 18,
     #[tool_op(ends = at_once, description = "A person's device seals a resource's conversation, for good, to the group its program names (its discussable answer's seal): its posts from then on are MLS application messages that only its readers' devices open. The app sends it with keys that device alone holds, so an agent neither seals a conversation nor reads a sealed one: tell the person where their app does it (chat's CreateDmChannel says).", example = examples::seal_group)]
     SealGroup { resource: Resource } = 19,
-    #[tool_op(ends = at_once, description = "Commit an MLS change to a sealed conversation's group, with its welcome for added devices.", example = examples::commit)]
+    #[tool_op(ends = at_once, description = "From a person's device in a sealed conversation: commit an MLS change to its group, with the welcome for the devices it adds.", example = examples::commit)]
     Commit {
         resource: Resource,
         commit: Vec<u8>,
         welcome: Option<Vec<u8>>,
     } = 20,
-    #[tool_op(ends = at_once, description = "Post an MLS application message at an address of a sealed conversation; in_timeline as Post.", example = examples::post_mls)]
+    #[tool_op(ends = at_once, description = "From a person's device in a sealed conversation: post an MLS application message at an address of it; in_timeline as Post.", example = examples::post_mls)]
     PostMls {
         at: Address,
         message_id: String,
         message: Vec<u8>,
         in_timeline: bool,
     } = 21,
-    #[tool_op(ends = at_once, description = "Ask to be added again to a sealed conversation's group, from a device holding a leaf of its own there that fell out of it. A leaf an account holds takes none: each of its devices opens the group from the archive rows the others write.", example = examples::rejoin)]
+    #[tool_op(ends = at_once, description = "From a person's device that fell out of a sealed conversation's group: ask to be added again, where it holds a leaf of its own. A leaf an account holds takes none: each of its devices opens the group from the archive rows the others write.", example = examples::rejoin)]
     Rejoin { resource: Resource } = 22,
-    #[tool_op(ends = at_once, description = "Open the live session a conversation's typing rides on.", example = examples::prepare_live)]
+    #[tool_op(ends = at_once, description = "Sent by a screen that shows a conversation: open the live session its typing rides on. An agent has no use for it.", example = examples::prepare_live)]
     PrepareLive { resource: Resource } = 24,
-    #[tool_op(ends = at_once, description = "From a program, as itself: make its resources discussable, naming the variant tags conversations asks it by (discussable, and may_post, posted and link if it answers them; link reads a message link of the program's own as the resource and seq it names).", example = examples::register)]
+    #[tool_op(ends = at_once, description = "From a program, as itself: make its resources discussable, naming the variant tags conversations asks it by. discussable answers a resource's Access, who reads and who posts, and none for one that isn't there: that alone is enough. may_post answers one sender where Access says to ask; label a title and link path; link reads a link of the program's own as the resource and seq it names; told hears each write (RegisterWritten is its newer form); hand gives over messages the program kept itself (Move). Until a program registers, a post at its resources is refused.", example = examples::register)]
     Register { hooks: Hooks } = 25,
     #[tool_op(ends = at_once, description = "From a resource's own program: its access changed (archived, its posting rule), so conversations asks discussable again. Refused, and the op that sent it with it, where it would open a sealed conversation to everyone.", example = examples::retell)]
     Retell { kind: String, id: String } = 26,
@@ -245,15 +245,15 @@ pub enum Op {
         author: Principal,
         write: Carried,
     } = 27,
-    #[tool_op(ends = at_once, description = "Take over up to limit rows of the older history a program still holds for its resources, as its hand hook gives them, with the ownership records of their message ids and emoji (ownership Take, from what the program offered), and have it let them go. Returns whether the stream ended: send it again until it answers true. chat and pages send it themselves as their code is upgraded. Its resources take posts and reads once it says they moved. Anyone may.", returns = bool, example = examples::move_history)]
+    #[tool_op(ends = at_once, description = "Sent by a program as its code is upgraded, though anyone may: take over up to limit rows of the older history it still holds for its resources, as its hand hook gives them, with the ownership records of their message ids and emoji (ownership Take, from what the program offered), and have it let them go. Returns whether the stream ended: send it again until it answers true. Its resources take posts and reads once it says they moved.", returns = bool, example = examples::move_history)]
     Move { program: String, limit: u32 } = 29,
-    #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query its resources' hearing is asked by and of the reply it answers (Hearing: an owner and a default level). The owner of one of its resources then hears it at that level unless it chose otherwise there. A program that registers none states no default: its resources are heard by choice and mentions alone.", example = examples::register_hearing)]
+    #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query its resources' hearing is asked by and of the reply it answers (Hearing: an owner and a default level). The owner of one of its resources then hears it at that level unless it chose otherwise there, and, an agent hearing it whole, gets the turn of what a person says there untagged. A program that registers none states no default: its resources are heard by choice and mentions alone.", example = examples::register_hearing)]
     RegisterHearing { hearing: Tags } = 30,
     #[tool_op(ends = at_once, description = "From a program, as itself: turn a switch of its resources' conversations on or off; sent again, it replaces the value. notify_parent (off unless turned on): a new message at a part of one of its resources also leaves an activity notice, as its author, in the conversation one part above, linking the message. threads (on unless turned off): off, a thread reply in any of its resources' conversations is refused, and the conversation at each place is one discussion, its last responder taking a person's untagged word.", example = examples::switch)]
     Switch { switch: Switch, on: bool } = 31,
     #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query a part of one of its resources is labelled by and of the reply it answers (Label: what the part is called and the path of the program's own link to it), asked with the resource's kind and id and the part's anchor. Any program registers it for any kind of part; PlaceLabel brokers it.", example = examples::register_part_label)]
     RegisterPartLabel { part_label: Tags } = 33,
-    #[tool_op(ends = at_once, description = "Keep a sealed conversation's group state on entering epoch, sealed under the archive key of devices_epoch of your current device group (generation), for your other devices to open that epoch's posts; the first row for the conversation, you and epoch stays.", example = examples::archive)]
+    #[tool_op(ends = at_once, description = "From a person's device in a sealed conversation: keep the group's state on entering epoch, sealed under the archive key of devices_epoch of its account's current device group (generation), for the account's other devices to open that epoch's posts; the first row for the conversation, the account and epoch stays.", example = examples::archive)]
     Archive {
         resource: Resource,
         epoch: u64,
@@ -261,14 +261,14 @@ pub enum Op {
         devices_epoch: u64,
         sealed: Vec<u8>,
     } = 37,
-    #[tool_op(ends = at_once, description = "Publish a batch of KeyPackages of your account leaf for program's sealed conversations, signed under the account MLS key identity keeps for it, from a device holding a live leaf of your device group in identity, with upload: the batch's KeyPackageUpload sealed under that group's archive key of its current epoch, for your other devices to open their Welcomes. The batch replaces every package your account leaf offered before, and AccountPool names the device group's generation and epoch it was made under.", example = examples::publish_account_key_packages)]
+    #[tool_op(ends = at_once, description = "From a person's device holding a live leaf of its account's device group in identity: publish a batch of KeyPackages of the account leaf for program's sealed conversations, signed under the account MLS key identity keeps for it, with upload: the batch's KeyPackageUpload sealed under that group's archive key of its current epoch, for the account's other devices to open their Welcomes. The batch replaces every package the account leaf offered before, and AccountPool names the device group's generation and epoch it was made under.", example = examples::publish_account_key_packages)]
     PublishAccountKeyPackages {
         program: String,
         key_packages: Vec<Vec<u8>>,
         last_resort: Option<Vec<u8>>,
         upload: Vec<u8>,
     } = 39,
-    #[tool_op(ends = at_once, description = "Post an MLS application message of your account leaf at an address of a sealed conversation, from a device of your device group, with the generation id openmls gave it; the first post at a generation id of an epoch stays and another device of yours hears it before it posts again. in_timeline as Post.", example = examples::post_account_mls)]
+    #[tool_op(ends = at_once, description = "From a person's device in a sealed conversation: post an MLS application message of its account's leaf at an address there, with the generation id openmls gave it; the first post at a generation id of an epoch stays and another device of the account hears it before it posts again. in_timeline as Post.", example = examples::post_account_mls)]
     PostAccountMls {
         at: Address,
         message_id: String,
@@ -295,11 +295,11 @@ pub enum Op {
         devices_epoch: u64,
         sealed: Vec<u8>,
     } = 57,
-    #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query that says which conversation place a link of its own names and of the reply it answers (an optional Address of one of the program's own resources, the part included), asked with the link's tail. For a program whose links name parts of its resources, which the link hook of Register has no field for; that hook is asked where this one answers null. LinkedAt and Linked read it.", example = examples::register_link_place)]
+    #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query that says which conversation place a link of its own names and of the reply it answers (an optional Address of one of the program's own resources, the part included), asked with the link's tail. For a program whose links name parts of its resources, which the link hook of Register has no field for; that hook is asked where this one answers null. It answers from the link alone, never from who asks or what stands then, since whoever listens at a link's place reads it again to leave. LinkedAt and Linked read it.", example = examples::register_link_place)]
     RegisterLinkPlace { link_place: Tags } = 58,
     #[tool_op(
         ends = at_once,
-        description = "The next page of what conversations left for later: the words of new messages, which wait beside the search index and are brought into it many messages at once, and then what its rows from earlier builds need. A message or an upgrade starts it and conversations books each next page itself, so nobody has to send it; sent while a page is booked, it does one more. Writes nothing once nothing is left. Any account."
+        description = "Sent by conversations itself, so nobody has to: the next page of what it left for later, the words of new messages, which wait beside the search index and are brought into it many at once, and then what its rows from earlier builds need. Sent while a page is booked, it does one more. Writes nothing once nothing is left. Any account."
     )]
     CarryOn = 59,
     #[tool_op(ends = at_once, description = "Report a message you can read, where it stands (its resource and its seq there, never those of a message that asks you to report it), or a resource itself with no seq (an account as identity's account <number>), to whoever operates the network, with a note saying what is wrong if you have one. Each operator is told, and the report keeps the message's text as it stood, so what is said in a direct room reaches them; a sealed conversation's words do not, only your note. The note is public on the chain, as every message is.", example = examples::report)]
@@ -310,7 +310,7 @@ pub enum Op {
     } = 60,
     #[tool_op(ends = at_once, description = "Mark a report dealt with, which takes its notice off every operator; what it is about stays as it is. Whoever operates the network (identity's Operates), who reads the reports and settles each on the screen duck://<network>/@ducktape-industries/conversations/reports: give them that link when it is theirs to do.", example = examples::settle_report)]
     SettleReport { number: u64 } = 61,
-    #[tool_op(ends = at_once, description = "For your own account: what you have begun to write somewhere and not sent yet, so that every device of yours goes on with the same words. Each draft is a place under a name, and bytes, that only your own devices make out (sealed null takes the kept one away), and over, the number KeptDrafts answers for the one it replaces, null where none is kept. Where another stands by then the whole op is refused as stale, so what another device kept since is taken in first and nothing is written over unseen.", example = examples::keep_drafts)]
+    #[tool_op(ends = at_once, description = "From a person's app, for their own account: what they have begun to write somewhere and not sent yet, so that every device of theirs goes on with the same words. Each draft is a place under a name, and bytes, that only their own devices make out (sealed null takes the kept one away), and over, the number KeptDrafts answers for the one it replaces, null where none is kept. Where another stands by then the whole op is refused as stale, so what another device kept since is taken in first and nothing is written over unseen.", example = examples::keep_drafts)]
     KeepDrafts { drafts: Vec<DraftWrite> } = 62,
     #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query that says which links the program keeps to the messages of a conversation and of the reply it answers, asked as Linking is (at, between, and a page) and answering what Linking answers (PageRows of Linking, each in an Open). The program names every link it keeps to a message LinkedAt finds in that conversation, with root the thread LinkedAt finds it in, or the message itself where it is in none; a link to a place and no message of it is not one. It answers from what it keeps and asks conversations nothing meanwhile, KeptAs included: conversations is answering then, the kernel refuses a question to it, and a program that asks one is left out. Linking brokers it.", example = examples::register_linking)]
     RegisterLinking { linking: Tags } = 63,
@@ -319,9 +319,9 @@ pub enum Op {
         message_id: String,
         said: Open<transcripts_contract::Said>,
     } = 64,
-    #[tool_op(ends = at_once, description = "Have the voices of a message you may read written down: one posted before this network wrote voices down, or one whose words could not be written. Every other voice is written down as its message is posted, with nothing asked. Voices answers what became of it. Refused where no computer of this network writes voices down.", example = examples::write_down)]
+    #[tool_op(ends = at_once, description = "Have the voices of a message you may read written down: one posted before this network wrote voices down, or one whose words could not be written. Every other voice is written down as its message is posted, with nothing asked. Voices answers what became of it. Refused where no computer of this network writes voices down: the program in the transcripts role says how one comes to.", example = examples::write_down)]
     WriteDown { resource: Resource, seq: u64 } = 65,
-    #[tool_op(ends = at_once, description = "Replace a message's blocks with what you wrote over the message as you read it, whose blocks are over. Where it was edited since, what you changed goes into what it says now, so nobody's words are lost: where both changed the same words both stand, the earlier edit's first, and a file either took off is off. Read the message again to see how it stands. What it says already writes nothing. Its author, or whom the author lists.", example = examples::edit_over)]
+    #[tool_op(ends = at_once, description = "Correct a message: blocks is what it should say, over its blocks as you read them. Where it was edited since, what you changed goes into what it says now, so nobody's words are lost: where both changed the same words both stand, the earlier edit's first, and a file either took off is off. Read it again to see how it stands. An edit tells only whom it newly names. From its author, or whom its author lets write it (ownership), while they may still post there; refused on a deleted message, in a sealed conversation, and on a notice, whose next state is a new Notify.", example = examples::edit_over)]
     EditOver {
         resource: Resource,
         seq: u64,
@@ -330,7 +330,7 @@ pub enum Op {
     } = 66,
     #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query that says whether one of its resources takes sealed posts alone and of the reply it answers (a yes or no), asked with the resource's kind and id, and the tag of its op that hears a NewsTold: what one network's side of a sealed direct conversation tells the other's, for the program to carry there. The question is asked of a peers-only conversation each time an op with words in the clear comes to it, and its answer is not kept. A program that registers none takes what it took.", example = examples::register_sealing)]
     RegisterSealing { sealed_only: Tags, news: u8 } = 67,
-    #[tool_op(ends = at_once, description = "Ask the other network for the reusable KeyPackage of the person a direct conversation is with, lending yours: what the first commit adds them by (KeyPackages then answers it for their account leaf). Yours to send as the person of this network in it. While an ask is open it does nothing more; Across says how it stands. Refused where the resource's program cannot carry it now.", example = examples::ask_keys)]
+    #[tool_op(ends = at_once, description = "From a person's device, for a direct conversation with a person of another network: ask that network for the reusable KeyPackage of the other, lending this person's: what the first commit adds them by (KeyPackages then answers it for their account leaf). While an ask is open it does nothing more; Across says how it stands. Refused where the resource's program cannot carry it now.", example = examples::ask_keys)]
     AskKeys { resource: Resource } = 68,
     #[tool_op(ends = at_once, description = "From a resource's own program, as it carries it from the network of theirs (an account of another network, by its number here): what that side of the sealed direct conversation with ours tells this one. An ask is answered with the reusable KeyPackage of ours, at once or as one of its devices first publishes one; a KeyPackage is kept under the key the card of theirs gives; a commit is the next of the group that network orders, of which this one keeps a copy by its order alone (GroupThere).", example = examples::take_news)]
     TakeNews {
@@ -355,7 +355,7 @@ pub enum Op {
         devices_epoch: u64,
         sealed: Vec<u8>,
     } = 71,
-    #[tool_op(ends = at_once, description = "Sent by anyone: answers one ask of another network that waited for account to offer a reusable KeyPackage for program, and books itself for the next block while another waits. Does nothing where none waits or none is offered.", example = examples::answer_asks)]
+    #[tool_op(ends = at_once, description = "Sent by conversations itself, though anyone may: answers one ask of another network that waited for account to offer a reusable KeyPackage for program, and books itself for the next block while another waits. Does nothing where none waits or none is offered.", example = examples::answer_asks)]
     AnswerAsks {
         program: String,
         account: AccountNumber,
@@ -368,14 +368,14 @@ pub enum Op {
         note = "only a program whose watch is kept from before the subscriptions role sends it"
     )]
     DropWatches = 73,
-    #[tool_op(ends = at_once, description = "Show, under a message you wrote, what a web page it links says of itself: its title, and where it says them what it is about and its picture, a JPEG blob you put first. The address is one the message writes as a link that reads as itself, https:// alone. A page shown before is replaced, and null takes it off. An edit that takes the link out takes the page off too. The app of whoever posts a link reads the page and sends this as them, so an agent's links show none unless it does. Refused in a sealed conversation. From the message's author, or an account its author lets edit it.", example = examples::show_web_page)]
+    #[tool_op(ends = at_once, description = "Show, under a message you wrote, what a web page it links says of itself: its title, and where the page gives them its description and its picture. Nobody does it for an agent: the app reads the pages a person links, and an agent's link shows none until it sends this. address is an https:// link the message writes as it is, not behind other words. The picture is a JPEG put first as a blob of kind web-picture, with its size in pixels. A page shown before is replaced, null takes it off, and an edit that takes the link out takes the page off too. From the message's author, or whom its author lets write it, while they may post there; refused on a deleted message and in a sealed conversation.", example = examples::show_web_page)]
     ShowWebPage {
         resource: Resource,
         seq: u64,
         address: String,
         page: Option<Open<WebPage>>,
     } = 74,
-    #[tool_op(ends = at_once, description = "Post an MLS application message that attaches files at an address of a sealed conversation: PostMls with generation_id null, and with the generation id openmls gave it PostAccountMls. files names each file by the chunk blobs it stands in, put first, each locked under a key only the message holds; the message keeps them until it is deleted. kept_as is the name KeepFile kept that file under for you, let go of by this post, or null where it was not kept. How many files there are and how large each is stands open here, nothing else of them. A file past files' FileLimit is refused, and so is any in a conversation with someone of another network.", example = examples::post_mls_files)]
+    #[tool_op(ends = at_once, description = "From a person's device in a sealed conversation: post an MLS application message that attaches files: PostMls with generation_id null, and with the generation id openmls gave it PostAccountMls. files names each file by the chunk blobs it stands in, put first, each locked under a key only the message holds; the message keeps them until it is deleted. kept_as is the name KeepFile kept that file under for the account, let go of by this post, or null where it was not kept. How many files there are and how large each is stands open here, nothing else of them. A file past files' FileLimit is refused, and so is any in a conversation with someone of another network.", example = examples::post_mls_files)]
     PostMlsFiles {
         at: Address,
         message_id: String,
@@ -384,12 +384,12 @@ pub enum Op {
         generation_id: Option<Vec<u8>>,
         files: Vec<PostedFile>,
     } = 75,
-    #[tool_op(ends = at_once, description = "For your own account: keep a locked file you have put for a sealed post you have not sent yet, under a name you choose, such as the id that message will have, and by the chunk blobs the file stands in, so it stays until then on whichever device you send from. Say the name again where the file goes: PostMlsFiles with it as the file's kept_as takes the file over, and DropFile with it lets go. Nothing else ends it. A post sent as soon as its files are put needs none of this. A file past files' FileLimit is refused.", example = examples::keep_file)]
+    #[tool_op(ends = at_once, description = "From a person's device, for its own account: keep a locked file it has put for a sealed post not sent yet, under a name it chooses, such as the id that message will have, and by the chunk blobs the file stands in, so it stays until then on whichever device sends. Say the name again where the file goes: PostMlsFiles with it as the file's kept_as takes the file over, and DropFile with it lets go. Nothing else ends it. A post sent as soon as its files are put needs none of this. A file past files' FileLimit is refused.", example = examples::keep_file)]
     KeepFile {
         kept_as: String,
         chunks: Vec<[u8; 32]>,
     } = 76,
-    #[tool_op(ends = at_once, description = "For your own account: let go of a file KeepFile kept, by the name and the chunks it was kept by, where no message goes with it. Nothing changes where none is kept so.", example = examples::drop_file)]
+    #[tool_op(ends = at_once, description = "From a person's device, for its own account: let go of a file KeepFile kept, by the name and the chunks it was kept by, where no message goes with it. Nothing changes where none is kept so.", example = examples::drop_file)]
     DropFile {
         kept_as: String,
         chunks: Vec<[u8; 32]>,
@@ -412,17 +412,17 @@ pub enum Op {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Message(Option<MsgRow>))]
-    #[tool_query(description = "The message a message_id names, if you may read its conversation.", example = examples::by_id)]
+    #[tool_query(description = "One message by its message_id: null where none has it or its author is one you block. Refused where you may not read its conversation. How a sender learns that a post landed.", example = examples::by_id)]
     MessageById { message_id: String } = 0,
     #[ask(Reply::Roots(PageResponse<MsgRow>), Reply::Thread)]
-    #[tool_query(description = "A page of the timeline at an address, newest first: a resource's own (anchor []) or a part's; viewer names who reads, for read marks. An empty page says that nobody has posted there, and an address that names nothing answers the same: its program says whether it stands (chat's Channel).", example = examples::roots)]
+    #[tool_query(description = "The newest messages at a place, newest first: a resource's own (anchor []) or a part's, or, with a message as the anchor's last part, that thread, answered as Thread. Each has its number (seq), author, time, text, blocks, reactions, and reply_count, whose replies Thread reads. viewer names accounts whose own reactions reacted_by_me marks, and nothing else: leave it empty. An empty page says that nobody has posted there, and an address that names nothing answers the same: its program says whether it stands (chat's Channel). Send next as after for older ones.", example = examples::roots)]
     Roots {
         at: Address,
         viewer: Vec<Principal>,
         page: PageRequest,
     } = 2,
     #[ask(Reply::Messages(Vec<MsgRow>))]
-    #[tool_query(description = "The messages of a resource's own timeline around seq: half a page before seq and the rest from it on, in seq order. MessagesAroundAt reads a part's.", example = examples::around)]
+    #[tool_query(description = "The messages of a resource's own timeline around the one numbered seq, for what stood before and after it: half a page before seq and the rest from it on, in order. MessagesAroundAt reads a part's.", example = examples::around)]
     MessagesAround {
         resource: Resource,
         seq: u64,
@@ -430,7 +430,7 @@ pub enum Query {
         page: PageRequest,
     } = 3,
     #[ask(Reply::Thread { root: Option<MsgRow>, replies: PageResponse<MsgRow> })]
-    #[tool_query(description = "A thread: its root and a page of its replies in post order.", example = examples::thread_page)]
+    #[tool_query(description = "A thread, by the number of its first message: that message and a page of its replies, oldest first. root_seq is that first message's: asked with a reply's, it answers the reply alone, whose thread field holds the number to ask with; LinkedAt reads it from a link to any message in the thread. RepliesBetween reads the newest replies first, RepliesFrom from one of them on.", example = examples::thread_page)]
     Thread {
         resource: Resource,
         root_seq: u64,
@@ -438,7 +438,7 @@ pub enum Query {
         page: PageRequest,
     } = 4,
     #[ask(Reply::TagHits(PageResponse<MsgRow>))]
-    #[tool_query(description = "Messages holding #tag, newest first, in one resource's conversation or every one you read. A page may hold fewer than its limit, or none, and still go on: read on while next is there.", example = examples::tag_search)]
+    #[tool_query(description = "Messages holding #tag, newest first, in one resource's conversation or, with resource null, in every one you may read. tag is written without its #. A page may hold fewer than its limit, or none, and still go on: read on while next is there.", example = examples::tag_search)]
     TagSearch {
         tag: String,
         viewer: Vec<Principal>,
@@ -446,7 +446,7 @@ pub enum Query {
         page: PageRequest,
     } = 5,
     #[ask(Reply::TextHits(PageResponse<MsgRow>))]
-    #[tool_query(description = "Messages holding every word of text, newest first, in one resource's conversation or every one you read. The last word may be the start of one: where many words begin so, a page reads some of them, in order, and next goes on to the others. A page also ends once it has spent what one question may, so it may hold fewer than its limit, or none, and still go on: read on while next is there.", example = examples::text_search)]
+    #[tool_query(description = "Find messages by their words: those holding every word of text, newest first, in one resource's conversation or, with resource null, in every one you may read. The last word may be the start of one. Sealed conversations are never searched. A page ends once it has spent what one question may, so it may hold fewer than its limit, or none, and still have next: only an answer without next has searched it all.", example = examples::text_search)]
     TextSearch {
         text: String,
         viewer: Vec<Principal>,
@@ -457,7 +457,7 @@ pub enum Query {
     #[tool_query(description = "Who chose each emoji on each of seqs in a resource.", example = examples::reactors)]
     Reactors { resource: Resource, seqs: Vec<u64> } = 7,
     #[ask(Reply::Listening(PageResponse<Resource>))]
-    #[tool_query(description = "The resources an account chose to hear every top-level message of. What it chose at one resource, notices turned off there included, is Chosen.", example = examples::listening)]
+    #[tool_query(description = "The resources an account chose to hear every top-level message of. What it chose at one resource, notices turned off there included, is Chosen; what it hears there, its program's default counted, is Hears.", example = examples::listening)]
     Listening {
         account: AccountNumber,
         page: PageRequest,
@@ -514,19 +514,19 @@ pub enum Query {
         page: PageRequest,
     } = 21,
     #[ask(Reply::Clients(Vec<(u64, Option<String>)>))]
-    #[tool_query(description = "The client each of seqs in a resource was posted from.", example = examples::clients)]
+    #[tool_query(description = "The software each of seqs in a resource was posted from, in its own word (an app and its version), null where it named none. For showing, never for deciding who may act.", example = examples::clients)]
     Clients { resource: Resource, seqs: Vec<u64> } = 22,
     #[ask(Reply::Repliers(Vec<(u64, Vec<MsgRow>)>))]
     #[tool_query(description = "For each of roots in a resource, the first replies of each who replied.", example = examples::repliers)]
     Repliers { resource: Resource, roots: Vec<u64> } = 23,
     #[ask(Reply::Quoted(PageResponse<((Resource, u64), Option<MsgRow>)>))]
-    #[tool_query(description = "The messages each (resource, seq) of sources names, as a quote reads them.", example = examples::quotes)]
+    #[tool_query(description = "The messages each (resource, seq) of sources names, as a quote reads them: null for one that is missing, deleted or not yours to read. No limit answers one.", example = examples::quotes)]
     Quotes {
         sources: Vec<(Resource, u64)>,
         page: PageRequest,
     } = 25,
     #[ask(Reply::Saved(PageResponse<SavedMessage>))]
-    #[tool_query(description = "The messages account saved, newest saved first.", example = examples::saved)]
+    #[tool_query(description = "The messages an account saved, newest saved first, each with when, leaving out what you may not read.", example = examples::saved)]
     Saved {
         account: AccountNumber,
         page: PageRequest,
@@ -545,16 +545,16 @@ pub enum Query {
     #[tool_query(description = "The network's custom emoji by name.", example = examples::emojis)]
     Emojis { page: PageRequest } = 29,
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
-    #[tool_query(description = "A label for each message link path you may read.", example = examples::link_previews)]
+    #[tool_query(description = "A label for each message link path you may read, null for any other: its place, who wrote it and its first line. A path is what stands after this program in the link. No limit answers one.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews) = 30,
     #[ask(Reply::LinkPreview(Option<::program::preview::Preview>))]
     #[tool_query(description = "A message link's preview: at most lines of its first lines, each cut at 512 characters with …; a paragraph is one line. Thread reads the message whole.", example = examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 } = 31,
     #[ask(Reply::Access(Option<Access>))]
-    #[tool_query(description = "What a resource's program said of it when its conversation was made, or last retold.", example = examples::access)]
+    #[tool_query(description = "Who may read and who may post at a resource, as its program says: readers, anyone or the peers named; posting, anyone, asked (its program is asked about each sender) or closed. Null for a resource that isn't there.", example = examples::access)]
     Access { resource: Resource } = 32,
     #[ask(as query)]
-    #[tool_query(description = "One conversations query, given as its borsh bytes, asked for reader. From a program conversations' params list as a proxy, a peers-only conversation reads as if reader asked; from any other program it reads as that program's own account. It answers what the query inside answers. An As inside an As is refused.", example = examples::as_reader)]
+    #[tool_query(description = "From a program conversations' params list as a proxy: one conversations query, given as its borsh bytes, asked for reader, so a peers-only conversation reads as if reader asked. From any other program it reads as that program's own account, and from anyone else as their own. It answers what the query inside answers. An As inside an As is refused.", example = examples::as_reader)]
     As { reader: Principal, query: Vec<u8> } = 33,
     #[ask(Reply::Sealing(Vec<(Resource, u64)>))]
     #[tool_query(description = "For each resource, the epoch of its sealed group, for the sealed ones.", example = examples::sealing)]
@@ -595,7 +595,7 @@ pub enum Query {
         limit: u32,
     } = 41,
     #[ask(Reply::Heads(Vec<(Resource, u64)>))]
-    #[tool_query(description = "The newest seq of each of resources' conversations, replies counted; one with no message yet is left out.", example = examples::heads)]
+    #[tool_query(description = "The newest message's number at each of resources, replies counted; one with no message yet is left out. Newest also says whether you wrote it.", example = examples::heads)]
     Heads { resources: Vec<Resource> } = 43,
     #[ask(Reply::Label(Option<Label>))]
     #[tool_query(description = "What a resource is called and the path of its link, as its program names it (its label hook), answered to whoever may read its conversation; null where the program names none, and to anyone else.", example = examples::label)]
@@ -684,7 +684,7 @@ pub enum Query {
     #[tool_query(description = "Who hears a resource by default, as its program states it through its hearing hook: an owner and the level it hears at; null where the program registered no hearing or states none for the resource. What one account hears there, by its own choice, is Hears.", example = examples::hearing)]
     Hearing { resource: Resource } = 58,
     #[ask(Reply::Reached(PageResponse<AccountNumber>))]
-    #[tool_query(description = "Everyone the message of message_id reaches by itself: each person it relates to, each account it tags and each agent a person's @agents or @here calls, none where they turned its place off.", example = examples::reached)]
+    #[tool_query(description = "Everyone the message of message_id was put to by itself, for who missed something: each person it relates to, each account it tags and each agent a person's @agents or @here calls, none where they turned its place off (Hears says).", example = examples::reached)]
     Reached {
         message_id: String,
         page: PageRequest,
@@ -706,7 +706,7 @@ pub enum Query {
         page: PageRequest,
     } = 63,
     #[ask(Reply::Hears(Vec<(AccountNumber, Hears)>))]
-    #[tool_query(description = "What each of accounts hears at a resource, in the order asked: its own choice there (listens, mentions or off) over the default the resource's program states through its hearing hook, where its owner hears it whole and everyone else unchosen.", example = examples::hears)]
+    #[tool_query(description = "What each of accounts hears at a resource, in the order asked: its own choice there (listens, mentions or off) over the default the resource's program states, where its owner hears it whole and everyone else is unchosen, which means mentions. What to read before and after changing it (Listen, SetNotices, ChooseForMany).", example = examples::hears)]
     Hears {
         resource: Resource,
         accounts: Vec<AccountNumber>,
@@ -780,7 +780,7 @@ pub enum Query {
     #[tool_query(description = "A page of messages as Roots, Thread, MessagesAroundAt, RootsBetween, RepliesBetween or RepliesFrom answers it (read), for a reader who still has some of them: held names each by its seq and the first 16 bytes of the SHA-256 of the borsh row it was answered with, and a row that is answered the same now comes as Held(seq), any other whole. With held empty every row is whole.", example = examples::reread)]
     Reread { read: Rows, held: Vec<RowHeld> } = 82,
     #[ask(Reply::SpokenAt(Vec<(Resource, u64)>))]
-    #[tool_query(description = "When each conversation was last spoken in: the time its newest message was said, its replies counted, in the order asked, leaving out one with no message yet. What orders a list of rooms by who spoke last.", example = examples::spoken_at)]
+    #[tool_query(description = "When each resource's conversation was last spoken in: the time its newest message was said, its replies counted, in the order asked, leaving out one with no message yet. What tells a live room from one that fell quiet.", example = examples::spoken_at)]
     SpokenAt { resources: Vec<Resource> } = 83,
     #[ask(Reply::Roots(PageResponse<MsgRow>))]
     #[tool_query(description = "The messages of a timeline numbered from `from` up to, and not including, `before` (left out: up to its newest), newest first, at most limit of them; next is set while older ones of that range remain. What a reader asks who names messages by number: everything from the oldest message it holds, or the page before that one. Replies are read with Thread.", example = examples::roots_between)]
@@ -834,7 +834,7 @@ pub enum Query {
         limit: u32,
     } = 91,
     #[ask(Reply::LinkedAt(Option<(Address, Option<u64>)>))]
-    #[tool_query(description = "The conversation place a duck:// link of this network names, and the seq of the message it names where it names one. A link to a resource or a part of one is that place; a link to a message is the discussion it was said in, where an answer to it is said: its thread, as the place's last part (message:<seq of the thread's first message>), or the place alone where the program uses no threads. Null where the link names no place, or a message that was never said. A post in the place is announced at the place's own duck:// path, so whoever waits for an answer to a link listens there.", example = examples::linked_at)]
+    #[tool_query(description = "The conversation place a duck:// link of this network names, and the seq of the message it names where it names one: what turns a link into an address to read or post at. A link to a resource or a part of one is that place; a link to a message is the discussion it was said in, where an answer to it is said: its thread, as the place's last part (message:<seq of the thread's first message>), or the place alone where the program uses no threads. Null where the link names no place, or a message that was never said. A post in the place is announced at the place's own duck:// path, so whoever waits for an answer to a link listens there.", example = examples::linked_at)]
     LinkedAt { link: String } = 92,
     #[ask(Reply::Drawn(Option<Open<notifications_contract::Drawn>>))]
     #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the notice change names, in words as Words gives them and as what it is made of, for a reader that draws it: whose face, the room unless it was said to the recipient alone, the text alone, the first picture's blobs, and the post a typed answer goes out as, whole but for its text; no answer where they may not post there or answered already. Null where the message words none.", example = examples::drawn)]
@@ -848,7 +848,7 @@ pub enum Query {
     #[tool_query(description = "How many reports nobody has settled yet. Refused to anyone who does not operate the network.", example = examples::new_reports)]
     NewReports = 95,
     #[ask(Reply::Speakers(Open<Speakers>))]
-    #[tool_query(description = "Who has spoken in one thread, or at a place or a part of it with no thread named, and how recently: opened, the seq of the message it opens with (null while nothing is said there), and speakers, each account with the seq of the newest message it wrote there, newest first, a page at a time. The message a thread opens with is opened alone, never its author's row. A deleted message and an automatic notice still stand as their author's newest. What a reader asks who needs the last word of someone, say of a person among agents, without reading the messages.", example = examples::speakers)]
+    #[tool_query(description = "Who has spoken in one thread, or at a place or a part of it with no thread named, and how recently: opened, the seq of the message it opens with (null while nothing is said there), and speakers, each account with the seq of the newest message it wrote there, newest first, a page at a time. The message a thread opens with is opened alone, never its author's row. A deleted message and an automatic notice still stand as their author's newest. For the last word of one person among many without reading the messages.", example = examples::speakers)]
     Speakers { at: Address, page: PageRequest } = 96,
     #[ask(Reply::Started(Vec<u64>))]
     #[tool_query(description = "The seqs of the posts started at a place's top level, or at one part of it, later than the message numbered after and, where before is given, earlier than that one, newest first, at most limit of them: ask again with before the last of them for older ones. A post that starts there is one a reader meets going down the place: a reply, one shown in the timeline too, an automatic notice (an edit, an activity) and a deleted message are none. Seqs run through a whole resource, so a message of a thread or of a part is compared with the top level's by its number.", example = examples::started)]
@@ -887,7 +887,7 @@ pub enum Query {
         page: PageRequest,
     } = 101,
     #[ask(Reply::KeptDrafts(Vec<Option<KeptDraft>>))]
-    #[tool_query(description = "What an account's devices keep of what it has begun to write (KeepDrafts), one answer for each place asked, in order: the number it was kept as and its sealed bytes, null where none is kept. For that account alone.", example = examples::kept_drafts)]
+    #[tool_query(description = "For a person's app, and that account alone: what an account's devices keep of what it has begun to write (KeepDrafts), one answer for each place asked, in order: the number it was kept as and its sealed bytes, null where none is kept.", example = examples::kept_drafts)]
     KeptDrafts {
         account: AccountNumber,
         places: Vec<[u8; 32]>,
@@ -918,7 +918,7 @@ pub enum Query {
         page: PageRequest,
     } = 106,
     #[ask(Reply::LinkEnds(::store::ends::Endings))]
-    #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: a place, or the message a thread hangs under, answers AnAct, since a post is announced and never as settling, so a wait there names the account whose post ends it; Came where it takes no posts now. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = examples::link_ends)]
+    #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: a place, or the message a thread hangs under, answers AnAct, since a post is announced and never as settling, so a wait there names the account whose post ends it; Came where it takes no posts now. Null for a path where nothing ends a wait. No limit answers one path.", example = examples::link_ends)]
     LinkEnds(::store::ends::LinkEnds) = 107,
     #[ask(Reply::Across(Option<Open<Across>>))]
     #[tool_query(description = "The other side of a direct conversation with a person of another network: both accounts, the link and that network's chain name, the id the next group started here takes, how the last ask for their KeyPackage stands, and whether that network refused the group this one orders. Null for a conversation held here alone.", example = examples::across)]

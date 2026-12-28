@@ -133,7 +133,7 @@ pub(crate) fn admitted(ctx: &QueryCtx, op: &Op) -> Result<(), Error> {
             )),
         },
         Takes::Never => Err(wrong_state(format!(
-            "{root_key} takes sealed posts and ops that carry no text, so nothing is said there in the clear"
+            "{root_key} takes sealed posts and ops that carry no text, so nothing is said there in the clear: its people write from their own apps, and an agent says it in a place that isn't sealed"
         ))),
     }
 }

@@ -71,7 +71,7 @@ impl Reader {
         match self.admits(ctx, access)? {
             true => Ok(()),
             false => Err(unauthorized(format!(
-                "{root_key} is kept to its readers: you are not one"
+                "{root_key} is kept to its readers: you are not one, so one of them tells you what matters"
             ))),
         }
     }

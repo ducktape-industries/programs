@@ -1,4 +1,4 @@
-description = "List the network's git repositories, the projects people name: each one's name, owner and default branch, and how a person gets one onto their computer. Everyone on the network reads each one, so code that only some may see belongs in a sealed folder of files instead. Its owner alone puts code in one, and whom the owner lets: forge's query access says who may and which op lets someone in, for a repository is no folder of files and has no write list there."
+description = "List the network's git repositories, the projects people name: each one's name, the account that made it, its default branch, and how a person gets one onto their computer. Everyone on the network reads each one, so code that only some may see belongs in a sealed folder of files instead. Who may push to one, and how its owner lets someone in, is forge's query access: a repository is no folder of files and has no write list there."
 name = "forge_repos"
 doing = "browsing code"
 icon = "folder-open"

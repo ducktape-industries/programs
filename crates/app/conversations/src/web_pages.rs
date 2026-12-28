@@ -46,7 +46,7 @@ pub(crate) fn show(
     })?;
     if !is_linked {
         return Err(invalid(format!(
-            "message {seq} writes no https:// link that reads as its own address to {}",
+            "message {seq} writes no https:// link that reads as its own address to {}: EditOver puts the address itself in it, then show the page",
             at.2
         )));
     }

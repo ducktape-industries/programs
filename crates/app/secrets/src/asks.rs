@@ -21,7 +21,7 @@ use crate::{AskEntry, AskRow, AskState, For, PageRequest, PageResponse, To};
 fn judged(ctx: &QueryCtx, name: &Name, sender: Option<AccountNumber>) -> Result<AskState, Error> {
     let Some(account) = sender else {
         return Err(invalid(
-            "a device asks for a delivery to itself, as its own account",
+            "a device asks for a delivery to itself, signing as its own account, not through a program",
         ));
     };
     if !SECRETS.has(ctx, name) {

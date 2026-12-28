@@ -115,11 +115,9 @@ only emits the `alloc`/`call` exports. The same contexts run over a
 (`crates/sdk/program/examples/counter.rs`); programs that emit to each other run
 together on a `MockChain`, a submission as one frame as the kernel runs it.
 
-[`docs/ducktape-for-self-improvement.md`](ducktape-for-self-improvement.md)
-is where an agent improving its own network starts: why ducktape, a program
-and a view side by side, then read, write, test, build, pack, ship, roll back
-and take another network's release, each step with a runnable example from
-`examples/`.
+["Build an app of your own"](../crates/system/programs/README.md#build-an-app-of-your-own)
+in programs' guide is where an agent on any network starts: get the source, write, test, pack, put
+the program up and keep the way back, as commands to run.
 
 [`crates/system/programs/README.md`](../crates/system/programs/README.md) is the walk from `make new-program` to
 a program a founding offers: the crate and its features, `Op`/`Query`/`Reply`
@@ -275,7 +273,7 @@ rots unrun:
 | `gates` | the merge line, once on each change's squash | every crate's tests, each test program as soon as it is built, eight at once, until one fails (the rust toolchain's `beside`), every program's interface as committed and view-wire's samples as the commit it stands on wrote them among them |
 | `vendored` | a push to main, one run at a time, then the newest that waited | the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`) |
 | `reproducible` | a push to main, one run at a time, then the newest that waited | every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`), then every artifact built a second time to the same bytes (`make wasm-reproducible`) |
-| `guide` | a push to main, one run at a time, then the newest that waited | the self-improvement guide's own commands in an empty folder (`make guide-check`) |
+| `guide` | a push to main, one run at a time, then the newest that waited | the commands of programs' guide, "Build an app of your own", in an empty folder (`make guide-check`) |
 
 A new check goes in one of them. One that takes seconds is a script `tools/check-<what>.py`, or `tools/<what>-test.py`
 for a tool's own test: `lint` runs each the tree holds beside clippy, and names none, since forge reads the workflow as the
@@ -298,9 +296,9 @@ that job's status (forge's `RequireStatus`, context `gates.toml#<job>`, reported
 a new one requires it as soon as the merge is on main, and not before: a change staged on a main without the
 job fails the status it is asked for and leaves the line. `make guide-check` is what holds the way in for
 someone outside this repository: it runs every block marked `sh run` or `diff run` in
-[`ducktape-for-self-improvement.md`](ducktape-for-self-improvement.md), packing with `tools/pack.sh --fast`, and beside them builds what
+[programs' guide](../crates/system/programs/README.md#build-an-app-of-your-own), packing with `tools/pack.sh --fast`, and beside them builds what
 `make new-program` and `make new-view` write in another checkout; then release's judge over the two
-builds the page ends in. The repository it hands them holds every manifest, and the files of no crate those
+builds that walk ends in. The repository it hands them holds every manifest, and the files of no crate those
 builds don't link, so a change elsewhere leaves that SDK, and what cargo built of it, as it was. `examples` and `fuzz` are
 workspaces with a `Cargo.lock` each, so a change that moves core's rev or a dependency they share runs
 `cargo metadata` in both and commits what it writes. The toolchain is pinned in `rust-toolchain.toml`.

@@ -21,7 +21,7 @@ impl Program for Languages {
 
     fn tools() -> Tools {
         Tools {
-            about: "The programming languages this network adds to those every app can colour in code: more names and extensions for a language the app knows (Makefile, Cargo.lock, .plist), and whole languages it lacks (WGSL). It keeps nothing on chain and takes no op: the app reads them out of its code. To add or change one, put it in this program's assets, as its README says, build it and Set the new code; every app on the network follows, with no update of its own. A network that wants another set gives the languages role to a program of its own.",
+            about: "Colours for code the app shows in one colour: a file name it doesn't know (Makefile, Cargo.lock, .plist) or a language it lacks (WGSL). Every app colours over a hundred languages by itself, and a code block often only wants the right word after its opening fence, so try that first. This program holds what this network adds to them. It keeps nothing on chain and takes no op, since the app reads the additions out of its code: adding one is a new version of it, and every app on the network follows with no update of its own. Guide: ## Add a name for a language, ## Add a whole language.",
             ..Tools::default()
         }
     }

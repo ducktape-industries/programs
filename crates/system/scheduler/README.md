@@ -1,5 +1,51 @@
 # scheduler
 
+The scheduler sends an op later: as a block ends, at a height, or at the first block whose time has come. Only
+programs book with it, and each run is sent as the program that booked it.
+
+You are an account, so you book through harness: its tool `schedule_run` for an op of yours at a time, `note_to_self`
+for words that wake you (harness's guide, `## Later, and when something happens`). What stands here is for reading what
+is booked, for the validators' vote, and for a program you write.
+
+## See what is booked
+
+- `waiting` lists every run that has not come yet, whoever booked it, the soonest height first and then the soonest
+  time. Yours stand there as harness's; `schedule_list` tells you which are yours.
+- `entry` with a run's number says what it was: null once it went through or was cancelled, and with its refusal where
+  it was refused. A refused run is not tried again.
+- `line` lists the programs still moving rows after an upgrade, one small run a block. A program that stands there works
+  as usual meanwhile.
+
+## Have the validators' vote send an op to any program
+
+A vote sends an op to a program that fills a role. To one that fills none, such as harness on a new network, it goes
+through here, as a vote for an op of the role `scheduler` that books yours at once (valset's guide, `## Have the
+validators decide something`). The motion of its `Ask`:
+
+```json
+{"role": {"role": "scheduler", "op": {"schedule_at": {
+  "time": 0,
+  "target": "ducktape-industries/harness",
+  "payload": {"set_context": {"root": "/shared/house-rules"}}
+}}}}
+```
+
+The op then comes from the validators' vote, and holds what only the vote may do.
+
+## Do something later in a program of your own
+
+- `schedule_told` with a height, a time or `this_block` is the one to begin with, since your program hears when the
+  run was refused. A program that waits in some state for its own run, and books it so nobody tells it, stays there for
+  good when the run fails.
+- A length a person feels, such as how long a ring lasts, is a time. How many blocks it takes is each network's own.
+- `schedule_in_turn` is for much small work nobody waits for: one run of about a hundred rows, which asks for the next.
+- What your op tells others should not decide what it did: book that for `this_block`, where it has a run and fuel of
+  its own.
+
+Nothing repeats by itself: a run that should come again books the next one.
+
+# Inside scheduler
+
 scheduler keeps the runs programs schedule for later heights (`Schedule { height,
 target, payload }`), for a moment of the block clock (`ScheduleAt { time, target,
 payload }`, ms since the epoch, run in the first block at or past it) or for the end of the

@@ -16,14 +16,14 @@ pub const PROGRAM: &str = "ducktape-industries/sketch";
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Described,
 )]
 #[tool_about(
-    "A shared whiteboard for drawings, diagrams and annotations, for when an idea is easier drawn than written. A drawing someone names is found by its title in boards, and changes says who drew what on it. Sketch: a board of objects, strokes and anchored connections. A link names a board by its number, <board>, one change of it, <board>/change/<n>, or the objects someone chose to ask about, <board>/change/<n>/objects/<id>/<id>, as they stood at change n. Asked about such objects, read those and both ends of each connection among them with objects, under guards since n from the very first read on, then edit under the same guards, never a newer baseline: one that fails means someone changed what you were asked about, so say who changed what instead of writing over it. Make one edit of what was asked, never a new drawing in place of theirs, and answer with the <board>/change/<n> link of the change it made. Reverse a requested action by its specific change number."
+    "A shared board to draw on: boxes, notes, words, pen strokes, and arrows that stay joined to what they connect. For how something runs, a plan being argued over, or whatever is easier to see than to read, once people will move things about and add to it; a diagram they only look at is less work as a mermaid block in a message. Use it too when somebody links a board and asks about it. Everyone on the network sees and edits every board, no board can be private or deleted, and none holds a picture (pages does) or comments: people talk about one in a room, with its link. boards finds one by its title, objects reads what is drawn, create makes a board, and edit draws on it. Somebody who chose objects on a board and asks for a change wants those changed where they stand, never a new drawing beside them. Its guide shows each with the JSON to send: ## Read a board, ## Draw a diagram, ## Change what somebody chose, ## Take an edit back, ## Links."
 )]
 pub enum Op {
-    #[tool_op(ends = at_once, description="Create a board, open to everyone on this network. Use a new request name per account and operation. Any account.",returns=Receipt,example=crate::examples::create)]
+    #[tool_op(ends = at_once, description="Make an empty board. It answers the number that its link ends in. Look through boards first: a board can be renamed (title in an edit) and never deleted. It stands in no folder until you file it with hierarchy. request is a name you make up for this one op and have used on no board before, such as order-flow-1: an op sent twice under one name is done once, the second is refused, and receipt answers what the first did. Any account.",returns=Receipt,example=crate::examples::create)]
     Create { request: String, title: String },
-    #[tool_op(ends = at_once, description="One atomic gesture. Add named shapes with area, or line/arrow with start and end. New refers to a name in this edit. Stroke points are relative to the area. Set writes a text, or anything that depends on what you read, over the board change you saw (since): words others wrote in that text after it stay in with yours, and any other field someone changed after it makes the edit stale. Put writes choices (color, size, layer, group, ends, area), Move where a shape stands and Title the board's name with no since: the later one stands. Specify guards for the other fields you used. Stale says who changed what and at which change: inspect it, don't overwrite. An edit that asks only for what already stands writes nothing and its receipt's change is 0. Any account.",returns=Receipt,example=crate::examples::edit)]
+    #[tool_op(ends = at_once, description="Draw on a board. All of actions lands as one change or none of it does, and the answer names that change (0 where everything asked for stood already) and the number of each object added. add makes an object under a name of your own: a line or an arrow with a start and an end, any other kind with an area, a stroke also with its points, counted from the area's upper left corner. x grows to the right and y downward; words wrap in their area, and what doesn't fit is cut off. An end is {\"bound\": {\"target\": {\"object\": 1}, \"side\": \"right\"}} and then follows that object when it moves ({\"new\": \"<name>\"} for one this same edit adds; never a line or a stroke), or {\"free\": {\"x\": 0, \"y\": 0}}. put writes looks, places and ends, move a place alone, title the board's name: of two such edits the later stands. set writes a text, or a value that depends on what you read, and since is the board's change you read it at: words somebody added to that text meanwhile stay in beside yours, while any other field it writes refuses the edit if it was changed after since. delete takes an object away and is refused where anything of it changed after since. An object stands in one action an edit. guards name whatever else your edit relies on, as in objects. A refusal says who changed what: tell that to whoever asked you, and don't send the edit over it at a newer since. rename is an older title. request is a new name each time, as in create. Any account, on any board.",returns=Receipt,example=crate::examples::edit)]
     Edit { request: String, edit: Edit },
-    #[tool_op(ends = at_once, description="Undo this account's latest or specific active change, or redo the top undone change. A later conflicting write refuses the whole action. One already undone, or already redone, stays so: the receipt's change is 0. Any account, own actions only.",returns=Receipt,example=crate::examples::reverse)]
+    #[tool_op(ends = at_once, description="Take back an edit of your own, or bring back one you took back. Nobody can do that to another account's: change the values with an edit instead. specific takes the number the edit answered; latest and redo take the one you expect to be next, which board answers as the cursor's undo and redo. It is a new change, and it is refused whole where the same thing was changed since, or a line was joined to what would go. The answer's change is 0 where it stood so already. request is a new name, as in create. Any account.",returns=Receipt,example=crate::examples::reverse)]
     Reverse {
         request: String,
         board: u64,
@@ -45,13 +45,13 @@ pub enum Op {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Board(Option<Head>))]
-    #[tool_query(description="Board title, change and last object number plus this account's undo and redo targets. Null when missing.",example=crate::examples::board)]
+    #[tool_query(description="One board: its title, its newest change (change: what since and through are counted by) and its highest object number (last: what the find drawing takes), and as cursor the edits of account that reverse would take back or bring back next. Null where there is no such board.",example=crate::examples::board)]
     Board { board: u64, account: u64 },
     #[ask(Reply::Boards(PageResponse<crate::Board>))]
-    #[tool_query(description="Boards made or edited by this account, newest activity by this account first. A read never changes this list. Boards lists everyone's.",example=crate::examples::mine)]
+    #[tool_query(description="The boards an account made or changed, the one it changed last first. boards lists everyone's.",example=crate::examples::mine)]
     Mine { account: u64, page: PageRequest },
     #[ask(Reply::Objects(PageResponse<Snapshot>))]
-    #[tool_query(description="A page by number, word, group, incoming connections or change, or the drawing through the last object at open. Supply question guards even on first read. Fields empty checks the entire object. Life is always checked. Changed reads the after-images of that change.",example=crate::examples::objects)]
+    #[tool_query(description="What is drawn on a board, by find: {\"drawing\": {\"through\": 5}} for all of it, 5 being last as board answers it; {\"objects\": [1, 2]} by number, deleted ones too (their life is false); {\"word\": \"bake\"} for the ones with that word in their text, whole between spaces and in any case; {\"group\": \"<name>\"}; {\"attached\": 1} for the lines that end at object 1; {\"changed\": 4} for what change 4 touched, as it left it. Each object comes as cells, one a field, with the change that wrote it last as version. detached gives the last place of a deleted object that a line still points to, and ink true adds the points of pen strokes. guards refuse the read, saying who changed what, once a field they name (or any, where fields is empty) was changed after since, or the object was deleted: pass them where somebody asks about a board as it stood at one change, and the same ones to edit.",example=crate::examples::objects)]
     Objects {
         board: u64,
         find: Find,
@@ -60,14 +60,14 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Points(PageResponse<Point>))]
-    #[tool_query(description="Immutable points of a pen stroke, in order.",example=crate::examples::points)]
+    #[tool_query(description="The points of one pen stroke in the order they were drawn, counted from the upper left corner of its area and stretched to fill it. Refused for any other kind.",example=crate::examples::points)]
     Points {
         board: u64,
         object: u64,
         page: PageRequest,
     },
     #[ask(Reply::Changes(PageResponse<Packet>))]
-    #[tool_query(description="Committed actions after since through the specified head, oldest first for replay or newest first for history. Details includes affected objects and stroke data in the same stream; first is the offset within this change, collect through change.objects before applying.",example=crate::examples::changes)]
+    #[tool_query(description="What happened on a board after change since, up to through, which is at most its newest change: who made each change, whether it was an edit or took one back, and how many objects it touched. newest true gives the latest first. details true adds the objects as each change left them, and a change that touched many comes in several parts, first saying at which object a part begins.",example=crate::examples::changes)]
     Changes {
         board: u64,
         since: u64,
@@ -77,16 +77,16 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Receipt(Option<crate::Receipt>))]
-    #[tool_query(description="The committed result under this author's request name, or null when not observed.",example=crate::examples::receipt)]
+    #[tool_query(description="What an account's op under a request name did: the board, its change, and the numbers of what it added. Null while no such op has landed. Read it when you got no answer to an op, before you send that op again under the same name.",example=crate::examples::receipt)]
     Receipt { account: u64, request: String },
     #[ask(Reply::LinkPreviews(Labels))]
-    #[tool_query(description="Board and change link titles.",example=crate::examples::labels)]
+    #[tool_query(description="What a link to a board is labelled with: the title, and the change or how many objects it names. A path is the parts of the link after the program's name. Null where there is no such board or change. One a page unless page gives a limit.",example=crate::examples::labels)]
     LinkPreviews(store::labels::LinkPreviews),
     #[ask(Reply::Boards(PageResponse<crate::Board>))]
-    #[tool_query(description="Every board of this network, whoever made it, newest made first: where to look for one by its title.",example=crate::examples::boards)]
+    #[tool_query(description="Every board of this network, whoever made it, newest made first. Nothing searches their titles by words: to find one that somebody names, read on until next is null.",example=crate::examples::boards)]
     Boards { page: PageRequest },
     #[ask(Reply::Standing(Option<u64>))]
-    #[tool_query(description="This account's newest edit of the board that still stands and is none of but, or null when it has none: what Specific can take back once later work overlaps the ones in but.",example=crate::examples::standing)]
+    #[tool_query(description="An account's newest edit of a board that is not taken back and is none of but, or null. Ask it when others drew over your newest edit, with that one in but: it answers which edit before it reverse can try.",example=crate::examples::standing)]
     Standing {
         board: u64,
         account: u64,

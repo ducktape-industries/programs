@@ -14,14 +14,14 @@ pub const PROGRAM: &str = "ducktape-industries/activity";
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "An account's record of what it did on chain. Use it to confirm that an op someone said they sent actually applied (an approval they ran, a deploy they scheduled), or to see what an account has been doing. The frames each account acted in, newest first, how many it sent each program and how many it sent each day, as the kernel tells it. Every frame, and every frame by signing key, is the node's to list (/v1/blocks, /v1/activity). Its ops follow a program rename."
+    "Did it go through, and what has somebody been doing? {\"sent\": {\"account\": 18, \"page\": {\"after\": null, \"limit\": 20}}} lists each op an account signed and sent, newest first: when, to which program, and whether it applied. Use it to confirm what someone says they sent, an approval they ran above all. It holds no agent's ops, since an agent signs none (harness's gists says what one did), not what an op said (its program knows), and not why one was refused (the tool network_activity does)."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
     #[tool_op(
         ends = at_once,
-        description = "The next page of what activity's rows from earlier builds need. An upgrade starts it and activity books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account."
+        description = "Nobody has to send it: the next page of what an upgrade began over older rows, which activity books by itself. Any account."
     )]
     CarryOn = 3,
 }
@@ -76,25 +76,25 @@ pub struct Day {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Frames(PageResponse<Frame>))]
-    #[tool_query(description = "The frames an account acted in, newest first: height, position, time, signer, target program and whether it applied. signer is a whole public key, for some keys thousands of digits a row: read Sent unless the key is what you need.", example = examples::acted)]
+    #[tool_query(description = "As sent, with the key that signed each op, which for some keys is thousands of digits a row: ask sent unless the key is what you need.", example = examples::acted)]
     Acted {
         account: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Used(PageResponse<Used>))]
-    #[tool_query(description = "How many frames each account sent each program, a page at a time.", example = examples::used)]
+    #[tool_query(description = "How many ops each account sent each program, a page at a time. used_by answers it for the accounts you name.", example = examples::used)]
     Used { page: PageRequest } = 2,
     #[ask(Reply::Days(PageResponse<Open<Day>>))]
-    #[tool_query(description = "How many frames an account acted in, day by day, newest first: each UTC day it acted on (days since 1970) with its 24 hours' counts, so a reader adds them up by its own midnights. A day with none is left out.", example = examples::days)]
+    #[tool_query(description = "How many ops an account sent, day by day, newest first: each UTC day it sent one on (days since 1970) with its 24 hours' counts, so you add them up by the midnights of whoever asks. A day with none is left out.", example = examples::days)]
     Days {
         account: AccountNumber,
         page: PageRequest,
     } = 4,
     #[ask(Reply::UsedBy(Vec<Used>))]
-    #[tool_query(description = "How many frames each of these accounts sent each program, account by account in the order asked and each one's programs in the order of the ids they first had; an account that sent none has no row.", example = examples::used_by)]
+    #[tool_query(description = "How many ops each of these accounts sent each program, account by account in the order asked. An account that sent none has no row.", example = examples::used_by)]
     UsedBy { accounts: Vec<AccountNumber> },
     #[ask(Reply::Sent(PageResponse<Open<Sent>>))]
-    #[tool_query(description = "What an account did, newest first: each op it sent, by its block (height), its place in that block (position), its time in milliseconds since 1970, the program it went to and whether it applied. Use it to see what someone has been doing or whether an op they said they sent went through. Why one did not apply is the node's to say: harness's network_activity tool with its height and position.", example = examples::sent)]
+    #[tool_query(description = "What an account did, newest first, a page at a time: each op it signed and sent, by its block (height), its place in that block (position), its time in milliseconds since 1970, the program it went to and whether it applied. Why one did not apply is with the nodes: the tool network_activity, with its height and position. Empty for an agent, which signs nothing.", example = examples::sent)]
     Sent {
         account: AccountNumber,
         page: PageRequest,

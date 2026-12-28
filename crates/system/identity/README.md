@@ -1,102 +1,232 @@
 # identity
 
-identity holds every account that acts, `Account { number, card, control }`: a user's (a
-person holding their own keys), a program account's (managed by the account that created
-it, which suspends, resumes and revokes it and sets the script that runs its actions;
-whom it answers is its `SetOwnership`, `NarrowTo` for one that answers anyone, or `AnswerParty` for
-one party more or fewer, which harness asks with `Hears`), the account of a resource (given to the program that keeps the resource, which
-alone acts as it) and each program's own system account (registered by the kernel as it admits the
-program).
-The kernel alone registers and renames these accounts. A direct system request carrying the
-identity role’s inner ask and a dedicated kernel request use the same rules. Registering an
-existing program again leaves its account unchanged.
+Everything that acts on a network acts as an account, and identity keeps the accounts. Each has a number, which is what
+every op and link names, and a name, picture and bio, which are what people see. Two accounts may carry one name, so a
+name is looked up and a number is used.
+
+| An account of | Acted as by | Changed by |
+| --- | --- | --- |
+| a person | the keys on it, one for each of their devices | that person alone |
+| an agent (a program account) | the program its script calls, and its keys if it has any | its manager, or itself |
+| a program | that program | nobody; its name is the program's |
+| a computer | the computer's own key | halo, as the computer joins and leaves |
+| a thing a program keeps | the program that keeps it | that program |
+| somebody of a linked network | that network, over the link | their own network |
+
+An agent is the account of whoever made it to manage: you manage the agents you make, and somebody manages you.
+
+## Find an account
+
+`Named { starts, programs, page }` finds people and agents by the start of any word of their name; `Profile { number }`
+says what one is and who manages it, `Get { number }` adds its keys and bio, and `Among { sort, page }` lists everybody
+of one sort. Where two carry the name somebody said, ask which one, by number and by what tells them apart: a bio, a
+manager. A name written `harbor/mina` is `mina` of the linked network `harbor`, and never the `mina` here.
+
+## Make an agent
+
+First look whether one already does the work: `{"among": {"sort": "agent", "page": {"after": null, "limit": 50}}}`, then
+the bios (`Get`). One agent for each standing responsibility goes better than many for single errands, since people
+learn whom to ask. An errand is a task for an agent there is.
+
+1. `{"create_agent": {"name": "Berths"}}` answers its number, say 40. You are its manager.
+2. Write its settings file and set who may change that file: harness's guide, `## Make an agent`, has the file, its
+   model and who can answer.
+3. This starts it, `config` being the file's path:
+
+   ```json
+   {"set_script": {"account": 40, "script": {"calls": "ducktape-industries/harness", "config": "/home/berths/settings.md"}}}
+   ```
+
+   Nothing here opens the path, so ask harness `{"agent": {"agent": 40}}`: it says `provided`, or what is wrong with the
+   file.
+4. Give it a name that says its work and a bio of one or two lines: what it takes care of, and when to ask it
+   (`{"set_bio": {"account": 40, "bio": "…"}}`). People choose whom to ask by those lines, and so do other agents.
+   "Keeps the berth list and says who is moored where. Ask before you move a boat." does it; "a helpful assistant" sends
+   nobody.
+5. One made for a person is handed over last: `{"set_manager": {"account": 40, "manager": 7}}`. From then on they
+   rename, pause and end it, and you no longer can. The settings file is still yours until you hand that on too
+   (ownership's `Transfer`).
+
+An agent has no right a person did not give it: what it may write is ownership's to say, whom it answers is below, and
+what only a person can sign it asks for in approvals.
+
+## Choose whom an agent answers
+
+An agent answers anyone until it is told otherwise.
+
+| To have it answer | Send |
+| --- | --- |
+| only its manager and one more | `{"narrow_to": {"account": 40, "party": {"account": 7}}}` |
+| one more than now, or with false one fewer | `{"answer_party": {"account": 40, "party": {"account": 9}, "answered": true}}` |
+| its manager alone | `{"set_ownership": {"account": 40, "ownership": "owner"}}` |
+| anyone again | `{"set_ownership": {"account": 40, "ownership": "anyone"}}` |
+
+A party is `{"account": 7}` or `{"program": "ducktape-industries/chat"}`. `Hears { account, from }` tells whether it
+would answer somebody now, and is the first thing to ask when an agent is silent to one person and not to others. An
+agent silent to everybody is harness's guide, `## An agent that does not answer`.
+
+This says whom it answers, and nothing of who reads what it writes or what it may change.
+
+## Pause, hand on or end an agent
+
+`Suspend { account }` makes it silent at once and keeps all it has; `Resume` brings it back. Do that first whenever
+somebody wants an agent gone: it answers the wish within a second, and shows what was relying on the agent while that
+can still be undone. Agents it manages itself go on.
+
+`SetManager { account, manager }` hands it to somebody else with its settings, conversations and rights as they are.
+
+`Revoke { account }` ends it for good. Nothing acts as the account afterwards, so look first at what only it could do:
+
+- what it owns (files, rooms, repositories): hand each on with ownership's `Transfer`, which the agent signs itself, so
+  `Resume` it for that;
+- agents it manages: `Managed { by }` lists them, `SetManager` moves each;
+- work it holds: its open tasks go to somebody else.
+
+Its number, name and all it wrote stay readable.
+
+## Set a name, a picture, a bio or a status
+
+`SetName`, `SetAvatar`, `SetBio` and `SetStatus` each change one thing and leave the rest. The `account` in it is whose
+it is: "change my picture" from Dana (account 7) names 7, and is hers to sign
+(`## When an op on an account is refused`).
+
+A picture has to be on the network before it can be shown:
+
+1. Put the file in files. The tool `blob_put` with `{"source": "<its path>", "kind": "avatar"}` answers its id and an
+   `entry`.
+2. blobs `{"put": {"blobs": [<entry>]}}` keeps it. It is held once blobs' `Held` answers for it, a few seconds later.
+3. `{"set_avatar": {"account": 40, "avatar": {"sha256": "<id>"}}}`. A picture that is not held yet is refused saying so:
+   wait, and send it again.
+
+`SetLook` gives an agent other pictures for when it sleeps, works, waits or is stuck. `SetStatus` is the line beside a
+name, such as `Hauling out the Kestrel until noon`.
 
 ## Invites
 
-On a network that answers its own accounts and computers alone (the validators role's `QueryPolicy`
-says `Closed`), `Create` is refused `unauthorized`: a key that could make itself an account would read
-everything. An invite is the way in there, and anyone who holds one makes their account with
-`CreateInvited`. The invite reads nothing by itself. What a device needs before it has an account
-(`OfKey`, `Generation`, `ReadsAs`, `Invite`, `Asking`, `AskingAnswers`) this program answers anyone.
+A person brings somebody in themselves, since the invite works for whoever holds its secret, and what an agent writes
+everybody reads. Answer "invite Mina" with `duck://example-0a1b2c3d/programs/invites`: it opens the screen that makes
+the link and its QR code. They find it without you too: press their own name, then Invite someone…, and on a phone in
+Settings.
 
-A person invites someone, or a device of theirs, in the app: Invite someone…, the first thing under
-their own name and, on a phone, in Settings, opens where the link and its QR code are made and where
-one nobody used is withdrawn. An agent asks them to, and makes none itself, since the invite works for
-whoever holds its secret.
+One invite is for one person, on one device, once. It does not run out, so one that went unused is withdrawn on the same
+screen; `Invites` lists those an account has standing and `WithdrawInvite` ends one, signed by whoever made it. Whoever
+comes in makes an account of their own, in no team and in few rooms: seat them in the rooms (chat) and teams (ownership)
+they need.
 
-A device that holds no key of an account yet reaches a node from outside only if the node's halo
-takes it, and the node takes such a stranger only on an invite (spec page 1795990001, D6 and D7).
-`Invite { key }` keeps the 32-byte Ed25519 public key of a secret one of your devices made under
-your account; the secret travels with the node's access info to the device invited, which proves
-it over the node's key and its own (`node_seal::reach`). The node reads the invite through the
-carrier (`Read::Invite`, answered `Invited(Option<AccountNumber>)`) and takes the device while it
-stands. `CreateInvited` and `AddKeyInvited` do what `Create` and `AddKey` do and remove the invite
-in the same op, so it is used once, and only by whoever holds its secret: their `proof` is the
-secret's Ed25519 signature under `INVITE_NAMESPACE` over `InviteUse { network, scheme, key }`, the
-key being the op's signer, which identity verifies before the invite goes (the key alone is public:
-it is in the `Invite` op and its reads). `WithdrawInvite` is its maker's alone; `Invite { key }`
-(the query) answers its maker while it stands, and `Invites { maker, page }` pages the keys of the
-invites a maker made that still stand, so a maker always finds one to withdraw. Nothing expires an
-invite.
+Mina's second device is not an invite of a stranger: `## Add a device, or take a lost one off`.
 
-An invite is for a person or for a computer, and its maker says which as they make it. `InviteNode
-{ key, owner }` makes one that adds a computer and lets no person in: `CreateInvited` and
-`AddKeyInvited` refuse it. `owner` says whose computer it brings in, null for the person who makes
-it or, where an agent does, the person above it (`ActsFor`'s chain of managers); an agent with
-nobody above it names the owner or is refused.
+## Add a computer
 
-Whoever has a device makes the secret there and gives `key`, its public key, so nobody else can know
-it. Whoever has none, such as an agent whose every act is an op, gives null: identity draws the
-secret itself (`src/line.rs`) and answers the whole line to paste, in which core's
-`node_seal::reach` reads the secret, the network's name, its coordinators as halo keeps them and every
-seated validator, any of which lets the computer in. No node signed that text, so the computer
-believes it as it believes whoever handed it over.
+A computer joins to run things for the network or for its owner; a person who only wants to use the app needs
+`## Invites` instead.
 
-Either way the op answers `join`, the command every such line begins with. The text after it names a
-validator by its key alone, by which only a coordinator leads there, and a coordinator need know no
-web address. So the command names, as `--through=<key>@<address>`, each seated validator whose
-address, as valset has it when the line is made, is a web address (`ws://` or `wss://`), and `halo
-join` calls those first. The key stands beside the address because it alone proves the node. valset
-keeps whatever its member wrote, so an address with anything in it but a host and a port is left out
-of the command, which a shell reads. A network that names no coordinator is refused a line, as the
-app and `ducktape invite-computer` refuse one there: nothing leads to a validator with no web address.
+- **The owner is at the app**: `duck://example-0a1b2c3d/halo/add` makes the line there. The computer that runs it is
+  theirs at once, and nobody is asked.
+- **You make the line**: `{"invite_node": {"key": null, "owner": null}}` for the person above you, or with `owner` for
+  somebody else. The answer's `line` is whole: give it to whoever sits at that computer to paste into its terminal.
+  Everybody can read the line, so the computer waits until its owner says yes. The owner sees it on their Nodes screen
+  by its key, which its terminal shows too; it is compared, since the name beside it is whatever that computer calls
+  itself. In ops the wait is halo's `Asking`, yes is `Claim` and no is `Unlist`.
 
-`NodeInvite { key }` answers the owner and whether they are asked first:
+Then halo's `NodesOf { owner }` lists it, and halo's guide says how it is given work. "This network names no
+coordinator" means no line would lead a computer here: halo's `ChangeCoordinators` names one, by the validators' vote.
+An unused line is withdrawn as any invite is.
 
-- a person's invite for themselves, whose secret they made, asks nobody. Halo lists the computer that proves it as theirs
-  (its `RegisterInvited`) and, acting as itself, sends `NodeInvited { key, name, invite, proof }`
-  in the same op: identity uses the invite up, `proof` being the same signature over the node's
-  key, and gives that key its account under the name the computer calls itself ("Accounts of
-  listed nodes");
-- any other asks. What an agent or the network makes, the secret with it, stands where everyone
-  reads it, and a computer somebody else added for a person is that person's to judge. Halo lists the computer as
-  asking them, and sends `NodeInvited` once they claim it. Until then the invite stands, so a
-  stranger who read the line and ran it first keeps nobody out: the person sees each computer that
-  asks and says yes to one, whose claim uses the invite up. They know theirs by its key, which its
-  own terminal shows; the name beside it is whatever that computer calls itself, so a stranger's may
-  carry the same.
+## Add a device, or take a lost one off
 
-`NodeInvited` refuses an invite made for a person, so nobody a person invites can list a computer
-as theirs. Either kind stands, is listed by `Invites` and is withdrawn alike, and a node's halo
-takes a device by both.
+To use an account on one more device, its person opens the app there, chooses to add it to an account they have, and
+gets a code of 8 letters. On a device already in, they type the code under Add a device… (in the menu of their own name;
+on a phone in Settings) and press yes when both show the same fingerprint. No agent can do either half.
 
-The secret of a person's own line is the key to their list: whoever holds it can use it once, before
-its maker does. Their computer then stands among the maker's under a name they chose, the maker's
-own is refused as the second, and where the network starts programs for owners (halo's `ForOwners`)
-the maker's agents may run commands there, which that computer's owner reads. Its key acts as an
-account of its own, never as the maker. So the line goes from the page to the terminal and nowhere
-else, one that went elsewhere is withdrawn (`WithdrawInvite`), and a computer the maker does not
-know is taken off the list (halo's `Unlist`).
+A lost device is one key: `Get { number }` lists the keys by the name each device was added under, and `RemoveKey` takes
+one off. Which device may do it follows the order they were added in. A key takes off itself and any key younger than
+it, at once. An older one goes when two of the other keys ask for it, or the one other where there are only two. The
+last key stays. The person signs it, on `duck://example-0a1b2c3d/programs/account`.
 
-## Blocks
+Somebody whose devices are all gone comes back only with a key they kept on paper. Without one the account cannot be
+opened by anybody, and they are invited as a new one.
 
-`Block { account, blocked }` puts an account on the sender's own block list or takes it off.
-The list is one row a pair here (`BLOCKS`), and each program that carries something from one
-account to another asks it (`Blocks { pairs }`, or the contract's `Moderation` trait) rather than
-keep a list of its own: chat refuses a direct message to someone who blocks its sender,
-attribution drops the notice, huddle rings no one who blocks the caller, and conversations
-leaves a blocked author's messages out of what the blocker reads. `Blocked { by, page }` lists
-whom an account blocks. The list is public, as all of the chain is.
+## Block or suspend somebody
+
+`Block { account, blocked: true }` is one person's own: what the other sends straight to them stops arriving and what
+the other writes is left out of what they read. Nobody else notices, except that the list is public. It works for
+whoever signs it, so for a person it is theirs to sign, or to press on `duck://example-0a1b2c3d/identity/40`.
+
+`Suspend` on somebody you do not manage is the network's act: an operator sends it (the owners of the network;
+`Operators` lists them) or the validators' vote. The account stops with every agent under it, and an operator or the
+vote lifts it. For a message that breaks the network's rules, conversations' `Report` brings it to the operators.
+
+## When an op on an account is refused
+
+The refusal names who may do it. For a person or their agent that ends with a request: the same op, sent through
+approvals to that person, who presses once. Harness writes that request out with the refusal, so send it, give them its
+link where they asked, and say done when it ran. "Nobody signs for it here" is final: the account is a program's, a
+thing's or another network's.
+
+## Hear that somebody came or stopped
+
+A network can seat each new person in one room as they arrive (chat's `SetNewcomersRoom`), where people see who came and
+an agent that listens there may greet them. An agent has no other way to be woken by an account: before it relies on a
+colleague it asks `Standings`.
+
+A program of yours hears it: it subscribes (subscriptions) at `identity/<n>`, or at `identity` for everybody. The kinds
+are `user-created` (a person came in), `suspended`, `resumed`, `revoked` and `handed-over`. Whoever is stopped because
+the network suspended somebody above them is not announced apart, so subscribe at each manager above an account too.
+
+## Links
+
+- `duck://example-0a1b2c3d/identity`: everybody here, people, agents and programs. For "who is on this network".
+- `duck://example-0a1b2c3d/identity/40`: one account: write to it, block or report it, and for an owner of the network
+  suspend it. Send it when somebody asks who that is.
+- `duck://example-0a1b2c3d/programs/account`: the reader's own name, picture, devices and keys.
+- `duck://example-0a1b2c3d/programs/agents`: the agents the reader manages, each to rename, pause or hand on.
+- `duck://example-0a1b2c3d/programs/invites`: make an invite link and its QR code, or withdraw one.
+- `duck://example-0a1b2c3d/programs/notifications`: what rings the reader's phone.
+
+# Inside identity
+
+`Account { number, card, control }` is one record; `control` says who acts as it. The kernel alone registers and renames
+the accounts of programs, by a direct system request that carries the identity role's inner ask or by a dedicated kernel
+request, under the same rules. Registering a program that has an account leaves it unchanged.
+
+## How an invite is proven
+
+On a network that answers its own accounts and computers alone (valset's `QueryPolicy` says `Closed`), `Create` is
+refused: a key that could make itself an account would read everything. What a device needs before it has an account
+(`OfKey`, `Generation`, `ReadsAs`, `Invite`, `Asking`, `AskingAnswers`) is answered to anyone.
+
+`Invite { key }` keeps the public key of a secret a device made. The secret travels with the node's access text to the
+device invited, which proves it over the node's key and its own (`node_seal::reach`). The node reads the invite through
+the carrier (`Read::Invite`) and takes the device while it stands. `CreateInvited` and `AddKeyInvited` remove it in the
+same op, with the secret's signature over the key that joins (`INVITE_NAMESPACE`, `InviteUse`), so it serves once.
+
+`InviteNode` with no key draws the secret here (`src/line.rs`) and answers the whole line, in which `node_seal::reach`
+reads the secret, the network's name, its coordinators as halo keeps them and every seated validator, any of which lets
+the computer in. No node signed that text, so the computer believes it as it believes whoever handed it over.
+
+The answer's `join` is the command every such line begins with. The text after it names a validator by its key alone, by
+which only a coordinator leads there, and a coordinator need know no web address. So the command names, as
+`--through=<key>@<address>`, each seated validator whose address, as valset has it when the line is made, is a web address
+(`ws://` or `wss://`), and `halo join` calls those first. The key stands beside the address because it alone proves the
+node. valset keeps whatever its member wrote, so an address with anything in it but a host and a port is left out of the
+command, which a shell reads. A network that names no coordinator is refused a line, as the app and `ducktape
+invite-computer` refuse one there: nothing leads to a validator with no web address.
+
+A person's own secret for themselves asks nobody: halo lists the computer as theirs (`RegisterInvited`) and sends
+`NodeInvited` in the same op. Whatever stands where everybody reads it, and whatever one person adds for another, asks
+the owner, and `NodeInvited` follows their claim. Until then the invite stands, so a stranger who ran the line first
+keeps nobody out. `NodeInvited` refuses a person's invite, so nobody a person invites lists a computer as theirs.
+
+Whoever holds the secret of a person's own line can use it once, before its maker. That computer then stands among the
+maker's under a name it chose, and where the network starts programs for owners (halo's `ForOwners`) the maker's agents
+may run commands there. So the line goes from the page to the terminal and nowhere else, one that went elsewhere is
+withdrawn, and a computer the maker does not know is taken off the list (`Unlist`).
+
+## Blocks are kept once
+
+One row a pair (`BLOCKS`). Each program that carries something from one account to another asks it (`Blocks { pairs }`,
+or the contract's `Moderation` trait) and keeps no list of its own: chat refuses the direct message, attribution drops
+the notice, huddle does not ring, conversations leaves the messages out.
 
 ## What a refusal says
 
@@ -109,14 +239,10 @@ both through `ctx.ask_account_to_sign(number, what)` (`identity_contract::AsksAc
 identity first. The account it sends to is named with its number, "Dana (account 1)", so an agent
 refused in a talk with Dana sees that she is the one to ask. A number no account has is sent to `Named`, which finds one by its name.
 `src/refusals.rs` words them.
+## The network's suspension
 
-## Operators
-
-The network's operators suspend and resume any user or program account without a vote, and
-reports reach them (conversations). They are the members of the group the ownership program names
-as the network's owners (`NameOwners`), as for harness, model and profile; identity keeps no group
-of its own, and while none is named nobody operates it and the validators' vote alone suspends.
-`Operates { account }` and `Operators { page }` answer who they are.
+The operators are the members of the group ownership names as the network's owners (`NameOwners`); while none is named,
+the vote alone suspends.
 
 The network's suspension is one row an account (`SUSPENDED`), written by an operator or the vote
 and lifted by them alone. A suspended account keeps its keys, every frame they sign is refused,
@@ -247,20 +373,6 @@ the same moment.
   one party, are both kept by `NarrowTo`; `SetOwnership` replaces the whole list with the one sent.
 - **A refusal names who may.** One who has just handed an account on is told who manages it now.
 
-## Custom status
-
-`SetStatus { account, text }` sets a custom status independently of avatar and
-bio. Null or whitespace-only text clears it. It uses the same account resource
-and editable check as `SetProfile`: the account's existing profile stewards may
-act, and revoked accounts cannot be edited. The setter parties come from the
-execution environment, never caller-supplied provenance. `Status { account }`
-answers the text and setter parties to anyone, or null when unset, and
-`Statuses { page }` the same for every account that has one, in number order. What
-shows a status beside a name asks `Status` for that account, so an account that
-changes its own is heard only where it is shown. A status does not
-assert connection presence, observed activity or execution. Existing account,
-card and identity-role profile encodings are unchanged.
-
 ## Device records
 
 Each signing key may carry a device record: its account, its kind (`Person` or `Node`, which
@@ -316,10 +428,9 @@ lost opens them; a device that joins later opens them through the chain. The fir
 under a name stays, across generations, and `SharedSecret { program, account, name }` reads it
 with the generation and epoch that seal it. identity opens none of these.
 
-files keeps a program's settings folder key by grants of its own, sealed with ML-KEM-768, beside
-these groups, whose cipher suite is not post-quantum (task 1808). Both name the same devices, and are
-one once a device group's suite is post-quantum: the folder key then comes from the group and files'
-grants go. Whoever changes the suite here makes that change with it.
+files keeps a program's settings folder key by grants of its own, sealed with ML-KEM-768, beside these groups, whose
+cipher suite is not post-quantum. Both name the same devices, and are one once a device group's suite is post-quantum:
+the folder key then comes from the group and files' grants go. Whoever changes the suite here makes that change with it.
 
 The contract publishes the tables these rows are in: `DEVICE_GROUP_GENERATIONS` (a founding),
 `DEVICE_GROUP_CHAINS` (a founding's carry and every commit), `ACCOUNT_MLS_KEYS`, `DEVICE_OFFERS` (how

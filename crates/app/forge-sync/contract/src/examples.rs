@@ -11,52 +11,52 @@ fn code() -> Code {
 
 pub(crate) fn mirror() -> Op {
     Op::Mirror {
-        local: "upstream-programs".into(),
-        link: 1,
-        repo: "programs".into(),
+        local: "harbor-menu-tools".into(),
+        link: 3,
+        repo: "menu-tools".into(),
     }
 }
 
 pub(crate) fn repoint() -> Op {
     Op::Repoint {
-        local: "upstream-programs".into(),
-        link: 2,
-        repo: "programs".into(),
+        local: "harbor-menu-tools".into(),
+        link: 4,
+        repo: "menu-tools".into(),
     }
 }
 
 pub(crate) fn end() -> Op {
     Op::End {
-        local: "upstream-programs".into(),
+        local: "harbor-menu-tools".into(),
     }
 }
 
 pub(crate) fn sync() -> Op {
     Op::Sync {
-        local: "upstream-programs".into(),
+        local: "harbor-menu-tools".into(),
     }
 }
 
 pub(crate) fn compare() -> Op {
     Op::Compare {
-        local: "upstream-programs".into(),
+        local: "harbor-menu-tools".into(),
     }
 }
 
 pub(crate) fn take() -> Op {
     Op::Take {
-        local: "upstream-programs".into(),
+        local: "harbor-menu-tools".into(),
     }
 }
 
 pub(crate) fn unstage() -> Op {
     Op::Unstage {
-        local: "upstream-programs".into(),
+        local: "harbor-menu-tools".into(),
     }
 }
 
 pub(crate) fn closed() -> Op {
-    Op::Closed { link: 1 }
+    Op::Closed { link: 3 }
 }
 
 pub(crate) fn begin() -> Op {
@@ -74,16 +74,17 @@ pub(crate) fn built() -> Op {
 pub(crate) fn unpackable() -> Op {
     Op::Unpackable {
         n: 1,
-        why: "repository programs holds no commit 0123456789abcdef0123456789abcdef01234567".into(),
+        why: "repository menu-tools holds no commit 0123456789abcdef0123456789abcdef01234567"
+            .into(),
     }
 }
 
 pub(crate) fn answered() -> Op {
     Op::Answered {
-        local: "upstream-programs".into(),
+        local: "harbor-menu-tools".into(),
         ask: 1,
         delivery: Delivery {
-            to: 1,
+            to: 3,
             seq: 4,
             result: Ok(Vec::new()),
         },
@@ -92,7 +93,7 @@ pub(crate) fn answered() -> Op {
 
 pub(crate) fn carried() -> Op {
     Op::Carried {
-        local: "upstream-programs".into(),
+        local: "harbor-menu-tools".into(),
         carried: Carried {
             request: 2,
             blob: code().blob,
@@ -103,7 +104,7 @@ pub(crate) fn carried() -> Op {
 
 pub(crate) fn one_mirror() -> Query {
     Query::Mirror {
-        local: "upstream-programs".into(),
+        local: "harbor-menu-tools".into(),
     }
 }
 

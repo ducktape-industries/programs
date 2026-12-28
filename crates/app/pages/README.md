@@ -1,15 +1,139 @@
 # pages
 
-Each page as rows of blocks, and every edit a small op on one block id. Two people editing one
-page write different rows, or the same block's row in turn: neither re-sends the page, and a text
-edit made against an older revision of a block is carried over the edits that landed since
-(consensus orders every op, so the program is the one place edits are transformed; no CRDT).
+A page is a document people and agents write together: a title and, under it, blocks (paragraphs, headings, lists, to-dos, tables, code, pictures), each with a number of its own. An edit names the blocks it changes and touches nothing else, so several can write on one page at once and nobody's words are written over. The page remembers who wrote each block, can be frozen as a version, and is talked about in comments, on the whole of it or on one block.
 
-Each page also keeps its history (runs of edits and frozen versions) and each account's read cursor
-on it. Its discussion, and the comments on each of its blocks, are the page's conversation in the
-conversations program: resource `page` `<id>`, a block's comments at the part `block:<id>`. What lasts is kept by block: a block's id and its whole
-shape. Positions inside a block's text move with every edit, so only the live log and feed hold
-them, and only for the anchor window.
+| the page is | who edits it and comments on it | who reads it |
+|---|---|---|
+| `"shared"` | everyone | everyone on the network |
+| `{"home": 3}` | account 3 alone | everyone on the network |
+| filed in somebody's Personal Workspace | its owner alone | its owner alone |
+
+The first two are chosen as the page is made, for good. The third is a place in hierarchy, and only a page its owner alone made and wrote can go there. So somebody who asks you for a page nobody else can read has to make it themselves, in the app: you could neither write it nor read it. It is hidden from the other accounts and not from whoever runs a node, so a password goes in secrets instead.
+
+Ops and queries stand here as `network_call` and `network_query` take them.
+
+## Find a page and read it
+
+1. **Search with one or two words** its title or a paragraph of it would hold:
+
+   ```json
+   {"search": {"place": "shared", "text": "delivery"}}
+   ```
+
+   Every word has to stand there as typed. A page that says "money back" is not found by "refund", and a whole question finds nothing, so try the words its writer may have used before you say there is no such page. Somebody's own pages are in the place `{"home": <their account>}`, and `titles` lists a place whole, the newest first.
+2. **Read it to the end.** `blocks` answers 20 at a time unless you ask for more, and goes on with `next` until that is null:
+
+   ```json
+   {"blocks": {"page": 190412077315, "list": {"after": null, "limit": 100}}}
+   ```
+
+   They come by number, which is the order they were made in. Where they stand on the page is in `parent` and `pos`: the blocks under one parent stand in the order of their `pos`, compared as text.
+3. **Answer with the link of the block that says it**, `…/pages/190412077315/2`, so that they can see it for themselves.
+
+## Write a page
+
+1. **Look whether one is there**, as above. Two pages on one subject say two things within a month, so add to the one that stands.
+2. **Make it, and file it as you make it:**
+
+   ```json
+   {"create_page": {"page": 190412077315, "parent": null, "place": "shared", "title": "How we deliver cakes"}}
+   ```
+
+   You make the number up; with 12 digits nobody has it yet. A page that belongs under another names it as `parent` and is filed there in the same step. Any other one stands in Ungrouped, where nobody looks, until you file it (hierarchy, `## File what you make`).
+3. **Say in the first block whether it will be kept true.** "Kept up to date: whoever changes a delivery time changes it here." Or: "Written once, on 3 March, from the orders of February. It will not be updated; today's times are on the shop's site." Without that line a reader can't tell a rule from something that was true once.
+4. **Write it a part at a time, from the top:** a paragraph, a list, a short section in each op.
+
+   ```json
+   {"write_markdown": {"page": 190412077315, "parent": null, "after": null, "tag": 1,
+     "text": "Kept up to date: whoever changes a delivery time changes it here."}}
+   ```
+
+   It answers the new blocks' numbers, here `[1]`, and the next part goes `"after": 1`. Whoever has the page open sees it grow and can say at the second paragraph that it is taking the wrong turn, which one long op at the end never lets them. After a table or a toggle, `after` is the number of the table or toggle itself, not of the last cell in it.
+5. **Read it once more from the top as the one who gets it**, then send them its link with what it says in a sentence, and what you want of them if you want something.
+
+What the markdown can hold beside words: a link in angle brackets alone on a line, `<duck://…/task/12>`, is a card of that thing. `![the van](/shared/shop/van.jpg)` shows a picture that lies in files, and one from the web shows as a link only, so put it in files first. A ` ```mermaid ` or ` ```json-render ` block is drawn (conversations, `## Draw what is compared`). `<@3>` is account 3 by name and tells them, once, that the page mentions them; a name typed with a plain `@` tells nobody.
+
+## Write so that people read it through
+
+A page is read by people who weren't there, often months later. What makes a message good holds here too (conversations, `## Write what someone reads`), and a page asks for a little more, since it is longer and nobody stands beside it to answer:
+
+- **One job.** Finish the sentence "after this page they will …" before you begin. If it takes an "and", it is two pages: often one that explains, and one that says what to do.
+- **What each fact changes.** After it, say what the reader can do now, or no longer has to.
+- **Sentences that follow from each other.** The small words, so, but, because, carry the step that you know and they don't.
+- **A new word explained where it first stands**, and an example only where it makes a point easier to see.
+- **Nothing they could have guessed**, and no sentence that only announces the next. A page is long enough when every sentence left saves the reader a question.
+
+Before:
+
+> **Overview.** This page outlines the optimised delivery process. Key changes: order cutoff adjusted (17:00 → 15:00), morning SLA improved, stakeholder alignment achieved.
+
+After:
+
+> Cakes ordered before three in the afternoon arrive the next morning. Until last week it was five, but the oven needs those two hours: in February one order in six was still baking when the van left. When a customer calls at four, offer them the morning after next.
+
+The second is longer and quicker to read, and the person at the phone knows what to say.
+
+## Change what stands on a page
+
+Do what was asked and leave the rest. A page is often somebody's thinking still under way, so a remark in a comment is answered in the comments, and the page changes where its people asked for it.
+
+- **Other words**: `reword` finds them by what they say, and you count nothing. It answers the block as it reads now, so look at that.
+
+  ```json
+  {"reword": {"page": 190412077315, "tag": 1, "changes": [{"block": 2, "find": "15:00", "with": "**14:00**"}]}}
+  ```
+- **A to-do that is done**: `{"edit": {"page": 190412077315, "tag": 1, "edits": [{"set_checked": {"block": 3, "checked": true}}]}}`. `edit` also moves, removes and joins blocks.
+- **More of it**: `write_markdown` after the block it follows.
+- **Much of it at once**: freeze it first, `{"freeze": {"page": 190412077315, "note": "Before the new hours", "marks": []}}`. Then anybody can set the page beside what it said, in its History. Write the new blocks first, so that nobody opens an empty page, and take the old ones out with `edit`'s `remove_as_read` and the `seq` that `page` answers as you begin: a block somebody has written in since then stays, so look at what is left.
+
+When the thing a page describes changes, the page changes in the same piece of work. Nobody goes back for it later, and people stop trusting a page they once found wrong.
+
+## Talk about a page
+
+A page's comments are its conversation, kept by conversations at `{"program": "ducktape-industries/pages", "kind": "page", "id": "190412077315"}`, and a block's are at the part `block:<number>` of it:
+
+```json
+{"post_text": {"at": {"resource": {"program": "ducktape-industries/pages", "kind": "page", "id": "190412077315"},
+                      "anchor": [{"kind": "block", "id": "2"}]},
+               "message_id": "delivery-hours-1", "text": "Fourteen hundred on Saturdays too?"}}
+```
+
+Put a question at the block it is about, for there it needs no introduction. Answer where it was asked, saying what you changed: comments stand one after another and open no threads, so an answer goes to the same block, with no `reply_to`. A page you made brings you every comment on it. Whom else a comment reaches is conversations' to say (`## Choose who hears what`).
+
+## See what changed
+
+- **Since you read it.** `behind` lists the pages with edits past your cursor, and `unseen` those edits of one page: who, and which blocks. Your own edits are among them. Send `seen` with the page's `seq` once you have read it or written on it, or they all come again.
+
+  ```json
+  {"unseen": {"account": 21, "page": 190412077315}}
+  ```
+
+  Each block carries a hash of what stood before and after, which `shapes` reads: `{"shapes": {"hashes": ["3be9…", "eb6e…"]}}`. Where the after is `open`, read the block itself.
+- **Since something was agreed.** `versions` lists what was frozen, with the notes, and `changed_since` names each block that says something else than it did then, and who changed it last. `{"changed_since": {"page": 190412077315, "n": 1}}` is what to ask before you say that a plan still stands.
+- **Who wrote this?** `authors` for the page, `block_runs` for every hand that was in one block.
+
+## Remove a page, or get it back
+
+Only whoever made a shared page removes it, and a home page only its account. The pages under it are not removed with it: they are Ungrouped until someone files them. To let a page go that is out of date but often linked, say so in its first block and link the one that took its place.
+
+Nothing is erased. When somebody deleted a page by mistake, `{"removed": {"account": 3}}` lists the ones account 3 may bring back, and `bring_back` returns it whole, with its comments and links, to where it stood. It has to come from that same account, so for a person write it as a request they approve (approvals), or tell them it lies under Deleted pages, at the foot of their list of pages.
+
+## Links
+
+- `duck://example-0a1b2c3d/@ducktape-industries/pages`: the list of pages, shared and the reader's own.
+- `duck://example-0a1b2c3d/@ducktape-industries/pages/190412077315`: one page. Send it instead of pasting what it says.
+- `duck://example-0a1b2c3d/@ducktape-industries/pages/190412077315/2`: the page, opened at block 2. Send it when you speak of one passage.
+- `duck://example-0a1b2c3d/@ducktape-industries/pages/190412077315/2/comments`: the same, with that block's comments open. Send it when something there waits for their answer.
+- `duck://example-0a1b2c3d/@ducktape-industries/pages/190412077315/v/1`: the page with everything marked that changed since version 1. Send it to somebody who agreed to that version.
+- `duck://example-0a1b2c3d/@ducktape-industries/pages/190412077315/run/5`: its History, open at one run of edits: what one person changed in a go, before and after. `unseen` and `run_heads` name the numbers.
+
+One comment has a link of conversations' (its guide, `## Links`), which opens the page at it. The page of a link that was removed says so, and opens by itself once it is brought back. A link that names no page just opens Pages.
+
+# Inside pages
+
+Each page is kept as rows of blocks, and every edit is a small op on one block id. Two people editing one page write different rows, or the same block's row in turn: neither re-sends the page, and a text edit made against an older revision of a block is carried over the edits that landed since (consensus orders every op, so the program is the one place edits are transformed; no CRDT). What lasts is kept by block: a block's id and its whole shape. Positions inside a block's text move with every edit, so only the live log and feed hold them, and only for the anchor window.
+
+How its screen shows all this is in `crates/app/pages-view/README.md`.
 
 ## State
 
@@ -80,114 +204,6 @@ log let go is refused `stale`: the client reads that block again and rebases. A 
 seq the feed let go is answered `Behind` and reads the page again. Runs, versions, shapes, cursors
 and threads are never pruned.
 
-## In the reader's language
-
-The view speaks its reader's language (`crates/sdk/view/README.md`, "The language a view speaks").
-The `/` menu finds a block by its name in either language, so what a hand learned in one goes on working in the other.
-Two texts are one in every language, since others read them: the words a link to a page with no title stands in
-(`pages_contract::called`), whichever menu put it there, and what the notifier says, which is never told a language. What the view asks an agent to write goes
-out as the reader's own comment, in their language (`offer.rs`).
-
-## Keys and a screen reader
-
-The view (`crates/app/pages-view`) is written, read and arranged without a pointer.
-
-- **The list of pages** is one Tab stop. The arrows go over the pages, → and ← unfold and fold them,
-  and Alt+↑ or ↓ takes a page up to carry it: `Pages`' part of the kit's carried rows
-  (`crates/sdk/view/README.md`).
-- **A block's words** are a field named by its kind, and ↑ and ↓ past its first and last row go to the
-  words above and below, through a table line by line. A title or a heading is a heading to a reader
-  too, so it goes by headings as the contents do.
-- **The caret goes where the words do** (`Row::caret`): after Enter it stands before the words that
-  went below, after Backspace or Delete behind what stands above. Enter takes chosen words out as a
-  letter does. At the start of a block it opens an empty line above and leaves the block as it is, so
-  a heading stays one and a ticked to-do stays ticked.
-- **Tab moves a line of a list in, and Shift+Tab out** (`Doc::indent`), its dot, number or tick box and
-  the deeper lines under it with it, the caret where it was in the words. A line goes one level past
-  the line above it at most. The view claims both keys where the host gives them up
-  (`Hosted::gives_up_tab`): an app from before writes an indent among the words, as every app does in
-  a paragraph and in code.
-- **A numbered list goes on counting** (`doc/numbers.rs`): what is written, moved or taken out in a
-  list that counts up one by one is numbered as it stands, and saved so, since every reader of the
-  page reads the number an item holds. A list goes on past a block that parts it, an item that comes
-  into it is counted in it, and so is another list that comes to stand under it, unless that one
-  begins at a number of its own. A list its writer numbered otherwise, like one that names each item
-  by its number, keeps every number.
-- **A table grows by the keys** (`doc/tables.rs`): Enter goes to the cell below and past the last row
-  makes a new one; Backspace at the start of a cell takes an empty row away, and from the first row of
-  a table nobody wrote in the table itself, which is a paragraph again. A table whose cells hold words
-  takes no other kind, since none has a place for them. A table, a divider or a picture picked in an
-  empty block takes that block's place, else it stands right under it, and the caret goes on in the
-  table's first cell, or below the divider or the picture.
-- **A paste takes words** and lands them as blocks, or pictures ("Pictures put in a page"). A clipboard
-  that holds neither, or that a browser does not hand over, is said over the page, since the key alone
-  would show nothing.
-- **Backspace under a picture and Delete over one** choose it, as Escape would, and take the line they
-  were pressed in with them where it holds nothing. A picture has no field, so words joined to it
-  would go into its name, which nobody sees (`Doc::picture_beside`).
-- **Escape chooses the block** the words are in. ↑ and ↓ then choose any block, those with no words
-  among them (a picture, a divider, an embed), Shift takes more, Ctrl or ⌘ with Shift moves what is
-  chosen, Delete takes it off, Ctrl or ⌘ with C copies it, the comment shortcut comments on it, and Enter
-  writes in it again, or opens what an embed shows. Each of several says how many are chosen. An open
-  embed's grip does the same for a hand alone, so it is no stop, and says it is dragged.
-- **A drag chooses the same stretch** (`Doc::stretch`), as does a press with Shift: every block drawn
-  from one end to the other, those with no words among them. What stands under a chosen block goes
-  with it (`Doc::outermost`), so it is copied, moved and deleted once.
-- **What a press opens takes the keys**: History and Discussion opened by a key hold them, and their
-  close gives them back.
-- **Told as it happens** (`aloud.rs`): what was refused or not saved, a delete that asks to be
-  confirmed, what moved blocks now stand under, and a comment someone else makes, once its
-  writer's name is read. Each edit another account lands is not: an agent writing a page would never
-  let a reader speak.
-
-- **The menu a `/`, a `[[` or an `@` opens** is walked from the block's own field, which names it
-  (`walks`): the row the arrows are on is what a reader hears, with its place among the others.
-  It stands under its line, and over it where the pane has no room below; the format bar and a
-  link's chip stand over theirs, and under it at the pane's top. None covers the line
-  (`ui::popup_by`): the menu is no taller than the larger side of its line holds wherever that line
-  is, and its rows scroll. It keeps the height of two rows even in a pane with less room than that.
-- **A table's rows and columns** are added and deleted beside the caret's cell by words, not by keys
-  alone (`ui/tables.rs`): under the table for a pointer, where their line is kept free so nothing
-  moves as they come and go, and on the bar over the keyboard for a finger, between its undo and the
-  comment. Under a pointer the page's undo stands with them, as "Undo delete", while the last thing
-  done was a deletion in that table that still fits it (`Doc::last_deleted_from`), so a slip is
-  taken back by a press too; under a finger the bar has it always. The only row or column is emptied
-  and stays, and a table nothing is written in goes. The words show while the caret is in a cell and
-  stay when a press takes it nowhere.
-- **A line is told how wide the pane is only where nothing else will do.** A page sends all of its
-  lines, those out of sight too, so what is worked out from the pane's width is sent again for each
-  of them, at every step of an edge that is dragged or as it passes one width. The app lays them out
-  by one rule at every width instead (`ui/across.rs`): the words stand in the middle and give way as
-  the pane narrows, and the lane right of them takes the margin, up to a side's width and never less
-  than the widest mark of comments on a line of the block and the faces of the agents at work there need. A table's column somebody sized keeps its width and the
-  others share the rest, down to their least (`columns::Width`), and a picture is as wide as it is,
-  down to the page's width, in its own shape. A table's lines leave the same room for a toggle around
-  it and for the lane, so its last column is whole.
-- **The comments on a table's cell are counted right of the cell's line** and open under that line, each
-  cell with a mark of its own in the order the cells stand (`page_lines::blocks_on_line`), behind the
-  faces of who commented where the margins hold faces. The cell is raised as a block with comments is. What
-  just happened, a link and the bar of a changed line find a cell by the same line.
-- **An agent at work on a block stands right of its words** (`ui/at_work.rs`), on every pane: its face,
-  with a ring going round it while its turn does, behind the count of the comments, so nothing that
-  stood there moves as it comes. One called in a table's cell stands right of that cell's line, and
-  every line of the table leaves the same room for it. The face takes the same room whatever its agent
-  does, so a narrow lane never cuts it and it stays where it is as the turn goes on. What the agent does
-  is the face's tooltip and its name to a screen reader, and a press opens the agent's conversation.
-- **Four things on a page go by the pane's width**, and each is sent for its own lines alone. The
-  faces of who wrote, changed and commented on a block stand only where the margins have room for them
-  (`margins_hold_faces`): in a narrower lane they would go on to a next line and make their block
-  taller. What an agent alone on a block does is said beside its face only where the margin has room for
-  the words (`margin_holds_what_an_agent_does`). The others are a bubble of what was just said, for where
-  it stands, and a table wider than the page, for how far it can slide. The paper asks the last once for
-  all tables (`Marks::slid`), with the room the app keeps beside the page for its scroll bar taken away (`of_the_page`).
-- **The box of a whole table's comments** stands under its last line (`Row::foot`), so its rows stay
-  together, and opening it turns the page to that line.
-- **A table wider than the page** slides to the column the keys come to or that is written in
-  (`columns.rs`), and with large letters most tables are. A cell under a hand stays where it is.
-
-A block kind added to `Kind` is given its words in `words::kind`, which its row, its field and what is
-told of it read.
-
 ## Text
 
 Offsets are UTF-8 bytes; one inside a character or past the end is refused, whatever the bytes an
@@ -245,161 +261,31 @@ version by calling `shape_hash` itself. So `Shape` never changes: one more field
 unchanged block read as changed. A different shape is a new type with a new hash, never an edit of
 this one.
 
-## Ops: who may call each
+## Two people at one moment
 
-- `CreatePage { page, place, parent, title }` — any account into `Shared`; into `Home(a)`, only
-  account `a`. The id is the caller's; a taken one is refused, naming a free one. With a `parent`, a live
-  page of the same place, the page is filed last under that page's entry in the workspace for its
-  maker, in the same act (hierarchy's `register_made`, `crates/app/hierarchy/README.md`), so one
-  made under a page of its maker's Personal Workspace is the maker's alone from its first moment,
-  and where the workspace refuses that filing nothing is made. With none, or made by an account of a
-  linked network, which files nothing here, it is registered for
-  everyone and is Ungrouped until someone files it. **Which page sits under which is the
-  workspace's alone:** pages keeps no copy, so the two can't come apart; a `Page`'s `parent` field
-  is retired and null, `where` and `trails` there say where a page sits, and `file` moves it.
-- `Edit { page, tag, edits }` — any account on a `Shared` page; on a `Home(a)` page, only `a`. The
-  edits apply in order, all or none, each on one block id: `Insert`, `EditText`, `Mark`, `Move`,
-  `Remove` (with its children), `SetKind`, `SetChecked` (to-dos), `Split`, `Join` and
-  `RemoveAsRead` ("Two people at one moment"). An `Embed { link, show }` block
-  holds one duck:// link and nothing about what it names, and `show` says how it is drawn: `Card`,
-  `Picture` or `Live`, changed with `SetKind`; the pages view draws every embed, whatever its
-  `show`, as one collapsible card that runs it live when unfolded: a Grida canvas starts unfolded and
-  anything else folded. A link to another page is its card alone, since the app frames no view in one of
-  the same program. An unfolded frame owns presses in its content, including Shift,
-  and keys sent to it. The row grip still starts block selection and a drag from a
-  previous row can extend through the frame. For example a Sketch board opens for
-  reading; choose Edit here inside it to draw, without changing the paragraph selection. An `Insert` or `SetKind` whose link does not read as one is refused. A `SizedTable { aligns, widths }` is a table whose columns were sized: each
-  column's width in hundredths of a rem beside its alignment, set with `SetKind`; markdown
-  writes it as the plain table it holds. Answers each edit's block
-  revision after it, and moves the page's runs (History). A run that opens while the page's newest
-  run is another's, or while the page has none, leaves one `edit` notice in the page's
-  conversation, written as the editor (a conversations `Relay`) and linking `<page>/run/<n>`,
-  which `LinkPreviews` names by the page's title: one entry each time the page's editor changes.
+An edit carries what its sender changed and nothing they only read, so whichever of two edits lands first, the words of both stand. Text is carried over what landed since (Text); of two kinds or two ticks the later stands. What a writer means of a whole block is its own edit, since only the program sees the block as it stands when the edit lands:
 
-  **Two people at one moment.** An edit carries what its sender changed and nothing they only read,
-  so whichever of two edits lands first, the words of both stand. Text is carried over what landed
-  since (Text); of two kinds or two ticks the later stands. What a writer means of a whole block is
-  its own edit, since only the program sees the block as it stands when the edit lands:
-  - `Split { block, rev, at, new, parent, after, kind }` cuts the block at `at` of the text of `rev`
-    and moves the words past the cut, as they stand, to the new block. What someone wrote right at
-    the cut stays before it, and a cut inside a mention falls after it.
-  - `Join { block, into }` puts the block's words, as they stand, at the end of `into`, and its
-    children last under `into`, then takes the block away. The title holds no blocks, so the children
-    of one joined into it stand first on the page. A block that is gone was joined or removed by
-    someone else: nothing is written. An `into` that is gone, or that is under the block, is refused.
-  - `RemoveAsRead { block, seq }` removes the block and what is under it as it was read at the
-    page's `seq`. Words someone wrote in it since, and blocks they put under it, keep all of it;
-    words written since in a block this op cuts or joins count where they went. A `seq` the feed no
-    longer reaches back to is refused `stale`.
+- `Split { block, rev, at, new, parent, after, kind }` cuts the block at `at` of the text of `rev` and moves the words past the cut, as they stand, to the new block. What someone wrote right at the cut stays before it, and a cut inside a mention falls after it.
+- `Join { block, into }` puts the block's words, as they stand, at the end of `into`, and its children last under `into`, then takes the block away. The title holds no blocks, so the children of one joined into it stand first on the page. A block that is gone was joined or removed by someone else: nothing is written. An `into` that is gone, or that is under the block, is refused.
+- `RemoveAsRead { block, seq }` removes the block and what is under it as it was read at the page's `seq`. Words someone wrote in it since, and blocks they put under it, keep all of it; words written since in a block this op cuts or joins count where they went. A `seq` the feed no longer reaches back to is refused `stale`.
 
-  An edit whose wish already stands (the kind it sets, the tick, a block already gone) writes nothing
-  and is not refused; its event is still told, so its sender hears it land. A block that is gone is
-  otherwise refused by its number. The feed tells a split, a join and a removal in the changes it
-  always had (`Text`, `Marked`, `Inserted`, `Moved`, `Removed`), so an app older than these edits
-  goes on reading it. `crates/app/pages/src/two_writers.rs` holds each case in both orders.
-- `WriteMarkdown { page, parent, after, tag, text }` — whoever may edit the page. Reads `text`
-  with `markdown::read`, the reader the view's paste uses too, and lands its blocks as one edit
-  under `parent` after `after`: `Insert`s (tables as their rows and cells, toggles with their
-  blocks) and a `SetChecked` for each `- [x]` to-do, through the same path, history and feed as
-  `Edit`. A `<@N>` mention shows account N's name from identity (`Get`), or N when it has none.
-  pages picks the ids, from one past the higher of `highest/` and the page's highest block, and
-  answers them in document order; markdown that reads as no blocks writes nothing. A duck:// link in
-  it is kept as ducklink spells it, however it was typed (`crates/lib/typed-link`), and so is one a
-  person types in the view: in a block's words, as a link's address, or alone in a block they embed.
-- `Reword { page, tag, changes }` — whoever may edit the page. Each change names a block, the words
-  `find` that stand there once, letter for letter, and the inline markdown `with` that takes their
-  place, so nobody who writes counts bytes: a count one off spoils a page without a refusal.
-  Words that stand twice, or not at all, are refused, and so is a `find` that takes in a part of a
-  mention. It splices no more than differs (`reword.rs`), so a mention, a style or another writer's
-  words beside the change stay; new words take the styles of the ones they replace, and a link in
-  `with` takes the place of the link there. In a block of code or raw markdown `with` is taken as it
-  is. It lands through the same path, history and feed as `Edit`, as `Text` and `Marked` changes,
-  and answers each change's whole block in markdown as it reads after it.
-- `Freeze { page, note, marks }` — whoever may edit the page. Answers the version's number.
-- `Seen { page, seq }` — any account, for its own cursor only: a lower seq leaves it, one past the
-  page's seq is refused.
-- `RemovePage { page }` — a `Shared` page's maker; a `Home(a)` page, only `a`. One they removed
-  already stays removed and nothing is refused. It writes one
-  `removed` row, that row's place in `removed-newest/` and its `alone/` row (a removal that takes the
-  page alone) and nothing else. A
-  removal from before removals took their page alone also hid each page under it, by the `parent`
-  those pages' rows were left with, which no answer names. As the workspace is told where a page
-  sat (the walk "pages in the workspace"), its parent is let go and a page hidden so gets a
-  `removed` row of its own; until then its parent hides it. The page alone leaves `Placed` and
-  `Behind` (the pages the
-  workspace files under it stay), `Page` answers null for it, `Edit` and `Freeze` on it are
-  refused, conversations is told to read the page's access again,
-  which closes its conversation to posts, and the program filling the hierarchy role is told it
-  ended, so it leaves the workspace; the entries filed under it are Ungrouped, or, under a page in a
-  Personal Workspace, take its place there and stay its owner's alone. `BringBack` undoes it,
-  and nothing is erased: blocks, threads and history still read, by whoever read the page
-  as it was removed (a page kept in a Personal Workspace, its owner alone), and the chain keeps
-  every write.
-- `CarryOn` — any account: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send
-  it. What pages walks so is `MOVES` in `src/upgrade.rs`. "pages in the workspace" registers each
-  live page with the program filling the hierarchy role, each with the pages an earlier build kept
-  under it in `tree/`, in their order (or under the parent its row names, where `tree/` never held
-  it), and lets go of what it told in the same run, so a page someone has taken out since is never put
-  back; its last run sends `RegistersAll`, so the workspace may sweep the entries of pages removed
-  before. The hierarchy that fills the role has to be one that files a page registered before (its
-  `register`, task 1352): **set hierarchy before pages**, since an older one passes the parents over
-  and they are gone. "who reads a kept page" has conversations read each kept page's access again
-  (`Retell`), since a kept page's discussion first opened under a pages build that knew no Personal
-  Workspace stays open to anyone until then. "removed pages by who may bring them back" notes in
-  `removed-newest/` what was removed before that row was kept; until it has, `Removed` leaves those out.
-  A row that stands it leaves as it is: nothing else keeps the time a page was removed at.
-- `BringBack { page }` — whoever `RemovePage` lets remove the page. It takes away what the removal
-  wrote, so the page is again all it was: blocks, history, versions, read cursors, comments and the
-  links to it, listed, found and edited as before. Whoever was told of the removal is told of the
-  return: conversations reads the page's access again, which opens its conversation, the live room
-  of a page everyone reads opens again, and the program filling the hierarchy role is told it stands
-  (its `bring_back`), which files it where it sat with the pages it held
-  (`crates/app/hierarchy/README.md`, Brought back). pages keeps no place of its own to go back to:
-  where a page sits is the workspace's alone. A page that stands stays as it is and nothing is
-  refused, so one brought back twice, or from two screens, comes back once. A page kept in someone's
-  Personal Workspace is no page at all to anyone else, in the refusal too. **Set hierarchy before
-  pages**: one that knows no `bring_back` refuses it, and the page then stays removed whole.
-- `Kept { rest }` — the program filling the hierarchy role alone. The page that `rest` names went
-  into or came out of a Personal Workspace: pages retells conversations, which reads the page's
-  access again.
-- `PrepareLive { page }` — any account that reads the page. Opens the live room `page/<id>`, where the
-  people on the page now say which block they are on: each account under `at/<its own number>/`
-  alone, all of it heard by whoever reads the page. What a track is called and what one object on
-  it holds is the contract's (`pages-contract` `presence`), so any view of a page shows the same
-  people. A view sends it when the node answers that the
-  room is not open yet, so it is sent once in a page's life. Refused for a page that is removed or
-  kept in a Personal Workspace.
-- `ShowPlace { shown }` — any person, for themselves; an agent, which nobody sees on a page, is
-  refused with whom to ask. Whether the others on a page may see which block
-  it is on, on every page; they may until it says otherwise. The account's own view keeps it (it
-  says no place while this is off), and it still sees where the others are.
-- `Handed { through }` — conversations alone. Lets go of the rows conversations took from `Held`
-  up to `through`, sends each follower it passes as a conversations `Follow`, and has
-  conversations read a page's access again once its last note is handed.
+An edit whose wish already stands writes nothing, and its event is still told, so its sender hears it land. A block that is gone is otherwise refused by its number. The feed tells a split, a join and a removal in the changes it always had (`Text`, `Marked`, `Inserted`, `Moved`, `Removed`), so an app older than these edits goes on reading it. `crates/app/pages/src/two_writers.rs` holds each case in both orders.
 
-No op registers pages with conversations as a program whose pages are discussed there: `init` does
-as pages is founded, and `upgraded` as its code changes (its hooks: `Discussable`, `MayPost`, `Label`, `Link`, its part label hook `PartLabel`, its place hook `PlaceOf`,
-its link place hook `LinkPlace`, and the hand stream while pages holds notes from before; and to the program filling the hierarchy role its keep hooks, `Alone` and `Kept`; its switches: `NotifyParent` on, so a
-block's comment leaves its bare link as an activity row in the page's conversation, and `Threads` off, so its conversations take no thread reply; the keep hooks and the pages it files follow once the program at the hierarchy role has landed, where both come together). While pages still holds notes from before, it offers conversations its history so the stream can move it. A page's
-access there: anyone reads and anyone posts on a `Shared` page, a `Home(a)` page asks `MayPost`
-(only `a`), a page in a Personal Workspace is read by its owner alone and asks `MayPost` (its
-owner alone), and a removed page is closed. `CreatePage` makes its maker a follower of the page's
-conversation.
+## What an op does beside its rows
 
-A version's `Style::Mention` marks are told to whichever program fills the `notifications` role (attribution, where a
-founding seats it; none, and no one is told), at the strength an account's act gives (alert), as
-one `Report` (object `version`
-`<page>.v<n>`, the sender left out) with reason `mention` for each account they name, in the order
-they stand; a version that mentions no one tells no one.
+- **A page made under another** is filed by hierarchy's `register_made`, as its maker's filing, in the same act: where the workspace refuses, the making goes with it. One made with no parent, or by an account of a linked network, which files nothing here, is registered for everyone and is Ungrouped. Which page sits under which is the workspace's alone: pages keeps no copy, so the two can't come apart, and a `Page`'s `parent` field is retired and null. `CreatePage` makes its maker a follower of the page's conversation.
+- **An `Embed { link, show }` block** holds one duck:// link and nothing about what it names; one whose link does not read is refused. `show` is kept and changed with `SetKind`, and the view draws every embed the same way, as a card that runs what it names when unfolded: a Grida canvas starts unfolded, anything else folded, and a link to another page is its card alone, since the app frames no view in one of the same program. An unfolded frame owns presses in its content, including Shift, and keys sent to it; the row's grip still starts block selection, and a drag from a row above goes on through the frame.
+- **A `SizedTable { aligns, widths }`** is a table whose columns were sized: each column's width in hundredths of a rem beside its alignment. Markdown writes it as the plain table it holds.
+- **An edit entry in the page's conversation.** A run that opens while the page's newest run is another's, or while the page has none, leaves one `edit` notice there, written as the editor (a conversations `Relay`) and linking `<page>/run/<n>`: one entry each time the page's editor changes.
+- **`WriteMarkdown`** reads with `markdown::read`, the reader the view's paste uses too, and lands as one `Edit` would: `Insert`s, and a `SetChecked` for each ticked to-do. It counts from one past the higher of `highest/` and the page's highest block. Markdown that reads as no blocks writes nothing. A duck:// link in it is kept as ducklink spells it, however it was typed (`crates/lib/typed-link`), and so is one a person types in the view.
+- **`Reword`** splices no more than differs (`reword.rs`), so a mention, a style or another writer's words beside the change stay, and lands through the same path, history and feed as `Edit`.
+- **Who is told of a mention.** An edit that changes the set of accounts a block's marks mention tells the notifications role (attribution, where a founding seats it) that block's whole set as one `Report` (object `block` `<page>.<block>`, revision the edit's seq), the sender left out unless the block already mentioned them. The role records only who was added or withdrawn, so a mention that stays through later edits is told once. A version's note is one `Report` (object `version` `<page>.v<n>`) for the accounts it names. Both go at the strength of an account's act (alert), and `Words` words each. Other edits wake no one.
+- **`RemovePage`** writes one `removed` row, that row's place in `removed-newest/` and its `alone/` row, and nothing else. conversations is told to read the page's access again, which closes its conversation to posts, and the program filling the hierarchy role that it ended, so it leaves the workspace; the entries filed under it are Ungrouped, or, under a page in a Personal Workspace, take its place there and stay its owner's alone. A removal from before removals took their page alone also hid each page under it, by the `parent` those pages' rows were left with. As the workspace is told where a page sat (the walk "pages in the workspace"), its parent is let go and a page hidden so gets a `removed` row of its own; until then its parent hides it.
+- **`BringBack`** takes away what the removal wrote. Whoever was told of the removal is told of the return: conversations reads the page's access again, the live room of a page everyone reads opens again, and the program filling the hierarchy role files it where it sat (its `bring_back`; `crates/app/hierarchy/README.md`, Brought back). **Set hierarchy before pages**: one that knows no `bring_back` refuses it, and the page then stays removed whole. A page kept in someone's Personal Workspace is no page at all to anyone else, in the refusal too.
+- **`PrepareLive`** opens the live room `page/<id>`: each account speaks under `at/<its own number>/` alone and all of it is heard by whoever reads the page. What a track is called and what one object on it holds is the contract's (`pages-contract` `presence`), so any view of a page shows the same people. A view sends it when the node answers that the room is not open yet, so it is sent once in a page's life.
+- **`CarryOn`** walks `MOVES` in `src/upgrade.rs` (`crates/sdk/moves`). "pages in the workspace" registers each live page with the program filling the hierarchy role, each with the pages an earlier build kept under it in `tree/`, in their order, and lets go of what it told in the same run, so a page someone has taken out since is never put back; its last run sends `RegistersAll`, so the workspace may sweep the entries of pages removed before. "who reads a kept page" has conversations read each kept page's access again (`Retell`), since a kept page's discussion first opened under a pages build that knew no Personal Workspace stays open to anyone until then. "removed pages by who may bring them back" notes in `removed-newest/` what was removed before that row was kept; until it has, `Removed` leaves those out.
 
-An `Edit` that changes the set of accounts a block's marks mention (each block it names, and every
-block under a removed one) tells the role that block's whole set as one `Report` (object
-`block` `<page>.<block>`, revision the edit's seq), the sender left out unless the block already
-mentioned them. Attribution records only who was added or withdrawn, so a mention that stays
-through later edits, moves or rebases is told once. `Words { change }` words each for the role: the
-page's title and that it mentioned them, filed under the page and opened at the block or version.
-Other edits wake no one: an agent reads
-`Behind` and `Unseen` and then sends `Seen`.
+`init` registers pages with conversations as a program whose pages are discussed there, and `upgraded` does again as its code changes: its hooks (`Discussable`, `MayPost`, `Label`, `Link`, `PartLabel`, `PlaceOf`, `LinkPlace`, `Hearing`, and the hand stream while pages holds notes from before) and its switches (`NotifyParent` on, so a block's comment leaves its bare link as an activity row in the page's conversation; `Threads` off, so its conversations take no thread reply). Its keep hooks for the program filling the hierarchy role, `Alone` and `Kept`, and the pages it files follow once that program has landed, where both come together.
 
 ## Pages kept in a Personal Workspace
 
@@ -444,473 +330,9 @@ Which account keeps a page is therefore visible to anyone; its title and text ar
 addresses, `Alone` and which op or query names which page. This is a query gate, not secrecy: a node reading the chain's blocks reads
 every page.
 
-## Queries (anyone, but a kept page's owner alone)
+## How its queries read
 
-Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
-
-- `Page { page }`, `Blocks { page, list }` (a page of block rows), `Since { page, after, limit }`
-  (feed events after a seq, or `Behind`), `Placed { place, list }` (a place's pages, each with
-  its title; a removed page is left out, so a page of answers may hold fewer than its limit and
-  still go on). `Page` answers null for a removed page.
-- `PagesOf { place, pages, list }` (the live pages given that stand in a place, in the order
-  asked, each with its title; one removed, in another place or missing is left out).
-- `Removed { account, list }` (the removed pages the account may bring back, the one removed last
-  first, each with its title and the height and time it was removed at). Anyone may ask it of any account, so
-  an agent finds what a person deleted; a page removed in a Personal Workspace is told to its owner
-  alone, and neither the rows nor the cursor say that one was left out.
-- `Titles { place, list }` (the pages of a place, the one made last first, each by its number and
-  title alone; of two made in one block the lower number first): what a reader keeping a place's
-  pages follows, since no edit under a title moves it.
-- `Search { place, text, list }` (the pages of a place holding every whitespace-separated term of
-  `text`: first those whose title holds them, `in_title`, then those with a block that holds them
-  all, with the first such block, each part newest page first). It joins one `title-word/` or
-  `word/` list per word, each skipping ahead to the furthest page any list reached, so the rarest
-  word sets the cost, and checks each candidate's text as typed. Words cut as in chat's
-  `TextSearch`: the last word may be a start, a page of answers reading some of the words that
-  begin so and `next` going on to the others (beside whole words it is joined with them where few
-  words begin so, and read for in each candidate where many do), and a script written without
-  spaces is found inside words. A page of answers ends once it has spent what one question may, and
-  before a page it can't pay for unless it began there (`words::Budget`), so it may hold fewer than
-  its limit, or none, and still go on: a reader goes on while `next` is there. A text with no word
-  is refused; a removed page is left out.
-- `LinksFound { text, page }` (the contract `store::found`): what `Search` finds in the reader's
-  `Home` and in `Shared`, as links, every page titled so in either before any that says so, the
-  latter by the block that says it with its title beside. One question spends what one search may
-  over all of it.
-- `Runs { page, list }` (the one edited last first), `Versions { page, list }` (newest first),
-  `Frozen { page, n, list }` (version n's blocks and hashes), `Shapes { hashes, list }` (the
-  shapes asked for, a page of the hashes at a time).
-- `RunHeads { page, list }` (the same runs in the same order, each with its first block and how many
-  it holds in place of them all: a run holds every block one author wrote in one go, a whole page
-  of them when it was written at once), `RunBlocks { page, run, list }` (one run's blocks, in the
-  order it first edited them, each with its shape's hash before and after).
-- `ChangedSince { page, n, list }` (the blocks that stand otherwise than version n kept them, or
-  were made since, each once with who edited it last, those of the newest run first). A freeze
-  closes every open run, so it reads the runs opened after the version and none before, whatever
-  the page holds; it reads `list.limit` of their blocks at a time, so a page of answers may hold
-  fewer than its limit and still go on. A version the page has none by is refused.
-- `Unseen { account, page, list }` (the runs edited past the account's cursor),
-  `Behind { account, place, list }` (a place's pages edited past it; a page of the place is read
-  at a time, so a page of answers may hold fewer than its limit and still go on).
-- For conversations: `Discussable { kind, id }` (a page's access, null for no such page),
-  `MayPost { kind, id, sender }`, `Label { kind, id }` (what a page, or an object pages tells
-  attribution about, is called and where it opens: a `page` `<page>` reads as its title and
-  `[page]`, a `block` `<page>.<block>` as its page's title and `[page, block]`, a `version`
-  `<page>.v<n>` as its page's title and `[page, v, n]`; null for a removed or missing page), `Link { tail }` (the page a page link's tail `<page>` names, so a link to a page
-  names its conversation), `LinkPlace { tail }` (the conversation place a tail names, read from
-  the tail alone: `<page>` the page's own conversation, `<page>/<block>` and
-  `<page>/<block>/comments` the page's `[block:<id>]` part, so whoever waits on a link to a block hears that block; null for a
-  version or a run), `PartLabel { kind, id, anchor }` (a block `[block:<id>]` of a live
-  page: its first line and its link path `[page, block, comments]`, which opens that block's
-  comments; null for a removed page or block or any
-  other part), `PlaceOf { kind, id }` (where an object pages tells attribution about is
-  discussed: a page and a version at the page's own conversation, a block `<page>.<block>` at the
-  page's `[block:<id>]` part, so an agent a block's mention woke shows as working beside that
-  block; null for a removed or missing page or block), `Held { limit }` (the next rows of the hand stream) and
-  `Holds { message_id }` (whether a note by that message id has not been handed yet).
-- `Editing { page, list }` (in block order, each block an open run holds with that run's
-  author, however long ago its last edit was: a run says which edits belong together, never that
-  its author is at work now, which only `Presence`'s tracks say of a person). `EditingOf { page, blocks,
-  list }` answers the same for the blocks given, in the order asked, leaving out one no open run
-  holds: what a reader asks of a few blocks alone.
-- `BlockRuns { page, block, list }` (the runs that edited one block, the one opened last first,
-  each with only that block's shape before and after and the seq of its last edit to it),
-  `Authors { page, list }` (each block's authors in block order, each with the seq of its last
-  edit to the block and its run), `Cursor { account, page }` (the seq the account has read the
-  page through, 0 when never).
-
-- `Presence { page, account }`: the live room where the people on the page now say which block they
-  are on, and whether `account` lets the others see its own; null for a page that is missing,
-  removed or kept in a Personal Workspace. Who is on the page is only ever in that room's tracks,
-  each up while its person has the page on screen, so nothing of it is on chain and none of it is
-  answered here.
-
-Cursors are on chain, so who has read which page through which seq is public.
-
-`LinkPreviews { paths, page }` answers the link_previews contract (`store::labels`): a page link
-(`[page]`, `[page, block]`, a block's comments `[page, block, comments]` or a version's
-`[page, v, n]`) reads as what the page is called (`called`), and a removed or missing page as null.
-
-## A page nobody has written in
-
-A page just made has an empty title and opens with the keyboard in it, so whatever is typed there is
-the title. `Untitled` is the hint of the empty field and what such a page is called wherever it is
-named: its pane, the lists, the pages `[[` offers and the link it writes, a frozen version of it, its
-conversation, a notice. The contract's `called` says so for every one of them, and a title of nothing
-but spaces is no title. A page somebody titled `Untitled` keeps that word as its title. Enter in a
-title goes on under it. The bar that turns and marks chosen words stands over a block's words and
-never over the title's: a title is the one block that takes no other kind.
-
-While a page holds nothing but its title and empty lines and nobody commented on it or on a block of
-it, the view offers under them to have an agent write it (`crates/app/pages-view/src/offer.rs`): the
-first agent harness's `Askable` lists for the reader, by face and name, then a few jobs and the
-reader's own words. A job goes out as the reader's own comment on the page (conversations
-`PostText`) that names the agent, and Discussion opens on it. That comment is what ends the offer,
-for every reader, once the page hears it: pages keeps nothing of the offer, and the view holds the
-job only until then, so a page says one job at a time. The agent goes on from there as from any
-comment, and whatever more is wanted is said in the comments. Own words open Discussion with the
-keyboard in its composer and a line that says to name the agent, since a comment that names nobody
-calls no agent to a page none has spoken on.
-
-The offer asks pages' own `Discussable` and stands only where anyone may read and post: an agent
-writes on nobody's `Home` page and reads no page kept in a Personal Workspace. Where no agent answers
-the reader there is no offer. So the app's New and the phone's + make a `Shared` page, which people
-and agents write together, and a `Home` page is made with the + beside Mine.
-
-## In a link's card
-
-The card's own line says the page's title and a press on it opens the page, so in one (`view::Given::inline`)
-pages-view draws the page's words to read and nothing of the screen around them (`card.rs`). They are drawn as
-a version's are (`frozen::lines`, `ui::history::to_read`) and never with the editor, so nothing is written, ticked
-or commented there and no menu opens. A picture is drawn as on the page, and an embed is its link. The list is
-as tall as its lines up to what the card gives it (`ListSizingBehavior::Infer`) and scrolls past that; an edit
-that lands changes its lines alone and leaves the reader where they were (`Rows`). The link of a block opens at the
-line that holds it. The link of a comment (`Target::Message`) shows that comment alone, as conversations draws
-it, and the link of a version or an edit the page's history with no Freeze and no bar over it. Whatever is
-pressed, a link to this same page too, opens in the app, for nothing leads back in a card. Until the host has
-said what frames the view (`Pages::framing_heard`) it draws nothing, and neither until the page and all that is
-drawn of it are read (`Pages::settle_opening`), so the card opens once and never shows the list of pages; a page
-that is refused or gone says so at once.
-
-## Opening a comment
-
-A conversation link naming a message opens Discussion at that message. For a block comment,
-including one opened from a notification, the view selects the requested sequence in the
-block's `MessagesAroundAt` result. It uses that message's ID to find the corresponding
-activity in the page conversation (`MessageById`). A page and its parts share a sequence
-space, but a comment and the activity quoting it are distinct messages. Both links target
-the activity's sequence in Discussion.
-This path needs no live block. The quotation in Discussion still opens the block and its
-comment box through the block's comments link, which names no message.
-
-A comment box the reader opens at its block (the lane's control, the toolbar or the shortcut)
-asks its conversation for the keyboard (`conversations_contract::frame::Given { compose }`), so the
-reader writes at once. One opened by a link, a notification's included, or by a comment that just
-rose is opened to be read and asks for nothing. A box closed leaves its block in hand, with the
-caret in its words, a cell's in that cell, under a pointer and with the keyboard down under a finger.
-
-Where the page itself brings the keys to words, nothing stays chosen there
-(`Doc::chooses_no_more`): a box closed, a link or a line of History that leads to a block, find
-closed, an arrow from the words beside, a step to the row under. What was chosen in them once is not
-seen as the reader comes back, and the first letter typed would take it away. What goes on with the
-words chosen, such as a mark, a link or an undo, keeps them chosen.
-
-Under a finger a block with no comments shows the control to start one while it is the block in
-hand: the one the last press landed on, its own control being part of the block wherever it is
-drawn. Where the page's margins have no room for faces, as on a phone, only a block that takes no
-caret does (an embed, a picture, a divider, a drawn code block): a control that came beside pressed
-words would wrap them anew under the finger, and the bar under the page has Comment for the block
-that holds the caret. The page hears each press before the block under it does, so it lets the block
-in hand go only as a press that no block heard comes up, never as it goes down: the control being
-pressed would be taken away under the finger, and its click lost.
-
-A box that opens stands in sight (`crates/app/pages-view/src/sight.rs`). The app tells the page where
-its paper is and where the block's line and its box are, and the page moves by what the paper
-hides of the box's foot, where the composer is, as the box opens, as it grows with what it holds,
-and as the paper gets shorter over a keyboard. The app tells places in the drawing itself and where
-the list stands only after it, so the page moves by places told while the list stood still, and asks
-for them once more when it was turned to the block first. A box the reader scrolls out of sight is
-left there, and one a return to a visit opens again leaves the page where the reader stood.
-
-## What just happened to a page
-
-What others do to an open page shows once where it happens and rests (`crates/app/pages-view/src/fresh.rs`,
-`ui/fresh.rs`). Another account's edit, heard on the page's feed, lights its line under the editor's
-name and clears; a to-do it ticks is struck and slides instead (below, "What a tick does"), and an
-item numbered again as its list counts on is no line written in. A comment
-newer than those the page opened on (conversations' `Quotes`) rises by its block's comment mark: the
-face and name of who said it and how it opens, which is its paragraphs up to the first list, code or
-table, cut between words, without the reader's own name where it begins by calling them. It stands
-over the lines above the mark, or in the margin where the margin holds it, for as long as its words
-take to read, and folds into the mark; a press opens the comments to be read. A ring beside the
-title shows how many of the page's to-dos are done and sweeps on as one is turned, the reader's own
-too; a page with no to-do has none. Only a line in view is told, and one that leaves view is
-forgotten, so scrolling back plays nothing again. The reader's own edits and comments are not told,
-and neither is a comment on a block whose comments are open.
-
-## What its view keeps until it is answered
-
-The view holds what is typed by account and page (`crates/app/pages-view/src/unsent.rs`), whether the page is open or was
-left. One edit is out at a time and what was typed after it goes next. Refused, the words stay in
-the page. Where the page has moved since the edit was made, it is made again of the page as it now
-is and sent by itself; where it has not, the reason is shown beside the words until the next save,
-and a reader who has left is told on whatever is open, for as long as those words are not saved and their
-page is not open (`Pages::left_unsaved`). A page that is only read sends nothing.
-
-What stands is held as what happened (`Saving`), and said as it is drawn, so it follows its reader's language: a reason
-the view found itself is a `Loss`, and only a refusal of the program's is held as its words. A record on the device
-keeps it so too, which is why a new state goes last in the enum: a record an older view wrote is still read.
-
-### Someone else's edit, and mine not sent yet
-
-What the screen shows is what was heard, with this view's own edits played over it by the program's
-rules (`crates/app/pages-view/src/replay.rs`). Every change heard is taken in that one way, whatever
-the reader was doing: their words are carried to where the ones around them went, into the block
-theirs was joined to or cut into. A block someone removes while the reader has unsent words in it, or
-has put a block under it, stays on their page whole and goes back with the next save. A block the
-reader removed stays when someone has written in it since.
-
-What is sent is the difference between the page shown and the page heard (`sync.rs`), and in a text
-only the places that differ (`splices.rs`), so words the reader left alone are in no edit. A cut and a
-join can't be told from a difference: each is kept as the key that made it is pressed, with what was
-typed before it, until it lands, and over a restart. An edit can name a place only in words the page
-has had, so what follows a cut in the same block goes with the save after it.
-
-A block's field is the host's while someone types in it (`crates/app/pages-view/src/hand.rs`). It is
-asked for the words others wrote and never made anew, so the caret, a half-composed letter and what
-can be undone stay; the page holds the asked words at once and what is typed before the field
-answers is carried over them. Each place somebody else wrote at goes in as theirs
-(`TextField::take_in`), so the reader's undo takes back what the reader wrote and nothing of theirs;
-an app from before that is asked with one `replace`, which undo there takes back. What the view
-edits for the reader (a cut line, a paste) is a `replace`, a step of the undo that field keeps. A
-field the host may not have, one nobody has typed in or drawn elsewhere than before, is made anew
-over the words, and so is one whose own undo is not to go on (below). A table's cells are
-held as blocks are, by their own block's id, so a line put above leaves the reader's keys in their
-cell. Where the block the reader types in is joined into another or drawn in another place, the
-caret goes with its words.
-
-The page goes by which words have the caret in what follows it: a pressed box gives the keys back to
-them, a menu opens at them. It learns that from their field, which tells where the caret moved, and
-from the keys coming to the box around the words (`Pages::came_to_words`), since a press that puts the
-caret where it already stood moves nothing.
-
-What floats at words, the bar over chosen ones, a link's chip and a menu, stands only while the
-person is at them (`Focus::is_at_the_words_of`): the keys are in the words or in what floats there. The
-app tells of the keys coming to a block's line and leaving it, so the bar goes as they go to a side of
-the page, to the block's comments or to another pane, and is back with them. That is another fact than
-whose words the caret is in, which outlives an app that lies behind another: a block that joins
-another meanwhile still takes the caret along. A mark's button on the bar, and on the one over the
-keyboard, stands lit while all the words chosen have its mark, which is when a press takes it off.
-
-A block whose kind shows no words (a divider, a table) keeps none: turned into one, its words go to a
-paragraph right below it, and words this view's edit lands in one go there too. What a block holds is
-drawn under it whatever its kind, unless it is a toggle its reader has folded.
-
-**Whose a toggle's fold is.** The page keeps how a toggle starts (`Toggle { open }`), and each reader
-folds and unfolds it for themselves: reading a page writes nothing in it, leaves no run in its history
-and moves nothing under another reader. The view keeps what a reader pressed as long as it is open,
-over pages left and opened again (`Doc::unfolded`). One made here starts folded for who reads the
-page and stands unfolded for its writer, who goes on writing in it. What leads to a block inside a
-folded one, a link, a comment or a word that find steps to, unfolds it (`Doc::unfold_to`).
-
-**Where a page stands when a link leads to a block of it.** One opened by that link opens with the
-block's line at its top: nothing of the page was in sight before, so there is no place to keep
-(`Listed::lay`). In a page shown already the list moves no further than it must to show the block,
-and the caret goes to it. Under a finger the keyboard stays down, since the link was followed to read
-and the keyboard would cover half of the page; no caret then tells which block was meant, so its line
-stands at the top there too (`Pages::reveal_block`).
-
-New blocks take numbers far apart (`blocks.rs`, `mint`), as `WriteMarkdown` and an agent count up from
-the page's highest one and would otherwise take the next of this view's.
-
-Each page with something unsent also lies in a record on the device
-(`crates/app/pages-view/src/records.rs`, over the view crate's `Slots`) from the first letter until
-nothing of it is unsent, a page of a Personal Workspace too. It lies in parts: the words not sent
-yet, and the page they were written on in pieces of up to 64 blocks
-(`crates/app/pages-view/src/pieces.rs`), so a letter writes those words and the one piece it moved,
-whatever the page holds. The pieces stay for as long as the page is open, since a pause in typing
-would otherwise write the whole page again. The next Pages pane goes on with what a closed pane or
-the app's last run left there: it shows the words, merges them with the page as it is now and saves
-them.
-
-An edit the view never heard the end of is looked for before it is sent again. Its tag is its name
-in the feed, but the program refuses no tag it has seen, so an edit that is not in the feed goes
-again only once no block can carry the first: `KEPT_FOR_THE_FRAME_ANCHOR_WINDOW` blocks after the
-first one the view hears. Where the feed no longer reaches back that far, the page itself tells
-(`Sync::fate`). An edit lands whole or not at all, so one block it touched decides: at the revision
-it was sent from, the edit never landed; standing as the edit left it, it landed. Where someone
-changed those same blocks since, nothing tells. The words then stay on the page unsent, with the
-reason, until the reader saves them.
-
-Every other op the view sends (a page made, moved or deleted, a version, one's own place shown or
-hidden) is told by its end (`Host::ended`): where the node gave no answer, the view waits until a
-block is found to have carried the op or none can any more, and says which. Until then the page
-being deleted or frozen shows it is on its way, also when its reader comes back to it, and **New
-page** waits. A page made after its maker went elsewhere is not opened over what she reads.
-
-A page deleted leaves the screen, and a line over the list says so with **Undo delete**, which brings
-it back and opens it (`crates/app/pages-view/src/removed.rs`). The line goes by itself once there was
-time to read it, and at once where its reader opens a page or puts it away: the page still waits in
-**Deleted pages**, folded, after Shared and Mine and under what a search found, and only where there is
-one to bring back. A page brought back from there opens when that is asked, since several may be
-wanted. Where a page was open as it went, or a link opened Pages at it while it was gone, it stands
-again by itself once it is back; one asked for from the list only says there that it is gone. What was
-typed in a page as it went goes out once, looked for first as any edit whose end was not heard.
-
-A page asked for is read while the one on the screen stays whole. As it opens, all that was of the
-one before goes with it (`crates/app/pages-view/src/open_page.rs`): what was found, selected or
-half asked for, and its reads still on their way. Its unsent words alone are kept.
-
-A sub-page picked in a page is linked there at once and made by the edit that first saves the link:
-the `CreatePage` and the `Edit` go as one `op.bulk` (`crates/app/pages-view/src/sub_page.rs`). Both are kept or neither,
-a refusal is the edit's, and a link taken out before it was saved makes no page. A network that runs no bulk yet
-(`view::bulk`) takes the two in turn. Where the `Edit` is refused there after the page was made, the page stands under
-its parent, and the next edit links that page: its number is the view's own, so `already_exists` is the page made before.
-
-### Pictures put in a page
-
-A picture's place is a block of the page from the start: an `Image` with no address, named as its file
-is. The page alone holds that place, so whoever moves it, writes around it or deletes it does what
-they do to any block, and what went wrong with a picture leaves a place to choose another in, never a
-picture that does not open. A file picked from the `/` menu, pasted, or let go over a line goes these
-steps (`crates/app/pages-view/src/pictures.rs`):
-
-1. Its first bytes say whether it is a picture the page draws. One that is not is named over the page,
-   and the others go on without it. No place is set down before that, nor before a picker is
-   answered, so one closed without a choice leaves nothing.
-2. Its place is set down: where the caret was as it was asked for, with a line under it to go on in;
-   under the line it was let go over, the writer staying where they are; or at the page's end where
-   that line went meanwhile. A page left by then takes none, which is said over whatever is open.
-3. Its bytes go to the network (`op.put`), the place showing the picture as the host gave it under a
-   ring of how much is up.
-4. Once pages holds the place, files takes the picture at `/pages/<page>/<a number of its own>/<its
-   name>` (`FILES_ROOT`), and the block takes that path for its address. Where pages did not take the
-   place, the picture stops there.
-
-A place deleted, or given another kind, before step 4 ends what goes up to it. So a picture taken out
-again, or one whose place pages refused, never comes to be in files, which everyone reads. Once files
-is asked nothing calls that back: where the place went meanwhile the file is removed by a second
-commit. A page left goes on taking its pictures: it is kept like one with an edit unanswered. One that
-does not go up says why in its place, with **Choose a picture** beside it, or on whatever is open where
-the page was left. The address is no act of the writer's, so it is no step of the ones below: each step
-that knew the place empty is told what stands in it (`Past::filled`), and taking back and making again
-never bring back an empty one.
-
-**A page only some may open takes no picture yet**, and says so. files hands a file to whoever asks for
-it and has no way yet to keep one to a page's readers, so a picture of a Personal Workspace's page
-would be everyone's. The view goes by the page's own `Discussable`, which it reads again as it moves
-and which the offer on an empty page goes by too: before a picker opens, once the files are seen, and
-right before step 4, as the page may be kept from others while a picture goes up.
-A page in another account's home takes none from anyone else, since pages would refuse its place, and
-that is said before a picker opens too (`Doc::is_anothers`). What is said of the page open goes as that
-page is left (`OpenPage::said`); what is said over another names what it speaks of (`Pages::note`).
-
-Words pasted win over a picture that came with them, since a sheet or a document copies its words with
-a picture of themselves. Where the text only names the files, as a file manager's does, the pictures
-are what was copied (`file_reads::picked::only_names`).
-
-### Taking back what was done
-
-⌘Z takes back the newest thing this writer did to the page, whatever it was: letters typed, blocks
-deleted or moved, a line cut or joined, a paste, a mark, a tick, a block turned into another kind.
-⌘⇧Z makes it again. `crates/app/pages-view/src/doc/past.rs` keeps the steps for as long as the page
-is open, up to 500 of them. Every edit a person makes goes through `Pages::edited`, and a step is
-what the page showed before it and after it, so a new kind of edit is taken back with nothing more
-written for it. An edit made elsewhere, by an agent or on another screen, is no step here.
-
-A field has an undo of its own, which the host keeps and a view can neither read nor hear the key of
-until nothing is left in it. So one field at a time may hold the newest steps, the ones its undo
-knows: what was typed in it, and what a `replace` put in it. The page keeps the same steps beside
-it. A change the field says came of its undo is matched with them by its words, and the block's
-kind, which the field knows nothing of, goes with them. As a step is made anywhere else, in more
-than that one block, or in that field by what its undo does not know (a mark), the field is made
-anew, so its undo is empty and the key comes up to the page. It is made anew too once its words
-would no longer tell a step taken back from one made again (`Past::cannot_tell`): `- ` typed, made a
-bullet and taken back leaves an empty line both ways. Text and blocks go back in one order that way.
-Letters typed one after another are a step for each word once the page holds them, and as many as the
-host joined while the field does.
-
-A step is taken back over what others wrote since, by the rules their edits are taken in with
-(`replay.rs`), but for one: a block they took out stays out, with whatever was done in it, where
-letters being typed in it would put it back (`Missing`). Their words stand, and a step that would
-change nothing any more is passed over. A cell's column is its place in its row and has no id, so
-what gives a table a row back, or gives or takes a column, goes back only while the table has the
-columns it had then, and for a column its rows and the words in the cells that go (`doc/grid.rs`);
-else that step is passed over too, since its words would stand under another column. A block that
-comes back has the id it had, so its comments and the links to it go on. The blocks that came back
-are chosen and brought in view; otherwise the caret goes to the words that changed. What floats over
-the page with a field of its own, a link's address or a comment, keeps these keys to itself
-(`consumes_keys`). A soft keyboard has no ⌘Z, so under a finger the bar over it has an Undo.
-
-## What a tick does
-
-The pages view sends a to-do that is ticked to the end of its run (the to-dos of one depth that
-follow one another, with what is under them), and what is under it goes along; one that is no longer
-done goes back above the row it stood before while that is open, else above the first finished one
-(`crates/app/pages-view/src/todos.rs`). It sends that `Move` beside the `SetChecked`, so everyone
-reads one order. pages itself moves nothing: a `SetChecked` alone leaves its block where it is. The
-reader who finished it feels it (`Haptic::Done`), and one they take back touches as any box does; a
-tick someone else made is seen and not felt.
-
-A box, like the fold of a toggle or of an embed, takes the keyboard as a mouse presses it. Whoever was
-writing in the page as that press began goes on in the same words once it is done, the page staying where it
-is; one who came to the box by Tab stays on it, so Space takes the tick back
-(`crates/app/pages-view/src/focus.rs`).
-
-The app slides what moves within one line of a list, never the lines themselves, so the view turns a
-move of lines into one within each of them (`crates/app/pages-view/src/slides.rs`):
-
-1. The lines stay in their old order while the app tells where the ones at the ends of the move
-   stand. It tells the paper's place last, so a line it has not told by then is out of view.
-2. They are laid in their new order, each set back to where it stood.
-3. They are let go: each belongs where it is laid, and slides there. The app starts a slide in the
-   drawing after the one it saw the move in, so the motion stays on for those two and no longer, or
-   a pane pulled narrower would play it.
-
-Only the lines in view and as many below them are drawn for a slide, however long the run is. A line
-whose new place is out of view leaves over the paper, as a copy whose box still unticks it. One that
-goes to or from above the view changes places at once. A scroll, or lines that move for anything
-else, ends the slide with every line where it belongs.
-
-## Code blocks that draw
-
-A `Code` block whose language is `mermaid` or `json-render` is stored as its source, as any
-code is, and the program judges none of it. The view draws it as the picture it writes
-(`crates/sdk/fence-view`), with a switch to the source. The source stands while the caret is in it,
-and where it does not read, with the reason under it. The ops a reader settled on a screen stay on
-their device as marks, never their words, under `reader/<account>/fences-settled/marks`.
-
-## What its view reads again
-
-The pages view (`crates/app/pages-view`) reads its side a level at a time, and only while the side
-shows. A place's top is its pages by number and title (`Titles`), the newest first, a hundred at a
-time, less those the hierarchy program's `Where` puts under a page; the level under an unfolded page
-is that program's `Level`, titled by `LinkPreviews`, and `Holds` says which pages unfold. "Show more
-pages" reads the rest of a level. A page opened by its link is unfolded to by the pages `Trails`
-names above it. A page let go elsewhere in the side is filed there with that program's `FileKept`,
-or taken to the top with `UnfileKept`, so a drop never shows a page of a Personal Workspace to
-others: it goes back with the reason, or to the top of that workspace. It stands where it was let go
-until the levels it left and joined are read again: under a page that is the place it was given, and
-at the top, which nobody orders by hand, the place its making gives it. An edit to a page's blocks
-leaves those answers as they were, to the byte, so nothing is sent or drawn for an edit of another
-page. On a network with no hierarchy every page is listed at the top. After the places come the pages
-the reader may bring back (`Removed`), twenty at a time. What was on the screen as a
-page was asked for, the side or another page, stays there until that page is read; one opened by its
-address with nothing on the screen yet stands as shapes of a title and its lines, under its title
-where that is known.
-The sidebar notifier reads the first pages of a place, as many as the widest list open shows, and
-the title of each page asked for; one the reader does not have, deleted or kept by another, it tells
-ended (`notify.endings`), so it leaves the sidebar. A `[[` menu lists the newest pages of the
-places, then the ones `Search` finds by title, and an `@` menu the people identity finds by name;
-every other name drawn is asked of identity for the accounts drawn alone. Of the open page the view
-keeps its row (`Page`), which says that it moved, that it was deleted or that this account may no
-longer read it; its pictures, each on its file, so one replaced is drawn anew; the comment counts of
-its blocks (conversations `Parts`), whether anyone commented on the page itself (`Started`, since
-`Parts` lists no page's own conversation) and who works for each block (harness `MarksInParts`).
-While an agent's mark at a block runs a tool of the kind that looks, a soft light passes over the
-block: it says that the block is read, never which line. Each stands on the node, which answers
-again as a block moves the answer, wherever the answering program keeps it: the view names no table.
-A block's commenters, the first page of conversations' `Writers`, are read as the block nears the
-screen, and again when that block's comments move.
-
-The History side reads the page's runs by their heads (`RunHeads`), the blocks of the run opened as
-far as it is scrolled (`RunBlocks`) and, while a version is compared with, who changed each block
-since (`ChangedSince`). A block of a run is one text, so it wraps in a narrow side: what was cut and
-what was written in it, or what kind of block it is where it never held a word. A line whose block is
-still in the page leads to it, as a link to the block does; on a phone the sheet goes first, since it
-lies over the page. A version opened is
-the document it was (`crates/app/pages-view/src/frozen.rs`): its blocks become the `markdown`
-crate's, a toggle standing unfolded as a list item with what it holds under it, an embed as a link
-that says where it leads. It takes the list's place once it is read, its button busy until then; one
-refused says why under its line in the list, until View is pressed again, which asks again, or
-another version is viewed. A version compared with says under its line how many
-blocks changed since, since the marks on the page may be under the phone's sheet, in a folded toggle or
-none at all. `ChangedSince` leaves out blocks that are gone, so `Nothing has changed since v1` is said
-only where no run wrote after the version. A version asked for is frozen as soon as the list has it,
-which may be before its op's own end is told.
-
-A line of the page is drawn again only when what it is drawn from moved, so a letter, a scroll or
-an edit that arrives costs what is on screen and never what the page holds.
-`crates/app/pages-view/src/ui/reads.rs` names all a line is drawn from. What a line newly reads of
-the view is named there too: a debug build draws each line that stands once more and fails where it
-would now read otherwise.
+- **`Search`** joins one `title-word/` or `word/` list per word, each skipping ahead to the furthest page any list reached, so the rarest word sets the cost, and checks each candidate's text as typed. Words are cut as chat's search cuts them. A last word that begins many reads some of them for each page of answers; beside whole words it is joined with them where few words begin so, and read for in each candidate where many do. A page of answers ends once it has spent what one question may, and before a page it can't pay for unless it began there (`words::Budget`). `LinksFound` (the contract `store::found`) spends as much as one search over the reader's `Home` and `Shared` together.
+- **`ChangedSince`** reads the runs opened after the version and none before, whatever the page holds, since a freeze closes every open run.
+- **`Titles`** is what a reader keeping a place's pages follows: no edit under a title moves its answer.
+- **`Removed`** tells a page removed in a Personal Workspace to its owner alone, and neither the rows nor the cursor say that one was left out.

@@ -85,7 +85,10 @@ fn an_account_picked_gets_the_value_with_nobody_asked_and_the_owners_own_device_
     let host = world();
     unshared(&host);
     let refused = asks_as(&host, KEVIN, PHONE).unwrap_err();
-    assert_eq!(refused.message, "account 66 may not read this secret");
+    assert_eq!(
+        refused.message,
+        "account 66 may not read this secret: its maker lets an account read it with Offer"
+    );
     let_in(&host, &[KEVIN]);
     assert!(may_read(&host, KEVIN) & may_read(&host, ORTHORY));
     assert!(!may_read(&host, STRANGER));
@@ -210,7 +213,10 @@ fn an_accounts_asks_past_a_page_go_a_page_a_run_and_meanwhile_none_is_answered()
     let_out(&host, KEVIN);
     assert_eq!(BEHIND.all(&host.query(env())).unwrap().len(), 1);
     let refused = by_node(&host, VAULT, answer(55)).unwrap_err();
-    assert_eq!(refused.message, "account 66 may not read this secret");
+    assert_eq!(
+        refused.message,
+        "account 66 may not read this secret: its maker lets an account read it with Offer"
+    );
     by(&host, STRANGER, follow()).unwrap();
     assert_eq!(asks(&host), []);
     assert!(BEHIND.all(&host.query(env())).unwrap().is_empty());
@@ -254,9 +260,15 @@ fn a_policy_that_stops_admitting_ends_an_ask_it_had_let_through() {
     by(&host, ORTHORY, Op::Approve { id: 0 }).unwrap();
     WORLD.with_borrow_mut(|world| world.admitted.retain(|(_, account)| *account != CHIEF));
     let refused = by(&host, ORTHORY, Op::Approve { id: 1 }).unwrap_err();
-    assert_eq!(refused.message, "account 17 may not read this secret");
+    assert_eq!(
+        refused.message,
+        "account 17 may not read this secret: its maker lets an account read it with Offer"
+    );
     let refused = by_node(&host, VAULT, answer(0)).unwrap_err();
-    assert_eq!(refused.message, "account 17 may not read this secret");
+    assert_eq!(
+        refused.message,
+        "account 17 may not read this secret: its maker lets an account read it with Offer"
+    );
     let why = refused.message;
     by_node(&host, VAULT, Op::Unanswerable { id: 0, why }).unwrap();
     assert!(matches!(state(&host, 0), AskState::Failed { .. }));

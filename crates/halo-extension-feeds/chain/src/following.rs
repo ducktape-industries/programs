@@ -48,7 +48,7 @@ fn read_from(feed: &Feed) -> Result<&Address, Error> {
     match &feed.source {
         Source::Read(address) => Ok(address),
         Source::Brought => Err(wrong_state(format!(
-            "account {} brings what comes to feed {}, and no computer reads it",
+            "account {} brings what comes to feed {}, and no computer reads it: Try opens one that a computer reads",
             feed.by, feed.id
         ))),
     }
@@ -107,7 +107,10 @@ pub(crate) fn confirm(
     let mut feed = feed(ctx, id)?;
     let is_asked = feed.state == State::Asked;
     let Source::Read(address) = &mut feed.source else {
-        return Err(wrong_state(format!("feed {id} has nothing to confirm")));
+        return Err(wrong_state(format!(
+            "account {} brings what comes to feed {id}, so it is followed already and has no sample to confirm",
+            feed.by
+        )));
     };
     let Some(recipe) = address.recipe.as_mut().filter(|_| is_asked) else {
         return Err(wrong_state(format!(

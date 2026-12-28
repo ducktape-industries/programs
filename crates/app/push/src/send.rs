@@ -17,12 +17,10 @@ const THE_BATCH_ON_ITS_WAY_OUT: &[u8] = b"batch";
 pub(crate) fn sending(ctx: &ExecCtx) -> Result<Routed, Error> {
     let route = ROUTED
         .get(ctx)?
-        .ok_or_else(|| unauthorized("this network has no push sender"))?;
+        .ok_or_else(|| unauthorized("phone notices are off here: SetRoute turns them on"))?;
     let signer = ctx.env().signer()?;
     if signer != route.key {
-        return Err(unauthorized(
-            "only the sending node hands the relay a batch",
-        ));
+        return Err(unauthorized("only the computer Routed names sends this"));
     }
     Ok(route)
 }

@@ -71,7 +71,9 @@ fn managed(ctx: &QueryCtx, number: AccountNumber) -> Result<(AccountNumber, bool
         Control::Program {
             manager, script, ..
         } => Ok((manager, runs(ctx, script.as_ref()))),
-        _ => Err(invalid(format!("account {number} is no agent account"))),
+        _ => Err(invalid(format!(
+            "account {number} is no agent account: Connected lists the ones a person connected"
+        ))),
     }
 }
 
@@ -568,13 +570,13 @@ fn reused(
     let (manager, runs) = managed(ctx, number)?;
     if manager != user {
         return Err(unauthorized(format!(
-            "account {user} does not manage agent account {number}"
+            "account {user} does not manage agent account {number}: start again from your agent product and pick one of yours"
         )));
     }
     match runs {
         true => Ok(number),
         false => Err(invalid(format!(
-            "agent account {number}'s script does not call connect"
+            "agent account {number}'s script does not call connect, so no product works as it: start again from your agent product under a new name"
         ))),
     }
 }

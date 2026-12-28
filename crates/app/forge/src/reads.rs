@@ -88,7 +88,7 @@ impl Reading<'_> {
         }
         let entry = self
             .result(gitcore::walk::tree_at_path(&self.store, &root, path))?
-            .ok_or_else(|| not_found("no entry at this path"))?;
+            .ok_or_else(|| not_found("nothing stands at this path in that commit: forge_find lists the paths that start with a prefix"))?;
         if entry.mode != Mode::Directory {
             return Err(invalid("tree path names a directory"));
         }

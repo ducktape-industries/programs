@@ -1,8 +1,72 @@
 # sidebar
 
-The app's global sidebar. The `ducktape-industries/sidebar` program keeps nothing on chain: it takes no op and answers
-no query. It exists so its view rides its code and the network's `sidebar` role can name it
-(`Program::FILLS`). The view is `crates/app/sidebar-view`.
+The sidebar is the app's own list of a network, and the first thing a person sees of it. It holds nothing itself: it
+draws what the other programs answer, for the one person looking. How they arranged it is theirs alone, sealed to
+their devices and the same on each of them. So for somebody's sidebar you are a guide and not a hand, but what you do
+elsewhere changes what they see in it.
+
+## Where things are
+
+From the top down, on a computer; on a phone the dock switches between Desk, Workspace and Resources.
+
+| Part | What is in it | What puts something there |
+|---|---|---|
+| Now | the last three things others did here | anything anyone does that this person may see |
+| What waits on you | questions, and requests to sign, only this person can answer | approvals, task and any program that keeps such a list |
+| Desk | what this person opened, starred or was told of | opening it, a mention, a direct message, a request |
+| Workspace | the network's folders with the rooms, pages and tasks filed in them, the same for everybody, and this person's direct messages | filing it in hierarchy |
+| Resources | every app that has a screen here, with a word on how each stands | adding the program |
+
+What people ask most:
+
+- *"I can't find the page you made."* It is filed nowhere, or they never opened it. File it in Workspace, and give
+  them its link.
+- *"How do I keep it there?"* The star on its row. × takes a row off Desk and closes it; the thing itself stays.
+  Clear takes off every row without a star, and nothing brings those back.
+- *"My Desk is a mess."* Tidy, beside Clear, asks an agent they pick to group the rows and take some off, in their own
+  words if they give any, and Undo puts it back. A row's menu (right click, or a long press) has Put in a group.
+- *"Where did that room go?"* It was archived, most likely: that takes a room out of the lists and out of search, and
+  only a starred row of it stays. chat's `SetChannelArchived` brings it back.
+- *"How do I search?"* ⌘K on a Mac, the magnifier beside a place's name on a phone. It finds things by name and by what
+  they say.
+
+## Put something in front of somebody
+
+File what should last: a page or a room in the Workspace folder it belongs to is found by everyone, next month too.
+Mention the person for what they should see today: it lights a row on their Desk, and a phone (attribution's
+`## Reach a person who is away`). Doing both for every small thing teaches people to ignore the second.
+
+You can't read somebody's Desk, star a row, or tell what they have seen there.
+
+## Have your program show here
+
+A program you write shows up by what it answers. None of this is registered with the sidebar, which knows no program by
+name.
+
+| What a person gets | What the program answers |
+|---|---|
+| finds its things in search | the query `links_found` |
+| sees a name, not a bare link, for its things | `link_previews` |
+| sees in Resources how it stands | `link_glances`, for the program's own address |
+| gets its questions in what waits on them | a list registered with attribution (`RegisterAsks`) |
+| finds a row on Desk when it concerns them | a notice through attribution (`ReportWorded`) |
+
+An app in Resources is a program whose view has a screen of its own.
+
+When a view stops, the app offers to report it, and the sidebar posts that report where profile's `reports` entry links
+to, or in the one open room named `qa`. A network with neither has nowhere for it, so set `reports` early.
+
+Another sidebar altogether is a program of yours in the `sidebar` role, with a view that sits in the app's sidebar slot.
+
+## Links
+
+The sidebar has none worth sending: it is the frame the others open beside. Link the thing itself, from its program's
+own `## Links`.
+
+# Inside sidebar
+
+What only somebody who changes the sidebar needs. The program answers no query and takes no op; it exists so that its
+view (`crates/app/sidebar-view`) rides its code and the `sidebar` role can name it (`Program::FILLS`).
 
 ## What the view does
 

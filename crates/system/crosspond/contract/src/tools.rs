@@ -121,16 +121,16 @@ impl Described for Ops {
         returns::<u64>("Request"),
         returns::<Tried>("Seek"),
     ];
-    const ABOUT: &'static str = "How this network works with other ducktape networks: link to one, run an op on a program there, or let accounts there act here. The room where the people of both networks talk is a pond, which chat's open_pond opens over a link. Who decides which networks this one is linked with is Holder's to say and Hold's to change, not a write list: the validators' vote, until Hold names someone who then decides without one. Links this network to other ducktape networks, so an account here can run an op on a program there and an account there can run one here: one row per link, each named by a handle of this network's own (its LinkId) and knowing the other end's handle once confirmed, the packets this network owes each link, the receipts of the packets it took, and a light client of each linked network that checks every packet delivered from it before it runs.";
+    const ABOUT: &'static str = "The links between this network and other ducktape networks. Reach for it when somebody wants to work with people on another one: talk with them, take their apps and updates, mirror their code, or do something there. Read Links first: which networks are linked, what each may do here, and why one is stuck. A link only carries: the shared room is chat's OpenPond, updates are release's, mirrors are forge-sync's. Queries don't cross it, so nobody here can look something up there, and what is no ducktape network is egress's. Each network decides its own side, so its people have a part in linking too. Whom Holder names opens and ends links here, else the validators' vote (valset's Ask). In the guide: `## Link with another network`, `## What each side can do over a link`, `## In a linked room` before you write in one, `## When nothing arrives`, `## End a link`.";
 
     fn tools() -> Vec<Tool> {
         vec![
             op(
                 "Open",
-                "Open a new link to another network, by its id (the digest of its genesis block, a label), its name (the one its validators sign under), its epoch length in blocks, and the epoch, certificate kind and validator keys trusted from now on; peer is the other end's link when it opened first (the Try step), or null (the Init step, which a Confirm then completes). The one kind is Ed25519SimplexFinalize: ed25519 signatures over `<name>_FINALIZE` in a simplex finalization certificate. Every Open is a new link with a new handle, even to a network already linked; refused already_exists for a peer that network paired with a link here before, open or closed, so no packet of it runs twice. Its Opened row names the network, the peer and the hash of the validators it pins, for the other end to prove. The validators' vote, or the holder it named (Hold); invalid_input for an empty or doubled validator set or an epoch of no blocks. Returns the link's handle. Nothing crosses it yet: Relays, Port and the other network's own side come after, in the order the guide's section `## Linking with another network` gives, with what to ask the people there for.",
+                "Open a new link to another network by values its people give you: the way for one that neither links by itself through the Door nor was offered as this network was founded (Reach). network is its crosspond Home, name and epoch_length its Genesis, validators its valset Validators, and epoch the one it is in now. peer is that network's link to this one where it opened one first, else null. Nothing crosses yet: send Relays and Port next while the other side does its part, as the guide's `## Link with another network` says step by step. Read Links before, since every Open makes a new link, to a network linked already too. Whoever decides about links (Holder), or the validators' vote. Refused already_exists for a peer that is paired with a link here, invalid_input for no validators, one named twice or an epoch of no blocks. Answers the new link's number.",
                 Op::Open {
                     network: NETWORK,
-                    name: "othernet".into(),
+                    name: "harbor".into(),
                     epoch_length: 64,
                     epoch: 0,
                     kind: CertificateKind::Ed25519SimplexFinalize,
@@ -140,7 +140,7 @@ impl Described for Ops {
             ),
             op(
                 "Repin",
-                "Trust this validator set, signing with this certificate kind, at this epoch of a link's network from now on, for a link whose headers stall because that network's set changed too much. The validators' vote, or the holder it named.",
+                "Trust another network's validators anew, as they are today, over the link you have. It is for a link that takes nothing any more because that network replaced two thirds or more of its validators at once, or because the link's Period ran out (Trust). Get epoch and validators from its people, as for Open. The link keeps its number, its roles and what it still owes. Whoever decides about links (Holder), or the validators' vote.",
                 Op::Repin {
                     link: LINK,
                     epoch: 3,
@@ -150,38 +150,38 @@ impl Described for Ops {
             ),
             op(
                 "Close",
-                "Close a link for good: it takes no send, header or delivery again, and a later Open makes a new link. It ends all the link holds, a page a block until nothing is left (End): each packet it owes leaves the outbox with status Closed, and a SendFor's told op goes to its program with a Delivery refused wrong_state. The validators' vote, or the holder it named.",
+                "End one link for good, both ways. What was still on its way ends as Closed, every program that waited is told, and the other network closes its end as it hears. Linking again later makes a new link with roles of its own, so say that it can't be undone before you ask for it. To stop only one thing, such as their mirrors, send that role's Port without the link instead. Whoever decides about links (Holder), or the validators' vote.",
                 Op::Close { link: LINK },
             ),
             op(
                 "CloseAll",
-                "Close every link this network has, as Close does each, and let no new one come by itself: what a network that is about to end does, so that no other network goes on waiting for it. The Door shuts and a link Reach is still opening is given up at once; the open links close one a block, the first with this op, and crosspond books the rest itself. Each other end hears it from this network's halos and closes its own: Untold lists the links whose other end has yet to, so keep a computer that runs crosspond up until it is empty. With no link open it shuts the Door alone. A link opened before the last one is closed closes with them; one opened after that stays open. The validators' vote, or the holder it named.",
+                "Close every link and shut the Door, for a network that is about to end, so that no other goes on waiting for it. It can't be undone. The first link closes with this op, the rest by themselves, one a block, and a link Reach is still opening is given up. Leave a computer that runs crosspond up until Untold is empty: only then has every other network heard. With no link open it shuts the Door alone. Whoever decides about links (Holder), or the validators' vote.",
                 Op::CloseAll,
             ),
             op(
                 "Port",
-                "Set the links whose packets may run on the program bound to role here, kept sorted and once each; from is the whole list, so read Ported first and keep the links it names; an empty from closes the port. A protocol role whose program takes it from every link (EveryLink) needs no port, and one that would shut a link out of it is refused wrong_state: only other code or another program in the role does that. The validators' vote, or the holder it named.",
+                "Say which linked networks may use one role here, and so what their people can do on this network. role is crosspond/messaging (write to each other), crosspond/release (apps and their updates), crosspond/forge-sync (mirrors of repositories), or any other role programs' Roles names, such as forge, whose program then takes from them every op that any account may send. from replaces the whole list, so read Ported first and keep its links; an empty one shuts the role to all. It opens this side alone: the other network opens its own. A role whose program takes every link by itself (EveryLink) needs no port. Whoever decides about links (Holder), or the validators' vote. Refused wrong_state for a closed link, and for shutting a link out of such a role.",
                 Op::Port {
-                    role: "chat".into(),
+                    role: "crosspond/messaging".into(),
                     from: vec![LINK],
                 },
             ),
             op(
                 "Send",
-                "Send op, the borsh of an op of the program bound to port on the other end of link to, as the sending account: it runs there as the account that network issues this account over that link, unless deadline (unix ms) passes first. Any account, as itself; refused not_yet on a link not confirmed yet, capacity for a packet larger than the link takes. Returns the packet's sequence number, which Status follows. It ends with what the op came to there: its answer or refusal, the end the program there says later where the answer is not one and both networks carry ends, or the link closing first.",
+                "Run an op on a program of a linked network, as yourself: there you act as the account that network keeps for you, allowed what any account there may do. port is the role the program fills there, never its name, and that network must have opened it to this link. op is the op's bytes: where this network runs the same program, harness's network_encode writes them. To write to people, use chat's shared room (OpenPond) instead. deadline, in unix ms, has it refused there if it arrives later; null for none. Any account of this network. Answers the packet's number at once, for Status, and ends with what came of it there: the program's answer or its refusal, unauthorized where the role is not open to this link, unsupported where no program fills it, or the link closing first. Refused here not_found for no such link, wrong_state for a closed one, not_yet until the other network has linked back, capacity for an op too large to carry.",
                 Op::Send {
                     to: LINK,
-                    port: "chat".into(),
+                    port: "forge".into(),
                     op: vec![24, 0],
                     deadline: None,
                 },
             ),
             op(
                 "SendFor",
-                "Send as Send does, for one of the accounts of the program bound to the port role here; the packet names that role as via. told, when given, is the start of an op of that program: once the packet's ack lands, or a Close of its link ends it, crosspond sends it there with the borsh of a Delivery { to, seq, result } appended. That program alone. Returns the packet's sequence number, and ends as Send does.",
+                "A program's own: the one that fills the role port here sends an op to the program of that role there, for one of its accounts, and the packet names that role as via. told, when given, is the start of an op of that program: crosspond sends it with the borsh of a Delivery { to, seq, result } added, once the answer comes or the link closes. Everything else is as for Send.",
                 Op::SendFor {
                     to: LINK,
-                    port: "chat".into(),
+                    port: "push".into(),
                     op: vec![24, 0],
                     deadline: None,
                     account: 18,
@@ -190,7 +190,7 @@ impl Described for Ops {
             ),
             op(
                 "Header",
-                "Move a link's header to a later block of the other network and its trust to that block's epoch, by any block its validators finalized, their finalization of the certificate kind the link trusts, the roots it settles and the validator set its state records, with that record's proof. Any account, or a node an account claimed; the light client's checks decide, and a header signed by a third or less of the set the link trusts is not_yet; one proving an earlier height than the header held is stale, and the one it holds again changes nothing. A kind this network's crosspond does not name does not decode.",
+                "Relay work: a later block of the other network with its validators' signatures, by which this one proves what comes after. Any account may send it, since the proofs decide: not_yet where a third or fewer of the validators the link trusts signed it, stale for an earlier block than the one held.",
                 Op::Header {
                     link: LINK,
                     header: header(),
@@ -198,7 +198,7 @@ impl Described for Ops {
             ),
             op(
                 "DeliverProven",
-                "Deliver packets the other end of a confirmed link committed to it, each with its proof under the crosspond root at the height the height field carries: the root of the header the link holds, or of the header the frame carries, which is checked as Header checks one and moves the link only when it proves a later height; in rising sequence order, with low: the other end's low-water row for its link and its proof under the same header, or null. Each next packet expected runs on the program bound to its port, acting as the account identity issues its sender over this link. A proven n prunes the receipts below it whose result is written, once the link was proven no higher n. Any account, or a node an account claimed; a proof that does not hold refuses the frame, which may carry no packets.",
+                "Relay work: packets of the other network, each with its proof. A relay built before Rows sends it; one of today sends Rows. Any account; the proofs decide.",
                 Op::DeliverProven {
                     link: LINK,
                     height: 3,
@@ -209,14 +209,14 @@ impl Described for Ops {
             ),
             op(
                 "Hold",
-                "Name who decides, without a vote each time, which networks this one is linked with: who, beside the validators' vote, sends Open, Repin, Close, CloseAll, Port, Relays, Halos and Door: Vote (the vote alone), one Account, or any of several Accounts. The validators' vote alone, which can always name another holder; a list of no accounts is refused invalid_input.",
+                "The validators' vote alone sends it: give an account, or several any of which acts alone, the say over this network's links, so that linking takes no vote each time. They then send Open, Link, Reach, Repin, Period, Relays, Port, Door, Halos, Genesis, Close and CloseAll. {\"holder\": \"vote\"} takes it back, and the vote can send them all itself at any time. Give it to somebody you would trust with a vote, since the holder also chooses whose keys this network believes for another one. Refused invalid_input for an empty list.",
                 Op::Hold {
                     holder: Holder::Account(17),
                 },
             ),
             op(
                 "Acked",
-                "Take the other end's acks of packets this network owes over a link: its settled rows, each taken only with an op proof under that network's crosspond root at the height a header the link holds or the acks carry proves (the height field carries it), and only for the very packet still owed; it then leaves the outbox and its status is Done with the other network's result. An ack or header that does not hold refuses the whole frame. Any account, or a node an account claimed; the proofs decide.",
+                "Relay work: the other network's answers to packets sent from here, each with its proof. A relay built before Rows sends it; one of today sends Rows. Any account; the proofs decide.",
                 Op::Acked {
                     link: LINK,
                     acked: Acked {
@@ -228,12 +228,12 @@ impl Described for Ops {
             ),
             op(
                 "Relays",
-                "Name the other network's halos for a link, each by its node key and the halo address it is reached at (empty for one reached by a punch, through the coordinators its network meets at): this network's relay opens its stream to one of them, and takes streams for the link only from them. Sorted, once each by key; an empty list removes them. The validators' vote, or the holder it named.",
+                "Name the other network's computers that carry the link, as its Halos lists them: each node key with the host:port it is reached at, at least one with an address on a new link. The list replaces the one that stands. Once letters go both ways, that network keeps it current itself, so send it only on a new link, or where all its computers moved at once. An empty list stops writing to a network that is gone for good. Whoever decides about links (Holder), or the validators' vote.",
                 Op::Relays {
                     link: LINK,
                     relays: vec![Relay {
                         key: vec![3; 32],
-                        at: "relay.othernet.example:9100".into(),
+                        at: "halo.harbor.example:9100".into(),
                     }],
                 },
             ),
@@ -246,10 +246,10 @@ impl Described for Ops {
             },
             op(
                 "JoinFounded",
-                "Open a new link here on the other network's own proof, with no vote, while the Door is set (the Try step). beginning is the protocol version, the consensus epoch length and the validators that network was founded with, and network must be the digest of the genesis block that beginning, name (the name its validators sign under) and the genesis time (unix ms) make. The new link trusts those first validators and header must follow from them, so no other network joins under its id: links are the headers that hand over from them to the validators that sign header, oldest first, and none while enough of the first ones still sign it. A network founded before version 21 has an id that names no validators, and is refused unauthorized: only a vote links it, by Open. opened proves, under that header's crosspond root, the Opened row of the other network's link peer: open to this network, with no peer yet, pinning the hash of this network's own validators; and halos_proof that the other network's Halos row holds exactly halos, none fewer than one. The new link knows peer as its other end, takes packets for the Door's roles and names those halos as its Relays; the Door's welcome, if any, then goes to the program filling its role with the new link's handle appended, a refusal there absorbed. A network's relay sends this by itself once its link has the other end's relays. A join never blocks another: a twin of a network is another link. Any account, or a node an account claimed; refused wrong_state while the Door is shut, already_exists for a peer that network paired with a link here before, invalid_input for a proof that does not hold. Returns the link's handle.",
+                "Relay work: the other network links itself to this one by its own proof, with nobody here voting, while the Door is set. network is the digest of its genesis block, made of name, genesis and beginning, which names the validators it was founded with, so no other network can link under that id; links are the headers that lead from those to the validators who sign header, oldest first. The new link gets the Door's roles and its welcome. That network's halos send it by themselves once it has opened a link here and knows this network's halos; any account may, since the proofs decide. Refused wrong_state while the Door is shut, already_exists for a link paired here before, invalid_input for a proof that does not hold, unauthorized for a network founded before protocol version 21, whose id names no validators, and not_yet where nothing leads from its first validators to today's: those two are linked by this network's own Open. Answers the link's number.",
                 Op::JoinFounded {
                     network: NETWORK,
-                    name: "othernet".into(),
+                    name: "harbor".into(),
                     genesis: 1_790_000_000_000,
                     beginning: Beginning {
                         version: 21,
@@ -262,34 +262,34 @@ impl Described for Ops {
                     opened: proof(),
                     halos: vec![Relay {
                         key: vec![3; 32],
-                        at: "relay.othernet.example:9100".into(),
+                        at: "halo.harbor.example:9100".into(),
                     }],
                     halos_proof: proof(),
                 },
             ),
             op(
                 "Halos",
-                "Name the halos that may speak for this network on its links, each by its node key and the halo address it is reached at (empty for one reached only by a punch). A named halo speaks while halo's placements say it runs crosspond, and stops when it does not; Hosts lists both facts. Running crosspond is not enough to be one: a halo that speaks can end this network's fetches and stop a link's letters. Linked networks learn the ones that speak and reach this network there, at the first 64 by key where there are more. Sorted, once each by key. The validators' vote, or the holder it named.",
+                "Name the computers that carry this network's links: each node key with the host:port it is reached at from outside, empty for one that has none. One carries only while crosspond is placed on it too (halo's PlaceOn); Hosts shows both. The list replaces the one that stands, and linked networks hear of it by themselves, of the first 64 by key where it holds more. A computer that carries can stop what crosses, so name only ones you trust with that. Whoever decides about links (Holder), or the validators' vote.",
                 Op::Halos {
                     halos: vec![Relay {
                         key: vec![3; 32],
-                        at: "halo.thisnet.example:9100".into(),
+                        at: "halo.example.org:9100".into(),
                     }],
                 },
             ),
             op(
                 "Door",
-                "Set the door: the roles a network that joins on its own proof (JoinFounded) is ported to, kept sorted and once each, and an optional welcome: the start of an op of the program filling welcome.role, which crosspond sends it, as crosspond, with the new link's handle appended once one is admitted. null shuts the door, and none joins while it is shut. Only a network whose id names the validators it was founded with (version 21 or later) joins so. A link that joined keeps the roles it joined with. The validators' vote, or the holder it named.",
+                "Let other networks link with this one by themselves, with nobody here voting on each. roles is all a newcomer gets, as Port gives them: crosspond/messaging alone lets its people write to people here. welcome, null for none, is the start of an op of the program that fills welcome.role, which crosspond sends with the new link's number added. {\"door\": null} shuts it. Only a network founded on protocol version 21 or later comes in so; an older one takes an Open here. One that came in keeps its roles whatever the door is later. valset's Door is another one: it lets computers into this network. Whoever decides about links (Holder), or the validators' vote.",
                 Op::Door {
                     door: Some(Door {
-                        roles: vec!["chat".into()],
+                        roles: vec!["crosspond/messaging".into()],
                         welcome: None,
                     }),
                 },
             ),
             op(
                 "Confirm",
-                "Complete a link this network opened with no peer (the Ack step): header is checked under the validators the link trusts, and opened proves, under its crosspond root, the Opened row of the other network's link peer: open to this network, naming this link as its peer, pinning the hash of this network's own validators. The link then knows peer as its other end and sends. Any account, or a node an account claimed, usually the relay; already_exists for a link confirmed already or a peer paired here before, invalid_input for a proof that does not hold.",
+                "Relay work: completes a link this network opened, by the proof that the other network has linked back. Any account may send it. Refused already_exists for one completed before, invalid_input for a proof that does not hold.",
                 Op::Confirm {
                     link: LINK,
                     peer: 5,
@@ -299,7 +299,7 @@ impl Described for Ops {
             ),
             op(
                 "Genesis",
-                "Keep this network's genesis for its relay's Join, on a network whose crosspond came after its founding and so holds none: time is the network's genesis time, as `ducktape status` shows it, which must give this network's own id, from its name alone or with what valset records it began with; epoch_length is its consensus epoch length, which consensus keeps. Sent again with the same time, it replaces the epoch length. The validators' vote, or the holder it named; invalid_input for a time that is not this network's or an epoch of no blocks.",
+                "Only for a network whose crosspond was added after it was founded, where the query Genesis answers null: keep when it was founded, so that a network with an open door can take a link from this one. time is its genesis time in unix ms, as `ducktape status` on one of its computers shows it, and epoch_length its blocks an epoch. Whoever decides about links (Holder), or the validators' vote. Refused invalid_input, naming both ids, for a time that does not give this network's id.",
                 Op::Genesis {
                     time: 1_793_681_541_919,
                     epoch_length: 64,
@@ -307,20 +307,20 @@ impl Described for Ops {
             ),
             op(
                 "Link",
-                "Open the link to a network this network's founding offered (Offered lists them), exactly as an anchored link opens at founding: a link with no peer that trusts the offered epoch and validators, the offered relays as its Relays, and the offered roles ported to it. The offer stays. The validators' vote, or the holder it named (Hold); not_found for a network no offer names, already_exists while a link to that network is open (To lists it and it is not closed). Returns the link's handle.",
+                "Open a link this network's founding offered (Offered) with the computers that offer names. Prefer Reach, which asks that network who carries its links today. Whoever decides about links (Holder), or the validators' vote. Refused not_found for a network no offer names, already_exists while a link to it is open (To). Answers the link's number.",
                 Op::Link { network: NETWORK },
             ),
             op(
                 "Reach",
-                "Link this network with one its founding offered (Offered lists them) without anybody copying a key or an address: crosspond asks that network's public node at origin, over the public web (egress's service http), who speaks for it now and where they meet, and opens the link as Link does once that is proven under a header the offered network's own validators signed. The node at origin is trusted with nothing. The validators' vote, or the holder it named (Hold); not_found for a network no offer names, already_exists while a link to it is open. It ends once the link is open, or with why the try opened none, which Reaching keeps; Seek tries again.",
+                "Link with a network that this one's founding offered (Offered), with nobody copying a key or an address: crosspond asks that network's public node at origin who carries its links now, and believes only what its own validators signed. It ends with the link open, or with why this try opened none, which Reaching keeps: once that is mended, Seek tries again. It goes over the public web, so egress must have that on. Whoever decides about links (Holder), or the validators' vote. Refused not_found for a network no offer names, already_exists while a link to it is open, invalid_input for an origin that is no web address.",
                 Op::Reach {
                     network: NETWORK,
-                    origin: "https://pond.example".into(),
+                    origin: "https://harbor.example".into(),
                 },
             ),
             op(
                 "Seek",
-                "Try again to open a link Reach was sent for: asks the same public node once more. Any account, or a node an account claimed, since the vote for the link stands until it is open. Returns the link's handle, or why this try opened none; not_found where no link is being opened to that network.",
+                "Try once more to open a link that Reach was sent for, once what stopped it (Reaching says what) is gone. Any account: the vote for that link stands until it is open, so nobody has to sign again. Answers the link's number, or why this try opened none. Refused not_found where no link to that network is being opened.",
                 Op::Seek { network: NETWORK },
             ),
             refused(
@@ -341,10 +341,10 @@ impl Described for Ops {
             ),
             op(
                 "SendAbout",
-                "Send as SendFor does, carrying the cards (name, picture, what the account is, when its card changed) of the sending account and then of each account of about, in that order, as many as one relay frame to that network takes beside the packet; accounts of other networks are skipped. The cards are committed beside every packet; they ride to a network whose crosspond proved it reads them (PeerReads), and to any other the packet goes as SendFor sends it. The program bound to the port role alone. Returns the packet's sequence number, and ends as Send does.",
+                "A program's own: as SendFor, with the cards (name, picture, what kind of account it is) of the sender and of each account in about beside the packet, as many as fit. A network that reads no cards gets the packet alone.",
                 Op::SendAbout {
                     to: LINK,
-                    port: "chat".into(),
+                    port: "push".into(),
                     op: vec![24, 0],
                     deadline: None,
                     account: 18,
@@ -354,7 +354,7 @@ impl Described for Ops {
             ),
             op(
                 "Rows",
-                "Take rows of the other end's crosspond, each as the bytes it stands in there with its proof under that network's crosspond root at height, by the header the link holds or the one the frame carries. Every relay carries a link by this op: a packet owed here (out/), run on the program bound to its port role as the account this network issues its sender, with the cards of the accounts it carries (people/, or cards/ from an older network); the ack of a packet sent from here (settled/), which ends it with its status and tells a SendFor's program; the lowest packet still owed (low/); what the other network reads (reads), where it meets (meeting), which halos relay for it (halos, kept as the link's Relays), where its end stands (taken/), the versions it speaks in a protocol role this network hears (spoken/) and that it closed the link (closed/), which closes it here. A row of a kind this network has no name for is passed over, and so is a field added at a row's end. Packets run once each and in their order: a packet ahead of the next is refused not_yet, one taken again changes nothing. Any account, or a node an account claimed; a proof that does not hold refuses the frame whole. A closed link takes acks, and until the other end is proven closed too, what that end says of itself: reads, meeting, halos and closed/.",
+                "Relay work, and the one op by which a computer carries a link: rows of the other network's crosspond with their proofs. By it packets run here, answers come back, and this network learns where the other stands, who carries for it and that it closed. Any account may send it: a proof that does not hold refuses the frame whole, a packet ahead of the next one is not_yet, and one taken again changes nothing. The guide's `## What one network proves to another` names each row.",
                 Op::Rows {
                     link: LINK,
                     rows: rows(vec![crate::Row {
@@ -370,12 +370,12 @@ impl Described for Ops {
             ),
             op(
                 "CarryOn",
-                "The next page of what crosspond's rows from earlier builds need. An upgrade starts it and crosspond books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account, or a node an account claimed.",
+                "Upkeep that crosspond books by itself after an upgrade: the next page of what rows of earlier builds need. Nobody has to send it; any account may.",
                 Op::CarryOn,
             ),
             op(
                 "DeliverCarded",
-                "Deliver packets as DeliverProven does, each with the cards the other end committed beside it and their proof under the same root. Each packet taken first gives identity the card of every account it carries, the sender's issuing the account it runs as. A card whose picture this network doesn't hold yet goes to identity without it and waits for its picture (Waiting, DeliverPictures). Any account, or a node an account claimed; a proof that does not hold refuses the frame.",
+                "Relay work: packets of the other network with the cards of their accounts. A relay built before Rows sends it; one of today sends Rows. Any account; the proofs decide.",
                 Op::DeliverCarded {
                     link: LINK,
                     height: 3,
@@ -386,7 +386,7 @@ impl Described for Ops {
             ),
             op(
                 "PeerReads",
-                "Take what the other end of a link reads: its Reads row, the highest packet shape its crosspond reads (1: packets with cards), proven under its crosspond root at height, by the header the link holds or the one the frame carries. A lower level than the one kept changes nothing. Any account, or a node an account claimed; a proof that does not hold refuses the frame.",
+                "Relay work: which packets the other network can read. A relay built before Rows sends it; one of today sends Rows. Any account; the proof decides.",
                 Op::PeerReads {
                     link: LINK,
                     height: 3,
@@ -397,7 +397,7 @@ impl Described for Ops {
             ),
             op(
                 "DeliverPictures",
-                "Bring the pictures that cards from a link wait for: each is kept on this network as a blob of its kind and bytes, which must be the picture the account's waiting card names, and that card then goes to identity whole. A picture no card waits for, or not the one it names, refuses the frame. Any account, or a node an account claimed; the link must be open.",
+                "Relay work: brings the pictures that cards from a link still wait for (Waiting). Any account may send it while the link is open; one no card waits for, or not the one it names, refuses the frame.",
                 Op::DeliverPictures {
                     link: LINK,
                     pictures: vec![crate::Picture {
@@ -409,14 +409,14 @@ impl Described for Ops {
             ),
             op(
                 "Spoken",
-                "Keep the versions of a protocol role (crosspond/<name>) this network speaks, read from the ducktape.protocols section of the code of the program bound to that role now, and whether that code takes the role from every link (EveryLink); with no such program or section the kept rows go. A role that comes to be open to every link is told to its program at once, which can then reach them all. Any account, or a node an account claimed: what it keeps is read from the code, never from the frame. This network's halos land it when the code changes.",
+                "Relay work: writes down which versions of a protocol role this network speaks, read from the code of the program that fills it, so that linked networks can prove them. A halo sends it as that code changes; any account may.",
                 Op::Spoken {
                     role: "crosspond/release".into(),
                 },
             ),
             op(
                 "Heard",
-                "Take the versions of a protocol role the other end of a link speaks: its Spoken row, proven under its crosspond root at height, by the header the link holds or the one the frame carries. Kept with that height, only for a role open to that link (a Port names the link for it, it joined while the door named it, or the role's program takes it from every link), one this network asks it for with Learn or already keeps, and each version whose record this network does not hold then waits for it (Recorded); a proof below the height kept is refused stale, so an older proof never rolls the versions back. Any account, or a node an account claimed; a proof that does not hold refuses the frame. The other network's relay lands it here each time its Spoken row changes.",
+                "Relay work: the versions of a protocol role the other network speaks. A relay built before Rows sends it; one of today sends Rows. Any account; the proof decides.",
                 Op::Heard {
                     link: LINK,
                     role: "crosspond/release".into(),
@@ -428,7 +428,7 @@ impl Described for Ops {
             ),
             op(
                 "Offer",
-                "Offer held blobs, each by its id and length, to a link for a protocol role: a halo of that link's network may then fetch each once per request it proves. Only the program bound to the role; a blob not held here refuses the frame. An offer stands until Withdraw.",
+                "A program's own: the one that fills the protocol role port lets a link's network fetch these blobs, by id and length, as often as it asks. Hold each for as long as you offer it, since crosspond holds none; Withdraw ends the offer. Refused not_found for a blob not held here at that length.",
                 Op::Offer {
                     link: LINK,
                     port: "crosspond/release".into(),
@@ -437,7 +437,7 @@ impl Described for Ops {
             ),
             op(
                 "Withdraw",
-                "Withdraw blobs offered to a link for a protocol role, with the note of each request they served. Only the program bound to the role.",
+                "A program's own: the one that fills the protocol role port ends its offers of these blobs to a link.",
                 Op::Withdraw {
                     link: LINK,
                     port: "crosspond/release".into(),
@@ -446,7 +446,7 @@ impl Described for Ops {
             ),
             op(
                 "Request",
-                "Ask a link's network for a blob it offered for a protocol role, by its id and length, and answer the request's number. One halo of this network claims it, fetches the bytes once and ends it Received once blobs holds them, or Failed; told, when given, is the asking program's own op prefix it is sent with a Carried when it ends, and the request's row goes once it applies that. Hold the blob on a line of your own (blob_hold_on) in that op, since the halo that brought it lets go of it once a program holds it; without told, or when it refuses, the row stays until Cancel. It ends as the bytes come or cannot. Only the program bound to the role.",
+                "A program's own: the one that fills the protocol role port asks a link's network for a blob it offers, by sha256 id and length, and a computer here fetches it. Answers the request's number, and ends as the blob is here or can't be had. told, when given, is the start of an op crosspond then sends the program with the borsh of a Carried { request, blob, state } added: hold the blob in that op on a line of your own (blob_hold_on), since whoever brought it lets go. With no told, read Carriage and Cancel the request once done.",
                 Op::Request {
                     link: LINK,
                     port: "crosspond/release".into(),
@@ -457,7 +457,7 @@ impl Described for Ops {
             ),
             op(
                 "Claim",
-                "Take an open request to fetch, as the halo whose node key signs. Only a halo this network names in Halos.",
+                "Relay work, only for a computer that carries this network's links (Hosts): take an open request to fetch. Refused wrong_state once another took it.",
                 Op::Claim { request: 1 },
             ),
             refused(
@@ -466,12 +466,12 @@ impl Described for Ops {
             ),
             op(
                 "Received",
-                "End a claimed request as received, once blobs holds its blob here. Only the halo that claimed it.",
+                "Relay work, only for a computer that carries this network's links (Hosts): the one that claimed a request says its blob is here. Refused not_yet before blobs holds it.",
                 Op::Received { request: 1 },
             ),
             op(
                 "Failed",
-                "End a claimed request as failed, with why; asking again is a new request. Only the halo that claimed it.",
+                "Relay work, only for a computer that carries this network's links (Hosts): the one that claimed a request says why the blob will not come. Asking again is a new request.",
                 Op::Failed {
                     request: 1,
                     why: "the stream closed".into(),
@@ -479,7 +479,7 @@ impl Described for Ops {
             ),
             op(
                 "Cancel",
-                "Cancel an open or claimed request, or drop one that ended. Only the program that asked.",
+                "A program's own: the one that asked ends its request, or drops the row of one that is over.",
                 Op::Cancel { request: 1 },
             ),
             refused(
@@ -488,7 +488,7 @@ impl Described for Ops {
             ),
             op(
                 "Unspoken",
-                "End the wait to hear a protocol role, newly ported to a link, joined with or asked with Learn, once the other network's relay answered it keeps no Spoken row of it, and keep that answer (Hears says unspoken) until the role is heard or asked again: its relay tells this network when it starts. Only a halo this network names in Halos; not_found when no wait is open.",
+                "Relay work, only for a computer that carries this network's links (Hosts): note that the other network speaks nothing in a role this one waits to hear (Hears).",
                 Op::Unspoken {
                     link: LINK,
                     role: "crosspond/release".into(),
@@ -496,7 +496,7 @@ impl Described for Ops {
             ),
             op(
                 "Period",
-                "Bound how long, in ms of this network's block time, a link trusts a validator set of its network: once this network's block time is more than period past the time of the other network's block that last moved the trust (or of the Open or Repin that pinned it), the link takes no header until a Repin; null (every link's default) removes the bound. A link with a period and no known baseline takes no header either. The validators' vote, or the holder it named; not_found for no link.",
+                "Bound how long, in ms, a link goes on trusting the validators it knows while the other network proves nothing newer: past that it takes nothing until a Repin. null, how every link starts, takes the bound away. A link nothing crosses for that long runs out too, so set it only where something does. Whoever decides about links (Holder), or the validators' vote. Refused not_found for no such link.",
                 Op::Period {
                     link: LINK,
                     period: Some(14 * 24 * 60 * 60 * 1000),
@@ -504,12 +504,12 @@ impl Described for Ops {
             ),
             op(
                 "Meet",
-                "Copy the coordinators halo names for this network (its Coordinators: sequence and list) into crosspond's Meeting row when they differ from it, so a linked network can prove where this network's nodes meet and reach a halo of it that names no address by a punch. Any account, or a node an account claimed; it writes nothing when they are the same.",
+                "Relay work: copies out of halo where this network's nodes meet, and which computers named in Halos run crosspond now, for linked networks to prove. A halo sends it as either changes; any account may.",
                 Op::Meet,
             ),
             op(
                 "Meets",
-                "Take the coordinators the other end of a link meets at: its Meeting row, proven under its crosspond root at height, by the header the link holds or the one the frame carries. The link need only be open, not yet confirmed. Kept only when its sequence is newer than the one kept; this network's relay keeps them on its lane, so its node asks them to introduce the link's relays that name no address. Any account, or a node an account claimed; a proof that does not hold refuses the frame.",
+                "Relay work: where the other network's nodes meet. A relay built before Rows sends it; one of today sends Rows. Any account; the proof decides.",
                 Op::Meets {
                     link: LINK,
                     height: 3,
@@ -518,7 +518,7 @@ impl Described for Ops {
                         sequence: 1,
                         list: vec![crate::Coordinator {
                             key: vec![4; 32],
-                            at: "relay.example.org:9100".into(),
+                            at: "meet.harbor.example:9100".into(),
                         }],
                     },
                     proof: proof(),
@@ -526,7 +526,7 @@ impl Described for Ops {
             ),
             op(
                 "Reported",
-                "Take where the other end of a link stands: its taken row (the next packet it takes from here, the epoch and set it trusts of this network and the newest header of it it holds, the lowest packet it still owes here, the height its next packet, lowest owed packet or trusted validators last changed, or it last said this again unheard, and the change of this end's row it holds), proven under its crosspond root at height, by the header the link holds or the one the frame carries. Kept when proven at a later height than the one kept; this network's relay reads it to know what to carry to that end, and this end's own taken row then names the change it holds. Any account, or a node an account claimed; a proof that does not hold refuses the frame, and a link with no peer refuses it.",
+                "Relay work: where the other end of a link stands. A relay built before Rows sends it; one of today sends Rows. Any account; the proof decides.",
                 Op::Reported {
                     link: LINK,
                     height: 3,
@@ -549,7 +549,7 @@ impl Described for Ops {
             ),
             op(
                 "Letters",
-                "Keep the letter formats the other end of a link says it knows, each the sha256 of a record of the letter its relay writes, and met: the newest of them this network's relay also knows, which it writes in, or null for none in common, when it writes nothing. A halo this network names in Halos lands it when the other end's relay opens back saying the formats it knows, or writes in one this network did not have; at most 64 formats. It lands it with none known when the other end's relay opens the stream that asks and waits, which only a build that predates letters does: that end is written nothing and is told what it is owed when it asks.",
+                "Relay work, only for a computer that carries this network's links (Hosts): keep which letter formats a link's other end reads, at most 64, and the newest both know.",
                 Op::Letters {
                     link: LINK,
                     known: vec![[7; 32]],
@@ -558,7 +558,7 @@ impl Described for Ops {
             ),
             op(
                 "Learn",
-                "Ask the other end of a link what it speaks in a protocol role, ported here or not: opens the wait to hear it, which this network's relay carries and the other network's relay answers with Heard, or Unspoken when it keeps no Spoken row of it; each version heard whose record this network does not hold then waits for its record (Recorded, or Unrecorded when the link holds none). Asking again asks for a newer proof and again for the records the link answered it held none of. Any account, or a node an account claimed; the link must be open, the role a protocol role (crosspond/<name>, else invalid_input). Hears reads where the ask stands.",
+                "Ask which versions of a protocol role a linked network speaks, open to it here or not, and for the record of each version this network lacks: what to read before you write a program that talks with theirs. The answer comes later by itself: Hears says where it stands, and Record holds each version's shapes. Any account; asking again asks anew. Refused invalid_input for a role not named crosspond/<name>, wrong_state for a closed link.",
                 Op::Learn {
                     link: LINK,
                     role: "crosspond/release".into(),
@@ -566,7 +566,7 @@ impl Described for Ops {
             ),
             op(
                 "Recorded",
-                "Keep the record of a protocol version this network waits for from a link: the baseline JSON of its (Op, Answer) borsh schema, whose sha256 must be version (invalid_input otherwise), kept once for the network by its version for Record. Only while that version waits for its record from that link, as one the link proved it speaks (not_found otherwise, so another network cannot grow this one's rows). Any account, or a node an account claimed: the hash decides. The other network's relay lands it, one record a frame.",
+                "Relay work: the record of a protocol version this network asked for. Any account may bring it, since it must hash to that version (invalid_input otherwise); not_found where none waits for it.",
                 Op::Recorded {
                     link: LINK,
                     version: [3; 32],
@@ -575,7 +575,7 @@ impl Described for Ops {
             ),
             op(
                 "Unrecorded",
-                "End the wait for a protocol version's record from a link once the other network's relay answered it holds none, and keep that answer (Hears lists the version as unrecorded) until Learn asks for the role again. Only a halo this network names in Halos; not_found when no such wait is open.",
+                "Relay work, only for a computer that carries this network's links (Hosts): note that the other network holds no record of a protocol version (Hears).",
                 Op::Unrecorded {
                     link: LINK,
                     version: [3; 32],
@@ -583,7 +583,7 @@ impl Described for Ops {
             ),
             op(
                 "Stands",
-                "Keep what the other end of a link proves it told every link: how it reads packets (Reads), where its nodes meet (Meeting) and which halos relay for it (Halos, which then are the link's relays), each a row under its crosspond root at height. The other network's relay lands it once per change. Any account, or a node an account claimed: the proofs decide; an older row than the one kept changes nothing.",
+                "Relay work: what the other network tells every link of itself. A relay built before Rows sends it; one of today sends Rows. Any account; the proofs decide.",
                 Op::Stands {
                     link: LINK,
                     height: 96,
@@ -596,12 +596,12 @@ impl Described for Ops {
             ),
             op(
                 "Stand",
-                "Write this network's standing row of a link again, at this height, when what every link is told changed since, what a protocol role speaks among them, or when an epoch of this network passed since it was written to the other end and that end has not proven it took it: the next letter then carries it as new, and the other end answers it. Any account, or a node an account claimed: it says only what crosspond already holds, and writes nothing otherwise.",
+                "Relay work: says where this end of a link stands anew, where that changed or went unheard for an epoch, so that the next letter carries it. Any account may send it; it writes nothing otherwise.",
                 Op::Stand { link: LINK },
             ),
             op(
                 "Stuck",
-                "Say why a link's letters do not get through, as Link then answers in refused: way is Writing for those the halo that lands it writes and Reading for those this network reads, and why the reason, or null once one got through. Link names a reason for Writing only while every halo that speaks for this network has one. Only a halo this network names in Halos.",
+                "Relay work, only for a computer that carries this network's links (Hosts): say why a link's letters do not get through, which Link then answers in refused, or null once one did.",
                 Op::Stuck {
                     link: LINK,
                     way: Way::Writing,
@@ -610,7 +610,7 @@ impl Described for Ops {
             ),
             op(
                 "Closed",
-                "Close this end of a link the other end closed: proof holds the other network's closed row of the link under its crosspond root at height. Ends all the link holds here, as Close does; over a link closed here first it says the other end knows, and this network's relay tells it no more. Any account, or a node an account claimed: the proof decides.",
+                "Relay work: the other network closed this link, which closes it here. A relay built before Rows sends it; one of today sends Rows. Any account; the proof decides.",
                 Op::Closed {
                     link: LINK,
                     height: 96,
@@ -620,12 +620,12 @@ impl Described for Ops {
             ),
             op(
                 "End",
-                "End the next page of what a closed link still holds: packets owed, blobs asked for, offers, waiting cards and waits, each sender told. crosspond books it itself block by block after a Close until nothing is left. Any account, or a node an account claimed; the link must be closed.",
+                "Upkeep that crosspond books by itself after a Close: ends the next page of what the link still held. Nobody has to send it; any account may. Refused wrong_state for an open link.",
                 Op::End { link: LINK },
             ),
             op(
                 "Told",
-                "Keep the newest letter format this network's relay reads, once for each new one, and write the link's standing anew at this height: the relay names its formats to the other end with that standing until the other end proves it holds it. Only a halo this network names in Halos.",
+                "Relay work, only for a computer that carries this network's links (Hosts): keep the newest letter format it reads, so that the other end is told.",
                 Op::Told {
                     link: LINK,
                     newest: [7; 32],
@@ -633,12 +633,12 @@ impl Described for Ops {
             ),
             op(
                 "Later",
-                "Say, while a packet runs in this program as a message of crosspond's, that its outcome comes after the run (a packet to a protocol role, or one the program filling the same role sent there; any other runs as a call, which its program defers itself): message is the message number of the run's own cause, the message crosspond handed the packet over in. The packet then settles, and the other network hears what became of it, only with the Settle that names the same number, however many blocks later; the packets after it go on. A run that fails settles with its refusal as any does. Only the program filling the packet's port, in that run.",
+                "A program's own, sent while a packet to a protocol role runs in it: the answer comes after this run, with the Settle that names the same message, the number of the run's own cause. Packets after it go on, and a run that fails is answered with its refusal all the same. Refused not_found outside such a run.",
                 Op::Later { message: 41 },
             ),
             op(
                 "Settle",
-                "End the wait a Later opened: result is the packet's outcome, Ok with the answer in the port's own wire or the refusal, which the other network hears as if the run had just ended with it. Once the link is closed no one hears it and the wait only ends. Only the program filling the packet's port; not_found for a message no packet waits under.",
+                "A program's own: the answer to a packet it said Later of, in the port's own wire, or a refusal. The other network hears it as if the run had just ended so. Refused wrong_state for a packet it said no Later of.",
                 Op::Settle {
                     message: 41,
                     result: Ok(Vec::new()),
@@ -646,7 +646,7 @@ impl Described for Ops {
             ),
             op(
                 "Watch",
-                "Be told when a link closes, for work that waits on the other network with no packet or request outstanding here (those are told of their own ends): told, an op of the program filling port, is sent to it once, as the close ends the link's work, and a refusal of it holds nothing up. One watch a link and port; a newer one takes its place. Only the program filling port, a protocol role; the link must be open.",
+                "A program's own: the one that fills the protocol role port names the op it is sent once as this link closes. It is for work that waits on the other network with no packet or request outstanding, since those are told of their own ends. One a link and role: a newer one takes its place. Refused wrong_state for a closed link.",
                 Op::Watch {
                     link: LINK,
                     port: "crosspond/release".into(),
@@ -655,7 +655,7 @@ impl Described for Ops {
             ),
             op(
                 "BringCard",
-                "Bring each linked network that was given an older card of account the one it has now, beside a packet to crosspond itself there, a page of links after `after`, booking the next page. identity sends it as an account's name, picture or standing changes; any account, or a node an account claimed, may, since a network never given the account's card, one that has the newest and one that reads no such packet are sent nothing.",
+                "Upkeep identity asks for as an account's name, picture or standing changes: linked networks that know it by an older card get the new one. Nobody has to send it; any account may, and a network that never met the account hears nothing.",
                 Op::BringCard {
                     account: 18,
                     after: None,
@@ -663,7 +663,7 @@ impl Described for Ops {
             ),
             op(
                 "BringCards",
-                "Bring a linked network the card of each account it was given an older one of, a page of accounts after `after`, booking the next page. crosspond books it once the other end proves it takes such packets, for what changed before; any account, or a node an account claimed, may send it.",
+                "Upkeep that crosspond books by itself once a linked network takes changed cards: brings it those that changed before. Nobody has to send it; any account may.",
                 Op::BringCards {
                     link: LINK,
                     after: None,
@@ -671,19 +671,19 @@ impl Described for Ops {
             ),
             op(
                 "Run",
-                "Run a packet to a role that speaks no protocol, sent by an account of the other network and not by the program filling that role there: call its op as the account issued here, ask for the call's end, and settle the packet with its answer, once the other end took the word that the end comes later where it does. crosspond sends it to itself.",
+                "crosspond's own, refused from anyone else: runs a packet's op on the program that fills its role and answers for it.",
                 Op::Run {
                     link: LINK,
                     seq: 41,
                     packet: [7; 32],
                     account: 18,
-                    port: "ducktape-industries/task".into(),
+                    port: "forge".into(),
                     op: Vec::new(),
                 },
             ),
             op(
                 "Ended",
-                "What came of a packet's op after the packet's own run: its end, which goes to the other network in a packet to its crosspond, or its answer where the run was cut short, which settles the packet. The awaits program alone.",
+                "awaits' own, refused from anyone else: brings crosspond how a packet's op ended, for the other network to hear.",
                 Op::Ended {
                     link: LINK,
                     seq: 41,
@@ -699,7 +699,7 @@ impl Described for Ops {
             ),
             op(
                 "Wrote",
-                "Keep the letter the sending halo last wrote the other end of a link, so that no halo of this network writes it again before this network's next epoch: letter is the sha256 of the borsh of all it told (its own standing, packets, acks, what its roles speak and its asks) and the format it was written in, stood the at and reported of the standing it carried, null where it carried none. A letter that carried one ends the mark that the other end said its own standing again. Only a halo this network names in Halos; the link must be open, or closed here and not yet proven closed at its other end.",
+                "Relay work, only for a computer that carries this network's links (Hosts): keep which letter it last wrote over a link, so that none is written twice in an epoch.",
                 Op::Wrote {
                     link: LINK,
                     letter: [7; 32],
@@ -718,12 +718,12 @@ impl Described for Queries {
         vec![
             query(
                 "Link",
-                "A link's row: the other network's id, the other end's link (null until confirmed), the other network's name and epoch length, the epoch trusted and the height its header proves, the next sequence numbers in and out, refused (why the last letters over the link did not get through, null once they do: a link just opened or paired may name a reason until its next letter, so read it again before you call the link broken), whether it is closed, and the validator set it trusts; null for a handle no link has.",
+                "How one link stands. peer is the other network's number for it, null until that side has linked back, before which nothing is sent. refused is why the last letters did not get through, null once they do; a link just opened may name a reason until its next letter, so read it again before you call it broken. Beside them: closed, the other network's id, name and epoch length, the validators and epoch trusted, the height proven, and the numbers the next packet takes each way. null for a number no link has.",
                 Query::Link { link: LINK },
             ),
             query(
                 "Outbound",
-                "The packets this network owes over a link after sequence number after, in order, at most limit (64 if omitted or larger); next names the after to go on from while more are owed.",
+                "What this network still owes a link's other end: the packets not answered yet, in order. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::Outbound {
                     to: LINK,
                     after: 0,
@@ -732,7 +732,7 @@ impl Described for Queries {
             ),
             query(
                 "Receipts",
-                "The receipts kept for packets taken over a link, after a sequence number, in order; a receipt whose run has not replied holds no result. It answers every one: Receipted answers them a page at a time.",
+                "Every packet taken over a link after a number, with its result, all at once: read Receipted, which answers a page.",
                 Query::Receipts {
                     from: LINK,
                     after: 0,
@@ -740,7 +740,7 @@ impl Described for Queries {
             ),
             query(
                 "Receipted",
-                "The receipts kept for packets taken over a link, after a sequence number, in order, at most `limit` (64 if omitted or larger); a receipt whose run has not replied holds no result; next is the after to go on from while more are kept.",
+                "The packets taken over a link and what came of each here, in order; no result where one still runs. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::Receipted {
                     from: LINK,
                     after: 0,
@@ -749,17 +749,17 @@ impl Described for Queries {
             ),
             query(
                 "Status",
-                "A sent packet's status: Pending, Refused with the reason, Done with the other network's result, or Closed when its link closed before its ack came back; null for none, and for one older than the last 64 its sender had ended on that link.",
+                "What became of a packet this network sent: Pending until the other network answers, Done with that answer, a refusal there among them, or Closed where the link closed first. null for none, and for one older than the last 64 its sender had ended on that link.",
                 Query::Status { to: LINK, seq: 1 },
             ),
             query(
                 "Ports",
-                "Each open port, by role, and the links it takes packets from. It answers every one: Ported answers them a page at a time.",
+                "Every role opened with Port and its links, all at once: read Ported, which answers a page.",
                 Query::Ports,
             ),
             query(
                 "Ported",
-                "The open ports by role after `after`, at most `limit` (64 if omitted or larger), each with the links it takes packets from; next is the role to go on after while more are open.",
+                "The roles opened with Port, each with its whole list of links: read it before you send Port, which replaces that list. A role that came with the Door or that takes every link stands only in Links' roles. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::Ported {
                     after: None,
                     limit: Some(8),
@@ -767,7 +767,7 @@ impl Described for Queries {
             ),
             query(
                 "Links",
-                "Every link by handle after `after`, closed ones too, at most `limit` (64 if omitted or larger): the other network's id and name, whether the link is closed, refused (why its last letters did not get through, as Link says it) and roles, each role this network takes packets for over it, whether a port names the link, it joined while the door named the role or the role's program takes it from every link; next is the link to go on after. Link answers one link's whole row.",
+                "Every network linked with this one: the first read for any question about another network. Each link has its number, the other network's id and own name, closed, roles (what that network may do here) and refused (why its last letters did not get through, null once they do). Closed ones stay in the list. Called says what to call each, and Link has one whole. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::Links {
                     after: None,
                     limit: Some(8),
@@ -775,14 +775,14 @@ impl Described for Queries {
             ),
             query(
                 "Home",
-                "This network's id, the digest of its genesis block.",
+                "This network's id, which another network's people need to link with it.",
                 Query::Home,
             ),
             query(
                 "Linked",
-                "The links whose network's name is name, closed links too, after `after`, at most `limit` (64 if omitted or larger); next names the link to go on after.",
+                "The links, closed ones too, to networks that call themselves name, which two may; LinkedAs finds one by what it is called here. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::Linked {
-                    name: "othernet".into(),
+                    name: "harbor".into(),
                     after: None,
                     limit: Some(8),
                 },
@@ -790,7 +790,7 @@ impl Described for Queries {
             answered_as(
                 "Linked",
                 "To",
-                "The links to the network whose id is network, closed links too, after `after`, at most `limit` (64 if omitted or larger); next names the link to go on after. Answered as Linked.",
+                "The links, closed ones too, to the network with this id. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::To {
                     network: NETWORK,
                     after: None,
@@ -800,7 +800,7 @@ impl Described for Queries {
             answered_as(
                 "Linked",
                 "Takes",
-                "The open links this network takes packets for role from, whether a Port names the link for it, the link joined while the door did or the role's program takes it from every link: whom a program filling the role can tell something. The links after `after`, at most `limit` (64 if omitted or larger): a page can hold fewer while next names the link to go on after, and none only at the end. Answered as Linked.",
+                "The open links whose packets a role takes here, by its Port, by the Door they came through or because its program takes every link: whom a program that fills the role can tell something. A page can hold fewer than limit while next names a link. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::Takes {
                     role: "crosspond/profile".into(),
                     after: None,
@@ -809,12 +809,12 @@ impl Described for Queries {
             ),
             query(
                 "Holder",
-                "Who, beside the validators' vote, opens, repins and closes links and sets ports: Vote until a Hold names another.",
+                "Who decides about this network's links: vote, the validators' alone, or the accounts that may without one. Hold changes it.",
                 Query::Holder,
             ),
             query(
                 "Relays",
-                "Each link's relays, by link after `after`, at most `limit` links (64 if omitted or larger); next names the link to go on after.",
+                "Who carries for each linked network: the computers its link knows now. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::Relays {
                     after: None,
                     limit: Some(8),
@@ -822,17 +822,17 @@ impl Described for Queries {
             ),
             query(
                 "Door",
-                "The door: the roles a network that joins on its own proof is ported to; null while it is shut, and Join is refused.",
+                "What a network gets that links with this one by itself: the roles and the welcome. null while the door is shut, when only an op here opens a link.",
                 Query::Door,
             ),
             query(
                 "Halos",
-                "The halos the holder named to speak for this network on its links, as Halos named them; empty for none. Hosts says which of them run crosspond.",
+                "The computers named to carry this network's links, which another network's people need to link with it. Hosts says which of them do.",
                 Query::Halos,
             ),
             query(
                 "Hosts",
-                "Each halo that Halos names or that runs crosspond, by node key after `after`, at most `limit` (64 if omitted or larger): it speaks for this network on its links while both named and runs are true. named alone is one that lost its placement, which halo's PlaceOn gives back, or whose slot sits idle until its computer offers the grant it lacks; runs alone is one the holder has not named, which Halos does. next names the key to go on after, and a page can hold fewer than limit, or none, while it does.",
+                "Which computers can carry this network's links, by node key. One does while named (Halos names it) and runs (crosspond is placed on it) are both true. named alone lost its placement, which halo's PlaceOn gives back, or its slot waits for something its computer has to allow; runs alone needs Halos. A page can hold fewer than limit, or none, while next names a key. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::Hosts {
                     after: None,
                     limit: Some(8),
@@ -840,12 +840,12 @@ impl Described for Queries {
             ),
             query(
                 "Low",
-                "The newest low-water mark this network keeps for a link: below it every packet the other end sent over it has its receipt pruned; null for none yet.",
+                "The packet number below which this network holds the other end's answer to all it sent over a link, by which that end drops their receipts; null before any.",
                 Query::Low { to: LINK },
             ),
             query(
                 "Offered",
-                "The links this network's founding offered, each as its anchor (the network's id and name, epoch length, the epoch and validators to trust, its relays and the roles ported to it), by network id after `after`, at most `limit` (64 if omitted or larger); next names the network to go on after. To names the links opened to a network.",
+                "The networks this one's founding offered to link with, each with its id, name, the roles the link would carry (ports) and what it would trust. To names the link once there is one, and Reach opens it. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::Offered {
                     after: None,
                     limit: Some(8),
@@ -853,27 +853,27 @@ impl Described for Queries {
             ),
             query(
                 "Genesis",
-                "This network's genesis as crosspond kept it: its name, its genesis time and its epoch length, what another network's Open of a link here names; null before crosspond's init ran, and the epoch length null where founding named none.",
+                "This network's name, founding time and epoch length, which another network's people need to link with it. null on one whose crosspond was added later and got no Genesis op yet; the epoch length is null where the founding named none.",
                 Query::Genesis,
             ),
             query(
                 "Introduction",
-                "The introduction an earlier build's founding prepared, until a link to that network is open; null without one. Its origin is what Reach takes.",
+                "What an earlier build's founding prepared for a link, whose origin is what Reach takes; null without one and once that link is open.",
                 Query::Introduction,
             ),
             query(
                 "PeerReads",
-                "What the other end of a link proved it reads (1: packets with cards; 2: packets to crosspond itself that bring changed cards as well); null until it proved any.",
+                "Which packets a link's other end proved it reads: 1 for packets with cards, 2 for ones that bring changed cards as well; null until it proved any.",
                 Query::PeerReads { link: LINK },
             ),
             query(
                 "Cards",
-                "The cards this network committed beside a packet it owes over a link; null for a packet sent without cards or no longer owed.",
+                "The cards sent along with a packet still owed over a link; null for one without, or answered already.",
                 Query::Cards { to: LINK, seq: 1 },
             ),
             query(
                 "Waiting",
-                "The accounts from a link whose card waits for its picture, each with the picture its card names, by account after `after`, at most `limit` (64 if omitted or larger); next names the account to go on after. DeliverPictures brings them.",
+                "The accounts of a link's network whose picture has not come yet, each with the picture its card names. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::Waiting {
                     link: LINK,
                     after: None,
@@ -882,7 +882,7 @@ impl Described for Queries {
             ),
             query(
                 "Spoken",
-                "The versions of a protocol role this network keeps that it speaks, oldest first, which other networks prove; null for none.",
+                "The versions of a protocol role this network has written down that it speaks, oldest first, as other networks prove them; null for none.",
                 Query::Spoken {
                     role: "crosspond/release".into(),
                 },
@@ -890,7 +890,7 @@ impl Described for Queries {
             answered_as(
                 "Spoken",
                 "Speaking",
-                "The versions of a protocol role the code of the program bound to it now says it speaks, oldest first: what Spoken would keep; null for none.",
+                "The versions of a protocol role the code of its program speaks right now, oldest first: what Spoken will hold; null for none.",
                 Query::Speaking {
                     role: "crosspond/release".into(),
                 },
@@ -898,7 +898,7 @@ impl Described for Queries {
             answered_as(
                 "Spoken",
                 "Heard",
-                "The versions of a protocol role the other end of a link proved it speaks, oldest first; null until it proved any.",
+                "The versions of a protocol role a link's other end proved it speaks, oldest first; null until it proved any, which Learn asks for.",
                 Query::Heard {
                     link: LINK,
                     role: "crosspond/release".into(),
@@ -906,7 +906,7 @@ impl Described for Queries {
             ),
             query(
                 "Offers",
-                "The blobs offered to a link for a protocol role, each with its length, after `after`, at most `limit` (64 if omitted or larger); next names the blob to go on after.",
+                "The blobs a protocol role's program offers to a link, each with its length. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::Offers {
                     link: LINK,
                     port: "crosspond/release".into(),
@@ -916,13 +916,13 @@ impl Described for Queries {
             ),
             query(
                 "Carriage",
-                "A blob request: its link, role, blob and length, the program that asked and its told prefix, and whether Open, Claimed by a halo's key, Received, Failed or Cancelled; null for none, and once its asker took the news of its end.",
+                "How a request for a blob stands: Open, Claimed by a computer's key, Received, Failed with why, or Cancelled, with what was asked and by which program. null for none, and once the asker took the news of its end.",
                 Query::Carriage { request: 1 },
             ),
             answered_as(
                 "Carriages",
                 "Open",
-                "The requests no halo has claimed yet, by number after `after`, at most `limit` (64 if omitted or larger); next names the request to go on after.",
+                "The requests for blobs that no computer has claimed yet. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::Open {
                     after: None,
                     limit: Some(8),
@@ -931,7 +931,7 @@ impl Described for Queries {
             answered_as(
                 "Carriages",
                 "Claimed",
-                "The requests the halo of a node key claimed and has not ended, by number after `after`, at most `limit` (64 if omitted or larger); next names the request to go on after.",
+                "The requests for blobs that one computer, by its node key, claimed and has not ended. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::Claimed {
                     key: vec![5; 32],
                     after: None,
@@ -940,12 +940,12 @@ impl Described for Queries {
             ),
             query(
                 "Trust",
-                "How long a link trusts its validator set: period, the bound Period set in ms (null for none, the default), and since, the block time in ms the trust counts from (the other network's block that last moved it, or the Open or Repin that pinned it; null when not known yet); null for a handle no link has.",
+                "How long a link goes on trusting the validators it knows: period in ms, null for no end, as every link starts, and since, the block time in ms it counts from, null where not known yet. null for a number no link has.",
                 Query::Trust { link: LINK },
             ),
             query(
                 "Delegated",
-                "The incoming link while crosspond is running a delivery for the matching remote role, or null. A receiver uses the message number in its kernel cause after checking that the emitter is crosspond, never a number in the delivered op.",
+                "For a program that takes packets: the link the message it is handling came over, where the program of the same role there sent it, or null for one an account sent. message is the number in the program's own cause, never one in the op.",
                 Query::Delegated {
                     message: 1,
                     port: "push".into(),
@@ -953,24 +953,24 @@ impl Described for Queries {
             ),
             query(
                 "Meeting",
-                "The coordinators this network's nodes meet at, as Meet last copied them from halo: sequence and list; null before any.",
+                "Where this network's nodes meet, as linked networks are told: the coordinators halo names; null before any.",
                 Query::Meeting,
             ),
             answered_as(
                 "Meeting",
                 "Meets",
-                "The coordinators the other end of a link proved it meets at, sequence and list; null until it proved any.",
+                "Where a linked network's nodes meet, as it proved: its coordinators; null until it proved any.",
                 Query::Meets { link: LINK },
             ),
             answered_as(
                 "Letters",
                 "Letters",
-                "The letter formats the other end of a link said it knows and the newest of them this network's relay writes (met; null when none is in common and nothing is written); null until it said any. None known is an end that predates letters: it is written nothing and is told what it is owed when it asks.",
+                "The letter formats a link's other end reads, and met, the newest of them both ends know; a met of null means that nothing can be written until one side updates. null until that end said any.",
                 Query::Letters { link: LINK },
             ),
             query(
                 "Hears",
-                "Where this network stands with each protocol role it hears from a link, ported, joined with or asked with Learn, by role after `after`, at most `limit` (64 if omitted or larger): waiting while a wait to hear it is open, unspoken once the link answered it keeps no Spoken row of it, the height and versions it proved, and of those the versions whose records are still awaited (recording) and those the link answered it holds no record of (unrecorded); next names the role to go on after. Record reads each version's record.",
+                "What a linked network speaks in each protocol role this one hears from it. waiting: no answer yet; unspoken: it speaks none; else the versions it proved, with those whose records are still awaited (recording) or that it holds none of (unrecorded). Record reads each version's shapes. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::Hears {
                     link: LINK,
                     after: None,
@@ -979,7 +979,7 @@ impl Described for Queries {
             ),
             query(
                 "Record",
-                "The record of a version of a protocol role: the baseline JSON of its (Op, Answer) borsh schema, whose sha256 is the version, from the code of the program bound to the role here (its ducktape.records section) or as a link's relay landed it with Recorded; null for neither. An adapter for that version is written from it.",
+                "The op and answer of a protocol role in one version, as the JSON of their borsh shapes: what a program that talks with that version is written from. null where neither the role's program here nor a linked network brought it, which Learn asks for.",
                 Query::Record {
                     role: "crosspond/release".into(),
                     version: [3; 32],
@@ -987,20 +987,20 @@ impl Described for Queries {
             ),
             query(
                 "EveryLink",
-                "Whether the program bound to a protocol role now says in its code that it takes the role from every linked network, with no Port and no door naming it: that program, and told, the op of its own crosspond sends it with a link once the link's other end is known; null where each network opens the role itself. Links lists such a role on every open link.",
+                "Whether a role's program takes it from every linked network by its own code, with no Port: that program, and the op crosspond tells it a new link by. null where each network opens the role itself.",
                 Query::EveryLink {
                     role: "crosspond/profile".into(),
                 },
             ),
             query(
                 "Reaching",
-                "How the link Reach was sent for to a network stands until it is open: the public node asked, the number of the newest attempt, which each Reach and each Seek takes anew, and why that one opened none (null while it is under way); null where none is being opened, or it is open (To names it).",
+                "How a link that Reach was sent for stands while it is not open: the node asked, the number of the newest try, and why that one opened none, null while it is under way. null where none is being opened, or it is open (To).",
                 Query::Reaching { network: NETWORK },
             ),
             answered_as(
                 "Linked",
                 "Untold",
-                "The links closed here whose other end has yet to prove it closed too, after `after`, at most `limit` (64 if omitted or larger); next names the link to go on after. This network's halos tell each of them once an epoch until it answers, so a network about to end keeps one of them up until there is none. A network that is gone for good never answers: Link's refused says why a link's letters do not get through, and a Relays with no relay ends the telling. Answered as Linked.",
+                "The links closed here whose other network has not said that it closed too. While one is listed, a computer that runs crosspond has to stay up for that network to hear. One that is gone for good never answers: Link's refused says why it isn't reached, and Relays with an empty list ends the telling. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::Untold {
                     after: None,
                     limit: Some(8),
@@ -1008,13 +1008,13 @@ impl Described for Queries {
             ),
             query(
                 "Called",
-                "What this network calls the network over a link, by which an account of it is told from everyone else's: its name alone, harbor, or where that says too little its name and the first digits of its id, harbor-5b82d975, as its duck:// links begin. It says too little where this network, or another it was linked with earlier, goes by the same name, and where the name itself ends like an id. The digits are eight, or as many more as tell it from an earlier one of its name. It never changes once the link is open, so a network linked later takes no other's name. Null for a handle no link has and for a name no duck:// link can begin with (anything but a-z, 0-9 and -): say link <n> there. identity says it of each account of a linked network (Faces' home).",
+                "What a linked network is called on this one, and the name to use for it: its own (harbor), or with the first digits of its id where another goes by that name already (harbor-5b82d975). It never changes. null for a number no link has, and for a name no duck:// link can begin with: say link 3 there.",
                 Query::Called { link: LINK },
             ),
             answered_as(
                 "Linked",
                 "LinkedAs",
-                "The links to the network that Called answers called for, closed links too, after `after`, at most `limit` (64 if omitted or larger); next names the link to go on after. Answered as Linked.",
+                "The links, closed ones too, to the network that is called so here, as Called answers it. A page: on from `after`, at most `limit` (64 if omitted or larger); next goes on.",
                 Query::LinkedAs {
                     called: "harbor-5b82d975".into(),
                     after: None,

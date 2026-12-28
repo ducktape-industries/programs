@@ -1,6 +1,39 @@
 # Pulse Arena
 
-Race to ten points: one per knockout, two per core. Shoot the gold shield three times and get there first. Anybody can steal an exposed core, even if someone else opened it. A pickup repairs the hull and sends the next core to a side lane. A knockout respawns the victim at the pad farthest from the nearest ship. No timer or permanent score submission.
+A quick game several people play at once in the app: ships in an arena, first to ten points. Good for a break together.
+Anyone on the network walks in and out of its one public court, nobody has to be invited, and nothing is recorded: no
+score, no ranking.
+
+## Open the court for people
+
+1. `lobby` says how the court stands. `ready`: tell them to come in, there is nothing to open.
+2. `closed`: send `open`. Anyone may, and once is enough for good.
+3. `opening` means that a computer of the network is about to take it, and `recovering` that one is catching up on where
+   the game stood. Neither needs anything of you.
+4. A `failure` beside it says why no computer could run it. Send `open` once more, and all of them try again. If the same
+   reason comes back, sessions' guide says what each one wants, `## Nobody gets into a room`.
+5. Give people the link: `duck://example-0a1b2c3d/@ducktape-industries/arena`, with this network's name in it.
+
+`open` never disturbs a game that runs. You can't play yourself: a ship is steered from the app, and an op for that
+does not exist.
+
+## How it is played
+
+Tell someone who asks: a core is worth two points, knocking out a ship one, and ten win. Shoot the gold shield around the
+core three times, then be the first to touch it, whoever opened it. Hold to aim and fire; after five shots, let go to
+dash where you point. Standing alone in a ring takes its power until you are knocked out or somebody takes it: Rail shoots
+faster and through screens, Twin fires two shots, Warp dashes twice as far and clears the shots where you land. On a phone
+there are buttons for moving; on a computer WASD moves and the mouse or the arrows aim, unless the person chose other keys.
+Playing solo against three ships of the game's own needs no network and starts from the same screen.
+
+## Links
+
+`duck://example-0a1b2c3d/@ducktape-industries/arena` opens the lobby, where a person joins the court or plays solo. There is no
+link to a round.
+
+# Inside Pulse Arena
+
+A pickup repairs the hull and sends the next core to a side lane. A knockout respawns the victim at the pad farthest from the nearest ship. There is no timer.
 
 Join the public court (Enter), or play solo. Move with the keys that move or the phone direction buttons. Hold a point, drag to aim or use the keys that aim. Which keys those are is the person's to choose (`arena-view/src/controls.rs`); they come as P, WASD and the arrows. Let go early to rearm without moving. After five shots, aim at the desired landing and release to dash across incoming fire. The ship previews the landing. The board shows your score and your highest scoring rival. The aiming surface is a named group with instructions before the first snapshot. The arena holds keyboard focus. Esc leaves. So does the window's Back: a round is a place of the window's history over the lobby, and a return to it shows the lobby, since a round left is over.
 

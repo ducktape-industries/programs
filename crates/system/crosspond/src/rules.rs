@@ -665,7 +665,7 @@ pub(crate) fn port(ctx: &ExecCtx, role: String, mut from: Vec<LinkId>) -> Result
         let closed = LINKS.get(ctx, id)?.is_some_and(|row| row.closed);
         if closed {
             return Err(wrong_state(format!(
-                "link {id} is closed: a port takes packets from open links"
+                "link {id} is closed: send Port again with the open links alone"
             )));
         }
     }
@@ -792,7 +792,7 @@ pub(crate) async fn send_for(
     let by_port = matches!(&env.origin, Origin::Program(sender) if Some(sender) == bound);
     if !by_port {
         return Err(unauthorized(format!(
-            "only the program bound to the {} role sends for an account through it, not {:?}",
+            "only the program bound to the {} role sends for an account through it, not {:?}: an account sends for itself with Send",
             sending.port, env.origin
         )));
     }
@@ -840,7 +840,7 @@ async fn commit(
     let room = max_packet(&row.name);
     if encoded > room {
         return Err(::program::capacity(format!(
-            "the packet is {encoded} bytes, past the {room} one relay frame to {} carries",
+            "the packet is {encoded} bytes, past the {room} one relay frame to {} carries: send less in one op",
             row.name
         )));
     }
@@ -1216,7 +1216,9 @@ fn crossed(
 fn unfilled(port: &str) -> Refusal {
     Refusal::new(
         code::UNSUPPORTED,
-        format!("no program fills the {port} role on this network"),
+        format!(
+            "no program fills the {port} role on this network: port names a role, as programs' Roles lists them, never a program"
+        ),
     )
 }
 
@@ -1256,7 +1258,7 @@ fn take(
         return settled(Err(Refusal::new(
             code::UNAUTHORIZED,
             format!(
-                "this network takes no packets for {} from {name}",
+                "this network takes no packets for {} from {name}: its people open that role to the link with crosspond's Port",
                 packet.port
             ),
         )));

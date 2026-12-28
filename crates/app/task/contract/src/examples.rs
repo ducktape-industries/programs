@@ -11,92 +11,93 @@ fn first_page() -> PageRequest {
 
 pub(crate) fn set_now() -> Op {
     Op::SetNow {
-        task: 1104,
-        now: "Videos play in chat; pages come next".into(),
+        task: 41,
+        now: "Videos play in chat now. Pages come next, and then you get both with one update"
+            .into(),
     }
 }
 
 pub(crate) fn set_status() -> Op {
     Op::SetStatus {
-        task: 1104,
+        task: 41,
         status: Status::Active,
     }
 }
 
 pub(crate) fn hand() -> Op {
     Op::Hand {
-        task: 1330,
-        owner: 21,
-        conversation: 4871,
+        task: 44,
+        owner: 7,
+        conversation: 310,
     }
 }
 
 pub(crate) fn assign() -> Op {
     Op::Assign {
-        task: 1104,
-        owner: Some(21),
+        task: 41,
+        owner: Some(7),
     }
 }
 
 pub(crate) fn retitle() -> Op {
     Op::Retitle {
-        task: 1104,
+        task: 41,
         title: "Inline video playback in chat and pages".into(),
     }
 }
 
 pub(crate) fn link() -> Op {
     Op::Link {
-        task: 1104,
-        link: "duck://example-0a1b2c3d/@ducktape-industries/forge/programs/change/1500".into(),
+        task: 41,
+        link: "duck://example-0a1b2c3d/@ducktape-industries/forge/website/change/12".into(),
     }
 }
 
 pub(crate) fn unlink() -> Op {
     Op::Unlink {
-        task: 1104,
-        link: "duck://example-0a1b2c3d/@ducktape-industries/forge/programs/change/1500".into(),
+        task: 41,
+        link: "duck://example-0a1b2c3d/@ducktape-industries/forge/website/change/12".into(),
     }
 }
 
 pub(crate) fn open() -> Op {
     Op::Open {
-        title: "Inline video playback in chat".into(),
-        owner: Some(21),
-        requester: Some(18),
-        now: "Trying two ways to play a video in place; the simpler one goes in next".into(),
+        title: "The meeting notes page says who does what by when".into(),
+        owner: Some(7),
+        requester: Some(7),
+        now: "Reading the last four meetings' notes; the page changes after that".into(),
         links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/7".into()],
-        brief: "Videos in chat play in place, without opening a file window.".into(),
+        brief: "Whoever reads the linked page after a meeting finds each thing somebody took on, with a name and a day. Today the last four pages say it in passing, and two things were forgotten. The page's own headings stay. It works when next week's notes need no question.".into(),
     }
 }
 
 pub(crate) fn set_brief() -> Op {
     Op::SetBrief {
-        task: 1104,
+        task: 41,
         brief: "Videos in chat and pages play in place.".into(),
     }
 }
 
 pub(crate) fn write_brief() -> Op {
     Op::WriteBrief {
-        task: 1104,
-        brief: "Videos in chat and pages play in place.".into(),
+        task: 41,
+        brief: "Videos in chat and in pages play where they stand, on a phone too. Decided: mp4 alone. Pages were added after chat was done; the player is the same one. It works when the clip on the linked page plays on a phone.".into(),
         over: Some(5_817_886),
     }
 }
 
 pub(crate) fn await_on() -> Op {
     Op::Await {
-        task: 1638,
-        link: "duck://example-0a1b2c3d/@ducktape-industries/task/1624".into(),
+        task: 42,
+        link: "duck://example-0a1b2c3d/@ducktape-industries/task/40".into(),
         awaited: None,
     }
 }
 
 pub(crate) fn await_also() -> Op {
     Op::AwaitAlso {
-        task: 1638,
-        link: "duck://example-0a1b2c3d/@ducktape-industries/forge/programs/change/2400".into(),
+        task: 42,
+        link: "duck://example-0a1b2c3d/@ducktape-industries/forge/website/change/12".into(),
         awaited: None,
     }
 }
@@ -107,8 +108,8 @@ pub(crate) fn recommend() -> Op {
         can_be_undone,
     };
     Op::Recommend {
-        task: 1638,
-        link: "duck://example-0a1b2c3d/@ducktape-industries/task/1638/4".into(),
+        task: 42,
+        link: "duck://example-0a1b2c3d/@ducktape-industries/task/42/4".into(),
         recommended: Some(Recommended {
             answer: "Go ahead with the ones I ticked".into(),
             can_be_undone: true,
@@ -123,8 +124,8 @@ pub(crate) fn recommend() -> Op {
 
 pub(crate) fn answer() -> Op {
     Op::Answer {
-        task: 1638,
-        link: "duck://example-0a1b2c3d/@ducktape-industries/task/1638/4".into(),
+        task: 42,
+        link: "duck://example-0a1b2c3d/@ducktape-industries/task/42/4".into(),
         recommended: Recommended {
             answer: "Go ahead with the ones I ticked".into(),
             can_be_undone: true,
@@ -139,10 +140,8 @@ pub(crate) fn answer() -> Op {
 
 pub(crate) fn keep_open() -> Op {
     Op::KeepOpen {
-        task: 1638,
-        until: Some(
-            "duck://example-0a1b2c3d/@ducktape-industries/forge/programs/change/2400".into(),
-        ),
+        task: 42,
+        until: Some("duck://example-0a1b2c3d/@ducktape-industries/forge/website/change/12".into()),
     }
 }
 
@@ -172,21 +171,21 @@ pub(crate) fn holds() -> Query {
 
 pub(crate) fn kept_open() -> Query {
     Query::KeptOpen {
-        tasks: vec![1638],
+        tasks: vec![42],
         page: first_page(),
     }
 }
 
 pub(crate) fn recommendations() -> Query {
     Query::Recommendations {
-        tasks: vec![1638],
+        tasks: vec![42],
         page: first_page(),
     }
 }
 
 pub(crate) fn waits() -> Query {
     Query::Waits {
-        tasks: vec![1638],
+        tasks: vec![42],
         page: PageRequest {
             after: None,
             limit: Some(20),
@@ -196,7 +195,7 @@ pub(crate) fn waits() -> Query {
 
 pub(crate) fn awaited_by() -> Query {
     Query::AwaitedBy {
-        account: 18,
+        account: 3,
         page: PageRequest {
             after: None,
             limit: Some(20),
@@ -206,32 +205,32 @@ pub(crate) fn awaited_by() -> Query {
 
 pub(crate) fn asks() -> Query {
     Query::Asks(notifications_contract::PanelsFor {
-        account: 18,
+        account: 3,
         rows: 20,
     })
 }
 
 pub(crate) fn panels() -> Query {
     Query::Panels(notifications_contract::PanelsFor {
-        account: 18,
+        account: 3,
         rows: 3,
     })
 }
 
 pub(crate) fn note() -> Op {
     Op::Note {
-        task: 1104,
+        task: 41,
         text: "ada picked mp4 over webm".into(),
     }
 }
 
 pub(crate) fn task() -> Query {
-    Query::Task { task: 1104 }
+    Query::Task { task: 41 }
 }
 
 pub(crate) fn steps() -> Query {
     Query::Steps {
-        task: 1104,
+        task: 41,
         page: first_page(),
     }
 }
@@ -249,42 +248,42 @@ pub(crate) fn candidates() -> Query {
 
 pub(crate) fn link_previews() -> Query {
     Query::LinkPreviews(::store::labels::LinkPreviews {
-        paths: vec![vec!["1104".into()]],
+        paths: vec![vec!["41".into()]],
         page: first_page(),
     })
 }
 
 pub(crate) fn link_standings() -> Query {
     Query::LinkStandings(::store::standings::LinkStandings {
-        paths: vec![vec!["1104".into()]],
+        paths: vec![vec!["41".into()]],
         page: first_page(),
     })
 }
 
 pub(crate) fn linked() -> Query {
     Query::Link {
-        tail: vec!["1104".into()],
+        tail: vec!["41".into()],
     }
 }
 
 pub(crate) fn discussable() -> Query {
     Query::Discussable {
         kind: crate::TASK.into(),
-        id: "1104".into(),
+        id: "41".into(),
     }
 }
 
 pub(crate) fn hearing() -> Query {
     Query::Hearing {
         kind: crate::TASK.into(),
-        id: "1104".into(),
+        id: "41".into(),
     }
 }
 
 pub(crate) fn may_post() -> Query {
     Query::MayPost {
         kind: crate::TASK.into(),
-        id: "1104".into(),
+        id: "41".into(),
         sender: ::program::Principal::Account(15),
     }
 }
@@ -292,20 +291,20 @@ pub(crate) fn may_post() -> Query {
 pub(crate) fn label() -> Query {
     Query::Label {
         kind: crate::TASK.into(),
-        id: "1104".into(),
+        id: "41".into(),
     }
 }
 
 pub(crate) fn involved() -> Query {
     Query::Involved {
-        account: 21,
+        account: 7,
         page: first_page(),
     }
 }
 
 pub(crate) fn finished() -> Query {
     Query::Finished {
-        account: 21,
+        account: 7,
         since: 1_800_000_000_000,
         page: first_page(),
     }
@@ -313,32 +312,32 @@ pub(crate) fn finished() -> Query {
 
 pub(crate) fn newest_steps() -> Query {
     Query::NewestSteps {
-        task: 1104,
+        task: 41,
         page: first_page(),
     }
 }
 
 pub(crate) fn brief() -> Query {
-    Query::Brief { task: 1104 }
+    Query::Brief { task: 41 }
 }
 
 pub(crate) fn link_stamps() -> Query {
     Query::LinkStamps {
-        task: 1104,
+        task: 41,
         page: first_page(),
     }
 }
 
 pub(crate) fn participants() -> Query {
     Query::Participants {
-        task: 1104,
+        task: 41,
         page: first_page(),
     }
 }
 
 pub(crate) fn participants_of() -> Query {
     Query::ParticipantsOf {
-        tasks: vec![1104, 1105],
+        tasks: vec![41, 43],
         each: 5,
         page: first_page(),
     }
@@ -358,7 +357,7 @@ pub(crate) fn linking() -> Query {
 
 pub(crate) fn set_link_kind() -> Op {
     Op::SetLinkKind {
-        task: 1104,
+        task: 41,
         link: "duck://example-0a1b2c3d/@ducktape-industries/pages/8".into(),
         kind: "Specification".into(),
     }
@@ -377,7 +376,7 @@ pub(crate) fn newest_in_status() -> Query {
 
 pub(crate) fn numbered() -> Query {
     Query::Numbered {
-        tasks: vec![1104, 1105],
+        tasks: vec![41, 43],
         page: first_page(),
     }
 }
@@ -388,14 +387,14 @@ pub(crate) fn counts() -> Query {
 
 pub(crate) fn kinded_links() -> Query {
     Query::KindedLinks {
-        task: 1104,
+        task: 41,
         page: first_page(),
     }
 }
 
 pub(crate) fn kinded_links_of() -> Query {
     Query::KindedLinksOf {
-        task: 1104,
+        task: 41,
         links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/9".into()],
         page: first_page(),
     }
@@ -403,25 +402,24 @@ pub(crate) fn kinded_links_of() -> Query {
 
 pub(crate) fn open_under() -> Op {
     Op::OpenUnder {
-        title: "File a new task under the room it was asked in".into(),
-        owner: Some(21),
-        requester: Some(15),
-        now: "Finding where a new task gets its place; then it goes under its room".into(),
-        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/1796200001".into()],
-        brief: "A task made in a work room sits under that room in Workspace.".into(),
+        title: "Invoices open on a phone without a download".into(),
+        owner: Some(7),
+        requester: Some(3),
+        now: "Finding out why the phone asks to download them; the reader chat has goes in after that"
+            .into(),
+        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/7".into()],
+        brief: "Mina sends invoices from her phone. At the end she taps one in the app and reads it there. They are PDFs of two to five pages, listed on the linked page, and chat draws the same files. Decided: chat's reader, no new screen. How invoices are made and numbered stays. It works when the three on that page open on her phone and still open on a computer.".into(),
         parent: "@ducktape-industries/chat/general/42".into(),
     }
 }
 
 pub(crate) fn kept() -> Op {
-    Op::Kept {
-        rest: "1610".into(),
-    }
+    Op::Kept { rest: "39".into() }
 }
 
 pub(crate) fn alone() -> Query {
     Query::Alone {
-        rest: "1610".into(),
+        rest: "39".into(),
         account: 15,
     }
 }
@@ -444,7 +442,7 @@ fn reading_draft_and_check() -> Vec<StageMark> {
 
 pub(crate) fn set_stages() -> Op {
     Op::SetStages {
-        task: 1104,
+        task: 41,
         stages: reading_draft_and_check(),
         at: 0,
     }
@@ -456,7 +454,7 @@ pub(crate) fn write_stages() -> Op {
         at: 0,
     };
     Op::WriteStages {
-        task: 1104,
+        task: 41,
         stages: reading_draft_and_check(),
         at: 0,
         over: Some(read),
@@ -465,30 +463,30 @@ pub(crate) fn write_stages() -> Op {
 
 pub(crate) fn reach_named_stage() -> Op {
     Op::ReachNamedStage {
-        task: 1104,
+        task: 41,
         at: 1,
         name: Some("Draft".into()),
     }
 }
 
 pub(crate) fn reach_stage() -> Op {
-    Op::ReachStage { task: 1104, at: 1 }
+    Op::ReachStage { task: 41, at: 1 }
 }
 
 pub(crate) fn stages() -> Query {
-    Query::Stages { task: 1104 }
+    Query::Stages { task: 41 }
 }
 
 pub(crate) fn link_progress() -> Query {
     Query::LinkProgress(::store::progress::LinkProgress {
-        paths: vec![vec!["1104".into()]],
+        paths: vec![vec!["41".into()]],
         page: first_page(),
     })
 }
 
 pub(crate) fn link_said() -> Query {
     Query::LinkSaid(::store::said::LinkSaid {
-        path: vec!["1104".into()],
+        path: vec!["41".into()],
         page: first_page(),
     })
 }
@@ -510,7 +508,7 @@ pub(crate) fn finished_between() -> Query {
 
 pub(crate) fn search() -> Query {
     Query::Search {
-        text: "op cards".into(),
+        text: "invoice".into(),
         page: first_page(),
     }
 }
@@ -524,7 +522,7 @@ pub(crate) fn link_ends() -> Query {
 
 pub(crate) fn links_found() -> Query {
     Query::LinksFound(::store::found::LinksFound {
-        text: "op cards".into(),
+        text: "invoice".into(),
         page: PageRequest::first(20),
     })
 }

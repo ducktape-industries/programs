@@ -220,59 +220,59 @@ pub type Labels = ::store::labels::Labels;
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Live voice and video calls. Use it to ring someone, start a call in a room or place, open one anyone may walk into (StartPublic), ask to come into one you were not asked into (Knock), let people in, or see whether a room has a call on now (InPlace) and who is in it (Call). Calls between people over the node's live tracks: who was rung and when, who joined, declined or knocked, and a grant row for each person in it, so only they hear it and publish their camera and microphone in the call's room. Pictures and voices never touch the chain."
+    "Voice and video calls between people, in the app. Use it when somebody has to talk with somebody now: ring them, put people in a call with each other, start one in a room, open one anyone may walk into, or see who is talking and where (InPlace, Call). An agent can start and end a call and read who is in it, but hears and says nothing in one: a person who wants to talk with an agent by voice wants speech. Nothing said in a call is kept. The guide's ## Put people in a call has the order that works."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = later, description = "Start call `call` (an id the caller makes up from letters, digits, `-` and `_`, never used before) with the sender in it, ringing each of `invited` for 45 seconds. The sender is in it at once, with their row in the room, and stays in it until they send Leave; each of the others gets theirs when they Join, and hears nothing before. An account that is not there, or is a program's, a resource's or a computer's, is refused by name, and nobody is rung. With no one invited its caller shares its link; the call stays open while anyone is in it. Its end comes once each one it rang joined, declined, did not answer in time or can no longer, and says so of each.", example = examples::start)]
+    #[tool_op(ends = later, description = "Call people: each of `invited` is rung for 45 seconds, phones too. The sender is in the call at once and until they send Leave, an agent as well; each of the others comes in by answering. `call` is an id you make up, of letters, digits, `-` and `_`, never used before. With nobody invited it is a call whose link you share. Refused by name for a number nobody has, a program's, a resource's or a computer's, and then nobody is rung; whoever blocks the sender is passed over. Its end comes once each one rung joined, declined, or did not answer, and says so of each. To let two people talk without you, see the guide's ## Put people in a call.", example = examples::start)]
     Start { call: String, invited: Vec<u64> },
-    #[tool_op(ends = later, description = "Ask `accounts` into a call the sender is in, each rung from now: one asked before rings again, one who declined is asked again, one in the call already is left as they are. An account that is not there, or is a program's, a resource's or a computer's, is refused by name, and nobody is rung. Its end comes once each one it rang joined, declined, did not answer in time or can no longer, and says so of each.", example = examples::invite)]
+    #[tool_op(ends = later, description = "Ring more people into a call you are in, for 45 seconds each. Someone who declined or did not answer is rung again; someone in it already is left alone. Refused by name as Start does. Its end comes as Start's does.", example = examples::invite)]
     Invite { call: String, accounts: Vec<u64> },
-    #[tool_op(ends = at_once, description = "The sender is in the call: one asked in, one who may post now at the place it is held, any account where it is public, or its caller where it is held at no place. They stay in it until they Leave, their last device in it is gone (LeaveFrom from the window it joined from, or LeaveHere, which names none), the caller Ends it or takes them out (TakeOut), or, not asked in, they may no longer post at that place. An app that died says so as it next runs, so its person stays in until then. Sent again by one in it already it changes nothing, and is refused only once the call has ended. One the caller took out is refused saying so, until someone in the call asks them in again.", example = examples::join)]
+    #[tool_op(ends = at_once, description = "Come into a call: one you were asked into, one held where you may post, a public one, or your own. You stay in it until you Leave, the caller ends it or takes you out. In it already, nothing changes. Refused where nobody asked you in: Knock. An app sends JoinFrom instead.", example = examples::join)]
     Join { call: String },
-    #[tool_op(ends = at_once, description = "The sender is out of the call, their row taken back; the last one out ends it, and every row goes. A sender who was knocking, not in it, withdraws their knock; let in already, they decline. Out of it already, or the call over, nothing changes. Answers in words that the sender is out and who is still in it.", returns = String, example = examples::leave)]
+    #[tool_op(ends = at_once, description = "Be out of a call yourself, on every device. The last one out ends it for everybody it still rings, so an agent that called two people together leaves once one of them is in. One who was knocking takes the knock back. Out of it already, nothing changes. Answers who is still in it.", returns = String, example = examples::leave)]
     Leave { call: String },
-    #[tool_op(ends = at_once, description = "The sender, asked in, says no: their ring stops, their row goes. Said already, taken out of it or the call over, nothing changes; one in the call already, from another device, is refused and leaves it instead.", example = examples::decline)]
+    #[tool_op(ends = at_once, description = "Say no to a call you were asked into: it stops ringing on all your devices. Said already, or the call over, nothing changes. Refused once you are in it: Leave.", example = examples::decline)]
     Decline { call: String },
-    #[tool_op(ends = at_once, description = "The caller ends the call for everyone: every row goes. Ended already, nothing changes.", example = examples::end)]
+    #[tool_op(ends = at_once, description = "End a call you started, for everyone in it. Refused for anyone else, who may Leave. Over already, nothing changes.", example = examples::end)]
     End { call: String },
-    #[tool_op(ends = later, description = "The sender, not asked into a call that has not ended, asks to join it: their knock waits 60 seconds for someone in the call to answer. Knocked again, it waits anew. Its end says whether someone let the sender in, someone turned them away or nobody answered.", example = examples::knock)]
+    #[tool_op(ends = later, description = "Ask to come into a call nobody asked you into. Everyone in it is told and has 60 seconds to answer; knock again and it waits anew. Its end says who let you in, who turned you away, or that nobody answered.", example = examples::knock)]
     Knock { call: String },
-    #[tool_op(ends = at_once, description = "Someone in the call lets `account`, whose knock waits, in: they are asked in as an invite asks, but not rung (they asked), and have 600 seconds to join. Let in, asked in or in the call already, nothing changes; turned away by someone else first, it is refused naming who, until they knock again. One who is not at the door is refused, naming who waits there.", example = examples::admit)]
+    #[tool_op(ends = at_once, description = "From someone in the call: let in the account that knocks. They have 10 minutes to Join. Refused naming who waits there where that account is not at the door, and naming who turned it away first.", example = examples::admit)]
     Admit { call: String, account: u64 },
-    #[tool_op(ends = at_once, description = "Someone in the call turns `account`'s waiting knock away. Run out or turned away already, nothing changes; let in by someone else first, it is refused naming who. One who is not at the door, their knock taken back among them, is refused, naming who waits there.", example = examples::turn_away)]
+    #[tool_op(ends = at_once, description = "From someone in the call: turn away the account that knocks. Refused naming who let it in first, and for an account not at the door.", example = examples::turn_away)]
     TurnAway { call: String, account: u64 },
-    #[tool_op(ends = at_once, description = "Start call `call` for anyone on the network, as a public room titled `title`: this one op starts it, with the sender in it, so send no Start before it. Any account joins it unasked, and it is listed while someone is in it. `call` is an id as Start takes it.", example = examples::start_public)]
+    #[tool_op(ends = at_once, description = "Open a room anyone on the network can walk into, with a title, for office hours or a call whose people you can't name yet. It rings nobody and is listed while somebody is in it, the sender being the first. `call` as in Start. This one op starts it, with no Start before it.", example = examples::start_public)]
     StartPublic { call: String, title: Option<String> },
-    #[tool_op(ends = later, description = "Start call `call` as Start does, held at `place`: a chat channel the sender may post in, or a thread there. Whoever may post there joins it unasked, and is out of it when they no longer may, unless they were asked in. One call is live at a place at a time; once it ends the place takes the next. Its end comes once each one it rang joined, declined, did not answer in time or can no longer, and says so of each.", example = examples::start_in)]
+    #[tool_op(ends = later, description = "Start a call held at a room or one of its threads, which everyone who may post there can walk into, rung or not. `invited` may be empty, so that the room shows the call and no phone rings. Else as Start. A place has one call at a time: refused while one is on, which InPlace answers, to be joined instead. Who may no longer post there is out of it, unless somebody in the call asked them in.", example = examples::start_in)]
     StartIn {
         call: String,
         place: Place,
         invited: Vec<u64>,
     },
-    #[tool_op(ends = at_once, description = "End what was asked of `account` at call `call` at block `height`, `asking` (a ring, a knock or a let in), when its 45, 60 or 600 seconds are out, unless something ended it first. This program's own scheduled run alone, which the op that asked books.", example = examples::run_out)]
+    #[tool_op(ends = at_once, description = "From this program's own booked run alone: the time a ring, a knock or a let in had is over.", example = examples::run_out)]
     RunOut {
         call: String,
         account: u64,
         asking: Asking,
         height: u64,
     },
-    #[tool_op(ends = at_once, description = "The sender is in the call as Join puts them, and speaks and hears in it through `node` alone: the key of the node their app is connected to. A node they signed in at some other time then does neither for them in this call. Sent again from another node, that one is named too; Leave forgets them all.", example = examples::join_through)]
+    #[tool_op(ends = at_once, description = "From an app: Join, and be heard only through `node`, the key of the node this app is connected to. Sent again as it moves to another. Apps from before JoinFrom send it.", example = examples::join_through)]
     JoinThrough { call: String, node: [u8; 32] } = 14,
-    #[tool_op(ends = at_once, description = "The call's caller takes `account` out of it, in it or only asked in: their row and what was asked of them go, and they join again only once someone in the call asks them in or lets their knock in. One who has just left stays out the same way. Refused for the caller themselves, who leaves or ends it.", example = examples::take_out)]
+    #[tool_op(ends = at_once, description = "From the call's caller: put somebody out, in it or only asked. They come back only once somebody in the call asks them in again or answers their knock. Refused for the caller themselves, who leaves or ends it.", example = examples::take_out)]
     TakeOut { call: String, account: u64 },
-    #[tool_op(ends = at_once, description = "From the subscriptions role alone: an activity announced at the conversation of a room a call is held in, which huddle subscribes to while one is. Where conversations announces that who may post there may have changed (kind access), whoever is in a call held there without having been asked in, and may no longer post there, is taken out of it; any other activity changes nothing.", example = examples::announced)]
+    #[tool_op(ends = at_once, description = "From the subscriptions role alone: who may post in a room a call is held in may have changed, so whoever is in it by that right alone and has lost it is out.", example = examples::announced)]
     Announced(subscriptions_contract::Announcement),
-    #[tool_op(ends = at_once, description = "The device whose key signs this is out of the call: as Leave where no other device of the sender's joined it and has not left it so, and nothing for the others where one did. For a device that goes without its person saying they leave: a window closed, an app that quit or died.", example = examples::leave_here)]
+    #[tool_op(ends = at_once, description = "From an app: this device is out of the call, and its person too where no other device of theirs is in it. For a device that goes without its person saying they leave.", example = examples::leave_here)]
     LeaveHere { call: String },
-    #[tool_op(ends = at_once, description = "The sender is in the call as JoinThrough puts them, from the window `window` of the device whose key signs this: a name the window makes up for itself, of 1 to 64 letters, digits, `-` and `_`. A device is in a call from one window at a time, the one that joined last, so what LeaveFrom says of an earlier one changes nothing. For an app that shows the call in a window that may go without its person saying they leave.", example = examples::join_from)]
+    #[tool_op(ends = at_once, description = "From an app: Join through `node`, from the window named `window`, a name it makes up of 1 to 64 letters, digits, `-` and `_`. A device is in a call from the window that joined last, so what an earlier one says as it closes changes nothing.", example = examples::join_from)]
     JoinFrom {
         call: String,
         node: [u8; 32],
         window: String,
     },
-    #[tool_op(ends = at_once, description = "The window `window` of the device whose key signs this is gone: the device is out of the call as LeaveHere takes it out, unless it joined the call from another window since, or is not in it; then nothing changes. A window's app may say it late, or twice.", example = examples::leave_from)]
+    #[tool_op(ends = at_once, description = "From an app, late or twice if need be: this window is gone. Its device is out of the call, unless it came in by another window since.", example = examples::leave_from)]
     LeaveFrom { call: String, window: String },
 }
 
@@ -292,70 +292,70 @@ pub enum Op {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Call(Option<Call>))]
-    #[tool_query(description = "The call `id`, over or not.", example = examples::of_call)]
+    #[tool_query(description = "One call by its id: who started it, who was asked, who is in it and who declined, when it began and ended. Null for none.", example = examples::of_call)]
     Call { id: String },
     #[ask(Reply::Calls(Vec<Listed>))]
-    #[tool_query(description = "The calls `account` is in, or asked into and has not declined, that have not ended; newest first, among its 32 newest: CallsOf pages every one.", example = examples::mine)]
+    #[tool_query(description = "As CallsOf with open, among the account's 32 newest calls only.", example = examples::mine)]
     Mine { account: u64 },
     #[ask(Reply::Calls(Vec<Listed>))]
-    #[tool_query(description = "The calls ringing `account`, newest first: each from the Start or Invite that asked them until they join or decline, the call ends or its 45 seconds run out. A call that let `account` in at its door does not ring them: they asked. It looks among the account's 32 newest calls: CallsOf pages every one.", example = examples::ringing)]
+    #[tool_query(description = "As CallsOf with ringing, among the account's 32 newest calls only.", example = examples::ringing)]
     Ringing { account: u64 },
     #[ask(Reply::Knocks(Option<Vec<Knocking>>))]
-    #[tool_query(description = "Everyone who knocked at call `call` and has not knocked again, withdrawn or joined since, each where their knock stands; null for no such call. It answers every knock kept, answered ones too: AtDoor answers those still waiting, KnockOf one account's.", example = examples::knocks)]
+    #[tool_query(description = "Every knock at a call still kept, answered ones too. AtDoor answers those that wait.", example = examples::knocks)]
     Knocks { call: String },
     #[ask(Reply::Doors(Vec<Door>))]
-    #[tool_query(description = "The knocks waiting at the doors of the calls `account` is in, each call with its knockers; newest call first, among its 32 newest calls: DoorsOf pages every one.", example = examples::doors)]
+    #[tool_query(description = "As DoorsOf, among the account's 32 newest calls only.", example = examples::doors)]
     Doors { account: u64 },
     #[ask(Reply::Calls(Vec<Listed>))]
-    #[tool_query(description = "The calls that let `account` in at their door and that they have not joined, declined, withdrawn from or seen end since, inside 600 seconds of being let in; newest first. Not in Ringing: they asked, so nothing rings them. It looks among the account's 32 newest calls: CallsOf pages every one.", example = examples::let_in)]
+    #[tool_query(description = "As CallsOf with let_in, among the account's 32 newest calls only.", example = examples::let_in)]
     LetIn { account: u64 },
     #[ask(Reply::PublicRooms(PageResponse<PublicRoom>))]
-    #[tool_query(description = "The public rooms someone is in, with their title, creator and how many are in each, a page at a time.", example = examples::public_rooms)]
+    #[tool_query(description = "The public rooms somebody is in now, with title, who opened it and how many are there, a page at a time.", example = examples::public_rooms)]
     PublicRooms { page: PageRequest },
     #[ask(Reply::PublicRoom(Option<PublicRoom>))]
-    #[tool_query(description = "Public room `id` while someone is in it; null otherwise.", example = examples::public_room)]
+    #[tool_query(description = "One public room while somebody is in it; null else.", example = examples::public_room)]
     PublicRoom { id: String },
     #[ask(Reply::Placed(Option<Placed>))]
-    #[tool_query(description = "The call live at `place` (a chat channel, or a thread there): its id, caller, how many are in it and when it started; null for none. Who they are, Call names by that id.", example = examples::in_place)]
+    #[tool_query(description = "The call on now in a room, or in one of its threads: its id, who started it, how many are in it, since when; null for none. Call names them. Ask it before StartIn.", example = examples::in_place)]
     InPlace { place: Place },
     #[ask(Reply::LiveChannels(Vec<String>))]
-    #[tool_query(description = "Which of `channels` hold a live call in the channel itself, not in a thread, in the order asked.", example = examples::in_channels)]
+    #[tool_query(description = "Which of these rooms have a call on now, threads aside.", example = examples::in_channels)]
     InChannels { channels: Vec<String> },
     #[ask(Reply::HeldAt(Option<Place>))]
-    #[tool_query(description = "Where call `call` is held; null for one held at no place.", example = examples::held_at)]
+    #[tool_query(description = "The room or thread a call is held at; null for one held nowhere.", example = examples::held_at)]
     HeldAt { call: String },
     #[ask(Reply::LinkPreviews(Labels))]
-    #[tool_query(description = "A label for each link path [\"call\", id], as chat shows a link: live with how many are in it, or ended with how long it ran.", example = examples::link_previews)]
+    #[tool_query(description = "For whoever shows a link to a call: on, with how many are in it, or over, with how long it was.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
-    #[tool_query(description = "For conversations: always null, since nothing of huddle's is a place people post at.", example = examples::discussable)]
+    #[tool_query(description = "For conversations: nobody posts at a call, so it always answers null.", example = examples::discussable)]
     Discussable { kind: String, id: String },
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
-    #[tool_query(description = "For conversations: what is asked of an account at a call (kind ask, id <call>:<account>) as a notice names it, and the call's link path, [\"call\", <call>]; null once the ask ended.", example = examples::label)]
+    #[tool_query(description = "For conversations: what was asked of an account at a call, as a notice names it.", example = examples::label)]
     Label { kind: String, id: String },
     #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
-    #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (a ring, a knock or a letting in: who it is and the call it opens, and for a ring the link that leaves it); null where it words none.", example = examples::words)]
+    #[tool_query(description = "For the notifications role alone: the words of a ring's, a knock's or a let in's notice.", example = examples::words)]
     Words {
         change: Box<notifications_contract::Reported>,
     },
     #[ask(Reply::LinkProgress(::store::progress::Progresses))]
-    #[tool_query(description = "How each call a link path [\"call\", id] names is going: its room's title or Huddle, its caller, the names of who is in it, since when it runs, and that it ended; null for no such call. What a card outside the app shows, and, where one link alone is asked, how it looks in each size there (drawn). huddle announces at the call's own address whoever comes in or goes out, and its end. An omitted limit returns one reference.", example = examples::link_progress)]
+    #[tool_query(description = "How a call goes, for a card that shows it outside the app: its title, who called, who is in it, since when, and that it ended. Null for no such call.", example = examples::link_progress)]
     LinkProgress(::store::progress::LinkProgress),
     #[ask(Reply::CallsOf(PageRows<Listed>))]
-    #[tool_query(description = "The calls of `account` that are `which` (open: it is in or asked into, not declined and not ended; ringing: ring it now; let_in: let it in at their door and wait for it), newest first, a page at a time. A page looks through that many of its open calls, so it may hold fewer than its limit, or none, and still have next.", example = examples::calls_of)]
+    #[tool_query(description = "One account's calls, newest first, a page at a time: `open` it is in or may still answer, `ringing` now, `let_in` at a door it knocked on and not yet joined. A page may hold few or none and still have next.", example = examples::calls_of)]
     CallsOf {
         account: u64,
         which: Which,
         page: PageRequest,
     },
     #[ask(Reply::DoorsOf(PageRows<Door>))]
-    #[tool_query(description = "The knocks waiting at the doors of the calls `account` is in, each call with its knockers, newest call first, a page at a time. A page looks through that many of its open calls, so it may hold fewer than its limit, or none, and still have next.", example = examples::doors_of)]
+    #[tool_query(description = "Who knocks now at the calls an account is in, newest call first, a page at a time, which may hold few or none and still have next.", example = examples::doors_of)]
     DoorsOf { account: u64, page: PageRequest },
     #[ask(Reply::AtDoor(Vec<Knocker>))]
-    #[tool_query(description = "Who waits at the door of call `call` now; none for a call that ended or never was. At most as many wait as a call holds.", example = examples::at_door)]
+    #[tool_query(description = "Who waits at the door of one call now.", example = examples::at_door)]
     AtDoor { call: String },
     #[ask(Reply::KnockOf(Option<Standing>))]
-    #[tool_query(description = "Where the knock of `account` at call `call` stands; null for one who has not knocked, or withdrew it, or joined since.", example = examples::knock_of)]
+    #[tool_query(description = "How one account's knock at a call stands: waiting, let in, turned away or run out. Null for one who has not knocked, took it back, or came in since.", example = examples::knock_of)]
     KnockOf { call: String, account: u64 },
 }
 

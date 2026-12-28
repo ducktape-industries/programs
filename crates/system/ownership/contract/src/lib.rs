@@ -168,12 +168,12 @@ pub struct ScopeDefault {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Shared permission policies, which are the sharing rules here, and groups: who besides an owner may write what they own. A team is a group here, people under one name that a policy lets in together, not a chat room. Use it to make a team, find one or change who is in it, give a team write access in one place, or hand an item to a new owner. The people who own this network are a group too: Owners names it, and its manager or the validators' vote adds someone (SetMembers), who becomes no validator by it. Who may write each owned key a program holds: every item has an owner and links to one of its owner's policies, which names who besides the owner may write it; the kernel asks once per run that wrote owned keys, and a write the policy does not admit is refused."
+    "Who may change what people made here, and teams. Reach for it when somebody asks to let a person or a team edit something, who may change it, to make a team or say who is in it, or to hand something to a new owner, and when a write was refused as somebody else's. Each room, guarded folder, repository or message has one owner, who may always change it, and follows a policy of the owner's that says who else may. A team is a group here, people under one name whom a policy lets in together, not a chat room. The people who own this network are a group too: Owners names it, and its manager or the validators' vote adds someone (SetMembers), who becomes no validator by it. It says nothing of who reads, an agent is its manager's in identity, and a program's name has its holder in programs. Its guide has the steps: ## Let somebody change one thing, ## Make a team and give it something, ## Hand something to a new owner, ## When a write is refused."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Make a policy the sender owns: a name, and who besides the owner may write the items linked to it (Anyone, the Owner alone, or the Listed parties). It covers the sender's items alone: for someone else's, that person sends it (approvals asks them). Returns its id.", returns = PolicyId, example = crate::examples::create)]
+    #[tool_op(ends = at_once, description = "Make a policy the sender owns: a name, and who besides the owner may write the items linked to it (Anyone, the Owner alone, or the Listed parties, each taken as you name it, so read whose number it is first). It covers the sender's items alone: for someone else's, that person sends it (approvals asks them). Returns its id, by which Relink puts an item under it.", returns = PolicyId, example = crate::examples::create)]
     Create { name: String, write: Writers } = 1,
     #[tool_op(ends = at_once, description = "Say a policy the sender owns whole: its name and who may write its items, in place of whatever either is now, so it undoes what someone else changed since you read it. Amend and Regrant send only what is to change. Refused for a policy whose items were switched to another one, which it names. A built-in policy (Open, Only me) never changes.", example = crate::examples::edit)]
     Edit {
@@ -185,13 +185,13 @@ pub enum Op {
     Retire { policy: PolicyId },
     #[tool_op(ends = at_once, description = "Retire policy from and let policy to govern its items from then on (they stay linked to from: Record and Linked still name from, Effective follows the switch): two different policies, both the sender's, to not retired, from not switched to a third one before and not a built-in (Open, Only me). One switched to to already changes nothing.", example = crate::examples::switch)]
     Switch { from: PolicyId, to: PolicyId },
-    #[tool_op(ends = at_once, description = "Link an item the sender owns to another of its owner's policies, not retired: from then on that policy says who beside the owner writes it. key is the item's key as its program keeps it, in hex: the program's own queries answer it, Linked lists it for each item of a policy, and a refused write of the item names it.", example = crate::examples::relink)]
+    #[tool_op(ends = at_once, description = "Link an item the sender owns to another of its owner's policies, not retired: from then on that policy says who besides the owner writes it. key is the item's key in hex (the guide's ## See who may change something says where to read it).", example = crate::examples::relink)]
     Relink {
         program: ProgramId,
         key: Vec<u8>,
         policy: PolicyId,
     },
-    #[tool_op(ends = at_once, description = "Hand an item the sender owns (key is the item's key as its program keeps it, in hex: the program's own queries answer it, Linked lists it for each item of a policy, and a refused write of the item names it) to another party that exists (an account, a program, a group or the validators' vote). It leaves its former owner's policy, which no longer lets anyone write it whatever they make of that policy later, and links to the new owner's as a new item of theirs would: their most specific default (SetDefault), else their built-in Only me. An item that is that party's already stays as it is.", example = crate::examples::transfer)]
+    #[tool_op(ends = at_once, description = "Hand an item the sender owns to another party that exists (an account, a program, a group or the validators' vote). It counts at once, with nobody asking them, and only they can hand it back. It leaves its former owner's policy, so whoever that let in is out, and links to the new owner's as a new item of theirs would: their most specific default (SetDefault), else their built-in Only me. An item that is that party's already stays as it is. key is the item's key in hex (the guide's ## See who may change something says where to read it).", example = crate::examples::transfer)]
     Transfer {
         program: ProgramId,
         key: Vec<u8>,
@@ -202,7 +202,7 @@ pub enum Op {
         scope: Scope,
         policy: Option<PolicyId>,
     },
-    #[tool_op(ends = at_once, description = "From a program: record owners for owned rows of its own that no claim recorded, those it kept before the guard or wrote with no claim since the owner's default policy would not say who writes them, each linked by its rule (Open: the owner's open policy; OwnerOnly: their built-in Only me; List: one policy per list, by the name the program gives it, owned by the party it names). A row recorded already is left as it is unless the program itself holds it, so a second run changes nothing.", example = crate::examples::adopt)]
+    #[tool_op(ends = at_once, description = "From a program: record owners for rows of its own that no claim recorded (the guide's # Inside ownership). A row recorded already stays as it is unless the program itself holds it, so a second run changes nothing.", example = crate::examples::adopt)]
     Adopt { items: Vec<Adopted> },
     #[tool_op(ends = at_once, description = "From a program, in its own message as its own account: move the record of one of its owned keys to a key that has none.", example = crate::examples::moved)]
     Moved { from_key: Vec<u8>, to_key: Vec<u8> } = 9,
@@ -234,18 +234,18 @@ pub enum Op {
     Offer { to: ProgramId },
     #[tool_op(ends = at_once, description = "From a program, in its own message as its own account: withdraw its offer of records to program to.", example = crate::examples::withdraw)]
     Withdraw { to: ProgramId },
-    #[tool_op(ends = at_once, description = "From a program, in its own message as its own account: take the record of each of from's keys onto a key of its own that has none (each pair [from's key, its own key]), keeping its owner, policy and kind; from offered it (Offer). A key from keeps no record of is passed over.", example = crate::examples::take)]
+    #[tool_op(ends = at_once, description = "From a program, in its own message as its own account: take the record of each of from's keys onto a key of its own that has none (each pair [from's key, its own key]). from has sent its Offer (the guide's ## Handing records over).", example = crate::examples::take)]
     Take {
         from: ProgramId,
         keys: Vec<(Vec<u8>, Vec<u8>)>,
     },
-    #[tool_op(ends = at_once, description = "From a program, in its own message as its own account: be told each time one of its owned keys is handed to another owner (Transfer), as a message of deliver followed by the borsh of a KeyEvent. The event names the key; whose it is now is Record's to say. A refusal of that message never undoes the transfer. An empty deliver stops it.", example = crate::examples::watch)]
+    #[tool_op(ends = at_once, description = "From a program, in its own message as its own account: be told each time one of its owned keys is handed to another owner (the guide's ## Hearing of a hand-over). An empty deliver stops it.", example = crate::examples::watch)]
     Watch { deliver: Vec<u8> },
     #[tool_op(ends = at_once, description = "Name the group whose members own this network, in place of the one named before. The programs its owners manage go by this group: harness, model and profile always, and speech where its params name no account. Refused for a group that does not exist. The validators' vote alone, asked through approvals AskFrom as target vote with the role ownership and this op.", example = crate::examples::name_owners)]
     NameOwners { group: GroupId },
     #[tool_op(
         ends = at_once,
-        description = "The next page of what ownership's rows from earlier builds need. An upgrade starts it and ownership books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account."
+        description = "Nobody has to send it: the next page of what an upgrade began over older rows, which ownership books by itself. Any account."
     )]
     CarryOn,
     #[tool_op(ends = at_once, description = "Change a policy the sender owns by what is to change: its name where one is given, the parties to add to the ones it lists and the ones to remove. Everyone else it lists stays as they are now, so nothing you read earlier is sent back. A party listed already, or gone already, changes nothing; one in both add and remove stays. A policy that lets its Owner alone write comes to list what is added. One that lets Anyone write lets every party write already and goes on doing so: Regrant narrows it. Refused for a policy whose items were switched to another one, which it names. A built-in policy (Open, Only me) never changes. Returns not_listed: whom it was to remove and did not find there, so a number that was a guess shows.", returns = Amended, example = crate::examples::amend)]
@@ -269,7 +269,7 @@ pub enum Op {
         name: Option<String>,
         manager: Option<Party>,
     },
-    #[tool_op(ends = at_once, description = "Let parties write one item the sender owns, or stop letting them, without touching the other items on its policy: whoever its policy lists now, less remove, plus add. key is the item's key as its program keeps it, in hex: the program's own queries answer it, Linked lists it for each item of a policy, and a refused write of the item names it. The item links to like where that is a policy of its owner's that says exactly this now and is not retired, and otherwise to a new policy of its owner's called name. With nobody left on the list its owner alone writes it. An item anyone writes stays so: link it to a narrower policy (Relink). Where nothing changes, nothing is made. Returns not_listed: whom it was to remove and did not find there, so a number that was a guess shows.", returns = Amended, example = crate::examples::amend_item)]
+    #[tool_op(ends = at_once, description = "Let parties write one item the sender owns, or stop letting them, without touching the other items on its policy: whoever its policy lists now, less remove, plus add. key is the item's key in hex (the guide's ## See who may change something says where to read it). The item links to like where that is a policy of its owner's that says exactly this now and is not retired, and otherwise to a new policy of its owner's called name. With nobody left on the list its owner alone writes it. An item anyone writes stays so: link it to a narrower policy (Relink). Where nothing changes, nothing is made. Returns not_listed: whom it was to remove and did not find there, so a number that was a guess shows.", returns = Amended, example = crate::examples::amend_item)]
     AmendItem {
         program: ProgramId,
         key: Vec<u8>,
@@ -320,10 +320,10 @@ pub enum Rows {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Record(Option<crate::Record>))]
-    #[tool_query(description = "The owner, policy and kind recorded for program's owned key; null for a key with no record.", example = crate::examples::record)]
+    #[tool_query(description = "Whose an item is: the owner, policy and kind recorded for program's key; null for a key with no record, which ownership guards for nobody.", example = crate::examples::record)]
     Record { program: ProgramId, key: Vec<u8> },
     #[ask(Reply::Policy(Option<crate::Policy>))]
-    #[tool_query(description = "The policy that governs program's key now: the one it links to, or, once it was switched, the policy the switches end at; null for a key with no record. An item asked for by its name alone (a path) is refused with its whole key.", example = crate::examples::effective)]
+    #[tool_query(description = "Who may change an item: the policy that governs program's key now, the one it links to, or, once it was switched, the policy the switches end at; null for a key with no record. An item asked for by its name alone (a path) is refused with its whole key.", example = crate::examples::effective)]
     Effective { program: ProgramId, key: Vec<u8> },
     #[ask(Reply::Policy(Option<crate::Policy>))]
     #[tool_query(description = "One policy by id: its owner, name, writers, and whether it is retired or switched; null for none.", example = crate::examples::policy)]
@@ -332,7 +332,7 @@ pub enum Query {
     #[tool_query(description = "A page of an owner's policies, in id order, each by its name and whom it lets write: where to look for a sharing rule someone names (owner is that person, {account: n}).", example = crate::examples::policies)]
     Policies { owner: Party, page: PageRequest },
     #[ask(Reply::Linked(PageResponse<crate::Linked>))]
-    #[tool_query(description = "A page of the items linked to a policy, each by program and key.", example = crate::examples::linked)]
+    #[tool_query(description = "A page of the items linked to a policy, each by program and key: all that a change to it reaches, and where to look before you widen or retire it.", example = crate::examples::linked)]
     Linked { policy: PolicyId, page: PageRequest },
     #[ask(Reply::Defaults(PageResponse<ScopeDefault>))]
     #[tool_query(description = "A page of an owner's defaults: each a scope and the policy their new items there link to.", example = crate::examples::defaults)]
@@ -362,10 +362,10 @@ pub enum Query {
         account: AccountNumber,
     },
     #[ask(Reply::Revision(Option<u64>))]
-    #[tool_query(description = "A policy's revision: the largest number ownership's one network-wide edit sequence stamped on it, on each policy its switches lead to, and on each group those name as owner or writer. Any edit of one of them raises it, so a program that kept the revision it acted at sees a change by one comparison. Null for no such policy.", example = crate::examples::revision)]
+    #[tool_query(description = "For a program that acted on whom a policy names: a number that any edit of the policy, of one its switches lead to or of a group those name raises, so one comparison shows a change. Null for no such policy.", example = crate::examples::revision)]
     Revision { policy: PolicyId },
     #[ask(Reply::Watching(Option<Vec<u8>>))]
-    #[tool_query(description = "The bytes that open each message by which ownership tells program that a key of its was handed over, as the program's own Watch set them; null for a program that does not watch.", example = crate::examples::watching)]
+    #[tool_query(description = "For a program: the bytes its Watch asked to be told with; null where it does not watch.", example = crate::examples::watching)]
     Watching { program: ProgramId },
     #[ask(Reply::Owners(Option<GroupId>))]
     #[tool_query(description = "The group whose members own this network, as the validators' vote named it (NameOwners); null while none is named. It answers a group's number: Members lists who is in it, and its manager, or the vote, puts someone in or takes them out (SetMembers).", example = crate::examples::owners)]

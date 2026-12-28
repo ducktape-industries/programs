@@ -49,27 +49,27 @@ pub fn group_id(chain_id: &[u8], channel_id: &str) -> Vec<u8> {
     BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq, ::program::Described,
 )]
 #[tool_about(
-    "Where people and agents talk: rooms for a team, a topic or a job, and direct rooms between two. Use it to find the room a discussion belongs in, to open one and seat everyone it is for, whoever asked you for it too (create_channel_inviting), or to close one (set_channel_archived); what is said there is posted and read through conversations. A new room reaches this network's own accounts alone: the one shared with the people of a linked network is that link's pond, a room on each side with the same words in both (open_pond). Rooms and direct rooms: who sits in each, its name, owner, post policy, meta and archive, and the names the sidebar shows. Who may post in a room is its policy's to say, and everyone on the network reads every room but a direct or a sealed one. A room's messages are its conversation in the conversations program."
+    "Where people and agents talk: rooms for a team, a subject or a piece of work, and direct rooms between two. Use it to find the room something belongs in (rooms_named), open one with everyone it is for in it, whoever asked too (create_channel_inviting), say who may post, set its rules, have it told what another program does (hear), or close it (set_channel_archived). No setting makes a room private: everyone on the network reads every room but a direct one, and only a room of people alone, encrypted by their own devices, hides its words from whoever runs the network. Posting, reading and searching are conversations', calls huddle's. The people of a linked network are reached in the one room shared with it (open_pond). Guide: ## Open a room, ## Have an agent answer in a room, ## Links."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Open a channel you own, you alone seated in it; CreateChannelInviting seats others with it. Its words stay on this network: the room shared with the people of a linked network is that link's pond, which OpenPond opens, and Link joins a room of yours to one there. It is yours until ownership's Transfer hands it to another, its key there being the bytes of `channel/<channel_id>` and two zero bytes. channel_id has no '/', and an id with ':' belongs to the program its prefix names; `dm-` ids open only through CreateDmChannel. Open lets anyone post; MembersOnly lets you and its members, and everyone on the network still reads it unless it is sealed. name is any text that is not blank.", example = examples::create)]
+    #[tool_op(ends = at_once, description = "Open a room you own, you alone seated in it. For a room others are meant to be in, CreateChannelInviting seats them as it opens. channel_id is the room's place in links and never changes, name is what people see and may: any text that is not blank. An id has no '/', and one with a ':' belongs to the program its prefix names, so write neither. post_policy says who posts, never who reads: open lets anyone, members_only you and whom you seat, and everyone on the network reads both. The room is yours until ownership's Transfer hands it on (its key there: the bytes of `channel/<channel_id>` and two zero bytes). Refused already_exists where the id is taken. The people of a linked network are not in it: OpenPond opens the room shared with them.", example = examples::create)]
     CreateChannel {
         channel_id: String,
         name: String,
         post_policy: PostPolicy,
     } = 0,
-    #[tool_op(ends = at_once, description = "Open the members-only room between you, the account that sends this, and counterpart, id `dm-<lower>-<higher>`: a room between two others is theirs to open, and opening one starts nothing over (harness's NewThread gives someone a fresh conversation with an agent). Only the two of you see it in the app, but its text is public on chain like every message's: a secret never goes in a plain post. Only a sealed room hides one, from whoever runs the network too, and only people's own devices seal (conversations' SealGroup; its guide, A sealed room's protocol, has every step): the app and the command ducktape-sealed do it by themselves for a direct room between two people, once each of the two has run one of them, and the people of a members-only room seal it at their word (Seal this channel, in its details in the app; ducktape-sealed encrypt). An agent holds no such keys, so no room with one in it is sealed. With a user of another network (counterpart: the account identity issued them here) it opens the room CreateForeignDm does, which reaches them there. Returns the room's id and the two who sit in it, each by name; opening it again changes nothing. Refused when counterpart blocks you (identity's Block), and while either of the two blocks the other, the blocked one writes nothing there.", returns = OpenedRoom, example = examples::dm)]
+    #[tool_op(ends = at_once, description = "Open the direct room between you, the account that sends this, and counterpart: `dm-<lower>-<higher>`. It answers the room's id and the two in it, each by name, and answers the same where the room is open already: nothing starts over (harness's NewThread gives someone a fresh conversation with an agent). A direct room between two others is theirs to open. Between two people it takes only what their own devices encrypted, which their app does by itself, and the command ducktape-sealed on a computer without it, once each of the two has run one of them; conversations' guide, A sealed room's protocol, is for whoever writes another client. With an agent in it nothing is encrypted: only the two see it in the app, but its words stand on the chain in the clear, so no secret goes there. (A members-only room of people alone is encrypted at their word: Seal this channel in its details, or ducktape-sealed encrypt.) For someone of another network, by the number identity issued them here, it opens what CreateForeignDm does. Refused where counterpart blocks you (identity's Block).", returns = OpenedRoom, example = examples::dm)]
     CreateDmChannel {
         counterpart: AccountNumber,
         name: String,
     } = 1,
-    #[tool_op(ends = at_once, description = "Rename a channel. Its owner, or whom the owner lists; never a direct room. name is any text that is not blank.", example = examples::rename)]
+    #[tool_op(ends = at_once, description = "Give a room another name; its id and its links stay. Its owner, or whom the owner lets write it (ownership); never a direct room. A blank name is refused.", example = examples::rename)]
     RenameChannel { channel_id: String, name: String } = 2,
-    #[tool_op(ends = at_once, description = "Close a channel, or open it again (archived: false): once archived nobody posts there, its owner included, it leaves the lists of rooms and of rooms by name, and everything said in it stays to be read. Archiving ends every hold in it. Its owner, or whom the owner lists; never a direct room.", example = examples::archive)]
+    #[tool_op(ends = at_once, description = "Close a room whose work is over, or open it again (archived: false). Nobody posts in an archived room, its owner included, and it leaves every list and finder of rooms, while all that was said in it stays to read and link to. Holds in it end. Its owner, or whom the owner lets write it; never a direct room.", example = examples::archive)]
     SetChannelArchived { channel_id: String, archived: bool } = 3,
-    #[tool_op(ends = at_once, description = "Seat or unseat a principal in a channel's members: a seat is having joined the room. Anyone seats anyone in a room open to every poster (an invite); seating in a members-only room, and unseating another, are its owner's, or whom the owner lists. Unseating takes off what the room's notify level was for the principal, and ends the holds of someone who may then no longer post there. Join is how an account joins or leaves by itself. Seating someone new writes a line in the room's timeline that they joined and who added them, told to no one. In a sealed room only a person is seated, and a seat or an unseat of a reader holding a leaf marks the room Behind until a Commit. Never a direct room.", example = examples::seat)]
+    #[tool_op(ends = at_once, description = "Seat an account in a room, or take its seat away (member: false); a seat is having joined. Anyone may seat anyone in a room open to every poster. Seating in a members-only room, and unseating somebody else from any, is for its owner or whom the owner lets write it. A line in the room says that they joined and who added them; it rings nobody, so tell them in a message what they are wanted for. Unseating also ends what they chose to hear there, and their holds where they may no longer post. An encrypted room seats people alone. Never a direct room; Join is for yourself.", example = examples::seat)]
     SetMembership {
         channel_id: String,
         principal: Principal,
@@ -82,38 +82,38 @@ pub enum Op {
         post_policy: PostPolicy,
         meta: BTreeMap<String, String>,
     } = 10,
-    #[tool_op(ends = at_once, description = "Set one meta key of a channel, such as rules: how to talk there, as the text or a files path holding it. It writes over whatever stands: for a text someone writes at length, SetChannelMetaOver keeps what two wrote at once. Whoever may rename it.", example = examples::set_meta)]
+    #[tool_op(ends = at_once, description = "Set one of a room's texts, such as its rules (how to talk there: the text, or the files path of one) or its description, over whatever stands. Where people may be writing it too, SetChannelMetaOver keeps what both wrote. The keys that mean something stand in the guide, What a room says of itself. Its owner, or whom the owner lets write it; never a direct room.", example = examples::set_meta)]
     SetChannelMeta {
         channel_id: String,
         key: String,
         value: String,
     } = 11,
-    #[tool_op(ends = at_once, description = "Remove one meta key. Whoever may rename the channel.", example = examples::remove_meta)]
+    #[tool_op(ends = at_once, description = "Take one of a room's texts away. A key that is not there changes nothing. Its owner, or whom the owner lets write it; never a direct room.", example = examples::remove_meta)]
     RemoveChannelMeta { channel_id: String, key: String } = 12,
-    #[tool_op(ends = at_once, description = "One-time backfill of owners for chat's rows with no owner record, or left on their owner's built-in Open, linked as the access program enforces them now. It walks on by itself, one page a block from after; returns the key the next page starts after, or null when that was the last.", returns = Option<Vec<u8>>, example = examples::adopt)]
+    #[tool_op(ends = at_once, description = "Only for a network from before rooms had records at ownership: gives each such room one, a page a block by itself, and answers the key the next page starts after, or null. Anyone may; nobody has to.", returns = Option<Vec<u8>>, example = examples::adopt)]
     AdoptOwners {
         kind: String,
         after: Option<Vec<u8>>,
         limit: u64,
     } = 17,
-    #[tool_op(ends = at_once, description = "Set who may post in a channel: Open lets anyone, MembersOnly its owner and its seated members; who reads it stays as it is. It closes no room: SetChannelArchived ends all posting there. Going members-only ends the holds of everyone it shuts out. Whoever may rename the channel; never a direct room, and a sealed room is never opened.", example = examples::set_post_policy)]
+    #[tool_op(ends = at_once, description = "Say who may post in a room: open lets anyone, members_only its owner and the seated. It changes nothing of who reads, which is everyone, and closes no room (SetChannelArchived does). Going members-only ends the holds of whom it shuts out. Its owner, or whom the owner lets write it; never a direct room, and an encrypted room stays members-only.", example = examples::set_post_policy)]
     SetPostPolicy {
         channel_id: String,
         post_policy: PostPolicy,
     } = 31,
-    #[tool_op(ends = at_once, description = "Link a channel to its peer, a channel on another network crosspond links this one to (link is crosspond's open link to that network), or unlink it with null. Every post, notice, edit, delete and reaction an account of this network makes in the channel is then sent to the peer through crosspond, as that account; what arrives from another network is never sent on. Each side's owner links their own side. Whoever may rename the channel; never a direct room.", example = examples::link)]
+    #[tool_op(ends = at_once, description = "Join a room of yours to a room of a linked network, so what is said in either stands in both, or part them again (peer: null). link is crosspond's number for the network, which must be open, and channel_id the room's id there. Each side sends this for its own room, and until the other has, it refuses what you send. From then on every post, notice, edit, delete, reaction and seat of an account of this network crosses as that account's; nothing said before does, and what came from another network is never sent on. Deliveries and Untaken say what the other side did not take. Its owner, or whom the owner lets write it; never a direct room. A network just linked has a room for both already: OpenPond.", example = examples::link)]
     Link {
         channel_id: String,
         peer: Option<Peer>,
     } = 33,
-    #[tool_op(ends = at_once, description = "Open the members-only room between you and a user of another network crosspond holds a confirmed open link to (counterpart: the account identity issued them here), id `dm-<you>-<their account there>@<link>`. What either of you writes there reaches the other through crosspond, and the first write to arrive opens the room on their side. Only the two of you see it in the app, but its text is public on both chains: a secret never goes in a plain post. Returns the room's id and the two who sit in it, each by name; opening it again changes nothing.", returns = OpenedRoom, example = examples::foreign_dm)]
+    #[tool_op(ends = at_once, description = "Open the direct room between you and someone of a linked network, counterpart being the number identity issued them here: `dm-<you>-<their account there>@<link>`. The room opens on their side with the first message that arrives. As in CreateDmChannel, between two people it takes only what their devices encrypted, and with an agent on either end its words stand on both chains in the clear. It answers the room's id and the two in it, and the same where it is open already. Refused where the link is closed or not confirmed yet.", returns = OpenedRoom, example = examples::foreign_dm)]
     CreateForeignDm {
         counterpart: AccountNumber,
         name: String,
     } = 47,
-    #[tool_op(ends = at_once, description = "Join a channel (take a seat), or leave it (joined: false): any account, for itself. A room open to every poster takes anyone; a members-only room seats only whom its owner, or whom the owner lists, seats (SetMembership). Leaving is always yours, and takes off your notify level there. Joining writes a line in the room's timeline that you joined, told to no one. Never a direct room.", example = examples::join)]
+    #[tool_op(ends = at_once, description = "Take a seat in a room, or give yours up (joined: false), for yourself. A room open to every poster takes anyone; a members-only one is refused with who can seat you. Posting in an open room seats you by itself. Joining leaves a line that you came, which rings nobody. Leaving takes off what you chose to hear there. Never a direct room.", example = examples::join)]
     Join { channel_id: String, joined: bool } = 57,
-    #[tool_op(ends = at_once, description = "Open a channel you own with its meta, as CreateChannelWithMeta does, and seat each of invited in it at once: they have joined the room as it opens. Only you and invited sit in it: returns the room's id and who that is, each by name, so a number that was a guess shows, and whoever asked you for the room, if left out, shows by their absence. SetMembership seats one more or unseats one.", returns = OpenedRoom, example = examples::create_inviting)]
+    #[tool_op(ends = at_once, description = "Open a room you own with its texts set and everyone it is for seated in it. Put whoever asked you for it in invited too: only you and the invited sit there, and a person's list shows the rooms they sit in. It answers the room's id and who sits in it, each by name, so a guessed number or someone left out shows: read it, and put it right with SetMembership. channel_id, name and post_policy are as CreateChannel says; meta is text keys to text values, such as rules and description.", returns = OpenedRoom, example = examples::create_inviting)]
     CreateChannelInviting {
         channel_id: String,
         name: String,
@@ -121,79 +121,79 @@ pub enum Op {
         meta: BTreeMap<String, String>,
         invited: Vec<Principal>,
     } = 58,
-    #[tool_op(ends = at_once, description = "What became of a post or notice sent to a linked channel's peer, for message_id in channel_id: delivery is crosspond's Delivery of its packet, Ok once the peer took it, the peer's refusal otherwise. Deliveries reads it back. Only crosspond sends it, once the packet's ack lands.", example = examples::delivered)]
+    #[tool_op(ends = at_once, description = "From crosspond only: what became of a post or notice sent to a linked room's other side. Deliveries reads it.", example = examples::delivered)]
     Delivered {
         channel_id: String,
         message_id: String,
         delivery: crosspond_contract::Delivery,
     } = 63,
-    #[tool_op(ends = at_once, description = "Open the pond room of a link another network joined here over, as OpenPond opens it, and post greeting there as crosspond, which carries it to the other network like any linked room's post. Only crosspond sends it, as its door's welcome once a Join is admitted, with the new link's handle appended (pond_welcome builds the welcome's op). A pond room opened already is kept as it is, and greeting is posted there all the same.", example = examples::pond)]
+    #[tool_op(ends = at_once, description = "From crosspond only: a network joined this one's door, so its pond room opens and greeting is posted there.", example = examples::pond)]
     Pond { greeting: Vec<Block>, link: LinkId } = 64,
-    #[tool_op(ends = at_once, description = "From conversations: a write landed in a room, so chat seats its author and whom it mentions, and sends it on over the room's link.", example = examples::told)]
+    #[tool_op(ends = at_once, description = "From conversations only, in a build from before Written: what Written says.", example = examples::told)]
     Told(conversations_contract::Told) = 73,
-    #[tool_op(ends = at_once, description = "From conversations: it took over the page of chat's older history that through names, so chat lets that page go and tells it of each room whose history all moved; an empty through says it took everything, and chat withdraws its offer of records.", example = examples::handed)]
+    #[tool_op(ends = at_once, description = "From conversations only: it took a page of the messages chat kept before conversations, so chat lets them go.", example = examples::handed)]
     Handed { through: Vec<u8> } = 75,
-    #[tool_op(ends = at_once, description = "Delete another's message in a room you moderate: its owner, or whom the owner lists. Chat judges the room and has conversations delete the message; your own message you delete with conversations' Delete.", example = examples::delete_message)]
+    #[tool_op(ends = at_once, description = "Delete somebody else's message in a room you moderate: its owner, or whom the owner lets write it. Your own you delete with conversations' Delete, anywhere.", example = examples::delete_message)]
     DeleteMessage { channel_id: String, seq: u64 } = 76,
-    #[tool_op(ends = at_once, description = "Open the pond room of a link crosspond holds open and confirmed as an ordinary room plus its link: pond@<link>, owned by crosspond's holder of links (that account; Root when the holder is the validators' vote; the first account when several hold it) and seating it, named pond/<the link's name>-<the first 8 hex digits of its network id>, open to every poster and linked to pond@<their link> there. Anyone may: chat sends itself the op, opens the room as its own account and then transfers the room's ownership record to the holder. One open already and linked so is kept as it is, with what its holder changed since; one whose record is still chat's is brought to this shape; and one another account holds that is linked elsewhere or nowhere is refused, since whoever may rename a room links it (Link). Pond and a link's first write into its pond room open it the same way.", example = examples::open_pond)]
+    #[tool_op(ends = at_once, description = "Open the room shared with a linked network, `pond@<link>` on each side: the same words in both, open to every poster. link is crosspond's number for the network, open and confirmed. Anyone may send it. The room belongs to whoever holds this network's links at crosspond, who is seated in it; seat the others yourself (SetMembership). Where it is open already it stays as it is, and it opens by itself with the first message from there. Refused, naming whom to ask, where its owner parted it from its other side.", example = examples::open_pond)]
     OpenPond { link: LinkId } = 77,
-    #[tool_op(ends = at_once, description = "What became of a page of a linked channel's seats sent to its peer for account: after is the page's last account, and delivery is crosspond's Delivery of its packet. Once the peer took the page, chat sends the page after that account, as the same account, until no seat is left; a page the peer refused ends the run. Only crosspond sends it, once the packet's ack lands.", example = examples::seats_delivered)]
+    #[tool_op(ends = at_once, description = "From crosspond only: what became of a page of a linked room's seats, after which chat sends the next.", example = examples::seats_delivered)]
     SeatsDelivered {
         channel_id: String,
         account: AccountNumber,
         after: AccountNumber,
         delivery: crosspond_contract::Delivery,
     } = 78,
-    #[tool_op(ends = at_once, description = "What became of a chunk of a file that a write from another network attaches, which chat asked crosspond to fetch over link: crosspond's Carried, sent once the request ends. The writes waiting on it go on: their files are put in files here once every chunk is held, and a file whose fetch failed stays named as its sender named it. Only crosspond sends it.", example = examples::fetched)]
+    #[tool_op(ends = at_once, description = "From crosspond only: what became of a part of a file that a message from another network attaches.", example = examples::fetched)]
     Fetched {
         link: LinkId,
         request: u64,
         blob: BlobId,
         state: crosspond_contract::Carrying,
     } = 80,
-    #[tool_op(ends = at_once, description = "What became of an edit, a delete, a reaction or a change of seats sent to a linked channel's peer: delivery is crosspond's Delivery of its packet. Untaken keeps one the peer refused, and Deliveries shows it on its message, until the peer takes a later one of the same kind. Only crosspond sends it, once the packet's ack lands.", example = examples::write_delivered)]
+    #[tool_op(ends = at_once, description = "From crosspond only: what became of an edit, delete, reaction or seat sent to a linked room's other side. Untaken reads what was refused.", example = examples::write_delivered)]
     WriteDelivered {
         channel_id: String,
         write: SentWrite,
         delivery: crosspond_contract::Delivery,
     } = 82,
-    #[tool_op(ends = at_once, description = "From conversations: a write landed in a room, so chat seats its author and whom it mentions, and sends it on over the room's link. A write holding a block chat was not built for lands all the same, and only its sending on is refused.", example = examples::written)]
+    #[tool_op(ends = at_once, description = "From conversations only: something was written in a room. Chat seats who posted there, where the room is open to every poster, and sends it on over the room's link.", example = examples::written)]
     Written(conversations_contract::Written) = 83,
-    #[tool_op(ends = at_once, description = "Withdraw the files a room's messages offered over a link the room is no longer linked by, a page of its messages after the one named, the next page a block later until none is left. Chat sends it itself when a room is unlinked or linked elsewhere; sent by anyone it withdraws only what no link of the room asks for.", example = examples::withdraw_offers)]
+    #[tool_op(ends = at_once, description = "Chat's own after a room is unlinked: takes back the files its messages offered the other side, a page a block. From anyone else it takes back only what no link still needs.", example = examples::withdraw_offers)]
     WithdrawOffers {
         channel_id: String,
         after: Option<String>,
     } = 84,
     #[tool_op(
         ends = at_once,
-        description = "The next page of what chat's rows from earlier builds need. An upgrade starts it and chat books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account."
+        description = "Chat's own after an upgrade: the next page of what older rows need. Anyone may send it; nobody has to."
     )]
     CarryOn = 85,
-    #[tool_op(ends = at_once, description = "Name the room each person is seated in as their account is made, so nobody arrives to an empty list of rooms and the people there see who came, or name none with null. A room already named is replaced: one room at a time. From then on chat seats whoever makes a user account (by an invite or without), once, with the line in the room's timeline that they joined; leaving is theirs, and nobody who came before is seated. Refused for a direct room, for one archived or members-only, and where no program fills the subscriptions role, by which chat hears of the account. While the named room is archived or members-only nobody is seated. A member of the network's owners group (ownership's NameOwners) or the validators' vote.", example = examples::set_newcomers_room)]
+    #[tool_op(ends = at_once, description = "Name the one room each new person is seated in as their account is made, so nobody arrives to an empty list and the people there see who came; null names none. From then on, not for those who came before; leaving is theirs. While the room is archived or members-only nobody is seated, and one that is so now is refused, as is a direct one. A member of the network's owners group (ownership's NameOwners), or the validators' vote.", example = examples::set_newcomers_room)]
     SetNewcomersRoom { channel_id: Option<String> } = 86,
     #[tool_op(
         ends = at_once,
-        description = "From the subscriptions role only: an activity announced at an address chat subscribed to, which is identity's own while a room is named by SetNewcomersRoom. identity's user-created seats the account it carries in that room, as if it had joined by itself. Any other activity changes nothing."
+        description = "From the program at the subscriptions role only: something happened at an address a room hears, or identity made an account."
     )]
     Announced(subscriptions_contract::Announcement) = 87,
-    #[tool_op(ends = at_once, description = "Write a text a channel's meta keeps, such as its rules or its description, over the one you read there: over is that text as Channel answered it, null for none, and value null takes away what you read. Where someone changed it since, what you changed goes into what it says now, so nobody's words are lost: where both changed the same words both stand, the earlier ones first. Read the channel again to see how it stands. What it says already writes nothing. Whoever may rename the channel.", example = examples::set_meta_over)]
+    #[tool_op(ends = at_once, description = "Write one of a room's texts over the one you read: over is that text as Channel answered it, null where there was none, and value null takes it away. Where someone changed it since, both changes are kept, and where both changed the same words both stand, the earlier first, so read the room again to see what stands. Its owner, or whom the owner lets write it; never a direct room.", example = examples::set_meta_over)]
     SetChannelMetaOver {
         channel_id: String,
         key: String,
         value: Option<String>,
         over: Option<String>,
     } = 88,
-    #[tool_op(ends = at_once, description = "What the ownership role tells chat when a room is handed to another owner there (its Transfer): chat reads from the room's record whose it is and answers that owner from then on, as the one who posts in a members-only room without a seat. A direct room stays its two people's, and an event about anything else changes nothing. Anyone may, since only the record says whose the room is.", example = examples::transferred)]
+    #[tool_op(ends = at_once, description = "Sent by ownership as a room is handed to another owner there, for chat to read whose it is now from ownership's record. Anyone may; it changes nothing the record doesn't say.", example = examples::transferred)]
     Transferred { event: ownership_contract::KeyEvent } = 89,
-    #[tool_op(ends = at_once, description = "conversations' alone: what this network tells another of the sealed direct conversation between ours and theirs (an account of that network, by its number here), carried over their link in crosspond/messaging. It goes whatever is known of that network, which takes it or refuses it with why (NewsDelivered); an ask alone is held back, as refused, from one that takes no changed cards. Over a closed link an ask or a commit is refused, and a KeyPackage it asked for is let go.", example = examples::news)]
+    #[tool_op(ends = at_once, description = "From conversations only: what an encrypted direct room tells the other person's network, carried over the link.", example = examples::news)]
     News(NewsTold) = 90,
-    #[tool_op(ends = at_once, description = "crosspond's alone: what became of news of a sealed direct room sent to its other network. Where that network refused it, conversations hears what no longer stands, with why.", example = examples::news_delivered)]
+    #[tool_op(ends = at_once, description = "From crosspond only: what became of such news, handed on to conversations.", example = examples::news_delivered)]
     NewsDelivered {
         channel_id: String,
         undone: Undone,
         delivery: ::crosspond_contract::Delivery,
     } = 91,
-    #[tool_op(ends = at_once, description = "Have a room told what happens at another program's address, or tell it no more (on: false). Whoever may rename the room. address is a duck:// path without the network: a resource (@ducktape-industries/forge/programs/change/12), or one above it, which hears everything below (@ducktape-industries/feeds/3 is all that moves at feed 3). Each thing its program announces there that anyone may read stands in the room as one line, said as that program's: what it is called, linked, and what happened. A busy address fills a room, so name the narrowest that says what the room wants. Hears lists what a room hears, HeardIn the rooms that hear an address. Refused for a direct room, for one that is sealed or archived, for an address whose program does not run here, and for conversations' own addresses, where a room would hear itself.", example = examples::hear)]
+    #[tool_op(ends = at_once, description = "Have a room told what happens at another program's address, or no more (on: false). address is a duck:// path without the network: one thing (@ducktape-industries/forge/programs/change/12), or what stands above it, to hear all below (@ducktape-industries/feeds/3 is everything at feed 3). Each thing its program announces there that anyone may read becomes one line in the room: what it is called, linked, and what happened. The line rings nobody and gives no agent a turn. A busy address fills a room, so name the narrowest that says what the room wants. Hears lists what a room hears. Its owner, or whom the owner lets write it; refused for a direct, encrypted or archived room, for an address no program runs at, and for conversations' own addresses, where the room would hear itself.", example = examples::hear)]
     Hear {
         channel_id: String,
         address: String,
@@ -250,52 +250,52 @@ pub enum PeerDelivery {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Channels(PageResponse<ChannelInfo>))]
-    #[tool_query(description = "Every channel a page at a time: id, name, post policy, owner, archived and meta. A page with limit null is 20 rows, and next resumes it.", example = examples::channels)]
+    #[tool_query(description = "Every room a page at a time, archived ones and direct ones too: id, name, who posts, owner, archived and texts. A null limit is 20 rows; next goes on. To find one, ask RoomsNamed; for one account's list, Rooms.", example = examples::channels)]
     Channels { page: PageRequest } = 0,
     #[ask(Reply::Channel(Option<ChannelInfo>))]
-    #[tool_query(description = "One channel by id, with its meta (rules among them), or null.", example = examples::channel)]
+    #[tool_query(description = "One room by its id, with its texts (its rules among them), or null.", example = examples::channel)]
     Channel { channel_id: String } = 1,
     #[ask(Reply::Members(PageResponse<MemberRow>))]
-    #[tool_query(description = "A channel's seated members, a page at a time.", example = examples::members)]
+    #[tool_query(description = "Who sits in a room, a page at a time. A direct room answers its two alone.", example = examples::members)]
     Members {
         channel_id: String,
         page: PageRequest,
     } = 7,
     #[ask(Reply::Accounts(PageResponse<Profile>))]
-    #[tool_query(description = "Every account's profile by number, as identity keeps them, a page at a time.", example = examples::accounts)]
+    #[tool_query(description = "Every account's profile as identity keeps it, a page at a time by number. To find somebody by name ask identity's Named.", example = examples::accounts)]
     Accounts { page: PageRequest } = 10,
     #[ask(Reply::Names(Vec<(String, String)>))]
-    #[tool_query(description = "The names of the channels ids names, each as (id, name) and nothing else of the channel; an id no channel has is left out.", example = examples::names)]
+    #[tool_query(description = "The names of the rooms ids names, each as (id, name); an id no room has is left out.", example = examples::names)]
     Names { ids: Vec<String> } = 19,
     #[ask(Reply::Seated(Vec<String>))]
-    #[tool_query(description = "Which of channel_ids principal holds a member seat in, in the order asked; an id no seat names is left out. A room's owner posts there seated or not.", example = examples::seated)]
+    #[tool_query(description = "Which of channel_ids principal sits in, in the order asked. An owner may post in their room without a seat, so a room missing here may still take their words.", example = examples::seated)]
     Seated {
         principal: Principal,
         channel_ids: Vec<String>,
     } = 28,
     #[ask(Reply::Peer(Option<crate::Peer>))]
-    #[tool_query(description = "The channel on another network a channel is linked to, or null.", example = examples::peer)]
+    #[tool_query(description = "The room of another network a room is linked to, or null.", example = examples::peer)]
     Peer { channel_id: String } = 30,
     #[ask(as query)]
-    #[tool_query(description = "One chat query, given as its borsh bytes, asked for reader. From a program chat's params list as a proxy (a borsh Vec of program ids), a direct room reads as if reader asked; from any other program it reads as that program's own account, and from a signed key as that key's account. It answers what the query inside answers. An As inside an As is refused.", example = examples::as_reader)]
+    #[tool_query(description = "For programs: one chat query, given as its borsh bytes, answered as reader would be, where chat's params list the asking program; from any other asker, as that asker. An As inside an As is refused.", example = examples::as_reader)]
     As { reader: Principal, query: Vec<u8> } = 32,
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
-    #[tool_query(description = "Plain-text labels for [channel] and [channel, message seq] link paths, sorted and deduplicated, a page at a time: a room as #name, a message as its room, author and first line (a program's own notice names no author), at the top level or in a thread, read from conversations as the current reader. Missing, deleted, unsupported or unreadable rooms and messages have a null label. An omitted limit returns one reference; resume the same paths with next.", example = examples::link_previews)]
+    #[tool_query(description = "For views: the one-line label of each link path, [room] or [room, seq], a page at a time, sorted and without repeats: a room as #name, a message as its room, author and first line. null where it is missing, deleted or not the reader's to read.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews) = 38,
     #[ask(Reply::MemberCounts(Vec<u64>))]
-    #[tool_query(description = "How many have joined (sit in) each of channel_ids, in the order asked: what a list of rooms shows beside each. A room chat does not hold counts 0.", example = examples::member_counts)]
+    #[tool_query(description = "How many sit in each of channel_ids, in the order asked; 0 for a room there is not.", example = examples::member_counts)]
     MemberCounts { channel_ids: Vec<String> } = 50,
     #[ask(Reply::LinkPreview(Option<::program::preview::Preview>))]
-    #[tool_query(description = "A preview of the link to path (its decoded components), read as the current reader: a [channel] room's name, or a [channel, seq] message's room, author and first lines (a program's own notice names no author), each cut at 512 characters with …, read from conversations; null for a missing, deleted or unreadable room or message.", example = examples::link_preview)]
+    #[tool_query(description = "For views: what a link's path, [room] or [room, seq], shows on hover: the room's name, or a message's room, author and first lines, cut at 512 characters. null where it is missing, deleted or not the reader's to read.", example = examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 } = 51,
     #[ask(Reply::Deliveries(Vec<(String, PeerDelivery)>))]
-    #[tool_query(description = "What became of each of message_ids this network's accounts posted in a linked channel, in the order asked: Owed while crosspond waits for the peer's ack, Delivered once the peer took it, Refused with the peer's reason, which is also how a message the peer took reads while it has not taken an edit, a delete or a reaction made to it since (Untaken lists those). A closed link refuses every write. An id never sent to a peer is left out.", example = examples::deliveries)]
+    #[tool_query(description = "What became of messages posted here in a linked room, by message id, in the order asked: owed while the other side has not answered, delivered once it took it, refused with its reason, also where it took the message but not an edit, delete or reaction made since (Untaken lists those). Nothing is sent again by itself: write once more when the reason is gone. An id that was never sent is left out.", example = examples::deliveries)]
     Deliveries {
         channel_id: String,
         message_ids: Vec<String>,
     } = 52,
     #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
-    #[tool_query(description = "For conversations: a room's access, or none where chat has no such room.", example = examples::discussable)]
+    #[tool_query(description = "For conversations: who reads and who posts in a room, or null where there is none.", example = examples::discussable)]
     Discussable { kind: String, id: String } = 59,
     #[ask(Reply::MayPost(bool))]
     #[tool_query(description = "For conversations: whether a sender may post in a room kept to its members.", example = examples::may_post)]
@@ -305,99 +305,99 @@ pub enum Query {
         sender: Principal,
     } = 60,
     #[ask(Reply::Link(Option<conversations_contract::Linked>))]
-    #[tool_query(description = "For conversations: the room a chat link's tail names, <room>, and with <room>/<seq> the message's seq.", example = examples::link_tail)]
+    #[tool_query(description = "For conversations: the room, and the message's seq, that the end of a chat link names.", example = examples::link_tail)]
     Link { tail: Vec<String> } = 61,
     #[ask(Reply::Held(conversations_contract::Held))]
-    #[tool_query(description = "For conversations alone: the next limit rows of the message history chat kept before conversations, rows led by an account or a name first, then each room whole, busiest first.", example = examples::held)]
+    #[tool_query(description = "For conversations: the next rows of the messages chat kept before it.", example = examples::held)]
     Held { limit: u32 } = 62,
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
-    #[tool_query(description = "For conversations: a room's name and its link path, [room].", example = examples::label)]
+    #[tool_query(description = "For conversations: what a room is called, and the path of its link.", example = examples::label)]
     Label { kind: String, id: String } = 63,
     #[ask(Reply::Holds(bool))]
-    #[tool_query(description = "For conversations: whether chat still holds a message by this id from before conversations, so no new post takes it while the history moves.", example = examples::holds)]
+    #[tool_query(description = "For conversations: whether chat still keeps a message by this id from before it.", example = examples::holds)]
     Holds { message_id: String } = 64,
     #[ask(Reply::Member(Option<MemberRow>))]
-    #[tool_query(description = "One principal's member seat in a channel, or null where it holds none: what a reader of the members puts in place of the one it holds when a block wrote that seat.", example = examples::member)]
+    #[tool_query(description = "One account's seat in a room with when it was taken, or null.", example = examples::member)]
     Member {
         channel_id: String,
         principal: Principal,
     } = 65,
     #[ask(Reply::Hearing(Option<conversations_contract::Hearing>))]
-    #[tool_query(description = "For conversations: who hears a room by default: a direct room's one agent peer, hearing it whole; null for any other room.", example = examples::hearing)]
+    #[tool_query(description = "For conversations: who hears a room whole by default, a direct room's one agent; null for any other.", example = examples::hearing)]
     Hearing { kind: String, id: String } = 66,
     #[ask(Reply::DeliveredOver(Vec<(String, LinkId)>))]
-    #[tool_query(description = "The link each of message_ids went to its channel's peer over, in the order asked, as crosspond named it (its Delivery's to) when it told chat what became of the post; crosspond's Link names that link's network. A channel linked again keeps each older post's own link. An id still owed, never sent to a peer, or told of before chat kept links is left out.", example = examples::delivered_over)]
+    #[tool_query(description = "The link each of message_ids went to the other side over, as crosspond numbers it, in the order asked: a room linked again keeps each older message's own. One still owed or never sent is left out.", example = examples::delivered_over)]
     DeliveredOver {
         channel_id: String,
         message_ids: Vec<String>,
     } = 67,
     #[ask(Reply::InRoom(Vec<AccountNumber>))]
-    #[tool_query(description = "For conversations: of accounts, in the order asked, those holding a member seat in a room (a direct room seats its two peers). A person's @agents or @here there calls only the agents among them.", example = examples::in_room)]
+    #[tool_query(description = "For conversations: which of accounts sit in a room, in the order asked.", example = examples::in_room)]
     InRoom {
         kind: String,
         id: String,
         accounts: Vec<AccountNumber>,
     } = 68,
     #[ask(Reply::Nameable(Vec<AccountNumber>))]
-    #[tool_query(description = "For conversations: of accounts, in the order asked, those a message in a room may mention: every account of this network, and a user of another network only in a channel linked to that user's own network.", example = examples::nameable)]
+    #[tool_query(description = "For conversations: which of accounts a message in a room may mention: everyone here, and someone of another network only in a room linked to it.", example = examples::nameable)]
     Nameable {
         kind: String,
         id: String,
         accounts: Vec<AccountNumber>,
     } = 69,
     #[ask(Reply::Rooms(PageResponse<Room>))]
-    #[tool_query(description = "The list a reader's chat shows from, a page at a time: each room that is not archived, a direct room only where reader sits in it, each with its row and meta, whether reader holds a seat there (false for a null reader) and, where heads asks for it, the seq of its newest message (0 with none). With heads false head is null and no message is read, so a question that stands moves only as the rooms do.", example = examples::rooms)]
+    #[tool_query(description = "One account's rooms as its list shows them, a page at a time: every room that is not archived, a direct one only where reader is one of the two, each with its row, its texts, whether reader sits in it (seated) and, with heads true, the number of its newest message (0 for none). With reader null no direct room is there and seated is false.", example = examples::rooms)]
     Rooms {
         reader: Option<Principal>,
         page: PageRequest,
         heads: bool,
     } = 70,
     #[ask(Reply::RoomsOf(Vec<Room>))]
-    #[tool_query(description = "The rooms ids names as Rooms lists each with its head, archived or not, in the order asked; an id no room has is left out.", example = examples::rooms_of)]
+    #[tool_query(description = "The rooms ids names, archived or not, as Rooms lists each with its newest message's number; an id no room has is left out.", example = examples::rooms_of)]
     RoomsOf {
         reader: Option<Principal>,
         ids: Vec<String>,
     } = 71,
     #[ask(Reply::Untaken(PageResponse<UntakenWrite>))]
-    #[tool_query(description = "The writes accounts of this network made in a linked channel that the peer has not taken, a page at a time: the newest refused edit and delete of each message, each account's reaction to it by emoji, each account's seat, and the channel's seats as a whole when a page of them was refused; each with the link it was sent over and why. A post the peer refused is Deliveries' to tell. A row goes once the peer takes a later write of its kind, or the message's delete.", example = examples::untaken)]
+    #[tool_query(description = "What the other side of a linked room refused of what accounts here wrote, a page at a time: the newest refused edit and delete of each message, each reaction, each seat, with the link and why. A row goes once a later write of its kind is taken. A refused post is in Deliveries.", example = examples::untaken)]
     Untaken {
         channel_id: String,
         page: PageRequest,
     } = 72,
     #[ask(Reply::RoomNames(PageRows<RoomName>))]
-    #[tool_query(description = "The rooms whose name starts with starts, or has a word that does, whatever its case, by that word a page at a time, each as its id and name: what a finder of rooms asks as a person types. Archived rooms and direct rooms are not among them. A page may hold fewer than its limit and still have next.", example = examples::rooms_named)]
+    #[tool_query(description = "Find a room by name: each open room whose name has a word that starts so, whatever its case, as its id and name. Archived and direct rooms are left out. A page may hold few or none and still have next.", example = examples::rooms_named)]
     RoomsNamed { starts: String, page: PageRequest } = 73,
     #[ask(Reply::RoomNames(PageRows<RoomName>))]
-    #[tool_query(description = "The rooms whose id starts with starts, by id a page at a time, each as its id and name. Archived rooms are not among them.", example = examples::rooms_under)]
+    #[tool_query(description = "The rooms whose id starts so, by id, each as its id and name; archived ones are left out.", example = examples::rooms_under)]
     RoomsUnder { starts: String, page: PageRequest } = 74,
     #[ask(Reply::NewcomersRoom(Option<String>))]
     #[tool_query(
-        description = "The id of the room each person is seated in as their account is made (SetNewcomersRoom), or null where the network names none."
+        description = "The id of the room each new person is seated in (SetNewcomersRoom), or null where the network names none."
     )]
     NewcomersRoom = 75,
     #[ask(Reply::RoomNames(PageRows<RoomName>))]
-    #[tool_query(description = "The direct rooms reader sits in, by id a page at a time, each as its id (dm-<a>-<b>, its two accounts) and name: whom a reader talks with, without the network's other rooms, which Rooms lists before them.", example = examples::directs)]
+    #[tool_query(description = "The direct rooms one account sits in, by id, each as its id (`dm-<a>-<b>`, its two accounts) and name.", example = examples::directs)]
     Directs {
         reader: Principal,
         page: PageRequest,
     } = 76,
     #[ask(Reply::SealedOnly(bool))]
-    #[tool_query(description = "For conversations: whether a room takes sealed posts alone, before its first group starts too: a direct room of two people, of this network or of two, does; one with an agent does not.", example = examples::sealed_only)]
+    #[tool_query(description = "For conversations: whether a room takes encrypted posts alone from its first one: a direct room of two people does.", example = examples::sealed_only)]
     SealedOnly { kind: String, id: String } = 77,
     #[ask(Reply::SealsAcross(Option<Open<SealsAcross>>))]
-    #[tool_query(description = "Whether the other network of a direct room has told that it takes what a sealed one needs. Nothing waits on it: an ask for keys goes anyway, and one refused before that network had told is made again once it has. Null for any room but a direct one with a user of another network.", example = examples::seals_across)]
+    #[tool_query(description = "Whether the other network of a direct room has told that it can take an encrypted one: ready, untold, or closed where the link is. Nothing waits on it. null for a room of this network alone.", example = examples::seals_across)]
     SealsAcross { channel_id: String } = 78,
     #[ask(Reply::Hears(PageResponse<String>))]
-    #[tool_query(description = "The addresses a room is told of what happens at (Hear), a page at a time: each a duck:// path without the network.", example = examples::hears)]
+    #[tool_query(description = "The addresses a room is told of (Hear), a page at a time.", example = examples::hears)]
     Hears {
         channel_id: String,
         page: PageRequest,
     } = 79,
     #[ask(Reply::RoomNames(PageRows<RoomName>))]
-    #[tool_query(description = "The rooms told of what happens at exactly this address (Hear), by id a page at a time, each as its id and name. A room that hears an address above it is told too, and listed there.", example = examples::heard_in)]
+    #[tool_query(description = "The rooms told of exactly this address (Hear), each as its id and name. One that hears an address above it is told too, and listed there.", example = examples::heard_in)]
     HeardIn { address: String, page: PageRequest } = 80,
     #[ask(Reply::LinksFound(::store::found::Found))]
-    #[tool_query(description = "The rooms that text finds, for whoever looks for something without saying which program keeps it: each open room whose name has a word that starts so, then each direct room the reader has with someone whose name does, as its link, its name and, for a direct one, that it is one. A page may hold fewer than its limit, or none, and still have next.", example = examples::links_found)]
+    #[tool_query(description = "For whoever searches the whole network at once: the open rooms whose name has a word that starts with text, then the reader's direct rooms with someone called so, each as its link and name. A page may hold few or none and still have next.", example = examples::links_found)]
     LinksFound(::store::found::LinksFound) = 81,
 }
 

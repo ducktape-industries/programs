@@ -3,24 +3,24 @@
 use crate::{Op, PageRequest, Principal, Query};
 
 pub(crate) fn open() -> Op {
-    Op::Open { agent: 21 }
+    Op::Open { agent: 7 }
 }
 
 pub(crate) fn retitle() -> Op {
     Op::Retitle {
-        quickchat: 7,
-        title: "Why the release build is slow".into(),
+        quickchat: 12,
+        title: "What the spring menus cost".into(),
     }
 }
 
 pub(crate) fn ask() -> Op {
     Op::Ask {
-        agent: 21,
-        message_id: "ask-15-1".into(),
+        agent: 7,
+        message_id: "ask-menus-1".into(),
         blocks: vec![conversations_contract::Block::Paragraph(vec![
             conversations_contract::Span {
                 marks: vec![],
-                text: "Why is the release build slow?".into(),
+                text: "What did the menus for the spring opening cost us?".into(),
             },
         ])],
     }
@@ -31,12 +31,12 @@ pub(crate) fn register() -> Op {
 }
 
 pub(crate) fn quickchat() -> Query {
-    Query::Quickchat { quickchat: 7 }
+    Query::Quickchat { quickchat: 12 }
 }
 
 pub(crate) fn mine() -> Query {
     Query::Mine {
-        account: 15,
+        account: 3,
         page: PageRequest {
             after: None,
             limit: Some(20),
@@ -46,35 +46,35 @@ pub(crate) fn mine() -> Query {
 
 pub(crate) fn titles() -> Query {
     Query::Titles {
-        quickchats: vec![7, 8],
+        quickchats: vec![12, 13],
     }
 }
 
 pub fn discussable() -> Query {
     Query::Discussable {
         kind: "quickchat".into(),
-        id: "7".into(),
+        id: "12".into(),
     }
 }
 
 pub fn may_post() -> Query {
     Query::MayPost {
         kind: "quickchat".into(),
-        id: "7".into(),
-        sender: Principal::Account(15),
+        id: "12".into(),
+        sender: Principal::Account(3),
     }
 }
 
 pub fn label() -> Query {
     Query::Label {
         kind: "quickchat".into(),
-        id: "7".into(),
+        id: "12".into(),
     }
 }
 
 pub fn hearing() -> Query {
     Query::Hearing {
         kind: "quickchat".into(),
-        id: "7".into(),
+        id: "12".into(),
     }
 }

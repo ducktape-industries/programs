@@ -22,7 +22,9 @@ pub(crate) fn add(
         )));
     }
     if EMOJIS.has(ctx, &name) {
-        return Err(already_exists(format!(":{name}: is already an emoji")));
+        return Err(already_exists(format!(
+            ":{name}: is already an emoji: choose another name, or whoever added it removes it first (Emojis says who)"
+        )));
     }
     ctx.blob_hold_on(image, line(&name))?;
     let emoji = Emoji {

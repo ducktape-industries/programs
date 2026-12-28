@@ -328,7 +328,7 @@ details are next opened, in another pane or after the app was closed. The text i
 kept in a record of its own beside it.
 
 A save goes once, over that text (`SetChannelMetaOver`, `channel_meta.rs`): what someone else changed
-in it since is chat's to put beside it (its README, Channel meta), and the field shows what then
+in it since is chat's to put beside it (its README, A room's texts), and the field shows what then
 stands, whichever comes first, the save's answer or the room's news. A field saved empty goes over
 that text too, so what someone put in since stays. A field nobody wrote in follows the room, and so does its
 name in Rename.

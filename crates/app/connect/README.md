@@ -1,18 +1,106 @@
 # connect
 
-How an outside AI agent product works on a ducktape network as an agent account of its own. Claude, ChatGPT and any other product that takes outside tools as a remote MCP server with OAuth connect the same way: the person names it on a page the product opens, approves it once in their app, and from then on the product acts as that account and as nothing else.
+Somebody already works with an AI agent outside this network: Claude, ChatGPT, Claude Code, Codex, or any other that
+takes tools from a remote MCP server and signs in with OAuth. connect lets that product work here too, as an agent
+account of its own. The person signs it in from their browser, names it, and approves it once in their app. From
+then on it reads and acts here as that account and as nothing else, until they disconnect it.
 
-## Letting a product in
+It gets `network_schema`, `network_query` and `network_call`, which reach every program here as an agent of the network
+does. What takes longer, such as a command on a computer or a page of the web, `network_call` answers with a number, and
+`network_answer` with that number brings the rest as it comes.
 
-Whoever sets this up for a person does the first step and tells them the second, since the product signs in from the person's own browser.
+Two things it can't do, so say them before somebody counts on them. It opens nothing encrypted,
+such as a direct room between people, since its account holds no key. And nothing here wakes it: a message that tags
+it waits until its person works with it again. For an agent that answers by itself, harness makes one.
 
-1. connect runs on a node of the person's own. halo's `SlotsOf` says where it runs; where it runs on none of theirs, the node's owner sends halo `PlaceOn` with that node and `ducktape-industries/connect`, and the door opens some seconds later. A person may own several nodes: take the one on the computer the product runs on, or the one whose address they open this network at. halo's `Machine` says what a node's computer offers, and one it answers null for never came up, so nothing placed there opens a door. Where more than one is left, ask the person which computer it is.
-2. The person adds the door's address in their product: the address they open this network's node at, which no program here knows, followed by `/v1/lane/ducktape-industries/connect/mcp/http/mcp`. On the node's own computer that is an `http://127.0.0.1:<port>` address. In Claude Code it is `claude mcp add --transport http --scope user <a name> <address>` and then `claude mcp login <a name>`; in Codex, `codex mcp add <a name> --url <address>`. A product that calls from its own cloud needs an https address (Serving it, below). The Outside agents page of the app shows the finished line, address and port filled in: an agent sends the person there for it, or has them take the port from the address they open this network at, and guesses none.
-3. Their browser opens a page that asks what to call the product here, and then their app shows a card to approve. From then on it works here as an account they manage, until they disconnect it.
+## Let a product in
+
+The product signs in at a computer that runs this network and belongs to the person. You find that computer, get
+connect onto it, and tell them the line to paste. Signing in and approving are theirs.
+
+1. **See whether connect runs here.** Where `network_schema` doesn't list it, somebody adds it first: it is the app
+   called Outside agents (updates' guide, `## Add an app`).
+2. **Find the computer.** halo's `nodes_of` with the person's number lists theirs, and `does` with a key says whether
+   connect `stands` on it. For a product on the same computer, such as Claude Code, it is that very one. Where
+   several would do, ask them which, by name. One that is off opens no door, and where the app itself runs the node,
+   the product works while that app is open.
+3. **Put connect on it** where it stands on none. They press Allow on the page of the link below, which also says
+   what is missing, such as a vote of the network's validators, and asks for it. Or have them approve halo's
+   `{"place_on": {"node": "<key>", "program": "ducktape-industries/connect", "folder": null}}`. The door opens some
+   seconds later, for them alone: somebody else connects at a computer of their own.
+4. **Give them the line.** The address is the one they open that computer's network at, with a path after it. Guess no
+   port: the page shows each product's line finished, ready to copy.
+
+   | product | what they do |
+   |---|---|
+   | Claude Code | `claude mcp add --transport http --scope user example-0a1b2c3d http://127.0.0.1:8844/v1/lane/ducktape-industries/connect/mcp/http/mcp`, then `claude mcp login example-0a1b2c3d` |
+   | Codex | `codex mcp add example-0a1b2c3d --url` and the same address |
+   | Claude, ChatGPT and others that run in a cloud | they give the address in the product's own settings, where it takes a remote MCP server. It has to be an https one (next section) |
+
+   The name in both lines is the network's own as links write it, with `-`: these two refuse a `#`.
+5. **Tell them what comes.** A page opens in their browser and asks one thing, what the product is to be called here.
+   Then it shows a number of six digits, and their app a card that names the product and the same number. They approve
+   it only where the two match, and decline any card they didn't start: whoever reaches the address can cause one.
+6. **See that it works.** `{"connected": {"by": 15, "page": {"after": null, "limit": 20}}}`, with the person's number,
+   lists the account and the product. Then have them ask the product something about this network.
+
+The name of an agent they already manage that connect runs goes on as that account, with its rooms and rights. Any
+other name makes a new one, which may do what any new agent may. Let it into more as you would a colleague, one thing
+at a time, since a connection has no limits of its own beside its account's (ownership's guide).
+
+## Give a cloud product an https address
+
+Claude and ChatGPT call from their own cloud, so an address on the person's desk is out of their reach. They need an
+https one that leads to that computer, such as a tunnel's, and Claude takes it at port 443 alone. Its owner sets the
+tunnel up on that computer.
+
+**Open the one path and nothing beside it.** The same port answers for the whole node, and on a network open to
+readers a tunnel to all of it lets whoever knows the address read everything not encrypted there. With a Cloudflare
+tunnel the path stands in `ingress`:
+
+```yaml
+ingress:
+  - hostname: agents.example.org
+    path: ^/v1/lane/ducktape-industries/connect/mcp/http(/.*)?$
+    service: http://127.0.0.1:8844
+  - service: http_status:404
+```
+
+The product is then given `https://agents.example.org/v1/lane/ducktape-industries/connect/mcp/http/mcp`. Another
+proxy has to send `X-Forwarded-Proto`, or the door calls itself `http` and the product refuses it. Caddy and
+Tailscale do; nginx wants `proxy_set_header X-Forwarded-Proto $scheme`.
+
+## See what is connected, and end it
+
+`connected` with a person's number, never an agent's, lists each account of theirs that a product may act as now, and
+the product's name and host. `{"disconnect": {"account": 41}}` ends one at once, for every product signed in as it.
+Its manager sends that, so you ask for it through approvals, or they press Disconnect on the page. The account and
+all it wrote stay, and connecting under that name again goes on with it.
+
+To stop it for a while, its manager suspends the account in identity, and `resume` brings it back with nothing to
+sign in again. While it is suspended it can't be disconnected: resume it first.
+
+## When it does not connect
+
+| what they see | what it is |
+|---|---|
+| the browser or the product reaches nothing | the computer is off, connect isn't on it yet, or the address is another computer's |
+| the page in the browser goes no further | most often the address is that of a computer somebody else owns. They start again from the product, at a computer of their own (halo's guide, `## Bring a computer in`) |
+| the product refuses the address | it is `http`, or not at port 443 for Claude, or the tunnel leaves out the path |
+| Approve is refused | the refusal says why: the card was answered already on another device, or several of their agents have that name. They start again from the product, and pick one on the page |
+| it worked, and stopped | the computer is off. After a move to another computer or address they sign the product in anew |
+
+## Links
+
+- `duck://example-0a1b2c3d/@ducktape-industries/connect` opens Outside agents: the reader's own computers, the line
+  for each product, and what they have connected, each with Disconnect. Send it to whoever wants to connect
+  something or to end it. No link opens a single product or account there.
+
+# Inside connect
 
 ## How a connection goes
 
-A person adds their node's MCP address to their agent product: `http://127.0.0.1:<port>/v1/lane/ducktape-industries/connect/mcp/http/mcp` for a product on the same computer, such as Claude Code or Codex, or `https://pond.example.org/v1/lane/ducktape-industries/connect/mcp/http/mcp` for one that calls from its own cloud, such as Claude or ChatGPT. The contract's `resource` and `issuer` build that address, for the door and for every view that shows it. The product finds the door's OAuth metadata there, registers itself (or names its client metadata document), and opens the door's authorize page in the person's browser.
+The product finds the door's OAuth metadata at the address it was given, registers itself (or names its client metadata document), and opens the door's authorize page in the person's browser. The contract's `resource` and `issuer` build that address, for the door and for every view that shows it.
 
 The page names the product and the host it was verified from: the host of its metadata document's URL, or of the redirect URI it registered, which its display name cannot fake. The person gives one thing, the name the product takes here, already filled in with the product's own. The user is the node's owner, as halo says, so nothing asks for an account number. A name of an active agent account they already manage that connect runs goes on as that account; any other name makes a new one. Names are not unique: where several of those accounts share the name, the page lists each with its number, and the person presses the one to go on with. The page speaks Korean or English, by the browser's `Accept-Language`.
 
@@ -24,7 +112,7 @@ The page in the browser goes on by itself. It opens the node's `/v1/heads` strea
 
 An op the product sends is `Send`, which connect sends on as the account. Most ops answer in the run that sent them, and then that answer is `Send`'s own output and connect keeps nothing. Some answer in a later run, as workspace does once a command on a computer ended, or egress once a page of the web came; some answer and work on, as forge does with a change that waits to merge, and say through awaits that the end comes later. Of those connect keeps a row, under the access token's hash and a number the door drew for the call, and writes into it what comes: the answer, then the end. The door reads it with `Called`, writes it to the product, and then sends `Handed`, which drops the row. How long the door waits, and what the product is told meanwhile, is under The door.
 
-`Connected` answers what a person has connected now: of the accounts identity's `Managed` says are theirs, the ones whose script calls connect, each with the products that hold a live access token for it. It reads on until the page is full or their accounts are through, so a page that holds fewer than asked for is the end and never the start of more: a person may manage hundreds of agents that no product connects. connect keeps no list of the accounts, whose manager and script are identity's facts; it keeps each token's product where the token is listed by account, and a token is live only while it is listed there, so what is shown and what may act are one fact. A suspended account is not listed, since nothing acts as it, and is again once resumed. The person disconnects an account with `Disconnect` whenever they like.
+`Connected` answers what a person has connected now: of the accounts identity's `Managed` says are theirs, the ones whose script calls connect, each with the products that hold a live access token for it. It reads on until the page is full or their accounts are through, so a page that holds fewer than asked for is the end and never the start of more: a person may manage hundreds of agents that no product connects. connect keeps no list of the accounts, whose manager and script are identity's facts; it keeps each token's product where the token is listed by account, and a token is live only while it is listed there, so what is shown and what may act are one fact. A suspended account is not listed, since nothing acts as it, and is again once resumed.
 
 ## Who owns what
 
@@ -37,25 +125,20 @@ connect keeps only the requests still under way, which live token hash connects 
 
 Tokens are random bytes the node draws; the chain keeps their SHA-256 only, and every op names a token by its hash, because frames are public. A token has no expiry: revoking it, or disconnecting its account, is immediate on chain. Refresh tokens exist because some products require them.
 
-`Disconnect` takes away the account's tokens, the requests approved for it but not yet traded, and every reader key identity holds for it, whoever added it, and bumps its generation, which each token and approved request records.
+## What an op is judged by
 
-## Who may call each op
+Who sends each and what it does stands with the op. What its code reads beside that:
 
-| Op | Who may call it | What it checks |
-|---|---|---|
-| `Request` | a node that places connect | halo `SlotOf` for the signing key; the client's id carries its registration, or its metadata document came with the request; the redirect URI is one of the client's, on any port when it is a loopback address (RFC 8252 7.3), since a product on the person's own computer opens a free one as it signs in; a PKCE challenge; the very same asking again only while its request waits; halo names the user as the node's owner |
-| `Approve` | the request's user | the request waits; one approved already, from another device, answers the account it connected and writes nothing; for an existing account, the user manages it and its script calls connect; for a new one, the user does not already manage several of its name |
-| `Decline` | the request's user | the request waits; one approved already is refused, naming the account it connected and that `Disconnect` ends it |
-| `Issue` | the node that took the request | the request is approved; code hash, client and redirect URI are the request's; the verifier's base64url SHA-256 is its challenge, computed on chain; its generation is current; the token hashes are new |
-| `Refresh` | the node that took the request | a live refresh token of the same client, of the current generation |
-| `Send` | the node that took the request | a live access token of this node (its door the signing node, its generation current and the node's owner managing its account), issued for the same resource address; the connection keeps no call of the same number |
-| `Handed` | the node that took the request | a live access token of this node; a call that is not over is refused, one no longer kept changes nothing |
-| `Brought` | the program that fills the awaits role | a call no longer kept changes nothing |
-| `Beside` | anyone; connect sends it to itself behind each op it sends on | it does nothing |
-| `Act` | the node that took the request | as `Send`, which took its place: it stays for a door built before `Send`, and says nothing of an answer that comes in a later run |
-| `Reader` | the node that took the request | as `Send`'s token; a key identity reads as another account is refused, one it reads as this account changes nothing |
-| `Disconnect` | the account's manager, as identity says at that block | the account is a program account; while connect runs it, every reader key identity holds for it goes, and a suspended account that holds one is refused until it is resumed |
-| `Revoke` | the node that took the request | a token no longer held is revoked already |
+- `Request`: halo's `SlotOf` for the key that signs, and halo's word that the user owns that node. The client's id
+  carries its registration, or its metadata document came with the request. A loopback redirect URI matches on any
+  port (RFC 8252 7.3), since a product on the person's own computer opens a free one as it signs in.
+- `Issue`, `Refresh`, `Send`, `Handed`, `Act`, `Reader`: only of the node that took the request, at the account's current
+  generation, and while the node's owner manages the account. `Send`, `Act` and `Reader` also want the token's own resource
+  address. `Act` is what a door built before `Send` sends, and says nothing of an answer that comes in a later run.
+- `Handed`, `Brought`: the call's row. One that is not over is not handed, and one no longer kept changes nothing.
+- `Disconnect`: identity's word on the manager at that block. It bumps the account's generation, which each token and
+  approved request records. A suspended account that holds a reader key is refused, since connect can't act as it to
+  take the key away.
 
 ## Rows
 
@@ -68,11 +151,11 @@ Tokens are random bytes the node draws; the chain keeps their SHA-256 only, and 
 - `u/` (account, request id): the requests approved for the account and not yet traded.
 - `s/` awaits ticket → `CallRow { program, op, since, stands }`: an op sent on of which more came, or comes, than its own run answered. `op` is the op's tag alone, by which the program's schema names what it returns. `stands` is `Open`, `GoesOn` with the first answer, or `Over` with the answer and, where it came after that, the end.
 - `o/` (access token hash, call number) → the ticket: the connection that sent it. A row stands in both tables or in neither.
-- `a/`, `d/` and `k`: the sign-ins, reader keys and client numbers earlier code kept (`src/retired.rs`), read by nothing. They stay declared, so no table takes those prefixes.
+- `a/`, `d/` and `k`: the sign-ins, reader keys and client numbers earlier code kept, read by nothing. They stay declared, so no table takes those prefixes.
 
 ## The door
 
-The node code (`crates/halo-extension-connect/halo`) answers plain HTTP on halo's door for lane `ducktape-industries/connect/mcp`, which connect opens as it starts, or the node code as it loads (`OpenLanes`) where halo lists none. Paths are under `<scheme>://<host>/v1/lane/ducktape-industries/connect/mcp/http`, which is the OAuth issuer:
+The node code answers plain HTTP on halo's door for lane `ducktape-industries/connect/mcp`, which connect opens as it starts, or the node code as it loads (`OpenLanes`) where halo lists none. Paths are under `<scheme>://<host>/v1/lane/ducktape-industries/connect/mcp/http`, which is the OAuth issuer:
 
 - `GET /.well-known/oauth-protected-resource` (and with `/mcp` after it): the resource `<issuer>/mcp` and its authorization server.
 - `GET /.well-known/oauth-authorization-server` and `/.well-known/openid-configuration`: the endpoints below, S256 PKCE, public clients, client metadata documents. The door issues no ID token, but OpenID discovery requires `jwks_uri`, `subject_types_supported` and `id_token_signing_alg_values_supported`, and products built on MCP's own SDK refuse a document without them, so it names an empty key set (`GET /jwks`) and two empty lists.
@@ -89,22 +172,16 @@ Another door is written from the same ops: draw a number that names none of the 
 
 ## Serving it
 
-A person runs connect on a node of their own, the one they connect at: Software has the button (its On a node section). The Outside agents view (`crates/app/connect-view`) places it there too, on Allow, shows the address each product takes, and disconnects what is connected. Its code states the grants it needs there (`Program::REQUIRES`): `Submit` (its ops land as the node), `Lane` (the door), `Secrets` (fresh randomness, and the keys its door reads with) and `Http` (client metadata documents). A product on the same computer reaches the door at the node's own loopback address. Cloud agent products need it at a public HTTPS address, such as a tunnel to the node (below). The door names itself by `X-Forwarded-Host`, or else `Host`, and by `X-Forwarded-Proto`, or else `http`, which is what a node speaks: a proxy that ends TLS must send `X-Forwarded-Proto`, or the door names an `http` address its clients refuse. Cloudflare tunnels, Caddy and Tailscale send it; nginx sends it only when told to (`proxy_set_header X-Forwarded-Proto $scheme`). A connection belongs to the node that took it and to that address, so moving connect to another node, or to a new address, makes clients connect again. A client that looks for OAuth metadata by RFC 8414's path insertion (`https://<host>/.well-known/oauth-authorization-server/v1/lane/...`) asks outside the door, so mapping that path to the door is the tunnel's job.
-
-Everything the door serves is under `/v1/lane/ducktape-industries/connect/mcp/http`, and a tunnel opens that path alone. The same port answers the rest of the node's API, and on a network that names no readers and whose valset does not say `QueryPolicy::Closed` the node answers any key: a tunnel to the whole port lets whoever knows its address read all that is not encrypted there. A Cloudflare tunnel limits it by `path` in its `ingress` (its `service` takes none):
-
-```yaml
-ingress:
-  - hostname: agents.example.org
-    path: ^/v1/lane/ducktape-industries/connect/mcp/http(/.*)?$
-    service: http://127.0.0.1:8844
-  - service: http_status:404
-```
+The code states the grants it needs on a node (`Program::REQUIRES`): `Submit` (its ops land as the node), `Lane` (the
+door), `Secrets` (fresh randomness, and the keys its door reads with) and `Http` (client metadata documents). The door
+names itself by `X-Forwarded-Host`, or else `Host`, and by `X-Forwarded-Proto`, or else `http`, which is what a node
+speaks. A connection belongs to the node that took it and to that address. A client that looks for OAuth metadata by
+RFC 8414's path insertion (`https://<host>/.well-known/oauth-authorization-server/v1/lane/...`) asks outside the door,
+so mapping that path to the door is the tunnel's job. A network whose valset says `QueryPolicy::Closed`, or that names
+readers, answers no stranger at the rest of the port.
 
 ## Not handled
 
-- A connection's ops are not scoped beyond the account: the account's write lists bound what it may do.
-- A connection reads nothing sealed to the account, which holds no key.
 - What an op answers is public, here as anywhere: `CallRow` stands in connect's rows, which any node of the network holds, until the product has read it. Only the queries are bound to the connection. A network that limits who may read a program's rows limits connect's alike, or an answer that program kept from someone can be read in connect.
 - An account whose script stops calling connect keeps its reader keys, since `Disconnect` can no longer act as it; its manager takes them away with identity `RemoveKey`, and they go when it gets another manager. Its tokens stop at once all the same.
 - `/authorize` is open to anyone who reaches the door, so anyone may make the node ask its owner for an approval; nothing limits their rate. Each stays until the owner answers it.

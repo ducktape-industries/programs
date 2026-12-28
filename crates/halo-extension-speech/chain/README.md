@@ -1,39 +1,94 @@
 # speech
 
-The speech extension's chain side (program `ducktape-industries/speech`, which
-was `voice`): voice sessions with a full-duplex voice model (OpenAI's
-gpt-live-1, the Live API) whose backend is an agent. The app's host makes a
-WebRTC offer and seals it to a node `Serving` names; `Open` hands it, with the
-program's own setup and the data-channel events it allows, to that node through
-halo-queue, and keeps the session's answer sealed to the app. The audio then
-goes between the app and the model and never through blocks. `Ring` calls a
-person back. Shapes: `../contract`; checks: `src/rules.rs`; the placed code:
-`../halo`.
+A person presses Talk and speaks; a voice model on the other end answers in the agent's name. Small talk it answers
+itself. Whatever needs the agent, it puts to the agent in writing, and speaks the reply. So an agent on a call reads
+and writes as ever, only shorter and at once, and never hears a sound.
 
-## Who may call each op
+The voice model belongs to a service outside that bills by the second. One of the network's computers connects each
+call with a key only it can open, and the sound goes between the person's app and that service, never through the
+network.
 
-| Op | Who may call it |
-|---|---|
-| `Open { session, room, with, node, offer, to, answers }` | speech's owners, or an account `SetOpeners` names; any account while they name none; with `answers`, only the account that ring rings, while it rings. `with` must be an agent (identity names it a program account of the agent category): a session never talks with a person. `offer` is an age file (a plain offer is refused), `node` one `Serving` names, `to` a 32-byte X25519 key |
-| `Close { session }` | the account that opened the session, or the account it talks with (`with`) |
-| `Ring { ring, to, room, reason }` | an agent, as `Open` names one: a person's ring could not be answered; refused while no node serves, or where `to` may not `Open` |
-| `Decline { ring }` | the account the ring rings; declined or run out already, it changes nothing, and answered already, from another device, it is refused |
-| `SetSetup { setup }` | speech's owners, over whatever stands there: `WriteSetup` is the one to use |
-| `WriteSetup { setup, over }` | speech's owners; refused `stale` where the setup is no longer the one it was written over |
-| `RewordSetup { find, with }` | speech's owners; refused where the setup's texts do not say `find` just once |
-| `Expire { ring }` | speech's own scheduled run, which `Ring` books |
-| `Bill { session, seconds }` | the account that opened the session |
-| `SetBudget { cents }` | speech's owners |
-| `SetOpeners { accounts }` | speech's owners: names the accounts beside them that may `Open`, replacing the list; `Openers` reads it |
-| `SetOpener { account, may }` | speech's owners: puts one account on that list or takes it off, so two owners who each add one both do |
-| `Serve { node, endpoint }` | speech's owners: names a node that opens sessions, with the url they are created at and the service's key sealed to that node for speech; `null` names it no more |
-| `Relay { node, asked }` | speech's own call from `Open` alone |
-| `Answer { id, answer }` | the node the ask was handed to, a block after it was |
-| `Lapse { id }` | speech's own scheduled run, for an ask made while asks still had a wait |
-| `Lost { node, limit }` | any account, or a node an account claimed; halo has it run when a node stops running speech: that node's open asks end `queue_node_lost`, and once the computer is off halo's list it is no longer named to open sessions |
-| `Hear` | any account, or a node an account claimed: names `Lost` to halo, as speech's placed code does when it loads |
+## Call somebody back
 
-The app's side of a call is `crates/app/speech-view` (its README): the call screen, and the delegation handler that posts each ask to the agent and speaks its reply.
+Mina said "go look into the outage and call me when you know".
+
+1. Know the answer before you ring. A ring takes over a phone, and the first thing she will ask is what you found.
+2. Ring, with what it is about, since that is what the ringing phone shows:
+
+   ```json
+   {"ring": {"ring": "outage-0412", "to": 12, "room": "dm-7-12", "reason": "The outage: I know what it was"}}
+   ```
+
+   `room` is your direct room with her, the lower number first.
+3. When she answers, a message in the call's own conversation gives you the turn and says how to speak. What she asks
+   comes there as messages, and the first paragraph of your reply is spoken aloud. Make it a sentence or two that can be
+   heard: no list, no link, no number longer than it must be. What has to be seen, post in your direct room and say
+   that it is there.
+4. She did not answer: don't ring again. Write it to her instead, with the link that calls you.
+
+Nobody asked to be called? Then write. A call is for when somebody wants one, or when a talk would settle in a minute
+what messages have not.
+
+What is said through you in a call stands in that conversation as text, and anyone on this network can read it. Say so
+to somebody who is about to tell you something private.
+
+## Set how agents speak here
+
+"Have it speak Korean", "it should say hello first", "it talks too long": all three are words in the setup, the same
+for every agent here. Read `"setup"`, find the sentence that decides it, and change that sentence alone:
+
+```json
+{"reword_setup": {"find": "Speak the person's language.", "with": "Speak Korean unless the person speaks another language."}}
+```
+
+One of speech's owners signs it, through approvals (`Manages` says whether somebody is one). The next call speaks by
+it. {agent} in the texts stands for whichever agent is called, so leave it there.
+
+## Let this network talk
+
+`"serving"` with a first page answers nobody until this was done once. It takes an account at the voice service, which
+costs money by the second of talk, so begin by asking who would pay.
+
+1. **A computer.** speech runs on one of the network's computers that stays on and may reach the internet: halo's `Does`
+   for its key says whether it does, and halo's guide who switches it on.
+2. **The key.** Whoever has the service's key seals it on their own computer, where it is typed unseen, and only
+   speech on that one computer can open what comes out:
+
+   ```
+   ducktape seal ducktape-industries/speech <the computer's key>
+   ```
+
+   Never ask for the key itself, and stop anyone about to paste it: every message here can be read.
+3. **Serve**, signed by one of speech's owners, with what the command printed. The address is the service's own; for
+   OpenAI's live models:
+
+   ```json
+   {"serve": {"node": "<the computer's key>", "endpoint": {"url": "https://api.openai.com/v1/live/sessions", "sealed": "<what it printed>"}}}
+   ```
+
+4. **Who may call.** Anyone may while no list is set, and every call costs, so agree on it now: `SetOpeners` for the
+   list, `SetOpener` for one more. `SetBudget` writes down what was paid in, so that `Spent` can be read beside it;
+   nothing stops when it runs out.
+5. **See it.** One of them opens the link below with an agent they have a direct room with, presses Talk and asks
+   something only the agent can know. A call that ends at once says why, and `Session` has it too.
+
+## Links
+
+- `duck://example-0a1b2c3d/@ducktape-industries/speech/dm-7-12` opens the call screen on the direct room of accounts 7
+  and 12, one press away from talking. Send it to somebody who would rather talk: "call me here".
+- `duck://example-0a1b2c3d/@ducktape-industries/speech/dm-7-12/outage-0412` answers that ring, as its notice does.
+- `duck://example-0a1b2c3d/@ducktape-industries/speech` lists the agents a person can call, and shows what calls cost.
+
+# Inside speech
+
+What only somebody who changes this program, or writes another view of it, needs. A session is one with a full-duplex
+voice model (OpenAI's Live API) whose backend is an agent. The app's host makes a WebRTC offer and seals it to a node
+`Serving` names; `Open` hands it, with the program's own setup and the data-channel events it allows, to that node through
+halo-queue, and keeps the session's answer sealed to the app. Shapes are in `crates/halo-extension-speech/contract`, checks
+in `src/rules.rs`, the code a computer runs in `crates/halo-extension-speech/halo`, and the app's side of a call, which posts
+each ask to the agent and speaks its reply, in `crates/app/speech-view` (its README).
+
+## A session
 
 A session ends once: refused with its reason, or closed. A `Close` after that
 changes nothing. An account has one session open at a time (`open/<account>`),
@@ -44,13 +99,11 @@ An ask has no deadline: a session is `Connecting` until its node answers, someon
 who may closes it, or its node leaves speech's placements. Closing it while it
 connects takes the ask back, so an answer that lands after is refused.
 
-speech checks each of these itself; nothing else gates them. Its owners are the one
-account `Config::owner` named from `init`, else the network's owners (ownership's `Owners`), whom
-the vote names there; a network founds speech with no params, and `Manages` answers whether an
-account is one of them. An open session spends on the service's API key, which is why
-opening has a list.
+Its owners are the one account `Config::owner` named from `init`, else the network's owners (ownership's `Owners`), whom
+the vote names there; a network founds speech with no params. Every query is answered for anyone.
 
-Every query is answered for anyone.
+`offer` in `Open` is an age file sealed to `node` (a plain offer is refused), and `to` the 32-byte X25519 key the answer is
+sealed to.
 
 ## A session's own place
 
@@ -99,29 +152,24 @@ A session row from before the cut may read `Open` with a plain answer.
 
 ## The setup
 
-`Query::Setup` is the one setup, and its owners write it with `WriteSetup`, which names the setup it
-was written over, so an owner who read an older one is told and puts both in. `RewordSetup` puts other
-words in the place of ones its texts say just once and leaves the rest, which is how a network says what
-language its agents speak or how they greet, with no JSON to write. Until they set one, or a network
+Until its owners set one, or a network
 brings its own in `Config::setup`, it is `FIRST_SETUP` (`src/first_setup.json`), which names no agent,
 no voice and no language: a name, a voice id or a manner of speaking belongs to a network, never to this
 crate or to a view.
 
 A setup may write `{agent}` (`AGENT`) in any text. `Open` puts the name of the agent the session
-talks with there, as identity's `Profile` answers it, so one setup serves every agent. Of the
-functions a setup declares, `hang_up` (`HANG_UP`) ends the call; any other hands the agent an ask
-in the fields `question`, `intent` and `opinion`, whatever its name.
+talks with there, as identity's `Profile` answers it, so one setup serves every agent. A function it declares
+other than `hang_up` (`HANG_UP`) hands the agent an ask in the fields `question`, `intent` and `opinion`, whatever its name.
 
 ## Spending
 
-The service bills a Live session by its audio seconds. The app reports a session's cumulative seconds as the service last told them (`session.usage.updated`, then `session.closed`) with `Bill`, which replaces what it recorded for that session, so a later report never counts twice. The program keeps the total over every session. `SetBudget` records what its owners put on the service's account, in cents. `Spent` answers the budget and the billed seconds, which a view turns into money at the service's rate, and `Manages { account }` whether an account may set them. `Spending`, which names one owner account, answers only where `Config` named one. It counts only sessions opened through speech: the service's account may spend elsewhere too.
+The service bills a Live session by its audio seconds. The app reports a session's cumulative seconds as the service last told them (`session.usage.updated`, then `session.closed`) with `Bill`, which replaces what it recorded for that session, so a later report never counts twice. The program keeps the total over every session. A view turns the seconds into money at the service's rate. `Spending` names one owner account, so it answers only where `Config` named one.
 
 ## Rings
 
 A ring rings 45 seconds (`RING_MS`, Huddle's ring, the same on a network of
 any block speed), until the person answers it by
-opening a session that names it or declines it. One nobody could answer never rings: `Ring` is refused
-while `Serving` names no node, and for a person who may not `Open`. `Ring` books the program's own
+opening a session that names it or declines it.  `Ring` books the program's own
 `Expire` for that moment, which marks a ring still unanswered as run out, so
 every end of a ring is a write a follower sees. The call that rang ends there too, with how it was
 answered: a session, declined, or no answer. `Ringing { account, page }`

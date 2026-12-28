@@ -1,4 +1,4 @@
-description = "Find every file and directory of a repository at a branch or commit whose path starts with a prefix, in path order: each one's path, kind and object id. A page holds limit entries (20 if omitted), and `next` reads on at the same commit. The walk reads each directory it passes through, so a narrow prefix answers a large repository sooner."
+description = "Find every file and directory of a repository at a branch or commit whose path starts with a prefix, in path order: each one's path, kind and object id. A page holds limit entries (20 if omitted), and `next` reads on at the same commit. A narrow prefix answers a large repository sooner."
 name = "forge_find"
 doing = "browsing code"
 icon = "folder-open"
@@ -17,7 +17,7 @@ type = "integer"
 minimum = 1
 
 [input.prefix]
-description = "search only paths starting with this, like crates/app/forge/; the whole repository if omitted"
+description = "search only paths starting with this, like app/pages/; the whole repository if omitted"
 optional = true
 type = "string"
 

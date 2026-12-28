@@ -25,7 +25,9 @@ pub(crate) fn create_channel(
     rules::channel_id(&id, ctx)?;
     rules::name(&name)?;
     if CHANNELS.has(ctx, &id) {
-        return Err(already_exists(format!("channel {id} exists")));
+        return Err(already_exists(format!(
+            "channel {id} exists: Channel says whose it is and what it is for, so talk there if that is the room meant, or open this one under another id"
+        )));
     }
     open_room(ctx, sender, &id, name, post_policy, meta)?;
     seat(ctx, &id, sender.clone())?;

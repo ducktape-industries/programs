@@ -204,7 +204,7 @@ pub(crate) fn may_thread(ctx: &QueryCtx, root_key: &str, thread: Option<u64>) ->
         return Ok(());
     }
     Err(invalid(format!(
-        "{} takes no thread replies: post in the conversation itself",
+        "{} takes no thread replies: post in the conversation itself, with no message in the anchor",
         resource.program
     )))
 }
@@ -212,7 +212,7 @@ pub(crate) fn may_thread(ctx: &QueryCtx, root_key: &str, thread: Option<u64>) ->
 pub(crate) fn unclaimed(ctx: &QueryCtx, message_id: &str) -> Result<(), Error> {
     if MESSAGE_IDS.has(ctx, &message_id.to_owned()) {
         return Err(already_exists(format!(
-            "message {message_id} exists: choose a new message id"
+            "message {message_id} stands already, so nothing was posted: if it is this very post, it landed before (MessageById reads it), and another takes a new message id"
         )));
     }
     for program in HANDING.all(ctx)? {
@@ -286,7 +286,7 @@ pub(crate) fn opened(ctx: &ExecCtx, root_key: &str) -> Result<Access, Error> {
         .ok_or_else(|| invalid(format!("{root_key} names no resource")))?;
     let Some(access) = discussable(ctx, &resource)? else {
         return Err(not_found(format!(
-            "{} has no {} {}",
+            "{} has no {} {}: LinkedAt answers the address a duck:// link names",
             resource.program, resource.kind, resource.id
         )));
     };
@@ -428,7 +428,7 @@ pub(crate) fn admits(ctx: &QueryCtx, root_key: &str, sender: &Principal) -> Resu
     match access.posting {
         Posting::Anyone => Ok(()),
         Posting::Closed => Err(::program::wrong_state(format!(
-            "{} {} {} takes no posts now",
+            "{} {} {} takes no posts now, until its own program opens it again",
             resource.program, resource.kind, resource.id
         ))),
         Posting::Asked => {

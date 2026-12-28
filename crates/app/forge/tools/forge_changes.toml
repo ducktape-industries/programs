@@ -1,4 +1,4 @@
-description = "List a repository's changes (proposals to merge one branch into another): number, title, state, whether it waits its turn to merge (in_merge_line), author and review counts. What waits to go into a branch, in its order, is forge's query merge_line; op merge_leave takes one out and leaves it open, and set_merge_depth says how many are tested at once. The changes of every repository that wait for one account's review are forge's query review_requests, asked with that account: the person's who asks you, not your own."
+description = "List a repository's changes (pull requests): number, title, state, author, how many reviews and approvals each has, and whether it waits its turn to merge (in_merge_line). The changes of every repository that wait for one account's review are forge's query review_requests, asked with that account: the person's who asks you, not your own. What waits to go into one branch, in its order, is its query merge_line."
 name = "forge_changes"
 doing = "reading a change"
 icon = "git-pull-request"

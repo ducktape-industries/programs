@@ -1,91 +1,101 @@
-# Push
+# push
 
-The program at a network's `push` role gets the network's notices to phones and browsers whose app is
-closed, and keeps the cards a phone shows on its lock screen moving. It holds the network's route: the key of the node that sends, and the relay that hands each
-wake to a phone maker's push service. The relay is the app publisher's HTTPS daemon (`pushd`), because
-only the publisher of an app may push to it, and it takes batches from the sending keys one network
-keeps. No notice travels through crosspond, and neither the relay nor the chain reads one, or a card's
-words.
+A phone is woken by its maker's service, and only the publisher of an app may ask that service to wake it. So a
+network does not reach a phone by itself. One of its computers runs push, follows every account's notices, seals
+each one that rings or alerts for that person's phone, and hands it to the app publisher's relay, which wakes the
+phone without being able to read it. Which computer that is and which relay it uses is the network's route. With
+no route the network works as ever, but its notices and calls show only in an app that is open.
 
-What a device, a sender and a relay say to each other is the `push-contract` crate
-(`crates/app/push/contract`), and an installed phone reads it for as long as it is installed, so its
-shapes only grow. A shape that is sealed is still in the interface: `Sealed<T>` and `Reads<T>` carry
-their `T`, so a deploy that would change what an installed phone reads is refused as any break is.
+What becomes a notice, and how loud, is not push's to say: that is attribution's, whose guide tells how to reach
+somebody who is away.
 
-## Giving a network push
+## When a phone stays quiet
 
-`SetRoute { route }`, by the validators' vote or the holder of this program's name. A network that has
-no route shows its notices only while the app is open, and `Routed` answers null.
+Go down these in order. The first that answers as described is the reason.
 
-- `key`: the node key of the node this program is placed on, whose placement signs every batch. It reads
-  what each notice says to write its letter, all but a message said sealed: on a network that keeps its
-  reads to some readers, name a node that is one of them.
-- `relay`: where the relay is reached (`at`), the key a device seals its provider token to (`key`) and
-  the key a browser subscribes with (`web`, null where the relay reaches no browser). The keys are the
-  app publisher's, and a network that already sends through that relay answers them in its own `Routed`.
-  `at` is the relay's https URL, asked through egress's public `http` service, or the name of an egress
-  service registered on this network whose endpoint's base is that URL. With a named service a
-  network can keep `http` closed, which any program may ask for any public URL. A name means nothing on
-  another network: there, read the URL from the `base` that network's egress answers in `Endpoint`.
-- `link`: the crosspond link to the network that keeps the sending keys the relay trusts, or null on
-  that network itself. Over a link the role sends its peer `Delegated { key }` and returns the packet's
-  sequence, so the caller can follow crosspond's status; submission is not the peer's acceptance.
+1. `"routed"` answers null: nobody's phone rings on this network. Say so and offer to turn it on, which is below.
+2. `{"devices": {"account": 12, "page": {"after": null, "limit": null}}}` answers no device: the app was never
+   opened on a phone of theirs while signed in to this network, or never allowed notifications in a browser. They do
+   that once, on that device. A phone stands here even where its own settings keep the app's notifications from
+   showing, which nobody but its person can see: have them look there too.
+3. `"outbound"` answers null while there is a route: the link to the relay's network is closed. crosspond's `Link`
+   says why.
+4. The computer named by the route's `key` is off, or push no longer runs on it: halo's `Does` for that key.
+   Nothing goes out until it runs again.
+5. Their computer was up. An alert then waits a minute for them to see it there, and goes to no phone if they did.
+   A call waits for nobody.
+6. They have more than one phone. Only the one whose app enrolled last is woken.
+7. What happened doesn't ring at all, or they silenced it themselves: attribution's guide,
+   `## Reach a person who is away`.
 
-Setting another route, or null, revokes the key at the former link first. `Update` returns the former
-link and the revocation's sequence, or `Disconnected` when none can travel on it, and the new grant's
-sequence if one was sent: a peer still holds a revoked key until the revocation or its own link's end.
+Say which one it was in a sentence, not the list you went through.
 
-## Operations
+## Turn phone notices on
 
-- `SetRoute`: above.
-- `Delegated`: only a crosspond delivery proven to come from the peer's push role sets or clears the
-  key kept for that delivery's link.
-- `Enroll { sender, sealed }`: a device key, for its own account. It replaces the device's sealed
-  enrollment for the current sender and takes the next enrollment order. `Unregister` removes the
-  device's own row and its cards, route or none.
-- `RaiseCard { address, asks, sender, sealed }`: a device key, for its own account, says it shows a card
-  of the thing at `address`. It is refused unless that thing's program answers a progress there that
-  anyone may read and that is not over, and where no program is at the `subscriptions` role, since
-  nothing would move the card. `LowerCard { address }` is the device's too: it took the card down.
-- `Announced`: the program at the `subscriptions` role alone hands push what happened at an address a
-  card shows. `DropCards { cards }` is the sending key's alone: the cards it can send nothing to, each
-  dropped while its row still holds that ciphertext. `DropDevices { devices }` is the sending key's too:
-  the devices whose enrollment it cannot read, dropped the same way.
-- `Seen { sender, sealed }`: a device key, for its own account, says which notices its person saw there,
-  as a `Saw` sealed to the current sender. It is kept under `seen/` only while another device of the
-  account is registered with that sender, which `SeenTo` answers beforehand, and until the sending key
-  took it in, which it says with `DropSeen { seen }`.
-- `Wait { waits }`: the sending key alone keeps back alerts, each account's up to a change. It books
-  `Waited { waits }` with the program at the `scheduler` role a minute (`WAIT_MS`) on, which only this
-  program's own scheduled run may send, and which writes `waited/<account>` for the sender to follow.
-- `SendBatch`: signed by the route's sending key: a batch's signed header, its body and, in the
-  body's order, the registration each wake was built from. Push posts the body to the relay at
-  `/v1/batch` through egress, with the header in `push-batch`, and reads the relay's `Receipt`. Each
-  wake it calls gone removes its registration, or its card, while the row still holds that ciphertext. A relay that
-  says the batch can never be taken (400, 421) ends it with no receipt; any other answer fails the op,
-  and the sender keeps the batch. Push holds the body as a blob for as long as the relay takes it, one
-  at a time: a batch that failed leaves its own until the next is handed.
-- A route set before relays named a web key (`route`) is no route any more: the network runs `SetRoute`
-  once, which revokes the key at that route's link if it names another, and until then no notice
-  reaches a phone. A device registered under it stays unread, so the sender drops it when it next looks
-  for a phone of that account, and it is woken again once its app enrolls it. The sender's batches count
-  on from the ones it built for that route, because a relay sends no batch of a key whose number it took
-  already.
+People get calls and mentions on a locked phone. It takes a link to a network that already keeps the relay's keys,
+most often the one the app comes from, and one computer of this network that sends. That computer reads each notice
+to seal it; the relay and the phone's maker can't. It is worth offering once a network has such a link, and when
+somebody asks why their phone is quiet.
 
-## Queries
+1. **A computer that sends.** Pick one that stays on. halo's `Does` for its key should list both push and egress
+   with `stands` filled and nothing in `lacks` or `kept_back`; push reaches the relay through egress, which needs
+   `http` there. A network founded with both has this from the start. Where something is missing, halo's guide says
+   who puts it right. If push itself does not run here, its people add Phone notices on the app's Software page.
+2. **The relay.** Ask somebody on the network you link to what push's `Routed` answers there. It is no secret.
+   Copy its `relay`. Where `at` is a name and not an address, it names a service of theirs: ask for the `base` their
+   egress answers in `Endpoint`, and use that.
+3. **The route.** `set_route` is the validators' vote's, or whoever holds this program's name. Ask them to sign it,
+   through approvals, and say in the request that phones ring from then on and that `null` takes it back:
 
-`Routed` reads the route. `Sender { link }` answers the key and path in effect for a peer's link, or
-for this network where `link` is null: what a relay asks, in the bytes `sender_query` and
-`sender_reply` hold. `Outbound` is the key and path the home sender signs with. `Devices` pages an
-account's registrations still active for the home sender: its keys hold, at the generation enrolled,
-and the sender is the route's. `Registered` is one device's row as kept, by which a device sees that
-its enrollment no longer stands. `Registration` answers the same bare, to an app installed before
-`Registered`, which asks it before it leaves. `Cards` pages the cards one device raised, and `CardsAt`
-every device's of one address; `stands` is false in either once the route's sender or the key's
-membership moved, and the device raises that card again. `SeenTo` is the key one device of an account
-seals a `Seen` to, and null while no other device of the account is registered with the route's sender.
-These are public, and what a device sealed is answered as ciphertext. `Says { change }` answers the route's
-sending key alone: what a notice says, for the letter of it.
+   ```json
+   {"set_route": {"route": {"link": 1, "key": "<the computer's node key>", "relay": {
+     "at": "https://push.example.org", "key": "<their relay key>", "web": "<their relay's web key, or null>"}}}}
+   ```
+
+   A network that keeps the public web closed names a service of its own in `at`: register one in egress with the
+   relay's address as its `base`.
+4. **See it.** `Outbound` answers a key. People whose app is open are enrolled by it, so `Devices` begins to answer
+   for them; have one lock their phone, mention them in a room, and ask whether it lit up.
+
+## Links
+
+push has no screen. The card of a task or a call is put on a lock screen from that thing's own page in the app, by
+its person: an op of yours can't put one there.
+
+# Inside push
+
+What only somebody who changes this program, or writes a device, a sender or a relay for it, needs. What the three
+say to each other is the `push-contract` crate (`crates/app/push/contract`), and an installed phone reads it for as
+long as it is installed, so its shapes only grow. A shape that is sealed is still in the interface: `Sealed<T>` and
+`Reads<T>` carry their `T`, so a deploy that would change what an installed phone reads is refused as any break is.
+The relay is the app publisher's HTTPS daemon (`pushd`). No notice travels through crosspond.
+
+## The route and the ops around it
+
+- Over a link, `SetRoute` sends the peer `Delegated { key }`. Setting another route, or null, revokes the key at the
+  former link first. `Update` returns the former link and the revocation's sequence, or `Disconnected` when none can
+  travel on it, and the new grant's sequence if one was sent: a peer still holds a revoked key until the revocation
+  or its own link's end. Only a crosspond delivery proven to come from the peer's push role sets or clears the key
+  kept for that link.
+- `Enroll` takes the next enrollment order. `Unregister` works route or none.
+- `RaiseCard` is refused too where no program is at the `subscriptions` role, since nothing would move the card.
+- `Seen` is kept under `seen/` only while another device of the account is registered with that sender, and until
+  the sending key took it in.
+- `Wait` books `Waited` with the program at the `scheduler` role a minute (`WAIT_MS`) on, which writes
+  `waited/<account>` for the sender to follow.
+- `SendBatch` is a batch's signed header, its body and, in the body's order, the registration each wake was built
+  from. Push posts the body to the relay at `/v1/batch` through egress, with the header in `push-batch`, and reads
+  the relay's `Receipt`. A row is removed only while it still holds the ciphertext the batch names. A relay that says
+  the batch can never be taken (400, 421) ends it with no receipt; any other answer fails the op, and the sender keeps
+  the batch. Push holds the body as a blob for as long as the relay takes it, one at a time: a batch that failed
+  leaves its own until the next is handed.
+- A route set before relays named a web key (`route`) is no route any more: the network runs `SetRoute` once, which
+  revokes the key at that route's link if it names another, and until then no notice reaches a phone. A device
+  registered under it stays unread, so the sender drops it when it next looks for a phone of that account, and it is
+  woken again once its app enrolls it. The sender's batches count on from the ones it built for that route, because
+  a relay sends no batch of a key whose number it took already.
+- `Sender` is what a relay asks, in the bytes `sender_query` and `sender_reply` hold. A registration counts as active
+  while its key holds, at the generation enrolled, and its sender is the route's.
 
 ## What a device enrolls, and what it is told
 

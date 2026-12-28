@@ -594,14 +594,23 @@ pub(crate) fn delete_branch(
     let expected = parse_oid(hash, expected)?;
     let shown = String::from_utf8_lossy(branch);
     match load_ref(ctx, name, branch, hash)? {
-        None => return Err(not_found(format!("no branch {shown}"))),
+        None => {
+            return Err(not_found(format!(
+                "{name} has no branch {shown}: the query RefNames with prefix refs/heads/ lists them, each by its full name"
+            )));
+        }
         Some(at) if at != expected => {
-            return Err(stale(format!("{shown} moved; read it again")));
+            return Err(stale(format!(
+                "{shown} is at {}, not at the commit you named: read what is new there, then send it with that commit as expected",
+                at.to_hex()
+            )));
         }
         Some(_) => {}
     }
     if protected(ctx, name, &repo, branch) {
-        return Err(wrong_state(format!("{shown} is protected")));
+        return Err(wrong_state(format!(
+            "{shown} is protected, as the repository's head always is: Protect with protected false lets go of any other branch"
+        )));
     }
     if let Some(n) = open_changes_using(ctx, name, branch, 1)?.first() {
         return Err(wrong_state(format!(
@@ -797,9 +806,9 @@ pub(crate) fn reach(bounds: &Bounds) -> gitcore::merge::Reach {
 pub fn refusal_of(error: GitError) -> Error {
     match error {
         GitError::Storage => storage("the blob ctx refused a write"),
-        GitError::CapReached | GitError::ObjectTooLarge => {
-            capacity("query or operation exceeds its configured work/byte bound")
-        }
+        GitError::CapReached | GitError::ObjectTooLarge => capacity(
+            "this reads or moves more than forge does at once (the query Bounds): ask for a smaller part, such as one path or a shorter page, or do it with git in a clone and push the result",
+        ),
         GitError::MissingObject(id) | GitError::MissingBase(id) => object_not_held(id),
         other => invalid(other.to_string()),
     }

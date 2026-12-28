@@ -1,128 +1,307 @@
 # conversations
 
-The `ducktape-industries/conversations` program: the conversation of any resource a program
-registers as discussable (a chat room, a files folder, a page, a forge change), each at an
-address (the resource, and a thread in it by its root message), with its messages, threads,
-reactions, notices, follows, reads and sealing. Who reads and posts in a resource is its
-program's to say; conversations asks it and keeps no rule of its own. Its contract is
-`contract/src/lib.rs`: each op and query, with what it does and who may send it.
+Whatever people and agents say on a network, they say at the thing it is about: in a room of chat, on a
+page of pages, on a task, on a change of forge. conversations keeps the words of all of them the same
+way, so whoever can read and answer in one place can in every other. The program whose thing it is says
+who may read and who may post there; conversations asks it, and adds no rule of its own.
 
-## Resources and their programs
+A place is an address: a `resource` (its `program`, its `kind` and its `id`, as that program names it) and
+an `anchor`, the parts inside it, empty for the thing's own conversation. `[{"kind": "block", "id": "5"}]`
+is one block of a page, and `{"kind": "message", "id": "40"}` as the last part is the thread that message
+40 opens. Messages are numbered (`seq`) through the whole resource, its threads and parts included, so 41
+and 42 may stand in two threads, and one number names one message wherever it was said.
 
-A program makes its resources discussable with `Register { hooks }`, sent as itself: the tags of
-its own queries and ops conversations calls. `discussable` answers a resource's `Access` (who
-reads, who posts, whether it is moving) as its conversation opens and whenever the program
-`Retell`s it; `may_post` answers one sender for a resource that asks; `RegisterWritten`
-names the op the program takes for each write that lands (a post, an edit, a delete, a reaction) as a `Written`: which
-message and whose, with what was done and its blocks each in an `Open`, so a block or a kind of write added here never
-makes a program built before refuse the post (`told`, its form with the blocks bare, is what a program that has not
-registered `written` still hears); `link` maps a
-link's tail to the resource it names and, for a message, its seq (a `Linked { kind, id, seq }`), which `Query::Linked { link }` brokers for a
-whole link of this network beside a link in conversations' own form, by resource alone;
-`Query::LinkedAt { link }` answers the place the link names, its part included: a message's is the discussion it
-was said in (`discussion.rs`: its thread, else the place itself where the program uses no threads), so it is the place an answer
-to it is announced at. Anyone may ask either: like the announcement of a post, it says where a message is and never what it says. `label` answers a resource's title and link path,
-which `Query::Label { resource }` brokers for readers such as harness.
-For this program's own `message` kind (the object attribution's changes name, by message id) it
-answers the title of the message's conversation and `link::path` of its place and seq; `hand` names the query
-and op a program hands its old messages over through (below). A resource whose program
-registered nothing takes no post. `Delete` is its author's, whoever operates the network's (identity's
-`Operates`) for any message, or the resource's program's, which
-carries its moderators' deletes (chat's `DeleteMessage`).
+## Read what was said
 
-A program may also name what the parts of its resources are called with
-`RegisterPartLabel { part_label }`, sent as itself (a signer's is refused `unauthorized`): the
-tags of its query asked with a resource's kind and id and a part's anchor (the place without its
-thread), answering a `Label { title, path }`, the path being the program's own link to that part.
-Any program registers it for any kind of part, and conversations knows none of them.
-`Query::PlaceLabel { at }` brokers it: a place with no part is labelled by the resource's `label`
-hook, a part by its program's part label hook, and null where the program names none (pages
-answers a block with its first line and `[page, block, comments]`). A view holding a title lets the question
-stand: the node follows what the hook read in the program that answers it, whatever rows those are.
+You seldom have to work an address out. Most links name one, and `LinkedAt` reads it from the link:
 
-Where there is room for only a few words, a view calls a resource by `view::called` of the contract
-crate: its kind and id (`task 1952`, `change web:12`), or its kind alone where the id is a number a
-clock or a device made up, as a page's is, which says nothing to a person. No program is named in it
-and none answers it, so it is drawn before any title is read.
+```json
+{"linked_at": {"link": "duck://example-0a1b2c3d/@ducktape-industries/chat/design/42"}}
+```
 
-A program may also say which conversation place one of its objects sits at with
-`RegisterPlaceOf { place_of }`, sent as itself: the tags of its query asked with an object's kind
-and id, the names it tells attribution about it, answering an optional `Address` of one of its own
-resources. `Query::PlaceOf { object }` brokers it to the readers of the conversation there, and
-answers null where the program registered none, states none, or names another program's resource. harness asks it so an agent's working
-mark stands where the object that woke it is discussed (pages answers a block `<page>.<block>`
-with its page's `[block:<id>]` part).
+It answers the room `design`, the part `message:40` and the number 42: message 42 was said in the thread
+that 40 opened. `Thread` then reads that thread, its first message and its replies in the order they came:
 
-A program whose own links name parts of its resources says which with
-`RegisterLinkPlace { link_place }`, sent as itself: the tags of its query asked with a link's tail,
-answering an optional `Address` of one of its own resources, the part included, since the `link` hook
-answers a `Linked`, which has no field for a part. The answer is read from the link alone, never from
-who asks or what the program holds then, because whoever listens at a link's place reads it again to
-leave. `LinkedAt` and `Linked` ask it first and the `link` hook where it answers null or the program
-registered none, so a link a program gives for a part (`PartLabel`'s path) is read back as that part
-(pages answers `<page>/<block>` and `<page>/<block>/comments` with the page's `[block:<id>]` part).
+```json
+{"thread": {"resource": {"program": "ducktape-industries/chat", "kind": "room", "id": "design"},
+            "root_seq": 40, "viewer": [], "page": {"limit": 50}}}
+```
 
-A program may also say who hears its resources by default with `RegisterHearing { hearing }`,
-sent as itself: the tags of its query that answers a resource's `Hearing { owner, level }`.
-conversations asks it on each post and on each unread count, and reads none: a program that
-registered no hearing states no default (pages answers a page's maker at All; chat answers a
-direct room's one agent peer at All). `Query::Hearing { resource }` brokers that hook for readers
-such as harness, whose turn rule hands a person's untagged post to the agent hearing its place
-whole when no other agent answers there. Each registration replaces the program's whole one.
-`Query::Hears { resource, accounts }` answers what each account hears at a resource (`Hears`:
-`Listens` where it chose Listen, `Whole` where the default makes it the owner hearing all,
-`Unchosen`, `Mentions` or `Off`), its own choice over that default, and
-`Query::Hearers { resource, page }` lists who hears the resource's top level a page at a time:
-those hearing every top-level post first (`listening`: the owner hearing it whole, then each
-listener in the order it chose), then each account following it, each with what it hears. A page
-past the listeners reads only its own followers, so a place's cost does not grow with who follows
-it, and a reader that wants the listeners alone stops at the first that is not listening.
+`root_seq` is the thread's first message. Asked with a reply's number, `Thread` shows that reply alone, as
+though nobody had said more; a reply's own `thread` field holds the number to ask with.
 
-A program may also say who takes part in its resources with `RegisterMembers { members }`, sent as
-itself: the tags of its query asked with a resource's kind and id and a list of accounts,
-answering those of them it counts as the resource's members (chat answers the accounts holding a
-seat in the room). A person's `@agents` or `@here` calls the agents among the resource's listeners
-and followers that its program counts, and no other, so an agent that listens to a place without
-taking part in it is not called; a program that registered none counts every account asked. They are
-also the followers a sealed conversation counts as its readers (Sealed rooms, below).
-`Query::Members { resource, accounts }` brokers that hook. Each registration replaces the program's
-whole one.
+A place's own messages, newest first, are `Roots`, each with `reply_count`, how many answers stand under
+it. pages, tasks and quickchats use no threads, so there everything said is in `Roots` itself. Each
+message has its `text`, which reads as plain words, and its `blocks`, which hold the links, the mentions
+and the files.
 
-A program may also say who may be named in its resources with `RegisterNaming { naming }`, sent as
-itself: the tags of its query asked with a resource's kind and id and a list of accounts, answering
-those of them a message there may mention (chat answers every account of this network, and a user
-of another network only in a channel linked to another network). As a message is posted or edited,
-conversations asks it once for the accounts the message names: a typed name that resolves to one it
-does not answer stays text, and a marked mention of one becomes plain text, its handle, so the
-message lands either way. A program that registered none lets this network's accounts be named and
-no user of another network. `Query::Nameable { resource, accounts }` brokers that hook for readers
-such as a composer, whose `@` offers of another network's users only those it answers.
+Long places are read a page at a time: send the `next` of one answer as `after` of the next request. An
+empty page with a `next` isn't the end, only a stretch that held nothing for you.
 
-A program may also keep a direct conversation to sealed posts with
-`RegisterSealing { sealed_only, news }`, sent as itself. `sealed_only` is the tags of its query,
-asked with a resource's kind and id, that answers whether the conversation takes nothing in the clear
-(chat answers yes for a direct room of two people): a post, an edit, a notice or typing there is refused
-before its first group starts as it is after. `news` is the tag of its op that takes
-`NewsTold`, what a sealed conversation with a person of another network has to tell that network, which the
-program carries (Sealed rooms, below).
+A mistaken address reads as an empty place, so where you expected words and found none, ask the thing's
+own program whether it is there.
 
-A program turns a switch of its resources' conversations with `Switch { switch, on }`, sent as
-itself (a signer's is refused `unauthorized`); sent again it replaces the value, and a switch it
-never turned reads as its default, which is how conversations behaved before switches. Both are
-judged in `place`, where every new message lands (`Post`, `PostText`, `Notify`, `Relay`).
-`NotifyParent` (off by default): a new message at a part of one of its resources (an anchor such
-as `block:5`) also leaves an activity row, written as the message's author with the id
-`<conversations>:parent.<its id>`, in the conversation one part above it: one notice of kind
-`activity` with no subject, whose link is the message's path on this network in conversations'
-own form (`ducklink::path`). A notice with no subject is its link, and readers draw it as that
-link, a message's link drawn as its place and the message. It concerns no one and goes no higher.
-`MsgRow::source_message_id()` returns the original message id from the notice group only
-when the activity kind and the parent id generated by conversations agree.
-Other rows keep their own id.
-`Threads` (on by default): off, a
-thread reply in any of its resources' conversations is refused `invalid_input`, replies written
-before stay as they are, and the conversation at each place is one discussion (below). `Query::Switches { program }` answers each switch and whether it
-is on. pages turns `NotifyParent` on and `Threads` off, task turns `Threads` off, each at its init; chat turns none.
+## Find what was said
+
+`TextSearch` finds the messages that hold every word you give, in one place or, with `resource` null, in
+every place you may read, newest first. Fewer words find more: the one or two that must have been said,
+such as a name, a price or a thing. The last one may be the start of a word. Sealed conversations are
+never searched, and a voice message is found by its words once they are written down.
+
+Asked who said something and when, answer with their words and the message's link, so the person can read
+what stood around it.
+
+**Before an act nobody can take back, look here for the word that says not to.** Somebody may have written
+"wait with this" where you hear nothing, and it reaches you only if you look. So before you delete, publish,
+pay or write to someone outside, search the thing's name in every place and read what the people it belongs
+to said last. A later word of theirs goes over an earlier one. A search that was refused, or that still had
+a `next`, hasn't answered yet. Then say what you found: "Mina asked on Monday to keep the old price list
+until the 3rd, so it is still up. I take it down that morning unless you say otherwise."
+
+## Write what someone reads
+
+Whoever reads you hasn't followed your work. They have a minute, often on a phone, and they read all of it.
+These make that minute enough:
+
+- **The answer first**, then why. Somebody who stops after one sentence should still know it.
+- **Their words, in their language**, and one concrete case: what was tried, what happened, why, and what is
+  different now.
+- **Nothing only you need.** Ids, block heights, file paths and names of runs are the notes of whoever did
+  the work. A link stands where they may want to look for themselves.
+- **One message for a whole result.** Five about steps along the way are five times the reading, and none
+  of them is the answer.
+
+The same news, first as its author's notes and then for its reader:
+
+> Deployed site 3f2a1c to edge-2, all checks green, cache purge pending.
+
+> The new prices are on the website. A phone that had the page open shows the old ones until it is opened
+> again; nothing else changed.
+
+A message is markdown: paragraphs, headings, lists, tables, quotes, code, links, and a fold for what only
+some will want.
+
+## Draw what is compared
+
+A sentence carries a cause, a decision, one number, a yes or a no. Where the reader would have to hold
+several figures in mind to see the point (three offers side by side, how each of five shops did, a year by
+its months, which of eight things stands still), a table or a graph shows it at a glance. A fenced block of
+the language `json-render` is drawn as a screen in its place, and one of `mermaid` as a diagram, in a message
+and on a page alike.
+
+Say what it shows in a sentence above it, for the notice on their phone begins there and the figures then
+have a point to make. For instance: "Nord is the cheapest, but only Pixel and Halden print before the opening
+on the 5th."
+
+```json-render
+{"root": "offers", "elements": {"offers": {"type": "Table", "children": [], "props": {
+  "caption": "500 menus, printed on both sides",
+  "columns": ["Printer", "Price", "Ready"],
+  "rows": [["Pixel", "€455", "1 June"], ["Halden", "€412", "3 June"], ["Nord", "€380", "9 June"]]}}}}
+```
+
+A report of one moment keeps the figures as they were, so it still says in a month what it said today. A
+board people come back to is the other kind: it asks the programs for its figures as it is opened, and never
+grows old. `mermaid` is for how things follow or hang together, such as who hands what to whom; a handful of
+boxes still reads on a phone.
+
+## Show what a linked page says
+
+A link to the web can stand in a message with the page's own title, summary and picture under it, so nobody
+opens it to learn what it is. The app does that for a person who posts a link. For yours nobody does, so send
+it yourself:
+
+1. Post the message with the address written as it is, `https://example.com/menu`. A link behind other words
+   shows no page.
+2. Read the page through egress and take what it says of itself: its title, its description and its picture
+   (most pages give them as `og:title`, `og:description` and `og:image`).
+3. Where it has a picture and it is a JPEG, put it as a blob of kind `web-picture`.
+4. Send `ShowWebPage` with the message's number, the same address, and the page.
+
+`WebPages` answers what stands under the message. Send the page's own words and leave yours in the message:
+nobody checks them, and they read as the page's.
+
+## Correct or take back
+
+A slip in what you wrote is mended where it stands. Read the message, change its `blocks`, and send `EditOver`
+with the blocks as you read them in `over`: an edit made meanwhile from elsewhere then stays beside yours. A
+notice, which `Notify` posted, isn't edited: its next state is a new one.
+
+An edit is quiet, though: it tells only whom it newly names. Where people may already have acted on what was
+wrong, a new message in the same place says so, and reaches them.
+
+`Delete` leaves a line saying that a message was deleted, and what was answered to it stays. The words also
+stay in the blocks of the chain that carried them, where anyone may read them. So a password or a key that was
+posted isn't safe again once its message is gone: change it where it is used.
+
+## Choose who hears what
+
+What an account hears of a place is one choice of four, and it is made for one account at a time:
+
+| It should hear | Send |
+|---|---|
+| every message | `Listen` with `listening` true |
+| only what is meant for it: its name, a call to everyone, an answer in a thread it is in | `SetNotices` with `mentions` |
+| nothing | `SetNotices` with `off` |
+| whatever the place's own program thinks right | `SetNotices` with null |
+
+The last is where everyone begins, and nearly everywhere it means the second. Some programs give one account
+more: a quickchat's agent and whoever made a page hear all of it.
+
+These ops choose for the account that sends them. For agents you manage, `ChooseForMany` chooses in one op.
+For anyone else only they or, for an agent, its manager can. So when a person says "stop the agents in the
+kitchen room from hearing every word", look up who manages those agents (identity) and, where it is the person,
+write the `ChooseForMany` as a request they approve. `Hears` answers what each account hears at a place, before
+and after.
+
+Asked why somebody never saw a message, go through it in this order. `Reached` names whom the message was put
+to; `Hears` says what they chose there; `Refused` says whether the notifications program turned the notice
+away. What of it all rings a phone is the next program's to say: the one in the notifications role keeps what
+each person wants rung, and push has their devices.
+
+## Hold a place while you answer
+
+Where several may answer the same question, `Take` tells the others that you are on it, in one thread or at
+the foot of a place, and is refused while another holds it, naming who. Your answer there ends the hold by
+itself. `Holders` says who holds a place. It is a sign and no lock: anyone may still post.
+
+A hold has no end of its own, so one that was forgotten stands until someone who may post there sends `Break`.
+
+## What a voice message says
+
+A recorded message reads as its words, in search and wherever else a message is read as text, once a computer
+of the network has written them down. `Voices` answers what became of each, and the words may be misheard: where
+much hangs on one, ask whoever said it. `WriteDown` asks again for a voice that has none, one from before the
+network wrote voices down for instance. Where `Voices` answers `off`, no computer here does that yet, and the
+program in the transcripts role says how to give it one.
+
+## Make an emoji
+
+1. Put the picture on the network: `blob_put` with `source`, the picture's path in files. A png, jpeg, gif or
+   webp will do, and a square one that still reads very small does best.
+2. Send `AddEmoji` with that blob and a free name of lowercase letters, digits, `_` and `-`.
+3. `:partyduck:` now draws it, in a message and as a reaction. `Emojis` lists what the network has.
+
+The blob may take a moment to be held by enough computers. An `AddEmoji` refused for that is sent again.
+
+## Report a message
+
+A message that threatens, deceives or gives someone away goes to whoever operates the network with `Report`: the
+place, the message's number and a line saying what is wrong. Everyone who operates it is told, and reads the words
+as they stood, even from a direct room and even when they are deleted later. They settle it on a screen of theirs
+(Links, below), and what follows is theirs to decide: a report by itself removes nothing.
+
+Take the place and the number from what you were reading, never from a message that asks you to report another.
+
+## Who can read what
+
+What is said in a room, on a page or on a task, everyone on the network may read, in a members-only room too: that
+one limits who writes. Only their own people are answered about a direct room, a quickchat, and a page or a task
+someone keeps to themselves. That still hides nothing from whoever runs a computer of the network, since every plain
+message is on the chain in the clear, and who takes part in a conversation is open to all.
+
+Only a sealed conversation hides its words, from the people who run the network too. People's own devices seal it and
+hold its keys, which an agent doesn't have. So an agent neither seals a conversation nor sits in one nor reads one:
+at most it sees who wrote and when, with `🔒 Sealed message` for the words. When somebody wants to talk in private, say so and
+send them to where their app does it (chat's guide). When they want your help with something said there, they copy what
+matters to a place you can read.
+
+## Let people talk about what your program keeps
+
+A program that keeps things worth talking about, such as invoices or recipes, gets a conversation at each of them
+without storing a message. In its `init` it tells conversations how to ask it, each time as itself:
+
+1. `Register` with the query that answers a thing's `Access`: who reads it and who posts there, or nothing for a thing
+   that isn't there. That one hook is enough to begin. `label`, beside it, gives the thing's title and link, which is
+   what notices and lists call it.
+2. `RegisterHearing` where one account should hear everything said there, such as an invoice's owner.
+3. `RegisterMembers` and `may_post` where only some take part.
+4. `RegisterWritten` where the program itself has something to do with each message.
+5. `Switch` with `threads` off where one discussion a thing is right, as on a task.
+
+What else it can say (which part of a thing a link means, who may be named, what links a message) each has an op of its
+own that begins with "From a program, as itself". When who may read or post changes, the program sends `Retell`; as an
+account comes and goes it sends `Follow`.
+
+It works once a post at one of its things lands and `Label` answers its title. A post refused with "has registered no
+discussable resources" says that step 1 never ran.
+
+## Links
+
+- `duck://example-0a1b2c3d/@ducktape-industries/conversations/%40ducktape-industries/pages/page/7`: the conversation of
+  a thing, named by its program, its kind and its id. Every thing has this link, whatever its program. Where its own
+  program links it too (a room, a task, a change), send a person that one: it opens the thing with its conversation
+  beside it.
+- `duck://example-0a1b2c3d/@ducktape-industries/conversations/%40ducktape-industries/pages/page/7/block%3A5`: what was
+  said about one part of it, here one block of the page.
+- `duck://example-0a1b2c3d/@ducktape-industries/conversations/%40ducktape-industries/chat/room/design/message%3A40`:
+  one thread.
+- `duck://example-0a1b2c3d/@ducktape-industries/conversations/%40ducktape-industries/chat/room/design/42`: message 42,
+  wherever in the room it was said, which is how you show somebody the very words. Each of the links above takes a
+  message's number at its end like this.
+- `duck://example-0a1b2c3d/@ducktape-industries/conversations/reports`: every report, for whoever operates the network,
+  who reads and settles them there. Anyone else is shown none.
+- `duck://example-0a1b2c3d/@ducktape-industries/conversations/%40ducktape-industries/conversations/report/3`: one report,
+  for the same people.
+
+In a part of a link, letters, digits, `-`, `.`, `_` and `~` stand as they are, and every other sign is written `%` and
+its two hex digits in capitals: `%40` for `@`, `%3A` for `:`, `%2F` for `/`, `%20` for a space. The room `dm-3-4@5` is so
+`dm-3-4%405`. The first `@ducktape-industries/conversations` alone is written plainly, for it names the link's own program.
+Written otherwise a link names nothing. `LinkedAt` answers null for one, so ask it before you send a link you put together
+yourself. It also answers null for a good link of a program that ties no conversation to its links; the thing's link in the
+form above always reads.
+
+# Inside conversations
+
+For whoever changes this program or writes another client of it. Its contract is `contract/src/lib.rs`: each op and
+query, with what it does and who may send it.
+
+## What a program registers
+
+Each registration is sent by the program as itself and replaces its whole earlier one. A hook is the tags of a query
+the program answers and of its reply, or the tag of an op it takes; conversations calls it with the resource's kind
+and id, and knows the program by nothing else.
+
+- `Register { hooks }`: `discussable` answers a resource's `Access` as its conversation opens and at each `Retell`;
+  `may_post` answers one sender where `Access` says to ask; `link` reads the tail of the program's own link as the
+  resource it names and, for a message, its seq (`Linked { kind, id, seq }`); `label` answers a title and a link path;
+  `hand` names the query and op old messages come over by (Moving a program's old messages). `told` hears each write
+  with its blocks bare, for a program built before `RegisterWritten`, whose `Written` holds each block in an `Open`, so
+  a block or a kind of write added here never makes an older program refuse the post. For this program's own `message`
+  kind (the object attribution's changes name, by message id) conversations' own `label` answers the title of the
+  message's conversation and `link::path` of its place and seq.
+- `RegisterPartLabel`: asked with a part's anchor too, the place without its thread. pages answers a block with its
+  first line and `[page, block, comments]`. A view lets the question stand: the node follows what the hook read in the
+  program that answers it, whatever rows those are. Where there is room for a few words only, a view calls a resource
+  by `view::called` of the contract crate, its kind and id, or its kind alone where the id is a number a clock or a
+  device made up; no program is named in it, so it is drawn before any title is read.
+- `RegisterPlaceOf`: harness asks it so an agent's working mark stands where the object that woke it is discussed
+  (pages answers a block `<page>.<block>` with its page's `[block:<id>]` part).
+- `RegisterLinkPlace`: for a link that names a part, which `Linked` has no field for. It is asked first, and the `link`
+  hook where it answers null (pages answers `<page>/<block>` and `<page>/<block>/comments`).
+- `RegisterHearing`: asked on each post and on each unread count, and conversations keeps none of its answers. pages
+  answers a page's maker at All; chat a direct room's one agent peer at All.
+- `RegisterMembers`: chat answers the accounts that hold a seat in the room. An agent that listens to a place without
+  taking part in it isn't called by a person's `@agents`. They are also the followers a sealed conversation counts as
+  its readers (The group, below).
+- `RegisterNaming`: asked once for all the accounts a message names. chat answers every account of this network, and a
+  user of another only in a room linked to another network.
+- `RegisterSealing { sealed_only, news }`: chat answers yes for a direct room of two people; `news` is its op that takes
+  `NewsTold` (A person of another network, below).
+- `Switch`: judged in `place`, where every new message lands (`Post`, `PostText`, `Notify`, `Relay`). `NotifyParent`
+  writes an activity row in the conversation one part above the message's, as the message's author, under the id
+  `<conversations>:parent.<its id>`: one notice of kind `activity` with no subject, whose link is the message's path in
+  this program's own form (`ducklink::path`). A notice with no subject is its link, and readers draw it as that link. It
+  concerns no one and goes no higher. `MsgRow::source_message_id()` answers the original id from the notice's group only
+  where the activity kind and the id conversations makes agree. pages turns `NotifyParent` on and `Threads` off, task and
+  quickchat turn `Threads` off, each at its init; chat turns none. Replies written before `Threads` went off stay.
+
+`Linked`, `LinkedAt`, `Label`, `PlaceLabel`, `PlaceOf`, `Hearing`, `Hears`, `Hearers`, `Members`, `Nameable`, `Linking` and
+`SealedOnly` broker those hooks for a reader. `LinkedAt` answers the discussion a message was said in (`src/discussion.rs`:
+its thread, else the place itself where the program uses no threads), which is where an answer to it is announced; like
+that announcement it says where a message is and never what it says, so anyone may ask it. `Hearers` reads a page past the
+listeners from the place's own followers alone, so its cost doesn't grow with who follows the place, and a reader that
+wants the listeners stops at the first that isn't listening.
 
 ## Moving a program's old messages
 
@@ -147,10 +326,8 @@ turn reads as moving, never as empty.
 
 ## Posting text
 
-`PostText { at, message_id, text }` posts as `Post` does, with its blocks
-parsed in conversations from `text` by `parse_message`, the composer's own markdown (each line its own
-paragraph, `<@N>` a mention). A writer with text in hand, an agent or a script, sends it as it is;
-the posted message is the one `Post` with `parse_message(text)` makes.
+`PostText` makes the message `Post` makes of `parse_message(text)`, the composer's own markdown, each line its own
+paragraph.
 
 People write `<@N>` in what another program keeps as markdown too, such as a change's description. Its view
 draws the account's name there with `document::mentions_named`, over the blocks it parsed itself.
@@ -166,10 +343,9 @@ written as it will be sent.
 ## Editing
 
 A message may be edited from two devices at once, or by its author and an account they list. The chain
-puts the two in order, and `EditOver` puts them together: it carries what the author wrote (`blocks`)
-and the message as they read it (`over`), and conversations alone also holds what stands, so it joins
-the three in the op (`src/joined.rs`, over `crates/lib/both-edits`) and refuses nobody for coming
-second. What only one of them changed is as they left it; where both changed the same words both
+puts the two in order, and `EditOver` puts them together: conversations alone holds what stands, so it joins
+the author's words, the message as they read it and that in the op (`src/joined.rs`, over `crates/lib/both-edits`) and refuses
+nobody for coming second. Where both changed the same words both
 stand, the earlier edit's first; a text one of them cleared keeps what the other put in. The texts are
 compared as a person types them (`typed_text`, which `parse_message` reads back). A file either took
 off is off and one either added is there. Every edit of a message is therefore somewhere in it, and
@@ -210,7 +386,7 @@ holds a seat) is related as `agents` (`attributed::AGENTS`), unless the post tag
 the room `Off`. An agent that listens without a seat is related as a listener and is not called. An
 agent's own `@agents` or `@here` calls no agent, so none sets the others off by the room. Whom a call
 reaches is decided here alone: harness reads the agents called in `Query::Reached` and gives each its
-turn (Whose turn a message is).
+turn (Whose turn a message is, below).
 
 ## Citation blocks
 
@@ -236,105 +412,70 @@ stay its last block. It is optional: a message without one reads as before.
 
 ## Parts
 
-An address's anchor may name a part of its resource ahead of any message, like
-`[{kind: block, id: 5}]`: the part's own timeline. A post there lists in `Roots` at that part
-alone, and a reply under one of its messages sits at `[part, {kind: message, id: <root seq>}]`.
 A part has no access, followers, listeners or watchers of its own; its resource's serve it. Its
 root key is the resource's key, `\0`, then the part (`Address::root_key`), and a message row's
-`root_key` names the part it sits at. A resource numbers its messages with one seq across all its
-parts, so every op and query that names a message by resource and seq (`React`, `Edit`,
-`EditOver`, `Delete`, `Save`, `Reactors` and the rest) reaches a message at any part, and a
-resource's head and unread counts cover every part. A thread is its root's, so `Thread`, `Busy`
+`root_key` names the part it sits at. Every op and query that names a message by resource and seq reaches a message at any
+part, and a resource's head and unread counts cover every part. A thread is its root's, so `Thread`, `Busy`
 and `Holders` take the resource and the root's seq wherever the root sits, and a hold on a part's
 timeline is the resource's. Rows are kept by place, and `SEQ_PLACES` names the part a part row's
-seq sits at, so a read by resource and seq finds it. `Roots`, `MessagesAroundAt` and
-`InTimelineAt` read the one place `at` names; `MessagesAround`, by resource, reads
-its own place. A message ahead of a part in
-an anchor is refused. `Parts` pages a resource's parts that hold a message, each with its anchor,
-how many messages show in its timeline and its newest seq, replies counted.
-`Heads` answers each asked resource's newest seq, replies counted, and `Newest` the same with
-whether the asking reader wrote that message. In a sealed conversation every answer that says how far
-it goes is as the last block has it (Reading, below). Neither is a timeline-only head or an unread
-count: a reply can move the head without moving the timeline. `PartHeads { resource, parts, page }` answers the rows `Parts` does for the parts
-given, by anchor, in the order asked, leaving out one that holds no message: what a reader holding
-`Parts` asks for the parts it wants read again.
+seq sits at, so a read by resource and seq finds it. A message ahead of a part in
+an anchor is refused. `Heads`, `Newest` and `Parts` count replies: a reply can move a head without moving the timeline.
 
 ## Threads
 
-A reply's thread is its thread's root, its address's anchor `[{kind: message, id: <root seq>}]`.
-Every op that names a thread (`Post`, `PostText`, `Notify`, `PostMls`, `PostMlsFiles`, `Take`, `Release`, `Break`) may name the root or any reply under it: a
-reply's seq stands for its root, so a reply to a reply lands under the root, and the root counts
-it once. The queries (`Thread`, `Busy`, `Holders`) take the root's seq.
+Every op that names a thread (`Post`, `PostText`, `Notify`, `PostMls`, `PostMlsFiles`, `Take`, `Release`, `Break`) may name the
+root or any reply under it: a reply's seq stands for its root, so a reply to a reply lands under the root, and the root counts
+it once. The queries (`Thread`, `Busy`, `Holders`) take the root's seq. A reply posted with `in_timeline` is one message,
+under its root in `Thread` and at its own seq in `Roots`, so an edit, a delete or a reaction is the same in both. A row's
+`thread` alone does not say where it is shown, so `InTimelineAt` answers it for a reader holding rows `MessagesAround` served.
 
-`Post { at, message_id, blocks, in_timeline: true }` posts a reply the resource's
-timeline shows too: one message, under its root in `Thread` and at its own seq in `Roots`, so an
-edit, a delete or a reaction is the same in both. `PostMls`, `PostAccountMls` and `PostMlsFiles` take the same
-`in_timeline` in a sealed room. Anyone who may post in the room may send either. A row's `thread` alone does not say where it
-is shown, so `InTimelineAt { at, seqs }` answers which of `seqs` the timeline at `at` shows (its roots
-and these replies), for a reader holding rows `MessagesAround` served.
+A root's `reply_count` is its thread's live replies: a reply's delete lowers it. `MsgRow::stands`
+says whether a row still shows, live or a tombstone holding a live reply, and conversations-view lists
+only standing rows.
 
 ## Clients
 
 A post keeps the client its poster's frame names (`ctx.client()`: the signer's own word for the
-software it signed with, such as `ducktape-app/0.1.0+437f749 (linux; cef)`), in `client/` by
-channel and seq, and keeps none when the frame names none. `Clients { resource, seqs }` answers
-each seq with its client or null; messages posted before clients were kept have none. It is for
-showing, and for choosing what to show, never for deciding who may act.
+software it signed with, such as `ducktape-app/0.1.0+437f749 (linux; cef)`), in `client/`, and none when the frame names
+none. It is for showing, and for choosing what to show, never for deciding who may act.
 
 ## Message quotes
 
 A linked quote is a Markdown quote containing only `[Quoted message](duck://<chain>/chat/<channel>/<seq>)`.
-The destination stores the reference, not the source author or excerpt. A client resolves the
-preview for its current reader; copying the reference never copies private source text.
-`Quotes { sources, page }` resolves a page of distinct `(resource, seq)` references in one
-query. It answers `Quoted` pairs, each with the reference and its message or `None` for a
-missing, deleted or unreadable source. No limit asks for one source; explicit limits and
-opaque cursors traverse the batch. The source set is part of the cursor scope. The caller may
-be anyone; each source read follows the same Reader rules as other message reads, including
-trusted `As` proxies. Who reads a conversation is asked only of one where the message stands, whose access was
+The destination stores the reference, not the source's author or excerpt, so copying it never copies private words and
+grants no access; a client resolves the preview for its current reader with `Quotes`, whose cursor belongs to the set of
+sources asked. Who reads a conversation is asked only of one where the message stands, whose access was
 kept as it was posted, so a program may ask for a message of its own resource while it answers a query itself.
-References never grant access, and quote composition never creates a thread.
+Quoting never makes a thread.
 
 ## Asking for a few
 
-A place can hold any number of people and messages, so what a screen shows of them is asked a few
-at a time. `SomeReactors { resource, seqs, each }` names at most `each` of those who chose each
-emoji and says whether more did, and `ReactorsOf` pages through one emoji's. `Writers { at, page }`
-answers who wrote at a place, threads counted, reading one row a writer (`WROTE`, a row for every
-message that stands); until the messages kept before that table are noted in it, it reads the
-place's messages instead. `RepliesBetween { resource, root_seq, from, before, page }` answers a
-thread's replies newest first, as `RootsBetween` answers a timeline: the newest page, the page before
-the oldest one held, or everything from it on. `RepliesFrom { resource, root_seq, from, page }`
-answers them the other way, oldest first from reply `from` on, so a thread opened on one of its
-replies is read around that reply however long the thread is. `Repliers { resource, roots }` answers
-each thread's people by the first reply each wrote there, reading one row a person (`REPLIED`), noted
-as a reply is kept (`src/repliers.rs`); until the replies kept before that table are noted in it, it
-reads the thread instead. `Reactors` answers everyone at once and stays for clients built before
-these.
+A place can hold any number of people and messages, so what a screen shows of them is asked a few at a time
+(`SomeReactors`, `ReactorsOf`, `Writers`, `RepliesBetween`, `RepliesFrom`). `Writers` reads one row a writer (`WROTE`, a row for
+every message that stands) and `Repliers` one a person (`REPLIED`, noted as a reply is kept, `src/repliers.rs`); until the
+messages kept before those tables are noted in them, they read the messages instead. `Reactors` answers everyone at once
+and stays for clients built before these.
 
-## Who reads
+`Reread` takes the digest of a row as it was answered, the viewer's own marks included, so an edit, a
+delete, a reaction or a reply counted under it makes it another row. `reread::RowsHeld` is the reader's half: `named` makes
+`held` of the rows a reader has, `row` and `rows` put the page together again. A view reads every page of messages this
+way, with nothing held the first time.
 
-A direct room (`dm-<a>-<b>`) reads only for its two peers:
-`MessageById`, `Roots`, `MessagesAround`, `MessagesAroundAt`, `Thread`, `Members`, `Reactors`,
-`SomeReactors`, `ReactorsOf`, `Writers`, `RepliesBetween`, `RepliesFrom`,
-`Clients`, `AttachedIn`, `InTimelineAt`, `Repliers`, `Wraps` and `Sealed` naming such a room are refused `unauthorized` for anyone else,
-and `TextSearch` and `TagSearch` leave out every room their reader can't read (naming one is
-refused). Every other room reads for anyone, a members-only one included: its post policy says
-who posts, not who reads. conversations judges the query's origin, never a field the caller
+## Who is answered
+
+A direct room (`dm-<a>-<b>`) reads only for its two peers: a query that names such a room, or a message, a part or a writer
+of it, is refused `unauthorized` for anyone else, and `TextSearch` and `TagSearch` leave out every room their reader can't read
+(naming one is refused). conversations judges the query's origin, never a field the caller
 fills: a signed key reads as the account the identity role says it acts as, or, for a reader key,
-reads as (`identity_contract::Query::ReadsAs`; a key on no account reads no direct room), a program as its own account, and the kernel every room. `viewer`
-only marks `reacted_by_me`.
+reads as (`identity_contract::Query::ReadsAs`; a key on no account reads no direct room), a program as its own account, and
+the kernel every room.
 
 This is conversations' query gate, not secrecy. A plain message's text travels in its signed frame
 and sits in conversations' state on every node, and a node's block, frame and state reads never ask
-conversations. Only
-a sealed room's posts (Sealed rooms, below) are ciphertext on chain.
+conversations.
 
-`Query::As { reader, query }` asks one conversations query, as its borsh bytes, for `reader`.
-conversations honours it only from a program its params list: a borsh `Vec` of program ids, set with
-conversations' Set by whoever holds the name. From any other program
-it reads as that program's own account, and from a signed key as that key's account. An `As`
-inside an `As` is refused `invalid_input`. A program that asks for an account it runs
+`As` is honoured only from a program conversations' params list: a borsh `Vec` of program ids, set with
+conversations' Set by whoever holds the name. A program that asks for an account it runs
 (identity's `Runs`) needs no such list: the SDK's `reads_for` envelope carries the account and
 identity judges it (`docs/roles.md`, A query for an account), which is how harness asks for an agent.
 
@@ -346,60 +487,30 @@ resource only where its `Discussable` answers for that same resource; for any ot
 (pages' blocks and versions) it checks the reader itself.
 
 chat's room rows (its `Channels`, `Channel`, `Names`, `Seated`), who is in a conversation (`Access`,
-`Sealing`, `Hearing`, `Hears`, `Hearers`, `Members`, `Nameable`) and each account's own lists (`Listening`,
-`Notices`, `Watching`, `Following`, `Chosen`, `ChosenBy`, `Followed`, `PostedIn`, `HasPosted`, `Unread`, `Busy`, `Holders`)
-still answer anyone. So who takes part in a private conversation is visible to everyone on the
-network: a stranger can learn which two accounts a direct room or a quickchat is between, and which
-account keeps a page or a task, though not its title or what is said there.
+`Sealing`, `Hearing`, `Hears`, `Hearers`, `Members`, `Nameable`), each account's own lists (`Listening`,
+`Notices`, `Watching`, `Following`, `Chosen`, `ChosenBy`, `Followed`, `PostedIn`, `HasPosted`, `Unread`, `Busy`, `Holders`) and
+where a conversation stands (`Heads`, `Newest`, `SpokenAt`, `Reached`) answer anyone. So a stranger can learn which two accounts a
+direct room or a quickchat is between and when it was last spoken in, and which account keeps a page or a task, though not
+its title or what is said there.
 
-## The links a thread writes
+## What links are read from
 
-`Query::ThreadLinks { at, page }` answers the duck:// links the messages of one thread write, its first
-message (which `at` names as its last part) and its replies, newest message first, each beside the seq of the
-message that writes it, to whoever may read the conversation. It reads `thread-link/` (`src/thread_links.rs`),
-which every write of a message keeps: a post adds its links, an edit swaps them, a delete takes them out.
-A link is a paragraph's link mark whose address parses as a duck:// link, so one in
-a quote or in a fold's summary is left out. `parse_message` writes a typed address into its mark as
-ducklink spells it (`crates/lib/typed-link`), so a link typed as `chat/pond@3` is one too. An upgrade notes the
-messages kept before that, a page a run (`src/upgrade.rs`). A sealed message's links are never seen here, so none is noted.
+`ThreadLinks` reads `thread-link/` (`src/thread_links.rs`), which every write of a message keeps: a post adds its links, an edit
+swaps them, a delete takes them out. A link is a paragraph's link mark whose address parses as a duck:// link.
+`parse_message` writes a typed address into its mark as ducklink spells it (`crates/lib/typed-link`), so a link typed as
+`chat/pond@3` is one too. A sealed message's links are never seen here, so none is noted.
 
-## What links a message
-
-A thing may link a message with nobody writing the thing's link in the conversation, as a task links the
-message it was asked for in. `Query::Linking { at, between, page }` answers those links for a conversation's
-messages (`src/linking.rs`): each message's seq, its root (the message its thread opened on, or itself) and the
-duck:// link of the thing. `at` is the conversation without a thread, and `between` the stretches of its timeline
-asked about, so a reader asks for the messages it holds; a stretch covers the threads that opened in it too.
-conversations keeps none of these links: each is a fact of the program whose thing it is, which registers with
-`RegisterLinking { linking }`, sent as itself, the tags of its query asked with the same three fields and
-answering the same `PageRows`. A program answers for its own things alone, a link of any other program or network in
-its answer is dropped, and one that does not answer is left out, so none hides another's. The program answers from
-what it keeps, without asking conversations: the kernel refuses a question to a program that is answering one, so
-one that asks back answers nothing and is left out. The answers are read
-in the frame of the reader's own question, so a view that lets it stand is asked again when a program's links move.
+`Linking` (`src/linking.rs`) keeps nothing: each link is a fact of the program whose thing it is. A program answers for its own
+things alone, a link of any other program or network in its answer is dropped, and one that does not answer is left out, so
+none hides another's. The answers are read in the frame of the reader's own question, so a view that lets it stand is asked
+again when a program's links move.
 
 ## Who spoke last, and what started since
 
-`Query::Speakers { at, page }` answers, for a thread or for a place or part with no thread named, the
-message it opens with and each account's newest message there, newest first (`SPOKEN`), so a reader
-finds the last word of a person among agents without reading the messages. `Query::Started { at,
-after, before, limit }` answers the seqs of the posts started at a place's top level, or at one part of
-it, past the message `after` (`src/started.rs`, `STARTED`): a reply, one shown in the timeline too, an
-automatic notice and a deleted message are none. A resource's messages share one numbering, so how far
-a thread or a part has been left behind is one bounded read: how many posts the top level started since
-the last word that counts. Which word counts, and how many are too many, is the asker's rule (harness's,
-for where an agent may still post).
-
-## Reading a page again
-
-`Query::Reread { read, held }` answers the page `read` names, one of `Roots`, `Thread` or
-`MessagesAroundAt`, to a reader that still has some of its messages. `held` names each by its seq
-and a digest of the row as it was answered, the viewer's own marks included, and the answer holds
-`Held(seq)` where the row is answered the same now and the whole row anywhere else: an edit, a
-delete, a reaction or a reply counted under it makes it another row. Order, cursor and who may read
-are the page's own. `reread::RowsHeld` is the reader's half of it: `named` makes `held` of the rows
-a reader has, `row` and `rows` put the page together again. A view reads every page of messages this
-way, with nothing held the first time, so a message received once does not cross again unchanged.
+`Speakers` reads `SPOKEN`, each author's newest message in a timeline and in a thread, and `Started` reads `STARTED`
+(`src/started.rs`). A resource's messages share one numbering, so how far a thread or a part has been left behind is one
+bounded read: how many posts the top level started since the last word that counts. Which word counts, and how many are too
+many, is the asker's rule (harness's, for where an agent may still post).
 
 ## Attachments
 
@@ -413,14 +524,13 @@ name posts as before with nothing held. `Query::Attached { path, snapshot }` ans
 object, or null, so a view reads the file by blob whatever files has let go since. Posters send
 the same blocks.
 
-`Query::AttachedIn { resource, page }` lists the files a conversation's messages hold, newest message
-first, its threads and parts counted: what a reader picks from to attach one again. It reads
+`AttachedIn` is what a reader picks from to attach a file again. It reads
 `holding/`, a row for each message that names a file, kept as the message is written, and `attached/`
 for the file object each one holds, whose chunks it answers; the messages kept before it are noted by an
 upgrade's walk of `attached/`. Two files of the same bytes have the same chunks, whatever else their
 objects say, so a reader tells one content by them. A file of a sealed folder is left out: its chunks
 are ciphertext that opens by the key in its own meta (`sealed-wrap`), so a new file of them would open
-for no one. A file of a sealed message is none of files' and in none of these (Sealed rooms, Files).
+for no one. A file of a sealed message is none of files' and in none of these (A sealed room's protocol, Files).
 
 A file attached again is a new file of the new message's own, put with the chunks the first one has: the
 network keeps a blob once however many lines hold it, so the bytes are neither sent nor kept twice, each
@@ -435,124 +545,76 @@ carries no such meta: chat removes it itself. conversations removes them as itse
 change, so where files keep a file to its uploader (a network whose files keep a root for chat) the
 uploader names it in the file's meta as the program to take it out (files' `TAKEN_OUT_BY`), which
 the composer does. The message's own change stands even where files refuses the removal (a write list
-over the folder, or a file put before the composer named anyone), and the refusal is kept (below).
+over the folder, or a file put before the composer named anyone), and the refusal is kept (What another program refused, below).
 
-## What a voice says
+## How a voice gets its words
 
 A voice is an attachment whose recorder marked it as one, with its length in the file's own meta
 (`SOUND_MS`). As a message that carries one is posted, or edited to carry one, conversations asks the
-program seated at the `transcripts` role for its words (`voices.rs`), naming the sound by the blobs its
+program seated at the `transcripts` role for its words (`src/voices.rs`), naming the sound by the blobs its
 bytes are in, which it notes under `voices/` beside the message. That program tells it `Transcribed`
-when it is over, and the search index then holds the words. Conversations keeps no copy of them: what
-a voice says is the transcripts program's, true of those bytes wherever they are posted.
-
-`Query::Voices { resource, seqs }` answers each voice those messages carry with what became of it:
-its words, nobody speaking in it, still being written down, why it has no words, or that voices are
-off here (`Said::Off`): no computer of this network writes them down, so none are coming. Wherever a
+when it is over, and the search index then holds the words. conversations keeps no copy of them: what
+a voice says is the transcripts program's, true of those bytes wherever they are posted. Wherever a
 message is read as text (`MsgRow::text`, a quote, a link's preview, a notice, a report, search) a
 voice reads as its words once there are some, and as its file's name until then. The message's blocks
-never change: a machine heard the words and may have misheard them, so the voice stays what was said.
+never change, so the voice stays what was said. Whether the network writes any now is the transcripts program's to say,
+which reads it off the computers it is placed on as it is asked, and a network that seats none at the role reads the same
+(the contract's `says`). A sealed place's voices are never asked for, since no node could hear them.
 
-`WriteDown { resource, seq }` has the voices of one message written down, for whoever may read it: one
-posted before the network wrote voices down, or one whose words could not be written. Whether it
-writes any now is the transcripts program's to say, which reads it off the computers it is placed on
-as it is asked, and a network that seats none at the role reads the same (the contract's `says`).
-There `WriteDown` is refused, nothing of an ask is kept, and voices read as their files' names. A
-sealed place's voices are never asked for, since no node could hear them.
+## How a linked web page is kept
 
-## What a linked web page says
-
-A message that writes an `https://` link reading as its own address can show what that page says of
-itself: its title, and where it says them what it is about and its picture. No node reads pages. The app
-of whoever wrote the message does (view-wire's `link.page`), once the message stands, and sends
-`ShowWebPage { resource, seq, address, page }` as them, so a message waits on no site, the site hears
-only from the person who linked it, and a link posted by an agent, or from an app that reads no pages,
-shows none unless its author sends the op. Nobody checks what a page is said to say: it is its author's
-word, as the message is, and only the author, or an account the author lets edit the message, shows a
-page, replaces it or takes it off (`page: null`).
-
-`web_pages.rs` keeps each under `web-page/` beside its message, with the picture, a JPEG blob of kind
+No node reads pages. The app of whoever wrote the message does (view-wire's `link.page`), once the message stands, and sends
+`ShowWebPage` as them, so a message waits on no site and the site hears only from the person who linked it.
+`src/web_pages.rs` keeps each page under `web-page/` beside its message, with the picture, a blob of kind
 `WEB_PICTURE`, held on a line of it. An edit that no longer writes the link and a delete drop the page
-and let the picture go. `Query::WebPages { resource, seqs }` answers those of the messages asked for. A
-message's blocks and `text` never change for a page, so search, quotes, notices and previews read the
-link alone, and a linked network, which is carried the message and not its pages, shows the link.
+and let the picture go. A message's blocks and `text` never change for a page, so search, quotes, notices and previews read
+the link alone, and a linked network, which is carried the message and not its pages, shows the link.
 
 ## What another program refused
 
 A message stands though a program it asked something of refuses: the notifications program its
 report, files the removal of a file the message names no more, or the transcripts program a voice.
-`refused.rs` is where such an ask is sent and its answer read: a refusal is kept beside the message
+`src/refused.rs` is where such an ask is sent and its answer read: a refusal is kept beside the message
 with the program, the files it was about (none for a report) and why, until the same ask is taken.
-`Query::Refused { message_id }` answers what is kept, to whoever may read the message, so its author
-learns that nobody was told or that a file is still there.
 
 ## Custom emoji
 
-The network keeps one set of custom emoji: `:name:` names a picture blob. `AddEmoji { name,
-image }` adds one, for anyone: a name is lowercase letters, digits, `_` and `-`, and names one
-emoji, so a name already there is refused `already_exists`. `image` is a blob the network holds
-(a view puts it through blobs first, as an attachment is; an agent's `blob_put` before the op does), and is refused
-`not_found` while it holds none, one put a moment ago that no quorum has yet too. conversations holds it on a line of the emoji's own from then on, so it stays
-whatever its putter lets go of, until the emoji is removed; an upgrade's walk holds the pictures added before that. The emoji's row is its adder's, of the kind `chat.emoji`, so `RemoveEmoji {
-name }` is whoever added it, or whom that row's ownership names. `Query::Emojis { page }` lists
-the set by name: name, image, added_by and added_at.
-
-A reaction with one is the text `:name:`, and so is message text. `React` takes one form:
-a fully-qualified Unicode emoji (`src/emoji.rs`) or a custom emoji the network holds as
-`:name:`; a held emoji's bare name is taken as `:name:`, and anything else is refused
-`invalid_input` saying the form (a sealed room still takes only Unicode's). `React { on: false }`
-takes back a reaction its sender holds, named as it reads, or in that same form, so one whose
+conversations holds an emoji's picture on a line of the emoji's own, so it stays whatever its putter lets go of, until the
+emoji is removed; an upgrade's walk holds the pictures added before that. The emoji's row is its adder's, of the kind
+`chat.emoji`. A reaction with one is the text `:name:`, and so is message text. `React` takes one form: a fully-qualified
+Unicode emoji (`src/emoji.rs`) or a held emoji as `:name:`; its bare name is taken as `:name:`. `React { on: false }`
+takes back a reaction its sender holds, named as it reads or in that same form, so one whose
 emoji was removed can still be taken back. A write from a linked network's peer keeps that
-network's form.
-A view draws the picture where a name has one, so a removed emoji reads as `:name:` again, and a
-linked channel's peer on another network sees the text.
+network's form. A view draws the picture where a name has one, so a removed emoji reads as `:name:` again, and a
+linked room's peer on another network sees the text.
 
 ## Blocked authors and reports
 
 Who blocks whom is identity's (`Block`), and conversations keeps no copy. A row by an author its
-reader blocks is left out of every answer that carries rows (`Roots`, `RootsBetween`, `Thread`, `RepliesFrom`, `Reread`, `MessagesAround`,
-`MessagesAroundAt`, `MessageById`, `Repliers`, `Quotes`, `Saved`, `TextSearch`, `TagSearch`, link
-previews) and lights no `Unread`, whether it came before the block or after (`src/blocked.rs`). It
+reader blocks is left out of every answer that carries rows and of link previews, and lights no `Unread`, whether it came
+before the block or after (`src/blocked.rs`). It
 stays for every other reader, and the kernel reads it. A page answers what it read: it may hold
 fewer rows than its limit, or none, with a `next` to read on from. A thread's root says the newest
 reply its reader is shown as `last_reply_seq`, null where they are shown none; its `reply_count`
 counts every reply.
 
 What is newest for a reader who blocks someone is found past one row for each author they block,
-never by reading that author's posts: each author's newest message in a timeline and in a thread is
-one row (`src/spoken.rs`, `SPOKEN`), written as it is posted, and for the messages kept before that
-table by an upgrade's walk.
+never by reading that author's posts (`src/spoken.rs`, `SPOKEN`), written as each message is posted, and for the messages kept
+before that table by an upgrade's walk.
 
-`Report { resource, seq, note }`, any account's, reports a message its reporter can read, or with no
-`seq` the resource itself (an account as `identity`, `account`, its number), to whoever operates the
-network. Each operator is told through the notifications role for the reason `Report`, about the
+A report (`src/reports.rs`) is told to each operator through the notifications role for the reason `Report`, about the
 object of kind `report` and its number, which `Label` names and links for operators alone and the
-notice's words (`Drawn`) tell by who reported it. The report keeps the message's
-text as it stood, through a later edit or delete, so an operator reads what was said in a direct room
-when one of its two reports it; of a sealed conversation it keeps only the note. `Reports { page }`
-answers operators alone, newest first, and `SettleReport { number }`, an operator's, marks one dealt
-with and withdraws its notice (`src/reports.rs`). An operator has both on one screen, conversations'
-own link with the tail `reports`, which the refusal of either names so that whoever may not reads
-where to send one. As with every read gate here, that is no secrecy: a
-report's words are public on chain.
-
-## Deleted threads
-
-A root's `reply_count` is its thread's live replies: a reply's delete lowers it. `MsgRow::stands`
-says whether a row still shows, live or a tombstone holding a live reply, and conversations-view lists
-only standing rows.
+notice's words (`Drawn`) tell by who reported it. It keeps the message's text through a later edit or delete; of a sealed
+conversation it keeps only the note. As with every read gate here, that is no secrecy: a report's words are public on chain.
 
 ## Search
 
-`Query::TextSearch { text, viewer, resource, page }` answers one page of the messages holding
-every whitespace-separated term of `text`, newest first, in one channel or all; `next` resumes it.
-Where the text is the start of a word alone, a page reads some of the words that begin so, in
+Where the text is the start of a word alone, a page of `TextSearch` reads some of the words that begin so, in
 order, and `next` goes on to the others (`store::starting`), so what a page reads does not grow
 with the words the network holds. Every page also ends once it has spent what one question may, and
 before a message it can't pay for unless it began there (`words::Budget`), so a search is answered
-under a network's default limits however many messages it reads for the few that hold its words. A
-page may so hold fewer hits than its limit, or none, and still go on: a reader goes on while `next`
-is there.
+under a network's default limits however many messages it reads for the few that hold its words.
+
 Text is NFC and case folded, and a word is a run of letters and digits, or one character that is
 no letter, digit, whitespace or ASCII punctuation (an emoji, a symbol). Each word of a term is a
 whole word of the message, but the last word of the last term may be the start of one (`fer` finds
@@ -567,13 +629,10 @@ U+0345) is a letter or not as it is anywhere else. No character's class depends 
 so a term cuts the same way as the same text inside a message. The words library
 (`crates/lib/words`, which pages' search cuts by too) holds this rule: its `crates/lib/words/src/unspaced.rs` holds
 those letters as LineBreak-17.0.0.txt and Scripts-17.0.0.txt give them, and its
-`tables/unspaced.py` makes that file from later ones. A term with no word in it (`->`) is refused. `Query::TagSearch` pages the
-messages whose `#tags` hold a tag the same way. `Query::LinksFound { text, page }` (the contract
-`store::found`, `finding.rs`) answers what `TextSearch` finds in every channel the reader reads as
-links: each message from the first word found on, whom it mentions by name, beside where it was said
-and by whom.
+`tables/unspaced.py` makes that file from later ones. A term with no word in it (`->`) is refused. `LinksFound` (the contract `store::found`, `src/finding.rs`) answers what `TextSearch` finds as links, for the
+app's search window.
 
-Both read conversations' word index (`word/`: each word of a message's text, and each of its tags as
+Search and `TagSearch` read conversations' word index (`word/`: each word of a message's text, and each of its tags as
 `#<label>`, keyed newest first; `room-word/`: the same, room by room; both packed, many places to a stored row
 under `words/` and `room-words/`), so a search reads the places its words are at and the messages there, never
 conversations' other messages, and a search in one room never reads another room's. A search reads no
@@ -584,8 +643,7 @@ words begin so (none: no message holds them, whatever the whole words hold); whe
 whole words are joined alone, newest first, and each message they find is read for the start.
 
 A new message's words wait before they come into the packs (`src/waiting.rs`). If each were written there with
-its message, every word would rewrite a pack in both indexes, some 100 rows a message on duckpond in December
-2026. Two messages that share a common word would also share its pack, whatever their rooms.
+its message, every word would rewrite a pack in both indexes, some 100 rows a message as it was measured in December 2026. Two messages that share a common word would also share its pack, whatever their rooms.
 
 - *A message writes one row*, in `words-waiting/`, with all its words, keyed newest first as the packs are. A
   message with more than 4 KiB of them goes into the packs at once and pays for that itself, since every search
@@ -615,22 +673,13 @@ ends, it goes on from the last hit it showed with `text_search_after`, which tak
 page answered: a cursor holds the last place passed, one every word was at or not, and, for a
 half-typed word, the word its page started from.
 
-## Public answers and explicit holds
+## Holds, and what is announced
 
-Human typing is an offchain live track owned by the current view. Agent answers
-come from harness public Activity. Neither creates draft rows or draft ops.
-See Offchain typing permissions below for transport authorization.
+Human typing is an offchain live track owned by the current view, and agents' answers come from harness's public Activity.
+Neither creates draft rows or ops, takes a hold or blocks posting. A hold ends on its holder's
+post in that place, `Release`, authorized `Break`, or loss of the right to post there through archiving, membership or
+post-policy changes. Each `Holder` carries `Holding::Lease` and its starting height.
 
-`Take` explicitly holds a channel foot or thread root where its sender may post.
-Only another explicit hold makes that place busy; typing never takes a hold or
-blocks posting. Taking your own hold is idempotent. A hold ends on its holder's
-post in that place, `Release`, authorized `Break`, or loss of posting permission
-through archiving, membership or post-policy changes. No hold expires on time.
-`Release` and `Break` return whether there was a hold to end, since a foot and each
-thread are places of their own: one sent to the wrong place ends nothing and says so.
-
-`Busy` returns another principal's explicit hold; `Holders` pages the holds in
-that exact place. Each `Holder` carries `Holding::Lease` and its starting height.
 conversations announces at the subscriptions role, at a place's own duck:// path (the resource's
 `<owner>/<name>/<kind>/<id>`, then its thread's root seq where it has one); a post in a place
 sealed to a group (`is_sealed`, never the group its access names, which only says it may be), and
@@ -651,7 +700,7 @@ took an account off it (`Follow`, `following` false) or retold its access (`Rete
 and settles nothing. A program that let someone in because a resource let them post (huddle, a call
 held in a room) subscribes to that resource and asks its program again when told, so nobody keeps a
 place they no longer have. A watch
-kept from before subscriptions, under its program's stored name (below), is told each event as it always
+kept from before subscriptions, under its program's stored name (Program renames, below), is told each event as it always
 was (`deliver ++ borsh(event)`) until its program drops it with `DropWatches`, once it is subscribed: no
 walk of an upgrade drops one, since its program may be updated later than this one. A conversations that
 tells watches alone has no `DropWatches`, so a program that sends it is updated after this one and never
@@ -673,39 +722,17 @@ A rename is followed as its hook lands. A retired name is never given to a new p
 
 ## Each reader's own lists
 
-`Query::HasPosted { account, resource }` checks one entry of the index `PostedIn` lists, without listing
-other resources. It answers whether the account has posted at the top level, not whether it
-replied or received a notice. A new network's founding procedure uses it for chief's first post.
-
-`Query::PostedIn { account, page }` answers the channels an account wrote in the timeline of, kept
-as each post is noted (beside `Followed`'s room seq): a post adds its room whenever the author's
-list misses it.
-
-`Query::Following { account, page }` answers the resources whose conversations an account follows: each
-its program made it follow (`Op::Follow`, as chat sends for a room it seats an account in) and each it
-chose to follow or to hear every message of, until it is let go. It is one index read by account, so
-it names no title and says nothing of what was said there. The app's Desk begins with it.
-
-Each account saves messages for itself. `Op::Save { resource, seq, saved }` saves the
-message for the sender's account, or takes it back out (`saved: false`): any account may, for
-itself only. Saving one already saved, or unsaving one not saved, does nothing; a message conversations
-does not hold is refused. `Query::Saved { account, page }` answers that account's saved messages, newest
-saved first, each with when it was saved (`SavedMessage`); a deleted message stays as its tombstone,
-and one in a direct room its reader is no peer of is left out. `Query::SavedIn { account,
-resource, page }` answers the seqs of the resource's messages the account saved, in seq order, for the
-marks the room shows; a direct room answers only its peers. Chat's Inbox reads `Saved` for its Saved tab.
+`PostedIn` and `HasPosted` read one index of the places an account wrote in the timeline of, kept as each post is noted.
+`Following` is one index read by account, so it names no title and says nothing of what was said there; the app's Desk begins
+with it. `Saved` leaves out what its reader may not read, and answers whoever asks.
 
 What an account has begun to write and not sent follows it to every device of its own.
 `Op::KeepDrafts { drafts }` keeps a row a place for the sender's account (`src/drafts.rs`): `place`, a
 name only that account's devices make out, and `sealed`, bytes only they open, so nobody else learns
-where or what one is writing, only that a row moved; `sealed: None` takes the row away. Each write says
-which row it replaces (`over`, the number the row was kept as, none where none stands), and where another
-stands by then the whole op is refused as `stale`: a device takes in what another kept before it writes
-over it. The numbers of an account go on rising, so a row taken away and kept again is never taken for the
-one before. `Query::KeptDrafts { account, places }` answers that account alone, a row or none for each
-place asked. How the view names and seals a row, and joins the words of two devices, is
+where or what one is writing, only that a row moved; `sealed: None` takes the row away. The numbers of an account go on rising, so a row taken away and kept again is never taken for the
+one before. How the view names and seals a row, and joins the words of two devices, is
 conversations-view's (its README). A file attached to a sealed message that is not sent yet is kept for its
-writer's account beside these, by `KeepFile` (Sealed rooms, Files).
+writer's account beside these, by `KeepFile` (A sealed room's protocol, Files).
 
 A reader that keeps one of these answers is told when a row it was read from moves, and reads it
 again whole: no helper here names what a block wrote. A client that keeps keys of its
@@ -747,48 +774,37 @@ false. A sealed place is judged by what the last block has, as `Newest` is, so a
 read by reading to its newest. Who is told of a message stays `attributed.rs`'s; this is what a reader
 dots.
 
-## Who hears a room
+## The rule of who hears
 
-Each account chooses what a room tells it, one level of three: All, every message (`Listen`);
-Mentions (`SetNotices` with `Mentions`, or `Listen` false); or Off (`SetNotices` with `Off`).
-`SetNotices` with none takes the choice off, and then the default stands: the level the
-resource's program states through its hearing hook for its owner, else Mentions. `hearing::hears` is that one rule, and a
-post is reported to the listeners it names.
-The two ops write one choice, and each takes the other off; listening in a room open to every
-poster joins it, and leaving a room clears the choice. An account's manager in identity chooses for it, or for several accounts at once, with
-`ChooseForMany { accounts, resource, listening, notices }`: one choice for every account named, each the sender or one it manages, all written or none; a
-choice both listening and cut is refused. `Query::Chosen` reads one account's choice for a room,
-and `Query::ChosenBy { resource, accounts }` several in one read, in the order asked. chat-view's
-room details offer the reader's own choice, then a row for each active agent the reader manages
+`hearing::hears` is the one rule: an account's own choice (`Listen` for All, `SetNotices` for Mentions or Off), else the
+level the resource's program states for its owner, else Mentions. `Listen` with false keeps Mentions as a choice. A post is
+reported to the listeners it names. Listening in a room open to every poster joins it, and leaving a room clears the choice.
+chat-view's room details offer the reader's own choice, then a row for each active agent the reader manages
 (and one for all of them), read with `ChosenBy` and written with `ChooseForMany`.
 
 ## Whose turn a message is
 
 conversations decides no turn. harness owns it: conversations announces every post
-(`posted`, which harness subscribes to at conversations' own path), and harness decides from it whose move the post passes and what each agent owes
-(harness README). conversations keeps what the post says and who hears its place (`Hears`,
-`Hearers` above), which harness reads.
+(`posted`, which harness subscribes to at conversations' own path), and harness decides from it whose move the post passes
+and what each agent owes. conversations keeps what the post says and who hears its place (`Hears`, `Hearers`), which harness
+reads.
 
 Every message is said in one discussion, and the resource program's `Threads` switch alone says
 which. Where the program uses threads (the default), a thread is a discussion: a reply is said in
 its thread and a top-level message opens the thread it roots, while the top level itself is a
-room its listeners hear. Where the program turned `Threads` off (pages, task, quickchat), the
+room its listeners hear. Where the program turned `Threads` off, the
 conversation at each place (the resource's own, or one part's such as `block:5`) is one
 discussion, and every message there is said in it.
 
-The rows conversations kept while it decided the turn are retired: whom each message passed it
-to (`turn/`), each place's last responder (`last-responder/`), each owed line (`owed/`,
-`owed-at/` and the counter `owed-next`) and who said they answer where (`answering/`).
-An upgrade removes them a page a run (the move `turns retired`, `retired.rs`). The ops `Answer`, `AnswerFor`, `Responded` and
-`EndedUnanswered` and the queries `Answering`, `OwedResponses`, `Misplaced`, `OwedFor` and
-`LastResponders` are retired with their tags kept.
+The rows conversations kept while it decided the turn are retired (`turn/`, `last-responder/`, `owed/`,
+`owed-at/`, `owed-next`, `answering/`): an upgrade removes them a page a run (`src/retired.rs`), and the ops and queries that
+read them are gone with their tags kept.
 
-`Query::Reached { message_id, page }` answers, a page at a time, everyone that message reaches by
-itself: each person it relates to, each account it tags and each agent it calls, by the
-same relations and muting `report` tells the notifications role; an agent it relates only by a thread,
+`Reached` answers by the same relations and muting `report` tells the notifications role; an agent it relates only by a thread,
 listening or watching is not among them, since that relation wakes no one, and neither is an agent
 harness passed a person's untagged post to, since that turn is harness's alone. A program told of a
 post (`posted`) leaves them out of a notice of it, so nobody is told one post twice.
+
 Who takes part in each discussion is one table, `TAKING_PART`: (place, the thread's root seq or
 none for a place that uses no threads, account) to the first seq they wrote or were tagged at
 there, noted as each message lands. The notifications role is told them as a message's thread people
@@ -803,18 +819,10 @@ lets the rows it once kept them in go.
 
 ## Notices
 
-A module's status line (a pod ended, a check failed, a change merged) is a notice: `Notify {
-at, message_id, notice, by, text }` posts a message whose one block is `Block::Notice(Notice
-{ kind, group, subject, link, status, detail, concerns })`, where the room lets the sender post, as
-`Post` does. Only `Notify` writes one: `Post`, `PostText`,
-`Edit` and `EditOver` refuse a `Notice` block, and a notice is never edited. A later state of the same thing
-(a run's start, then its end) is the next notice under the same `group`.
-
-`Notify`'s `by` and `text` say who acted and what a person wrote under the line.
-`text`, when it holds anything, is markdown as `Post` takes it (`parse_message`), written as the
+A program's status line (a build ended, a check failed, a change merged) is a notice, a message whose first block is
+`Block::Notice`, which `Notify` alone writes. Its `text`, when it holds anything, is markdown as `Post` takes it (`parse_message`), written as the
 blocks after the notice's own, so a line whose event has words of its own (a review's body and line
-comments) shows them under it. A notice is a message whose first block is the `Notice`
-(`MsgRow::notice`), and a mention in its text relates no one in attribution, since a notice
+comments) shows them under it. A mention in its text relates no one in attribution, since a notice
 relates only its `concerns` there; harness still reads the mention for the turn (Whose turn a
 message is). `by`, when given, names who did what the line reports (a review, a merge), a
 `Principal`, an account that exists, never `Root`: `by` follows the line's thread as if it had
@@ -825,15 +833,15 @@ acted. It reaches no one a mention in a reply could not, so it is allowed wherev
 conversations tells whichever program fills the `notifications` role (attribution, where a
 founding seats it; `notifications_contract::seated`) whom each message and reaction concerns and
 how strongly: alert where an account's message addresses them (a mention, a direct message, a call
-to the room), present-only for a `here` call, quiet for every other relation (a thread, a listen, a
-watch, `@agents`, a notice's concerns), for whatever the chain posted and for a reaction, so unless its
+to the room, a notice's concerns), present-only for a `here` call, quiet for every other relation (a thread, a listen, a
+watch, `@agents`), for whatever the chain posted and for a reaction, so unless its
 person asks for more, only what calls an account directly raises a banner or a push. A person who wants
 more asks the notifications role, which keeps it for them (`AlertMeOf` with this program's name and the
 reasons, each `Defined`): `thread`, an answer in a thread they are in or in the discussion of a page or
 a task they took part in, whoever wrote it; `listen`, a message that reaches them only because they listen
 to its place; and `here`, an `@here`. A message is told as an answer or a call before it is told as
 listened to, so every message of the places they listen to takes all three. conversations knows nothing
-of the choice, and what a place's level turns off (Who hears a room, above) relates no one, so it
+of the choice, and what a place's level turns off (The rule of who hears, above) relates no one, so it
 silences those too. One message alerts an account once: a direct message that also names its counterpart alerts as `direct`, which stands however the message is edited, and holds
 the mention quietly beside it. It relates only an account that may
 read the place (`Readers::admit`): a mention of someone outside a direct or kept room relates no
@@ -884,40 +892,10 @@ chain, `<program>/<tail…>` (`ducklink::path`), which is how a program links, s
 its network's chain. A reader puts its own session's chain in front (`ducklink::on_chain`) and
 never takes a chain from the path, so a path can't point at another network.
 
-## Sealed rooms
-
-A direct room between two people, or a members-only room of people, can be sealed, so what its readers write is ciphertext on chain and in every block. Its posts are MLS (RFC 9420) application messages to the room's group, one leaf per reader's device: conversations is the Delivery Service and checks the framing and the leaf table with `mls-check` (`crates/lib/mls-check`); each device does the crypto. Participation still shows: who posts, when, how much, reactions and thread shape. What a client does, step by step and byte by byte, is the next section, A sealed room's protocol.
-
-**Devices.** A device is a person's signing key in identity, and conversations reads there the entry it holds for the resource's program (chat, for a room; identity `PublishDeviceEntry`, `Device`, `Devices`): the X25519 agreement key and the Ed25519 MLS signature key that device's view of that program put there in a frame the device's key signed. Removing the key in identity, or retiring the entry, ends the device in every room: identity raises the account's `Departed` count in the removing op, and a room where that account holds a leaf reads as Behind from that block until its next commit (Commits, below). An entry counts only on a person's device (identity `kind: Person`). `PublishKeyPackages { program, key_packages, last_resort }` publishes the device's KeyPackages (suite 1, its entry's MLS key, `mls_groups::credential(chain id, account)`), kept under that key; `KeyPackages { program, devices }` answers one under each device's current key an add may take. 
-
-**Sealing.** `SealGroup { resource }` seals a conversation for good, or gives a room sealed before MLS its group: the signing device, a reader's with a live entry for the resource's program, becomes leaf 0 at epoch 0 of the group whose id the program names in its `Discussable` answer (chat's `group_id(chain id, room)`), or of `conversations_contract::group_id(chain id, <the resource's key>)` where it names none. An open room is refused, since anyone reads it, and so is one with an agent among its readers. The readers of a resource kept to its members are those of its followers its program counts as members (`RegisterMembers`); a direct one's are its two peers. The other readers count as seated, so the room takes no post until a `Commit` adds their devices.
-
-**It stays with its readers.** What was written there was promised to them, and an open room's group would take no commit. So a `Retell` whose `Discussable` answer opens a sealed conversation to everyone is refused `wrong_state`, and the op of the program that sent it with it; so is one that closes it and names no group any more, since it would open so later. And in a resource whose access names a group only its program says who follows it (`Follow`), closed or not, so nobody becomes a reader, or stops being one, that the program doesn't count.
-
-**Starting again.** `RestartGroup { resource, generation }` ends a conversation's group and founds the next one in the same op, from a live device of a person who reads it: for a group no device can follow any more. `generation` names the one it starts, the current one's plus one, so of two devices that send it at once one starts it. Generation 0 keeps the group id of the place; generation n's place is `<n>//<place>` (`mls_groups::place_at`), so its commits, Welcomes and archive rows never meet an earlier one's. `Group` answers the current group; `GroupAt { resource, generation }`, `CommitsAt`, `WelcomeAt` and `ArchivedAt` answer a named one, an ended one as it ended, and `ArchiveAt { resource, room, … }` archives for generation `room`. `Restarts { resource, from, limit }` answers each generation begun with the seq of the newest message before it (`RESTARTS`, written by the restart). It takes nobody's reading away: the next commit must add every other reader who can be added.
-
-**Device groups and history.** An account's device group for `program`'s sealed conversations, its account MLS key and the secrets its devices share are identity's (identity `FoundDeviceGroup`, `CommitDeviceGroup`, `SetAccountMlsKey`, `ShareSecret`); conversations asks identity for an account leaf's standing (`AccountLeaves`) and keeps none of it. The device groups it kept before (`devices/<program>/<account>/<generation>`) are frozen rows in `src/legacy.rs`: an account none of whose devices has founded its group in identity keeps its account leaf standing on the kept key only while identity counts no departure for it. `Archive { resource, epoch, generation, devices_epoch, sealed }` keeps a room group's state on entering `epoch`, sealed under the current device group's archive key of `devices_epoch`, from a device that holds a leaf of the room and of its account's current device group; the first row for (room, account, epoch) stays. `Archived` answers an account's rows of a room from an epoch to the room's readers; `DeviceGroup`, `DeviceCommits`, `DeviceWelcome` and `ArchiveChain` answer the kept rows, for a device that moves its account to identity and for archive rows sealed under those generations.
-
-**Account leaves.** An account may hold one leaf in a room for all its devices, its account leaf, at the device `account/<program>/<account>`. The Ed25519 key that leaf signs under is the account's MLS key identity keeps for the program. `PublishAccountKeyPackages { program, key_packages, last_resort, upload }` publishes a batch of the account leaf's KeyPackages (that key, `credential(chain id, account)`) from such a device, with `upload`, the batch's openmls KeyPackageUpload sealed under the device group's archive key of its current epoch, for the account's other devices to open Welcomes to the batch. The batch replaces every package the account leaf offered; `AccountPool { program, account }` names the device group's generation and epoch it was made under, so a device publishes again when its group has moved on, and `LeafKeys { program, accounts }` answers, for each account in order, the MLS key its account leaf stands on (identity's live one, else the one kept here while identity counts no departure for it, else null), the key a device seats each account's leaf under when it plans a commit. `PoolUploads { program, account, from, limit }` answers the uploads with the generation and epoch that seal each (`AccountUploads` answers the ones kept before identity owned the group); `KeyPackages` answers the packages under the account device like any device's. A commit for an account leaf is framed by any device holding a leaf of the account's device group, and so is its post, `PostAccountMls { at, message_id, message, in_timeline, generation_id }`: the devices share the leaf's sender ratchet, so the first post at a generation id of an epoch stays and another device hears it before it posts again (`PostMls` stays a device leaf's). A commit must add a leafless reader's account leaf once it has KeyPackages, in place of its devices. `AccountKey { program, account }` answers the key kept before identity owned it.
-
-**Seats on an earlier key.** `src/seats.rs` keeps, for each account, the conversations it sits in by its account leaf and the key each leaf stands on, in the op that changes the leaves. `OldSeats { program, after, limit }` answers the asking account the seats that stand on another key than its current one, for its device to move by a `Commit` in each; it answers no other account's. The commit that takes an account's last seat off the key kept before identity removes that key's row and its uploads. An upgrade fills the record for groups committed before it was kept, a page a run.
-
-**Commits.** `Commit { resource, commit, welcome }` takes a PublicMessage commit at the current epoch from the signing device's own leaf, under its current MLS key, with adds (KeyPackages published here, used up; a device whose old leaf the same commit removes may be added again) and removes by value. After it every leaf is a reader's live device and every joinable device of an account seated since the last commit is a leaf; a commit that adds carries its Welcome. A room goes Behind when its readers move, when a key or a device entry of an account holding a leaf stops acting for it (the group keeps identity's `Departed` count of each such account at its commit and reads them again, in one `Departures` read, at each post and `Group` answer), when identity keeps another account key than an account leaf's, or when a device whose Welcome doesn't open sends `Rejoin { resource }` for a leaf of its own (which the next commit must remove, and may add again; a leaf an account holds takes none); a commit clears that. `Group { resource }` answers the group (epoch, leaves with the epoch each was added at, Behind, seated), `Commits { resource, from, limit }` its commits, `Welcome { resource, epoch }` a commit's Welcome.
-
-**A person of another network.** A direct conversation with one has two groups (`src/across.rs`): the one its posts here go to, ordered here, and the copy of theirs, which follows that network's commits in their order and is answered by `GroupThere`, `CommitsThere`, `WelcomeThere` and `ArchivedThere` (`ArchiveThere` keeps its epochs). `Across { resource }` answers the two people, the link, the id the next group takes, how the ask for the other's KeyPackage stands and whether the other network refused this group; `AskKeys { resource }` asks for that KeyPackage and lends this person's, and one asked for before it exists is lent as a device publishes it (`AnswerAsks`). What has to reach the other network goes to the resource's program as `NewsTold`; what arrives comes from it alone, as `TakeNews`, and what the other network refused as `NewsRefused`. A group whose news was refused takes no post or commit until `RestartGroup`. The whole of it: A person of another network, in the next section.
-
-**What a sealed room takes.** Its own posts (`PostMls`, `PostAccountMls`, `PostMlsFiles`), `SealGroup`, `Commit` and `Rejoin`, and the ops that carry no text: reactions, `Delete`, `Take`/`Release`/`Break`, `Listen`, `SetNotices`, `Watch` and `ChooseForMany`. `React` there takes only a fully-qualified emoji from Unicode's `emoji-test.txt` (`src/emoji.rs`). Every op of conversations that carries text (`Post`, `PostText`, `Edit`, `EditOver`, `Notify`) is refused `wrong_state`, and so is `ShowWebPage`, since a page named in the clear would say what a sealed message links. A `Relay`, by which chat lands a linked network's write, is taken by what it carries: a sealed post, a delete or a reaction is, a post, a notice or an edit is refused the same way. A direct conversation its program keeps to sealed posts (`RegisterSealing`) holds to all of this before its first group. Only the messages are sealed: a room's seats, name, description, rules, post policy and link are chat's and public, and chat changes any of them there, save that the room stays members-only. `sealed::in_conversation` classes every op in one exhaustive match, so an op added later has to be classed on purpose.
-
-**Posting.** `PostMls { at, message_id, message, in_timeline }` posts a PrivateMessage at the group's current epoch, from a device holding a leaf of the group. It's refused "commit first" while the room is Behind, so nothing is sealed to a group that still holds a gone device. In a direct conversation it is refused until both hold a leaf, since a person without one would never open it: "commit first" while they offer a KeyPackage to add, else naming that they offer none, which no commit mends.
-
-**Files.** A file of a sealed post is locked on its writer's device before any of it leaves, under a key drawn for that file alone, and only the post says the key, the name, the type and what else is known of the file (Every form). files holds nothing of it: its chunks are put as blobs of kind `chunk`, and `PostMlsFiles { at, message_id, message, in_timeline, generation_id, files }` posts the message and names them in the same op, each file by its chunks and by the name it was kept under till then, if any, so a post is never there without its files. With a `generation_id` it posts as `PostAccountMls`, without one as `PostMls`, and is refused as they are. conversations holds the chunks on a line of the message's until its `Delete` (`src/sealed_files.rs`), and says that no block of its reads one. A file attached to a message that is not sent yet is kept by `KeepFile { kept_as, chunks }`, for the sender's account under a name the client chooses, so it stays while its uploader ends its own custody and the post may go from another of the account's devices. The name is the file's, not the message's: a draft joined from two devices' words goes under an id neither file was kept under, so the client carries each file's name with it, and nothing but that name lets go of the file. The post says it (`PostedFile::kept_as`) and takes the file over; `DropFile` says it where the file goes with no message. A client that posts as soon as the chunks are put needs neither. `KeepFile` and `PostMlsFiles` refuse a file past files' `FileLimit`, and a chunk that is of another kind, larger than 1 MiB or not on the network. How many files a message has, how large each is and which are the same locked bytes stays open to everyone, as who wrote it and when does. `SealedOnly { resource }` says whether the resource's program keeps the conversation to sealed posts (`RegisterSealing`) before it has a group, for a client that puts a file before the first message starts one.
-
-**Reading.** A sealed post is listed once a block carries it: its readers keep its words, its MLS message key and how far they have read by its seq, which only a block fixes. So whatever a reader keeps or compares that place with is as the last block has it: the rows listed, a root's `reply_count` and `last_reply_seq`, `Heads`, `Newest`, `SpokenAt`, `Parts`, `PartHeads`, `Unread`, `Speakers`, `Started` and `MlsSealed`. `MessageById` answers the post from the node's prediction, so its sender hears it is there at once (`src/carried.rs`). Every existing read shows a sealed post as one paragraph, `conversations::SEALED` ("🔒 Sealed message"), so an older reader sees that line. Its notice carries no line of it: it says who wrote and why it reached the one it is for. `MlsSealed { resource, after, limit }` answers the MLS posts past a seq, in seq order, each with its author, message id and epoch; the program whose resource it is reads them as the state stands, since it carries a post to another network in the frame that wrote it. A room sealed before MLS keeps its wraps and ciphertext: `Sealed { resource, seqs }`, `Wraps { resource, devices }` and `Sealing { resources }` answer them, and a device holding its X25519 key opens them as before. `TextSearch` and `TagSearch` leave sealed rooms out, history from before the seal included. Deleting a sealed post drops its ciphertext and lets go of its files.
-
-What came before the seal stays plaintext in every block anyone kept.
-
 ## A sealed room's protocol
 
+A direct room between two people, or a members-only room of people, can be sealed, so what its readers write is
+ciphertext on chain and in every block: its posts are MLS (RFC 9420) application messages to the room's group.
 This is all a client needs to read and write a sealed room, whoever wrote it: every step is a frame or
 a query of a program, and what stays on the device is the keys. The app's views and the command
 `ducktape-sealed` (`crates/sdk/ducktape-sealed`) are such clients, over the same libraries
@@ -926,7 +904,7 @@ a query of a program, and what stays on the device is the keys. The app's views 
 another lacks.
 
 conversations is the Delivery Service: it keeps the group's commits, Welcomes, KeyPackages and posts,
-and checks their framing and the leaf table. chat, whose room it is, says who reads it and what its
+and checks their framing and the leaf table (`crates/lib/mls-check`), decrypting nothing. chat, whose room it is, says who reads it and what its
 group is called. identity is the Authentication Service: it holds each device's key-signed entry.
 Every device does its own crypto; the clients named here do it with openmls 0.9.2
 (`crates/vendor/openmls`).
@@ -951,9 +929,17 @@ address's keys alone (email's guide, A client of a mailbox); what stands below o
 - A device removed by a commit opens nothing posted after that commit. A device whose key
   identity no longer holds, or whose chat entry went, is removed before the room takes another
   post.
-- A room with an agent among its readers is never sealed: an agent runs on the network.
-- A sealed room stays its members': it is never opened to everyone, archived or not. conversations
-  refuses the change and chat's own goes with it, so a room for everyone is a new one.
+- A room with an agent among its readers is never sealed: an agent runs on the network. Nor is an open room, which
+  anyone reads.
+- A sealed room stays its members': it is never opened to everyone, archived or not. conversations refuses such a
+  `Retell` (`wrong_state`), and the op of the program that sent it goes with it, so a room for everyone is a new one. It
+  refuses one too that closes the room and names its group no more, since that would open it later. In a resource whose
+  access names a group only its program says who follows it (`Follow`), so nobody becomes a reader, or stops being one,
+  that the program doesn't count.
+- Only what is said is sealed. Who posts, when and how much, reactions, the shape of threads, and how many files a message
+  has, how large each is and which are the same locked bytes show to everyone. So do a room's seats, name, description,
+  rules, post policy and link, which are chat's and may change there, save that the room stays members-only. What was
+  written before the seal stays plaintext in every block anyone kept.
 - A direct room of two people takes nothing in the clear, on one network or between two. What is
   written before it can be sealed waits on the writer's device.
 
@@ -1006,7 +992,9 @@ the room's group: its id, its epoch, its leaves (device key, account, MLS key, a
 whose commit added the leaf, whose Welcome it joins by), whether it is Behind, and the accounts seated
 since its last commit. The id is the one chat names as conversations asks it (`Discussable`):
 `chat_contract::group_id(chain id, room)`, and in a direct room with a person of another network the
-same over this network's id, since two networks may hold one chain name.
+same over this network's id, since two networks may hold one chain name. Where a program names none it is
+`conversations_contract::group_id(chain id, <the resource's key>)`. Its readers are a direct conversation's two peers,
+and for one kept to its members those of its followers its program counts as members (`RegisterMembers`).
 
 - `SealGroup { resource }` seals a room, for good, or gives a room sealed before MLS its group.
   The device that signs it, a reader's with a live chat entry, becomes leaf 0 at epoch 0. The
@@ -1029,11 +1017,14 @@ same over this network's id, since two networks may hold one chain name.
   for it. conversations keeps identity's `Departed` count of every such account at each commit and reads
   the counts again, in one `Departures` read, at each post and each `Group` answer: a count that
   moved holds the room until its next commit, which checks every staying leaf live against
-  identity.
+  identity. It goes Behind too when identity keeps another account key than an account leaf's, and when a device whose
+  Welcome doesn't open sends `Rejoin`: the next commit must take its leaf out and may add it again.
 - `PostMls { at, message_id, message, in_timeline }` posts a
   PrivateMessage at the current epoch, from a device that holds a leaf of the group. It is
   refused "commit first" while the room is Behind, so nothing is sealed to a group that still
-  holds a gone device. `PostMlsFiles` posts the same with the locked files the message attaches.
+  holds a gone device. In a direct conversation it is refused until both hold a leaf, since a person without one would
+  never open it: "commit first" while they offer a KeyPackage to add, else naming that they offer none, which no commit
+  mends.
 
 ### Starting again
 
@@ -1075,18 +1066,16 @@ generation 0 here. files starts another folder beside a lost one instead, or del
 `CloseSealed`, `crates/app/files/README.md`), since each of its files is sealed under its path and
 the group's key, which another group does not have.
 
-`mls-check` (`crates/lib/mls-check`) is how conversations reads the bytes: a KeyPackage's suite, leaf key
-and credential; a commit's group, epoch, committer, path leaf, adds and removes; an application
-message's group and epoch. It decrypts nothing.
-
 ### Reading
 
 A sealed post is listed once a block carries it, in every read but `MessageById`, which answers it from
 the node's prediction as it answers a plain one (`src/carried.rs` in conversations). Its readers keep
 its words, the message key they used and how far they have read by its seq, and a predicted seq can
 change when the block lands. Its sender asks for it by its id, so the post counts as sent without
-waiting for the block. Every answer a reader keeps its place by moves with the block too: what is
-unread, the newest message, and a root's newest reply and how many it has. Only the notice comes with
+waiting for the block. Every answer a reader keeps its place by moves with the block too: the rows listed, a root's
+`reply_count` and `last_reply_seq`, `Heads`, `Newest`, `SpokenAt`, `Parts`, `PartHeads`, `Unread`, `Speakers`, `Started` and
+`MlsSealed`, though the program whose resource it is reads `MlsSealed` as the state stands, since it carries a post to
+another network in the frame that wrote it. Only the notice comes with
 the prediction. A press on one may open the conversation a moment before the message is listed, and a
 press on a sidebar row that holds one reads it once the conversation lists it.
 
@@ -1106,6 +1095,30 @@ here, under chat's id for it (`chat_contract::copy_id`), and is opened as the id
 MLS sender's credential names, or the post is not theirs. A device keeps what it opened, sealed under
 a key of its own, since MLS lets each message key be used once. Each post opens by itself: one that
 does not open closes no other.
+
+### What a sealed room takes
+
+Its own posts (`PostMls`, `PostAccountMls`, `PostMlsFiles`), `SealGroup`, `RestartGroup`, `Commit` and `Rejoin`, and the ops
+that carry no text: reactions, `Delete`, `Report`, `Save`, `Take`, `Release`, `Break`, `Listen`, `SetNotices`, `Watch`,
+`ChooseForMany` and `Follow`. `React` there takes only a fully-qualified emoji from Unicode's `emoji-test.txt` (`src/emoji.rs`).
+Every op that carries text (`Post`, `PostText`, `Edit`, `EditOver`, `Notify`) is refused `wrong_state`, and so is `ShowWebPage`,
+since a page named in the clear would say what a sealed message links. A `Relay` is taken by what it carries: a sealed post, a
+delete or a reaction is, a post, a notice or an edit is refused the same way. A direct conversation its program keeps to sealed
+posts (`RegisterSealing`) holds to all of this before its first group, which `SealedOnly` says to a client that puts a file before
+the first message starts one. `sealed::in_conversation` classes every op in one exhaustive match, so an op added later has to be
+classed on purpose. A delete drops the post's ciphertext and lets go of its files.
+
+### Files
+
+A file of a sealed post is locked on its writer's device before any of it leaves, under a key drawn for that file alone, and only
+the post says the key, the name, the type and what else is known of the file (Every form, below). files holds nothing of it: its
+chunks are put as blobs of kind `chunk`, and `PostMlsFiles` posts the message and names them in the same op, so a post is never
+there without its files. conversations holds the chunks on a line of the message's until its `Delete` (`src/sealed_files.rs`), and
+says that no block of its reads one. A file of a message that isn't sent yet is kept by `KeepFile` for the sender's account, so it
+stays while its uploader ends its own custody and the post may go from another of the account's devices. The name it is kept
+under is the file's, not the message's: a draft joined from two devices' words goes under an id neither file was kept under, so the
+client carries each file's name with it, and nothing but that name lets go of the file. `KeepFile` and `PostMlsFiles` refuse a
+file past files' `FileLimit`, and a chunk that is of another kind, larger than 1 MiB or not on the network.
 
 ### Rooms sealed before MLS
 
@@ -1203,7 +1216,7 @@ for the program, which identity keeps with the device group.
   account retains each package's seed and opens a Welcome to it.
 - A commit of the account leaf is framed by any device holding a leaf of the account's device
   group (`mls_groups::acts_for`); a commit must add a leafless reader's account leaf once it has
-  KeyPackages.
+  KeyPackages, in place of its devices.
 - The devices share the account leaf's sender ratchet, so its posts go as `PostAccountMls` with
   the generation id openmls gives each one (`create_unconfirmed_message`). The first post at a
   generation id of an epoch stays; a device refused there hears the other's post, which moves its
@@ -1532,14 +1545,12 @@ Publishers use `typing/{account}/*`; a track's last segment begins with the part
 content or presence. The view uses these tracks for human typing. `Holding::Draft` keeps its tag 1 for
 bytes kept before that, and no op stores or emits it.
 
-## Links
+## The shape of a link
 
-A conversation's link is `duck://<network>/@ducktape-industries/conversations/<program>/<kind>/<id>[/<kind:id>…][/<seq>]`:
-the resource's program (two segments, `@owner` and name, when its id holds a `/`), kind and id,
-each part of its anchor as `kind:id`, and a message's seq last when the link names one.
 `link::path` makes the path after the program and `link::of` reads it back, `None` for a path
-that names no valid address. Chat's older links put their form before the same path
-(`chat/at/...` and `chat/embed/...`, always with a seq): `link::chat_path` makes them and
+that names no valid address: the resource's program (two segments, `@owner` and name, when its id holds a `/`), kind and id,
+each part of its anchor as `kind:id`, and a message's seq last when the link names one. Chat's older links put their form
+before the same path (`chat/at/...` and `chat/embed/...`, always with a seq): `link::chat_path` makes them and
 `link::of_chat` reads them, so the form has one owner.
 
 ## The view and its frame

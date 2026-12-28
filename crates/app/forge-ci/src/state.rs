@@ -176,9 +176,11 @@ pub(crate) fn next(ctx: &ExecCtx, counter: &Item<u64>) -> Result<u64, Error> {
 }
 
 pub(crate) fn load_check(ctx: &QueryCtx, id: u64) -> Result<CheckRow, Error> {
-    CHECKS
-        .get(ctx, &id)?
-        .ok_or_else(|| not_found(format!("no check {id}")))
+    CHECKS.get(ctx, &id)?.ok_or_else(|| {
+        not_found(format!(
+            "no check {id}: Checks lists the checks of a commit, each with its number"
+        ))
+    })
 }
 
 pub(crate) fn load_run(ctx: &QueryCtx, id: u64) -> Result<RunRow, Error> {

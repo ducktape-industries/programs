@@ -624,7 +624,7 @@ pub(crate) fn trigger(ctx: &ExecCtx, repo: &str, commit: &str) -> Result<(), Err
         };
         if lines::holds(ctx, &run) {
             return Err(wrong_state(format!(
-                "change {n}'s merge line is checking {}: its own checks decide it",
+                "change {n}'s merge line is checking {}: its own checks decide it, and Checks lists them",
                 short(&commit)
             )));
         }

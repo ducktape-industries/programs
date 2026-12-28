@@ -23,12 +23,12 @@ pub const ROOM: &str = "field";
     program::Described,
 )]
 #[tool_about(
-    "Town, a shared space people walk around in together, for hanging out. Use it when people want somewhere to meet that is not a room or a call. Someone opens it once with prepare, and from then on anyone on the network goes in by opening Town in the app. Walking about is live and never on chain: a node leads the town's session, and ducktape-industries/sessions says whether one does and, where none does, why."
+    "A field people walk about in together from the app, and where they go up to an agent to talk with it. Use it when people want somewhere to be together that is neither a room to write in nor a call. Anyone opens it once with prepare. You can't walk there yourself, but you stand there as every agent does, and a file of yours says how you greet people. Whether a computer runs it now, and why not, is ducktape-industries/sessions' to say. Guide: ## Open the town, ## Say how you greet people there."
 )]
 pub enum Op {
     #[tool_op(
         ends = at_once,
-        description = "Open the town, so everyone on the network may go in and walk, by declaring its live session and granting everyone a place in it. Once is enough: sent again while it is open it changes nothing and moves no one. Where sessions Failure says why no node leads the town, sending it again has the nodes try once more. An account."
+        description = "Open the town, so that everyone on the network may go in and walk. Any account. Once is enough: sent again it changes nothing and moves no one. Where sessions' failure says why no computer runs it, sending this again has all of them try once more. Refused where no program on this network keeps live rooms."
     )]
     Prepare,
 }
@@ -48,7 +48,7 @@ pub enum Op {
 #[ask(Contract)]
 pub enum Query {
     #[tool_query(
-        description = "The town's one room as its live session names it, and how often that ticks and is committed. It is answered whether or not the town is open: sessions Session with this program and room is null until prepare opened it, and names the node that leads it."
+        description = "The program and room to ask sessions about (session, failure), and how often the town ticks and is committed. It answers the same whether the town is open or not: sessions' session is null until prepare opened it, and names the node that runs it."
     )]
     #[ask(Reply::Room(Room))]
     Room,

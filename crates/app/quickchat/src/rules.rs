@@ -18,9 +18,11 @@ pub(crate) fn newest_first(quickchat: QuickchatId) -> QuickchatId {
 }
 
 fn stored(ctx: &QueryCtx, id: QuickchatId) -> Result<QuickchatRow, Error> {
-    QUICKCHATS
-        .get(ctx, &id)?
-        .ok_or_else(|| not_found(format!("there is no quickchat {id}")))
+    QUICKCHATS.get(ctx, &id)?.ok_or_else(|| {
+        not_found(format!(
+            "there is no quickchat {id}: Mine lists the ones an account is in"
+        ))
+    })
 }
 
 pub(crate) fn open(ctx: &ExecCtx, agent: AccountNumber) -> Result<QuickchatId, Error> {
@@ -114,7 +116,9 @@ pub(crate) fn retitle(ctx: &ExecCtx, id: QuickchatId, title: String) -> Result<(
     let by = titler(&row, ctx.sender_account()?)?;
     let text = title.trim().to_owned();
     if text.is_empty() {
-        return Err(invalid("a quickchat's title is not blank"));
+        return Err(invalid(
+            "a quickchat's title is a few words of what it is about, not blank",
+        ));
     }
     let unchanged = (row.title.as_ref()).is_some_and(|named| named.text == text);
     if unchanged {

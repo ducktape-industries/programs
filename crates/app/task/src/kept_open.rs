@@ -44,7 +44,9 @@ fn standing(ctx: &QueryCtx, id: TaskId) -> Result<Option<KeptOpen>, Error> {
 pub(crate) fn keep_open(ctx: &ExecCtx, id: TaskId, until: Option<String>) -> Result<(), Error> {
     let task = stored(ctx, id)?;
     if task.status.is_finished() {
-        return Err(wrong_state(format!("task {id} is finished")));
+        return Err(wrong_state(format!(
+            "task {id} is finished, so there is nothing to keep open: set it Active first (SetStatus) if its work goes on"
+        )));
     }
     let until = until.map(|until| address(ctx, until)).transpose()?;
     let at = stamp(ctx)?;

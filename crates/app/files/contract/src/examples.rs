@@ -15,11 +15,11 @@ fn every() -> PageRequest {
     }
 }
 
-const README: &str = "/docs/README.md";
+const README: &str = "/shared/launch/README.md";
 
 pub fn commit() -> Op {
     let put = Change::Put {
-        path: "/home/ada/notes.md".into(),
+        path: "/shared/launch/notes.md".into(),
         exec: false,
         meta: BTreeMap::new(),
         content: Content::Chunks {
@@ -29,7 +29,7 @@ pub fn commit() -> Op {
     };
     Op::Commit {
         base: None,
-        message: "notes".into(),
+        message: "Notes of the first launch meeting".into(),
         changes: vec![put],
     }
 }
@@ -73,7 +73,7 @@ pub fn stat() -> Query {
 
 pub fn list() -> Query {
     Query::List {
-        path: "/docs".into(),
+        path: "/shared/launch".into(),
         at: None,
         page: every(),
     }
@@ -90,7 +90,7 @@ pub fn read() -> Query {
 
 pub fn find() -> Query {
     Query::Find {
-        prefix: "/docs/".into(),
+        prefix: "/shared/launch/".into(),
         at: None,
         page: every(),
     }
@@ -99,7 +99,7 @@ pub fn find() -> Query {
 pub fn grep() -> Query {
     Query::Grep {
         pattern: "roadmap".into(),
-        prefix: "/docs/".into(),
+        prefix: "/shared/launch/".into(),
         at: None,
         page: every(),
     }
@@ -109,7 +109,7 @@ pub fn grep_any() -> Query {
     Query::GrepAny {
         patterns: vec!["roadmap".into(), "Deploy".into()],
         fold: Fold::Ascii,
-        prefix: "/docs/".into(),
+        prefix: "/shared/launch/".into(),
         at: None,
         page: every(),
     }
@@ -119,7 +119,7 @@ pub fn grep_files() -> Query {
     Query::GrepFiles {
         patterns: vec!["roadmap".into(), "Deploy".into()],
         fold: Fold::Ascii,
-        prefix: "/docs/".into(),
+        prefix: "/shared/launch/".into(),
         at: None,
         count: true,
         page: every(),
@@ -130,7 +130,7 @@ pub fn diff() -> Query {
     Query::Diff {
         from: id(),
         to: id(),
-        prefix: "/docs/".into(),
+        prefix: "/shared/launch/".into(),
     }
 }
 
@@ -138,7 +138,7 @@ pub fn changes() -> Query {
     Query::Changes {
         from: id(),
         to: id(),
-        prefix: "/docs/".into(),
+        prefix: "/shared/launch/".into(),
         page: every(),
     }
 }
@@ -195,7 +195,7 @@ pub(crate) fn find_by_extension() -> Query {
 
 pub(crate) fn link_previews() -> Query {
     Query::LinkPreviews(::store::labels::LinkPreviews {
-        paths: vec![vec!["docs".into(), "README.md".into()]],
+        paths: vec![vec!["shared".into(), "launch".into(), "README.md".into()]],
         page: PageRequest {
             after: None,
             limit: Some(1),
@@ -387,7 +387,7 @@ pub fn last_change() -> Query {
 
 pub fn last_changes() -> Query {
     Query::LastChanges {
-        paths: vec![README.into(), "/docs".into()],
+        paths: vec![README.into(), "/shared/launch".into()],
     }
 }
 
@@ -591,7 +591,7 @@ pub fn personal_before() -> Query {
 
 pub(crate) fn link_ends() -> Query {
     Query::LinkEnds(::store::ends::LinkEnds {
-        paths: vec![vec!["docs".into(), "README.md".into()]],
+        paths: vec![vec!["shared".into(), "launch".into(), "README.md".into()]],
         page: PageRequest {
             after: None,
             limit: Some(1),
@@ -601,7 +601,7 @@ pub(crate) fn link_ends() -> Query {
 
 pub(crate) fn link_contents() -> Query {
     Query::LinkContents(::store::contents::LinkContents {
-        path: vec!["docs".into(), "README.md".into()],
+        path: vec!["shared".into(), "launch".into(), "README.md".into()],
         offset: 0,
         len: 4096,
     })

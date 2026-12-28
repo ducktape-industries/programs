@@ -285,7 +285,7 @@ async fn run_it(
 ) -> Result<(), Error> {
     if segments(&run.keep).is_none() {
         return Err(invalid(format!(
-            "a run keeps to an absolute files folder, like /shared/jobs/J-1-x/runs/r1, not {:?}",
+            "a run keeps to an absolute files folder, like /shared/shop/tests, not {:?}",
             run.keep
         )));
     }
@@ -368,7 +368,7 @@ description = "Runs the tests of shop"
 [[step]]
 compute = {}
 body = { command = ["make", "test"], workdir = "shop", inputs = [{ path = "shop", forge = { repo = "shop", commit = "<full commit id>" } }], keep = { to = "/home/<its name>/runs/1", outputs = "files" } }
-harness's guide says the rest under `### Running on a compute machine`."#;
+compute's guide says the rest under `## Ask for a run`."#;
 
 fn asked_by_a_program(ctx: &QueryCtx) -> Result<(), Error> {
     ctx.env()
@@ -800,7 +800,7 @@ fn first_taken_of_each_kind(
     }
 }
 
-const NOBODY_OFFERS: &str = "no computer of this network runs checks or builds. Somebody who has one that is on whenever they should run lends it, as compute's guide shows step by step";
+const NOBODY_OFFERS: &str = "no computer of this network runs checks or builds. Somebody who has one that is on whenever they should run lends it, as compute's guide shows under `## Attach a computer`";
 
 fn why_untaken(ctx: &QueryCtx, kind: &Kind) -> Result<Option<String>, Error> {
     let mut after = None;

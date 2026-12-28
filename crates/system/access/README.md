@@ -1,39 +1,75 @@
 # access
 
-the program that fills the access role where the validators' vote binds one: who may write each
-key another program names. A founding binds none, so on a new network ownership's policies alone
-say who may write (an item handed over there answers to its new owner), and each rule a program
-has beyond them it checks itself; the lists here are in force only while this program fills the
-role. Until then `Set`, `Amend`, `List`, `Writers` and `Judge` are refused, naming ownership,
-because an answer read off lists nobody goes by told askers that anyone may write what only one
-account may; `Lists` still shows what is kept from an earlier time.
-Before every op it executes, the kernel asks the target program what the op needs
-(`Program::access`: a `Need::write(key)` or `Need::delete(key)` per key) and, with any
-need, asks this program `access::Ask::Check { program, actor, needs }` (the kernel's alone,
-which reaches `Program::kernel`; it is no `Op` of this program's). A
-program keeps its owners itself and answers a key's owner and default list from what it
-stores (`Program::resource`: `Resource { owner, default }`); this program keeps only the
-lists set on keys (`LISTS`): `Op::Amend { program, key, add, remove }`, which says who comes and
-who goes and changes the list as it stands, so two who change one key at once both stand;
-`Op::Set { program, key, list }`, which says the whole list in place of whatever stands (both by
-the key's owner or the program itself); and `Op::Move { program, from, to }`, by the program
-alone, when a path is renamed. Every program an op or query names, and each program a list or an actor names, is
-read as the id it runs under now (the programs role's renames), so an id a rename moved away
-from reaches the same lists. A write is allowed by the nearest list at or above the key (its
-`/`-separated ancestors, the key first), else that key's default, else anyone; a delete
-also by the owner of any key above it, and drops the lists at and below it. Queries:
-`List`, `Resource`, `Writers`, `Lists { program, page }`, and
-`Judge { program, actor, needs }`, which judges any actor on another program's keys by the
-function `Check` runs, `access_contract::judge` (null when it may, else why not), and drops nothing.
-A program that must know whether an account may write a key of its own (forge `Admits`, harness
-`MayStart` and `BindFor`) calls `access_contract::judge_own`, the same rule over the lists `List`
-answers and the program's own `Program::resource`, never `Judge` about itself: `Judge` asks the
-key's program for its owner, and the kernel refuses to ask a program anything while it is answering
-a query on that stack.
-It also keeps who may read each program (`READERS`): `Op::SetReaders { program, policy }`,
-the validators' vote alone, sets the ownership policy that admits a program's readers, and
-`Readable { reader }` answers the account a key or account acts as and each listed program
-it may not read; `Readers { page }` lists them. A network with no read list answers every
-`Readable` empty. [roles.md](../../../docs/roles.md), "Who may read a program", has who
-asks it.
-[roles.md](../../../docs/roles.md), "Who may write a key", has each program's keys
+Two kinds of list: who may write under one key of a program, and who may read a whole program. **On most networks
+neither is in force.** They count only while this program fills the network's `access` role, and a founding leaves
+that role empty. Ask programs `"roles"` before you use anything here.
+
+## Where it is not in force
+
+There ownership alone says who may write, and everyone who may read the network reads every program. `set`,
+`amend`, `list`, `writers` and `judge` are refused and name ownership, while `lists` and `readers` still show what
+is kept from an earlier time. What people ask for is then done elsewhere:
+
+| asked | done with |
+|---|---|
+| let somebody change something, or say who may | ownership |
+| keep something for a few to read | an encrypted place: a members-only room sealed in chat, a sealed folder of files |
+| keep out whoever has no account here | valset's `QueryPolicy`, by the validators' vote |
+| let only some read one program | this program, once the vote has given it the role |
+
+`set_readers` isn't refused there, and it keeps nobody out either. So never tell somebody that a program is closed
+to others before `roles` shows this one under `access`.
+
+The validators' vote gives a program a role as it publishes it (programs). It counts for the whole network at once:
+from then on every write has to pass the lists here and ownership's policies both. Say so to whoever asks for it,
+and that one program for a few readers is seldom worth it where an encrypted place would do.
+
+## Who may write a key, where it is in force
+
+A key is a path of the program's own, such as files' `/home/ada/notes`. The nearest list decides: the key's own,
+else that of the closest path above it, else what the program says for its owner, else anyone writes.
+
+1. `{"writers": {"program": "ducktape-industries/files", "key": "/home/ada/notes/may.md"}}` answers who may write
+   there, where the list that decides it stands, and whose key it is.
+2. Its owner lets somebody in or takes them out with `amend`, which leaves everyone else on it:
+
+   ```json
+   {"amend": {"program": "ducktape-industries/files", "key": "/home/ada/notes", "add": [{"account": 30}], "remove": []}}
+   ```
+
+   The list now stands at that key and covers all beneath it. For somebody else's key, approvals asks its owner.
+
+## Who may read a program, where it is in force
+
+1. Make an ownership policy that lists the readers, best a team (ownership's guide).
+2. Ask the validators (valset's guide, `## Have the validators decide something`) for an op of the role `access`,
+   `{"set_readers": {"program": "ducktape-industries/files", "policy": 12}}`. `null` opens it to everyone again.
+3. `{"readable": {"reader": {"account": 30}}}` lists the programs that account may not read.
+
+The nodes keep to it: whoever the policy leaves out gets no answer from that program. Blocks and transactions
+hold every program's writes, so those go only to a reader every list lets in. What was read before stays read.
+
+No link opens here.
+
+# Inside access
+
+Before every op it executes, the kernel asks the target program what the op needs (`Program::access`: a
+`Need::write(key)` or `Need::delete(key)` per key) and, with any need, asks this program
+`access::Ask::Check { program, actor, needs }`, which reaches `Program::kernel` and is no `Op`. A program keeps its
+owners itself and answers a key's owner and default list from what it stores (`Program::resource`: `Resource {
+owner, default }`); this one keeps only the lists set on keys (`LISTS`) and who reads each program (`READERS`).
+[roles.md](../../../docs/roles.md) has each program's keys ("Who may write a key") and who asks for the readers
+("Who may read a program").
+
+A delete is also allowed to the owner of any key above it, and drops the lists at and below it. A write refused off a
+list nobody goes by would mislead, which is why the ops and queries about writing are refused without the role: they
+once told askers that anyone may write what only one account may.
+
+Every program an op or query names, and each one a list or an actor names, is read as the id it runs under now (the
+programs role's renames), so an id a rename moved away from reaches the same lists.
+
+`Judge` judges any actor on another program's keys by the function `Check` runs, `access_contract::judge`, and drops
+nothing. A program that must know whether an account may write a key of its own (forge `Admits`, harness `MayStart`
+and `BindFor`) calls `access_contract::judge_own`, the same rule over the lists `List` answers and the program's own
+`Program::resource`, never `Judge` about itself: `Judge` asks the key's program for its owner, and the kernel refuses
+to ask a program anything while it is answering a query on that stack.

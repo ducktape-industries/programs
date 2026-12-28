@@ -100,7 +100,8 @@ fn unfolded(
     };
     let code = code_of(ctx.query_ctx(), program).ok()?;
     let told = told_in(ctx, program, code).ok()?;
-    let unfold = |named: &String| discover::unfold(program, interface, &told, side, named).ok();
+    let unfold =
+        |named: &String| discover::unfold(program, interface, &told, side, &spelled(named)).ok();
     named.into_iter().find_map(unfold)
 }
 
@@ -182,10 +183,13 @@ impl Tool for Schema {
     }
 
     fn run(ctx: &ExecCtx, _: &Seat, args: SchemaArgs) -> Result<Run, Error> {
+        // the programs' own words name an op as its code does (`CreateRoom`), and calls take it in
+        // snake_case
+        let named = |name: Option<String>| name.map(|name| spelled(&name));
         let asked = Ask::of(
             args.program,
-            args.op,
-            args.query,
+            named(args.op),
+            named(args.query),
             args.whole,
             args.guide,
             args.heading,

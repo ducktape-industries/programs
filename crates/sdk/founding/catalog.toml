@@ -156,7 +156,7 @@ summary = "reads and answers mail at your own domain, sealed to the people of ea
 [[programs]]
 id = "ducktape-industries/forge-sync"
 title = "Repository mirrors"
-summary = "copies of a linked network's repositories, kept in step in this forge"
+summary = "copies of a linked network's repositories, brought up to date in this forge when somebody asks"
 
 [[programs]]
 id = "ducktape-industries/subscriptions"
@@ -265,7 +265,7 @@ summary = "a board of strokes and connected shapes for people and agents to edit
 
 # Each program built here that a founder is not offered, and why. The build refuses one that is
 # neither offered nor here. A network that runs without one adds it like any program: its code put
-# and scheduled through the programs role (docs/ducktape-for-self-improvement.md, section 9).
+# and scheduled through the programs role (its guide, "Build an app of your own").
 
 [[left_out]]
 id = "ducktape-industries/feeds"

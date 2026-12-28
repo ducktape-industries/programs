@@ -31,6 +31,7 @@ def main(args):
         case ["workspace", program, folder]:
             workspace(program, pathlib.Path(folder))
         case ["program", name]:
+            family_first(name)
             inside("tally", name)
             link(name)
             fmt(ROOT, name)
@@ -76,7 +77,7 @@ def workspace(program, folder):
     shutil.copy(ROOT / "rust-toolchain.toml", folder / "rust-toolchain.toml")
     (folder / ".gitignore").write_text("/target\n")
     if subprocess.run(["cargo", "fetch"], cwd=folder).returncode:
-        sys.exit(f"{folder} is written, and cargo could not fetch the SDK from {source}: git has to be told where that address is read, or run git-remote-duck with a node that answers this computer (docs/ducktape-for-self-improvement.md, §4)")
+        sys.exit(f"{folder} is written, and cargo could not fetch the SDK from {source}: git has to be told where that address is read, or run git-remote-duck with a node that answers this computer (programs' guide, \"Get the source, and a repository of your own\")")
     subprocess.run(["cargo", "fmt", "--all"], cwd=folder, check=True)
     print(f"{folder}: the program {program} and its view, on the SDK at {head}")
 
@@ -110,6 +111,15 @@ def fresh(folder, name):
     if folder.exists() and any(folder.iterdir()):
         sys.exit(f"{folder} is there already")
     folder.mkdir(parents=True, exist_ok=True)
+
+
+# related programs stand together in every list (crates/system/programs/README.md, "Choose its name")
+def family_first(name):
+    linked = [line for line in next(iter(SEATS)).read_text().splitlines() if LINK.match(line)]
+    families = {line.partition(" ")[0].partition("-")[0] for line in linked}
+    words = name.split("-")
+    if words[-1] in families and words[0] not in families:
+        sys.exit(f"{name}: the family comes first, so that it stands beside {words[-1]} in every list: {'-'.join([words[-1], *words[:-1]])}")
 
 
 def named(word):

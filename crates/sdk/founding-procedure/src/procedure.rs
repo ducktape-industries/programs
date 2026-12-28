@@ -295,27 +295,17 @@ pub(crate) async fn founding(
         return Ok(());
     };
     let greeting = team::names().len() + team::rooms().len();
-    let nodes = [starting_team::Node {
-        key: genesis.halo.clone(),
-        reads: Some(genesis.read.clone()),
-        workspace: works_here,
-    }];
     let model = starting_team::Model {
         provider: model.provider,
         id: model.id,
         thinking: None,
-    };
-    let setting = starting_team::Setting {
-        network: &named.network,
-        model: &model,
-        nodes: &nodes,
     };
     let names = team::names().join(", ");
     let setting_up = doing(
         say!(setting_up_agents, names),
         say!(agents_not_set_up_yet, names),
     );
-    let set_up = team::set_up(port, number, &setting);
+    let set_up = team::set_up(port, number, &model);
     let team = stages.run(0..greeting, setting_up, set_up).await?;
     if works_here {
         let made = folder::give(port, &genesis.halo, &team);

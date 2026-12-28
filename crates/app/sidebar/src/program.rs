@@ -22,7 +22,7 @@ impl Program for Sidebar {
 
     fn tools() -> Tools {
         Tools {
-            about: "The app's sidebar: what a person opens the network with, their rooms, pages, tasks and unread marks in one list. It keeps nothing on chain and takes no op; its view reads the other programs, and each person's own arrangement stays on their device. What a person types to find something, on a phone or in the app's search window, its view asks of every program whose queries hold links_found, so a program is found through by answering that query. On every connected network it also files the person's notices, says whom they can ask from the search window and asks them, and posts the report of a view that stopped where the network's profile entry reports links to, else in its one open qa room. A network that wants another sidebar gives the sidebar role to another program, whose view and notifier the app then asks for all of this (view-wire README, The program in the sidebar role).",
+            about: "The app's sidebar, where a person finds everything on this network: what waits on them, what they have open (Desk), the shared folders (Workspace), every app (Resources), and search. Read its guide when somebody asks where something went, why something is not in their list, or how to keep, group or clear what is there: ## Where things are. It keeps nothing here and takes no op: what a person arranged is sealed to their own devices, so you can tell them how, never do it. To put a thing in front of somebody, file it (hierarchy) or mention them (conversations). A program is found, listed and glanced at by answering the queries in ## Have your program show here.",
             ..Tools::default()
         }
     }
@@ -35,7 +35,7 @@ impl Program for Sidebar {
 
     fn execute(_: &ExecCtx, (): Op) -> Result<(), Error> {
         Err(invalid(
-            "the sidebar program keeps nothing on chain and takes no op",
+            "the sidebar takes no op: file a thing in hierarchy or mention somebody to put it before them, and tell them how to arrange the rest",
         ))
     }
 

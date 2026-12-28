@@ -37,13 +37,13 @@ fn town() -> Session {
 }
 
 impl Described for Ops {
-    const ABOUT: &'static str = "Fast live rooms, such as a game or a shared space people move around in, that run off chain on a node and settle back on chain. A room program uses it; read sessions to see what is live, and why a room somebody cannot get into has nobody leading it. A member node runs a room itself, so no program has to be placed on halo for it, and a room nobody is in is quiet: its commits stand still, and that is no fault. The sessions role: a room program declares its rooms' sessions, a member node leads one off chain from the room program's own code and commits each period's log (kept as a blob), and anyone settles a tick whose root the node forged or an input no key signed.";
+    const ABOUT: &'static str = "Fast live rooms, such as a game or a shared place people walk around in, which one of the network's computers runs beside the chain. Come here to see which are live (sessions) and why somebody can't get into one (session, then failure). The room's own program opens it, and opens it again where no computer runs it: arena's open, town's prepare. There is no op to go in; people do that on the room's screen in the app. A room nobody is in stands still, which is no fault. Guide: ## Nobody gets into a room, ## A live room in a program of your own.";
 
     fn tools() -> Vec<Tool> {
         vec![
             told(
                 "Declare",
-                "From a room's program, as itself: declare one of its rooms' session (tick length in microseconds, finalized blocks per commit), or end it with null. Declaring again keeps the session's tip.",
+                "Only a room's program sends it, as itself: open one of its rooms (tick length in microseconds, blocks between two commits, each above zero), or end it with null. Sent again it keeps the room as it stands. Where no computer runs the room and each has had its turn, it lets all of them try once more; before that it changes nothing.",
                 Op::Declare {
                     room: "field".into(),
                     declared: Some(Declared {
@@ -55,13 +55,13 @@ impl Described for Ops {
             ),
             told(
                 "Claim",
-                "A member node no forged tick barred: lead a session that has no leader, or whose leader made no commit for two commit periods.",
+                "Only a computer of the network sends it, by its node key: run a room that no computer runs, or whose leader made no commit for two commit periods. Refused for a barred key and for a room that ended.",
                 Op::Claim(town()),
                 "",
             ),
             told(
                 "Commit",
-                "The leader: commit one period's log: the code the room's program runs now, the tick range, the state it starts from (its root must be the session's tip) and each tick that took inputs, with its root after. The log is kept as a blob; returns the commit's number.",
+                "Only the computer that runs the room sends it: one period's log, with the code the room's program runs now, the ticks from..=to, the state they start from (its root is the session's tip) and each tick that took inputs, with its root after. Returns the commit's number.",
                 Op::Commit(Log {
                     session: town(),
                     code: BlobId::Sha256([0; 32]),
@@ -82,13 +82,13 @@ impl Described for Ops {
             ),
             told(
                 "Release",
-                "The leader: stop leading the session.",
+                "Only the computer that runs the room sends it: stop, so that any other may take it at once.",
                 Op::Release(town()),
                 "",
             ),
             told(
                 "Settle",
-                "Anyone: show that the tick at position of a commit runs from state to a root other than the one its node signed. The kernel replays it; a forged root voids that commit and the ones after it, to be committed again, and bars the node.",
+                "Anyone may show that a commit was forged: that its tick at position, run from state, comes to another root than its node signed. The kernel runs the tick again. If it was forged, that commit and those after it are voided, to be made again, and the node may run no room until the vote lifts that; if not, the op is refused.",
                 Op::Settle {
                     session: town(),
                     commit: 0,
@@ -99,7 +99,7 @@ impl Described for Ops {
             ),
             told(
                 "Unsigned",
-                "Anyone: show that the input at input of a commit's tick at position carries a proof its key did not make. That commit and the ones after it are voided, to be committed again, that one with only who joined and left, and the node that first wrote the input is barred, never one that had to commit it again. A voided commit still to be committed again can be shown too.",
+                "Anyone may show that an input was made up: that the one at input of a commit's tick at position carries a proof its key did not make. That commit and those after it are voided, to be made again, that one with only who came and left. The node that first wrote the input may run no room until the vote lifts that, never one that had to repeat it.",
                 Op::Unsigned {
                     session: town(),
                     commit: 0,
@@ -110,13 +110,13 @@ impl Described for Ops {
             ),
             told(
                 "Lift",
-                "The validators' vote alone: let a barred node key lead sessions again.",
+                "The validators' vote alone: let a node that was barred for a forged tick or input run rooms again.",
                 Op::Lift { node: vec![0; 32] },
                 "",
             ),
             told(
                 "Fail",
-                "The leader: stop leading a session it cannot run, saying why: the code it was to run, a reason word (code_missing, code_refused, commit_refused, history_missing, no_account, not_granted, not_started, too_large) and a sentence. Kept until the session is committed to or ends; any other member may still lead it.",
+                "Only the computer that runs the room sends it: it can't, and says why: the code it was to run, a reason (code_missing, code_refused, commit_refused, history_missing, no_account, not_granted, not_started, too_large) and a sentence. Any other may still take the room. failure answers it until the next commit.",
                 Op::Fail {
                     session: town(),
                     code: BlobId::Sha256([0; 32]),
@@ -127,7 +127,7 @@ impl Described for Ops {
             ),
             told(
                 "Checked",
-                "A validator: say it disputes no commit of the session below commits. What more than two thirds of the validators say so of is settled for good, and its log and code are let go.",
+                "Only a validator sends it: it disputes no commit of the session below commits. What more than two thirds of the validators say this of is settled for good, and its log and code are let go.",
                 Op::Checked {
                     session: town(),
                     commits: 1,
@@ -136,7 +136,7 @@ impl Described for Ops {
             ),
             told(
                 "CarryOn",
-                "The next page of what sessions' rows from earlier builds need. An upgrade starts it and sessions books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account.",
+                "Nobody has to send it: the next page of what an upgrade began over older rows, which sessions books by itself. Any account.",
                 Op::CarryOn,
                 "",
             ),
@@ -149,13 +149,13 @@ impl Described for Queries {
         vec![
             told(
                 "Session",
-                "One session's row: its declaration, leader, tip and commit count, and in redo, for each run of voided commits, the one to be committed again next, the rest of its run after it; null if it was never declared. A row with a leader, not ended, is a room that is open, and a person goes into it. While nobody is in it its leader commits nothing, so tip, commits and since stand still however long that lasts: only a room with people in it owes a commit every commit_every blocks, and a leader that is gone from an empty one is replaced once somebody comes. With no leader, Failure says why. leader is the key of the node that leads it, as valset's Members lists it, which is not the key halo lists for the same computer: looked for among halo's nodes it is not found, and that says nothing of whether the node is up.",
+                "One room, named by its program and its room; null if it was never opened. With a leader and not ended it is open, and people go in. An empty room stands still (tip, commits and since), however long, and that is no fault: only one with people in it owes a commit every commit_every blocks. Without a leader, failure says why. leader is a key of valset's members, and halo lists the same computer under another one, so not finding it there says nothing of the computer. redo names the voided commits still to be made again.",
                 Query::Session(town()),
                 "Session",
             ),
             told(
                 "Commits",
-                "Up to limit of a session's commits, from the one after after, each by its number.",
+                "Up to limit of a room's commits, from the one after after, each with its number and how it stands.",
                 Query::Commits {
                     session: town(),
                     after: None,
@@ -165,7 +165,7 @@ impl Described for Queries {
             ),
             told(
                 "Sessions",
-                "Up to limit declared sessions with their rows, in session order, from the one after after. A row's leader is the key of the node that leads it, as valset's Members lists it, which is not the key halo lists for the same computer: looked for among halo's nodes it is not found, and that says nothing of whether the node is up. A room nobody is in rests: its commits, tip and since stand still, however long that lasts, which is no fault and says nothing of whether one can get in. Failure says of a session why no node leads it, and null where nothing went wrong.",
+                "Every room that was ever opened on this network, up to limit after after, in the order of program and room, each as session answers it.",
                 Query::Sessions {
                     after: None,
                     limit: 20,
@@ -174,7 +174,7 @@ impl Described for Queries {
             ),
             told(
                 "Barred",
-                "Up to limit of the node keys barred from leading sessions, in key order, from the one after after.",
+                "Up to limit of the node keys that may run no room because one forged a tick or an input, from the one after after. The validators' vote lifts it (lift).",
                 Query::Barred {
                     after: None,
                     limit: 20,
@@ -183,7 +183,7 @@ impl Described for Queries {
             ),
             told(
                 "Failure",
-                "Why nobody leads a session: the last node's failure to run the code its program runs now; null while a node leads it or none failed. Once no member has a turn left to lead it, declaring the session again has every member try it afresh; the room's program does so as someone sends its op that opens the room.",
+                "Why no computer runs a room: the reason, a sentence and the code it was to run, as the last one that tried said it; null while one runs it, and while none has failed. Send the op that opens the room, of the room's own program, and every computer tries again once each has had its turn.",
                 Query::Failure(town()),
                 "Failure",
             ),

@@ -1,63 +1,130 @@
 # approvals
 
-The program `ducktape-industries/approvals`, which fills the `approvals` role: an account
-suggests one exact op, or several run as one, for named people to run themselves. approvals sends no op: a signer runs
-the op from their own app, signed with their own key, and records here that they did. Each
-request is its own resource, linked as `duck://<network>/@ducktape-industries/approvals/<n>`,
-so a chat message, a page or a task points at it, and the link carries the actions its reader
-may take.
+A request asks somebody to sign an op that only they can send. It holds the op itself, why it is wanted, where the wish
+came from and who is to sign; none of it changes afterwards. The signer's own app shows it and sends the op as them when
+they press Approve. approvals sends nothing and gives nobody a right.
 
-## Requests
+A request is open until its signers answered, or until its asker takes it back. One for an op ends with the first
+answer; one for the validators' vote ends as each signer has voted or as the vote passes.
 
-`Op::AskFrom { target, why, signers, from }` keeps a request and returns its number. `target` is
-`Target::Op { program, payload }`, one op of a program, `Target::Ops([{ program, payload }, ..])`,
-several ops of any programs that a signer approves once, or `Target::Vote { role, op }`, an op of
-the program bound to `role` through the validators' vote (valset `VoteSince`, a `Motion::Role` and
-the block before the one it was asked in, so a signer who approves as others' votes carry it casts none
-for it again). The ops'
-bytes are kept as asked and never change: a different op is a new request. A request for an op
-of `approvals` itself, one of several ops that names none, or one naming no signer, is refused.
+## Ask somebody to sign
 
-`AskFrom` is judged as it is asked, because whoever asks can still mend it and a signer cannot: an
-Approve on bytes nobody can read is refused to the person who pressed it. Each op must read as an op
-of the program it goes to, by the schema that program's code carries now; a vote's op goes to the
-program that fills `role`, and a role nothing fills is refused with the ones that are filled, since what
-the validators decide of their own (a member, the door, the web app, a limit) is no role's op but the
-validators program's own `Vote`, which its `Ask` asks of everyone who casts one. For the same reason
-the role of the validators themselves is refused: a `Vote` around the vote would pass and its op be
-refused. A signer must be an account somebody signs for, not a program's own, a resource's or another
-network's, nor a validator's computer, whose manager the refusal names. Every signer of a vote must
-cast one of the validators' votes (`valset_contract::voters`): the refusal names the accounts that do.
-Whether the program will take the op when it is sent is that program's to say, then. A program whose
-code carries no schema has its bytes kept as they came. A choice is not judged so, whichever op asks it:
+"Rename the harbor room" from Dana, who owns it, is Dana's to sign and yours to prepare:
+
+1. **Send the op yourself first.** What an account may do is judged only as an op is sent. It applies, and you are done,
+   or it is refused, changes nothing, and the refusal names who can sign. Harness writes the request out with that
+   refusal: fill in `why` and `from` and send it.
+
+   ```json
+   {"ask_from": {
+     "target": {"op": {"program": "ducktape-industries/chat",
+                       "payload": {"rename_channel": {"channel_id": "harbor", "name": "Harbor office"}}}},
+     "why": "The room #harbor will be called Harbor office.\nYou asked for it this morning, and a room's name is its owner's to change.\nIf you don't approve, it keeps its name.\nYou can rename it back at any time from the room's menu.",
+     "signers": [7],
+     "from": "duck://example-0a1b2c3d/@ducktape-industries/chat/harbor/42"
+   }}
+   ```
+
+2. **Give them the link where they asked.** The answer is the request's number, say 12. Post one line that mentions
+   them, says what pressing does and carries `duck://example-0a1b2c3d/@ducktape-industries/approvals/12`. Never paste
+   the op or its JSON: nobody reads it there, and the request shows it in words.
+3. **You hear how it ended by itself**, however long that takes. Ask nobody whether they have seen it.
+4. **Read that it is so before you say it is.** The answer says that the signer ran the op; the thing it changes says
+   whether it changed: the room's name, the file's owner. Then tell whoever waits.
+
+A no stands. Do not ask the same again in other words; ask what they would rather have, where they answered.
+
+## Write the why
+
+The signer has seen none of the work, and may read it on a phone between two other things. In their language, a line
+each, without numbers of accounts or policies and without markdown:
+
+1. what changes once they approve, in the words of what they will see. It heads the request everywhere, so it says
+   enough alone: "Mina can edit the berth list", never "Permission change";
+2. why it is needed, and that they asked for it, if they did;
+3. what happens if they don't approve;
+4. whether it can be undone, and how. Where it cannot, say that first among these.
+
+`from` is the link of their own message where they asked for it, else of the task or page it came from. One press on the
+request opens it, which spares you half of the explaining.
+
+## Put together what belongs together
+
+Three ops that make one change are one request, `{"ops": [{"program", "payload"}, ..]}`: one press, run in order, all of
+them kept or none. Three requests in a row for one thing teach a person to press without reading. Two things that have
+nothing to do with each other are two requests, so that a no to one costs nothing of the other.
+
+An op that waits for another program's answer, such as an egress request or a compute run, cannot run among others:
+approvals keeps such a request and it is refused only as it is approved. Ask it alone.
+
+Where you will need the same signature again and again, ask once for the right instead: ownership's `AmendItem` lets one
+account write one thing from then on, and its owner can take that back.
+
+## What only an owner of the network can sign
+
+Three kinds of op are not one person's own, and an agent can send none of them:
+
+| What | Who signs | Ask |
+| --- | --- | --- |
+| what the owners of the network decide, such as its logo or who runs an agent's conversations | anybody in the owners' group: ownership's `Owners` answers the group and `Members` who is in it | `{"op": ..}` |
+| a program under a name somebody holds, and what they wrote | whoever the refusal names; programs' `Owner` says it for a name | `{"op": ..}` |
+| an op of a program that fills a role, such as who the network's owners are | the people who manage the validators' computers, each with a vote of their own | valset asks them all at once: its guide, `## Have the validators decide something` |
+
+On a small network all three are often the one person who founded it.
+
+When something can't go on without such a signature, say so at once and in the same answer: what is missing, who gives
+it, and the link of the request that asks for it. Work that does not wait for it goes on.
+
+## Answer a request without the app
+
+A person with a terminal answers with the `ducktape` command; an agent asked to sign does the same with its tools.
+
+1. `ducktape query ducktape-industries/approvals '{"approval":{"n":12}}'` answers the target: a program and its op's
+   bytes in hex, several of those, or a role and an op.
+2. `ducktape decode <program> <hex>` prints the bytes as the op's JSON (`network_encode` with `payload` for an agent;
+   for a vote the program is the one that fills the role). What it says, and not the why, is what you agree to.
+3. `ducktape op <program> '<that JSON>' --land` runs it. A vote is `ducktape vote role <role> <file with the bytes>`.
+   Several sent one by one are not kept all or none, as the app does it.
+4. `ducktape op ducktape-industries/approvals '{"ran":{"n":12}}' --land` records it, only after it applied.
+   `{"decline":{"n":12}}` says no. Where step 3 was refused for want of somebody else's signature,
+   `{"pass_on":{"n":12,"to":[9]}}` hands the request to those the refusal names.
+
+## Find a request again
+
+`Asked { by }` lists what an account asked, `WaitingFor { signer }` what waits for somebody, `History { signer }` what
+they answered. One that is wrong or no longer needed is taken back with `Withdraw` before anybody presses it, and the
+right one asked anew. A task that depends on a request waits for its link (task's `Await`).
+
+## Links
+
+- `duck://example-0a1b2c3d/@ducktape-industries/approvals`: all that waits for the reader's signature, and what they
+  answered. For somebody with more than one waiting.
+- `duck://example-0a1b2c3d/@ducktape-industries/approvals/12`: one request, with Approve and Decline for its signer and
+  Withdraw for its asker. In a message it shows as a card with the same presses.
+
+# Inside approvals
+
+## How a request is judged
+
+`AskFrom` is judged as it is asked, because whoever asks can still mend it and a signer cannot: an Approve on bytes
+nobody can read is refused to the person who pressed it. Each op must read as an op of the program it goes to, by the
+schema that program's code carries now; a vote's op goes to the program that fills `role`, and a role nothing fills is
+refused with the ones that are filled. The role of the validators themselves is refused, since a `Vote` around the vote
+would pass and its op be refused. Every signer of a vote must cast one (`valset_contract::voters`), and the refusal names
+the accounts that do. A program whose code carries no schema has its bytes kept as they came. A choice is not judged so:
 a program words its own and says who answers it.
 
 `Target::sent` is the one place that says which program a signer sends to and the op's bytes.
 
-A signer decides on what the request says, having seen none of the work behind it, so a request says
-two things beside its op:
+A vote's op is sent as valset's `VoteSince` with a `Motion::Role` and the block before the one it was asked in, so a
+signer who approves as others' votes carry it casts none for it again.
 
-- `why`, in lines. The first is its headline (`approvals_contract::headline`), what changes once they
-  approve, and it names the request wherever one line of it is shown: a link's label and preview, a
-  list's row. The lines under it say why it is needed, what happens if they don't approve and how it
-  can be undone. A why of one line is all headline.
-- `from`, the `duck://` link of the message, task or page the request came from, on any network. The
-  request's view shows what it names and opens it, and `LinkOrigins` reads it. A `from` that is no
-  such link, or that names a program and nothing in it, is refused. approvals does not look whether
-  the thing is there.
+`from` is kept beside the request (`from/`), since a request's own row never changes shape. Requests kept from before
+have none, and neither has a program's own choice.
 
-`from` is kept beside the request (`from/`), since a request's own row never changes shape. `Ask`
-takes no `from`, so it takes a program's own choice alone, worded by the program and answered to it,
-and refuses every other target: no other request reaches a signer without saying where it came
-from. Requests kept from before have none.
-
-Whether an account's signature is the one an op takes is known only once the op is sent: nothing tries
-an op beforehand. So `AskFrom`'s description has whoever asks send the op itself first and ask whom its
-refusal names, and a signer whose own Approve is refused for want of someone else's signature hands the
-request on, `PassOn { n, to }`. It stays the same request, with the op, the why and the link it was
-asked with: those named are its signers in the passer's place, and who handed it on to whom is kept
-beside it (`passed/`) and answered by `Numbered`. Nobody who handed it on is asked again, so it goes
-round in no circle.
+A signer whose own Approve is refused for want of someone else's signature hands the request on, `PassOn { n, to }`. Who
+handed it on to whom is kept beside it (`passed/`) and answered by `Numbered`. Nobody who handed it on is asked again, so
+it goes round in no circle.
 
 An op may rename the very thing it names, and a program says what a thing is called now and not what it
 was. So a signer may record their answer with the names they read, `RanAs { n, called }`: each by its
@@ -70,6 +137,8 @@ undoes the ones before it, so the request is approved whole or not at all, and n
 be approved alone. The kernel refuses a `$bulk` step that waits on another program's answer (an
 egress request, a compute run). approvals cannot tell such an op from its bytes, so it keeps the
 request and the signer's Approve is refused: ask such an op alone.
+
+## Choices and answers
 
 A program that needs a person's yes or no on something of its own sends `Ask` with
 `Target::Choice { program, key, approve, decline }` itself, as a message it emits: `key` is its
@@ -110,42 +179,6 @@ asker checks the signer's frame before relying on it. The request's view sends t
 `Ran` as one, so there either both land or neither does. Sent apart, as the command line sends
 them, and the view where the network takes no bulk of the two, the op may run and its record never
 land: the request then stays open though the op ran.
-
-## Who may call each op
-
-- `AskFrom`: any account; the asker is the sender. Refused `invalid_input` for a `from` that links
-  nothing in a program, for bytes that are no op of the program they go to, for a role nothing fills,
-  for the validators' own role or a program that does not run, for a signer nobody signs for, and for a
-  vote's signer who casts none.
-- `Ask`: a choice alone, any other target refused `invalid_input` with the op that takes it. A
-  `Target::Choice` comes only from `program` itself, as a message it emits; refused `unauthorized`
-  from anyone else, and `wrong_state` while that program's choice `key` is open.
-- `Ran { n }`: a signer of `n` who has not answered, while `n` is open or decided; refused on a
-  choice. It stays refused for the second of two signers, and for one signer's second device,
-  because their op and its `Ran` go as one bulk and that refusal is what undoes the second op.
-- `RanAs { n, called }`: whoever may send `Ran { n }`, as they may.
-- `PassOn { n, to }`: a signer of `n` who has not answered, while `n` is open. Refused `invalid_input` on
-  a vote, which each signer casts themselves, and on a choice, whose program says who answers; for a `to`
-  that names nobody, the sender or an account nobody signs for; and `wrong_state` for one who handed `n`
-  on before.
-- `Decline { n }`: a signer of `n` who has not answered, while `n` is open; refused on a choice
-  whose program runs. On a request declined already it writes nothing and answers Ok.
-- `Decided { role, op, refused }`: the program that fills the `validators` role, as a message it
-  emits. It closes a page of requests a call and books itself for the rest.
-- `Voted { role, op, came }`: the same program. `GoesOn(call)` is `Decided` for an op whose work goes
-  on: each request then ends with that call. `Dropped { why }` says the motion can no longer pass,
-  and ends the requests every signer already answered.
-- `Settle { key, by, approved }`: only a program, as a message it emits, for a `by` among the
-  signers of its open choice `key` still to answer; with no open choice `key`, nothing and Ok.
-- `WithdrawChoice { key }`: only a program, as a message it emits; with no open choice `key`,
-  nothing and Ok.
-- `Withdraw { n }`: `n`'s asker, while `n` is open; answers already given stay. On a request taken
-  back already it writes nothing and answers Ok.
-- `CarryOn`: any account: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
-
-An answer or a take-back that comes after a request is over is refused `wrong_state` with how it
-ended: who answered it, what and at which block, that its asker took it back, or that the vote
-passed.
 
 ## What it tells
 
@@ -191,92 +224,6 @@ that vote comes to. Passing a request on says nothing: somebody is still waited 
 its owner to look, since the notices above tell whoever it concerns. `LinkEnds { paths, page }`
 (`store::ends`) answers a task that waits on a request: `Comes` while it is open, `Came` with how it
 stands after, and null for a path that names none.
-
-## Answering without the app
-
-A signer on the `ducktape` command line reads the request, reads its op, runs it, and records
-that:
-
-1. `ducktape query ducktape-industries/approvals '{"approval":{"n":<n>}}'` answers its
-   `target`: `op` names a program and its op's bytes in hex, `ops` lists several of those,
-   `vote` names a role and its op's bytes.
-2. `ducktape decode <program> <hex>` prints those bytes as the op's JSON, read by the program's
-   live schema (for a vote, the program bound to the role, which `ducktape status` lists).
-3. `ducktape op <program> '<that JSON>' --land` runs it; a vote is
-   `ducktape vote role <role> <file holding the bytes>`. The ops of `ops` run as one from the
-   request's link; sent one by one from the command line, a refused one leaves those before it.
-4. `ducktape op ducktape-industries/approvals '{"ran":{"n":<n>}}' --land` records it, or
-   `'{"decline":{"n":<n>}}'` declines it. Where step 3 was refused because the op needs someone else's
-   signature, `'{"pass_on":{"n":<n>,"to":[<account>]}}'` hands the request to the accounts the refusal
-   names.
-
-## Queries
-
-- `Approval { n }`: the request, or null.
-- `Waiting { signer, page }`: a page of the open requests a signer has not answered, oldest
-  first, from an index kept as answers come in.
-- `WaitingFor { signer, page }`: the same requests as `OpenRequest { n, asker, why, height }`,
-  without their ops, so a list of them weighs the same whatever anyone asks in one.
-- `Numbered { requests, page }`: of the requests named, each one's op or ops, the link it came from,
-  what the first signer to say so read the things its ops name as, who was asked and handed it on, and
-  the block it last moved in with that block's time, as
-  `Suggestion { n, target, from, moved, called, passed_on }`: what a list draws beside `OpenRequest` and
-  `AnsweredRequest`. A list asks it once for the requests it has not read yet, many to a question, since
-  the op and the link never change, and once more for one that was signed since, which has its `called`
-  then. `called` is empty where no signer said, and `moved` is null for a
-  request taken back or decided, whose own block no answer says, and for one that has not moved since
-  approvals began keeping that time. A number with no request is left out.
-- `Asked { by, page }`: a page of the requests an account asked, oldest first.
-- `History { signer, page }`: a page of the answers an account gave, newest first by the block
-  of the answer and then by the greater request number, each as
-  `AnsweredRequest { n, asker, why, height, answered }`: the request's number, asker and why,
-  and the block and kind of that account's own answer. It carries neither the request's op, which
-  `Numbered` reads, nor its state or other answers, which `Approval { n }` reads. A request another signer closed, or
-  its asker withdrew, before the account answered is not in it.
-- `LinkPreviews` and `LinkPreview { path, lines }`: the link contract every program shares
-  (`store::labels`, `program::preview`). A request's preview has its why's first line as title, who
-  asked it and how it stands as caption, and its op as `PreviewBody::Op { program, payload }`, which a
-  reader describes by that program's schema; several ops as `PreviewBody::Words` saying how many and
-  of which programs.
-- `LinkOrigins`: the link each of a page of requests came from, asked by their paths as
-  `LinkPreviews` is; null for one asked with no `from`.
-- `LinkStatus { path }`: how the request stands once answered, as
-  `program::preview::LinkStatus { word, tone }`: `Approved` (good) or `Declined`
-  (danger) for a request for ops or a choice, `Passed` (good) or `Refused` (danger, its op refused)
-  for a vote that passed, `Answered` (quiet) for a vote every signer answered that has not,
-  `Withdrawn` (quiet);
-  null while it is open. A reader shows it as a badge.
-- `LinkGlances`: the contract by which a program says what stands in it now for whoever reads it
-  (`store::glance`), in the few words beside its name: for the empty path, how many requests wait on the
-  reader, as `Waiting` lists them, marked due; nothing for any other path or when none waits.
-- `Panels { account, rows }`: what of it stands on a phone's home screen (attribution's "At a glance",
-  `panels.rs`), asked by the notifications role alone: how many requests wait on the account and the
-  newest of them, each with who asked and since when, opening itself. It carries no press that approves,
-  since a signer reads the op first, and one that declines (`clears`, a `Decline`), but for a choice,
-  whose no is another program's op. It is not there while none waits.
-- `Asks { account, rows }`: the same requests among what waits on the account in every program
-  (attribution's "What waits on you"), each with the whole of why it is asked: its first line as the title
-  and the rest under it. approvals registers this and its panel (`RegisterAsks`, `RegisterPanels`) as
-  this code is Set and with each request asked.
-- `Choice { program, key }`: the number of the open request in which that program asks its choice under
-  `key`; null once it is settled or withdrawn. The program's own screen of what is being decided links
-  its reader to the request by it (`crates/app/secrets-view`).
-- `LinkEnds { paths, page }`: what ends a wait on each request its paths name ("Announced", above).
-- `LinkStandings`: the contract by which a program says how what its links name stands
-  (`store::standings`), which a link's card and a thread's foot show. An open request waits on the
-  signers still to answer, as `On::Account` for one and `On::Accounts` for several; an ended one is
-  over in `LinkStatus`'s word. Its `since` is the time it was asked, last passed on, answered or withdrawn,
-  whichever came last, kept beside the request from the first op that moved it after approvals began keeping it. A request that has
-  not moved since stands as nothing. With `LinkActions` it is what lets a conversation open the
-  request's card by itself for a signer (`crates/app/conversations-view`).
-- `LinkActions { path, reader }`: what `reader` may do from the link now, as
-  `program::preview::LinkAction { label, sends }`, the ops a reader sends in order, each once
-  the one before it applied. For a signer still to answer an open request: Approve, which sends
-  the request's op to its program and then `Ran { n }` here, and Decline; for several ops, Approve
-  sends one op of `$bulk` whose steps are those ops and then `Ran { n }`; for a choice, Approve sends
-  its `approve` op and Decline its `decline` op, to its program alone, which settles it, or Decline
-  alone, recorded here, once that program no longer runs. Withdraw for its
-  asker while open. None otherwise.
 
 ## View
 

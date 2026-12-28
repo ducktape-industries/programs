@@ -138,12 +138,12 @@ pub(super) fn our_halo(ctx: &QueryCtx) -> Result<Vec<u8>, Error> {
     let named = hosts::named(ctx)?.iter().any(|halo| halo.key == key);
     if !named {
         return Err(unauthorized(
-            "only a halo this network names in Halos fetches and serves blobs over links",
+            "only a computer that carries this network's links does this, and Halos doesn't name this one",
         ));
     }
     if !hosts::runs(ctx, &key)? {
         return Err(unauthorized(
-            "this halo is named in Halos and runs crosspond no more, so it speaks for this network no more",
+            "this computer is named in Halos and runs crosspond no more, so it carries nothing: its owner places it there again with halo's PlaceOn",
         ));
     }
     Ok(key)

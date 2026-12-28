@@ -22,12 +22,16 @@ pub(crate) fn find() -> Op {
         candidate.into()
     };
     let ask = Search {
-        question: "which task moves the rank service onto halo?".into(),
+        question: "What was decided about the roof of the shed?".into(),
         limit: 5,
         ranker: None,
         items: vec![
-            item(928, "Halo final state", "the last slot moved today"),
-            item(938, "rank extension", "scores on the node"),
+            item(
+                41,
+                "Shed: which roof",
+                "Took the steel sheets, Ben orders them",
+            ),
+            item(58, "Paint the fence", "waiting for dry weather"),
         ],
     };
     Op::Find {
@@ -57,7 +61,7 @@ pub(crate) fn expire() -> Op {
 pub(crate) fn add() -> Op {
     let service = Service {
         wire: Wire::Jev,
-        url: "https://jev.example/v1/systemone".into(),
+        url: "https://api.typesafe.ai/v1/systemone".into(),
         model: "jev-latest".into(),
         sealed: Vec::new(),
     };

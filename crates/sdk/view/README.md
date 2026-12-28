@@ -2137,7 +2137,7 @@ eased curve would paint the pane at the display's rate until the ground is gone,
 A turn stays with its row until more rows come, because a frame without it would cut the entrance
 short. A row that keeps itself with `cx.memo` holds its turn in its `deps`. Only a node with an `id`
 is followed from frame to frame, and it is followed within its row of a `list`: the rows themselves
-do not slide. A page's to-dos do by being set back within their rows first (`crates/app/pages/README.md`,
+do not slide. A page's to-dos do by being set back within their rows first (`crates/app/pages-view/README.md`,
 "What a tick does"). A sensor stands around a sliding row and not in it: it is told the row's new
 place once instead of every frame on the way. A row scrolled out of view is told nothing more, so of
 two rows last told one place, `CarriedRows` takes the one told later to be there.

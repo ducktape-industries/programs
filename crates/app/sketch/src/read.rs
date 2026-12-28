@@ -12,9 +12,11 @@ pub(crate) fn board(ctx: &QueryCtx, id: u64) -> Result<Board, Error> {
     })
 }
 pub(crate) fn change(ctx: &QueryCtx, id: u64, number: u64) -> Result<Change, Error> {
-    CHANGES
-        .get(ctx, &(id, number))?
-        .ok_or_else(|| not_found(format!("sketch {id} has no change {number}")))
+    CHANGES.get(ctx, &(id, number))?.ok_or_else(|| {
+        not_found(format!(
+            "sketch {id} has no change {number}: Changes lists the ones it has"
+        ))
+    })
 }
 pub(crate) fn delta(ctx: &QueryCtx, id: u64, n: u64, index: u64) -> Result<Delta, Error> {
     DELTAS.get(ctx, &(id, n, index))?.ok_or_else(|| {
@@ -259,7 +261,9 @@ pub(crate) fn query(ctx: &QueryCtx, q: Query) -> Result<Reply, Error> {
             page,
         } => {
             let points = INK.get(ctx, &(board, object))?.ok_or_else(|| {
-                not_found(format!("object {object} of sketch {board} is no stroke"))
+                not_found(format!(
+                    "object {object} of sketch {board} is no stroke, so it has no points: Objects answers what it is"
+                ))
             })?;
             Reply::Points(
                 page.listing(ctx, INK.key(&(board, object)))?

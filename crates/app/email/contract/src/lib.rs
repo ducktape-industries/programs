@@ -142,49 +142,49 @@ impl Thread {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Email inside the network: addresses on a domain of the network's own, such as support@example.org, whose mail its readers read and answer together. Use it to open an address and say who reads it, to see what mail came to one, when and how an answer went out, and to connect a domain. The mails themselves are sealed: only the devices of an address's readers open them, so an agent sees who reads an address and that a mail came or an answer went, never what one says. Asked to help with a mail, have a reader copy what matters into the conversation. A carrier, a mail server outside, seals each mail as it arrives and hands it over at this program's halo door, and takes each letter there to send it. Each address has a conversation at mailbox/<n>, sealed to its readers, through which its key reaches their devices. Its guide has the steps: ## Connect a domain, and ## A client of a mailbox to read and answer without the app."
+    "Email inside the network: addresses such as support@example.org that several people read and answer together, in the app's Email or at a terminal. Use it to open an address and say who reads it, to connect a domain, and to find out why a mail did not come or whether an answer went out. Every mail is sealed to its readers' devices, so an agent can't read or send one: to help, have a reader copy what matters into your conversation and draft the answer there (## Help with a mail). Only people read an address, never an agent, and it takes the network's owners to open one."
 )]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Say which carrier brings a domain's mail in and takes its letters out: the egress service that reaches it (register its address there first), and the two public keys it printed when it was set up, signs (Ed25519) and opens (X-Wing). A domain connected already takes the new one in place: a letter still waiting was sealed to the old keys, so it comes back as not sent and its writer sends it again. A member of the network's owners group.", example = examples::connect)]
+    #[tool_op(ends = at_once, description = "Say which carrier brings a domain's mail in and takes its letters out: `service` is the egress service that reaches it, registered first, `signs` and `opens` the two public keys the carrier shows once it is up. From a member of the network's owners group. Again changes the carrier in place, and letters still waiting come back as not sent, for their writer to send again. The guide's ## Connect a domain has the steps before and after.", example = examples::connect)]
     Connect { carrier: Carrier },
-    #[tool_op(ends = at_once, description = "Open an address on a connected domain and name the people who read it and answer from it. Each is a person: a sealed mailbox has no agent among its readers. Mail comes in once a device of one of them has made its key: the app does it as they open Email, and the command ducktape-sealed mail keys at a terminal. Returns the mailbox's number. A member of the network's owners group.", returns = u64, example = examples::open)]
+    #[tool_op(ends = at_once, description = "Open an address on a connected domain and name who reads it and answers from it: people alone, since an address no agent can read is the point. From a member of the network's owners group. Answers its number. It takes mail once a device of one of its readers has made its key, which the app does as they open Email and `ducktape-sealed mail keys` at a terminal, so tell them to. Refused where the domain has no carrier (Connect) or the address is open already (AtAddress).", returns = u64, example = examples::open)]
     Open {
         address: String,
         readers: Vec<AccountNumber>,
     },
-    #[tool_op(ends = at_once, description = "Say who reads a mailbox from now on, the whole list. Whoever joins reads everything that came before too. Whoever leaves opens nothing that comes after, so mail waits at its sender's server until a device of a reader who stays has made the next key, the same way as the first. A member of the network's owners group.", example = examples::set_readers)]
+    #[tool_op(ends = at_once, description = "Say who reads an address from now on, the whole list, so name those who stay too. Whoever joins reads all that came before. Whoever leaves opens nothing new, and mail waits outside until a device of one who stays has made the next key, the same way as the first. From a member of the network's owners group.", example = examples::set_readers)]
     SetReaders {
         mailbox: MailboxId,
         readers: Vec<AccountNumber>,
     },
-    #[tool_op(ends = at_once, description = "What a reader's device sends by itself: the key the mailbox's mail is sealed to, naming the message (its seq) of the mailbox's conversation that holds the secret half and every earlier one, posted by the same reader at the group's current epoch. The key that stands may be named again with a newer message, which is how a device that joined reads it, until somebody or some device that held it left: then only another key is taken. The first for an epoch stands. A reader of the mailbox.", example = examples::set_key)]
+    #[tool_op(ends = at_once, description = "From a reader's app, by itself: the key mail to this address is sealed to, and the message of the address's conversation that carries its secret half to the readers' devices. Refused with what the app has to do first.", example = examples::set_key)]
     SetKey {
         mailbox: MailboxId,
         public: Vec<u8>,
         post: u64,
     },
-    #[tool_op(ends = at_once, description = "What a carrier says, under its signature: a mail that came, a letter it takes to send, or what became of one. A mail already kept, a deleted one too, writes nothing. Refused while the mailbox's key is not the one the mail is sealed to, which the carrier passes on to the sending server as a temporary error. Any account, or a node an account claimed, delivers it: the signature is what counts.", example = examples::said)]
+    #[tool_op(ends = at_once, description = "From a carrier, delivered by any account: a mail that came, a letter it takes, or what became of one, under the carrier's signature. One kept already writes nothing. Refused while the mailbox takes no mail, and the mail then waits at its sender.", example = examples::said)]
     Said { signed: Signed },
-    #[tool_op(ends = at_once, description = "Send a letter from a mailbox, in a thread of it or as a new one (thread null), sealed on the writer's device to the mailbox's key and to the carrier's. The same letter (its sealed id) sent twice is one. Returns its number: Mail answers how far it got. A reader of the mailbox.", returns = u64, example = examples::send)]
+    #[tool_op(ends = at_once, description = "From a reader's app: send a letter, in a thread or as a new one with thread null, sealed on the device it was written on. Answers its number; Mail says how far it got. No agent can send one: give a reader the words and the link of the thread.", returns = u64, example = examples::send)]
     Send {
         mailbox: MailboxId,
         thread: Option<ThreadId>,
         sealed: Sealed,
         to_carrier: Vec<u8>,
     },
-    #[tool_op(ends = at_once, description = "Send a letter on its way once more, one that has not gone out as far as is known, its content key wrapped to the keys the domain's carrier holds now. One whose carrier took it and never said what became of it may reach its reader twice. A reader of the mailbox.", example = examples::send_again)]
+    #[tool_op(ends = at_once, description = "From a reader's app: send a letter that has not gone out once more. One whose standing is `unknown` may reach its reader twice.", example = examples::send_again)]
     SendAgain { mail: MailId, to_carrier: Vec<u8> },
-    #[tool_op(ends = at_once, description = "Put a thread in the archive, for every reader of its mailbox, or bring it back. The next mail in it brings it back too. A reader of the mailbox.", example = examples::archive)]
+    #[tool_op(ends = at_once, description = "From a reader: put a thread away for every reader of the address, or bring it back. The next mail in it brings it back too.", example = examples::archive)]
     Archive { thread: ThreadId, archived: bool },
-    #[tool_op(ends = at_once, description = "Delete a thread and every mail in it, for every reader of its mailbox and for good. A reader of the mailbox.", example = examples::delete)]
+    #[tool_op(ends = at_once, description = "From a reader: delete a thread and all its mail, for every reader and for good.", example = examples::delete)]
     Delete { thread: ThreadId },
-    #[tool_op(ends = at_once, description = "Say how far you have seen a thread: up to mail. A reader of the mailbox, for itself.", example = examples::seen)]
+    #[tool_op(ends = at_once, description = "From a reader, for itself: it saw a thread up to this mail.", example = examples::seen)]
     Seen { thread: ThreadId, mail: MailId },
-    #[tool_op(ends = at_once, description = "The program's own run, a block after a letter is sent: it tells the carrier through egress that the letter waits, and notes a carrier it could not reach. Only this program sends it.", example = examples::wake)]
+    #[tool_op(ends = at_once, description = "From this program's own booked run alone: tell the carrier that a letter waits.", example = examples::wake)]
     Wake { mail: MailId, attempt: u32 },
-    #[tool_op(ends = at_once, description = "Open the halo lane this program's door answers on, unless halo lists it already. The program opens it as it starts, and a node that places it sends this as it loads where halo lists none. Any account, or a node an account claimed.", example = examples::open_lanes)]
+    #[tool_op(ends = at_once, description = "From the program itself as it starts: open the door carriers come to, where halo doesn't list it yet. Anyone may send it.", example = examples::open_lanes)]
     OpenLanes,
-    #[tool_op(ends = at_once, description = "The next page of what an op left to later runs: the mails of a long thread somebody deleted, and the notices that stood on an address as somebody left it. The program books each run itself, in the network's line of work nobody waits for. Any account, or a node an account claimed.", example = examples::carry_on)]
+    #[tool_op(ends = at_once, description = "From the program's own runs: clear the next page of what a deleted thread or a reader who left leaves behind. Anyone may send it; nobody has to.", example = examples::carry_on)]
     CarryOn,
 }
 
@@ -202,22 +202,22 @@ pub enum Op {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Carriers(PageResponse<Open<Carrier>>))]
-    #[tool_query(description = "The connected domains and their carriers, by domain, a page at a time.", example = examples::carriers)]
+    #[tool_query(description = "The domains connected here and what carries the mail of each, a page at a time. Empty where none is: ## Connect a domain.", example = examples::carriers)]
     Carriers { page: PageRequest },
     #[ask(Reply::Mailboxes(PageResponse<Open<Mailbox>>))]
-    #[tool_query(description = "The mailboxes an account reads, or with reader null every mailbox, by number, a page at a time.", example = examples::mailboxes)]
+    #[tool_query(description = "The addresses here, by number, a page at a time: those one account reads, or every one with reader null. Each with its readers and whether it takes mail now.", example = examples::mailboxes)]
     Mailboxes {
         reader: Option<AccountNumber>,
         page: PageRequest,
     },
     #[ask(Reply::Mailbox(Option<Open<Mailbox>>))]
-    #[tool_query(description = "One mailbox by number: its address, its readers, its key and whether it takes mail now; null for none.", example = examples::mailbox)]
+    #[tool_query(description = "One address by number: who reads it, and `taking`: `mail` where it takes mail, `not_yet` before any reader opened Email, `new_key_owed` after somebody left and until a reader who stays opens it. Null for none.", example = examples::mailbox)]
     Mailbox { mailbox: MailboxId },
     #[ask(Reply::Mailbox(Option<Open<Mailbox>>))]
-    #[tool_query(description = "The mailbox of an address, in any case; null for none.", example = examples::at_address)]
+    #[tool_query(description = "The mailbox of an address, in any case; null where nobody opened it.", example = examples::at_address)]
     AtAddress { address: String },
     #[ask(Reply::Threads(PageResponse<Open<Thread>>))]
-    #[tool_query(description = "A mailbox's threads, the one with the newest mail first, a page at a time: those in the inbox, or those archived. Each carries its newest mail, sealed, and how far reader has seen it.", example = examples::threads)]
+    #[tool_query(description = "The threads of an address, newest mail first, a page at a time, in the inbox or in the archive: when, how many, and how far reader has seen each. What they say is sealed, subject and all.", example = examples::threads)]
     Threads {
         mailbox: MailboxId,
         archived: bool,
@@ -225,42 +225,42 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Thread(Option<Open<Thread>>))]
-    #[tool_query(description = "One thread by number, as Threads lists it for reader; null for none, or a deleted one.", example = examples::thread)]
+    #[tool_query(description = "One thread by number, as Threads shows it to reader; null for none, or a deleted one.", example = examples::thread)]
     Thread {
         thread: ThreadId,
         reader: AccountNumber,
     },
     #[ask(Reply::Mails(PageResponse<Open<Mail>>))]
-    #[tool_query(description = "The mails of a thread, oldest first, a page at a time: when each came or was sent and by whom, how far a letter got, and its sealed envelope. blob.get reads the parts of its body, which only a reader's device opens.", example = examples::mails)]
+    #[tool_query(description = "The mails of a thread, oldest first, a page at a time: when each came or who wrote it, and how far a letter got. What they say stays sealed for the readers' devices.", example = examples::mails)]
     Mails { thread: ThreadId, page: PageRequest },
     #[ask(Reply::Mail(Option<Open<Mail>>))]
-    #[tool_query(description = "One mail by number; null for none, or a deleted one.", example = examples::mail)]
+    #[tool_query(description = "One mail by number, and for a letter how far it got (the guide's ## When mail does not come, or a letter does not go); null for none, or a deleted one.", example = examples::mail)]
     Mail { mail: MailId },
     #[ask(Reply::Wanted(bool))]
-    #[tool_query(description = "For the door, before it puts a body or an op on the network: whether Said with this statement would write something, false for a mail kept already. Refused with the reason Said would give: a statement its carrier did not sign, a mailbox that takes no mail now, a letter that waits for no carrier at that attempt.", example = examples::wanted)]
+    #[tool_query(description = "For the door: whether this statement of a carrier would write anything, or the reason Said would refuse it.", example = examples::wanted)]
     Wanted { signed: Signed },
     #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
-    #[tool_query(description = "For conversations: a mailbox's conversation is kept to its readers.", example = examples::discussable)]
+    #[tool_query(description = "For conversations: whether an address has a conversation, which is its readers' alone.", example = examples::discussable)]
     Discussable { kind: String, id: String },
     #[ask(Reply::MayPost(bool))]
-    #[tool_query(description = "For conversations: whether a sender may post in a mailbox's conversation, which its readers alone may.", example = examples::may_post)]
+    #[tool_query(description = "For conversations: whether an account may post in an address's conversation.", example = examples::may_post)]
     MayPost {
         kind: String,
         id: String,
         sender: Principal,
     },
     #[ask(Reply::Members(Vec<AccountNumber>))]
-    #[tool_query(description = "For conversations: which of accounts read a mailbox.", example = examples::members)]
+    #[tool_query(description = "For conversations: which of these accounts read an address.", example = examples::members)]
     Members {
         kind: String,
         id: String,
         accounts: Vec<AccountNumber>,
     },
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
-    #[tool_query(description = "For conversations: what a mailbox's conversation is called, its address, and its link path.", example = examples::label)]
+    #[tool_query(description = "For conversations: an address's conversation goes by the address.", example = examples::label)]
     Label { kind: String, id: String },
     #[ask(Reply::Words(Option<notifications_contract::Words>))]
-    #[tool_query(description = "For the notifications role: a new mail's notice, which names the address alone, since nobody but its readers' devices can say more.", example = examples::words)]
+    #[tool_query(description = "For the notifications role alone: a new mail's notice, which can name only the address.", example = examples::words)]
     Words {
         change: Box<notifications_contract::Reported>,
     },

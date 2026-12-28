@@ -1,19 +1,18 @@
 //! Setting up the team a new network starts with, on one whose harness runs no agent: what its
 //! members answer with, picked as any agent's is, then starting-team's plan as one `op.bulk` the
 //! reader confirms once, and chief told once it has landed, in the language the reader reads.
-use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use harness_contract::Thinking;
 use model_wire::naming;
 use serde::{Deserialize, Serialize};
-use starting_team::{Model, Node, Reader, Setting};
+use starting_team::{Model, Reader};
 use view::methods::{BlobBody, BulkFill, BulkStep, NewBlob, PutBlobs, decode};
 use view::prelude::*;
 
 use crate::sends::{self, Sent, Undone};
 use crate::ui::model_pick::{Picked, newest};
-use crate::{Agents, Screen, read, words};
+use crate::{Agents, Screen};
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -54,29 +53,8 @@ fn said(refusal: Error) -> String {
     design::sentence(&refusal)
 }
 
-async fn nodes(host: &Host) -> Result<Vec<Node>, Error> {
-    let held = read::held_accounts(host).await?.into_iter();
-    let keys: BTreeSet<Vec<u8>> = held.map(|held| held.account.node).collect();
-    let node = |key| Node {
-        key,
-        reads: None,
-        workspace: false,
-    };
-    Ok(keys.into_iter().map(node).collect())
-}
-
-struct Asked {
-    network: String,
-    model: Model,
-}
-
-async fn bundle(host: &Host, asked: Asked) -> Result<Vec<BulkStep>, String> {
-    let setting = Setting {
-        network: &asked.network,
-        model: &asked.model,
-        nodes: &nodes(host).await.map_err(said)?,
-    };
-    let plan = starting_team::plan(&Network(host), &setting).await?;
+async fn bundle(host: &Host, model: &Model) -> Result<Vec<BulkStep>, String> {
+    let plan = starting_team::plan(&Network(host), model).await?;
     let blobs = starting_team::chunks(&plan.files)
         .into_iter()
         .map(|bytes| NewBlob {
@@ -104,8 +82,8 @@ fn sent(step: abi::bulk::Step) -> BulkStep {
 
 type Made = Vec<(&'static str, u64)>;
 
-async fn set_up(host: &Host, asked: Asked) -> Result<Made, Undone> {
-    let steps = bundle(host, asked).await?;
+async fn set_up(host: &Host, model: Model) -> Result<Made, Undone> {
+    let steps = bundle(host, &model).await?;
     let outputs = sends::output(
         sends::steps(host, steps).await,
         say!(look_for_chief_among_agents),
@@ -176,13 +154,10 @@ impl Agents {
         if set_up_meanwhile {
             return self.go(Screen::List, cx);
         }
-        let asked = Asked {
-            network: words::network(&self.chain).to_owned(),
-            model: Model {
-                provider,
-                id,
-                thinking: self.team.thinking,
-            },
+        let model = Model {
+            provider,
+            id,
+            thinking: self.team.thinking,
         };
         self.team.problem = None;
         let sent = Rc::new(Sent {
@@ -192,7 +167,7 @@ impl Agents {
         });
         self.team.sending = Some(sent.clone());
         let host = cx.host();
-        let work = async move { set_up(&host, asked).await };
+        let work = async move { set_up(&host, model).await };
         cx.hear(work, move |view, made, cx| {
             view.team_answered(&sent, made, founder, cx);
         })

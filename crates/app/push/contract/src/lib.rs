@@ -32,7 +32,7 @@ pub const BATCH_HEADER: &str = "push-batch";
 
 const SENDER_QUERY: u8 = 1;
 const AUTHORITY_REPLY: u8 = 1;
-const ADDRESS: &str = "@ducktape-industries/task/1961";
+const ADDRESS: &str = "@ducktape-industries/task/12";
 
 pub type Key = [u8; 32];
 
@@ -194,49 +194,49 @@ pub fn read_header(value: &str) -> Option<Signed> {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Described,
 )]
 #[tool_about(
-    "How a network's notices and calls reach a phone or browser whose app is closed. Read Routed when someone asks why their phone stays quiet: null means this network has no push yet, and SetRoute gives it one, by the validators' vote or the holder of this program's name. It holds the network's route (the key of the node that sends, and the app publisher's relay, trusted over a crosspond link or here) and each device's sealed enrollment, and its placement on the sending node wakes one device of an account for each notice the notifications role rings or alerts, and again when that notice is over. Where another of the account's devices is up, an alert waits a minute for its person to see it there first, and goes to no phone if they did. A device also raises a card of one thing (a task, a call) to its lock screen, and the placement moves it as that thing's program announces that it moved on, until it is over. Neither the relay nor the chain reads what a notice or a card says."
+    "Gets this network's notices and calls to phones and browsers whose app is closed, and moves the cards people keep on their lock screen. Use it when someone asks why their phone stays quiet (## When a phone stays quiet) and to turn phone notices on: Routed answers null while this network wakes no phone, and SetRoute changes that (## Turn phone notices on). Nothing is sent to a person from here: which acts ring, and how to reach someone who is away, is attribution's. Neither the chain nor the relay that wakes the phone can read what a notice says."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Only a verified peer push role, delivered through crosspond, can set or revoke its sending key.", example = delegated_example)]
+    #[tool_op(ends = at_once, description = "From a linked network's push program alone, over crosspond: the key that sends for that network, null to take it back.", example = delegated_example)]
     Delegated { key: Option<Key> } = 1,
-    #[tool_op(ends = at_once, description = "The device signing this frame removes its own registration and every card it raised.", example = unregister_example)]
+    #[tool_op(ends = at_once, description = "From a device, for itself: wake it no more, and take down every card it raised.", example = unregister_example)]
     Unregister = 3,
-    #[tool_op(ends = at_once, description = "Give this network its push sender, so notices reach phones and browsers: the validators' vote or the holder of this program's name sets the route. key is the node key of the node this program is placed on, which signs every batch and reads what each notice says to write its letter, all but a message said sealed, so name a node that may read them. relay is the app publisher's relay: at where it is reached (its https URL, asked through egress's http, or the name of an egress service on this network whose base is that URL), key the key devices seal their provider tokens to, web the key a browser subscribes with (null where it reaches no browser). link is the crosspond link to the network that keeps the sending keys this relay trusts, or null where this network keeps them itself; a network that already sends through a relay answers its relay in Routed, so read it from the network you link to; an at that is a name there is that network's own, and its URL is the base its egress answers in Endpoint. Null clears the route and stops push here. Returns the status of any revocation and the crosspond sequence of a new grant, not delivery receipts.", returns = Update, example = set_route_example)]
+    #[tool_op(ends = at_once, description = "Turn phone notices on for this network, or off with null: whose computer sends, and through which relay. key is the node key of the computer this program is placed on; it reads what each notice says to seal it for the phone, so name one that may read here. relay is copied from the Routed of a network that already sends through it, but for at: that is the relay's https address, or the name of an egress service of this network with that base, and a name another network gives there is its own, whose address is the base its egress answers in Endpoint. link is this network's link to the one that keeps the relay's sending keys, null on that one itself. By the validators' vote or the holder of this program's name, so ask them through approvals. Refused over a link that is closed. Answers the numbers of the packets sent over the link, not that they arrived; the guide's ## Turn phone notices on has the steps and how to see it works.", returns = Update, example = set_route_example)]
     SetRoute { route: Option<Routed> } = 5,
-    #[tool_op(ends = at_once, description = "A device key signs its own fresh enrollment, sealed to this network's sender: how to wake it, and the key its letters are sealed to. The seal replaces its previous one.", example = enroll_example)]
+    #[tool_op(ends = at_once, description = "From a phone or a browser, for itself, as the app opens there: how to wake it, sealed to the sending computer. Again replaces it. Nobody sends it for a person: they open the app on that device and allow notifications.", example = enroll_example)]
     Enroll {
         sender: Key,
         sealed: Sealed<Open<Enrollment>>,
     },
-    #[tool_op(ends = at_once, description = "A device key puts a card of the thing at address (a duck:// path without the network, like @ducktape-industries/task/1961) on its own lock screen: asks is how that thing's program is asked its progress, the tags its link_progress query and that query's reply open with (network_encode shows the first byte of the query), and sealed is the card's enrollment, sealed to this network's sender. From here the card moves each time the program announces at address, and goes once the thing is over, or once nothing can be sent to it any more. Raising it again replaces its seal. Refused where the program answers no progress that anyone may read, or answers that it is over.", example = raise_example)]
+    #[tool_op(ends = at_once, description = "From a phone, for itself: put a card of the thing at address (a duck:// path without the network, such as @ducktape-industries/task/12) on its lock screen, which its person does in the app. asks is how that thing's program is asked how far along it is, the first bytes of its link_progress query and of the reply; sealed is where the card is sent, sealed to the sending computer. The card moves by itself each time the program announces at address, and goes when the thing is over. Again replaces it. Refused where that program answers no progress anyone may read there, or that it is over.", example = raise_example)]
     RaiseCard {
         address: String,
         asks: ProgressAsk,
         sender: Key,
         sealed: Sealed<Open<Enrollment>>,
     },
-    #[tool_op(ends = at_once, description = "The device signing this frame took down its card of address, as Cards answers it: nothing is sent to it any more.", example = lower_example)]
+    #[tool_op(ends = at_once, description = "From a phone, for itself: the card of address was taken down, so send it nothing more.", example = lower_example)]
     LowerCard { address: String },
-    #[tool_op(ends = at_once, description = "From the program at the subscriptions role: something happened at an address a card shows, so the sender moves the cards of that address. Not for people or agents.", example = announced_example)]
+    #[tool_op(ends = at_once, description = "From the program at the subscriptions role alone: something happened at an address a card shows.", example = announced_example)]
     Announced(Announcement),
-    #[tool_op(ends = at_once, description = "The sending node names the cards it can send nothing to: raised to another sender or by a key whose membership moved since, or under a seal that does not open or a key nothing seals to. Each is dropped, unless it was raised again since, and its device raises it anew when it sees it gone. Only a frame signed by the route's sending key.", example = drop_example)]
+    #[tool_op(ends = at_once, description = "From the sending computer alone: these cards can be sent nothing, so drop each that was not raised again since.", example = drop_example)]
     DropCards { cards: Vec<Retired> },
-    #[tool_op(ends = at_once, description = "The sending node names the devices whose enrollment it cannot read: sealed in a shape an older app wrote, to another key, or as another device's. Each is dropped, unless it enrolled again since, and its app enrolls it anew when it sees it gone. Only a frame signed by the route's sending key.", example = drop_devices_example)]
+    #[tool_op(ends = at_once, description = "From the sending computer alone: the enrollments of these devices can't be read, so drop each that did not enroll again since.", example = drop_devices_example)]
     DropDevices { devices: Vec<Retired> },
-    #[tool_op(ends = at_once, description = "A device key says which notices its person saw on it: the numbers of their changes at the notifications role, as a Saw sealed to this network's sender, which reads a page of them (100) from one op and passes over the rest. One that still waits goes to no phone, and one that went is taken down there. It is kept until the sender took it in. Ask SeenTo first: where that answers null nothing is kept, since no other device of the account is woken.", example = seen_example)]
+    #[tool_op(ends = at_once, description = "From a device, for itself: its person saw these notices there, sealed to the sending computer. One that still waited goes to no phone, and one that went is taken down there. Up to 100 are read from one op. Ask SeenTo first: null means that nobody needs telling.", example = seen_example)]
     Seen {
         sender: Key,
         sealed: Sealed<Open<Saw>>,
     },
-    #[tool_op(ends = at_once, description = "The sending node took in what these devices said was seen, so it is kept no more. Only a frame signed by the route's sending key.", example = drop_seen_example)]
+    #[tool_op(ends = at_once, description = "From the sending computer alone: what these devices said was seen is taken in.", example = drop_seen_example)]
     DropSeen { seen: Vec<SeenAt> },
-    #[tool_op(ends = at_once, description = "The sending node keeps back alerts to accounts another of whose devices is up: a minute on, this program's own scheduled run says with Waited that each account's alerts up to a change waited long enough. Only a frame signed by the route's sending key.", example = wait_example)]
+    #[tool_op(ends = at_once, description = "From the sending computer alone: keep these alerts back a minute, since another device of the account is up and its person may see them there.", example = wait_example)]
     Wait { waits: Vec<Waiting> },
-    #[tool_op(ends = at_once, description = "What Wait booked: these alerts waited long enough, so the sender sends the ones nobody saw. This program's own scheduled run alone.", example = waited_example)]
+    #[tool_op(ends = at_once, description = "From this program's own booked run alone: the minute Wait asked for is over.", example = waited_example)]
     Waited { waits: Vec<Waiting> },
-    #[tool_op(ends = at_once, description = "The sending node hands the relay a batch: its signed header, the body itself (the wakes, encoded, as the header's digest binds them) and, in the body's order, the registration each wake was built from. Push posts the body through egress to the route's relay with the header in `push-batch` and removes each registration or card whose wake the relay's receipt calls gone, unless it was replaced since. Only a frame signed by the route's sending key.", example = send_batch_example)]
+    #[tool_op(ends = at_once, description = "From the sending computer alone: a signed batch of wakes, which is posted to the relay through egress. An enrollment or a card the relay calls gone is dropped, unless it was replaced since.", example = send_batch_example)]
     SendBatch {
         signed: Signed,
         body: Vec<u8>,
@@ -260,38 +260,38 @@ pub enum Op {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Authority(Option<Authority>))]
-    #[tool_query(description = "The effective sender and path here, for an open peer link or null for local delivery. Null answer means no permission.", example = sender_example)]
+    #[tool_query(description = "Which key sends for a linked network, or for this one where link is null, as a relay asks it; null for none.", example = sender_example)]
     Sender { link: Option<LinkId> } = 1,
     #[ask(Reply::Authority(Option<Authority>))]
-    #[tool_query(description = "The path and key the home sender signs with, or null if there is no active route.", example = outbound_example)]
+    #[tool_query(description = "The key this network sends with and the way to its relay. Null while phone notices are off, and also while the link they go over is closed: Routed tells the two apart.", example = outbound_example)]
     Outbound,
     #[ask(Reply::Devices(PageResponse<Device>))]
-    #[tool_query(description = "A page of the account's sealed registrations still active for the home sender. Follow next even after an empty page.", example = devices_example)]
+    #[tool_query(description = "An account's phones and browsers that can be woken now, by key, a page at a time; what each sealed stays sealed. Empty for somebody who never opened the app on a phone here, nor allowed notifications in a browser: they see their notices when they next open it. A page may be empty and still have next.", example = devices_example)]
     Devices { account: u64, page: PageRequest },
     #[ask(Reply::Registration(Option<Registration>))]
-    #[tool_query(description = "Kept for apps built before Registered, which answers the same and is the one to read.", example = registration_example)]
+    #[tool_query(description = "Kept for apps from before Registered, which answers the same and is the one to read.", example = registration_example)]
     Registration { account: u64, key: Vec<u8> },
     #[ask(Reply::Routed(Option<Open<Routed>>))]
-    #[tool_query(description = "This network's push route: the link its sender is trusted over, its sending key, and the relay's address, seal key and web push key. Null while no notice can reach a phone here, until SetRoute.", example = routed_example)]
+    #[tool_query(description = "Whether phone notices are on, and how: the sending computer's key, the relay, the link to its network. Null means that no phone here is woken until SetRoute.", example = routed_example)]
     Routed,
     #[ask(Reply::Registered(Option<Open<Registration>>))]
-    #[tool_query(description = "One device key's sealed registration on an account as it is kept, or null. A device reads its own to see whether its enrollment still stands: null once the sender retired it, and another sender or generation than the current ones once the route or the key's membership moved.", example = registered_example)]
+    #[tool_query(description = "One device's own enrollment, or null. An app reads it to see whether to enroll again: null, or another sender or generation than now, says yes.", example = registered_example)]
     Registered { account: u64, key: Vec<u8> },
     #[ask(Reply::Cards(PageResponse<Open<Card>>))]
-    #[tool_query(description = "The cards one device key raised on an account, by address. stands is false once the route's sender or the key's membership moved, and then the device raises the card again.", example = cards_example)]
+    #[tool_query(description = "The cards one device has on its lock screen, by address. stands false says that nothing moves one any more, and its device raises it again.", example = cards_example)]
     Cards {
         account: u64,
         key: Vec<u8>,
         page: PageRequest,
     },
     #[ask(Reply::Cards(PageResponse<Open<Card>>))]
-    #[tool_query(description = "The cards that show the thing at address (a duck:// path without the network), every device's.", example = cards_at_example)]
+    #[tool_query(description = "Every device's card of the thing at address, a duck:// path without the network.", example = cards_at_example)]
     CardsAt { address: String, page: PageRequest },
     #[ask(Reply::SeenTo(Option<Key>))]
-    #[tool_query(description = "The key one device of an account seals a Seen to, this network's sending key, while another of the account's devices is registered with it. Null where none is, and then nobody is to be told what was seen on this one.", example = seen_to_example)]
+    #[tool_query(description = "The key a device seals a Seen to, or null where no other device of the account would be told.", example = seen_to_example)]
     SeenTo { account: u64, key: Vec<u8> },
     #[ask(Reply::Says(Option<Open<Says>>))]
-    #[tool_query(description = "What the notice of one change at the notifications role says: the notice, its words and what it is made of as that role's Told answers them, and the name, picture and kind of the account that said it. The sender puts it in the letter that wakes a phone, so the phone shows it with no network asked. Null for a notice taken back and for one its program has nothing left to say of. Answered only to the route's sending key: anyone else reads a notice of theirs with Told.", example = says_example)]
+    #[tool_query(description = "To the sending computer alone: what one notice says, for the letter to the phone. Anyone else reads their own with the notifications program's Told.", example = says_example)]
     Says { change: u64 },
 }
 

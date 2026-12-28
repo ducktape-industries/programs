@@ -65,7 +65,9 @@ fn range(offset: Option<u64>, length: Option<u64>) -> Result<Option<crate::ByteR
             offset: offset.unwrap_or(0),
             len,
         })),
-        (Some(_), None) => Err(invalid("an offset is read with a length")),
+        (Some(_), None) => Err(invalid(
+            "give a length beside the offset: how many bytes to read from there",
+        )),
     }
 }
 
@@ -391,8 +393,16 @@ impl Read {
                 let at = commit_of(ctx, &args.repo, rev)?;
                 match entry_at(ctx, &args.repo, &at, &path)? {
                     Some((EntryKind::File | EntryKind::Executable, id)) => (id, Some(path)),
-                    Some(_) => return Err(invalid(format!("{path} is not a file"))),
-                    None => return Err(not_found(format!("there is no {path} at {at}"))),
+                    Some(_) => {
+                        return Err(invalid(format!(
+                            "{path} is a folder or a link, not a file: forge_tree lists a folder"
+                        )));
+                    }
+                    None => {
+                        return Err(not_found(format!(
+                            "there is no {path} at {at}: forge_find lists the paths that start with a prefix, and rev reads another branch or commit"
+                        )));
+                    }
                 }
             }
             _ => return Err(invalid("give path or id, one of them")),
@@ -915,7 +925,9 @@ impl Grep {
         let unnamed = search.from.is_none() && !search.named && !prefix.is_empty();
         if unnamed {
             let rev = args.rev.as_deref().unwrap_or(&at);
-            return Err(not_found(format!("no such path at {rev}: {prefix}")));
+            return Err(not_found(format!(
+                "no such path at {rev}: {prefix}. forge_find with a shorter prefix lists what is there"
+            )));
         }
         let key = match search.mode {
             Mode::Lines => "hits",

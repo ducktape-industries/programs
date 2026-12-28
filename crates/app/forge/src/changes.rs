@@ -842,7 +842,9 @@ pub(crate) fn rebase(
     require_open(ctx, &change)?;
     let head = parse_oid(hash, &request.expected_head)?;
     if resolve(ctx, repo, &change.from, hash)? != head {
-        return Err(stale("the change's head moved; read it again"));
+        return Err(stale(
+            "the change is no longer at expected_head: read what is new there with forge_change, and send its source_head",
+        ));
     }
     let moves_protected = match &change.from {
         Revision::Ref(branch) => protected(ctx, repo, &record, branch),

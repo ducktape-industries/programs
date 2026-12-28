@@ -56,7 +56,11 @@ pub(crate) fn write_down(ctx: &ExecCtx, root_key: &str, seq: u64) -> Result<(), 
             "{root_key} is kept to its readers: one of them asks for the words of a voice there"
         )));
     }
-    let off = || wrong_state("no computer of this network writes voices down");
+    let off = || {
+        wrong_state(
+            "no computer of this network writes voices down: the program in the transcripts role says how one comes to",
+        )
+    };
     let program = transcripts_contract::seated(ctx.env()).ok_or_else(off)?;
     let row = message(ctx, root_key, seq)?;
     let voices = carried(ctx, &row)?;

@@ -11,21 +11,21 @@ fn page() -> PageRequest {
 
 pub(crate) fn acted() -> Query {
     Query::Acted {
-        account: 21,
+        account: 7,
         page: page(),
     }
 }
 
 pub(crate) fn sent() -> Query {
     Query::Sent {
-        account: 21,
+        account: 7,
         page: page(),
     }
 }
 
 pub(crate) fn days() -> Query {
     Query::Days {
-        account: 21,
+        account: 7,
         page: page(),
     }
 }
@@ -35,5 +35,5 @@ pub(crate) fn used() -> Query {
 }
 
 pub(crate) fn used_by() -> Query {
-    Query::UsedBy { accounts: vec![21] }
+    Query::UsedBy { accounts: vec![7] }
 }

@@ -757,7 +757,9 @@ fn takes_no_answer_of(
             outcome_word(&own.answered)
         )),
         (None, Some(pass)) => wrong_state(passed_it_on(n, pass)),
-        (None, None) => unauthorized(format!("account {account} is no signer of request {n}")),
+        (None, None) => unauthorized(format!(
+            "account {account} is no signer of request {n}: Approval names whose answer it takes"
+        )),
     })
 }
 

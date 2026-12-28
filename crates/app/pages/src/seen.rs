@@ -13,7 +13,7 @@ pub(crate) fn seen(ctx: &ExecCtx, page: PageId, seq: u64) -> Result<(), Error> {
         .ok_or_else(|| crate::rules::no_page(page))?;
     if seq > row.seq {
         return Err(invalid(format!(
-            "page {page} is at seq {}, not yet {seq}",
+            "page {page} is at seq {}, not yet {seq}: name the seq that page answered as you read it",
             row.seq
         )));
     }

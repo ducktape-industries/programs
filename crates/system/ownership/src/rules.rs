@@ -211,7 +211,11 @@ pub(crate) fn effective(ctx: &QueryCtx, id: PolicyId) -> Result<Policy, Error> {
 }
 
 fn policy(ctx: &QueryCtx, id: PolicyId) -> Result<Policy, Error> {
-    policy_of(ctx, id)?.ok_or_else(|| not_found(format!("no policy #{id}")))
+    policy_of(ctx, id)?.ok_or_else(|| {
+        not_found(format!(
+            "no policy #{id}: Policies lists an owner's, by number and name"
+        ))
+    })
 }
 
 fn admits(ctx: &QueryCtx, policy: &Policy, owner: &Party, actor: &Party) -> Result<bool, Error> {
@@ -334,7 +338,7 @@ fn changeable(ctx: &ExecCtx, id: PolicyId, me: &Party) -> Result<Policy, Error> 
     let policy = mine(ctx, id, me)?;
     if is_built_in(ctx, &policy)? {
         return Err(wrong_state(format!(
-            "#{id} is {}'s built-in policy {}, which never changes",
+            "#{id} is {}'s built-in policy {}, which never changes: AmendItem lets somebody write one item, and Create makes a policy for several",
             policy.owner, policy.name
         )));
     }
@@ -471,7 +475,9 @@ pub(crate) fn switch(ctx: &ExecCtx, from: PolicyId, to: PolicyId) -> Result<(), 
         )));
     }
     if target.retired {
-        return Err(wrong_state(format!("#{to} is retired")));
+        return Err(wrong_state(format!(
+            "#{to} is retired: Policies lists the owner's, and which of them are not"
+        )));
     }
     retired(ctx, policy, Some(to))
 }
@@ -672,7 +678,9 @@ pub(crate) fn relink(
         )));
     }
     if policy.retired {
-        return Err(wrong_state(format!("#{id} is retired")));
+        return Err(wrong_state(format!(
+            "#{id} is retired: Policies lists the owner's, and which of them are not"
+        )));
     }
     record_linked(ctx, (program, key), &record, id);
     Ok(())
@@ -745,7 +753,9 @@ pub(crate) fn transfer(
     }
     let record = owned_record(ctx, &program, &key, &me(ctx)?)?;
     if !exists(ctx, &to)? {
-        return Err(not_found(format!("there is no {to}")));
+        return Err(not_found(format!(
+            "there is no {to}: read whose number it is first (identity's Named, or Groups for a team)"
+        )));
     }
     let handed = Record {
         policy: default_for(ctx, &to, record.kind.as_deref(), &program)?,
@@ -885,7 +895,9 @@ pub(crate) fn set_default(ctx: &ExecCtx, scope: Scope, id: Option<PolicyId>) -> 
         }
     };
     if policy.retired {
-        return Err(wrong_state(format!("#{id} is retired")));
+        return Err(wrong_state(format!(
+            "#{id} is retired: Policies lists the owner's, and which of them are not"
+        )));
     }
     DEFAULTS.put(ctx, &at, &id);
     Ok(())
@@ -1087,7 +1099,9 @@ pub(crate) fn create_for(
 
 fn acted_as(ctx: &ExecCtx, party: &Party, me: &Party) -> Result<(), Error> {
     if !exists(ctx, party)? {
-        return Err(not_found(format!("there is no {party}")));
+        return Err(not_found(format!(
+            "there is no {party}: read whose number it is first (identity's Named, or Groups for a team)"
+        )));
     }
     if !acts_as(ctx, party, me)? {
         return Err(unauthorized(format!(
@@ -1123,15 +1137,19 @@ fn managed_by(ctx: &QueryCtx, manager: &Party) -> Result<(), Error> {
         )));
     }
     if !exists(ctx, manager)? {
-        return Err(not_found(format!("there is no {manager}")));
+        return Err(not_found(format!(
+            "there is no {manager}: read whose number it is first (identity's Named, or Groups for a team)"
+        )));
     }
     Ok(())
 }
 
 fn group(ctx: &QueryCtx, id: GroupId) -> Result<Group, Error> {
-    GROUPS
-        .get(ctx, &id)?
-        .ok_or_else(|| not_found(format!("no group #{id}")))
+    GROUPS.get(ctx, &id)?.ok_or_else(|| {
+        not_found(format!(
+            "no group #{id}: Groups lists every one, by number and name"
+        ))
+    })
 }
 
 fn managed(ctx: &ExecCtx, id: GroupId, me: &Party) -> Result<Group, Error> {
@@ -1210,7 +1228,9 @@ pub(crate) fn set_members(
 
 fn member_added(ctx: &ExecCtx, id: GroupId, account: AccountNumber) -> Result<(), Error> {
     if !exists(ctx, &Party::Account(account))? {
-        return Err(not_found(format!("there is no account {account}")));
+        return Err(not_found(format!(
+            "there is no account {account}: identity's Named finds one by its name"
+        )));
     }
     MEMBERS.insert(ctx, &(id, account));
     Ok(())

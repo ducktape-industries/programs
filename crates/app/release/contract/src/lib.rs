@@ -209,12 +209,12 @@ pub mod op {
         ::program::Described,
     )]
     #[tool_about(
-        "Use it to take apps and their updates from another network (FollowNetwork, or Follow over a link, with auto for updates that go in by themselves: the guide's ## Turning updates on has the one vote that takes, link and all), to see what came (Latest), to take none any more (UnfollowNetwork), and to share your own apps with the networks that follow this one (Publish). Release channels between linked networks: a network publishes prebuilt program, view, core and web app releases in named channels, metadata only, and each network that follows a channel takes its releases over crosspond's crosspond/release role and fetches each one's bytes once by crosspond's Request. With auto off, as a follow starts, they wait for a person, who Sets them with their own right. With auto on release Sets a program or view itself (live params kept), by the right the validators' vote gave its account (programs LetUpdate) and which it gives back as no channel is auto any more; a program release whose interface reads the live code's old bytes otherwise is not Set but rung to the channel's account for review, and a core or web app release is handed to that account for its validators' vote. Whoever puts a release's code up, release hears from programs and valset that it landed and moves its arrival."
+        "Carries finished apps between networks: brings the new versions another network publishes, so that they go in by themselves or in one vote, and shares yours with the networks that follow this one. Reach for it when somebody wants updates, wants them automatic or off, asks why one has not come, or wants to give others an app they made. It brings new versions of what already runs here and never adds an app (the Software page does, updates), and it carries code, not its source. Following takes the validators' vote and a link to the other network, which crosspond opens. Read follows for whom this network follows, coming for what is on its way and latest for where each update stands. Its guide has ## Turning updates on, ## When an update has not come and ## Share an app with other networks."
     )]
     #[borsh(use_discriminant = true)]
     #[repr(u8)]
     pub enum Op {
-        #[tool_op(ends = at_once, description = "Publish a release in channel, which carries every app this network shares and is named after none of them: a network follows a channel and takes what is published there, so a release in one nobody follows reaches nobody. stable is the one everybody is meant to follow (Subscribers says who follows a channel). what is a program's or a view's held code (its sha256 id; its len is written as the length held here, so 0 does; params says whether your own Set of it changed the program's params) or a core build's binaries or the archive of the web app its nodes serve (a blob of kind web), note what it changes in plain words, source the duck:// address of the commit it was built from, tag a forge tag you made. A checksum is issued with it, over its files, this network, its validators now and source, and goes with it (Checksums reads it). It becomes the channel's newest release of that program, view, core or web app, and each following network is offered and told it, one that still has an answer to give once it gave that. The vote, or for a program or view the holder of its name, for core and the web app the holder of release's; refused for code not held here, or for the code the channel's newest release already carries with another note, params, source or tag, or while release, just updated itself, still reads how far each follower was told. The same release sent twice is published once. Returns its number in the channel.", returns = u64, example = crate::examples::publish)]
+        #[tool_op(ends = at_once, description = "Share code that this network holds with every network that follows channel. stable is the channel the others are meant to follow, and one that nobody follows reaches nobody (subscribers). what is the app and its code: program or view, under the name it has here, with params changed where your own set of it changed them; core, a node's and a halo's binary for each platform; or web, a blob of the kind web. note says what a person can do now that they could not before: it is all the others read of it. source is the duck:// address of the commit it was built from. Sent by whoever holds the app's name, for core and web whoever holds release's, or by the validators' vote. Refused for code that is not held here, for code the channel's newest release carries already with other words, and for a short while after release itself was updated. The same sent twice is published once. Returns its number in the channel. Send bundle after the last of what goes together: until then followers that vote on updates ask nobody.", returns = u64, example = crate::examples::publish)]
         Publish {
             channel: String,
             what: What,
@@ -222,55 +222,55 @@ pub mod op {
             source: Option<String>,
             tag: Option<String>,
         } = 0,
-        #[tool_op(ends = later, description = "Follow channel (stable where the publisher names no other) of the network over link: release asks that network's release to send it, and takes follows and releases only through crosspond/release there, never from a plain Send. Each program or view release is fetched as it comes. auto: Set each at once (live params kept), save one held for review, which needs the vote to let release's account update what runs (programs LetUpdate); off, the validators are asked for one vote for all that came once its publisher said that it goes together (Bundle), and a channel that is automatic already stays so (Settings turns it off). Updates that go in by themselves take two votes, this one and then LetUpdate { account: <release's account>, may: true } of programs: whoever votes is asked for the second as the first counts, and sent without the vote this op's refusal ends with the request for it, ready to send. ring: the account told of what waits and what stopped, null for nobody. The vote or release's holder; the vote alone where auto turns a channel automatic, since what it sends is then installed with nobody here looking. Follows then says what became of it: following, or refused with that network's reason, as one where no program fills crosspond/release refuses it.", example = crate::examples::follow)]
+        #[tool_op(ends = later, description = "Follow channel (stable unless the publisher names another) of the network over link, one that is linked already; follow_network takes that network's id, linked or not. auto true: what comes and fits goes in by itself, which takes the validators' vote and then a second one, let_update of programs, and this guide's ## Turning updates on asks for both at once. auto false: what comes is fetched, and the validators are asked once for all of it. ring is the account told of what waits for a person and of what went wrong, null for nobody. Sent by release's holder or the vote, with auto true by the vote alone. Said again of a channel followed already it takes the new ring and never turns auto off. It ends as the other network answers, and follows then says following, or refused with why, as by a network that runs no release.", example = crate::examples::follow)]
         Follow {
             link: LinkId,
             channel: String,
             auto: bool,
             ring: Option<AccountNumber>,
         } = 1,
-        #[tool_op(ends = at_once, description = "Stop following channel over link: the other network is asked to stop, and each program, view, core or web app whose source it was takes its next release from whichever followed channel sends one first. Over a closed link it ends here alone. A channel not followed is left as it is. The vote or release's holder.", example = crate::examples::unfollow)]
+        #[tool_op(ends = at_once, description = "Take nothing more from channel over link. Each app that came from it takes its next version from whichever followed channel sends one first. A channel that is not followed is left as it is, and one over a closed link ends too. Sent by release's holder or the vote.", example = crate::examples::unfollow)]
         Unfollow { link: LinkId, channel: String } = 2,
-        #[tool_op(ends = at_once, description = "Set both of a followed channel's settings at once (SettingsEdit changes one and leaves the other): whether a followed channel's releases apply themselves (auto) and which account is told (ring). auto on applies releases from then on, and only while the vote lets release's account update what runs, which is a second vote (LetUpdate { account: <release's account>, may: true } of programs, after this one): whoever votes is asked for it as this one counts, and sent without the vote this op's refusal ends with the request for it, ready to send; as the last auto channel is turned off or unfollowed, release gives that right back. The vote or release's holder; the vote alone to turn auto on.", example = crate::examples::settings)]
+        #[tool_op(ends = at_once, description = "Set both auto and ring of a followed channel at once, as follow has them; settings_edit changes one and leaves the other. auto counts for what arrives from then on. As the last automatic channel is turned off, release gives back its right to change what runs. Sent by release's holder or the vote, and by the vote alone to turn auto on.", example = crate::examples::settings)]
         Settings {
             link: LinkId,
             channel: String,
             auto: bool,
             ring: Option<AccountNumber>,
         } = 3,
-        #[tool_op(ends = at_once, description = "Take the releases of subject (program:<name>, view:<name>, core or web) from channel over link alone; another followed channel's release of it ends NotSource. When that moves the subject, the channel is asked to send its newest releases again. The vote or release's holder.", example = crate::examples::source)]
+        #[tool_op(ends = at_once, description = "Take one app's versions from channel over link from now on, where several followed channels carry it: subject is program:<name>, view:<name>, core or web. What another channel sends of it is passed over, and the chosen one is asked for its newest again. Sent by release's holder or the vote.", example = crate::examples::source)]
         Source {
             subject: String,
             link: LinkId,
             channel: String,
         } = 4,
-        #[tool_op(ends = later, description = "Apply arrived release arrival as auto-apply would, where release may Set its name itself: its channel is auto and the vote let release's account update what runs (programs LetUpdate). Else it is left ready for the validators' vote. One announced, or whose fetch failed or was withdrawn, has its bytes fetched by a new request first; one whose Set programs refused or that did not land, or that was ready before release might Set its name itself, is judged and Set again from the bytes held; one that has its bytes and waits only to hear which release the code it replaces is goes in without hearing it; one held for review (Review) is Set as it is, the go being the review's answer, save one that needs newer rules, whose go is refused: it is judged again by itself as the validators begin them. One whose bytes arrived and are judged in the next block (Held) keeps the go for that. One told to go already takes a second go as said and does nothing more: both end as it does. One that landed is done. The account its channel rings, or the vote or release's holder.", example = crate::examples::go)]
+        #[tool_op(ends = later, description = "Say yes to one arrived release that waits for a person: arrival is its number, as latest answers it. One in review goes in as it is, so read why it was held first. One whose fetch failed or was withdrawn is fetched again, and one that programs refused, or that did not land, is tried again. Where release may not put it in by itself (its channel is not automatic, or it is a core or a web app) the validators' vote does, and this is refused with whom to ask. Refused too for one that needs newer rules, which goes in once those begin. One told to go already, or landed, is done. Sent by the account the channel rings, or by release's holder or the vote. It ends once the release landed, or did not, with why.", example = crate::examples::go)]
         Go { arrival: u64 } = 5,
-        #[tool_op(ends = at_once, description = "Withdraw the requests for arrived release arrival's bytes while they are fetched; one withdrawn already stays so. The account its channel rings, or the vote or release's holder.", example = crate::examples::withdraw)]
+        #[tool_op(ends = at_once, description = "Stop fetching one arrived release; go fetches it again. Sent by the account its channel rings, or by release's holder or the vote.", example = crate::examples::withdraw)]
         Withdraw { arrival: u64 } = 6,
-        #[tool_op(ends = at_once, description = "Tell the next of the networks that follow channel, those not told as far as its release n and with no answer still to give, a page of what it carries that they were not told yet, each release with its bytes offered, and book the run after it; nothing once none of them is left. release books each run itself; any account may send one sooner.", example = crate::examples::send)]
+        #[tool_op(ends = at_once, description = "Tells the next followers of channel what they were not told yet. release books it itself after each publish and nobody has to send it; any account may.", example = crate::examples::send)]
         Send { channel: String, n: u64 } = 7,
-        #[tool_op(ends = at_once, description = "Tell the network over link the next page of what channel carries that it was not told yet, in the order it was published, each release with its bytes offered; nothing while it has not answered the page before, or once it was told all or follows no more. release books each page itself as the one before is answered; any account may send one sooner.", example = crate::examples::catch_up)]
+        #[tool_op(ends = at_once, description = "Tells the network over link the next page of what channel carries. release books it itself as the page before is answered and nobody has to send it; any account may.", example = crate::examples::catch_up)]
         CatchUp { channel: String, link: LinkId } = 8,
-        #[tool_op(ends = at_once, description = "What the network over link answered release's ask about channel: whether it follows. Only crosspond sends it, once the packet's ack lands.", example = crate::examples::answered)]
+        #[tool_op(ends = at_once, description = "Only crosspond sends it: whether the network over link agreed to be followed.", example = crate::examples::answered)]
         Answered {
             link: LinkId,
             channel: String,
             delivery: Delivery,
         } = 9,
-        #[tool_op(ends = at_once, description = "How fetching one blob of arrived release arrival ended. Only crosspond sends it, once the request ends.", example = crate::examples::carried)]
+        #[tool_op(ends = at_once, description = "Only crosspond sends it: how fetching one file of an arrived release ended.", example = crate::examples::carried)]
         Carried { arrival: u64, carried: Carried } = 10,
-        #[tool_op(ends = later, description = "Update all: say go, as Go does, to the newest arrival of each program, view, core or web app on one page of subjects after after, in Latest's order, that waits for a go (announced, failed, withdrawn, its Set refused or not landed, or ready where release may Set its name itself) and whose go the sender may give; one whose bytes are judged in the next block (Held) takes the go there; those told to go already are left to it, and this ends with them too; the rest (held for review, being fetched with no go, landed, or another account's to answer) are passed over. Returns the subject to resume after, null once the last page is done.", returns = Option<String>, example = crate::examples::go_latest)]
+        #[tool_op(ends = later, description = "Say go to every newest release that waits for one and is yours to say it to, one page of apps after after. It passes over what is held for review, which each take a go of their own, what is being fetched, and what is another account's to answer. Any account may send it. Returns the app to go on after, null once all are done, and ends as the releases it moved do.", returns = Option<String>, example = crate::examples::go_latest)]
         GoLatest { after: Option<String> } = 11,
         #[deprecated(
             note = "release hears from programs and valset itself as an arrival's code is scheduled, lands or ends, so nothing needs to ask it to look"
         )]
         #[tool_op(
             ends = at_once,
-            description = "Read again from programs or valset where arrived release arrival stands: Landed once its code runs, Scheduled while a change to its code waits, ready again where neither holds any more. Release hears all of that by itself. Any account; nothing while the arrival is being fetched or Set, or once it ended."
+            description = "Reads anew where one arrived release stands. release hears all of that by itself, so nobody has to send it. Any account may."
         )]
         Settle { arrival: u64 } = 12,
-        #[tool_op(ends = at_once, description = "What the network over link made of release n of channel, kept as its Answers; the last answer of a page has it told what else the channel carries by then. Only crosspond sends it, once the packet's ack lands or the packet can no longer be delivered.", example = crate::examples::taken)]
+        #[tool_op(ends = at_once, description = "Only crosspond sends it: what the network over link made of release n of channel, kept for answers.", example = crate::examples::taken)]
         Taken {
             channel: String,
             link: LinkId,
@@ -282,7 +282,7 @@ pub mod op {
         )]
         #[tool_op(
             ends = at_once,
-            description = "How the Set of arrived release arrival ended, for one scheduled with programs' ScheduleTold: it landed, or why not. Only programs sends it, once the Set ended."
+            description = "Only programs sends it: how the change that brought an arrived release ended."
         )]
         SetEnded {
             arrival: u64,
@@ -290,18 +290,18 @@ pub mod op {
         } = 14,
         #[tool_op(
             ends = at_once,
-            description = "What programs announced of a change to a name, or valset of the web app or the core the vote took up: the arrival whose code it is moves with it, and the arrivals held for review because of a program that changed, or for newer rules as those begin, are judged again. Only the subscriptions role sends it."
+            description = "Only the subscriptions role sends it: a change to a name, to the core or to the web app, which moves the arrivals that carry that code or were held because of it."
         )]
         Announced(subscriptions_contract::Announcement) = 15,
         #[tool_op(
             ends = at_once,
-            description = "Release's own next step for arrived release arrival once its bytes are held, or as a program it was held for review over changes, or newer rules it was held for begin: judge it against what runs where its Set would land, and Set it or leave it for a person. release books each with the scheduler for the next block, in a run of its own; one that is refused ends the arrival SetRefused with the reason (JudgeRefused). Only release sends it.",
+            description = "Only release sends it, to itself: judges one arrived release against what runs, and puts it in or leaves it for a person.",
             example = crate::examples::judge
         )]
         Judge { arrival: u64 } = 16,
         #[tool_op(
             ends = at_once,
-            description = "From the scheduler only, right after a Judge of arrived release arrival was refused: ends the arrival SetRefused with why, unless something else moved it on since.",
+            description = "Only the scheduler sends it: a judging was refused, and that arrival ends set_refused with why.",
             example = crate::examples::judge_refused
         )]
         JudgeRefused {
@@ -310,13 +310,13 @@ pub mod op {
         } = 17,
         #[tool_op(
             ends = at_once,
-            description = "Release begins to hear what programs and valset announce at the subscriptions role, and reads where each newest arrival after after stands, a page a run, since it heard nothing of them before. release books it as it finds that another program fills one of the three roles, so a refusal of it, which the scheduler keeps with its reason, holds up no op of release, and the next op books it again. Only release sends it.",
+            description = "Only release sends it, to itself: begins to hear what programs and the validators change.",
             example = crate::examples::hear
         )]
         Hear { after: Option<String> } = 18,
         #[tool_op(
             ends = at_once,
-            description = "What the network release arrival came from says of code, which runs here or is about to: which release of each of its channels it is, or that it never released it. Only crosspond sends it, once the packet's ack lands or the packet can no longer be delivered.",
+            description = "Only crosspond sends it: which release of its channels a code that runs here is, as its publisher says.",
             example = crate::examples::origin_told
         )]
         OriginTold {
@@ -326,30 +326,30 @@ pub mod op {
         } = 19,
         #[tool_op(
             ends = at_once,
-            description = "The next page of what release's rows from earlier builds need. An upgrade starts it and release books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account."
+            description = "The next page of what an upgrade of release began. release books it itself and nobody has to send it; any account may."
         )]
         CarryOn = 20,
         #[tool_op(
             ends = at_once,
-            description = "Say that what channel carries now goes together and that no more of it is on its way, with note, what the releases since the last such word bring in plain words: each following network then asks its validators for one vote for the update, as every release of it has arrived there, and says every word that came for what the update holds, so note names what it is about. Say it after the last Publish, also of a single release: until then a follower fetches what came and asks nobody. Said again with nothing new published and the same note, it is done already. Whoever published the channel's newest release, or the vote or release's holder; refused not_found where the channel carries nothing, and wrong_state while release, just updated itself, still reads how far each follower was told.",
+            description = "Say that what channel carries now goes together and that no more of it is on its way. Send it after your last publish, after a single one too. Until then a follower that votes on updates fetches what came and asks nobody; with it its validators are asked once, for all of it. note says in plain words what the releases since the last such word bring, and stands in that request. Sent by whoever published the channel's newest release, by release's holder or by the vote. Refused where the channel carries nothing, and for a short while after release itself was updated.",
             example = crate::examples::bundle
         )]
         Bundle { channel: String, note: String } = 21,
         #[tool_op(
             ends = at_once,
-            description = "Tell the next of the networks that follow channel, those with no answer still to give, a page of what it carries that they were not told yet, the word that it goes together last, and book the run after it; nothing once none of them is left. release books each run itself; any account may send one sooner.",
+            description = "Tells the next followers of channel that what it carries goes together. release books it itself after bundle and nobody has to send it; any account may.",
             example = crate::examples::send_bundle
         )]
         SendBundle { channel: String } = 22,
         #[tool_op(
             ends = at_once,
-            description = "Release's own next step once everything a followed channel brings is here and goes together: compose one update of what waits and fits, and have valset ask the validators for their votes for it. release books it with the scheduler for the next block, in a run of its own; one that is refused is kept with the reason (NotAsked). Only release sends it.",
+            description = "Only release sends it, to itself: asks the validators for one vote for all that a channel brought and fits.",
             example = crate::examples::ask_for_votes
         )]
         AskForVotes { link: LinkId, channel: String } = 23,
         #[tool_op(
             ends = at_once,
-            description = "From the scheduler only, right after an AskForVotes for channel over link was refused: keeps why, for whoever reads Coming.",
+            description = "Only the scheduler sends it: the validators could not be asked, and coming keeps why.",
             example = crate::examples::not_asked
         )]
         NotAsked {
@@ -357,25 +357,25 @@ pub mod op {
             channel: String,
             refused: scheduler_contract::RunRefused,
         } = 24,
-        #[tool_op(ends = at_once, description = "Change one of a followed channel's settings and leave the other as it stands: auto, whether its releases apply themselves, or ring, which account is told; one left out or null stays. The rules of Settings hold: the vote or release's holder, and the vote alone to turn auto on, which takes a second vote as Settings says.", example = crate::examples::settings_edit)]
+        #[tool_op(ends = at_once, description = "Change auto or ring of a followed channel and leave the other: one left out or null stays as it is, and who may is as in settings. auto false over the link follows answers turns automatic updates off.", example = crate::examples::settings_edit)]
         SettingsEdit {
             link: LinkId,
             channel: String,
             auto: Option<bool>,
             ring: Option<Ring>,
         } = 25,
-        #[tool_op(ends = later, description = "Follow channel (stable where the publisher names no other) of the network whose id is network, with no link to it needed yet: over an open link whose other end is known it does what Follow does, at once, and over the one the channel is followed over already where there are several; else release keeps the wish (Wanted lists it) and follows as crosspond says that such a link is known, with nobody asked again. Who opens the link is crosspond's to say (its Reach, for a network the founding offered). auto and ring as Follow takes them: auto on needs the validators' vote, and a second vote to let release's account update what runs (programs LetUpdate), which goes right after this one in the same request to the validators, link or no link. Said again it takes the newest ring and never turns auto off. Refused where nothing fills the subscriptions role and no link is known, since release would never hear of one. The vote or release's holder.", example = crate::examples::follow_network)]
+        #[tool_op(ends = later, description = "Take the new versions of apps that the network with this id publishes in channel (stable unless it names another). Where a link to it is up it is followed at once; otherwise the wish is kept (wanted) and followed as soon as crosspond has the link, with nobody asked again. auto and ring are as in follow. Said again it takes the newest ring and never turns auto off. Sent by release's holder or the vote, with auto true by the vote alone. Refused where no link is up and nothing here fills the subscriptions role, which is how release hears of one. This guide's ## Turning updates on has the one request for the link, this and the right to install.", example = crate::examples::follow_network)]
         FollowNetwork {
             network: NetworkId,
             channel: String,
             auto: bool,
             ring: Option<AccountNumber>,
         } = 26,
-        #[tool_op(ends = at_once, description = "Stop following channel of the network whose id is network, whichever link it is followed over, a closed one too (as Unfollow does for one link), or only wished for (Wanted): no more of it is taken, and release gives back the right to update what runs once no automatic channel is left. The vote or release's holder.", example = crate::examples::unfollow_network)]
+        #[tool_op(ends = at_once, description = "Take nothing more from channel of the network with this id, over whichever link it is followed, or drop the wish to follow it (wanted). Once no automatic channel is left release gives back its right to change what runs. Sent by release's holder or the vote.", example = crate::examples::unfollow_network)]
         UnfollowNetwork { network: NetworkId, channel: String } = 27,
         #[tool_op(
             ends = at_once,
-            description = "That the network over link heard, or can no longer hear, that what channel carried up to its release n goes together, word counting how often that was said of it: it is told next what else the channel carries by then. Only crosspond sends it, once the packet's ack lands or the packet can no longer be delivered.",
+            description = "Only crosspond sends it: whether the network over link heard that what channel carries goes together.",
             example = crate::examples::bundle_taken
         )]
         BundleTaken {
@@ -430,60 +430,60 @@ impl Origin {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Published(PageResponse<Published>))]
-    #[tool_query(description = "A page of channel's published releases, oldest first.", example = crate::examples::published)]
+    #[tool_query(description = "What this network published in channel, oldest first, a page at a time.", example = crate::examples::published)]
     Published { channel: String, page: PageRequest } = 0,
     #[ask(Reply::Release(Option<Published>))]
-    #[tool_query(description = "Release n of channel as this network published it; null for none.", example = crate::examples::release)]
+    #[tool_query(description = "Release n of channel as this network published it, or null.", example = crate::examples::release)]
     Release { channel: String, n: u64 } = 1,
     #[ask(Reply::Subscribers(PageResponse<LinkId>))]
-    #[tool_query(description = "A page of the links that follow channel here.", example = crate::examples::subscribers)]
+    #[tool_query(description = "The links of the networks that follow channel here, a page at a time. Ask it before you publish: a channel nobody follows reaches nobody.", example = crate::examples::subscribers)]
     Subscribers { channel: String, page: PageRequest } = 2,
     #[ask(Reply::Follows(PageResponse<Follow>))]
-    #[tool_query(description = "A page of the channels this network follows, each with its auto, ring account and state (LinkClosed once its link closed).", example = crate::examples::follows)]
+    #[tool_query(description = "The channels this network follows, a page at a time, each with whether updates go in by themselves (auto), who is told (ring), and how it stands: asking, following, refused with why, or link_closed, after which it is followed anew over the link that took the closed one's place. One not linked yet is in wanted.", example = crate::examples::follows)]
     Follows { page: PageRequest } = 3,
     #[ask(Reply::Sources(PageResponse<Source>))]
-    #[tool_query(description = "A page of where each program, view, core or web app takes its releases from.", example = crate::examples::sources)]
+    #[tool_query(description = "Which followed channel each app takes its versions from, a page at a time; source changes it.", example = crate::examples::sources)]
     Sources { page: PageRequest } = 4,
     #[ask(Reply::Arrival(Option<Arrival>))]
-    #[tool_query(description = "Arrived release n: the release, its fetches and where it stands; null for none.", example = crate::examples::arrival)]
+    #[tool_query(description = "One arrived release by its number: what it is, how fetching it stands and where it got to; null for none.", example = crate::examples::arrival)]
     Arrival { n: u64 } = 5,
     #[ask(Reply::Arrivals(PageResponse<Arrival>))]
-    #[tool_query(description = "A page of the releases that arrived here, oldest first.", example = crate::examples::arrivals)]
+    #[tool_query(description = "Every release that arrived here, oldest first, a page at a time. latest answers only the newest of each app.", example = crate::examples::arrivals)]
     Arrivals { page: PageRequest } = 6,
     #[ask(Reply::Notes(Vec<Option<Note>>))]
-    #[tool_query(description = "For each code asked, in order, the note of the release that carried it, published here or arrived and held; null for none.", example = crate::examples::notes)]
+    #[tool_query(description = "For each code asked, in order, what the release that carried it said it changes, whether it was published here or came from another network; null for none. The code an app runs is in programs' program.", example = crate::examples::notes)]
     Notes { codes: Vec<BlobId> } = 7,
     #[ask(Reply::Latest(PageResponse<Newest>))]
-    #[tool_query(description = "A page of the newest arrival of each program, view, core or web app, by subject (program:<name>, view:<name>, core, web): where the update each one has stands, whether it waits for a go (GoLatest applies it) and whether asker gives that go (its ring account or an account release's holder lists).", example = crate::examples::latest)]
+    #[tool_query(description = "Where each app's update stands: the newest release that arrived for it, by subject (program:<name>, view:<name>, core, web), a page at a time, with its note, its state, whether it waits for a go and whether asker is one who may give it. Ask it when somebody wants to know what is new or why an update has not come; the guide's ## When an update has not come says what each state means.", example = crate::examples::latest)]
     Latest {
         page: PageRequest,
         asker: Option<AccountNumber>,
     } = 8,
     #[ask(Reply::Answers(PageResponse<Answered>))]
-    #[tool_query(description = "A page of what each network following channel last answered to a release of each program, view, core or web app: the release, and what it made of it (Announced, AlreadyHave, NotSource, NotRunning) or why it was refused or never delivered.", example = crate::examples::answers)]
+    #[tool_query(description = "What each network that follows channel made of the last release of each app, a page at a time: announced, it acts on it; already_have; not_source, it takes that app from another channel; not_running, it does not run that app, and release adds none; or why it refused or was never reached.", example = crate::examples::answers)]
     Answers { channel: String, page: PageRequest } = 9,
     #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
-    #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (an arrived release and where it stands, or how many of a followed channel's wait for a person); null where it words none.", example = crate::examples::words)]
+    #[tool_query(description = "Only for the notifications role, which hands it on: the words of one notice about an arrived release, or null.", example = crate::examples::words)]
     Words {
         change: Box<notifications_contract::Reported>,
     } = 10,
     #[ask(Reply::Followable(PageResponse<LinkId>))]
-    #[tool_query(description = "A page of the links to networks known to take a follow: open, taking release's packets here, and heard to run release. Follow goes over any other open link too, and Follows says what that network answered. It does not say whether a network published anything.", example = crate::examples::followable)]
+    #[tool_query(description = "The links to networks that release can follow over right now, a page at a time. It does not say whether one of them published anything.", example = crate::examples::followable)]
     Followable { page: PageRequest } = 11,
     #[ask(Reply::Origins(Vec<Option<Origin>>))]
-    #[tool_query(description = "For each code asked, in order, what the network over link says of it: which release of each of its channels it is, that it never released it, or why it did not say. Null where release has no answer yet, or never asked. release asks about the code an arrival would replace, since a code that came with the founding or by hand carries no number, and an automatic channel replaces only what it knows to be older.", example = crate::examples::origins)]
+    #[tool_query(description = "For each code asked, in order, which release of its channels the network over link says that code is, that it never released it, or why it did not say; null where it was not asked yet. It is how an update is known to be newer than what runs.", example = crate::examples::origins)]
     Origins { link: LinkId, codes: Vec<BlobId> } = 12,
     #[ask(Reply::Coming(PageResponse<Coming>))]
-    #[tool_query(description = "A page of what each followed channel brings next: the arrivals still on the way, those that wait for the validators' vote, what its publisher said of them all (null while it may still send more), the arrivals the validators were last asked to vote for (what they were asked, and who has yet to answer, is the Asked query of the validators' program), and why they could not be asked.", example = crate::examples::coming)]
+    #[tool_query(description = "What each followed channel brings next, a page at a time: the releases still on their way, those that wait for the vote, what the publisher said of them all (null while more may come), those the validators were last asked for, and why they could not be asked. Who has yet to answer is in valset's asked.", example = crate::examples::coming)]
     Coming { page: PageRequest } = 13,
     #[ask(Reply::Checksums(Vec<Option<String>>))]
-    #[tool_query(description = "For each code asked, in order, its checksum as the text to copy and hand on: the one this network issued as it published the code, else the one of the first release that brought it here; null where neither had one. Its first line is `checksum <sha256>`, the sha256 of the lines after it: a `file <id>` for each file of the release, `network <name>-<the first 8 digits of its id>` that issued it, a `validator <key>` for each validator that network had then, and the `source <address>` it was built from. Read it at the network that published the release: a file received any other way is that network's when Compare says its checksum is of it.", example = crate::examples::checksums)]
+    #[tool_query(description = "For each code asked, in order, its checksum as text to hand on, or null: the one issued here as it was published, else the one it first came here with. Its first line is the sha256 of the lines under it, which name its files, the network and validators that issued it and its source. compare holds a file against such a text.", example = crate::examples::checksums)]
     Checksums { codes: Vec<BlobId> } = 14,
     #[ask(Reply::Compared(Compared))]
-    #[tool_query(description = "Compares a file, by its code id, with a checksum as Checksums answered it, copied from the network that issued it: Same names the network, its validators and the source the file is from, OtherFile says the checksum is of other files, Changed that the text is not what was issued. It proves the file is the one the checksum names, not who wrote the checksum: take that from the network itself, never from whoever gave the file. A file's code id is the sha256 of `<kind> <length>`, a zero byte and its bytes, with kind program for a program or a view.", example = crate::examples::compare)]
+    #[tool_query(description = "Whether a file is the one a checksum names: code is the file's code id, and checksum the text as checksums answered it at the network that published it. same names that network, its validators and the source; other_file, the text is of other files; changed, the text is not as it was issued. It does not prove who wrote the text, so copy it from the publisher itself and never from whoever gave you the file.", example = crate::examples::compare)]
     Compare { code: BlobId, checksum: String } = 15,
     #[ask(Reply::Wanted(PageResponse<Wanted>))]
-    #[tool_query(description = "A page of the channels this network is to follow as soon as it is linked with their network (FollowNetwork), by network id. How that link stands is crosspond's Reaching to say; once it is known the channel is in Follows and no more here.", example = crate::examples::wanted)]
+    #[tool_query(description = "The channels this network follows as soon as it is linked with their network, a page at a time, by network id. Why there is no link yet is crosspond's reaching.", example = crate::examples::wanted)]
     Wanted { page: PageRequest } = 16,
 }
 

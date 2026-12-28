@@ -1,12 +1,144 @@
 # chat
 
-The `chat` program: channels, direct rooms, seats, room names, meta and links to other
-networks. Its rooms' conversations (messages, threads, reactions, notices, reads, sealing) live
-in `ducktape-industries/conversations` ([its README](../conversations/README.md)), keyed by
-the room's resource (chat, room, id). Its contract is `contract/src/lib.rs`: each op and query, with
-what it does and who may send it.
+A room is a place to talk: an id, a name, an owner, who may post, who sits in it, and a few texts of
+its own such as its rules. A seat is having joined, and somebody's list of rooms is the rooms they sit
+in. What is said in a room is its conversation, which `ducktape-industries/conversations` keeps at the
+room's address (this program, kind `room`, the room's id): posting, reading, searching, reactions and
+who is told of a message are that program's guide. A call in a room is huddle's.
 
-## Conversations
+## Open a room
+
+1. **Look for it by name first.** `{"rooms_named": {"starts": "laun", "page": {"after": null, "limit": 20}}}`
+   finds each open room whose name has a word that starts so. Two rooms on one subject each hold half
+   of what was said about it, so one room a team, a subject or a piece of work, for as long as it lasts.
+2. **Open it with everyone in it**, whoever asked for it too:
+
+   ```json
+   {"create_channel_inviting": {
+     "channel_id": "summer-launch",
+     "name": "summer launch",
+     "post_policy": "open",
+     "meta": [["description", "Getting the summer release out, until it is out"],
+              ["rules", "English, short. Link the page or the change you mean. Decisions go in the task."]],
+     "invited": [{"account": 18}, {"account": 21}]
+   }}
+   ```
+
+   The answer names who sits there. Read it: a number that was a guess shows as a stranger's name, and
+   someone left out by not being in it.
+3. **File it** where people look for things (hierarchy's `FileByPath`). Until then it is Ungrouped.
+4. **Say the first thing in it**: what it is for and what you want of each. Being seated rings nobody,
+   and an empty room tells its people nothing.
+
+A `/` in a name groups it in the app's list: `launch/press` stands under `launch`. When the work is
+over, `SetChannelArchived` closes the room: it leaves the lists, and everything said stays to be read.
+
+What goes wrong most: an id with a `/` or a `:` in it is refused, since those belong to names and to
+programs; and a second room is opened for want of a look, which nobody can merge into the first.
+
+## Who reads a room, and who posts
+
+Say this right when someone asks for a private room, for no setting here makes one.
+
+| room | who posts | who reads |
+|---|---|---|
+| `open` | anyone; posting seats them | everyone on the network |
+| `members_only` | its owner and the seated | everyone on the network |
+| a direct room with an agent | the two in it | the app shows it to the two alone, and its words are in the clear on the chain |
+| a direct room of two people | the two in it | the two: only what their devices encrypted is taken |
+| a members-only room its people encrypted | the seated, people alone | the seated, from their own devices |
+
+So what must stay between some people needs the last two, and no agent can sit in either or read one.
+A person encrypts a members-only room in its details in the app (Seal this channel) or with the
+command `ducktape-sealed encrypt <room>`, for good. A secret itself, a password or a key, goes to the
+secrets program and never in a message.
+
+A room is its owner's to name, archive, moderate and keep to its members. The owner lets others do the
+same, or hands the room on whole, with ownership (`Edit` a policy, `Transfer`), where the room's key is
+the bytes of `channel/<its id>` and two zero bytes: `channel/design` is
+`6368616e6e656c2f64657369676e0000`. An op somebody else must send is refused with whom to ask.
+
+## Have an agent answer in a room
+
+What a person writes at the top of a room, tagging nobody, goes to one agent at most, the first of
+these there is:
+
+1. the agent with a conversation bound to that room (harness's `OpenWork`);
+2. of the agents that listen there, the one that answered there last, else the first that began to;
+3. the agent that answered there last, though it listens to nothing.
+
+In a thread it goes to the agent that answered in it last, or was tagged in it first while none has. A
+tag goes to each agent tagged, wherever, and a person's `@agents` to every agent seated in the room. So:
+
+- **Give each room one agent that listens**, the one whose work the room is about, and seat it there.
+  It sends conversations' `Listen` itself, or whoever manages it sends `ChooseForMany` for it:
+  `{"choose_for_many": {"accounts": [21], "listening": true, "notices": null, "resource": {"program": "ducktape-industries/chat", "kind": "room", "id": "design"}}}`.
+  A second one listening answers only what the first did not, so tag it when you want it.
+- **An agent only seated hears nobody** who doesn't tag it, until it has answered there once. An agent
+  that stays silent in a new room is most often this: conversations' `Hearers` names who listens.
+- A direct room with an agent needs none of this. It hears all that is said there.
+
+## What a room says of itself
+
+A room keeps texts by key. `SetChannelMeta` sets one, `SetChannelMetaOver` writes over the one you read
+without losing what somebody else wrote meanwhile, and a direct room has none. These keys mean something:
+
+| key | value | what it does |
+|---|---|---|
+| `description` | what the room is for | stands in the room's details |
+| `rules` | how to talk there: style, language, what belongs, as text or as the path of a file | everyone sees that the room has them, and harness hands them to an agent ahead of the first message it hears there, and again when they change. Nothing enforces them |
+| `filters` | tags with commas between, `node,app,mobile` | a button a tag over the messages, each showing the posts that carry it |
+| `widget.header`, `widget.pinned`, `widget.side` | the path of a widget's file | draws it over, in or beside the room |
+| `listed` | `involved` | the room is listed only for whoever sits in it, and each poster and each account a message names is seated. For a program that makes a room for every one of its things |
+
+Write rules as you would tell a colleague on their first day: a few lines, each with its reason where
+the reason isn't plain. An agent that harness doesn't run reads them with `Channel`.
+
+The room each new person starts in is one for the whole network, `SetNewcomersRoom`.
+
+## Have a room hear what a program does
+
+`Hear` puts one line in a room each time a program says that something happened at an address: a change
+that merged, a feed's new post, a task that moved.
+
+```json
+{"hear": {"channel_id": "summer-launch", "address": "@ducktape-industries/task/312", "on": true}}
+```
+
+An address is a link without `duck://` and the network. Name one thing, or what stands above it for
+everything below. `Hears` reads back what the room is told, and the next thing that happens there shows
+as a line with its link. It rings nobody and wakes no agent, so it is for keeping a room informed; what
+somebody must act on is a message that tags them, and what your own work waits for is a task's `Await`.
+
+## Share a room with another network
+
+Every linked network has one room for both, `pond@<link>` here, with the same words on each side.
+`OpenPond {link}` opens it where it isn't, by crosspond's number for the network, and `SetMembership`
+seats whom it is for. To share a room you have already, each side's owner links their own with `Link`.
+
+A message there counts here at once, and `Deliveries` says when the other side has it. One it refused,
+or that a closed link kept back, is never sent again by itself: write it once more when the reason is
+gone. Someone there is an account here too, named `network/name`, whom you can mention in that room
+and in no other.
+
+## Links
+
+- `duck://example-0a1b2c3d/@ducktape-industries/chat/summer-launch`: the room. Send it when you opened
+  one for somebody, or say where something is being discussed.
+- `duck://example-0a1b2c3d/@ducktape-industries/chat/summer-launch/42`: message 42 of the room, its
+  thread open where it stands in one. Send it instead of telling somebody again what was said.
+- `duck://example-0a1b2c3d/@ducktape-industries/chat/dm-18-21`: the direct room of accounts 18 and 21,
+  the lower first. It opens for those two alone, even before anything was said there.
+
+A room's id is written percent-encoded, `pond%403` for `pond@3`. A link to a room there is not opens on
+words saying so, with a button that shows every room.
+
+# Inside chat
+
+What only somebody who changes this program, or writes another client of it, needs. Its contract is
+`contract/src/lib.rs`.
+
+## With conversations
 
 Chat registers its hooks with conversations as it is founded (its init, so a founding founds
 conversations before chat), and again as its code is upgraded (`src/upgrade.rs`): `Discussable`
@@ -32,10 +164,6 @@ with it (the emoji in the first pages, since conversations adds none until the s
 The program filling the hierarchy role is told of chat's rooms as chat is founded and as its code is
 upgraded, or once that program has landed where both come together.
 
-`DeleteMessage { channel_id, seq }` is a moderator's delete of another's message: the
-room's ownership policy judges it (its owner, or whom the owner lists) and chat has conversations delete it. An author
-deletes their own message with conversations' `Delete`.
-
 `LinkPreviews` and `LinkPreview` answer chat's own links for the reader: `[room]` as the room's
 `#name`, or a direct room as the name of the other one in it, and `[room, seq]` as a message of the room, at the top level or in a thread, worded as
 conversations words any message (`message_label`, `message_preview`: room, author, first line,
@@ -44,20 +172,6 @@ Chat answers the room itself and reads the message with conversations' `Quotes` 
 naming the reader, so a direct room's message answers its peers where conversations' params list
 chat as a proxy, and reads as chat's own account (null) where they do not. A missing, deleted or
 unreadable room or message answers null.
-
-## Members-only rooms
-
-A room's post policy says who posts there: `Open` lets anyone, `MembersOnly` its owner and the
-principals seated with `SetMembership`. `SetPostPolicy { channel_id, post_policy }` changes it after
-`CreateChannel`, for whoever may rename the room, never a direct room. Going members-only ends the
-holds of everyone it shuts out, in the same op, as an unseat does, and has conversations follow every
-account seated there. A sealed room stays members-only, archived or not: conversations refuses to open
-it and the op goes with that (conversations' guide, A sealed room's protocol).
-`Query::Seated { principal, channel_ids }` answers which of `channel_ids` the principal holds a
-seat in, in the order asked, so a reader that lists its rooms learns its seats in one read. A
-room's owner posts there seated or not, so whether someone may post is `ChannelRow::admits` with
-what `Seated` says. `Query::Member { channel_id, principal }` answers one principal's seat in a
-room, or null.
 
 ## Whose a room is
 
@@ -73,59 +187,32 @@ people's whatever its record says, since its owner is one of the two who read it
 watched is found by the walk of the upgrade that starts the watch, so a hand-over made while it walks is
 heard on either side of it.
 
-## Joining
+## Seats
 
-A seat is joining a room: a reader's room list is the rooms they sit in. `Join { channel_id,
-joined }` takes or gives up the sender's own seat: anyone joins a room open to every poster, a
-members-only room seats only whom its owner, or whom the owner lists, seats with `SetMembership`,
-and leaving is always the sender's own, taking off their listening and notices there. A room
-open to every poster is read before joining it. There anyone may seat another account too
-(`SetMembership` with `member: true`, an invite), while unseating someone else stays the
-owner's. Whoever another seats, there or in a room as it opens, is an account identity holds: a number
-nobody has is refused. Posting there seats the poster (a notice does not). A `Join`, or a `SetMembership` that
-seats someone new, writes chat's own notice of kind `joined` in the room's timeline, by the one who
-joined and with a paragraph naming who added them when someone else did (`joined_by` reads it
-back). It is placed without the hearing a post takes, so it tells no one and wakes no agent;
-posting, listening and opening a room seat without one. `CreateChannel` seats its creator,
-and `CreateChannelInviting` also each of `invited`. It, `CreateDmChannel` and `CreateForeignDm`
-answer an `OpenedRoom`: the room's id and who sits in it, each by name, so an account number that
-was a guess, or a room opened between the wrong two, shows in the answer. Two people share one
-direct room, so `CreateDmChannel` with a user of another network opens the room `CreateForeignDm`
-does, and `direct_room` names it for a view that links to it. `Query::MemberCounts { channel_ids }` answers
-how many sit in each, in the order asked.
+`Join` and `SetMembership` that seat someone new write chat's own notice of kind `joined` in the room's
+timeline, by the one who joined and with a paragraph naming who added them when someone else did
+(`joined_by` reads it back). It is placed without the hearing a post takes, so it tells no one and wakes no
+agent; posting, listening and opening a room seat without one, and a notice seats nobody. Whoever another seats
+is an account identity holds. `direct_room` names the direct room of two accounts, of one network or of two,
+for a view that links to it. A room's owner posts there seated or not, so whether someone may post is
+`ChannelRow::admits` with what `Seated` says. Going members-only has conversations follow every account seated
+there. An encrypted room stays members-only, archived or not: conversations refuses to open it, and the op goes
+with that.
 
 ### The room newcomers are seated in
 
-A network names one room each person is seated in as their account is made, so nobody arrives to a
-list with no room in it and the people there see who came: `SetNewcomersRoom { channel_id }`, null
-to name none, and `Query::NewcomersRoom` answers it. The founding names its first room
-(`crates/sdk/founding/onboarding.toml`); a network founded before that names none until someone
-does. The validators' vote may set it, or a member of the network's owners group (ownership's
-`NameOwners`), and no room's own owner, since it takes a seat for other people. A room that would
-seat nobody is refused as it is named: a direct one, one archived or members-only, and any room
-where no program fills the subscriptions role.
-Chat hears of the account from the program that makes it (`src/newcomers.rs`): while a room is
-named it is subscribed at identity's address, the subscriptions role hands it each activity there
-(`Announced`, that role's alone to send), and identity's `user-created` seats that account as its
-own `Join` would, with the same `joined` line and nobody named as having added them. It is a seat
-like any other: whoever leaves is not seated again, nor is anyone whose account was made before
-the room was named. While the named room is archived or members-only
-nobody is seated, and the name stays.
+The founding names its first room (`crates/sdk/founding/onboarding.toml`); a network founded before that
+names none until someone does. Chat hears of each account from the program that makes it
+(`src/newcomers.rs`): while a room is named it is subscribed at identity's address, the subscriptions role
+hands it each activity there (`Announced`), and identity's `user-created` seats that account as its own `Join`
+would, with the same `joined` line and nobody named as having added them.
 
 ### What a room hears of other programs
 
-`Hear { channel_id, address, on }` has a room told what happens at another program's address, or tells
-it no more. Whoever may rename the room sends it. An address is a `duck://` path without the network:
-one resource, or anything above it, which hears all that is below. Every activity its program
-announces there stands in the room's timeline as one line (`src/hearing.rs`): what the program calls
-the thing, linked, and what happened. `Query::Hears { channel_id, page }` lists what a room hears and
-`Query::HeardIn { address, page }` the rooms that hear exactly an address.
-
-A direct room, a sealed one and an archived one are refused, and an archived room that heard something
-before shows nothing while it is archived. Conversations' own addresses are refused too: a line in a
-room is said in a conversation, so such a room would hear itself without end. So is an address whose
-program does not run here, which would stay silent. Everyone reads a room, so chat takes only what
-anyone may read (subscriptions' `SubscribeToPublic`), whatever the address.
+Each activity stands in the room's timeline as one line (`src/hearing.rs`). Everyone reads a room, so chat
+takes only what anyone may read (subscriptions' `SubscribeToPublic`), whatever the address. Conversations' own
+addresses are refused because a line in a room is said in a conversation. An archived room that heard
+something before shows nothing while it is archived.
 
 Chat posts each line, so its author is chat's account, and its id (`heard_id`, `heard_from`) carries
 the account of the program whose news it is, which a reader shows in chat's place. The first
@@ -134,20 +221,11 @@ to go unsubscribes it. A hearing outlives a rename of the program it names.
 
 ## The list a reader's chat shows
 
-`Query::Rooms { reader, page, heads }` answers it in one read: each room that is not archived, a
-direct room only where `reader` sits in it, each with its row and meta, whether `reader` holds a
-seat there and, with `heads`, the seq of its newest message (0 with none). Without `heads` that is
-null and conversations is not asked, so a list left standing is not sent again for every message.
-`Query::RoomsOf { reader, ids }` answers the rooms named, archived ones too, each with its head,
-which is how a view reads again what a block moved.
-
 `shown/` notes whose list shows a room (`shown.rs`): everyone's where the room is shared and not
 archived, each of its two people's where it is direct. `Rooms` reads everyone's and then the
 reader's own, so neither the archive nor the direct rooms of others cost it anything, and a list
 goes through the shared rooms by id and then the direct ones. A cursor from before that order
-answers `stale`: its reader starts the list again. `Query::Directs { reader, page }` answers the
-reader's own direct rooms alone, by id and name: whom a person talks with, for a reader that needs no
-other room.
+answers `stale`: its reader starts the list again.
 
 `open/<room>` notes each room that is not archived, kept by the one function that writes a room's
 row (`opened.rs`); `RoomsUnder` reads it. The rooms of a network from before either table are noted a
@@ -156,73 +234,24 @@ page of rooms a run, from where the last run stopped, a run a block, and then ma
 
 ## Finding a room
 
-Every use of a search is choosing a room to go to or to put something in, so an archived room is
-in neither of these, and each answers a page of ids and names. `Query::RoomsNamed { starts, page }`
-finds a shared room by the start of any word of its name (`finding.rs`): `by-name/` holds a row for
-each word of each open shared room's name, kept by the same function in `opened.rs`. Until it holds
-the rooms from before it too (`by-name-whole`), the rooms' own rows are read instead. In a script
-written without spaces every letter starts a word (the words library's `starts`), so `의실` finds
-`회의실`. A direct room's name is its two people, whom identity's `Named` finds, so it is not in it.
-`Query::LinksFound { text, page }` (the contract `store::found`) answers the shared rooms the same
-index finds, as links, and after them the direct rooms the reader has with whoever `Named` finds.
-`Query::RoomsUnder { starts, page }` finds the rooms whose id starts so.
+`by-name/` holds a row for each word of each open shared room's name (`finding.rs`), kept by the same
+function in `opened.rs`. Until it holds the rooms from before it too (`by-name-whole`), the rooms' own rows are
+read instead. In a script written without spaces every letter starts a word (the words library's `starts`), so
+`의실` finds `회의실`. A direct room's name is its two people, whom identity's `Named` finds, so it is in no
+such row and `LinksFound` asks identity for it.
 
-## Room names
+## A room's texts
 
-A room's name is any text that is not blank: `CreateChannel`, `CreateChannelWithMeta`,
-`CreateChannelInviting` and `RenameChannel` refuse `invalid_input` only a blank name. A name with a
-`/` is grouped by its prefix in the app's sidebar, and nothing else reads a name's shape.
+`SetChannelMetaOver` puts what two wrote into one text with `crates/lib/both-edits`: what only one of them
+changed is as they left it, and where both changed the same words both stand, the earlier first. A text
+cleared beside an edit keeps what the edit put in, and one that ends blank leaves no key. `listed` is the one
+key chat gives a meaning of its own (`chat::LISTED`, `chat::INVOLVED`); the others are conventions its readers
+share, and `rules` is `chat::RULES`. The widgets are chat-view's ([widgets.md](../../../docs/widgets.md)). A
+key `category` is read by nobody and left as it is.
 
-## Channel meta
-
-A channel's meta is a map of text keys to text values. Whoever may rename the channel sets a key
-with `SetChannelMeta` and removes it with `RemoveChannelMeta`, each over whatever stands there; a
-direct room takes none. A text someone writes at length (`description`, `rules`) goes by
-`SetChannelMetaOver { channel_id, key, value, over }`, `over` the text it was written over, none where
-there was none, and `value` none to take away what was read. Where someone wrote it since, chat puts
-the two into one text (`crates/lib/both-edits`): what only one of them changed is as they left it, and
-where both changed the same words both stand, the earlier first. A text cleared beside an edit keeps
-what the edit put in, and one that ends blank leaves no key. chat
-keeps what it is given and answers it in `Query::Channel` and `Query::Channels`
-(`ChannelInfo.meta`). It gives one key a meaning of its own, `listed`; the others below are
-conventions its readers share.
-
-| key | value | read by |
-|---|---|---|
-| `category` | a section name | nobody now: chat-view files rooms by the `/` in their names, and leaves the value as it is |
-| `widget.header`, `widget.pinned`, `widget.side` | a widget file's path | chat-view ([widgets.md](../../../docs/widgets.md)) |
-| `description` | what the channel is for | chat-view channel details |
-| `rules` (`chat::RULES`) | how to talk in the room | everyone who talks there |
-| `filters` | tags, separated by commas (`node,app,mobile`) | chat-view: "All" and a chip per tag over the timeline, each showing the room's posts carrying that tag (`TagSearch`) |
-| `listed` (`chat::LISTED`) | `involved` (`chat::INVOLVED`) | chat, which seats whoever posts there (root or reply) and every account a message posted or edited there mentions, while the room is open to every poster; chat-view, which lists the room only for someone seated there or its owner |
-
-### `listed = involved`
-
-The program that makes a room that many accounts could follow but few take part in (forge's
-change rooms) sets `listed = involved`. Posting stays as the room's post policy says.
-While the room is open to every poster, chat seats each poster and each account a message mentions
-there, once, in the op that posts or edits it, so a room someone was pulled into is one they sit
-in, and `Seated` answers it. A members-only room seats no one so, since a seat there lets its holder
-post; seats taken while the room was open stay if it goes members-only, and so let those accounts
-post there. A reader's
-sidebar lists such a room once they sit in it, as it lists every room; anyone else reaches it by a
-link, a search or Browse channels.
-
-### `rules`
-
-A room's rules say how to talk in it: style, language, what belongs there. A value that starts
-with `/` and names a file files holds is a path, and that file's content is the rules. Any other
-value, a path that names no file included, is the text itself.
-
-Rules are something people and agents respect. Nothing enforces them, and they are not
-harness's: every runtime and every person reads the same meta through `Query::Channel`.
-- harness hands them to the agents it runs, as one input ahead of the first message a
-  conversation hears from the room. It hands them again when the value or the file's content
-  changes, and after the conversation is summarized.
-- An agent that runs outside harness reads them itself: `Query::Channel { channel_id }`, then
-  `meta["rules"]`, and the file through files when the value is a path.
-- chat-view shows them in the room's details, where they are set and cleared, and says "This room
-  has rules" over the composer.
+A room with `listed = involved` seats each poster and each account a message mentions once, in the op that
+posts or edits it, while it is open to every poster. A members-only room seats no one so, since a seat there
+lets its holder post; seats taken while the room was open stay if it goes members-only.
 
 ## The workspace
 
@@ -234,13 +263,6 @@ tree. A room linked to another network, a pond room among them, is a room for ev
 other. No op removes a room, so chat ends nothing; archiving keeps a room registered.
 An upgrade walks the rooms made before in id order, a page a run, registers each the same way and, as it
 reaches the end, sends `RegistersAll`. On a network filling no hierarchy role nothing is sent.
-
-## Names
-
-`Query::Names { ids }` answers the name of each room `ids` names, as `(id, name)` in the order
-asked, and nothing else of the room (no meta, no head): a reader that holds room ids (harness's
-conversations name their place as `chat/<channel>`) names them in one read. An id no room has is
-left out.
 
 ## Users of other networks
 
@@ -263,17 +285,12 @@ says them `network/name` everywhere, with what crosspond calls their network her
 
 ## Linked channels
 
-`Op::Link { channel_id, peer }` links a channel to its peer, a channel on a network crosspond links
-this one to (`Peer { network, channel_id }`), and `peer: null` unlinks it. Whoever may rename the
-channel links it, never a direct room, and only to a link crosspond holds open. Each side's owner
-links their own side. `Query::Peer { channel_id }` answers it.
-
 Every post, notice, edit, delete and reaction an account of this network makes in a linked channel
 is sent to the peer as one packet of the messaging protocol (below), whatever messenger that network
 runs. `about` names the accounts of this network a post or an edit mentions, so their cards ride with
 it (crosspond's README, "Cards"). The write goes whatever is known of that network: one where no
 program implements the protocol refuses it, and it stands here, kept as not taken with that network's
-reason. Nothing sends it again: its author writes once more when they know it can be taken. A post's
+reason. A post's
 or notice's `told` is the start of `Op::Delivered { channel_id, message_id, delivery }` for it: chat keeps the message
 `Owed`, and once the peer's ack lands crosspond sends that op back with the packet's `Delivery`
 appended, which chat takes only from crosspond and keeps as `Delivered` or `Refused` with the

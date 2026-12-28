@@ -51,9 +51,11 @@ pub fn load_repo(ctx: &QueryCtx, name: &str) -> Result<Repo, Error> {
             crate::REPO_NAME_RULE
         )));
     }
-    REPOS
-        .get(ctx, &name.to_owned())?
-        .ok_or_else(|| not_found(format!("no repository named {name}")))
+    REPOS.get(ctx, &name.to_owned())?.ok_or_else(|| {
+        not_found(format!(
+            "there is no repository named {name}: forge_repos lists them"
+        ))
+    })
 }
 
 // Stores the record and moves it in the activity index, so the index holds exactly one row per
@@ -272,9 +274,11 @@ pub fn next(n: u64) -> Result<u64, Error> {
 }
 
 pub fn load_change(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Change, Error> {
-    CHANGES
-        .get(ctx, &(repo.to_owned(), n))?
-        .ok_or_else(|| not_found(format!("no change {repo}#{n}")))
+    CHANGES.get(ctx, &(repo.to_owned(), n))?.ok_or_else(|| {
+        not_found(format!(
+            "{repo} has no change {n}: forge_changes lists its changes"
+        ))
+    })
 }
 
 /// Stores the change and keeps [`INVOLVED`] in step with it: its author and

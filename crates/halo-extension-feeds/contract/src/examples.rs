@@ -21,17 +21,17 @@ fn paths() -> Vec<Vec<String>> {
 fn open_day() -> Thing {
     Thing {
         id: "event_317870357@meetup.com".into(),
-        title: "Open Day - Makers Night".into(),
-        words: "Come and see the workshop.".into(),
+        title: "Learn and hack night".into(),
+        words: "Bring a laptop and something you are building.".into(),
         at: Some(When::at(OPEN_DAY)),
-        link: "https://www.meetup.com/hackland-makerspace/events/317870357/".into(),
+        link: "https://www.meetup.com/rust-london-user-group/events/317870357/".into(),
         ..Thing::default()
     }
 }
 
 pub(crate) fn try_an_address() -> Op {
     Op::Try {
-        address: "https://www.meetup.com/hackland-makerspace/".into(),
+        address: "https://www.meetup.com/rust-london-user-group/".into(),
         recipe: None,
     }
 }
@@ -39,7 +39,7 @@ pub(crate) fn try_an_address() -> Op {
 pub(crate) fn confirm() -> Op {
     Op::Confirm {
         feed: FEED,
-        name: "Hackland events".into(),
+        name: "Rust London events".into(),
         parts: known::calendar().parts,
         every: 15,
     }
@@ -56,7 +56,7 @@ pub(crate) fn change() -> Op {
 pub(crate) fn again() -> Op {
     Op::Again {
         feed: FEED,
-        address: Some("https://www.meetup.com/hackland-makers/".into()),
+        address: Some("https://www.meetup.com/rust-london/".into()),
         recipe: None,
     }
 }

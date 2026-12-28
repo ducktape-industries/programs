@@ -1,19 +1,127 @@
 # valset
 
-the other boot programs, the same shape: types always built, the wasm exports behind
-`program`. valset holds the members and runs their rules: enroll (by invite or an open
-door, with the halo address other members dial), a member moving its halo address,
-leave, and the validators' vote on members, the door, and an op of the program that
-fills a role (`Motion::Role`: programs changes, which include publishing a program with
-the roles it fills, and halo's lanes).
+valset keeps which computers make up this network and holds the votes that decide what no single account may. A computer is a member by its key: a resident follows the network and serves its owner, a validator also signs the blocks and has a vote. More than two thirds of the validators have to agree to a change. A person votes for each validator whose computer they manage, so on a small network the whole vote is often one person's yes.
 
-A member that leaves by `Leave` gives up its membership alone, and its computer may go on lending itself on
-halo's list. A computer leaves the network whole by halo's `TakeOut`, sent by that key, by the account that
-owns the computer on halo's list or by the validators' vote: halo then sends `TakenOut { key }` in the same
-frame, once for each key the computer has, which valset takes from the program that fills the halo role
-alone. It runs as that key's `Leave` where the key is a member's, with its refusals, which refuse the whole.
-A vote to take that key out that still waits goes with it, and so do the requests for that vote: the
-computer is gone already.
+A member is a computer, not a person. People and agents have accounts, which identity makes and invites; what a computer does for the network, and taking one out for good, is halo's; which programs run is programs'. valset carries those programs' votes: whatever only the validators may decide about a program goes there as a vote for an op of its role.
+
+## Letting a computer in
+
+A computer joins with an invite. A validator's own key signs it, so the validator's computer makes it by a command, and no op of yours does: tell its person what to do there, and never ask them for the texts it prints. With `ducktape` on both computers (https://ducktape.industries/start.md, step 1):
+
+1. On the validator's computer, `ducktape --workspace <the node's folder> invite` prints an invite that lets one computer in and is good for 72 hours. `ducktape --workspace <its owner's wallet folder> --node <the node's address> access` prints the text the other computer reaches this network by; it begins with 🦆.
+2. Both texts go to the other person in private, outside this network. Whoever holds them gets in, and what is posted here everyone reads.
+3. On the new computer, `ducktape --workspace <a new folder> run --join '<the 🦆 text>' --invite <the invite>`. It needs no address of its own and no open port.
+4. See that it came: `members` names its key. It is a resident, which follows the network and does not vote. Its owner then claims it in halo, which is where it is lent, given work and taken out.
+
+What goes wrong most: an invite is used once and ends after 72 hours, or when its signer takes it back (`WithdrawInvite`), so make a new one rather than send the old one again. A network that holds as many members as `MemberCap` answers takes no more until a vote raises it.
+
+Without an invite, a vote opens the door (`{"door": {"open": true}}`), the new computer runs the same command without `--invite`, and a second vote closes it. While it is open any computer that reaches the network joins, so close it the same day. It stays shut on a network that answers its own accounts and computers alone (`QueryPolicy`).
+
+An account for the other person is another matter: identity's `## Invites`.
+
+## Make a computer a validator, or take it out
+
+`{"ask": {"motion": {"promote": {"key": "<its node key>"}}, "note": "The Mac mini in the office also signs blocks, so the network has a third."}}` asks for its seat. Say first what a number of validators is worth: the network stands still as soon as a third or more of them are away, so two or three stop when one is, and four go on. Seat a computer that is always on, not a laptop.
+
+`demote` takes the vote and leaves the computer a resident, `remove` takes its membership too. Neither unseats the last validator. A computer that was sold, lost or given away goes out of the network whole by halo's `TakeOut`, which does this in the same op.
+
+Nobody is asked for a new validator's votes until its person takes them on. A computer that joined by invite is on no account, so only `ducktape vote` on that computer casts its vote. The Nodes page does this once the computer is a validator; by hand, also before it is one:
+
+1. identity `CreateAgent` makes an account they manage, one for each computer.
+2. On that computer, `ducktape --workspace <the node's folder> wallet consent --node-key --account <that account>` prints the node's own consent to come onto it.
+3. identity `AddKey` with that consent, from the person's account.
+4. Where votes are open already, valset `TellAsked` with `after` null, sent by them, asks them for each.
+
+A computer claimed in halo first has its key on an account that halo manages and nobody signs as. No step here moves it, so nobody is asked for its votes either, and `ducktape vote` on that computer casts them.
+
+## Have the validators decide something
+
+`Ask` does it: every person whose validator has yet to vote gets a request in Approvals, and one press there is their vote. A vote is that person's own act, so ask, and say whom it waits on.
+
+1. **Look whether it is decided or asked already.** `{"asked": {"page": {"after": null, "limit": 8}}}` lists what waits and for whom, the settings' own queries what stands.
+2. **Ask,** with the motion and a note: `{"ask": {"motion": {"door": {"open": true}}, "note": "Anyone can then add a computer without an invite."}}`. For an op of a program whose role the validators hold, the motion is `{"role": {"role": "halo", "op": {…}}}`, its op written in JSON as that program takes it where harness's `network_call` sends the ask; anything that sends bytes takes the hex that `network_encode` answers for it.
+3. **Write the note for someone who has seen none of your work:** in their language, with no ids, first what changes for them and then why, and whether it can be undone. It is all they read before they press. valset adds what a vote does.
+4. **Put changes that belong together in one ask** (`together`, "Several at once" below), and never one thing in many: a person who is asked ten times stops reading.
+5. **Hear how it ended.** Your call ends when the vote does: passed, with what the op it sent came to, or declined, or replaced. Passed is not yet done, since the program may refuse the op: `Decision` says which.
+
+Where the validators' people can't be asked, because their keys sit on no account anybody manages, `ducktape vote` on each validator's own computer is the way.
+
+## Change what the network runs on
+
+Each of these is a motion for `Ask`, and a query answers what stands now and what is coming (`next`). Read it first, and say what the change costs, since every computer of the network pays it.
+
+| To change | Motion | Read | From when |
+|---|---|---|---|
+| how fast blocks come | `{"setting": {"block_time": {"millis": 500}}}` | `BlockTime` | next epoch |
+| what one op and one block may use up | `{"setting": {"limits": {"fuel": …, "memory_bytes": …, "block_fuel": …}}}`, or null for no limits | `Limits` | next epoch |
+| the memory a node may use to prepare new code | `{"setting": {"preparation_memory": {"bytes": …}}}` | `PreparationMemory` | next epoch |
+| how many computers may be members | `{"setting": {"member_cap": {"members": 20}}}` | `MemberCap` | at once |
+| who may read this network | `{"queries": {"policy": "closed"}}` | `QueryPolicy` | at once |
+| the page every node serves to a browser | `web_update` | `Web` | at once |
+| the program the computers themselves run | `core_update` | `Core`, `Running` | each computer in turn |
+| the rules blocks follow | `begin` | `ProtocolAt` | the first block it can, for good |
+
+- **Who may read.** `closed` answers this network's own accounts and computers alone, `signed` anyone with a key, `open` everyone. Closing also shuts both doors, this program's and identity's, and neither opens again by itself. It hides nothing from whoever is in: what only some of them may read is sealed, by the program that keeps it.
+- **A new version of the computers' own program, of the web page or of the rules** mostly comes from the network this one takes updates from, and release asks for the vote by itself. Its guide says how, so write one of these motions yourself only for files somebody built here.
+- **Newer rules can't be taken back.** They begin only once enough validators run a core that knows them, and `Running` says who does. An `Ask` for `begin` waits for that by itself.
+- **A limit set too low** stops programs in the middle of their work, which looks like many faults at once. Read `Limits` when several programs refuse for want of fuel or memory, and change one thing at a time so that you see what it did.
+
+## When a vote does not pass
+
+`{"asked": {…}}` names whom it waits on (`waits_on`) and who turned it down (`declined`). Tell the requester that, by name, instead of asking again: a request stands until it is answered, and asking anew with other words only takes the first one back. Asked again after a decline, that person is asked once more, so do it only with something new to say.
+
+Nobody listed and still not passed: a validator whose key sits on no account is asked by nobody (above). The computer of a validator may also be away; `Running` and halo's guide help there. A core or newer rules may be waiting for the last one to begin.
+
+Passed and nothing happened: `Decision` of the same motion answers `refused` with why, or for several at once what became of each part. Mend that and ask again.
+
+## Links
+
+- `duck://example-0a1b2c3d/valset/vote/<id>` opens one vote: what it changes, who asked and why, how many agreed and, once it is over, what became of it. `<id>` is the hex of the motion's sha256, which the request and the notice of a vote already link. Send it to somebody who asks how a vote stands.
+- `duck://example-0a1b2c3d/valset` opens Operations, the votes that are open now. Send it to somebody who wants to see what waits.
+- `duck://example-0a1b2c3d/valset/settings` opens Network settings: everything this network has one value of, with a button that asks for the vote that changes it. Send it to a person who wants to look or change one themselves.
+- `duck://example-0a1b2c3d/valset/here` opens the same page with a way on to the computer they are at.
+
+# Inside valset
+
+What a change to this program needs, or another node, program or client that speaks with it. It fills the `validators` role. `contract/` holds its `Op`, `Query` and `Reply`; `src/rules.rs` the checks, `src/asked.rs`, `src/passed.rs`, `src/together.rs`, `src/notices.rs` and `src/ready.rs` one matter each, as below.
+
+## Members and what their nodes say
+
+A member's node key may hold no account, so what a computer or a validator signs for itself (`Enroll`,
+`Leave`, `Vote`, `VoteSince`, `Unvote`, the first page of `TellAsked`, `SetHalo`, `ClearHalo`,
+`Declare`, `WithdrawInvite`) takes one that holds none. Every other op refuses such a key.
+
+An invite ends when it is redeemed, when the validator that signed it takes it back
+(`WithdrawInvite { nonce }`), or at the date its issuer signed into it.
+
+`Leave` gives up the membership alone, and the computer may go on lending itself on halo's list. halo's
+`TakeOut`, sent by that key, by the account that owns the computer there or by the validators' vote, takes it
+out whole: halo then sends `TakenOut { key }` in the same frame, once for each key the computer has, which
+valset takes from the program that fills the halo role alone. It runs as that key's `Leave` where the key is
+a member's, with its refusals, which refuse the whole. A vote to take that key out that still waits goes with
+it, and so do the requests for that vote.
+
+`HaloCleared` names the members with no direct halo address, in key order, for node and egress seating. An
+empty `halo` in genesis or in `Enroll` puts a member there, as a computer behind a router has none; every
+supplied address is checked. `ClearHalo` puts it there later and keeps the address registered. `SetHalo`,
+enrolling again with an address, leaving and removal take it off. Nothing else moves the mark.
+
+`Declare { speaks }` records the node-wire extensions a member's node reads, replacing what it declared
+before; an empty list clears it, and leaving or removal drops it. A name is 1 to `MAX_EXTENSION` (halo's
+lane-name bound, 64) bytes of `a-z`, `0-9` and `-`, and one declaration names at most `MAX_SPOKEN` (halo's
+page bound, 100), so `Speaking` stays bounded by the member cap times one declaration (`spoken`). Nodes sign
+it through `$carrier`, read every member's with the carrier read `Speaking`, and use an extension (such as
+`stated`, stated fetch) only with a peer that declares it. No vote or switch height decides what a node speaks.
+
+A member's node also tells what it runs through `$carrier` (`Runs`): the commit it was built
+from (none where the build names none), the voted core it became (none for a binary a person
+put there) and the highest protocol it executes. valset keeps it as the node wrote it (`Open`), so
+a node built later may say more, and an older valset still hands back all of it. It refuses more
+than `Runs::BYTES`, core's limit beside the shape, so no member decides how much a page reads.
+The node writes whenever that differs from the row, and the row leaves with the member. `Running`
+pages through every member's, so whether a voted core reached them all is one read.
+
+## How votes are counted
 
 A vote stands until its motion passes, its voter takes it back (`Unvote`) or its validator loses
 its seat. An op that unseats a validator (`Leave`, `TakenOut`, a passed `Demote` or `Remove`) drops that
@@ -38,74 +146,6 @@ and nobody who is told of one can: approvals, and whoever hears what valset anno
 next block in a run and with fuel of its own (`scheduler_contract::run_apart`). A reader asks
 `Decision`; nothing reads it off the order of the receipts under the vote, so valset may send more
 messages.
-
-`HaloCleared` names members with no direct halo address in key order for node and
-egress seating. A founding validator and a member that enrolls may have no address, as a
-computer behind a router has none: an empty `halo` in genesis or in `Enroll` says so, and
-the member is listed there. Every supplied address is validated. A member's own signed
-`ClearHalo` clears its direct address later, preserving any previous registration and its
-membership. `SetHalo`, re-enrollment with an address, leaving and removal erase the mark. A core pin or program Set opts no member in.
-
-A member's own signed `Declare { speaks }` records the node-wire extensions its node
-reads, replacing what it declared before; an empty list clears it, and leaving or
-removal drops it. A name is 1 to `MAX_EXTENSION` (halo's lane-name bound, 64) bytes of
-`a-z`, `0-9` and `-`, and one declaration names at most `MAX_SPOKEN` (halo's page bound,
-100), so `Speaking` stays bounded by the member cap times one declaration (`spoken`).
-Nodes sign it through `$carrier`, read every member's declaration
-with the carrier read `Speaking`, and use an extension (such as `stated`, stated
-fetch) only with a peer that declares it. `Speaks { key }` answers one member's list.
-What a node speaks is that node's fact: no vote or switch height decides it.
-
-A member's node key may hold no account, so what a computer or a validator signs for itself (`Enroll`,
-`Leave`, `Vote`, `VoteSince`, `Unvote`, the first page of `TellAsked`, `SetHalo`, `ClearHalo`,
-`Declare`, `WithdrawInvite`) takes one that holds none. Every other op refuses such a key.
-
-An invite ends when it is redeemed, when the validator that signed it takes it back
-(`WithdrawInvite { nonce }`), or at the date its issuer signed into it.
-
-A member's node also tells what it runs through `$carrier` (`Runs`): the commit it was built
-from (none where the build names none), the voted core it became (none for a binary a person
-put there) and the highest protocol it executes. valset keeps it as the node wrote it (`Open`), so
-a node built later may say more, and an older valset still hands back all of it. It refuses more
-than `Runs::BYTES`, core's limit beside the shape, so no member decides how much a page reads.
-It writes whenever that differs from the row, and the row leaves with the member. `Running`
-pages through every member's, so whether a voted core reached them all is one read.
-
-## Letting a computer in
-
-A computer joins with an invite, which a validator's own key signs, so the computer that validates makes
-it by command and no op does. With `ducktape` on both (https://ducktape.industries/start.md, step 1):
-
-1. On the validator's computer, `ducktape --workspace <the node's folder> invite` prints an invite that
-   lets one computer in, good for 72 hours. `ducktape --workspace <its owner's wallet folder> --node <the
-   node's address> access` prints the text the other computer reaches this network by; it begins with 🦆.
-2. Both texts go to the other person in private: whoever holds them gets in, and what is posted on the
-   network everyone reads.
-3. On the new computer, `ducktape --workspace <a new folder> run --join '<the 🦆 text>' --invite <the
-   invite>`. It needs no address of its own and no open port.
-
-It joins as a resident, which follows the network and does not vote. A vote (`Motion::Promote`) makes it a
-validator: two or three of those still stop when one is away, four go on.
-
-A validator's person is asked for its vote through the account that manages the account its key is on
-("Asking for a vote"), and a computer that joined by invite is on none: nobody is asked for its votes, and
-only `ducktape vote` on that computer casts one. So its person takes them on. The Nodes page does it once
-the computer is a validator (crates/app/node-view, "Whose votes nobody is asked for"); by hand, before the
-promotion too:
-
-1. identity `CreateAgent` makes an account they manage, one for each computer.
-2. On that computer, `ducktape --workspace <the node's folder> wallet consent --node-key --account <that
-   account>` prints the node's own consent to come onto it.
-3. identity `AddKey` with that consent, from the person's account.
-4. Where votes are open already, valset `TellAsked` with no `after`, which asks them for each.
-
-A computer claimed in halo first has its key on an account that halo manages and nobody signs as. No step
-here moves it, so nobody is asked for its votes either, and `ducktape vote` on that computer casts them.
-
-Without an invite, a vote opens the door (`Motion::Door`), the new computer runs the same command
-without `--invite`, and a second vote closes it. While it is open any computer that reaches the network
-joins, so no vote opens it on a network that answers its own accounts and computers alone. Ask for each vote with `Ask`. An account for the other person is another matter: identity's
-`## Invites`.
 
 ## How a vote ends
 
@@ -313,7 +353,7 @@ hears that it can go on.
 
 ## Whose turn it is to move
 
-A network stops when more than a third of its validators are away at once, so they become a new core in
+A network stops when a third or more of its validators are away at once, so they become a new core in
 turn. The row `Turns` (`protocol/turns`, core's `abi::protocol::Turns`) says how far they are, and a
 node reads it as each block applies (core `noded`, `leaving.rs`). A `Core` or `CoreUpdate` that passes
 starts it with that decision's number. A validator that is about to go tells `Runs` with `leaves` set to
@@ -405,16 +445,13 @@ knows nothing of votes.
 `Validators` and identity: the manager of a validator's active computer account, and a user who holds the node key
 themselves. approvals asks it who may sign a request for a vote.
 
-`Door` answers whether any computer may enroll.
+### Whom the network answers
 
-`QueryPolicy` answers whom the network answers, which `Motion::Queries` moves: `Signed`, any key that signs
-its query; `Open`, unsigned queries too; or `Closed`, its own accounts and computers alone. A stranger
-who may let itself in reads everything, so closing takes both doors: the same op shuts this program's, a
-vote to open it is refused while the policy stands, and identity makes no account without an invite.
-Neither opens again by itself. `Closed` is refused before `abi::version::Version::Closed` is in force,
+`Motion::Queries` moves `QueryPolicy`. A stranger who may let itself in reads everything, so `Closed` takes
+both doors: the same op shuts this program's, a vote to open it is refused while the policy stands, and
+identity makes no account without an invite. It is refused before `abi::version::Version::Closed` is in force,
 since a node from before it goes on answering anyone. `Motions` and `Ballots` leave a vote for it out,
-because a reader from before it decodes neither page with it in; `Waiting` carries it. It hides nothing
-from whoever is in: what only some of them may read is sealed.
+because a reader from before it decodes neither page with it in; `Waiting` carries it.
 
 ## Settings
 

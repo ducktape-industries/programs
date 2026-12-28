@@ -30,7 +30,7 @@ pub(crate) struct Raised {
 
 fn canonical(ctx: &QueryCtx, address: &str) -> Result<String, Error> {
     subscriptions_contract::canonical(ctx, address)?
-        .ok_or_else(|| invalid(format!("{address} is no address on this network")))
+        .ok_or_else(|| invalid(format!("{address} is no address on this network: write it without duck:// and the network, as in @ducktape-industries/task/12")))
 }
 
 fn progress(ctx: &QueryCtx, address: &str, asks: &ProgressAsk) -> Result<Option<Progress>, Error> {
@@ -57,15 +57,17 @@ pub(crate) fn raise(
     let address = canonical(ctx, address)?;
     let Some(shown) = progress(ctx, &address, &asks)? else {
         return Err(wrong_state(format!(
-            "nothing anyone may read says how far along {address} is"
+            "nothing anyone may read says how far along {address} is, so no card can show it"
         )));
     };
     if shown.over.is_some() {
-        return Err(wrong_state(format!("{address} is over")));
+        return Err(wrong_state(format!(
+            "{address} is over, so a card of it would show nothing more"
+        )));
     }
     let Some(seat) = subscriptions_contract::seated(ctx.env()) else {
         return Err(wrong_state(
-            "a card moves as its program announces, and no program is at the subscriptions role",
+            "a card moves as its program announces, and no program is at the subscriptions role here",
         ));
     };
     let registration = registered(ctx, &key, sender, sealed)?;

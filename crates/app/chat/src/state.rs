@@ -100,5 +100,9 @@ pub(crate) fn room(ctx: &QueryCtx, id: &String) -> Result<Option<ChannelRow>, Er
 }
 
 pub(crate) fn channel(ctx: &QueryCtx, id: &str) -> Result<ChannelRow, Error> {
-    room(ctx, &id.to_owned())?.ok_or_else(|| not_found(format!("no channel {id}")))
+    room(ctx, &id.to_owned())?.ok_or_else(|| {
+        not_found(format!(
+            "no channel {id}: RoomsNamed finds a room by its name and answers its id"
+        ))
+    })
 }

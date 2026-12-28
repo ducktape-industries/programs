@@ -1,15 +1,15 @@
-description = "Open a change (a proposal to merge one branch into another) in a forge repository, as your account, and answer its number. Its conversation is the change's own conversation, and the conversation that opens it is bound there."
+description = "Open a change (a pull request: a proposal to merge one branch into another) in a forge repository, as your account, once it is ready to be read. The conversation you open it from is bound to the change's own, so what is said of it there reaches you. It answers the change's number; its link is duck://<network>/<forge's id>/<repo>/change/<number>."
 name = "forge_change_open"
 doing = "opening a change"
 icon = "git-pull-request-create"
 
 [input.body]
-description = "what changes and why, in Markdown"
+description = "why it is needed, what you decided and how you know that it works, in Markdown"
 optional = true
 type = "string"
 
 [input.from]
-description = "what is to be merged: a branch (fix/login) or ref (refs/heads/fix/login) of this repository, or a commit id, such as one you committed to a repository of your own because you may not push here"
+description = "what is to be merged: a branch (fix/closing-time) of this repository, or a commit id, such as one you committed to a repository of your own because you may not push here"
 type = "string"
 
 [input.into]
@@ -21,7 +21,7 @@ description = "a repository name, as forge_repos lists them"
 type = "string"
 
 [input.reviewers]
-description = "account numbers asked to review it"
+description = "the numbers of the accounts asked to review it: somebody other than you, or nobody approved it"
 optional = true
 type = "array"
 

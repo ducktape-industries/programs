@@ -4,8 +4,9 @@ use ::program::{BlobId, HashKind};
 
 use crate::contract::*;
 
-const REPO: &str = "notes";
-const OID: &str = "0000000000000000000000000000000000000000";
+const REPO: &str = "bakery-site";
+const OID: &str = "26607f522099476177a45a8058a93108fba5a84d";
+const TARGET: &str = "9f2c1e7ab04d5c36e8f1027a6b3d9c4e5f60718a";
 
 fn repo() -> String {
     REPO.into()
@@ -20,7 +21,7 @@ fn main() -> Vec<u8> {
 }
 
 fn feature() -> Revision {
-    Revision::Ref(b"refs/heads/feature".to_vec())
+    Revision::Ref(b"refs/heads/fix/closing-time".to_vec())
 }
 
 fn page() -> PageRequest {
@@ -66,7 +67,7 @@ pub fn merge() -> Op {
         repo: repo(),
         into: main(),
         from: feature(),
-        expected_into: oid(),
+        expected_into: TARGET.into(),
         expected_from: oid(),
         result: oid(),
         change: Some(1),
@@ -78,9 +79,9 @@ pub fn open() -> Op {
         repo: repo(),
         from: feature(),
         into: main(),
-        title: "notes: a first page".into(),
-        body: "What changes and why.".into(),
-        reviewers: vec![Principal::Account(17)],
+        title: "The shop closes at 19:00".into(),
+        body: "The opening hours page still said 17:00. hours.json is where every page reads it from, so it changes there.".into(),
+        reviewers: vec![Principal::Account(56)],
     }
 }
 
@@ -88,7 +89,7 @@ pub fn edit() -> Op {
     Op::ChangeEdit {
         repo: repo(),
         n: 1,
-        title: Some("notes: the first page".into()),
+        title: Some("The shop closes at 19:00 on weekdays".into()),
         body: None,
         reviewers: None,
     }
@@ -100,10 +101,10 @@ pub fn amend() -> Op {
         n: 1,
         title: None,
         body: Some(Rewrite {
-            over: "What changes and why.".into(),
-            text: "What changes and why.\n\nThe second page is in too.".into(),
+            over: "The shop closes at 19:00.".into(),
+            text: "The shop closes at 19:00.\n\nThe footer reads it from hours.json too.".into(),
         }),
-        add: vec![Principal::Account(17)],
+        add: vec![Principal::Account(56)],
         remove: Vec::new(),
     }
 }
@@ -114,11 +115,16 @@ pub fn close() -> Op {
 
 pub fn review() -> Op {
     let review = ReviewDraft {
-        verdict: Verdict::Comment,
-        body: "Reads well.".into(),
+        verdict: Verdict::RequestChanges,
+        body: "The footer still says 17:00, since it holds the hour itself. Read the whole diff and every page that shows an hour.".into(),
         commit_oid: oid(),
-        base_oid: None,
-        comments: Vec::new(),
+        base_oid: Some(TARGET.into()),
+        comments: vec![LineComment {
+            path: b"footer.html".to_vec(),
+            side: Side::New,
+            line: 12,
+            body: "This hour is written here again: read it from hours.json, or it goes wrong with the next change.".into(),
+        }],
     };
     Op::ReviewSubmit {
         repo: repo(),
@@ -137,13 +143,10 @@ pub fn stage() -> Op {
 pub fn receive() -> Op {
     Op::Receive {
         repo: repo(),
-        pack: Some(PackFrom {
-            pack: BlobId::Sha256([0; 32]),
-            from: 0,
-        }),
+        pack: None,
         shallow: Vec::new(),
         refs: vec![RefMove {
-            name: main(),
+            name: b"refs/tags/v1.0".to_vec(),
             old: None,
             new: Some(oid()),
         }],
@@ -159,7 +162,7 @@ pub fn squash() -> Op {
         repo: repo(),
         into: main(),
         from: feature(),
-        expected_into: oid(),
+        expected_into: TARGET.into(),
         expected_from: oid(),
         message: None,
         change: Some(1),
@@ -179,7 +182,7 @@ pub fn repoint() -> Op {
     Op::ChangeRepoint {
         repo: repo(),
         n: 1,
-        from: Revision::Ref(b"refs/heads/feature-2".to_vec()),
+        from: Revision::Oid(oid()),
     }
 }
 
@@ -213,7 +216,7 @@ pub fn prune() -> Op {
 pub fn delete_branch() -> Op {
     Op::DeleteBranch {
         repo: repo(),
-        branch: b"refs/heads/feature".to_vec(),
+        branch: b"refs/heads/fix/closing-time".to_vec(),
         expected: oid(),
     }
 }
@@ -221,7 +224,7 @@ pub fn delete_branch() -> Op {
 pub fn protect() -> Op {
     Op::Protect {
         repo: repo(),
-        branch: main(),
+        branch: b"refs/heads/release".to_vec(),
         protected: true,
     }
 }
@@ -230,7 +233,7 @@ pub fn status() -> Op {
     Op::Status {
         repo: repo(),
         commit: oid(),
-        context: "gates.toml#tests".into(),
+        context: "tests.toml#unit".into(),
         state: CheckState::Passed,
         url: None,
     }
@@ -239,27 +242,24 @@ pub fn status() -> Op {
 pub fn discussable() -> Query {
     Query::Discussable {
         kind: crate::CHANGE_KIND.into(),
-        id: "project:7".into(),
+        id: format!("{REPO}:1"),
     }
 }
 
 pub fn label() -> Query {
     Query::Label {
         kind: crate::CHANGE_KIND.into(),
-        id: "project:7".into(),
+        id: format!("{REPO}:1"),
     }
 }
 
 pub fn conversation() -> Query {
-    Query::Conversation {
-        repo: "project".into(),
-        n: 7,
-    }
+    Query::Conversation { repo: repo(), n: 1 }
 }
 
 pub(crate) fn review_query() -> Query {
     Query::Review {
-        repo: "project".into(),
+        repo: repo(),
         n: 1,
         id: 1,
     }
@@ -345,7 +345,7 @@ pub fn tree() -> Query {
     Query::Tree {
         repo: repo(),
         at: oid(),
-        path: b"src".to_vec(),
+        path: b"pages".to_vec(),
         page: page(),
     }
 }
@@ -364,9 +364,9 @@ pub fn blob() -> Query {
 pub fn diff() -> Query {
     Query::Diff {
         repo: repo(),
-        base: Some(oid()),
+        base: Some(TARGET.into()),
         head: oid(),
-        path: Some(b"src/lib.rs".to_vec()),
+        path: None,
         page: page(),
     }
 }
@@ -448,7 +448,7 @@ pub fn refs_after() -> Query {
 pub fn diff_stat() -> Query {
     Query::DiffStat {
         repo: repo(),
-        base: Some(oid()),
+        base: Some(TARGET.into()),
         head: oid(),
         page: page(),
     }
@@ -517,15 +517,15 @@ pub(crate) fn review_required() -> Query {
 
 pub fn require_review() -> Op {
     Op::RequireReview {
-        repo: "project".into(),
+        repo: repo(),
         required: true,
     }
 }
 
 pub(crate) fn require_status() -> Op {
     Op::RequireStatus {
-        repo: "project".into(),
-        context: "gates.toml#tests".into(),
+        repo: repo(),
+        context: "tests.toml#unit".into(),
         reporter: Principal::Account(17),
         required: true,
     }
@@ -550,9 +550,9 @@ pub fn lines() -> Query {
         reads: vec![LineRead {
             repo: repo(),
             at: oid(),
-            path: b"src/lib.rs".to_vec(),
-            first: 120,
-            last: 148,
+            path: b"pages/hours.html".to_vec(),
+            first: 12,
+            last: 20,
         }],
         page: page(),
     }
@@ -561,12 +561,12 @@ pub fn lines() -> Query {
 pub(crate) fn link_preview() -> Query {
     Query::LinkPreview {
         path: vec![
-            "programs".into(),
+            repo(),
             "blob".into(),
-            "26607f522099476177a45a8058a93108fba5a84d".into(),
-            "src".into(),
-            "lib.rs".into(),
-            "L1-L3".into(),
+            oid(),
+            "site".into(),
+            "hours.html".into(),
+            "L12-L14".into(),
         ],
         lines: 3,
     }
@@ -648,14 +648,14 @@ pub fn merge_left() -> Query {
 
 pub(crate) fn link_standings() -> Query {
     Query::LinkStandings(::store::standings::LinkStandings {
-        paths: vec![vec!["programs".into(), "change".into(), "7".into()]],
+        paths: vec![vec![repo(), "change".into(), "1".into()]],
         page: page(),
     })
 }
 
 pub(crate) fn link() -> Query {
     Query::Link {
-        tail: vec!["programs".into(), "change".into(), "7".into()],
+        tail: vec![repo(), "change".into(), "1".into()],
     }
 }
 
@@ -694,7 +694,7 @@ pub(crate) fn words() -> Query {
             seq: 12,
             source: Source {
                 program: crate::PROGRAM.into(),
-                object: Object::new(crate::CHANGE_KIND, "programs:7")
+                object: Object::new(crate::CHANGE_KIND, "bakery-site:1")
                     .expect("an object has a kind and an id"),
             },
             revision: 1,
@@ -782,7 +782,7 @@ pub(crate) fn let_checks_go() -> Op {
 
 pub(crate) fn link_ends() -> Query {
     Query::LinkEnds(::store::ends::LinkEnds {
-        paths: vec![vec!["programs".into(), "change".into(), "7".into()]],
+        paths: vec![vec![repo(), "change".into(), "1".into()]],
         page: page(),
     })
 }

@@ -100,7 +100,9 @@ pub(crate) fn choose_for_many(
     notices: Option<Notices>,
 ) -> Result<(), Error> {
     if listening && notices.is_some() {
-        return Err(invalid("a room is heard whole or cut, never both"));
+        return Err(invalid(
+            "a room is heard whole or cut, never both: listening true with notices null, or listening false with notices",
+        ));
     }
     for &account in accounts {
         chooser(ctx, account)?;

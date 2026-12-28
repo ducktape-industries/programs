@@ -2,7 +2,7 @@
 //! them: what an agent edits rather than build one from the schema.
 use crate::{Announced, Op, PageRequest, Query};
 
-const CHANGE: &str = "@ducktape-industries/forge/programs/change/2160";
+const CHANGE: &str = "@ducktape-industries/forge/billing/change/7";
 
 pub(crate) fn subscribe() -> Op {
     Op::Subscribe {
@@ -28,8 +28,8 @@ pub(crate) fn announce() -> Op {
     Op::Announce(Announced {
         addresses: vec![CHANGE.into()],
         kind: "merged".into(),
-        by: Some(21),
-        text: "change 2160 merged into main".into(),
+        by: Some(7),
+        text: "change 7 merged into main".into(),
         settles: true,
         asks: true,
         closed: true,
@@ -42,11 +42,10 @@ pub(crate) fn announce_to() -> Op {
     Op::AnnounceTo {
         announced: Announced {
             addresses: vec![
-                "@ducktape-industries/conversations/%40ducktape-industries/chat/room/dm-18-21"
-                    .into(),
+                "@ducktape-industries/conversations/%40ducktape-industries/chat/room/dm-3-7".into(),
             ],
             kind: "posted".into(),
-            by: Some(18),
+            by: Some(3),
             text: "message 12 posted".into(),
             settles: false,
             asks: false,
@@ -54,7 +53,7 @@ pub(crate) fn announce_to() -> Op {
             related: Vec::new(),
             event: Vec::new(),
         },
-        readers: vec![18, 21],
+        readers: vec![3, 7],
     }
 }
 

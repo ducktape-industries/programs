@@ -1,22 +1,24 @@
 //! A working value of each pages op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{BlockEdit, Kind, Marked, Op, PageRequest, Place, Query, Rewording, Style};
+use crate::{BlockEdit, Marked, Op, PageId, PageRequest, Place, Query, Rewording, Style};
+
+const PAGE: PageId = 190_412_077_315;
 
 pub(crate) fn create_page() -> Op {
     Op::CreatePage {
-        page: 7,
+        page: PAGE,
         place: Place::Shared,
         parent: None,
-        title: "Notes".into(),
+        title: "How we deliver cakes".into(),
     }
 }
 
 pub(crate) fn remove_page() -> Op {
-    Op::RemovePage { page: 7 }
+    Op::RemovePage { page: PAGE }
 }
 
 pub(crate) fn bring_back() -> Op {
-    Op::BringBack { page: 7 }
+    Op::BringBack { page: PAGE }
 }
 
 pub(crate) fn removed() -> Query {
@@ -28,66 +30,67 @@ pub(crate) fn removed() -> Query {
 
 pub(crate) fn edit() -> Op {
     Op::Edit {
-        page: 7,
+        page: PAGE,
         tag: 1,
         edits: vec![
-            BlockEdit::Insert {
-                block: 11,
-                parent: None,
-                after: None,
-                kind: Kind::Paragraph,
-                text: "Hello".into(),
-                marks: Vec::new(),
-            },
             BlockEdit::SetChecked {
-                block: 6,
+                block: 3,
                 checked: true,
             },
+            BlockEdit::Move {
+                block: 4,
+                parent: None,
+                after: Some(1),
+            },
+            BlockEdit::RemoveAsRead { block: 6, seq: 12 },
         ],
     }
 }
 
-fn mention_of_tech() -> Vec<Marked> {
+fn mention_of_mina() -> Vec<Marked> {
     vec![Marked {
         start: 0,
         end: 5,
-        style: Style::Mention("<@21>".into()),
+        style: Style::Mention("<@3>".into()),
     }]
 }
 
 pub(crate) fn freeze() -> Op {
     Op::Freeze {
-        page: 7,
-        note: "@tech first draft done".into(),
-        marks: mention_of_tech(),
+        page: PAGE,
+        note: "@mina before the new hours".into(),
+        marks: mention_of_mina(),
     }
 }
 
 pub(crate) fn seen() -> Op {
-    Op::Seen { page: 7, seq: 12 }
+    Op::Seen {
+        page: PAGE,
+        seq: 12,
+    }
 }
 
 pub(crate) fn link_previews() -> Query {
     Query::LinkPreviews(::store::labels::LinkPreviews {
-        paths: vec![vec!["7".into()], vec!["7".into(), "12".into()]],
+        paths: vec![vec![PAGE.to_string()], vec![PAGE.to_string(), "2".into()]],
         page: ::store::PageRequest::first(20),
     })
 }
 
 pub(crate) fn page() -> Query {
-    Query::Page { page: 7 }
+    Query::Page { page: PAGE }
 }
 
 pub(crate) fn blocks() -> Query {
     Query::Blocks {
-        page: 7,
+        page: PAGE,
         list: PageRequest::first(50),
     }
 }
 
 pub(crate) fn since() -> Query {
     Query::Since {
-        page: 7,
+        page: PAGE,
         after: 0,
         limit: None,
     }
@@ -102,21 +105,21 @@ pub(crate) fn placed() -> Query {
 
 pub(crate) fn runs() -> Query {
     Query::Runs {
-        page: 7,
+        page: PAGE,
         list: PageRequest::first(20),
     }
 }
 
 pub(crate) fn run_heads() -> Query {
     Query::RunHeads {
-        page: 7,
+        page: PAGE,
         list: PageRequest::first(20),
     }
 }
 
 pub(crate) fn run_blocks() -> Query {
     Query::RunBlocks {
-        page: 7,
+        page: PAGE,
         run: 3,
         list: PageRequest::first(20),
     }
@@ -124,7 +127,7 @@ pub(crate) fn run_blocks() -> Query {
 
 pub(crate) fn changed_since() -> Query {
     Query::ChangedSince {
-        page: 7,
+        page: PAGE,
         n: 1,
         list: PageRequest::first(50),
     }
@@ -132,14 +135,14 @@ pub(crate) fn changed_since() -> Query {
 
 pub(crate) fn versions() -> Query {
     Query::Versions {
-        page: 7,
+        page: PAGE,
         list: PageRequest::first(20),
     }
 }
 
 pub(crate) fn frozen() -> Query {
     Query::Frozen {
-        page: 7,
+        page: PAGE,
         n: 1,
         list: PageRequest::first(50),
     }
@@ -155,7 +158,7 @@ pub(crate) fn shapes() -> Query {
 pub(crate) fn unseen() -> Query {
     Query::Unseen {
         account: 21,
-        page: 7,
+        page: PAGE,
         list: PageRequest::first(20),
     }
 }
@@ -170,14 +173,14 @@ pub(crate) fn behind() -> Query {
 
 pub(crate) fn editing() -> Query {
     Query::Editing {
-        page: 7,
+        page: PAGE,
         list: PageRequest::first(20),
     }
 }
 
 pub(crate) fn block_runs() -> Query {
     Query::BlockRuns {
-        page: 7,
+        page: PAGE,
         block: 11,
         list: PageRequest::first(20),
     }
@@ -185,7 +188,7 @@ pub(crate) fn block_runs() -> Query {
 
 pub(crate) fn authors() -> Query {
     Query::Authors {
-        page: 7,
+        page: PAGE,
         list: PageRequest::first(50),
     }
 }
@@ -193,13 +196,13 @@ pub(crate) fn authors() -> Query {
 pub(crate) fn cursor() -> Query {
     Query::Cursor {
         account: 21,
-        page: 7,
+        page: PAGE,
     }
 }
 
 pub(crate) fn editing_of() -> Query {
     Query::EditingOf {
-        page: 7,
+        page: PAGE,
         blocks: vec![11, 12],
         list: PageRequest::first(20),
     }
@@ -208,7 +211,7 @@ pub(crate) fn editing_of() -> Query {
 pub(crate) fn search() -> Query {
     Query::Search {
         place: Place::Shared,
-        text: "listening rules".into(),
+        text: "delivery".into(),
         list: PageRequest::first(20),
     }
 }
@@ -220,14 +223,14 @@ pub(crate) fn handed() -> Op {
 pub(crate) fn discussable() -> Query {
     Query::Discussable {
         kind: "page".into(),
-        id: "7".into(),
+        id: PAGE.to_string(),
     }
 }
 
 pub(crate) fn may_post() -> Query {
     Query::MayPost {
         kind: "page".into(),
-        id: "7".into(),
+        id: PAGE.to_string(),
         sender: ::program::Principal::Account(2),
     }
 }
@@ -235,33 +238,33 @@ pub(crate) fn may_post() -> Query {
 pub(crate) fn label() -> Query {
     Query::Label {
         kind: "page".into(),
-        id: "7".into(),
+        id: PAGE.to_string(),
     }
 }
 
 pub(crate) fn hearing() -> Query {
     Query::Hearing {
         kind: "page".into(),
-        id: "7".into(),
+        id: PAGE.to_string(),
     }
 }
 
 pub(crate) fn link() -> Query {
     Query::Link {
-        tail: vec!["7".into()],
+        tail: vec![PAGE.to_string()],
     }
 }
 
 pub(crate) fn link_place() -> Query {
     Query::LinkPlace {
-        tail: vec!["7".into(), "5".into()],
+        tail: vec![PAGE.to_string(), "5".into()],
     }
 }
 
 pub(crate) fn part_label() -> Query {
     Query::PartLabel {
         kind: "page".into(),
-        id: "7".into(),
+        id: PAGE.to_string(),
         anchor: vec![conversations_contract::Part::new("block", "5")],
     }
 }
@@ -269,7 +272,7 @@ pub(crate) fn part_label() -> Query {
 pub(crate) fn place_of() -> Query {
     Query::PlaceOf {
         kind: "block".into(),
-        id: "7.5".into(),
+        id: format!("{PAGE}.5"),
     }
 }
 
@@ -279,17 +282,17 @@ pub(crate) fn held() -> Query {
 
 pub(crate) fn holds() -> Query {
     Query::Holds {
-        message_id: "pages-7-1-0".into(),
+        message_id: format!("pages-{PAGE}-1-0"),
     }
 }
 
 pub(crate) fn write_markdown() -> Op {
     Op::WriteMarkdown {
-        page: 7,
+        page: PAGE,
         parent: None,
         after: None,
         tag: 1,
-        text: "## Sources\n\n- [NSA advisory](https://www.nsa.gov/)\n- [x] read it".into(),
+        text: "Cakes ordered before 15:00 arrive the next morning.\n\n- [ ] Tell the drivers\n- [x] Change the sign".into(),
     }
 }
 
@@ -300,11 +303,11 @@ pub(crate) fn reword() -> Op {
         with: with.into(),
     };
     Op::Reword {
-        page: 7,
+        page: PAGE,
         tag: 1,
         changes: vec![
-            change(2, "at 9:30", "at **10:00**"),
-            change(4, "Someone brings", "<@12> brings"),
+            change(2, "15:00", "**14:00**"),
+            change(3, "Tell the drivers", "<@3> tells the drivers"),
         ],
     }
 }
@@ -312,7 +315,7 @@ pub(crate) fn reword() -> Op {
 pub(crate) fn pages_of() -> Query {
     Query::PagesOf {
         place: Place::Shared,
-        pages: vec![7, 3],
+        pages: vec![PAGE, 190_412_077_400],
         list: PageRequest::first(20),
     }
 }
@@ -325,12 +328,14 @@ pub(crate) fn titles() -> Query {
 }
 
 pub(crate) fn kept() -> Op {
-    Op::Kept { rest: "7".into() }
+    Op::Kept {
+        rest: PAGE.to_string(),
+    }
 }
 
 pub(crate) fn alone() -> Query {
     Query::Alone {
-        rest: "7".into(),
+        rest: PAGE.to_string(),
         account: 15,
     }
 }
@@ -342,7 +347,8 @@ pub(crate) fn words() -> Query {
             seq: 12,
             source: Source {
                 program: crate::PROGRAM.into(),
-                object: Object::new("block", "7.3").expect("an object has a kind and an id"),
+                object: Object::new("block", format!("{PAGE}.3"))
+                    .expect("an object has a kind and an id"),
             },
             revision: 1,
             recipient: 18,
@@ -357,7 +363,7 @@ pub(crate) fn words() -> Query {
 }
 
 pub(crate) fn prepare_live() -> Op {
-    Op::PrepareLive { page: 7 }
+    Op::PrepareLive { page: PAGE }
 }
 
 pub(crate) fn show_place() -> Op {
@@ -366,14 +372,14 @@ pub(crate) fn show_place() -> Op {
 
 pub(crate) fn presence() -> Query {
     Query::Presence {
-        page: 7,
+        page: PAGE,
         account: 15,
     }
 }
 
 pub(crate) fn links_found() -> Query {
     Query::LinksFound(::store::found::LinksFound {
-        text: "listening rules".into(),
+        text: "delivery".into(),
         page: PageRequest::first(20),
     })
 }

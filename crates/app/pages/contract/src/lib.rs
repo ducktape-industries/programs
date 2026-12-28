@@ -472,37 +472,37 @@ pub struct Unread {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Shared documents people write, read and comment on together: specs, reports, plans, notes. Use it for anything a person will read or edit, rather than a long chat message or a file, and look here first for what people here wrote down and for a document someone names by its title: the query {\"search\": {\"place\": \"shared\", \"text\": \"<its title or its words>\"}} finds it, {\"titles\": {\"place\": \"shared\"}} lists them all, the newest first, and {\"blocks\": {\"page\": <n>}} reads one. To write one, send {\"create_page\": {\"page\": <a number you make up, 12 digits or more>, \"parent\": null, \"place\": \"shared\", \"title\": \"<title>\"}} (shared: everyone reads and edits it; \"place\": {\"home\": <your account>} makes one everyone reads and you alone edit, chosen here and never changed after) and then {\"write_markdown\": {\"page\": <n>, \"parent\": null, \"after\": null, \"tag\": 1, \"text\": \"<markdown>\"}}, which adds blocks and replaces none; to change words that stand there, {\"reword\": {\"page\": <n>, \"tag\": 1, \"changes\": [{\"block\": <id>, \"find\": \"<the words there>\", \"with\": \"<the words instead, with <@N> where they name someone: it tells account N>\"}]}}; to tick a to-do off, {\"edit\": {\"page\": <n>, \"tag\": 1, \"edits\": [{\"set_checked\": {\"block\": <id>, \"checked\": true}}]}}; to see what others changed since someone last read a page, the query {\"unseen\": {\"account\": <their number>, \"page\": <n>, \"list\": {\"after\": null, \"limit\": null}}}, whose blocks each name the hash of what stood before and after, which {\"shapes\": {\"hashes\": [<hash>, ...], \"list\": {\"after\": null, \"limit\": null}}} reads; to keep a page as it stands before you change it, {\"freeze\": {\"page\": <n>, \"note\": \"<why>\", \"marks\": []}}. Pages, each kept as rows of blocks: every edit is a small op on a block id, and a text edit read at an older revision is carried over what landed since, so two people edit one page without refusing each other. Each page keeps its history as runs of one author's edits over blocks and frozen versions, and read cursors. Its comments are posted in conversations (ducktape-industries/conversations), at resource kind page and id the page's number, a comment on one block at the part block:<block id>. A page filed in a Personal Workspace is read and changed by that workspace's owner alone: every op and query naming it refuses anyone else, listings leave it out, and its conversation is the owner's alone."
+    "Documents people and agents write, read and comment on together: specs, reports, plans, minutes, notes, how-tos. Reach for it whenever somebody will read something through, edit it or come back to it, rather than for a long message or a file, and look here first for what people here have written down: {\"search\": {\"place\": \"shared\", \"text\": \"<one or two of its words>\"}} finds a page by its title or its words, {\"blocks\": {\"page\": <n>}} reads it. To write one, create_page and then write_markdown; to change words that stand, reword; to tick a to-do off, move or remove, edit. Everyone on the network reads a page, but for one in somebody's Personal Workspace, which its owner alone writes and reads, so no agent makes one for a person. Which folder a page stands in is hierarchy's, its comments are conversations' (kind page, id its number). Its guide goes through whole pieces of work: ## Write a page, ## Write so that people read it through, ## Change what stands on a page, ## See what changed."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Make a page with a client-chosen id, in a place (shared: everyone reads and edits it; home: everyone reads it and only that account edits it), titled by its block 0, which stands as soon as the page is made and holds title already, so a page's words start after it: write_markdown writes them, without the title again. With a parent, a page of the same place, it is filed last under that page's entry (@ducktape-industries/pages/<parent>) in the workspace (ducktape-industries/hierarchy) in the same act, as its maker's filing: under a page in the maker's own Personal Workspace it is the maker's alone from its first moment, and where the workspace would refuse that filing nothing is made. Which page sits under which is the workspace's alone, read with its where and trails and moved with its file. A home page is made only by its account.", example = crate::examples::create_page)]
+    #[tool_op(ends = at_once, description = "Make a page. page is a number you make up, with 12 digits or more so that nobody has it: a taken one is refused, naming one that is free. place says who edits it, for good: shared is everyone, {home: <account>} that account alone, which alone may make it. title is block 0 and stands at once, so what you write next with write_markdown doesn't repeat it. With a parent, a page of the same place, the new one is filed last under it in the workspace (hierarchy) in the same act; under a page in your own Personal Workspace it is yours alone from its first moment, and where the workspace would refuse you the filing, no page is made. With none it is Ungrouped until someone files it (hierarchy, ## File what you make). Every comment on a page you made reaches you. Any account.", example = crate::examples::create_page)]
     CreatePage {
         page: PageId,
         place: Place,
         parent: Option<PageId>,
         title: String,
     } = 0,
-    #[tool_op(ends = at_once, description = "Apply edits to one page's blocks, in order and all or none, for what write_markdown (new blocks from markdown) and reword (other words, bold or a mention in a block, found by what it says) do not do, since here every place in a text is counted in bytes: insert a block (a client-chosen id), splice its text (UTF-8 bytes, as of a revision: an older one is carried over the edits since, refused stale once the log has let one go), set or cut a style over its text, move it, remove it with its children, set its kind, check a to-do, split it at an offset or join it to another block. Others may be editing the same block, so prefer the edits that carry only what you change: split and join move the words as they stand when the edit lands, and remove_as_read, naming the page seq you read, leaves a block someone has written in since. A value set to what it already is, a block joined or removed as read that is already gone, write nothing and are not refused. tag is the caller's own, given back on the page's feed. The edit extends its author's run of edits when it stays in the run's blocks, and otherwise closes it and opens another; it closes another author's run on a block it touches. Text never splits a mention: what is typed inside one lands at its end, and a delete that reaches into one takes it whole. A Mention mark of <@N> an edit adds to a block tells account N through attribution (object block <page>.<block>), once while it stays. Answers each edit's block revision after it: a join's is the block it went into, and a block that was gone already is 0. Any account may edit a shared page; a home page only its account.", returns = Vec<u64>, example = crate::examples::edit)]
+    #[tool_op(ends = at_once, description = "Change blocks that stand, by number, in order and all or none: tick a to-do (set_checked), move one, remove one with what is under it, change its kind, cut it in two (split), join it to another; also insert one, splice its text or set a style over it, where every place is counted in UTF-8 bytes. reword and write_markdown do those last without counting. Others may be in the same block, so prefer the edits that carry only what you change: text read at an older revision is carried over what landed since, and refused stale once the block no longer keeps that far back (read it again); split and join move the words as they stand when the edit lands; remove_as_read, with the seq the page had as you read it, leaves a block someone has written in since, which remove does not. What stands so already (the kind, the tick, a block joined or removed as read before) writes nothing and is not refused. What is typed inside a mention lands behind it, and a deletion that reaches into one takes it whole. A new block takes a number the page doesn't hold. A Mention mark of <@N> tells account N, once while it stays in that block. tag is any number of yours, given back on the page's feed. Answers each edit's block revision after it: a join's is that of the block it went into, and 0 means the block was gone already. Any account on a shared page; on a home page its account alone.", returns = Vec<u64>, example = crate::examples::edit)]
     Edit {
         page: PageId,
         tag: u64,
         edits: Vec<BlockEdit>,
     } = 1,
-    #[tool_op(ends = at_once, description = "Freeze a page as its next version: close every open run on it and keep each block's shape under the version, with a note (a Mention mark of <@N> tells account N through attribution). Answers the version's number. Any account that may edit the page.", returns = u64, example = crate::examples::freeze)]
+    #[tool_op(ends = at_once, description = "Keep a page as it stands now as its next version, which people can set beside the page in its History: before much of it is rewritten, or when it was agreed on. note says what this version is; a Mention mark of <@N> over a name in it tells account N, and marks is [] for none. Answers the version's number. Whoever may edit the page.", returns = u64, example = crate::examples::freeze)]
     Freeze {
         page: PageId,
         note: String,
         marks: Vec<Marked>,
     } = 2,
-    #[tool_op(ends = at_once, description = "Move your own read cursor on a page to seq, the page seq you have read through: a lower seq leaves it where it is, one past the page's seq is refused. How far you have read, not where you are: which line of a page the others see you on is show_place's. Any account, for its own cursor.", example = crate::examples::seen)]
+    #[tool_op(ends = at_once, description = "Say how far you have read a page: seq is the one page answered as you read it. behind and unseen then answer only what came after. A lower one than before changes nothing, one past the page's is refused. Your own edits count as unread until you send it. Anyone can ask how far an account has read (cursor). Any account, for itself.", example = crate::examples::seen)]
     Seen { page: PageId, seq: u64 } = 3,
-    #[tool_op(ends = at_once, description = "Remove a page, and that page alone (the pages the workspace files under it stay): it leaves placed and behind, page answers null for it, edits and freezes on it are refused, and conversations takes no new comment on it. Nothing is erased, and bring_back undoes it whole: until then what was written stays readable in the chain's history, and its blocks and comments still read, by whoever could read the page as it was removed: one in a Personal Workspace, its owner alone. A shared page only its maker may remove; a home page only its account. One they removed already stays removed.", example = crate::examples::remove_page)]
+    #[tool_op(ends = at_once, description = "Take a page away, and that page alone: it leaves every list and search, page answers null for it, and it takes no edit and no comment. The pages filed under it stay, and are Ungrouped until someone files them. Nothing is erased: whoever could read it can still ask for its blocks and comments, and bring_back returns it whole. A shared page's maker alone, or a home page's account. One they removed already stays removed, and is not refused.", example = crate::examples::remove_page)]
     RemovePage { page: PageId } = 7,
-    #[tool_op(ends = at_once, description = "From conversations: it took over the page of pages' comment notes that through names, so pages lets that page go, has conversations follow each page for whom its discussions told, and retells each page whose notes all moved; an empty through says it took everything, and pages withdraws its offer of records.", example = crate::examples::handed)]
+    #[tool_op(ends = at_once, description = "Sent by conversations alone, as it takes over the comment notes pages kept in earlier builds: pages lets go of those that through names, an empty through saying that all were taken.", example = crate::examples::handed)]
     Handed { through: Vec<u8> } = 14,
-    #[tool_op(ends = at_once, description = "Write markdown into a page as new blocks under parent (null: the top level), after its child after (null: first), in one edit that lands whole or not at all: headings, lists (a sub-list one level under the item it is indented under), to-dos (- [x] lands checked), quotes, callouts (> [!NOTE]), <details> toggles, fenced code, tables, images, dividers and raw HTML, with **strong**, *emphasis*, `code`, ~~strikethrough~~, [title](url) links, bare https:// and duck:// links and <@N> mentions (shown by the account's identity name) as marks over their words. A leading # heading is a heading block; the page's title stays its own. pages picks the new blocks' ids above every block id the page holds or has removed, and answers them in document order. tag is given back on the page's feed. Any account that may edit the page.", returns = Vec<u64>, example = crate::examples::write_markdown)]
+    #[tool_op(ends = at_once, description = "Write markdown into a page as new blocks after the block after, which stands right under parent (parent null: the page itself; after null: first there), all or none. It changes and replaces nothing that stands. It reads headings, lists (a sub-list under the item it is indented under), to-dos (- [x] lands ticked), quotes, callouts (> [!NOTE]), <details> toggles, tables, dividers, raw HTML and fenced code, of which mermaid and json-render are drawn; ![name](/path/in/files.png) is a picture that lies in files, and <duck://...> alone on a line a card of what it names. In the words, **strong**, *emphasis*, `code`, ~~strikethrough~~, [title](url), bare https:// and duck:// links, and <@N>, which shows account N's name and tells them. The page's title is not among it: a leading # is a heading. Answers the new blocks' numbers in the order they stand, a table's or a toggle's before those inside it: the next part goes after the last one that stands right under parent. tag is any number of yours, given back on the page's feed. Whoever may edit the page.", returns = Vec<u64>, example = crate::examples::write_markdown)]
     WriteMarkdown {
         page: PageId,
         parent: Option<BlockId>,
@@ -510,24 +510,24 @@ pub enum Op {
         tag: u64,
         text: String,
     } = 15,
-    #[tool_op(ends = at_once, description = "From the program filling the hierarchy role alone: a page, by the rest of its address, went into or came out of a Personal Workspace, so pages tells conversations again who reads it.", example = crate::examples::kept)]
+    #[tool_op(ends = at_once, description = "Sent by the program in the hierarchy role alone: a page, by the rest of its address, went into or came out of a Personal Workspace, so pages has conversations ask again who reads it.", example = crate::examples::kept)]
     Kept { rest: String } = 19,
-    #[tool_op(ends = at_once, description = "Open the live room in which the people reading a page now say which block they are on (presence names it), for the accounts that read the page: each of an account's views publishes one stream track, at/<its account's number>/<a name of the view's own>, and hears every other account's. An object there is the whole place: a u32 length and then, in borsh, the block's id (u64) and whether the caret stands in its words (bool), so they are writing there and not reading; the newest one says where that person is, a track that ends that the view is gone, and bytes past those are a later build's to read. A view says its place again whenever it is told that who listens changed. Nothing said there touches the chain. Whoever opens the room first sends this once and the page keeps it, through a removal or a filing in a Personal Workspace, which end it. Refused for a page that is removed or kept in a Personal Workspace, which shows nobody. Any account that reads the page.", example = crate::examples::prepare_live)]
+    #[tool_op(ends = at_once, description = "Sent by a page's view, once in the page's life: open the live room in which the people on the page now say which block they are on (presence names it). Each of an account's views publishes one stream track, at/<its account's number>/<a name of the view's own>, and hears every other account's. An object there is the whole place: a u32 length and then, in borsh, the block's id (u64) and whether the caret stands in its words (bool); the newest one says where that person is, a track that ends that the view is gone, and bytes past those are a later build's to read. A view says its place again whenever it is told that who listens changed. Nothing said there touches the chain. Refused for a page that is missing, removed or in a Personal Workspace, which shows nobody. Any account.", example = crate::examples::prepare_live)]
     PrepareLive { page: PageId } = 22,
-    #[tool_op(ends = at_once, description = "Say whether the others on a page may see which block of it you are on, on every page and from each of your devices; they may until you say otherwise. It hides you from them and nothing from you. It speaks for its sender alone, and an agent, which nobody sees on a page, is refused: what a person wants for themselves is an op to ask that person to sign. Any person, for themselves.", example = crate::examples::show_place)]
+    #[tool_op(ends = at_once, description = "Say whether the others on a page may see which block of it you are on, on every page and from each of your devices; they may until you say otherwise. It hides you from them and nothing from you. Any person, for themselves: an agent, which nobody sees on a page, is refused, and asks the person it is for to sign this.", example = crate::examples::show_place)]
     ShowPlace { shown: bool } = 23,
     #[tool_op(
         ends = at_once,
-        description = "The next page of what pages' rows from earlier builds need. An upgrade starts it and pages books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Any account."
+        description = "Nobody has to send it: the next step of what an upgrade of pages began over rows of earlier builds, which pages books for itself. Writes nothing once all is done. Any account."
     )]
     CarryOn = 24,
-    #[tool_op(ends = at_once, description = "Change words that stand on a page without counting bytes: each change finds, in its block, the words find, letter for letter as blocks gives that block's text, and puts with in their place. find must stand in the block exactly once, so give more of the words around it where it would not. with is inline markdown: **strong**, *emphasis*, `code`, ~~strikethrough~~, [title](url) and <@N>, a mention, which tells account N. To make standing words bold, find them and put them back between **; an empty with takes them out; in a block of code or raw markdown with is taken as it is. New words keep the style of the ones they replace, and the words find and with share are left as they stand. The changes apply in order, all or none, over the blocks as they stand when they land; block 0 is the page's title. New blocks are write_markdown's, and a block's place, kind, tick or removal is edit's. Answers, for each change, its whole block as it reads after it, in markdown, a to-do with its box (- [ ], or - [x] once ticked): read it to see that the page says what was meant. tag is the caller's own, given back on the page's feed. Any account may edit a shared page; a home page only its account.", returns = Vec<String>, example = crate::examples::reword)]
+    #[tool_op(ends = at_once, description = "Change words that stand on a page, found by what they say: in its block, find is replaced by with. find is matched letter for letter against the block's text as blocks gives it, which holds no markdown, and has to stand there exactly once: take in more of the words around it where it would not. with is markdown within a line: **strong**, *emphasis*, `code`, ~~strikethrough~~, [title](url) and <@N>, a mention, which tells account N. So bold is the words themselves put back between **, and an empty with takes them out; in a block of code or raw markdown it is taken as it is. New words keep the style of the ones they replace. Block 0 is the page's title. The changes apply in order, all or none, over the blocks as they stand when they land. Answers each change's whole block as it reads now, in markdown, a to-do with its box: read it to see that the page says what was meant. tag is any number of yours, given back on the page's feed. Any account on a shared page; on a home page its account alone.", returns = Vec<String>, example = crate::examples::reword)]
     Reword {
         page: PageId,
         tag: u64,
         changes: Vec<Rewording>,
     } = 25,
-    #[tool_op(ends = at_once, description = "Bring back a page that was removed, undoing remove_page: it stands with all that was written on it, its versions, comments and links, is found and listed again, and is edited and commented on as before. The workspace puts it back where it sat, with the pages it held under it, but for one somebody has filed elsewhere since; where that place is gone, it is Ungrouped, and a page of a Personal Workspace goes last into its owner's. Whoever could remove the page: a shared page's maker, a home page's account. A page that stands already stays as it is. removed lists the pages an account may bring back.", example = crate::examples::bring_back)]
+    #[tool_op(ends = at_once, description = "Bring back a page that was removed, with all that was written on it, its versions, comments and links. The workspace puts it where it sat, with the pages it held, but for one that somebody has filed elsewhere since; where that place is gone it is Ungrouped, or, for a page of a Personal Workspace, last in its owner's. removed lists the pages an account may bring back: the ones it may remove. A page that stands stays as it is, and is not refused.", example = crate::examples::bring_back)]
     BringBack { page: PageId } = 26,
 }
 
@@ -547,75 +547,75 @@ pub enum Op {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Page(Option<crate::Page>))]
-    #[tool_query(description = "One page: its place, parent, maker and the seq of its latest edit; null for none or for a removed page.", example = crate::examples::page)]
+    #[tool_query(description = "One page: its place, its maker, the block height it was made at, and seq, which counts its edits. Null where there is none or it was removed. parent is always null: hierarchy's where answers what a page sits under.", example = crate::examples::page)]
     Page { page: PageId } = 0,
     #[ask(Reply::Blocks(PageResponse<PageBlock>))]
-    #[tool_query(description = "A page of one page's blocks in id order, each with its parent, position, kind, text, marks (mentions among them) and revision.", example = crate::examples::blocks)]
+    #[tool_query(description = "Read a page: its blocks, 20 at a time unless list says more, on while next is there. They come by number, not in the order they stand: the blocks under one parent stand in the order of their pos, compared as text, and block 0 is the title. Each has its kind, text, marks (styles, links and mentions, over UTF-8 bytes of the text), whether a to-do is ticked, its revision, and who made it. A removed page's still read.", example = crate::examples::blocks)]
     Blocks { page: PageId, list: PageRequest } = 1,
     #[ask(Reply::Since(crate::Since))]
-    #[tool_query(description = "What landed on a page after seq, at most limit events (20 when null), oldest first; behind when the feed has let the next one go, so the page is read again.", example = crate::examples::since)]
+    #[tool_query(description = "The edits that landed on a page after a seq, oldest first, 20 unless limit says more; behind once the page no longer keeps the next one, so read the page again. For whoever keeps a copy of a page: unseen says what changed for a reader.", example = crate::examples::since)]
     Since {
         page: PageId,
         after: u64,
         limit: Option<u64>,
     } = 2,
     #[ask(Reply::Pages(PageResponse<Listed>))]
-    #[tool_query(description = "A page of the pages of a place in id order, each with the page it is under and its title; a removed page is left out, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::placed)]
+    #[tool_query(description = "The pages of a place by number, each with its title and its seq. titles lists the newest first, and search finds one. A removed page is left out, so an answer may hold fewer than its limit and still go on.", example = crate::examples::placed)]
     Placed { place: Place, list: PageRequest } = 3,
     #[ask(Reply::Runs(PageResponse<crate::Run>))]
-    #[tool_query(description = "A page of one page's runs, the one edited last first: each is one author's edits over a set of blocks from one seq to another, with each block's shape hash before (new: the run made it) and after (open: the run is not closed, so read it from blocks; removed). A run may hold thousands of blocks: run_heads names each run without them, and run_blocks pages through one run's.", example = crate::examples::runs)]
+    #[tool_query(description = "The edits of a page as runs, the one edited last first: a run is what one author changed in one go, over a set of blocks, each with the hash of its shape before (new: the run made it) and after (removed, or open: the run is not closed, so read the block from blocks). shapes reads a hash. A run may hold thousands of blocks: run_heads names each run without them.", example = crate::examples::runs)]
     Runs { page: PageId, list: PageRequest } = 4,
     #[ask(Reply::Versions(PageResponse<crate::Version>))]
-    #[tool_query(description = "A page of one page's frozen versions, newest first: each with its number, the page seq it froze at, who froze it and its note.", example = crate::examples::versions)]
+    #[tool_query(description = "The versions a page was frozen at, newest first: each one's number, its note, who froze it, and the seq and block height it was frozen at.", example = crate::examples::versions)]
     Versions { page: PageId, list: PageRequest } = 5,
     #[ask(Reply::Frozen(PageResponse<crate::FrozenBlock>))]
-    #[tool_query(description = "A page of version n's blocks in id order, each with its shape's hash (read the shapes with shapes).", example = crate::examples::frozen)]
+    #[tool_query(description = "The blocks of a page's version n, by number, each with the hash of its shape, which shapes reads.", example = crate::examples::frozen)]
     Frozen {
         page: PageId,
         n: u64,
         list: PageRequest,
     } = 6,
     #[ask(Reply::Shapes(PageResponse<crate::KeptShape>))]
-    #[tool_query(description = "PageBlock shapes by hash, as runs and versions name them, a page of the hashes asked at a time: each block's parent, position, kind, text, marks and to-do state; null for a hash with none.", example = crate::examples::shapes)]
+    #[tool_query(description = "What blocks said, by the hashes that runs, unseen and frozen give: each block's kind, text, marks, tick, parent and pos. As many hashes at a time as list says; null for a hash pages doesn't know.", example = crate::examples::shapes)]
     Shapes {
         hashes: Vec<Hash>,
         list: PageRequest,
     } = 7,
     #[ask(Reply::Unseen(PageResponse<crate::Run>))]
-    #[tool_query(description = "A page of the runs on a page edited past an account's read cursor, the one edited last first, open ones among them; what changed since it last read the page.", example = crate::examples::unseen)]
+    #[tool_query(description = "What changed on a page since an account last said how far it has read (seen), its own edits among it: the runs edited since, the one edited last first, each block with the hash of what stood before and after, which shapes reads.", example = crate::examples::unseen)]
     Unseen {
         account: AccountNumber,
         page: PageId,
         list: PageRequest,
     } = 8,
     #[ask(Reply::Unread(PageResponse<crate::Unread>))]
-    #[tool_query(description = "The pages of a place edited past an account's read cursor (a page never read counts from 0), in id order, each with its title and the seq the cursor is at; a page of the place is read at a time, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::behind)]
+    #[tool_query(description = "The pages of a place with edits an account has not read, by number, each with its title and the seq the account has read through, 0 for a page it never read. unseen says what they are. An answer may hold fewer than its limit and still go on.", example = crate::examples::behind)]
     Behind {
         account: AccountNumber,
         place: Place,
         list: PageRequest,
     } = 9,
     #[ask(Reply::Editing(PageResponse<crate::Editor>))]
-    #[tool_query(description = "A page of the blocks of a page that an open run of edits holds, in block order, each with that run's author. A run stays open, however long ago its last edit was, until another author edits one of its blocks, its author edits elsewhere on the page, or the page is frozen, so this says whose edits belong together and not who is at work now.", example = crate::examples::editing)]
+    #[tool_query(description = "Which blocks of a page an open run of edits holds, and whose. A run stays open until its author edits elsewhere on the page, another edits one of its blocks, or the page is frozen, however long that takes, so this says whose edits belong together and not who is at work.", example = crate::examples::editing)]
     Editing { page: PageId, list: PageRequest } = 12,
     #[ask(Reply::BlockRuns(PageResponse<crate::BlockRun>))]
-    #[tool_query(description = "A page of the runs that edited one block, the one opened last first: each with its author, the seq it opened at, the seq of its last edit to this block, whether it is open, and this block's shape hash before it (new: the run made it) and after it (open: the run is not closed, so read it from blocks; removed).", example = crate::examples::block_runs)]
+    #[tool_query(description = "Everyone who had a hand in one block, the run opened last first: each run's author, its seqs, whether it is open, and the hash of the block before it (new: the run made it) and after it (removed, or open: read the block from blocks). shapes reads a hash.", example = crate::examples::block_runs)]
     BlockRuns {
         page: PageId,
         block: BlockId,
         list: PageRequest,
     } = 13,
     #[ask(Reply::Authors(PageResponse<crate::Author>))]
-    #[tool_query(description = "A page of who edited each block of a page, in block order and by account within a block: each with the seq of that account's last edit to the block and the run it was in.", example = crate::examples::authors)]
+    #[tool_query(description = "Who wrote each block of a page, in block order: every account that edited it, with the seq of its last edit there and the run that was in.", example = crate::examples::authors)]
     Authors { page: PageId, list: PageRequest } = 14,
     #[ask(Reply::Cursor(u64))]
-    #[tool_query(description = "An account's read cursor on a page: the page seq it has read through, 0 when it never read the page. Not where it is on the page now, which presence answers and show_place hides.", example = crate::examples::cursor)]
+    #[tool_query(description = "How far an account has read a page: the seq it last sent with seen, 0 for never. Where it is on the page now is presence's.", example = crate::examples::cursor)]
     Cursor {
         account: AccountNumber,
         page: PageId,
     } = 15,
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
-    #[tool_query(description = "Labels of pages links, sorted and deduplicated, a page at a time: a page link [page], a block link [page, block], a block's comments link [page, block, comments] and a version link [page, v, n] each read as the page's title; null for a page that is missing or removed, or a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
+    #[tool_query(description = "What links into pages are called, by the parts after the program: [page], [page, block], [page, block, comments], [page, v, n] and [page, run, n] each read as the page's title; null for a page that is missing or removed, or a path that names none. One unless page says more; go on with next.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews) = 18,
     #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
     #[tool_query(description = "For conversations: a page's access, or none where pages has no such page. For a page kept in a Personal Workspace only its keeper, conversations and the chain are answered; any other reader gets none.", example = crate::examples::discussable)]
@@ -628,7 +628,7 @@ pub enum Query {
         sender: ::program::Principal,
     } = 20,
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
-    #[tool_query(description = "What a page, or a block or version pages tells attribution about, is called and where it opens: a page <page> reads as its title and [page], a block <page>.<block> as its page's title and [page, block], a version <page>.v<n> as its page's title and [page, v, n]; null for a removed or missing page, and for a page kept in a Personal Workspace to any reader but its keeper and the chain; conversations is answered for the page itself, whose readers it checks, and not for a block or a version, which have no conversation.", example = crate::examples::label)]
+    #[tool_query(description = "What an object of pages is called, and the parts of the link that opens it: a page <page>, a block <page>.<block> or a version <page>.v<n>, each by its page's title. Null for a missing or removed page, and for one in a Personal Workspace to anyone but its owner.", example = crate::examples::label)]
     Label { kind: String, id: String } = 21,
     #[ask(Reply::Held(conversations_contract::Held))]
     #[tool_query(description = "For conversations alone: the next limit rows of the comment notes pages kept before conversations, every note as a message under its block, then whom each page told, then the thread rows they leave.", example = crate::examples::held)]
@@ -650,7 +650,7 @@ pub enum Query {
         anchor: Vec<conversations_contract::Part>,
     } = 26,
     #[ask(Reply::Hits(PageResponse<crate::Hit>))]
-    #[tool_query(description = "Find a page by its title, or by words in it, in a place (shared is every page but the ones in some account's home): the pages holding every whitespace-separated term of text, first those whose title holds them (each with in_title), then those with a block that holds them all (with the first such block), each part newest page first. Text is NFC and case folded and cut into words as chat's TextSearch cuts it: the last word may be the start of one (where many words begin so, a page reads some of them, in order, and next goes on to the others), a letter of a script written without spaces is found inside words, and each term must stand in the text as typed: a page that says money back is not found by refund, so ask again with fewer words, or with others its writer may have used, before saying there is none. A page also ends once it has spent what one question may, so it may hold fewer than its limit, or none, and still go on: read on while next is there. A text with no word is refused. A removed page is left out.", example = crate::examples::search)]
+    #[tool_query(description = "Find a page by its title or by words in it, in one place (shared is every page but those in somebody's home): first the pages whose title holds every word of text (in_title), then those with one block that does, with the first such block, the newest page first in each. Words are matched as they are typed, in capitals or not: a page that says money back is not found by refund, so ask again with fewer words, or with others its writer may have used, before you say there is none. The last word may be the start of one, and letters of a script written without spaces are found inside words. An answer may hold fewer than its limit, or none, and still go on: read on while next is there. A text with no word in it is refused.", example = crate::examples::search)]
     Search {
         place: Place,
         text: String,
@@ -660,27 +660,27 @@ pub enum Query {
     #[tool_query(description = "For conversations: the conversation place an object pages tells attribution about sits at: a page <page> and a version <page>.v<n> at the page's own conversation, a block <page>.<block> at the page's [block:<block>] part, where its comments are; null for a removed or missing page or block, and for a page kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::place_of)]
     PlaceOf { kind: String, id: String } = 28,
     #[ask(Reply::Editing(PageResponse<crate::Editor>))]
-    #[tool_query(description = "Of the blocks of a page given, the ones an open run of edits holds, however long ago its last edit was, in the order asked, each with that run's author, a page at a time. What a reader asks for the blocks a block wrote.", example = crate::examples::editing_of)]
+    #[tool_query(description = "As editing, for the blocks given alone, in the order asked. For a view that reads again what a block of the chain wrote.", example = crate::examples::editing_of)]
     EditingOf {
         page: PageId,
         blocks: Vec<BlockId>,
         list: PageRequest,
     } = 31,
     #[ask(Reply::Pages(PageResponse<Listed>))]
-    #[tool_query(description = "What the page numbers you hold already are called, not a way to find a page: the live pages of the numbers given that stand in a place, in the order asked, each with its title, a page at a time; one removed, in another place or missing is left out. What a reader holding placed asks for the pages a block wrote.", example = crate::examples::pages_of)]
+    #[tool_query(description = "The titles of pages whose numbers you hold already, in the order asked; one that is removed, missing or in another place is left out. search and titles find a page.", example = crate::examples::pages_of)]
     PagesOf {
         place: Place,
         pages: Vec<PageId>,
         list: PageRequest,
     } = 32,
     #[ask(Reply::Alone(bool))]
-    #[tool_query(description = "Whether a page, by the rest of its address, is one account's alone: that account made it and it alone has written it (its Home page, or a shared page no one else has edited; false while it has an edit a build keeping no writers made that the walk an upgrade starts has not read). What the program filling the hierarchy role asks before the page goes into that account's Personal Workspace; false for a page kept there already to any reader but its keeper, that program and the chain.", example = crate::examples::alone)]
+    #[tool_query(description = "For the program in the hierarchy role, before a page goes into an account's Personal Workspace: whether that account made the page, by the rest of its address, and nobody else has written in it. False while edits of an earlier build are still being read, and for a page kept there already to any reader but its owner, that program and the chain.", example = crate::examples::alone)]
     Alone {
         rest: String,
         account: AccountNumber,
     } = 33,
     #[ask(Reply::Titles(PageRows<Titled>))]
-    #[tool_query(description = "A page of the pages of a place, the one made last first, each by its number and title alone: an answer an edit to a page's blocks leaves as it was, so what a reader keeping a place's pages follows. A removed page is left out, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::titles)]
+    #[tool_query(description = "Every page of a place by number and title, the one made last first. A removed page is left out, so an answer may hold fewer than its limit and still go on.", example = crate::examples::titles)]
     Titles { place: Place, list: PageRequest } = 34,
     #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
     #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (a mention in a block or a version note: the page's title and the link to where it is); null where it words none.", example = crate::examples::words)]
@@ -691,23 +691,23 @@ pub enum Query {
     #[tool_query(description = "For conversations: the conversation place a page link's tail names, read from the tail alone: a page <page> is the page's own conversation, a block <page>/<block>, or its comments <page>/<block>/comments, the page's [block:<block>] part; null for a version, a run or any other tail. It says nothing of whether the page or the block is there.", example = crate::examples::link_place)]
     LinkPlace { tail: Vec<String> } = 36,
     #[ask(Reply::Presence(Option<Open<crate::Presence>>))]
-    #[tool_query(description = "Where the people on a page now say which block they are on, the live room prepare_live opens, and whether account lets the others see its own; null for a page that is missing, removed or kept in a Personal Workspace, which shows nobody. Who is there now is in the room's live tracks and never on chain.", example = crate::examples::presence)]
+    #[tool_query(description = "The live room where the people on a page now say which block they are on, and whether account lets the others see its own; null for a page that is missing, removed or in a Personal Workspace, which shows nobody. Who is there is in the room's live tracks and never on chain.", example = crate::examples::presence)]
     Presence {
         page: PageId,
         account: AccountNumber,
     } = 37,
     #[ask(Reply::RunHeads(PageRows<crate::RunHead>))]
-    #[tool_query(description = "A page of one page's runs without their blocks, the one edited last first: each with its author, the seqs it goes from and to, whether it is open, the first block it edited and how many blocks it holds. What a list of runs shows; run_blocks reads the blocks of the one opened.", example = crate::examples::run_heads)]
+    #[tool_query(description = "The edits of a page as runs, without their blocks, the one edited last first: each one's author, seqs, block height, whether it is open, the first block it edited and how many it holds. run_blocks reads the blocks of one.", example = crate::examples::run_heads)]
     RunHeads { page: PageId, list: PageRequest } = 38,
     #[ask(Reply::RunBlocks(PageRows<crate::RunBlock>))]
-    #[tool_query(description = "A page of the blocks of one run of a page, in the order the run first edited them, each with its shape's hash before the run (new: the run made it) and after it (open: the run is not closed, so read it from blocks; removed): read the shapes with shapes. A run the page has none by answers no block.", example = crate::examples::run_blocks)]
+    #[tool_query(description = "The blocks of one run of a page, in the order it first edited them, each with the hash of its shape before (new: the run made it) and after (removed, or open: read the block from blocks). shapes reads a hash. None for a run the page doesn't have.", example = crate::examples::run_blocks)]
     RunBlocks {
         page: PageId,
         run: u64,
         list: PageRequest,
     } = 39,
     #[ask(Reply::Changed(PageRows<crate::ChangedBlock>))]
-    #[tool_query(description = "What a page says now that it did not at its version n: the blocks that stand otherwise than the version kept them, or were made since, each once with who edited it last, those of the newest run of edits first. A block removed since is not named. A page reads limit blocks of the runs opened since the version, so it may answer fewer, or none, and still go on: read on while next is there. A version the page has none by is refused.", example = crate::examples::changed_since)]
+    #[tool_query(description = "What a page says now that it did not at its version n: the blocks that stand otherwise or were made since, each once with who edited it last, those edited last first. A block removed since is not named: frozen has what the version held. An answer may hold fewer than its limit, or none, and still go on: read on while next is there. A version the page doesn't have is refused.", example = crate::examples::changed_since)]
     ChangedSince {
         page: PageId,
         n: u64,
@@ -717,7 +717,7 @@ pub enum Query {
     #[tool_query(description = "The pages that text finds, for whoever looks for something without saying which program keeps it: first each of the reader's own and of the shared ones whose title holds every word of it, as its link and title, then each whose text does, as the link of its first block that holds them, that block's words from the first one found on and the page's title. A page may hold fewer than its limit, or none, and still have next.", example = crate::examples::links_found)]
     LinksFound(::store::found::LinksFound) = 41,
     #[ask(Reply::Removed(PageRows<RemovedPage>))]
-    #[tool_query(description = "The removed pages account may bring back with bring_back, the one removed last first, each by its number, its title, and the block it was removed in with that block's time in milliseconds (null for one removed before pages kept it). Answered for anyone, save a page removed in a Personal Workspace: its owner alone is told of it.", example = crate::examples::removed)]
+    #[tool_query(description = "The removed pages an account may bring back with bring_back, the one removed last first: each one's number and title, and when it was removed, as a block height and in milliseconds (null for one removed before pages kept the time). Asked of anyone's account, but for a page removed in a Personal Workspace, of which its owner alone is told.", example = crate::examples::removed)]
     Removed {
         account: AccountNumber,
         list: PageRequest,

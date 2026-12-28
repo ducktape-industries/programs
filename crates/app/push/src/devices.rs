@@ -33,7 +33,7 @@ pub(crate) fn signing(ctx: &ExecCtx) -> Result<(AccountNumber, Vec<u8>), Error> 
     match ctx.query(target, &Identity::OfKey { key: key.clone() })? {
         Answer::Number(Some(owner)) if owner == account => Ok((account, key)),
         Answer::Number(_) => Err(unauthorized(
-            "only a device of the acting account speaks for itself here",
+            "a device enrolls and speaks for itself alone, signing with its own key: its person does this in the app on that device",
         )),
         other => Err(unexpected_reply(target, "OfKey", &other)),
     }
@@ -57,10 +57,14 @@ pub(crate) fn registered(
 ) -> Result<Registration, Error> {
     let sealed = sealed.bytes;
     if ROUTED.get(ctx)?.map(|route| route.key) != Some(sender) {
-        return Err(wrong_state("seal to the home network's current sender"));
+        return Err(wrong_state(
+            "another computer sends for this network now: seal to the key Routed answers",
+        ));
     }
     if sealed.is_empty() {
-        return Err(invalid("a device needs a sealed registration"));
+        return Err(invalid(
+            "sealed is empty: seal the enrollment to the key Routed answers",
+        ));
     }
     Ok(Registration {
         generation: generation(ctx, key)?,
