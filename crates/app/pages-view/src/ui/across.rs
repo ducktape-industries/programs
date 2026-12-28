@@ -122,11 +122,13 @@ pub(super) fn in_the_column(line: Line, column: Stateful<Div>) -> Stateful<Div> 
         .child(column)
 }
 
-pub(super) fn lane(id: ElementId, least: Rems) -> Stateful<Div> {
+/// The marks beside a block or a line of a table, centred on the first line of its words.
+pub(super) fn lane(id: ElementId, least: Rems, first_line: Rems) -> Stateful<Div> {
     div()
         .id(id)
         .flex_1()
         .min_w(Rems(least.0 - GUTTER.0))
+        .min_h(first_line)
         .ml(GUTTER)
         .flex()
         .flex_wrap()

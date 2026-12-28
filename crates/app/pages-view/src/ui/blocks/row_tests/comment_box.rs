@@ -3,6 +3,7 @@ use crate::discussion::Commenters;
 use crate::edit::Target;
 use crate::words;
 use conversations::frame;
+use view::design::{rem, space};
 use view::wire::ListCommand;
 
 const BOX: &str = "pages-bubble-5";
@@ -334,6 +335,64 @@ fn the_comments_of_a_cell_are_counted_right_of_its_line_and_open_under_it() {
             let field = crate::hand::field_id(cell);
             let has_the_caret = cx.focused().and_then(Node::key) == Some(field.as_str());
             assert_eq!(has_the_caret, !touch, "{cell} at {width}");
+        }
+    }
+}
+
+#[test]
+fn a_cells_open_comments_stand_clear_of_the_line_after_theirs() {
+    let below = |cell: u64| {
+        let (mut cx, _) = on_two_cells(2000., false);
+        cx.simulate_press(&format!("pages-row-{cell}-comments"));
+        cx.run_until_parked();
+        let padding = &cx.style(&format!("pages-bubble-{cell}-place")).padding;
+        (padding.top, padding.bottom)
+    };
+    let (above, clear) = below(8);
+    assert!(above.is_some());
+    assert_eq!(clear, above, "a line of the table comes after it");
+    assert_eq!(below(12), (above, None), "the page's next block clears it");
+}
+
+#[test]
+fn the_marks_beside_a_block_stand_at_the_middle_of_its_first_line() {
+    type OfWords = fn(f32) -> f32;
+    let kinds: [(pages::Kind, OfWords); 3] = [
+        (pages::Kind::Paragraph, |words| words),
+        (pages::Kind::Callout("TIP".into()), |words| {
+            words + 2. * space::MD.0
+        }),
+        (pages::Kind::Divider, |_| rem(1.).0 + 2. * space::SM.0),
+    ];
+    let in_a_table = |words: f32| words + 2. * space::XS.0;
+    let stands_in = |cx: &TestAppContext, line: &str| {
+        let lane = cx.style(&format!("{line}-lane"));
+        view::testing::drawn_px(lane.min_size.height)
+    };
+    let tall = |cx: &mut TestAppContext, pages: &Entity<Pages>, line: OfWords| {
+        let words = cx.update(pages, |_, window, _| {
+            first_line(&Kind::Paragraph, &window.ladder()).0
+        });
+        view::testing::drawn_px(Some(view::Rems(line(words)).into()))
+    };
+    for (width, touch) in [(2000., false), (390., true)] {
+        for (kind, line) in kinds.clone() {
+            let said = format!("{kind:?} at {width}");
+            let (mut cx, pages) = with_blocks(vec![(5, kind, "")]);
+            cx.simulate_touch(touch);
+            cx.simulate_resize(width, 1000.);
+            cx.update(&pages, |view, _, cx| {
+                *view.open_page.talk.parts = Loadable::Ready(vec![heard(5, 1)]);
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let first_line = tall(&mut cx, &pages, line);
+            assert_eq!(stands_in(&cx, "pages-row-5"), first_line, "{said}");
+        }
+        let (mut cx, pages) = on_two_cells(width, touch);
+        let first_line = tall(&mut cx, &pages, in_a_table);
+        for line in ["pages-row-6-7", "pages-row-6-10"] {
+            assert_eq!(stands_in(&cx, line), first_line, "{line} at {width}");
         }
     }
 }

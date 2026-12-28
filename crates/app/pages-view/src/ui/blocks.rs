@@ -746,10 +746,15 @@ fn over_its_box(
     let Some((block, card)) = card else {
         return drawn;
     };
+    let has_a_line_after_it = line + 1 < row.lines.len();
     let below = under_the_words(view, k)
+        .id(ElementId::Name(
+            format!("pages-bubble-{block}-place").into(),
+        ))
         .flex()
         .flex_col()
         .pt(space::XS)
+        .when(has_a_line_after_it, |below| below.pb(space::XS))
         .child(card);
     let sight = sight_name(view, &format!("pages-row-{block}"));
     let sight = sight.filter(|_| !marks.still);
@@ -823,7 +828,8 @@ fn lane_and_the_least_it_keeps(
     let section = section.map(|section| section_marks(view, id, section, k));
     beside.extend(section.map(IntoElement::into_any_element));
     let lane = (!beside.is_empty()).then(|| {
-        lane(named_by_line(row, line, "-lane"), least)
+        let first = first_line(&row.block.kind, &k.ladder);
+        lane(named_by_line(row, line, "-lane"), least, first)
             .when(says_what_it_does, |lane| lane.flex_nowrap())
             .children(beside)
     });
@@ -1249,6 +1255,9 @@ fn drop_to_the_mark(kind: &Kind, ladder: &design::Ladder) -> Option<view::Rems> 
 }
 
 fn first_line(kind: &Kind, ladder: &design::Ladder) -> view::Rems {
+    if *kind == Kind::Divider {
+        return view::Rems(2. * space::SM.0 + rem(1.).0);
+    }
     let role = kind_type(kind, ladder).unwrap_or(ladder.body);
     let line = role.line.map_or(role.size.0 * HOST_LINE, |line| line.0);
     let inset = match kind {
