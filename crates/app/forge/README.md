@@ -638,6 +638,16 @@ has none; its tree says what landed, as below.
   stood at the source's head: what one of them stood at is its own, also below another change's head, unless
   the other stood there too. A commit that no change stood at, as one taken in before its change opened, and
   one whose change was closed count as the branch's own, as they do in git.
+- **What builds before that rule wrote is corrected as forge is upgraded.** They wrote the commits of the change
+  that waits down with that squash, and then a merge forge made, one of the target into the waiting change as
+  well, took its lines for landed and undone and left them out with no word. A walk (`src/upgrade.rs`) looks at
+  each commit forge made that a change stood at (`HEADED`) and takes out what headed another change that was
+  open as forge made it and still is. Nobody has to merge anything for it. A squash that landed with no change
+  named isn't found so, and lines that such a merge left out of a branch before the upgrade are put in again by hand.
+- **A branch opened only after another landed without its lines** reads as landed and undone: forge can't tell it
+  from a stack, and `forge_commit` with `merge` leaves the lines out too. Merge the target into it with git on a
+  computer and push that. git knows nothing of what a squash was made from, so the merge holds the lines, and what
+  lands from there has them. Look at the branch's files before it lands.
 - **What the target undid stays undone.** Once a change landed, the target has decided on each of its
   lines, so a change that stands on it does not bring back what the target deleted or reverted since,
   and the same change merged again is refused as already held. To land it again, undo the undoing, as in git.

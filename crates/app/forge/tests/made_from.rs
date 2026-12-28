@@ -1,10 +1,11 @@
 //! A change brings only its own edits onto what a squash or a rebase was made from, the same whether
 //! forge has let go of the branches in between or not, and all of them where another branch took it in
-//! before it landed.
+//! before it landed, also where an older build wrote down that the target had it.
 
 mod common;
 use common::*;
 use forge::Revision;
+use forge::tables::{BROUGHT_BY, MADE_FROM, PLACED_BY_TREE, SPINES};
 
 const MAIN: &str = "refs/heads/main";
 const LOWER: &str = "refs/heads/lower";
@@ -13,6 +14,7 @@ const RELEASE: &str = "refs/heads/release";
 const BESIDE: &str = "refs/heads/beside";
 const WAITS: &str = "refs/heads/waits";
 const OTHER: &str = "refs/heads/other";
+const OLD: &str = "refs/heads/old";
 
 const AS_IT_WAS: &[u8] = b"1\n2\n3\n";
 const LOW: &[u8] = b"1\nlow\n3\n";
@@ -77,7 +79,7 @@ fn land(sandbox: &MemorySandbox, from: &str, into: &str) {
     come_to_rest(sandbox);
 }
 
-fn forward(sandbox: &MemorySandbox, into: &str, to: &str) {
+fn forward(sandbox: &MemorySandbox, into: &str, to: &str, change: Option<u64>) {
     let op = Op::Merge {
         repo: "project".into(),
         into: into.as_bytes().to_vec(),
@@ -85,7 +87,7 @@ fn forward(sandbox: &MemorySandbox, into: &str, to: &str) {
         expected_into: at(sandbox, into),
         expected_from: at(sandbox, to),
         result: at(sandbox, to),
-        change: None,
+        change,
     };
     act(sandbox, OWNER, &op).unwrap();
 }
@@ -164,8 +166,7 @@ fn staged_before_it_left(sandbox: &MemorySandbox, n: u64, branch: &str) -> Oid {
     Oid::from_hex(Hash::Sha1, squash.commit.as_bytes()).unwrap()
 }
 
-fn rebase(sandbox: &MemorySandbox, branch: &str) {
-    let n = open(sandbox, branch);
+fn rebase_change(sandbox: &MemorySandbox, n: u64, branch: &str) {
     let rebase = Op::Rebase {
         repo: "project".into(),
         n,
@@ -174,6 +175,11 @@ fn rebase(sandbox: &MemorySandbox, branch: &str) {
     };
     act(sandbox, OWNER, &rebase).unwrap();
     come_to_rest(sandbox);
+}
+
+fn rebase(sandbox: &MemorySandbox, branch: &str) {
+    let n = open(sandbox, branch);
+    rebase_change(sandbox, n, branch);
     let close = Op::ChangeClose {
         repo: "project".into(),
         n,
@@ -245,7 +251,7 @@ fn a_change_on_one_that_was_rebased_and_landed_brings_only_its_own_edits() {
         let sandbox = founded_with(&stack.store, &branches);
         rebase(&sandbox, LOWER);
         match lands_itself {
-            true => forward(&sandbox, MAIN, LOWER),
+            true => forward(&sandbox, MAIN, LOWER, None),
             false => land(&sandbox, LOWER, MAIN),
         }
         delete(&sandbox, LOWER);
@@ -389,13 +395,28 @@ const WITH_IT: Files = &[
     ("z", b"other\n"),
 ];
 
+/// What takes the change that waits in: a branch nobody opened, or a change of its own.
+#[derive(Clone, Copy, Debug)]
+enum Taker {
+    ABranch,
+    AChange,
+}
+
 struct Waits {
     store: MemoryObjects,
     sandbox: MemorySandbox,
     n: u64,
+    /// The commits of the change that waits which the other took in.
+    taken_in: Vec<Oid>,
+    /// Where the other stood before it landed or was rebased.
+    stood: Oid,
 }
 
-fn waits_while_another_takes_it_in_and_lands(taken: Taken, landed_with: Files) -> Waits {
+fn waits_while_another_takes_it_in_and_lands(
+    taker: Taker,
+    taken: Taken,
+    landed_with: Files,
+) -> Waits {
     let mut store = MemoryObjects::new(Hash::Sha1);
     let root = file_commit(&mut store, &[], 1, &[("a", AS_IT_WAS)]);
     let moved: Files = &[("a", AS_IT_WAS), ("b", b"main\n")];
@@ -409,49 +430,77 @@ fn waits_while_another_takes_it_in_and_lands(taken: Taken, landed_with: Files) -
     };
     let sandbox = founded_with(&store, &[(MAIN, main), (WAITS, waits), (OTHER, other)]);
     let n = open(&sandbox, WAITS);
+    let taken_in = match taken {
+        Taken::AsTheLineStagedIt => vec![waits, staged_before_it_left(&sandbox, n, WAITS)],
+        _ => vec![waits],
+    };
+    let other = match taker {
+        Taker::ABranch => None,
+        Taker::AChange => Some(open(&sandbox, OTHER)),
+    };
     let takes_in = match taken {
-        Taken::AsTheLineStagedIt => Some(staged_before_it_left(&sandbox, n, WAITS)),
         Taken::AsItsStart => None,
-        _ => Some(waits),
+        _ => taken_in.last(),
     };
     if let Some(takes_in) = takes_in {
-        goes_on(&sandbox, &mut store, OTHER, &[takes_in], WITH_IT);
+        goes_on(&sandbox, &mut store, OTHER, &[*takes_in], WITH_IT);
     }
     goes_on(&sandbox, &mut store, OTHER, &[], landed_with);
+    let stood = head(&sandbox, OTHER);
+    if other.is_some() {
+        let keeps_it = [(Hash::Sha1.zero(), stood, OLD)];
+        push(&sandbox, OWNER, "project", &keeps_it, &[]).unwrap();
+    }
+    let rebase = || match other {
+        Some(n) => rebase_change(&sandbox, n, OTHER),
+        None => rebase(&sandbox, OTHER),
+    };
+    let land = || match other {
+        Some(n) => land_change(&sandbox, n, OTHER),
+        None => land(&sandbox, OTHER, MAIN),
+    };
     match taken {
-        Taken::AsTheLineStagedIt | Taken::AtItsHead | Taken::AsItsStart => {
-            land(&sandbox, OTHER, MAIN);
-        }
+        Taken::AsTheLineStagedIt | Taken::AtItsHead | Taken::AsItsStart => land(),
         Taken::AtItsHeadThenRebased => {
-            rebase(&sandbox, OTHER);
-            land(&sandbox, OTHER, MAIN);
+            rebase();
+            land();
         }
         Taken::AtItsHeadThenRebasedAndForwardedTo => {
-            rebase(&sandbox, OTHER);
-            forward(&sandbox, MAIN, OTHER);
+            rebase();
+            forward(&sandbox, MAIN, OTHER, other);
         }
         Taken::AtItsHeadThenRebasedAndGoneOnFrom => {
-            rebase(&sandbox, OTHER);
+            rebase();
             goes_on(&sandbox, &mut store, OTHER, &[], landed_with);
-            forward(&sandbox, MAIN, OTHER);
-            come_to_rest(&sandbox);
+            forward(&sandbox, MAIN, OTHER, other);
         }
     }
+    come_to_rest(&sandbox);
     assert_eq!(
         tree_at(&sandbox, MAIN),
         tree_with(&mut store, landed_with),
-        "{taken:?}"
+        "{taker:?}, {taken:?}"
     );
-    delete(&sandbox, OTHER);
-    Waits { store, sandbox, n }
+    if other.is_none() {
+        delete(&sandbox, OTHER);
+    }
+    Waits {
+        store,
+        sandbox,
+        n,
+        taken_in,
+        stood,
+    }
 }
 
 #[test]
 fn a_change_another_branch_took_in_before_it_landed_lands_whole() {
-    for taken in EVERY_WAY {
+    let every_way = EVERY_WAY.into_iter();
+    let by_each = every_way.flat_map(|taken| [(Taker::ABranch, taken), (Taker::AChange, taken)]);
+    for (taker, taken) in by_each {
         for landed_with in [WITHOUT_IT, WITH_IT] {
             for goes_on_first in [false, true] {
-                let waits = waits_while_another_takes_it_in_and_lands(taken, landed_with);
+                let waits = waits_while_another_takes_it_in_and_lands(taker, taken, landed_with);
                 let (mut store, sandbox) = (waits.store, waits.sandbox);
                 let mut whole = WITH_IT.to_vec();
                 if goes_on_first {
@@ -463,7 +512,7 @@ fn a_change_another_branch_took_in_before_it_landed_lands_whole() {
                 assert_eq!(
                     tree_at(&sandbox, MAIN),
                     tree_with(&mut store, &whole),
-                    "{taken:?}, {goes_on_first}"
+                    "{taker:?}, {taken:?}, {goes_on_first}"
                 );
             }
         }
@@ -479,7 +528,8 @@ fn a_change_whose_lines_the_branch_that_took_it_in_changed_is_refused_by_them() 
         ("z", b"other\n"),
     ];
     for taken in EVERY_WAY {
-        let Waits { sandbox, n, .. } = waits_while_another_takes_it_in_and_lands(taken, changed);
+        let Waits { sandbox, n, .. } =
+            waits_while_another_takes_it_in_and_lands(Taker::ABranch, taken, changed);
         let why = refused(&sandbox, OWNER, &landing_of(&sandbox, n, WAITS)).message;
         assert!(why.contains("both-changed"), "{taken:?}: {why}");
     }
@@ -508,4 +558,124 @@ fn a_change_that_went_on_from_the_head_of_one_on_it_still_lands_what_it_stood_at
     land_change(&sandbox, n, WAITS);
     let files: Files = &[("a", LOW_UP), ("c", b"waits\n"), ("z", b"other\n")];
     assert_eq!(tree_at(&sandbox, MAIN), tree_with(&mut store, files));
+}
+
+// As builds before task 2669 left what they made: a squash also made from the commits of an open change its
+// source had taken in, and a rebased commit that landed with the head it was rebased from. The places go, which
+// say what each commit was made from as well.
+fn written_by_an_older_build(waits: &Waits, taken: Taken) {
+    let places = [
+        SPINES.prefix(),
+        BROUGHT_BY.prefix(),
+        PLACED_BY_TREE.prefix(),
+    ];
+    let is_a_place = |key: &[u8]| places.iter().any(|each| key.starts_with(each.as_bytes()));
+    let mut forge = waits.sandbox.forge.borrow_mut();
+    forge.state.retain(|key, _| !is_a_place(key));
+    drop(forge);
+    let ctx = waits.sandbox.exec(1);
+    let landed_itself = matches!(
+        taken,
+        Taken::AtItsHeadThenRebasedAndForwardedTo | Taken::AtItsHeadThenRebasedAndGoneOnFrom
+    );
+    for (made, mut row) in MADE_FROM.all(&ctx).unwrap() {
+        let is_of_the_one_that_waits = waits.taken_in.iter().any(|id| id.as_bytes() == made);
+        if is_of_the_one_that_waits {
+            continue;
+        }
+        let taken_in = waits.taken_in.iter().map(|id| id.as_bytes().to_vec());
+        row.commits.extend(taken_in);
+        row.commits.sort();
+        if landed_itself {
+            row.rebased = Some(waits.stood.as_bytes().to_vec());
+        }
+        MADE_FROM.put(&ctx, &made, &row);
+    }
+}
+
+fn upgraded(sandbox: &MemorySandbox) {
+    let walk = b"commits of other open changes";
+    let is_its_place = |key: &[u8]| key.windows(walk.len()).any(|part| part == walk);
+    let walked = || {
+        let forge = sandbox.forge.borrow();
+        forge.state.keys().any(|key| is_its_place(key))
+    };
+    assert!(walked(), "a founding has nothing to walk");
+    let mut forge = sandbox.forge.borrow_mut();
+    forge.state.retain(|key, _| !is_its_place(key));
+    drop(forge);
+    signed_op(sandbox, STRANGER, 1, &Op::CarryOn).unwrap();
+    assert!(walked());
+    come_to_rest(sandbox);
+}
+
+#[test]
+fn a_change_an_older_build_said_had_landed_lands_whole_once_forge_is_upgraded() {
+    let without_its_first_lines: Files = &[
+        ("a", AS_IT_WAS),
+        ("b", b"main\n"),
+        ("d", b"later\n"),
+        ("z", b"other\n"),
+    ];
+    let whole: Files = &[
+        ("a", LOW),
+        ("b", b"main\n"),
+        ("c", b"waits\n"),
+        ("d", b"later\n"),
+        ("z", b"other\n"),
+    ];
+    for taken in EVERY_WAY {
+        for (upgrades, lands) in [(false, without_its_first_lines), (true, whole)] {
+            let mut waits =
+                waits_while_another_takes_it_in_and_lands(Taker::AChange, taken, WITHOUT_IT);
+            written_by_an_older_build(&waits, taken);
+            if upgrades {
+                upgraded(&waits.sandbox);
+            }
+            let later: Files = &[("a", LOW), ("c", b"waits\n"), ("d", b"later\n")];
+            goes_on(&waits.sandbox, &mut waits.store, WAITS, &[], later);
+            land_change(&waits.sandbox, waits.n, WAITS);
+            assert_eq!(
+                tree_at(&waits.sandbox, MAIN),
+                tree_with(&mut waits.store, lands),
+                "{taken:?}, {upgrades}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_upgrade_leaves_what_a_landed_change_shared_with_the_one_opened_at_its_head() {
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let root = file_commit(&mut store, &[], 1, &[("a", AS_IT_WAS)]);
+    let shared = file_commit(&mut store, &[root], 2, &[("a", LOW)]);
+    let sandbox = founded_with(&store, &[(MAIN, root), (LOWER, shared), (UPPER, shared)]);
+    let [lower, upper] = [LOWER, UPPER].map(|branch| open(&sandbox, branch));
+    let own: Files = &[("a", LOW), ("c", b"up\n")];
+    goes_on(&sandbox, &mut store, UPPER, &[], own);
+    land_change(&sandbox, lower, LOWER);
+    let rows = MADE_FROM.all(&sandbox.reads(1)).unwrap();
+    upgraded(&sandbox);
+    assert_eq!(MADE_FROM.all(&sandbox.reads(1)).unwrap(), rows);
+    goes_on(&sandbox, &mut store, MAIN, &[], &[("a", LOW_UP)]);
+    land_change(&sandbox, upper, UPPER);
+    let files: Files = &[("a", LOW_UP), ("c", b"up\n")];
+    assert_eq!(tree_at(&sandbox, MAIN), tree_with(&mut store, files));
+}
+
+#[test]
+fn a_branch_opened_after_another_landed_without_its_lines_has_them_again_by_a_merge_git_made() {
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let root = file_commit(&mut store, &[], 1, &[("a", AS_IT_WAS)]);
+    let own: Files = &[("a", LOW), ("c", b"waits\n")];
+    let waits = file_commit(&mut store, &[root], 2, own);
+    let other = file_commit(&mut store, &[waits], 3, WITHOUT_IT);
+    let sandbox = founded_with(&store, &[(MAIN, root), (WAITS, waits), (OTHER, other)]);
+    let n = open(&sandbox, OTHER);
+    land_change(&sandbox, n, OTHER);
+    let n = open(&sandbox, WAITS);
+    let main = head(&sandbox, MAIN);
+    goes_on(&sandbox, &mut store, WAITS, &[main], WITH_IT);
+    land_change(&sandbox, n, WAITS);
+    assert_eq!(tree_at(&sandbox, MAIN), tree_with(&mut store, WITH_IT));
 }

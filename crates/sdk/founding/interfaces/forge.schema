@@ -12114,6 +12114,10 @@
               [
                 "names of what forge lacks counted",
                 "()"
+              ],
+              [
+                "commits of other open changes left out of what a squash was made from",
+                "()"
               ]
             ]
           }

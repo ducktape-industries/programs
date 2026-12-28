@@ -247,6 +247,19 @@ impl Drawn {
         }
     }
 
+    fn leaves_out(&mut self, percent: usize) {
+        for commit in self.commits.clone() {
+            let made = MADE_FROM.get(&ctx(&self.whole), &key(&commit)).unwrap();
+            let Some(mut made) = made else {
+                continue;
+            };
+            made.commits.retain(|_| !self.draw.of(percent));
+            for host in [&self.placed, &self.whole] {
+                MADE_FROM.put(&ctx(host), &key(&commit), &made);
+            }
+        }
+    }
+
     fn place(&self) {
         self.place_under(&self.commits);
     }
@@ -512,6 +525,16 @@ fn it_does_so_while_only_some_of_what_will_go_went() {
         drawn.lets_go(50);
         drawn.reads_alike();
         drawn.place();
+        drawn.reads_alike();
+    }
+}
+
+#[test]
+fn it_does_so_where_a_row_loses_some_of_what_its_commit_was_made_from() {
+    for seed in 0..60 {
+        let mut drawn = Drawn::of(MIXED, seed);
+        drawn.place();
+        drawn.leaves_out(40);
         drawn.reads_alike();
     }
 }

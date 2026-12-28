@@ -67,6 +67,7 @@ forge: commits on their spines
 forge: names noted while a collection was open let go
 forge: stages by object let go
 forge: names of what forge lacks counted
+forge: commits of other open changes left out of what a squash was made from
 halo: placements before slots
 halo: nodes their owners switch
 halo: codes the vote approved

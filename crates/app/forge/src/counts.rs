@@ -218,6 +218,16 @@ pub(crate) fn landed(ctx: &ExecCtx, oid: &Oid) -> Result<(), Error> {
     queues.kept()
 }
 
+/// What a rebased commit was rebased from, for one whose change has ended.
+pub(crate) fn let_its_old_head_go(ctx: &ExecCtx, oid: &Oid) -> Result<(), Error> {
+    let Some(no_longer_named) = stands_on_its_target_alone(ctx, oid)? else {
+        return Ok(());
+    };
+    let mut queues = Queues::of(ctx)?;
+    queues.add_to_settle(false, &[no_longer_named]);
+    queues.kept()
+}
+
 /// Lets a rebased commit's old head go from its row. The head, where the commit counted in it until now.
 fn stands_on_its_target_alone(ctx: &ExecCtx, oid: &Oid) -> Result<Option<BlobId>, Error> {
     let key = key_of(oid);

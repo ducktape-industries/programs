@@ -78,6 +78,10 @@ pub(crate) const MOVES: &[Move] = &[
         STAGED_IN.table(),
     ])
     .whole_at(COUNTED.table(), counting_begins),
+    Move::new(
+        "commits of other open changes left out of what a squash was made from",
+        crate::made_from::corrected_page,
+    ),
 ];
 
 // Every object forge holds as this begins stays for good, whatever names it. What it lacks may come later
