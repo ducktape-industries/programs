@@ -192,3 +192,10 @@ pub(crate) fn choice() -> Query {
         key: "7".into(),
     }
 }
+
+pub(crate) fn panels() -> Query {
+    Query::Panels(notifications_contract::PanelsFor {
+        account: 18,
+        rows: 3,
+    })
+}

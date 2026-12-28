@@ -138,12 +138,41 @@ a program sends it along with its ordinary work and one just added or updated ne
 `Panels { of }` then asks each registered program and answers every panel with the program it is of; a
 program that does not answer is left out, so none keeps the others off the screen.
 
-A panel is a name its program keeps for it, a title, how it is laid out (`Wide`, a line a row with the
-one it is about beside it, or `Square`, a short list under its count), how many there are in all, and
-its rows: whom it is about, the text, a mark (`Rests`, `Works`, `Waits`, `Due` or `Done`) and what it
-opens. A program answers them to the role alone (`for_the_seat`), which answers the account they are
-for. A panel, each row and the marks may grow, and an older reader keeps what it knows of them. task
-gives two: the work the account asked agents for, and what waits on the account itself.
+A panel is a name its program keeps for it, a title, how it is laid out (`Wide`, a line a row with
+the one it is about beside it, or `Square`, a short list under its count), how many there are in all,
+and its rows: whom it is about, the text, a mark (`Rests`, `Works`, `Waits`, `Due` or `Done`) and
+what it opens. It may say what it is for (`PanelAbout`), so that a device offers it by its use, names
+that use in its reader's language, and shows what several programs have for one use as one: `Asks`,
+what waits on the account, `Work`, what others are at, and `Levels`, how much is left of what runs
+out. `Panels` answers them in that order, the ones that say none ahead of `Levels`, and by program
+within one. A row may carry the line said of it now, the time it stands so since (of a level, how
+much is left and when it is full again), how many more things of the same person's stand as it does,
+and a press: what a button says, whole, and the op it sends. That op goes to the program that made
+the panel and to no other, signed by the account's own device, as a typed answer to a notice does, so
+a program gives none for what nobody can take back or needs more than one press. `progress` names how
+that program is asked how far along what a row links is (link_progress), for a device that keeps to
+one thing.
+
+A device draws a panel's rows in a way of its own, in its reader's language and for every size it
+has. A program that wants another look gives the panel one itself (`drawn`, `contract/src/drawn.rs`):
+for each size it draws, a tree of a few pieces every device knows how to draw. `Group` lays pieces
+across, down or over one another; `Words`, `Time`, `Face` and `Picture` say what is there; `Bar`,
+`Ring` and `Graph` show how much; `Press` is a button that holds what it looks like and sends what a
+row's press would; `Opens` opens a link. So a widget with a look of its own needs a program and no
+new build of an app. A colour is a tone each device has its own for (`PanelTone`) or the program's
+own, one for a light ground and one for a dark. A size with no drawing shows the rows, so give rows
+too: a device older than the drawing has nothing else. A program says its own words in English and
+beside it in what other languages it has them (`PanelTongue`), as it does a panel's title (`titles`),
+since a panel is asked for no language; a time is always a `Time`, since only the device knows its
+reader's zone. There is no scrolling and no typing: what doesn't fit is cut, and `Fits` gives the
+device several to choose from as the reader's text grows.
+
+A program answers panels to the role alone (`for_the_seat`), which answers the account they are for.
+A panel, each row, each piece and the marks may grow, and an older reader keeps what it knows of
+them. task gives three, the work the account asked agents for, what waits on the account itself, and
+what was finished in the last day, drawn as a graph; approvals the requests the account has not
+answered, while there are any; and model what is left of the network's AI accounts, drawn as bars and
+a ring.
 
 ## Who may call and who is answered
 

@@ -3650,21 +3650,33 @@ pub(crate) fn asked_by_the_seat(env: Env) -> Env {
     }
 }
 
-fn panel(host: &MockHost, account: u64, name: &str) -> (Option<String>, Vec<Line>) {
+fn panels_of(host: &MockHost, account: u64) -> Vec<notifications_contract::Panel> {
     let of = notifications_contract::PanelsFor { account, rows: 3 };
     let env = asked_by_the_seat(env());
     let Reply::Panels(made) = Task::query(&host.query(env), Query::Panels(of)).unwrap() else {
         panic!("Panels answers panels");
     };
-    let made = made.iter().map(|panel| panel.read().unwrap());
-    let panel = made.into_iter().find(|panel| panel.name == name).unwrap();
-    let rows = panel.rows.iter().map(|row| row.read().unwrap());
-    let lines = rows.map(|row| (row.who, row.text, row.mark)).collect();
-    (panel.count, lines)
+    made.iter().map(|panel| panel.read().unwrap()).collect()
+}
+
+fn made(host: &MockHost, account: u64, name: &str) -> notifications_contract::Panel {
+    let mut made = panels_of(host, account).into_iter();
+    made.find(|panel| panel.name == name).unwrap()
+}
+
+fn rows(host: &MockHost, account: u64, name: &str) -> Vec<notifications_contract::PanelRow> {
+    let panel = made(host, account, name);
+    (panel.rows.iter()).map(|row| row.read().unwrap()).collect()
+}
+
+fn panel(host: &MockHost, account: u64, name: &str) -> (Option<String>, Vec<Line>) {
+    let lines = rows(host, account, name).into_iter();
+    let lines = lines.map(|row| (row.who, row.text, row.mark)).collect();
+    (made(host, account, name).count, lines)
 }
 
 #[test]
-fn what_agents_do_for_an_account_leads_with_what_moved_last() {
+fn what_agents_do_for_an_account_leads_with_what_is_at_work_and_ends_with_what_is_done() {
     use crate::state::SHELVES;
     use notifications_contract::PanelMark;
     let host = host_numbered_from(1);
@@ -3685,7 +3697,7 @@ fn what_agents_do_for_an_account_leads_with_what_moved_last() {
         PanelMark::Rests,
     );
     let (count, lines) = panel(&host, ORTHORY, "agents");
-    assert_eq!((count, lines), (None, vec![works, rests]));
+    assert_eq!((count.as_deref(), lines), (Some("1"), vec![works, rests]));
     let asked = SHELVES.all(&host.exec(env())).unwrap();
     let stands = asked
         .iter()
@@ -3697,7 +3709,8 @@ fn what_agents_do_for_an_account_leads_with_what_moved_last() {
     );
     moved(&host, 86, review, Status::Done);
     let (_, lines) = panel(&host, ORTHORY, "agents");
-    assert_eq!((lines[0].0, lines[0].2), (Some(REVIEWER), PanelMark::Done));
+    let done = lines.last().unwrap();
+    assert_eq!((done.0, done.2), (Some(REVIEWER), PanelMark::Done));
     assert_eq!(panel(&host, 18, "agents").1, []);
 }
 
@@ -3711,10 +3724,11 @@ fn an_accounts_own_panel_counts_what_it_has_to_do_and_ends_with_what_it_finished
     await_on(&host, waited, MESSAGE, Some(18)).unwrap();
     let title = task(&host, waited).title;
     let due = |text: &str| (None, text.to_owned(), PanelMark::Due);
+    let asked = (Some(TECH), title, PanelMark::Due);
     let (count, lines) = panel(&host, 18, "own");
     assert_eq!(count.as_deref(), Some("3"));
     let open = [
-        due(&title),
+        asked.clone(),
         due("write the invitation"),
         due("look at the drafts"),
     ];
@@ -3725,7 +3739,7 @@ fn an_accounts_own_panel_counts_what_it_has_to_do_and_ends_with_what_it_finished
     let finished = (None, "look at the drafts".to_owned(), PanelMark::Done);
     assert_eq!(
         lines,
-        [due(&title), due("write the invitation"), finished.clone()]
+        [asked.clone(), due("write the invitation"), finished.clone()]
     );
     moved(&host, 91, invitation, Status::Waiting);
     let (count, lines) = panel(&host, 18, "own");
@@ -3735,24 +3749,91 @@ fn an_accounts_own_panel_counts_what_it_has_to_do_and_ends_with_what_it_finished
         "what waits on another is not due"
     );
     let held = (None, "write the invitation".to_owned(), PanelMark::Waits);
-    assert_eq!(lines, [due(&title), held, finished]);
+    assert_eq!(lines, [asked, held, finished]);
 }
 
 #[test]
-fn tasks_opened_before_the_panels_are_shelved_by_the_ops_that_follow() {
-    use crate::state::{SHELVED, SHELVES};
+fn an_agent_at_many_tasks_takes_one_row_before_another_agent_is_shown() {
     let host = host_numbered_from(1);
-    let old = asked_of(&host, 80, "opened long ago", 18);
-    let ctx = host.exec(env());
-    for place in SHELVES.all(&ctx).unwrap() {
-        SHELVES.remove(&ctx, &place);
+    asked_of(&host, 80, "read change 1089", REVIEWER);
+    for (at, title) in [(81, "one"), (83, "two"), (85, "three")] {
+        let task = asked_of(&host, at, title, TECH);
+        moved(&host, at + 1, task, Status::Active);
     }
-    SHELVED.remove(&ctx);
-    assert_eq!(panel(&host, 18, "own").1, []);
-    asked_of(&host, 81, "opened since", TECH);
-    assert_eq!(panel(&host, 18, "own").1[0].1, "opened long ago");
-    moved(&host, 82, old, Status::Cancelled);
-    assert_eq!(panel(&host, 18, "own").1, []);
+    asked_of(&host, 87, "four", TECH);
+    let rows = rows(&host, ORTHORY, "agents");
+    let first = rows.iter().map(|row| (row.who, row.text.as_str()));
+    let first: Vec<_> = first.collect();
+    let expected = [
+        (Some(TECH), "three"),
+        (Some(REVIEWER), "read change 1089"),
+        (Some(TECH), "two"),
+    ];
+    assert_eq!(first, expected);
+    let more: Vec<u32> = rows.iter().map(|row| row.more.0).collect();
+    assert_eq!(more, [2, 0, 0], "two more of tech's are at work");
+    assert_eq!(panel(&host, ORTHORY, "agents").0.as_deref(), Some("3"));
+}
+
+#[test]
+fn what_was_done_in_the_last_day_is_drawn_by_the_hour_and_nothing_is_shown_without_any() {
+    use notifications_contract::{PanelFrame, PanelPiece};
+    const HOUR: u64 = 60 * 60 * 1000;
+    let host = host_numbered_from(1);
+    let ends = |title: &str, hours: u64, status: Status| {
+        let task = asked_of(&host, 80, title, TECH);
+        let at = env().time - hours * HOUR;
+        send_at(&host, TECH, at, Op::SetStatus { task, status }).unwrap();
+    };
+    let shown = || {
+        let panels = panels_of(&host, ORTHORY).into_iter();
+        panels.filter(|panel| panel.name == "finished").count()
+    };
+    ends("read change 1089", 30, Status::Done);
+    ends("try the old one", 1, Status::Cancelled);
+    assert_eq!(shown(), 0);
+    ends("write the release notes", 2, Status::Done);
+    ends("book the room", 0, Status::Done);
+    let panel = made(&host, ORTHORY, "finished");
+    assert_eq!(panel.count.as_deref(), Some("2"));
+    let titles: Vec<_> = (panel.rows.iter())
+        .map(|row| row.read().unwrap().text)
+        .collect();
+    assert_eq!(titles, ["book the room", "write the release notes"]);
+    let drawn = panel.drawn.0.iter().map(|drawn| drawn.read().unwrap());
+    let drawn: Vec<_> = drawn.collect();
+    let small = drawn.iter().find(|drawn| drawn.frame == PanelFrame::Small);
+    let Some(PanelPiece::Group(small)) = small.unwrap().piece.read() else {
+        panic!("a small one stands as pieces under one another");
+    };
+    let bars = small.of.iter().find_map(|piece| match piece.read() {
+        Some(PanelPiece::Graph { values, .. }) => Some(values),
+        _ => None,
+    });
+    let mut hours = vec![0; 24];
+    (hours[21], hours[23]) = (1, 1);
+    assert_eq!(bars, Some(hours));
+}
+
+#[test]
+fn an_upgrade_shelves_a_finished_task_apart_from_the_open_ones_of_its_agent() {
+    use crate::state::SHELVES;
+    let host = host_numbered_from(1);
+    let done = asked_of(&host, 80, "read change 1089", REVIEWER);
+    asked_of(&host, 81, "write the release notes", TECH);
+    moved(&host, 82, done, Status::Done);
+    let shelved = |host: &MockHost| SHELVES.all(&host.exec(env())).unwrap();
+    let as_now = shelved(&host);
+    let ctx = host.exec(env());
+    for place in &as_now {
+        SHELVES.remove(&ctx, place);
+    }
+    SHELVES.insert(&ctx, &(ORTHORY, 0, u64::MAX - 82, done));
+    let walked = crate::panels::shelve_a_page(&ctx, &page()).unwrap();
+    assert_eq!(walked, None);
+    let stale = (ORTHORY, 0, u64::MAX - 82, done);
+    let kept = shelved(&host).into_iter().filter(|place| *place != stale);
+    assert_eq!(kept.collect::<Vec<_>>(), as_now);
 }
 
 #[test]

@@ -326,6 +326,9 @@ pub enum Query {
     #[ask(Reply::Choice(Option<u64>))]
     #[tool_query(description = "The number of the open request in which program asks its choice key, the key it gave the choice as it asked: what links a reader from the thing being decided to the request itself. Null for a key it asked nothing under, and once that request is settled or withdrawn.", example = crate::examples::choice)]
     Choice { program: ProgramId, key: String },
+    #[ask(Reply::Panels(Vec<Open<notifications_contract::Panel>>))]
+    #[tool_query(description = "For the notifications role alone, which hands it to the account it is for: the open requests the account has not answered, newest first, as a phone's home screen shows them, each linking the request, whose op a signer reads before they send it. No panel while there are none.", example = crate::examples::panels)]
+    Panels(notifications_contract::PanelsFor),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -344,6 +347,7 @@ pub enum Reply {
     Suggestions(PageRows<Open<Suggestion>>),
     LinkGlances(::store::glance::Glances),
     Choice(Option<u64>),
+    Panels(Vec<Open<notifications_contract::Panel>>),
 }
 
 pub struct Contract;

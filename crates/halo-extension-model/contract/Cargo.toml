@@ -13,6 +13,8 @@ delivery = { workspace = true }
 halo-queue = { path = "../../lib/halo-queue" }
 # a usage window's name from its length, as the provider's wire tells it
 model-wire = { path = "../../lib/model-wire" }
+# what a phone's home screen shows of the accounts
+notifications-contract = { path = "../../app/attribution/contract" }
 # `#[derive(Described)]`: each op told to agents with an example
 program = { path = "../../sdk/program" }
 serde_json = { workspace = true }

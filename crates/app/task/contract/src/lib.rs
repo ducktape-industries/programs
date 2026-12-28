@@ -323,6 +323,13 @@ pub enum Op {
         recommended: Option<Recommended>,
         over: Option<Recommended>,
     },
+    #[tool_op(ends = at_once, description = "Give the answer recommended to a question a task waits on for you, whole and in one op: it is posted as your own message in the task's conversation, in the words Recommendations answers, which ends the wait. recommended is that answer as you read it, whole: where another is recommended by now this is refused stale, saying what stands, so nobody says words they didn't see. takes names the parts you take of an answer in parts, one at least; the others are said as left out. Refused where the task waits there for nobody's answer or another account's, once it was answered, and at a link outside the task's own conversation, whose question is answered where it was asked. To answer in words of your own, post them in the task's conversation. The account the task waits for.", example = crate::examples::answer)]
+    Answer {
+        task: TaskId,
+        link: String,
+        recommended: Recommended,
+        takes: Vec<String>,
+    },
 }
 
 #[derive(
@@ -566,6 +573,7 @@ fn op_variants_only_append() {
             "ReachNamedStage",
             "AwaitAlso",
             "Recommend",
+            "Answer",
         ]
     );
 }

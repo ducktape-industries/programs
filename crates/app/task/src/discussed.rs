@@ -319,6 +319,29 @@ pub(crate) fn is_agent(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, E
     Ok(!agents_among(ctx, vec![account])?.is_empty())
 }
 
+/// Posts `lines` as `account` in a task's conversation, once for a question asked at height `asked`.
+pub(crate) fn answer(
+    ctx: &ExecCtx,
+    task: TaskId,
+    account: AccountNumber,
+    asked: u64,
+    lines: Vec<String>,
+) {
+    let op = conversations_contract::Op::Relay {
+        resource: resource(task),
+        author: Principal::Account(account),
+        write: conversations_contract::Carried::Post {
+            thread: None,
+            message_id: format!("task-{task}-answer-{account}-{asked}"),
+            blocks: lines
+                .into_iter()
+                .map(conversations_contract::Block::paragraph)
+                .collect(),
+        },
+    };
+    send(ctx, CONVERSATIONS, &op);
+}
+
 fn notice_id(task: TaskId, step: u32) -> String {
     format!("task-{task}-step-{step}")
 }

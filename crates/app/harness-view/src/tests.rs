@@ -835,6 +835,7 @@ fn seated_after(quit: &TestAppContext, net: Net, me: u64) -> TestAppContext {
 }
 
 fn due_panel(due: Vec<u64>) -> (String, abi::open::Open<notifications_contract::Panel>) {
+    use abi::open::Later;
     use notifications_contract::{Panel, PanelMark, PanelRoom, PanelRow};
     let row = |task: u64| {
         abi::open::Open::from(PanelRow {
@@ -842,6 +843,10 @@ fn due_panel(due: Vec<u64>) -> (String, abi::open::Open<notifications_contract::
             text: format!("Task {task}"),
             mark: PanelMark::Due,
             link: ducklink::path(::task::PROGRAM, &[&task.to_string()]),
+            line: Later::default(),
+            at: Later::default(),
+            more: Later::default(),
+            press: Later::default(),
         })
     };
     let panel = Panel {
@@ -851,6 +856,10 @@ fn due_panel(due: Vec<u64>) -> (String, abi::open::Open<notifications_contract::
         count: None,
         rows: due.into_iter().map(row).collect(),
         link: None,
+        titles: Later::default(),
+        about: Later::default(),
+        progress: Later::default(),
+        drawn: Later::default(),
     };
     (::task::PROGRAM.into(), panel.into())
 }

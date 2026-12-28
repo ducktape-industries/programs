@@ -1,11 +1,12 @@
 //! What stands for an account at a glance: the panels of each program that registered some, asked of
-//! it as they are read. One that does not answer is left out, so none keeps the others off a screen.
+//! it as they are read, those of what waits on the account first. One that does not answer is left out,
+//! so none keeps the others off a screen.
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx};
 use abi::open::Open;
 
 use crate::reader::Reader;
 use crate::state::PANELS;
-use crate::{Panel, PanelsAsk, PanelsFor};
+use crate::{Panel, PanelAbout, PanelsAsk, PanelsFor};
 
 pub(crate) fn register(ctx: &ExecCtx, ask: PanelsAsk) -> Result<(), Error> {
     let program = ctx.env().sending_program()?;
@@ -33,7 +34,18 @@ pub(crate) fn panels(
         let made = made(ctx, &program, ask, of).unwrap_or_default();
         shown.extend(made.into_iter().map(|panel| (program.clone(), panel)));
     }
+    shown.sort_by_key(|(_, panel)| place(panel));
     Ok(shown)
+}
+
+/// A device that is told of no panel to show shows the first it has the room for.
+pub(crate) fn place(panel: &Open<Panel>) -> u8 {
+    match panel.read().and_then(|panel| panel.about.0) {
+        Some(PanelAbout::Asks) => 0,
+        Some(PanelAbout::Work) => 1,
+        None | Some(PanelAbout::Other(_)) => 2,
+        Some(PanelAbout::Levels) => 3,
+    }
 }
 
 fn made(

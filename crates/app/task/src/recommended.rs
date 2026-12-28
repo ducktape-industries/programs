@@ -1,10 +1,10 @@
 //! What is recommended answering to the questions tasks wait on: at most one answer beside each wait
 //! that names whose answer it is, gone with that wait. One written over another than its writer read
-//! is refused with the one that stands.
+//! is refused with the one that stands. The one asked gives it with one op, which posts it as theirs.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, stale, wrong_state};
 use abi::open::Open;
 
-use crate::heard::hears_an_answer;
+use crate::heard::{hears_an_answer, is_its_own_talk};
 use crate::rules::{address, stamp, stored};
 use crate::state::RECOMMENDED;
 use crate::waits::all;
@@ -110,6 +110,71 @@ pub(crate) fn recommend(
         }
         None => RECOMMENDED.remove(ctx, &key),
     }
+    Ok(())
+}
+
+fn standing(ctx: &QueryCtx, id: TaskId, link: &str) -> Result<Option<Recommendation>, Error> {
+    RECOMMENDED.get(ctx, &(id, link.to_owned()))
+}
+
+/// What is recommended answering at `link`, where task itself can post the answer: in this task's own conversation.
+pub(crate) fn answerable_here(
+    ctx: &QueryCtx,
+    id: TaskId,
+    link: &str,
+) -> Result<Option<Recommended>, Error> {
+    let stands = standing(ctx, id, link)?;
+    match is_its_own_talk(ctx, id, link)? {
+        true => Ok(stands.map(|stands| stands.recommended)),
+        false => Ok(None),
+    }
+}
+
+/// Gives the answer recommended at `link` as the account the task waits for there: posted in the task's conversation, in
+/// the lines its card shows, which ends the wait as any post of theirs there does.
+pub(crate) fn answer(
+    ctx: &ExecCtx,
+    id: TaskId,
+    to: String,
+    read: &Recommended,
+    takes: &[String],
+) -> Result<(), Error> {
+    stored(ctx, id)?;
+    let link = address(ctx, to)?;
+    let account = ctx.sender_account()?;
+    let waits = all(ctx, id)?.into_iter();
+    let asked = waits
+        .filter(|wait| wait.link == link)
+        .find(|wait| crate::waits::asks(wait, account));
+    let Some(asked) = asked else {
+        return Err(wrong_state(format!(
+            "task {id} waits at {link} for no answer of account {account}: it was answered already, or asks someone else"
+        )));
+    };
+    if !is_its_own_talk(ctx, id, &link)? {
+        return Err(invalid(format!(
+            "what task {id} asks at {link} is answered there: only a question in the task's own conversation is answered by this op"
+        )));
+    }
+    let stands = standing(ctx, id, &link)?;
+    if stands.as_ref().map(|stands| &stands.recommended) != Some(read) {
+        return Err(stale(format!(
+            "{}, which is not the answer you read: read Recommendations again",
+            now_standing(&link, stands)
+        )));
+    }
+    let named = |name: &String| read.parts.iter().any(|part| part.name == *name);
+    if let Some(unnamed) = takes.iter().find(|name| !named(name)) {
+        return Err(invalid(format!("the answer has no part {unnamed:?}")));
+    }
+    if takes.is_empty() && !read.parts.is_empty() {
+        return Err(invalid(
+            "an answer in parts takes one of them at least: to take none, answer in words of your own"
+                .to_owned(),
+        ));
+    }
+    let lines = read.answered(|part| takes.contains(&part.name));
+    crate::discussed::answer(ctx, id, account, asked.at.height, lines);
     Ok(())
 }
 

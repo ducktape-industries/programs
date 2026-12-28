@@ -36,6 +36,10 @@ pub(crate) fn all(ctx: &QueryCtx, id: TaskId) -> Result<Vec<Wait>, Error> {
     Ok(first.into_iter().chain(more).collect())
 }
 
+pub(crate) fn asks(wait: &Wait, account: AccountNumber) -> bool {
+    wait.state == WaitState::Waiting && wait.awaited == Some(account)
+}
+
 fn keep(ctx: &ExecCtx, id: TaskId, mut waits: Vec<Wait>) -> Result<(), Error> {
     let before = all(ctx, id)?;
     for account in before.iter().filter_map(|wait| wait.awaited) {

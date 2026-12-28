@@ -160,6 +160,7 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::Await { task, .. }
         | Op::AwaitAlso { task, .. }
         | Op::Recommend { task, .. }
+        | Op::Answer { task, .. }
         | Op::SetStages { task, .. }
         | Op::WriteStages { task, .. }
         | Op::ReachStage { task, .. }

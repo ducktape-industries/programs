@@ -13,6 +13,7 @@ awaits-contract = { path = "../../system/awaits/contract" }
 borsh = { workspace = true }
 contract = { package = "halo-extension-model-contract", path = "../contract" }
 describe = { path = "../../sdk/describe" }
+ducklink = { workspace = true }
 halo-queue = { path = "../../lib/halo-queue" }
 # the lanes model opens under its own name on halo
 halo-contract = { path = "../../system/halo/contract" }
@@ -21,6 +22,8 @@ model-wire = { path = "../../lib/model-wire" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 ownership-contract = { path = "../../system/ownership/contract" }
+# what a phone's home screen shows of the accounts
+notifications-contract = { path = "../../app/attribution/contract" }
 program = { path = "../../sdk/program" }
 programs-contract = { path = "../../system/programs/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }

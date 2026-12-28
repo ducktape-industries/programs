@@ -1,7 +1,7 @@
 //! The program: every op and every query, each handed to its rule.
 use ::program::requires::Requires;
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, Program, QueryCtx};
+use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::open::Open;
 
 use crate::rules::{
@@ -65,7 +65,13 @@ impl Program for Approvals {
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.ctx();
         moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
+        crate::panels::register(ctx);
         crate::upgrade::carry_on(ctx)
+    }
+
+    /// A role that knows no panels refuses them alone, and what registered them stands.
+    fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
+        Ok(())
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -124,6 +130,7 @@ impl Program for Approvals {
                 Ok(Reply::LinkActions(actions(ctx, &path, reader)?))
             }
             Query::Words { change } => Ok(Reply::Words(words(ctx, &change.0)?.map(Box::new))),
+            Query::Panels(of) => Ok(Reply::Panels(crate::panels::panels(ctx, of)?)),
             Query::LinkStatus { path } => Ok(Reply::LinkStatus(status(ctx, &path)?)),
             Query::LinkStandings(ask) => Ok(Reply::LinkStandings(::store::standings::answer(
                 ctx,

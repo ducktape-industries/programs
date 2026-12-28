@@ -1,6 +1,6 @@
 //! What stands for an account at a glance, gathered from the programs that registered panels.
 use super::*;
-use abi::open::Open;
+use abi::open::{Later, Open};
 
 const SHOWS: &str = "shows";
 const SILENT: &str = "silent";
@@ -36,6 +36,10 @@ impl Program for Shows {
             count: None,
             rows: Vec::new(),
             link: None,
+            titles: Later(Vec::new()),
+            about: Later(None),
+            progress: Later(None),
+            drawn: Later(Vec::new()),
         })]))
     }
 }
@@ -90,4 +94,64 @@ fn an_account_reads_the_panels_of_each_program_that_answers() {
     chain.seat::<Shows>(RENAMED);
     chain.register(RENAMED, 907);
     assert_eq!(shown(&chain), vec![(RENAMED.into(), made)]);
+}
+
+#[test]
+fn what_waits_on_the_account_leads_and_what_runs_out_comes_last() {
+    let panel = |name: &str, about| Panel {
+        name: name.into(),
+        title: name.into(),
+        room: PanelRoom::Square,
+        count: None,
+        rows: Vec::new(),
+        link: None,
+        titles: Later(Vec::new()),
+        about: Later(about),
+        progress: Later(None),
+        drawn: Later(Vec::new()),
+    };
+    let mut panels = [
+        panel("accounts", Some(PanelAbout::Levels)),
+        panel("scores", None),
+        panel("agents", Some(PanelAbout::Work)),
+        panel("own", Some(PanelAbout::Asks)),
+    ]
+    .map(Open::from);
+    panels.sort_by_key(crate::panels::place);
+    let names = panels.map(|panel| panel.read().unwrap().name);
+    assert_eq!(names, ["own", "agents", "scores", "accounts"]);
+}
+
+#[test]
+fn a_reader_from_before_a_panel_could_be_drawn_reads_the_rest_of_it() {
+    #[derive(BorshSerialize, BorshDeserialize)]
+    struct Before {
+        name: String,
+        title: String,
+        room: PanelRoom,
+        count: Option<String>,
+        rows: Vec<Open<PanelRow>>,
+        link: Option<String>,
+    }
+    let words = PanelPiece::words("65", PanelStyle::sized(36).bold());
+    let now = Panel {
+        name: "finished".into(),
+        title: "Done".into(),
+        room: PanelRoom::Square,
+        count: Some("65".into()),
+        rows: Vec::new(),
+        link: None,
+        titles: Later(Vec::new()),
+        about: Later(None),
+        progress: Later(None),
+        drawn: Later(vec![PanelDrawn::of(PanelFrame::Small, words.clone())]),
+    };
+    let bytes = abi::encode(&now);
+    let before: Before = abi::open::read(&bytes).unwrap();
+    assert_eq!(before.count.as_deref(), Some("65"));
+    let first: Panel = abi::open::read(&abi::encode(&before)).unwrap();
+    assert!(first.drawn.0.is_empty());
+    let read: Panel = abi::open::read(&bytes).unwrap();
+    let small = read.drawn.0[0].read().unwrap();
+    assert_eq!(small.piece.read(), Some(words));
 }

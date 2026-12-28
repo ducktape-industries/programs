@@ -810,6 +810,23 @@ pub(crate) fn finished(
     rows.try_map(|(_, _, id)| listed(ctx, id))
 }
 
+/// What was done for `account` since a time, each with when, the last first.
+pub(crate) fn done_since(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    since: u64,
+) -> Result<Vec<(TaskId, u64)>, Error> {
+    let first = FINISHED.prefix_of(&account).start;
+    let end = abi::prefix_end(&FINISHED.key(&(account, last_first(since))));
+    let mut done = Vec::new();
+    for (_, newest, id) in FINISHED.scan(ctx, Range::new(first, end))? {
+        if FINISHED_BY_TIME.get(ctx, &(newest, id))? == Some(Status::Done) {
+            done.push((id, last_first(newest)));
+        }
+    }
+    Ok(done)
+}
+
 pub(crate) fn finished_between(
     ctx: &QueryCtx,
     from: u64,

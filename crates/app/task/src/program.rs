@@ -74,7 +74,6 @@ impl Program for Task {
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         crate::kept::op_writes(ctx, &op)?;
         run(ctx, op)?;
-        crate::panels::shelve_older(ctx)?;
         crate::state::KEEPERS.learn(ctx, &crate::state::TASKS)
     }
 
@@ -241,6 +240,12 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             recommended,
             over,
         } => crate::recommended::recommend(ctx, task, link, recommended, over),
+        Op::Answer {
+            task,
+            link,
+            recommended,
+            takes,
+        } => crate::recommended::answer(ctx, task, link, &recommended, &takes),
         Op::Announced(activity) => announced(ctx, activity),
         Op::SetStages { task, stages, at } => set_stages(ctx, task, stages, at),
         Op::ReachStage { task, at } => reach_stage(ctx, task, at),

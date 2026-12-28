@@ -418,6 +418,9 @@ pub enum Query {
     #[ask(Reply::Login(Option<crate::login::Login>))]
     #[tool_query(description = "What AskLogin last asked of an account: the key it is answered to and, once its node answered, the login's email as an age file to that key, or why its provider named none; null where nobody asked.", example = crate::asks::login)]
     Login { provider: String, name: String },
+    #[ask(Reply::Panels(Vec<abi::open::Open<notifications_contract::Panel>>))]
+    #[tool_query(description = "For the notifications role alone, which hands it to whoever may read the account it is for: how much is left of the network's accounts, as a phone's home screen shows it. Those that answer calls now come first, in the order calls take them, then the limited ones by when each is full again, then those that must be signed in again; the count is how many answer now, of how many. What is left is the window an account runs out of first. No panel where the network has no account.", example = crate::asks::panels)]
+    Panels(notifications_contract::PanelsFor),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -447,6 +450,7 @@ pub enum Reply {
     WaysHanded(PageResponse<crate::sign_in::Offered>),
     SignIns(Vec<crate::sign_in::SignIn>),
     Login(Option<crate::login::Login>),
+    Panels(Vec<abi::open::Open<notifications_contract::Panel>>),
 }
 
 pub struct Contract;

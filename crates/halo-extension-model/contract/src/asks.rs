@@ -140,3 +140,10 @@ pub(crate) fn login() -> Query {
         name: "claude-15-1".into(),
     }
 }
+
+pub(crate) fn panels() -> Query {
+    Query::Panels(notifications_contract::PanelsFor {
+        account: 18,
+        rows: 8,
+    })
+}

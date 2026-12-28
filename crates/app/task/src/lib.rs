@@ -5,6 +5,7 @@ mod attributed;
 mod brief;
 mod discussed;
 mod filed;
+mod finished;
 mod glance;
 mod heard;
 mod kept;
@@ -133,6 +134,18 @@ pub fn describe(op: &Op) -> describe::Description {
         } => (
             format!("Take back the answer recommended to what task {task} asks"),
             Vec::new(),
+        ),
+        Op::Answer {
+            task,
+            recommended,
+            takes,
+            ..
+        } => (
+            format!("Answer what task {task} asks"),
+            vec![
+                field("answer", Value::text(recommended.answer.clone())),
+                field("parts", Value::text(takes.join(", "))),
+            ],
         ),
         Op::Announced(activity) => (
             format!("Hear activity {}", activity.n),

@@ -12,6 +12,7 @@ use crate::{
 mod ends;
 mod history;
 mod origins;
+mod panels;
 mod reads;
 mod several;
 mod standings;

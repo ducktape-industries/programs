@@ -65,6 +65,7 @@ task heard how far hearing links had come where the op was sent by hand: cleared
 task leaving how far leaving places no link names had come where the op was sent by hand: cleared by the walk "tasks by number in each status let go"
 task reporting how far reporting open tasks had come where the op was sent by hand: cleared by the walk "tasks by number in each status let go"
 task withdrawing how far withdrawing notices of posts had come where the op was sent by hand: cleared by the walk "tasks by number in each status let go"
+task shelved how far filing the tasks opened before the panels had come: cleared by the walk "how far the first shelving came let go"
 hierarchy a/ each filing's address by its number, asked by nobody: cleared by the walk "arrivals let go"
 hierarchy r/ each filed entry's number, asked by nobody: cleared by the walk "arrivals let go"
 hierarchy arrived the last filing's number, asked by nobody: cleared by the walk "arrivals let go"

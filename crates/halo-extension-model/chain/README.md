@@ -36,6 +36,12 @@ its name (`store::glance`): for the empty path, how many accounts are signed out
 one who added each signs it in again. An account whose access lapsed while its renewal is under way is
 not counted. Nothing for any other path or while none is out.
 
+`Panels { account, rows }` is what of it stands on a phone's home screen (attribution's "At a glance",
+`panels.rs`), asked by the notifications role alone: how many accounts answer calls now, a row for each
+with how much it has left, by the window it runs out of first, and when that one is full again, and its
+own drawing of them. An account whose provider states no window says nothing of what is left. It is registered as
+accounts are added and as this code is Set (`RegisterPanels`).
+
 ## Adding an account
 
 An account is an API key, or a plan's login its holder signs in to on the provider's own page. It

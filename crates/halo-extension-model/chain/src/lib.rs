@@ -5,6 +5,7 @@ mod attempts;
 mod hand;
 mod lapses;
 mod logins;
+mod panels;
 mod readings;
 mod renewals;
 mod sign_ins;
@@ -282,6 +283,7 @@ impl Program for Model {
         let ctx = upgrade.ctx();
         moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
         close_lanes(ctx)?;
+        panels::register(ctx);
         crate::upgrade::carry_on(ctx)
     }
 }
@@ -329,6 +331,7 @@ impl Program for Model {
     WaysHanded(ctx, request) => ways::ways_handed(ctx, &request.languages, &request.page),
     SignIns(ctx, request) => sign_ins::of(ctx, request.opener),
     Login(ctx, request) => LOGINS.get(ctx, &(request.provider, request.name)),
+    Panels(ctx, ask::Panels(of)) => panels::panels(ctx, of),
 }
 
 impl Awaiting for Model {
@@ -577,6 +580,7 @@ fn register(
             abi::hex(&node)
         )));
     }
+    panels::register(ctx);
     let mut orders = BTreeMap::new();
     let mut results = Vec::new();
     let mut added = Vec::new();

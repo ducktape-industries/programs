@@ -1,6 +1,7 @@
 //! What is recommended answering to a question a task waits on: told for as long as that very question
 //! is open, refused where nobody is asked or nothing can be posted, and never told of a kept task.
 use super::*;
+use ::program::code;
 
 const OWN_MESSAGE: &str = "duck://net-725bcad1/@ducktape-industries/task/1104/4";
 
@@ -173,4 +174,117 @@ fn what_is_posted_says_the_answer_and_every_part_taken_or_not() {
         ["Go ahead", "✓ Undo", "✗ Delete the key"]
     );
     assert_eq!(answer("Yes").answered(|_| true), ["Yes"]);
+}
+
+fn answers(id: TaskId, link: &str, recommended: Recommended, takes: &[&str]) -> Op {
+    Op::Answer {
+        task: id,
+        link: link.into(),
+        recommended,
+        takes: takes.iter().map(|name| (*name).into()).collect(),
+    }
+}
+
+fn relayed(host: &MockHost) -> Vec<conversations::Op> {
+    sent_to(host, conversations::PROGRAM)
+        .iter()
+        .filter_map(|op| abi::decode(op).ok())
+        .filter(|op| matches!(op, conversations::Op::Relay { .. }))
+        .collect()
+}
+
+/// At the top level, for a task's conversation takes no thread (`register`).
+#[test]
+fn the_one_asked_gives_the_answer_with_one_op_posted_as_theirs() {
+    for link in [OWN_MESSAGE.to_owned(), OWN_MESSAGE.replace("/4", "")] {
+        let (host, id) = asking(&link);
+        recommend(&host, TECH, (id, &link), Some(answer("Go ahead"))).unwrap();
+        host.take_emitted();
+        send(&host, ORTHORY, answers(id, &link, answer("Go ahead"), &[])).unwrap();
+        let posted = conversations::Op::Relay {
+            resource: resource(id),
+            author: ::program::Principal::Account(ORTHORY),
+            write: conversations::Carried::Post {
+                thread: None,
+                message_id: format!("task-{id}-answer-{ORTHORY}-77"),
+                blocks: vec![conversations::Block::paragraph("Go ahead")],
+            },
+        };
+        assert_eq!(relayed(&host), [posted], "{link}");
+    }
+}
+
+#[test]
+fn an_answer_given_says_which_parts_were_taken() {
+    let (host, id) = asking(OWN_MESSAGE);
+    let whole = Recommended {
+        parts: vec![part("Undo", true), part("Delete the key", false)],
+        ..answer("Go ahead")
+    };
+    recommend(&host, TECH, (id, OWN_MESSAGE), Some(whole.clone())).unwrap();
+    host.take_emitted();
+    let give = |takes: &[&str]| {
+        let op = answers(id, OWN_MESSAGE, whole.clone(), takes);
+        send(&host, ORTHORY, op)
+    };
+    assert_eq!(give(&[]).unwrap_err().code, code::INVALID_INPUT);
+    assert_eq!(give(&["Else"]).unwrap_err().code, code::INVALID_INPUT);
+    give(&["Undo"]).unwrap();
+    let said = relayed(&host).into_iter().map(|op| match op {
+        conversations::Op::Relay {
+            write: conversations::Carried::Post { blocks, .. },
+            ..
+        } => blocks,
+        other => panic!("{other:?}"),
+    });
+    let lines = ["Go ahead", "✓ Undo", "✗ Delete the key"];
+    let lines = lines.map(conversations::Block::paragraph).to_vec();
+    assert_eq!(said.collect::<Vec<_>>(), [lines]);
+}
+
+#[test]
+fn only_the_open_question_of_the_one_who_answers_is_answered_and_in_the_words_they_read() {
+    let (host, id) = asking(OWN_MESSAGE);
+    let give = |by: u64, link: &str, words: &str| {
+        let op = answers(id, link, answer(words), &[]);
+        send(&host, by, op).unwrap_err().code
+    };
+    assert_eq!(give(ORTHORY, OWN_MESSAGE, "Yes"), code::STALE);
+    recommend(&host, TECH, (id, OWN_MESSAGE), Some(answer("Yes"))).unwrap();
+    assert_eq!(give(ORTHORY, OWN_MESSAGE, "No"), code::STALE);
+    assert_eq!(give(REVIEWER, OWN_MESSAGE, "Yes"), code::WRONG_STATE);
+    await_also(&host, id, MESSAGE, Some(ORTHORY));
+    recommend(&host, TECH, (id, MESSAGE), Some(answer("Yes"))).unwrap();
+    assert_eq!(give(ORTHORY, MESSAGE, "Yes"), code::INVALID_INPUT);
+    host.take_emitted();
+    announce(&host, posted(resource(id), Some(5), ORTHORY)).unwrap();
+    assert_eq!(give(ORTHORY, OWN_MESSAGE, "Yes"), code::WRONG_STATE);
+    assert!(relayed(&host).is_empty());
+}
+
+#[test]
+fn a_panel_offers_the_answer_one_press_can_give_and_no_other() {
+    let pressed = |recommended: Recommended, link: &str| {
+        let (host, id) = asking(link);
+        recommend(&host, TECH, (id, link), Some(recommended)).unwrap();
+        let row = rows(&host, ORTHORY, "own").remove(0);
+        (id, row.press.0)
+    };
+    let (id, press) = pressed(answer("Yes"), OWN_MESSAGE);
+    let press = press.unwrap();
+    assert_eq!(press.says, "Yes");
+    let op: Op = abi::decode(&press.op).unwrap();
+    assert_eq!(op, answers(id, OWN_MESSAGE, answer("Yes"), &[]));
+    let slid = Recommended {
+        can_be_undone: false,
+        ..answer("Yes")
+    };
+    let ticked = Recommended {
+        parts: vec![part("Undo", true)],
+        ..answer("Yes")
+    };
+    for other in [slid, ticked] {
+        assert_eq!(pressed(other, OWN_MESSAGE).1, None);
+    }
+    assert_eq!(pressed(answer("Yes"), MESSAGE).1, None);
 }

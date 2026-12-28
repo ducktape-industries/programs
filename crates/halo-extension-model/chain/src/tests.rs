@@ -18,6 +18,7 @@ use crate::*;
 mod availability;
 mod hand;
 mod lapses;
+mod panels;
 mod registration;
 mod signing_in;
 mod taking_over;
@@ -1827,6 +1828,7 @@ fn query_and_reply_variants_only_append() {
         "WaysHanded",
         "SignIns",
         "Login",
+        "Panels",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);

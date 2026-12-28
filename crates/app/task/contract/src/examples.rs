@@ -121,6 +121,22 @@ pub(crate) fn recommend() -> Op {
     }
 }
 
+pub(crate) fn answer() -> Op {
+    Op::Answer {
+        task: 1638,
+        link: "duck://example-0a1b2c3d/@ducktape-industries/task/1638/4".into(),
+        recommended: Recommended {
+            answer: "Go ahead with the ones I ticked".into(),
+            can_be_undone: true,
+            parts: vec![AnswerPart {
+                name: "Videos play in place".into(),
+                can_be_undone: true,
+            }],
+        },
+        takes: vec!["Videos play in place".into()],
+    }
+}
+
 pub(crate) fn recommendations() -> Query {
     Query::Recommendations {
         tasks: vec![1638],

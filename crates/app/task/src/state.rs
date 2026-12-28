@@ -34,7 +34,6 @@ pub const AWAITED: Set<(AccountNumber, TaskId)> = Set::new("wa/");
 pub const TELLING: Map<u64, (TaskId, bool)> = Map::new("wt/");
 pub const TOLD_OF: Map<u64, Vec<String>> = Map::new("we/");
 pub const SHELVES: Set<(AccountNumber, u8, u64, TaskId)> = Set::new("sh/");
-pub const SHELVED: Item<Option<Vec<u8>>> = Item::new("shelved");
 pub const RECOMMENDED: Map<(TaskId, String), Recommendation> = Map::new("wr/");
 pub const STAGES: Map<TaskId, Stages> = Map::new("sg/");
 pub const FINISHED: Set<(AccountNumber, u64, TaskId)> = Set::new("f/");
@@ -76,7 +75,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     TOLD_OF.table(),
     RECOMMENDED.table(),
     SHELVES.table(),
-    SHELVED.table(),
     STAGES.table(),
     FINISHED.table(),
     FINISHED_BY_TIME.table(),

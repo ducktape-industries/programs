@@ -1,6 +1,7 @@
 //! The notifications role's interface: how a program reports whom one of its objects concerns and
 //! how strongly, how a reader follows one account's notices, their words, and how far it has received
 //! and read them, and the rows node code follows. Whatever program a network seats at the role speaks it.
+mod drawn;
 mod examples;
 mod panels;
 mod words;
@@ -8,7 +9,13 @@ mod words;
 pub use abi::AccountNumber;
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use panels::{Panel, PanelMark, PanelRoom, PanelRow, PanelsAsk, PanelsFor};
+pub use drawn::{
+    DEEPEST, MOST, PanelAt, PanelColor, PanelDrawn, PanelFrame, PanelGraph, PanelGroup, PanelInk,
+    PanelPiece, PanelStyle, PanelTime, PanelTone, PanelTongue, PanelWay,
+};
+pub use panels::{
+    Panel, PanelAbout, PanelMark, PanelPress, PanelRoom, PanelRow, PanelsAsk, PanelsFor,
+};
 use program::Error;
 pub use program::{Cause, Env, ProgramId};
 pub use store::{PageRequest, PageResponse};
@@ -275,7 +282,7 @@ pub enum Op {
     Read { after: u64, reads: Vec<SealedRead> },
     #[tool_op(ends = at_once, description = "Report, from a program that says what its notices are made of: as ReportWorded, but the reply ask names answers the notice's words together with who said it, the room it was said in unless it was said to the recipient alone, the text alone, its picture (the blobs that hold it) and the op a typed answer is sent as, or none. Told hands these on beside the words, so a phone draws the notice with a face and a picture and lets the person answer it there.", example = crate::examples::report_drawn)]
     ReportDrawn { report: Report, ask: WordsAsk },
-    #[tool_op(ends = at_once, description = "From a program that has something to show at a glance: ask names the tag of its query that takes PanelsFor (the account and how many rows of each panel the reader draws) and the tag of its reply that answers a list of panels. Panels asks it each time they are read, so a panel says what stands then. Registering again replaces ask; the same ask changes nothing, so a program may send it along with its ordinary work.", example = crate::examples::register_panels)]
+    #[tool_op(ends = at_once, description = "From a program that has something to show at a glance: ask names the tag of its query that takes PanelsFor (the account and how many rows of each panel the reader draws) and the tag of its reply that answers a list of panels. Panels asks it each time they are read, so a panel says what stands then. A panel is rows a device draws its own way, and may carry a look of its own for each size (drawn: groups, words, times, faces, pictures, bars, rings, graphs, buttons), so a widget for a phone's home screen is made by a program alone, with no new build of the app. Registering again replaces ask; the same ask changes nothing, so a program may send it along with its ordinary work.", example = crate::examples::register_panels)]
     RegisterPanels { ask: PanelsAsk },
     #[tool_op(
         ends = at_once,
@@ -356,7 +363,7 @@ pub enum Query {
     #[tool_query(description = "One notice finished, by its change's number: the notice, whether it still stands, for one that took a notice back the number of the one it ends, and the words the program that reported it gives it now (title, body, the duck:// path it opens without the network, what it is filed under, and for a ring the path that leaves it), null where that program words none. What a phone shows for a push. Answered as Notice is. The notice and its words each stand in their own bytes, so an app built before a new kind of notice still shows its words. Beside them stands what a notice of something someone said is made of, null where its program gives words alone: the program that says it, under the name it runs by now, and in its words who said it, the room unless it was said to the recipient alone, the text by itself, its picture as the blobs that hold it, and the op, whole but for its last field, that a typed answer is sent to that program as.", example = crate::examples::told)]
     Told { seq: u64 },
     #[ask(Reply::Panels(Vec<(ProgramId, Open<Panel>)>))]
-    #[tool_query(description = "What stands for one account at a glance, as a phone's home screen shows it with no app open: the panels of each program that registered some, each with its title, how it is laid out, how many there are in all, and up to `rows` rows (whom it is about, the text, whether it works, waits, is due or done, and what it opens). A program that does not answer is left out. Answered as Notices is.", example = crate::examples::panels)]
+    #[tool_query(description = "What stands for one account at a glance, as a phone's home screen shows it with no app open: the panels of each program that registered some, each with its title, how it is laid out, how many there are in all, and up to `rows` rows (whom it is about, the text, whether it works, waits, is due or done, what it opens and what one press on it sends), and the look its program gives it, where it gives one. A program that does not answer is left out. Answered as Notices is.", example = crate::examples::panels)]
     Panels { of: PanelsFor },
 }
 

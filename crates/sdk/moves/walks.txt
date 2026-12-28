@@ -158,6 +158,8 @@ task: each task's NOW lines listed
 task: tasks found by their words
 task: ends task kept of what it links let go
 task: tasks by number in each status let go
+task: tasks shelved by whether they are done
+task: how far the first shelving came let go
 valset: asks by what they change
 valset: newest ask of a kind let go
 workspace: reaches by who set them

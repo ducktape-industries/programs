@@ -108,6 +108,7 @@ fn open(
         CHOICES.put(ctx, &held, &n);
     }
     wait_for_the_vote(ctx, &approval);
+    crate::panels::register(ctx);
     keep(ctx, &approval, asker, Told::Itself)?;
     ctx.set_return_data(abi::encode(&n));
     ctx.ending(Ending::later(&n, address(ctx, n)))?;

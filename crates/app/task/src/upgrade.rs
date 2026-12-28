@@ -10,7 +10,7 @@ use crate::heard::{OLD_LINKS, hear_a_page, leave_a_page_no_link_names, subscribe
 use crate::rules::{file_a_page, list_a_page_finished};
 use crate::state::{
     COUNTS, FINISHED, FINISHED_BY_TIME, LINKING, LISTENED, MESSAGES_LINKED, NEWEST_BY_STATUS, NOWS,
-    WORDS,
+    SHELVES, WORDS,
 };
 use crate::{Op, PageRequest};
 
@@ -77,6 +77,14 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, BY_HAND, after, 200))
     })
     .out_of(BY_HAND),
+    Move::new("tasks shelved by whether they are done", |ctx, after| {
+        crate::panels::shelve_a_page(ctx, &page(after))
+    })
+    .refilling(&[SHELVES.table()]),
+    Move::new("how far the first shelving came let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["shelved"], after, 200))
+    })
+    .out_of(&["shelved"]),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
