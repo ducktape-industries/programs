@@ -983,7 +983,8 @@ fn drawing<V: View, R>(
 
 #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
 fn encode_snapshot_for_notify_check<V: View>(view: &dyn std::any::Any) -> Vec<u8> {
-    wire::try_encode(view.downcast_ref::<V>().expect("the root view")).unwrap_or_default()
+    let view = view.downcast_ref::<V>().expect("the root view");
+    crate::undrawn::passed_over(|| wire::try_encode(view)).unwrap_or_default()
 }
 
 pub(crate) fn put_back(new: &mut wire::Node, patches: Vec<wire::Patch>) {

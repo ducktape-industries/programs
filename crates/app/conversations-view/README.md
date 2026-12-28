@@ -333,7 +333,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   posts has) it asks for none. A place it opens shows its messages once the first page is answered, for a
   row that came after them would move those already read (`has_yet_to_show_a_row`). On a new revision it
   reads again from the top until a page reaches the newest place it had
-  read, and replaces each row in place. An ask left without an answer is not repeated in that room before a new
+  read, and replaces each row in place. New code goes on from the rows read, except where their room may be
+  sealed, for its embedder's words lie in no snapshot either. An ask left without an answer is not repeated in that room before a new
   revision, and says nothing of the next room the frame shows. Each row is a row of the message list of its own: one that says
   words (`Piece::Said`) is drawn as its first actor's message, the newest of them in full ink and those before it
   muted, and any other is one small line in the words' column. The embedder hands the message those words are as
@@ -575,6 +576,22 @@ stands a question, so a conversation the reader left, or one in a frame its embe
 the node nothing. Coming back draws what is held at once, before any answer. Another reader starts
 with neither. A link that drops and comes back is the same reader of the same network: what stands
 goes on standing, and nothing is asked again but what was refused.
+
+New code takes the open conversation over as it stands (`src/handover.rs`), and so does a pane opened again
+on the state of the one that was shut. Its rows and open threads are in the view's snapshot, and so is
+where the reader stands in each list (`Drawn`). So the first picture, drawn before the host says a word, is
+the last one of the code before: a reader far up is at their row, and a field within a row, as the reply
+field of a thread below its message, keeps the keyboard and what is being composed in it. With the rows
+goes all they are laid out by until the host and the embedder say it again: how the room is framed, whether
+it is the list of its topics, whom its field writes to, that its card is open, the rows supplied to it, how
+tall its long messages are, the pictures drawn. A message a link named whose rows were being read is asked for
+again (`Room::lands`), since no route is told twice.
+Nothing is entered anew, so the newest rows, read again, join those held. Where more came meanwhile than
+one read brings and the reader is up among the rows held, those stay as a window short of the newest
+(`Conversation::tail_landed`). The route a pane is opened with is heard by the state it takes up too: where
+it names the place that state stands in and no message there, the reader is there already. Three are read
+as a room just opened is: a sealed conversation, whose words are in no snapshot, a tag's posts, and the
+state of older code, which does not say where its reader stood.
 
 Every page of messages is read as conversations' `Reread`, naming the rows held (`RowsHeld`): the
 answer carries only the rows that are new or are answered differently, so an edit, a deletion or a
@@ -874,7 +891,9 @@ draws and what a press on it does are the list's.
   the network lists it, since that is where its answer comes, unless they went to another topic since.
 - A reply said in the room too is a row for the thread it is in: that thread is what a press opens, and
   whether the row is the open one or `New` is asked of it.
-- A frame told it is hidden keeps the list it last drew.
+- A frame told it is hidden keeps the list it last drew, and new code the one the code before drew, with
+  the topics that stood beside it and the post that begins one. It asks for none before it hears its
+  embedder.
 
 ## By ear and by the keys
 
@@ -1326,8 +1345,8 @@ none. Until the switches are read no reply is offered; a refused read keeps the 
 Where threads are offered, a message's action strip carries Open thread for whoever may write, and
 for anyone else where there are replies to read: under it, or beside it where the message is itself
 a reply posted to the channel too (`Conversation::offers_thread`). The list keeps a drawn strip only while the program's answer about
-threads still applies. After a view handover the room keeps its address, not its gates: the
-view reads access, switches and sealing again without waiting for another route or change.
+threads still applies. New code takes the room over with its rows, not with its gates: it
+reads access, switches and sealing again without waiting for another route or change.
 
 A thread is kept by its root (`Room::threads`), while a reply also posted to the channel stands in
 the timeline under its own number. So nothing opens a thread by a bare number: each control takes

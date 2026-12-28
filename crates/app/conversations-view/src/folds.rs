@@ -18,9 +18,7 @@ const SHUT_TO_TWO_LINES: Rems = design::rem(64. / 3. * 2.);
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Folds {
-    #[serde(skip)]
     pub(crate) on: bool,
-    #[serde(skip)]
     heights: BTreeMap<String, Vec<u32>>,
     open: BTreeSet<String>,
     opened: BTreeSet<String>,

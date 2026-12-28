@@ -1336,7 +1336,8 @@ with no test sending it one.
   only once it opens has no names yet and grows as they come. It can't ask for the names in what the host lays
   out itself, a list's rows or an embed. `linked` is how what the link names stands: `Linked::ToBeRead`,
   `Read`, which opens the card once all that was asked is answered, or `Missing`, refused or gone, which opens
-  it at once to say so. A card that opened stays open, so what is read again in it says that it is. Only
+  it at once to say so. A card that opened stays open, so what is read again in it says that it is. A view
+  whose state holds what its card shows keeps this beside it, and new code draws the card as open as it was. Only
   drawing asks `is_on_its_way()`, in a view that lays its card out before it shows: what bounds a read, such
   as the list a view lays, stands before the card opens as it does after, or the card waits for every page
   there is.
@@ -1526,7 +1527,9 @@ view's until the chain has it (What a person wrote, below). Derive `Default`/`Se
 and keep `Task`s out of the state (`Loadable` does). A program's type that
 derives only borsh goes in the state as its bytes:
 `#[serde(with = "view::borsh_bytes")]` on the field
-(`src/borsh_bytes.rs`). The snapshot crosses a redeploy in a running app, and
+(`src/borsh_bytes.rs`). What new code is to go on from and no draw of the view reads, such as where a
+list stands, which the host moves with no draw, says `#[serde(with = "view::undrawn")]`
+(`src/undrawn.rs`): it is in the snapshot and moves without `cx.notify()`. The snapshot crosses a redeploy in a running app, and
 the app keeps the one of a pane that leaves on its own disk, as plain bytes, to open the pane
 where it was for as long as the app runs, and seals the one of each pane that stands open as the app
 goes, to open the next start with it. The time the view last said goes with it, and its ages stand in

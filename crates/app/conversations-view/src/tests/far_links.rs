@@ -77,6 +77,11 @@ fn is_not_there() -> String {
     design::sentence(&queries::message_unavailable())
 }
 
+fn taken_over(cx: &mut TestAppContext) -> Entity<Conversation> {
+    let state = cx.snapshot().expect("its state");
+    (cx.restore::<Conversation>(&state)).expect("new code takes it")
+}
+
 fn threads_open(view: &Entity<Conversation>) -> Vec<u64> {
     view.read(|chat| {
         let room = chat.room.as_ref().expect("the room is open");
@@ -142,6 +147,23 @@ fn a_link_to_a_far_message_closes_the_open_thread_only_as_its_rows_take_the_old_
 }
 
 #[test]
+fn a_link_whose_rows_are_being_read_as_new_code_lands_is_landed_on_all_the_same() {
+    let talk = talk_of(NEWEST, 0);
+    let (mut cx, view, _) = reads_the_room(&talk, false);
+    let held = rows_held(&view, Pane::Timeline);
+    answers_all_but(&cx, &talk, || None);
+    follows(&mut cx, &room(), Some(FAR));
+    let view = taken_over(&mut cx);
+    cx.host().stream::<HostVisible>().send(true);
+    framed(&mut cx, None, true);
+    cx.host().stream::<HostSession>().send(session());
+    cx.run_until_parked();
+    assert_eq!(rows_held(&view, Pane::Timeline), held, "while it is read");
+    answers_what_waits(&mut cx, &talk);
+    assert!(rows_held(&view, Pane::Timeline).contains(&FAR));
+}
+
+#[test]
 fn a_room_entered_by_a_link_to_no_message_opens_at_its_newest_and_says_so() {
     for touch in [false, true] {
         let talk = talk_of(NEWEST, 0);
@@ -182,5 +204,7 @@ fn a_room_entered_at_a_message_offers_latest_only_to_a_reader_known_to_be_away_f
         follows(&mut cx, &room(), Some(FAR));
         list_shows(&mut cx, 3..9);
         assert!(cx.find(LATEST).is_some(), "{:?}", cx.texts());
+        taken_over(&mut cx);
+        assert!(cx.find(LATEST).is_some(), "as new code lands");
     }
 }

@@ -2,6 +2,7 @@
 //! once: what stands under the card moves with every height it takes, an Approve button among it, and
 //! the card's arrow says that it is on its way only while it has none.
 use crate::prelude::*;
+use serde::{Deserialize, Serialize};
 
 /// How what a card's link names stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -12,7 +13,7 @@ pub enum Linked {
     Missing,
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct CardOpens(Loadable<()>);
 
 impl CardOpens {
@@ -34,7 +35,10 @@ impl CardOpens {
         cx: &mut Context<V>,
     ) {
         match linked {
-            Linked::Missing if self.is_on_its_way() => self.0 = Loadable::Ready(()),
+            Linked::Missing if self.is_on_its_way() => {
+                self.0 = Loadable::Ready(());
+                cx.notify();
+            }
             Linked::Read if self.0.is_idle() => {
                 self.0 = Loadable::Loading(cx.once_all_answered(|view, cx| {
                     if let Some(card) = held(view) {

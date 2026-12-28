@@ -2,6 +2,7 @@
 //! what the reader has read.
 use conversations_contract::MsgRow;
 use conversations_contract::reread::RowsHeld;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use view::prelude::*;
 
@@ -214,10 +215,6 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn open(&mut self, id: String, cx: &mut Context<Self>) {
-        self.open_at(id, 0, cx);
-    }
-
     pub(crate) fn jump_to_newest(&mut self, cx: &mut Context<Self>) {
         self.go_to_newest(crate::Aim::End, cx);
     }
@@ -344,7 +341,7 @@ impl Conversation {
         thread: Option<u64>,
         cx: &mut Context<Self>,
     ) {
-        let names_a_message = seq > 0 && thread != Some(seq);
+        let names_a_message = names_a_message(seq, thread);
         let landed_here = (self.route_landing.as_ref())
             .is_some_and(|landing| landing.place == place && landing.thread == thread);
         let drops_the_landing = landed_here && !names_a_message;
@@ -539,7 +536,7 @@ impl Conversation {
 
     /// The reader stays among the rows they read until those around the message a link names are read,
     /// and stays there for good where that message cannot be read, which is said to them.
-    fn land_once_read(&mut self, landing: Landing, cx: &mut Context<Self>) {
+    pub(crate) fn land_once_read(&mut self, landing: Landing, cx: &mut Context<Self>) {
         let viewer = self.viewer();
         let around = 2 * screenful(cx);
         let room = room_of(self);
@@ -567,7 +564,10 @@ impl Conversation {
             }
             chat.lands_among(rows, landing, cx);
         });
-        room_of(self).lands = Some(task);
+        room_of(self).lands = Some(Lands {
+            on: landing,
+            _read: Some(task),
+        });
     }
 
     fn lands_among(&mut self, rows: Vec<MsgRow>, landing: Landing, cx: &mut Context<Self>) {
@@ -1022,10 +1022,25 @@ impl Conversation {
         let was_at_head = !room.landed;
         room.keep_to(kept);
         if was_at_head {
-            self.timeline_drawn.borrow_mut().aim =
-                stood.map(|(row, offset)| crate::Aim::Anchor(row, offset));
+            let stands = stood.map(|(row, offset)| crate::Aim::Anchor(row, offset));
+            let mut drawn = self.timeline_drawn.borrow_mut();
+            drawn.aim = drawn.aim.take().or(stands);
         }
         cx.notify();
+    }
+
+    /// The room's newest rows, read again. Where more came than one read brings and the reader is up
+    /// among the rows held, those stay under them as a window short of its newest.
+    pub(crate) fn tail_landed(&mut self, tail: Tail, page: Page<MsgRow>, cx: &mut Context<Self>) {
+        let screenful = screenful(cx);
+        let Some(room) = &mut self.room else { return };
+        let is_read_above = !room.at_tail;
+        let held = room.messages.ready().filter(|_| is_read_above);
+        let newest_held = held.and_then(|held| stops_short_of(held, &page));
+        match newest_held {
+            Some(newest_held) => self.hold_to(newest_held, cx),
+            None => room.tail_landed(tail, page, (screenful, self.said_alone), cx),
+        }
     }
 
     pub(crate) fn open_thread(&mut self, at: InThread, cx: &mut Context<Self>) {
@@ -1103,7 +1118,7 @@ impl Conversation {
         if !unasked {
             self.menu = None;
             self.copy = None;
-            self.goes_to_a_topic();
+            self.goes_to_a_topic(cx);
         }
         let landing = opening == Opening::Landing;
         let landed = landing.then_some(if target > 0 { target } else { root });
@@ -1180,7 +1195,7 @@ impl Conversation {
         }
     }
 
-    fn read_thread(&mut self, root: u64, target: u64, cx: &mut Context<Self>) {
+    pub(crate) fn read_thread(&mut self, root: u64, target: u64, cx: &mut Context<Self>) {
         let (viewer, screenful) = (self.viewer(), screenful(cx));
         let open = self.keep_thread(root);
         let Some(room) = &mut self.room else { return };
@@ -1766,6 +1781,11 @@ impl Conversation {
     }
 }
 
+/// Whether a route names a message to stand at, and not only the place or the thread it is in.
+pub(crate) fn names_a_message(seq: u64, thread: Option<u64>) -> bool {
+    seq > 0 && thread != Some(seq)
+}
+
 fn unlanded(refusal: &Error) -> String {
     let why = design::sentence(refusal);
     match refusal.code == queries::MESSAGE_UNAVAILABLE {
@@ -1882,7 +1902,14 @@ impl Thread {
     }
 
     pub(crate) fn tail_landed(&mut self, tail: Tail, page: Page<MsgRow>) -> bool {
+        let is_read_above = self.scroll == ThreadScroll::Reading;
+        let held = self.replies.ready().filter(|_| is_read_above);
+        let is_short_of_it = held.is_some_and(|held| stops_short_of(held, &page).is_some());
         let root_moved = self.answered(page.root);
+        if is_short_of_it {
+            self.has_newer = true;
+            return true;
+        }
         let Some(replies) = self.replies.ready_mut() else {
             return root_moved;
         };
@@ -2256,6 +2283,14 @@ struct Laid {
     starts_over: bool,
 }
 
+/// The newest of the rows `held`, where rows stand between it and the oldest of `page` that nobody
+/// read.
+fn stops_short_of(held: &[MsgRow], page: &Page<MsgRow>) -> Option<u64> {
+    let (newest_held, oldest_read) = (held.last()?.seq, page.rows.first()?.seq);
+    let is_cut_short = page.next.is_some();
+    (is_cut_short && oldest_read > newest_held).then_some(newest_held)
+}
+
 fn lay_tail(
     held: &mut Stamped<Vec<MsgRow>>,
     tail: Tail,
@@ -2315,6 +2350,7 @@ enum Opening {
     Unasked,
 }
 
+#[derive(Serialize, Deserialize, Clone, Copy)]
 pub(crate) enum Landing {
     Stood,
     Newest,
@@ -2334,6 +2370,20 @@ impl Landing {
             Landing::Stood | Landing::Newest | Landing::ThreadAlone => 0,
             Landing::Around(seq) | Landing::Link(seq) | Landing::Routed(seq) => *seq,
         }
+    }
+}
+
+/// A landing whose rows are being read. That read ends with the code that asked, so the next asks again.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Lands {
+    on: Landing,
+    #[serde(skip)]
+    _read: Option<view::Task<()>>,
+}
+
+impl Lands {
+    pub(crate) fn on(&self) -> Landing {
+        self.on
     }
 }
 

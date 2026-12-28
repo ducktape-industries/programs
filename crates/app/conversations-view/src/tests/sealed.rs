@@ -476,7 +476,10 @@ fn a_jump_to_the_newest_from_far_back_never_says_the_conversation_is_just_beginn
         let in_pages = answers_in_pages(&talk);
         let (mut cx, view, _) = on_a(touch, talk, in_pages);
         let intro = "This is the very beginning";
-        cx.update(&view, |chat, _, _| chat.intro = Some(intro.into()));
+        cx.update(&view, |chat, _, cx| {
+            chat.intro = Some(intro.into());
+            cx.notify();
+        });
         dm_opens(&mut cx, Some(5));
         assert!(cx.has_text(intro), "{:?}", cx.texts());
         assert!(cx.has_text(&words_of(5)), "{:?}", cx.texts());

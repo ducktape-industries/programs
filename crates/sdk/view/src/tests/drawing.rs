@@ -74,6 +74,34 @@ fn a_released_build_drops_a_notify_made_in_a_draw() {
 }
 
 #[derive(Default, Serialize, Deserialize)]
+struct Scrolled {
+    #[serde(with = "crate::undrawn")]
+    rests_at: std::cell::Cell<u32>,
+}
+impl View for Scrolled {
+    const NAME: &'static str = "Scrolled";
+}
+impl Render for Scrolled {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.rests_at.set(self.rests_at.get() + 1);
+        div().child("scrolled")
+    }
+}
+
+#[test]
+fn what_no_draw_reads_moves_unsaid_and_is_handed_to_new_code() {
+    let mut cx = TestAppContext::new();
+    let scrolled = cx.open::<Scrolled>();
+    let renders = cx.renders();
+    cx.update(&scrolled, |scrolled, _, _| scrolled.rests_at.set(40));
+    cx.run_until_parked();
+    assert_eq!(cx.renders(), renders, "nothing is drawn for it");
+    let state = cx.snapshot().expect("its state");
+    let taken_over = cx.restore::<Scrolled>(&state).expect("new code reads it");
+    assert!(taken_over.read(|scrolled| scrolled.rests_at.get()) > 40);
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Shelf {
     wants: Vec<u32>,
     #[serde(skip)]

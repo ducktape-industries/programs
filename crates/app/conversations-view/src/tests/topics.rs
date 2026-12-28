@@ -21,12 +21,19 @@ struct Listed {
     asked: Asked,
 }
 
-fn given(cx: &mut TestAppContext, topics: Option<Topics>) {
-    let given = Given {
+fn whole_width() -> Given {
+    Given {
         full_width: true,
-        topics,
         ..Given::default()
-    };
+    }
+}
+
+fn given(cx: &mut TestAppContext, topics: Option<Topics>) {
+    let whole = whole_width();
+    framed_by(cx, Given { topics, ..whole });
+}
+
+fn framed_by(cx: &mut TestAppContext, given: Given) {
     cx.host().stream::<FramingGiven>().send(Framing {
         given: conversations::frame::encode(&given),
         hears: true,
@@ -299,4 +306,65 @@ fn a_topic_answered_since_its_reader_was_there_says_so_until_it_stands_beside() 
     read_in(&mut cx, "en-GB");
     beside(&mut cx, Some(2));
     assert!(!holds(&cx, "New"));
+}
+
+#[test]
+fn new_code_draws_the_list_at_once_and_knows_what_its_reader_opened() {
+    let works = Works::default();
+    let Listed { mut cx, asked, .. } = at_first(answered("on it"), &works, None, None);
+    let stands_beside = |cx: &mut TestAppContext, open| {
+        let topics = Some(Topics { open: Some(open) });
+        let entry = Some(1);
+        framed_by(
+            cx,
+            Given {
+                topics,
+                entry,
+                ..whole_width()
+            },
+        );
+    };
+    asked.borrow_mut().clear();
+    stands_beside(&mut cx, 3);
+    assert!(holds(&cx, "New"), "{:?}", says(&cx, CARD));
+    stands_beside(&mut cx, 2);
+    stands_beside(&mut cx, 3);
+    let state = cx.snapshot().expect("the view hands its state over");
+    (cx.restore::<Conversation>(&state)).expect("new code takes the state");
+    assert!(holds(&cx, "hi there"), "{:?}", says(&cx, CARD));
+    assert!(
+        cx.find("chat-message-m2-replies").is_none(),
+        "a topic's row"
+    );
+    assert!(!holds(&cx, "New"), "the reader opened it");
+    let row = cx.interactivity("chat-message-m3");
+    assert_eq!(row.aria.selected, Some(true), "the one beside");
+    stands_beside(&mut cx, 3);
+    assert!(!holds(&cx, "New"));
+    assert!(asked.borrow().is_empty(), "one stands beside already");
+}
+
+#[test]
+fn new_code_opens_the_topic_its_reader_began_once_it_may_ask() {
+    let Listed {
+        mut cx,
+        view,
+        talk,
+        asked,
+    } = listed(Talk::new(), Some(2));
+    let draft = format!("draft-{}", Address::of(a_page()).place_key());
+    cx.simulate_input(&format!("{draft}/editor"), "a question");
+    cx.simulate_click(&format!("{draft}/send"));
+    cx.run_until_parked();
+    let listed = MsgRow {
+        message_id: waiting_id(&view),
+        ..row(4, 7, "a question")
+    };
+    talk.rows.borrow_mut().push(listed);
+    let state = cx.snapshot().expect("the view hands its state over");
+    let view = (cx.restore::<Conversation>(&state)).expect("new code takes the state");
+    assert!(view.read(|chat| chat.shown(Pane::Timeline).row(4).is_some()));
+    assert!(asked.borrow().is_empty(), "no embedder is heard yet");
+    beside(&mut cx, Some(2));
+    assert_eq!(places_of(&asked), [opens(4, true)]);
 }

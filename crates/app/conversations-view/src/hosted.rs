@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use conversations_contract::frame::{Piece, ROWS, Row, Rows, RowsAsk};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use view::methods::{FrameAsk, FrameAsking};
 use view::prelude::*;
 
@@ -53,6 +54,49 @@ pub(crate) struct Hosted {
     asking: bool,
     refused: bool,
     said_to: BTreeSet<(u64, u64)>,
+    /// The room is known not to be sealed, so its rows may lie in the view's snapshot.
+    is_open: bool,
+}
+
+/// What new code goes on from: the rows read so far, as one page their embedder might have answered.
+#[derive(Serialize, Deserialize)]
+struct ReadSoFar {
+    room: String,
+    #[serde(with = "view::borsh_bytes")]
+    rows: Rows,
+}
+
+impl Serialize for Hosted {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let next = match &self.read {
+            Read::Unread => None,
+            Read::To(after) => Some(Some(after.clone())),
+            Read::Ended => Some(None),
+        };
+        let next = next.filter(|_| self.is_open);
+        let read_so_far = self.room.clone().zip(next).map(|(room, next)| ReadSoFar {
+            room,
+            rows: Rows {
+                items: self.rows.iter().map(|row| Row::clone(row)).collect(),
+                next,
+                reached: self.mark,
+                time: self.whole_down_to,
+                said_to: self.said_to.iter().copied().collect(),
+            },
+        });
+        read_so_far.serialize(s)
+    }
+}
+
+impl<'de> Deserialize<'de> for Hosted {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let mut hosted = Hosted::default();
+        if let Some(ReadSoFar { room, rows }) = Option::deserialize(d)? {
+            hosted.enter(&room, true);
+            hosted.landed(Asked::Down, true, Some(rows));
+        }
+        Ok(hosted)
+    }
 }
 
 pub(crate) fn key(row: &Row) -> String {
@@ -81,7 +125,8 @@ pub(crate) fn stands_between(
 
 impl Hosted {
     pub(crate) fn given(&mut self, rev: Option<u64>) {
-        if self.rev == rev {
+        let holds_none = self.read == Read::Unread;
+        if self.rev == rev && (rev.is_some() || holds_none) {
             return;
         }
         self.rev = rev;
@@ -93,11 +138,16 @@ impl Hosted {
         }
     }
 
-    fn enter(&mut self, room: &str) {
-        if self.room.as_deref() != Some(room) {
+    /// Whether that moved the rows read or whether they may be handed on.
+    fn enter(&mut self, room: &str, is_open: bool) -> bool {
+        let holds_some = self.read != Read::Unread;
+        let is_another = self.room.as_deref() != Some(room);
+        let opens = std::mem::replace(&mut self.is_open, is_open) != is_open;
+        if is_another {
             self.room = Some(room.to_owned());
             self.clear();
         }
+        holds_some && (is_another || opens)
     }
 
     fn clear(&mut self) {
@@ -263,9 +313,11 @@ impl Hosted {
 }
 
 impl Conversation {
-    pub(crate) fn enter_rows(&mut self) {
-        if let Some(room) = &self.room {
-            self.hosted.enter(&room.id);
+    pub(crate) fn enter_rows(&mut self, cx: &mut Context<Self>) {
+        let is_open = self.room_unsealed();
+        let Some(room) = &self.room else { return };
+        if self.hosted.enter(&room.id, is_open) {
+            cx.notify();
         }
     }
 
@@ -391,7 +443,7 @@ mod tests {
     fn rows_are_read_as_far_down_as_is_wanted_newest_first_by_key_and_end_with_the_pages() {
         let mut hosted = Hosted::default();
         hosted.given(Some(1));
-        hosted.enter("room");
+        hosted.enter("room", true);
         assert_eq!(asks(&hosted, Wants::Nothing), None);
         assert_eq!(asks(&hosted, Wants::APage), Some((Asked::Down, None, None)));
         hosted.landed(
@@ -461,7 +513,7 @@ mod tests {
     fn a_new_revision_reads_from_the_top_until_a_page_reaches_the_newest_place_read() {
         let mut hosted = Hosted::default();
         hosted.given(Some(1));
-        hosted.enter("room");
+        hosted.enter("room", true);
         hosted.landed(
             Asked::Down,
             true,
@@ -515,7 +567,7 @@ mod tests {
     fn a_top_read_for_an_older_revision_lands_its_rows_and_the_newer_one_reads_again() {
         let mut hosted = Hosted::default();
         hosted.given(Some(1));
-        hosted.enter("room");
+        hosted.enter("room", true);
         hosted.landed(Asked::Down, true, page(vec![row("a", 1)], None));
         hosted.given(Some(2));
         hosted.given(Some(3));
@@ -531,7 +583,7 @@ mod tests {
     fn a_refusal_stops_the_asking_until_the_next_revision() {
         let mut hosted = Hosted::default();
         hosted.given(Some(1));
-        hosted.enter("room");
+        hosted.enter("room", true);
         hosted.landed(Asked::Down, true, page(vec![row("a", 4)], Some(1)));
         hosted.landed(Asked::Down, true, None);
         assert_eq!(asks(&hosted, Wants::APage), None);
@@ -544,11 +596,11 @@ mod tests {
     fn another_room_or_no_rows_given_reads_from_nothing() {
         let mut hosted = Hosted::default();
         hosted.given(Some(1));
-        hosted.enter("room");
+        hosted.enter("room", true);
         hosted.landed(Asked::Down, true, page(vec![row("a", 4)], Some(1)));
         assert!(hosted.holds("room", "hosted-a"));
         assert!(!hosted.holds("other", "hosted-a"));
-        hosted.enter("other");
+        hosted.enter("other", true);
         assert!(
             hosted.rows.is_empty(),
             "rows are the room's they were read for"
@@ -557,6 +609,46 @@ mod tests {
         hosted.landed(Asked::Down, true, page(vec![row("b", 4)], None));
         hosted.given(None);
         assert!(hosted.rows.is_empty(), "no rows, none drawn");
+    }
+
+    #[test]
+    fn new_code_goes_on_from_the_rows_read_unless_their_room_may_be_sealed() {
+        let mut hosted = Hosted::default();
+        hosted.given(Some(1));
+        hosted.enter("room", true);
+        let read = Rows {
+            time: Some(3),
+            said_to: vec![(4, 7)],
+            ..page(vec![row("b", 5), row("a", 4)], Some(1)).expect("a page")
+        };
+        hosted.landed(Asked::Down, true, Some(read));
+        let taken_over = |hosted: &Hosted| -> Hosted {
+            view::wire::decode(&view::wire::encode(hosted)).expect("new code reads it")
+        };
+        let mut new = taken_over(&hosted);
+        assert_eq!(keys(&new), ["b", "a"]);
+        assert_eq!(new.said_to(4).collect::<Vec<_>>(), [7]);
+        assert!(
+            !new.enter("room", true),
+            "it is the room they were read for"
+        );
+        new.given(Some(1));
+        assert_eq!(
+            asks(&new, Wants::Nothing),
+            Some((Asked::Top, None, None)),
+            "what moved meanwhile is read over them"
+        );
+        new.landed(Asked::Top, true, page(vec![row("b", 5)], Some(1)));
+        assert_eq!(
+            asks(&new, Wants::APage),
+            Some((Asked::Down, None, Some(vec![1]))),
+            "and the read below goes on where it was"
+        );
+        let mut without = taken_over(&hosted);
+        without.given(None);
+        assert!(without.rows.is_empty(), "an embedder that gives none now");
+        hosted.enter("room", false);
+        assert!(taken_over(&hosted).rows.is_empty());
     }
 
     #[test]

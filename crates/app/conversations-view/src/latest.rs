@@ -13,7 +13,7 @@ impl Conversation {
         match pane {
             Pane::Timeline => {
                 let is_a_room = !self.linear() && self.inline_post().is_none();
-                let is_laid = !room.landed || !self.timeline_drawn.borrow().shown.is_empty();
+                let is_laid = !room.landed || self.timeline_drawn.borrow().is_laid();
                 let is_away = !room.at_tail || self.shows_whole_and_goes_on();
                 is_a_room && is_laid && is_away
             }

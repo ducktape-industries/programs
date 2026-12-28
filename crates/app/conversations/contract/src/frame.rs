@@ -80,7 +80,18 @@ pub struct Given {
 /// A room laid out as the list of its topics, with room for the one its reader reads beside it: each message
 /// says in a row what it is about, what was answered last and how what links it stands. `open` is the message
 /// whose thread stands beside; without one the frame asks for one of its own accord (`ThreadOpen::unasked`).
-#[derive(BorshSerialize, BorshDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    serde::Serialize,
+    serde::Deserialize,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+)]
 pub struct Topics {
     pub open: Option<u64>,
 }

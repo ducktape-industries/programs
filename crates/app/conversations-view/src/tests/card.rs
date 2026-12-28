@@ -55,13 +55,16 @@ fn unfolding_on(
     seq: u64,
     prepare: impl FnOnce(&mut TestAppContext),
 ) -> (TestAppContext, Entity<Conversation>) {
-    let given = Given {
+    framing_on(talk, seq, a_links_card(), prepare)
+}
+
+fn a_links_card() -> Given {
+    Given {
         inline: true,
         entry: Some(1),
         intro: Some(INTRO.to_owned()),
         ..Given::default()
-    };
-    framing_on(talk, seq, given, prepare)
+    }
 }
 
 /// The whole conversation, embedded by what a card shows where `in_a_card`.
@@ -91,15 +94,19 @@ fn framing_on(
     cx.simulate_resize(700., 260.);
     prepare(&mut cx);
     let view = cx.open::<Conversation>();
+    hears(&cx, &given);
+    routes(&mut cx, &room(), Some(seq));
+    (cx, view)
+}
+
+fn hears(cx: &TestAppContext, given: &Given) {
     cx.host().stream::<HostSession>().send(session());
     cx.host().stream::<HostVisible>().send(true);
     cx.host().stream::<FramingGiven>().send(Framing {
-        given: conversations::frame::encode(&given),
+        given: conversations::frame::encode(given),
         hears: true,
         layout: FrameLayout::Flow,
     });
-    routes(&mut cx, &room(), Some(seq));
-    (cx, view)
 }
 
 fn is_laid_out(cx: &mut TestAppContext) {
@@ -137,6 +144,33 @@ fn a_card_shows_its_message_however_often_it_is_laid_out_and_whatever_the_room_d
             assert!(cx.find(of_the_room).is_none(), "{of_the_room}");
         }
         assert!(!cx.has_text(INTRO) & !cx.has_text(&crate::words::NEW_MESSAGES));
+    }
+}
+
+#[test]
+fn a_card_shows_its_message_alone_from_the_first_picture_of_new_code() {
+    let (mut cx, _view) = unfolds(&a_room_of(60), IN_THE_CARD);
+    is_laid_out(&mut cx);
+    let state = cx.snapshot().expect("the card's state");
+    let view = (cx.restore::<Conversation>(&state)).expect("new code takes the state");
+    let shows_it_alone = |cx: &TestAppContext| {
+        assert_eq!(listed(&view), [IN_THE_CARD]);
+        assert!(cx.has_text(SAID) & !cx.has_text(INTRO), "{:?}", cx.texts());
+    };
+    shows_it_alone(&cx);
+    hears(&cx, &a_links_card());
+    is_laid_out(&mut cx);
+    shows_it_alone(&cx);
+}
+
+#[test]
+fn a_whole_conversation_in_a_card_stands_from_the_first_picture_of_new_code() {
+    for touch in [false, true] {
+        let (mut cx, _view) = unfolds_by_its_own_link(&talk_of(20, 3), None, touch);
+        assert!(cx.has_text("a root"), "{:?}", cx.texts());
+        let state = cx.snapshot().expect("the card's state");
+        let _view = (cx.restore::<Conversation>(&state)).expect("new code takes the state");
+        assert!(cx.has_text("a root"), "touch {touch}: {:?}", cx.texts());
     }
 }
 

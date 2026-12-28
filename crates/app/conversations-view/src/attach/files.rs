@@ -5,6 +5,8 @@ use std::cell::Ref;
 use std::collections::{BTreeMap, BTreeSet};
 
 use conversations_contract::message::Attachment;
+use files_contract::BlobId;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use view::file_preview::{Preview, Shows, of_type};
 use view::prelude::*;
 use view::{Entity, EntityMut};
@@ -19,6 +21,8 @@ pub(crate) struct Landed;
 
 impl EventEmitter<Landed> for Files {}
 
+/// New code goes on from the pictures its messages show, so none of them loses its place while its
+/// file is read again.
 #[derive(Default)]
 pub(crate) struct Files {
     /// What the host draws of a file, once it said so: nothing is read before.
@@ -26,6 +30,7 @@ pub(crate) struct Files {
     pub(crate) host_plays_videos: bool,
     pub(crate) host_shrinks_pictures: bool,
     pub(crate) shown: BTreeMap<FileKey, Shown>,
+    held: BTreeSet<FileKey>,
     unread: BTreeMap<FileKey, (Attachment, Unread)>,
     follows: BTreeMap<FileKey, Task<()>>,
     reads: BTreeMap<FileKey, Task<()>>,
@@ -36,10 +41,58 @@ pub(crate) struct Files {
     pub(crate) unplayed: Option<(u64, String)>,
 }
 
+#[derive(Serialize, Deserialize)]
+struct PictureRead {
+    file: FileKey,
+    #[serde(with = "view::borsh_bytes")]
+    chunks: Vec<[u8; 32]>,
+    size: (u32, u32),
+}
+
+impl Files {
+    fn picture_read(&self, file: &FileKey) -> Option<PictureRead> {
+        let shown = self.shown.get(file).filter(|shown| !shown.sealed)?;
+        Some(PictureRead {
+            file: file.clone(),
+            chunks: shown.chunks.clone()?,
+            size: shown.picture.as_ref()?.size,
+        })
+    }
+}
+
+impl Serialize for Files {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(self.held.iter().filter_map(|file| self.picture_read(file)))
+    }
+}
+
+impl<'de> Deserialize<'de> for Files {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let read = Vec::<PictureRead>::deserialize(d)?;
+        let held = read.iter().map(|picture| picture.file.clone()).collect();
+        let shown = read.into_iter().map(|PictureRead { file, chunks, size }| {
+            let blobs = (chunks.iter())
+                .map(|chunk| view::pictures::blob_get_id(&BlobId::Sha256(*chunk)))
+                .collect();
+            let shown = Shown {
+                chunks: Some(chunks),
+                picture: Some(Picture { blobs, size }),
+                ..Shown::default()
+            };
+            (file, shown)
+        });
+        Ok(Self {
+            shown: shown.collect(),
+            held,
+            ..Self::default()
+        })
+    }
+}
+
 impl Conversation {
     /// A file that is read may say a proposal's words, or turn out to be a site its message links.
     pub(crate) fn hold_files(&mut self, cx: &mut Context<Self>) {
-        let files = cx.new(|_| Files::default());
+        let files = (self.files.take()).unwrap_or_else(|| cx.new(|_| Files::default()));
         cx.subscribe(&files, |chat, _, _: &Landed, cx| {
             chat.settle_shown_links(cx);
             chat.settle_proposals(cx);
@@ -169,9 +222,10 @@ impl Files {
             .filter(|key| !held.contains(key))
             .cloned()
             .collect();
-        if gone.is_empty() && new.is_empty() {
+        if gone.is_empty() && new.is_empty() && held == self.held {
             return;
         }
+        self.held = held;
         for key in gone {
             self.drop_read(&key);
         }

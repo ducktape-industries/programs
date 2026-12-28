@@ -145,6 +145,7 @@ pub use shortcuts::Shortcut;
 pub mod stamped;
 pub mod store;
 pub mod testing;
+pub mod undrawn;
 mod window;
 
 mod root;

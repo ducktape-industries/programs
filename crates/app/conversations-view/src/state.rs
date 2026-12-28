@@ -47,9 +47,9 @@ pub struct Conversation {
     pub(crate) folds: crate::folds::Folds,
     #[serde(skip)]
     pub(crate) full_width: bool,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) asked_full_width: bool,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) topics: crate::topics::Listed,
     #[serde(skip)]
     pub(crate) fences: fence_view::Fences,
@@ -104,9 +104,9 @@ pub struct Conversation {
     pub(crate) layout: Layout,
     #[serde(skip)]
     pub(crate) lift: crate::ui::phone::lifted::Lift,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) reads: crate::read::Reads,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) hosted: crate::hosted::Hosted,
     #[serde(skip)]
     pub(crate) opened: crate::sealed::Opened,
@@ -114,7 +114,7 @@ pub struct Conversation {
     pub(crate) proof: crate::proof::Proof,
     #[serde(skip)]
     pub(crate) seals: crate::seals::Seals,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) tag: Option<String>,
     #[serde(skip)]
     pub(crate) offered: crate::accessories::Offered,
@@ -124,10 +124,10 @@ pub struct Conversation {
     pub(crate) framing: Option<view::methods::Framing>,
     #[serde(skip)]
     pub(crate) root_handed: Option<MsgRow>,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) inline: bool,
     /// Whether what embeds this frame is itself in a card, cut off at the card's edge.
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) in_a_card: bool,
     /// Whether a link's card frames it itself, by a link in conversations' own form.
     #[serde(default)]
@@ -142,17 +142,17 @@ pub struct Conversation {
     pub(crate) stands: crate::stands::Stands,
     #[serde(default)]
     pub(crate) sight: crate::sight::Sight,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) intro: Option<String>,
     #[serde(skip)]
     pub(crate) posts: bool,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) opens_latest: bool,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) tells: bool,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) said_alone: bool,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) writes_to: Option<String>,
     pub(crate) menu: Option<Menu>,
     // the reaction whose choosers `Mode::Reactors` names
@@ -187,6 +187,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) today: Option<u64>,
     #[serde(skip)]
+    pub(crate) is_taken_over: bool,
+    #[serde(skip)]
     pub(crate) opens_panes: bool,
     /// Whether the host has said which conversation it opened this view with, if any.
     #[serde(skip)]
@@ -209,7 +211,7 @@ pub struct Conversation {
     pub(crate) host_reads_links: bool,
     #[serde(skip)]
     pub(crate) host_reads_pages: bool,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) host_draws_embeds: bool,
     #[serde(skip)]
     pub(crate) host_keeps_voices: bool,
@@ -237,12 +239,12 @@ pub struct Conversation {
     pub(crate) copy: Option<CopyRange>,
     #[serde(skip)]
     pub(crate) find: Option<crate::find::RoomFind>,
-    #[serde(skip)]
+    #[serde(default, with = "crate::handover")]
     pub(crate) timeline_drawn: Rc<RefCell<Drawn>>,
     // each draft file's put, by its draft and id: dropped, it stops
     #[serde(skip)]
     pub(crate) uploads: BTreeMap<(String, u64), view::Task<()>>,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) files: Option<view::Entity<crate::attach::files::Files>>,
     // the picture a click opened whole over the room
     #[serde(skip)]
@@ -309,6 +311,8 @@ pub struct Drawn {
     pub(crate) stood_before_a_tag: Option<Aim>,
     pub(crate) short_of_rows_below: Option<ShortOfRows>,
     pub(crate) keys: Vec<String>,
+    /// The code before had heard from this list where it stands.
+    pub(crate) was_laid: bool,
     pub(crate) shown: std::ops::Range<usize>,
     pub(crate) first_shown_unless_at_foot: Option<String>,
     pub(crate) last_shown: Option<String>,
@@ -327,6 +331,10 @@ pub struct Drawn {
 impl Drawn {
     pub(crate) fn holds_the_rows_of(&self, event: &view::ListScrollEvent) -> bool {
         self.list.is_some() && event.count == self.keys.len()
+    }
+
+    pub(crate) fn is_laid(&self) -> bool {
+        self.was_laid || !self.shown.is_empty()
     }
 
     pub(crate) fn in_sight(&self) -> &[String] {
@@ -401,14 +409,23 @@ impl Drawn {
         }
     }
 
+    /// Where the reader stands, or is to stand once the row is here.
+    pub(crate) fn reader_stands(&self) -> Option<Aim> {
+        let short = self.short_of_rows_below.as_ref();
+        let is_to = self.aim.as_ref().or(short.map(|short| &short.stands));
+        is_to.cloned().or_else(|| self.stood_at())
+    }
+
+    /// A list that let go of its end and was not moved since rests there, past its last row.
     pub(crate) fn stood_at(&self) -> Option<Aim> {
         let (_, state) = self.list.as_ref()?;
         if state.is_following_tail() {
             return Some(Aim::End);
         }
         let top = state.logical_scroll_top();
-        let key = self.keys.get(top.item_ix)?;
-        Some(Aim::Anchor(key.clone(), f32::from(top.offset_in_item)))
+        let at_top = self.keys.get(top.item_ix).cloned();
+        let stands = at_top.map(|row| Aim::Anchor(row, f32::from(top.offset_in_item)));
+        Some(stands.unwrap_or(Aim::End))
     }
 
     pub(crate) fn row_the_reader_stands_at(&self) -> Option<(String, f32)> {
@@ -446,7 +463,7 @@ pub(crate) struct Arriving {
 }
 
 /// Where a pane's list is to go, held until the row it names is in the list.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub(crate) enum Aim {
     End,
     Posted,
@@ -609,8 +626,8 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) newer: Option<view::Task<()>>,
     /// The rows around a message a link names are being read, the reader still among those held.
-    #[serde(skip)]
-    pub(crate) lands: Option<view::Task<()>>,
+    #[serde(default)]
+    pub(crate) lands: Option<crate::room::Lands>,
     #[serde(skip)]
     pub(crate) read_to: u64,
     /// opened around a landing seq: the window may not reach the head
@@ -619,11 +636,11 @@ pub struct Room {
     /// newest rows. One landed on in place holds what it held.
     #[serde(default)]
     pub(crate) has_newer: bool,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) target: u64,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) focused: Option<(Pane, u64)>,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) card_opens: view::CardOpens,
     pub(crate) at_tail: bool,
     #[serde(skip)]
@@ -668,7 +685,7 @@ pub use view::scroll::Anchor;
 
 pub(crate) type Reactors = BTreeMap<u64, BTreeMap<String, SomeReactors>>;
 
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ThreadScroll {
     Reading,
     #[default]
@@ -679,9 +696,7 @@ pub(crate) enum ThreadScroll {
 #[serde(default)]
 pub struct Thread {
     pub(crate) root: u64,
-    #[serde(skip)]
     pub(crate) scroll: ThreadScroll,
-    #[serde(skip)]
     pub(crate) target: u64,
     pub(crate) root_row: Stamped<Option<MsgRow>>,
     pub(crate) replies: Loadable<Stamped<Vec<MsgRow>>>,
@@ -704,7 +719,7 @@ pub struct Thread {
     pub(crate) links: crate::linked::ThreadLinks,
     #[serde(skip)]
     pub(crate) cursor: Cursor,
-    #[serde(skip)]
+    #[serde(with = "crate::handover")]
     pub(crate) drawn: Rc<RefCell<Drawn>>,
 }
 

@@ -7,6 +7,8 @@ use conversations::{Query, Reply};
 use view::wire::{ElementIdWire, Event, ListAlignment, ListCommand, ListOffset, ListRequest};
 use view::wire::{ListScroll, Node};
 
+mod handover;
+
 const HEIGHT: f32 = 600.;
 const UNSENT: f32 = 44.;
 const SIZES: [f32; 2] = [44., 160.];
@@ -535,9 +537,16 @@ impl Reading {
         }
     }
 
+    fn pane(&self) -> Pane {
+        match self.reader.pane {
+            "chat-timeline" => Pane::Timeline,
+            _ => Pane::Thread(1),
+        }
+    }
+
     fn top(&self) -> (Option<String>, f32) {
         let (at, offset) = self.reader.laid;
-        (keys(&self.view, Pane::Timeline).get(at).cloned(), offset)
+        (keys(&self.view, self.pane()).get(at).cloned(), offset)
     }
 
     fn row_holding(&self, read: &str) -> Option<String> {
@@ -853,49 +862,6 @@ fn a_reader_who_moves_before_the_rows_under_theirs_land_stays_where_they_went() 
     }
 }
 
-fn stands_there_as_new_code_takes_over(mut reading: Reading) {
-    let stood = reading.top();
-    let state = reading.cx.snapshot().expect("its state");
-    reading.view = (reading.cx.restore::<Conversation>(&state)).expect("new code takes it");
-    reading.reader = Reader::at("chat-timeline", reading.reader.tall);
-    reading.cx.host().stream::<HostVisible>().send(true);
-    shows(&mut reading.cx, 1);
-    reading.reader.settles(&mut reading.cx, FRAMES);
-    holding(&mut reading.cx, Some(7));
-    reading.holds("the account after the rows", &stood);
-}
-
-#[test]
-fn new_code_for_a_room_read_far_up_stands_where_the_old_did() {
-    for tall in SIZES {
-        let reading = Reading::far_up(talk_of(300, 0), tall, true);
-        stands_there_as_new_code_takes_over(reading);
-    }
-}
-
-#[test]
-fn new_code_for_a_room_read_deep_in_a_run_the_reader_unfolded_stands_where_the_old_did() {
-    let messages = 200;
-    let is_among_the_first = |id: &str| (1..=50).any(|seq| id == format!("m{seq}"));
-    for tall in SIZES {
-        let talk = told_by_a_program(messages, messages);
-        let mut reading = Reading::of(talk, tall).settled();
-        let first = oldest(&reading.view, Pane::Timeline);
-        assert_eq!(first, 1, "a folded run is read to its start");
-        (reading.cx).simulate_click(&format!("chat-burst-m{first}-toggle"));
-        reading.reader.settles(&mut reading.cx, FRAMES);
-        let mut wheels = 0;
-        while reading.top().0.is_none_or(|top| is_among_the_first(&top)) {
-            assert!(wheels < 400, "it never came deep into the run");
-            reading.reader.wheel(-250.);
-            reading.reader.settles(&mut reading.cx, FRAMES);
-            wheels += 1;
-        }
-        assert!(!reading.reader.is_following(), "its newest is far below");
-        stands_there_as_new_code_takes_over(reading);
-    }
-}
-
 #[test]
 fn a_reader_who_stood_in_a_run_that_is_folded_now_stands_at_its_line() {
     for touch in [false, true] {
@@ -1036,8 +1002,7 @@ impl DeepInAThread {
     }
 
     fn top(&self) -> Option<String> {
-        let keys = keys(&self.reading.view, Pane::Thread(1));
-        keys.get(self.reading.reader.laid.0).cloned()
+        self.reading.top().0
     }
 }
 

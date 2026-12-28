@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use conversations_contract::frame::{Given, SHOWN, Shown, THREAD_FOLLOWED, ThreadFollowed};
+use serde::{Deserialize, Serialize};
 use view::methods::{
     FrameAsking, FrameTell, Framing, PartRead, ReadPart, ReadPlace, TellShown, WatchReadParts,
 };
@@ -12,15 +13,23 @@ use view::prelude::*;
 use crate::message::{ChatMessage, ReadTo};
 use crate::{Conversation, Pane};
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct Reads {
     pub(crate) boundary: u64,
+    #[serde(skip)]
     pub(crate) visible: bool,
+    #[serde(skip)]
     pub(crate) hears: bool,
+    #[serde(skip)]
     pub(crate) whole: bool,
+    #[serde(skip)]
     followed_beside: Option<u64>,
+    #[serde(skip)]
     followed_here: Option<(String, u64)>,
+    #[serde(skip)]
     scoped: bool,
+    #[serde(skip)]
     window: WindowReads,
 }
 
@@ -161,7 +170,7 @@ impl Conversation {
         self.folds.on = given.fold;
         self.asked_full_width = given.full_width;
         if !given.hidden {
-            self.lists_topics(given.topics);
+            self.lists_topics(given.topics, cx);
         }
         self.lays(self.layout.ladder);
         self.tag = given.tag;

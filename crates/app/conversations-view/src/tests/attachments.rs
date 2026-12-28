@@ -179,6 +179,19 @@ fn a_picture_read_once_is_drawn_again_with_no_read_when_its_conversation_opens_a
 }
 
 #[test]
+fn a_picture_read_once_is_in_the_first_picture_of_new_code() {
+    let (mut cx, view, _talk) = opened_with_a_picture();
+    assert!(drawn(&view));
+    let blobs_read = cx.host().requests::<BlobGet>().len();
+    let state = cx.snapshot().expect("the view hands its state over");
+    let view = (cx.restore::<Conversation>(&state)).expect("new code takes the state");
+    assert!(drawn(&view));
+    cx.run_until_parked();
+    assert!(drawn(&view));
+    assert_eq!(cx.host().requests::<BlobGet>().len(), blobs_read);
+}
+
+#[test]
 fn a_thread_frame_reads_the_picture_and_the_proposal_its_root_carries() {
     let proposal = conversations::message::Attachment {
         path: "/chat/general/m1/op.json".into(),

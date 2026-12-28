@@ -226,7 +226,6 @@ fn restored_originals_read_the_current_switch_without_a_new_route() {
     talk.switches.borrow_mut().clear();
     let restored = cx.restore::<Conversation>(&snapshot).unwrap();
     cx.run_until_parked();
-    laid_out(&mut cx);
     restored.read(|chat| assert!(chat.offered(Pane::Timeline, 1).thread));
     assert!(cx.find("chat-message-m1-thread").is_some());
 }
@@ -253,7 +252,6 @@ fn restoring_a_room_keeps_thread_reading_separate_from_writing() {
         }
         let restored = cx.restore::<Conversation>(&snapshot).unwrap();
         cx.run_until_parked();
-        laid_out(&mut cx);
         assert!(cx.find("chat-message-m2-thread").is_none(), "nothing in it");
         cx.simulate_click("chat-message-m1-thread");
         cx.run_until_parked();

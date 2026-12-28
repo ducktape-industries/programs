@@ -136,8 +136,8 @@ fn whoever_replies_in_a_thread_below_its_message_goes_on_writing_as_others_work_
 }
 
 #[test]
-fn whoever_writes_to_a_room_or_a_thread_alone_goes_on_writing_as_new_code_lands() {
-    for writes in [Writes::Room, Writes::ThreadAlone] {
+fn whoever_writes_goes_on_writing_as_new_code_lands() {
+    for writes in [Writes::Room, Writes::ThreadAlone, Writes::ThreadBelow] {
         for touch in [false, true] {
             let mut typing = Typing::begins(writes, touch);
             typing.an_agent_works(true);

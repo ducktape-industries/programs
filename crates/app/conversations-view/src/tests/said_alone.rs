@@ -228,7 +228,7 @@ fn what_agents_say_to_one_another_is_one_line_and_what_is_said_to_a_person_stand
 }
 
 #[test]
-fn a_run_longer_than_a_page_stays_as_it_was_pressed_when_new_code_reads_another_page_of_it() {
+fn a_run_longer_than_a_page_stays_as_it_was_pressed_as_new_code_takes_over_and_more_is_said() {
     let said = |seqs: std::ops::RangeInclusive<u64>| {
         seqs.map(|seq| said_to(seq, TECH, REVIEWER, "read this"))
     };
@@ -247,8 +247,7 @@ fn a_run_longer_than_a_page_stays_as_it_was_pressed_when_new_code_reads_another_
         let state = cx.snapshot().expect("the view hands its state over");
         let view = (cx.restore::<Conversation>(&state)).expect("new code takes the state");
         framed(&mut cx, true);
-        laid_out(&mut cx);
-        assert!(first_held(&view) > first, "another page of the run");
+        assert_eq!(first_held(&view), first, "what is held stands");
         assert_eq!(is_unfolded(&view), presses == 1, "{presses} presses");
     }
 }
@@ -276,7 +275,6 @@ fn a_run_a_link_opened_stands_so_until_its_reader_leaves_the_room() {
         let state = cx.snapshot().expect("the view hands its state over");
         let view = (cx.restore::<Conversation>(&state)).expect("new code takes the state");
         framed(&mut cx, true);
-        laid_out(&mut cx);
         assert_eq!(stands(&view), [1, 2, 3, 4, 5, 6], "as new code takes over");
         goes(&mut cx, &Address::of(a_page()), None);
         goes(&mut cx, &at(), None);
@@ -317,7 +315,6 @@ fn an_unfolded_message_of_agents_shows_two_lines_of_its_words_and_the_rest_when_
         let state = cx.snapshot().expect("the view hands its state over");
         (cx.restore::<Conversation>(&state)).expect("new code takes the state");
         framed(&mut cx, true);
-        laid_out(&mut cx);
         assert_eq!(logs(&cx), 2, "as new code takes over: {:?}", cx.texts());
         assert!(cx.has_text("Show less"), "{:?}", cx.texts());
         cx.simulate_click("chat-message-m3-fold-toggle");

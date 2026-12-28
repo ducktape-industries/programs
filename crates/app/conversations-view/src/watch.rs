@@ -30,12 +30,18 @@ impl Conversation {
         self.follow_frame(cx);
         cx.follow::<HostRoute>((), |chat, route, cx| match route {
             Ok(route) => {
+                let opens_the_pane = !chat.knows_its_place;
                 chat.learns_its_place(cx);
                 if let Some(picked) = crate::reports::routed(&route) {
                     chat.open_reports(picked, cx);
                 } else if let Some((place, seq)) = links::route_target(&route) {
                     chat.reports = Default::default();
-                    chat.routed_to(place, seq, links::route_thread(&route), cx);
+                    let thread = links::route_thread(&route);
+                    if opens_the_pane && chat.stands_where_it_is_opened(&place, seq, thread) {
+                        chat.routed = Some((place, seq));
+                        return;
+                    }
+                    chat.routed_to(place, seq, thread, cx);
                 }
             }
             Err(refusal) => cx.log_refused("the route", &refusal),

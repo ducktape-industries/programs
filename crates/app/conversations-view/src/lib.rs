@@ -23,6 +23,7 @@ mod find;
 mod folds;
 mod forming;
 mod handed;
+mod handover;
 mod heard;
 mod hosted;
 mod in_place;
@@ -124,6 +125,7 @@ impl View for Conversation {
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // in hand from the first tick: a room read before any frame is sized by it
         self.layout.rem = window.rem_size().into();
+        self.lays(window.ladder());
 
         self.hold_files(cx);
         self.hold_trust(cx);
@@ -153,16 +155,6 @@ impl View for Conversation {
         self.check_deliveries(cx);
         self.learn_hosted(cx);
         self.begin_reads(cx);
-        if let Some(room) = &self.room {
-            let id = room.id.clone();
-            let threads: Vec<u64> = room.threads.roots().collect();
-            if self.alone().is_none() {
-                self.open(id, cx);
-            }
-            for root in threads {
-                self.open_thread(InThread::under(root), cx);
-            }
-        }
         cx.observe_self(Self::settle).detach();
     }
 }
@@ -172,6 +164,9 @@ impl Conversation {
     // after it only reads. A pass notifies when it moved something, and is then run again.
     fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.layout.rem = window.rem_size().into();
+        if !std::mem::replace(&mut self.is_taken_over, true) {
+            self.take_over(cx);
+        }
         if self.menu.is_some() {
             let whole = window.viewport_size();
             self.layout.window = (whole.width.into(), whole.height.into());
@@ -198,7 +193,7 @@ impl Conversation {
         self.settle_speakers(cx);
         self.settle_reads(cx);
         self.settle_followed(cx);
-        self.enter_rows();
+        self.enter_rows(cx);
         self.settle_sealed(cx);
         self.settle_proof(cx);
         self.settle_filter(cx);

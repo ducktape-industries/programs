@@ -728,12 +728,6 @@ fn opened() -> (TestAppContext, Entity<Conversation>, Talk) {
     opened_with(|_| {})
 }
 
-fn laid_out(cx: &mut TestAppContext) {
-    let (first, _) = older::sensed_in(cx.root(), "chat-first-row-").expect("older rows to read");
-    cx.simulate_bounds(&first, (0., 0.), (100., 20.));
-    cx.run_until_parked();
-}
-
 fn list_in(node: &view::wire::Node) -> Option<&view::wire::Node> {
     if matches!(node, view::wire::Node::List { .. }) {
         return Some(node);

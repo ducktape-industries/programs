@@ -92,18 +92,33 @@ fn the_field_asks_for_a_message_to_whom_its_embedder_names_and_not_to_the_title(
         (Some("tech"), "Message tech"),
         (None, "Message Block of page 7"),
     ] {
-        let given = conversations::frame::Given {
-            writes_to: whom.map(str::to_owned),
-            ..Default::default()
-        };
-        let framing = view::methods::Framing {
-            given: conversations::frame::encode(&given),
-            ..Default::default()
-        };
-        cx.host()
-            .stream::<view::methods::FramingGiven>()
-            .send(framing);
-        cx.run_until_parked();
+        writes_to(&mut cx, whom);
         assert_eq!(hints(cx.root()), [hint]);
     }
+}
+
+fn writes_to(cx: &mut TestAppContext, whom: Option<&str>) {
+    let given = conversations::frame::Given {
+        writes_to: whom.map(str::to_owned),
+        ..Default::default()
+    };
+    let framing = view::methods::Framing {
+        given: conversations::frame::encode(&given),
+        ..Default::default()
+    };
+    cx.host()
+        .stream::<view::methods::FramingGiven>()
+        .send(framing);
+    cx.run_until_parked();
+}
+
+#[test]
+fn the_field_names_whom_its_embedder_said_from_the_first_picture_of_new_code() {
+    let (mut cx, ..) = opened();
+    let route = conversations::link::path(&Address::of(a_page()), None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    writes_to(&mut cx, Some("tech"));
+    let state = cx.snapshot().expect("its state");
+    let _view = (cx.restore::<Conversation>(&state)).expect("new code takes it");
+    assert_eq!(hints(cx.root()), ["Message tech"]);
 }

@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use conversations_contract::frame::Topics;
 use conversations_contract::{Block, Mark, MsgRow, Span};
+use serde::{Deserialize, Serialize};
 use view::faces::Wearer;
 use view::prelude::*;
 
@@ -17,7 +18,8 @@ const SAID_AT_MOST: usize = 600;
 const AFTER_A_NAME: [char; 4] = [' ', ',', ':', '\n'];
 
 /// The list as its embedder last asked for it, and what it asked back since the reader came to the room.
-#[derive(Default)]
+#[derive(Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct Listed {
     given: Option<Topics>,
     room: String,
@@ -27,6 +29,27 @@ pub(crate) struct Listed {
     stood: BTreeSet<u64>,
     /// The reader's own post that begins one, until the network lists it or they go to another topic.
     began: Option<String>,
+}
+
+impl Listed {
+    /// Whether anything of it moved as it stands in `room`.
+    fn stands_in(&mut self, room: String) -> bool {
+        let mut moved = false;
+        if self.given.is_none() || self.room != room {
+            let anew = Listed {
+                given: self.given,
+                room: self.given.map(|_| room).unwrap_or_default(),
+                ..Listed::default()
+            };
+            moved = *self != anew;
+            *self = anew;
+        }
+        if let Some(open) = self.given.and_then(|topics| topics.open) {
+            moved |= self.asked.take().is_some();
+            moved |= self.stood.insert(open);
+        }
+        moved
+    }
 }
 
 /// A topic as its row says it.
@@ -68,18 +91,20 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn lists_topics(&mut self, given: Option<Topics>) {
+    pub(crate) fn lists_topics(&mut self, given: Option<Topics>, cx: &mut Context<Self>) {
         let beside = |topics: Option<Topics>| topics.and_then(|topics| topics.open);
         let left = beside(self.topics.given).filter(|left| beside(given) != Some(*left));
         if left.is_some() {
-            self.goes_to_a_topic();
+            self.goes_to_a_topic(cx);
         }
         self.topics.given = given;
     }
 
     /// Where the reader went last is where they read: what they began before comes no more beside the list.
-    pub(crate) fn goes_to_a_topic(&mut self) {
-        self.topics.began = None;
+    pub(crate) fn goes_to_a_topic(&mut self, cx: &mut Context<Self>) {
+        if self.topics.began.take().is_some() {
+            cx.notify();
+        }
     }
 
     /// The reader's own post begins a topic, which comes to stand beside the list as the network lists it:
@@ -91,22 +116,13 @@ impl Conversation {
     }
 
     pub(crate) fn settle_topics(&mut self, cx: &mut Context<Self>) {
-        let Some(topics) = self.topics.given else {
-            self.topics = Listed::default();
+        if self.topics.stands_in(self.room_id()) {
+            cx.notify();
+        }
+        let may_ask = self.reads.hears;
+        let Some(topics) = self.topics.given.filter(|_| may_ask) else {
             return;
         };
-        let room = self.room_id();
-        if self.topics.room != room {
-            self.topics = Listed {
-                given: Some(topics),
-                room,
-                ..Listed::default()
-            };
-        }
-        if let Some(open) = topics.open {
-            self.topics.asked = None;
-            self.topics.stood.insert(open);
-        }
         let begun = self.topic_begun();
         if begun.is_some() {
             self.topics.began = None;
@@ -117,6 +133,7 @@ impl Conversation {
             return;
         };
         self.topics.asked = Some(at.root);
+        cx.notify();
         self.open_unasked(at, cx);
     }
 

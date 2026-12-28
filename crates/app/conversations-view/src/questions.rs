@@ -124,12 +124,9 @@ impl Conversation {
     }
 
     fn rows_answered(&mut self, covers: Covers, page: Page<MsgRow>, cx: &mut Context<Self>) {
-        let screenful = crate::room::screenful(cx);
         let Some(room) = &mut self.room else { return };
         match covers {
-            Covers::Tail(tail) if !room.landed => {
-                room.tail_landed(tail, page, (screenful, self.said_alone), cx);
-            }
+            Covers::Tail(tail) if !room.landed => self.tail_landed(tail, page, cx),
             Covers::Span(first, last) if room.landed => {
                 room.span_landed((first, last), page.rows, cx);
             }

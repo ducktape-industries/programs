@@ -834,7 +834,6 @@ fn new_code_takes_over(cx: &mut TestAppContext) {
         cx.notify();
     });
     cx.run_until_parked();
-    laid_out(cx);
 }
 
 #[test]
