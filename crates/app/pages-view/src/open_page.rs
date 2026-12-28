@@ -53,7 +53,7 @@ pub(crate) struct OpenPage {
     pub(crate) linking: Option<linking::Linking>,
     pub(crate) copied: Option<BlockId>,
     pub(crate) pending: Vec<(BlockId, view::wire::WidgetCommand)>,
-    pub(crate) pending_focus: Option<BlockId>,
+    pub(crate) pending_focus: Option<find::Place>,
     pub(crate) struck: BTreeSet<BlockId>,
     pub(crate) offer: offer::Offer,
     pub(crate) access: Reread<Option<Access>>,

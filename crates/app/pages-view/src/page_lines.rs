@@ -131,13 +131,19 @@ impl Laid {
     }
 }
 
+pub(crate) fn blocks_on_line(row: &Row, line: usize) -> impl Iterator<Item = BlockId> + '_ {
+    let whole = (line == 0).then_some(row.id);
+    let own = row.lines.get(line).into_iter();
+    let own = own.flat_map(|line| {
+        let cells = line.cells.iter().map(|cell| cell.id);
+        std::iter::once(line.id).chain(cells)
+    });
+    whole.into_iter().chain(own)
+}
+
 pub(crate) fn own_line(row: &Row, block: BlockId) -> Option<usize> {
-    let is_it = |line: &TableLine| {
-        let mut cells = line.cells.iter();
-        (line.id == block) || cells.any(|cell| cell.id == block)
-    };
-    let at = row.lines.iter().position(is_it);
-    at.or((row.id == block).then_some(0))
+    let mut lines = 0..row.lines.len().max(1);
+    lines.find(|line| blocks_on_line(row, *line).any(|id| id == block))
 }
 
 /// What a mark beside `block` is drawn at: a block, or one line of a table.
@@ -153,6 +159,14 @@ pub(crate) fn beside(rows: &[Row], block: BlockId) -> Option<Beside> {
                 false => inside,
             })
         })
+    })
+}
+
+pub(crate) fn drawn_at(rows: &[Row], block: BlockId) -> Option<Beside> {
+    rows.iter().find_map(|row| {
+        let own = own_line(row, block).map(|line| (row.id, line));
+        let inside = || drawn_at(&row.children, block);
+        own.or_else(|| (!row.is_folded()).then(inside).flatten())
     })
 }
 
@@ -557,6 +571,22 @@ mod tests {
             assert_eq!(beside(&rows, 9), Some((3, 1)));
         }
         assert_eq!(beside(&in_a_toggle(false), 9), Some((2, 0)));
+        for id in [3, 7, 9] {
+            assert_eq!(drawn_at(&in_a_toggle(true), id), beside(&doc().rows, id));
+            assert_eq!(drawn_at(&in_a_toggle(false), id), None);
+        }
+    }
+
+    #[test]
+    fn a_line_holds_its_row_and_in_a_table_its_own_block_and_cells_the_table_on_the_first() {
+        let doc = doc();
+        let holds = |id: BlockId, line: usize| -> Vec<BlockId> {
+            blocks_on_line(doc.row(id).expect("a row"), line).collect()
+        };
+        assert_eq!(holds(10, 0), [10]);
+        assert_eq!(holds(3, 0), [3, 4, 5, 6]);
+        assert_eq!(holds(3, 1), [7, 8, 9]);
+        assert!(holds(3, 2).is_empty());
     }
 
     #[test]

@@ -18,6 +18,7 @@ use crate::find::Place;
 use crate::focus::Focus;
 use crate::inline::Inline;
 use crate::open_page::Picture;
+use crate::page_lines;
 use crate::pictures::{Held, To, look_at};
 use crate::pointer::{Pointer, Selection};
 use crate::unsent::Key;
@@ -301,6 +302,9 @@ impl Pages {
             }
             Some(Act::Split) => self.next_row(cell, window, cx),
             Some(Act::JoinBack) => self.rub_out_row(cell, window, cx),
+            Some(Act::Escape) if self.open_page.talk.open == Some(cell.words()) => {
+                self.close_comments(cx)
+            }
             Some(act @ (Act::Escape | Act::Comment)) => self.act(cell.row(), act, window, cx),
             _ => {}
         }
@@ -428,7 +432,7 @@ impl Pages {
             self.open_page.focus = Focus::on(Some(caret.row));
             let asks = commands.into_iter().map(|command| (caret.row, command));
             self.open_page.pending.extend(asks);
-            self.open_page.pending_focus = Some(caret.row);
+            self.open_page.pending_focus = Some(Place::Block(caret.row));
         }
         cx.notify();
     }
@@ -757,7 +761,7 @@ impl Pages {
     pub(crate) fn block_called(&self, id: u64) -> String {
         let row = self.doc.as_ref().and_then(|doc| doc.row(id));
         let Some(row) = row else {
-            return String::new();
+            return self.called_in_its_table(id).unwrap_or_default();
         };
         let kind = &row.block.kind;
         let text = match kind {
@@ -766,6 +770,21 @@ impl Pages {
             _ => row.field.text(),
         };
         words::block(&words::kind(kind), &text)
+    }
+
+    fn called_in_its_table(&self, block: u64) -> Option<String> {
+        let doc = self.doc.as_ref()?;
+        let (table, line) = page_lines::drawn_at(doc.around(block), block)?;
+        let table = doc.row(table)?;
+        let Some(column) = table.column_of(block) else {
+            return Some(words::table_row(line, table.lines.len()));
+        };
+        let says = |line: usize| {
+            let cell = table.lines.get(line)?.cells.get(column)?;
+            Some(cell.field.text())
+        };
+        let cell = words::cell(line, column, &says(0).unwrap_or_default());
+        Some(words::block(&cell, &says(line)?))
     }
 
     pub(crate) fn step_selected(

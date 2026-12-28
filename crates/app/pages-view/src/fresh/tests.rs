@@ -277,29 +277,33 @@ fn anothers_edit_in_view_lights_under_its_writers_name_once() {
     assert!(!open.shows("pages-lit-1"), "coming back lights nothing");
 }
 
-#[test]
-fn anothers_edit_lights_its_line_of_a_table_in_a_toggle_that_stands_open() {
+const CELL: BlockId = 14;
+
+fn a_table_in_a_toggle(is_open: bool) -> Vec<PageBlock> {
     const TABLE: BlockId = 10;
-    const CELL: BlockId = 14;
     let under = |parent, one| PageBlock {
         parent: Some(parent),
         ..one
     };
+    let toggle = pages::Kind::Toggle { open: is_open };
+    let table = pages::Kind::Table {
+        aligns: vec![String::new()],
+    };
+    vec![
+        block(TITLE, 1, pages::Kind::Title, false),
+        block(9, 2, toggle, false),
+        under(9, block(TABLE, 1, table, false)),
+        under(TABLE, block(11, 1, pages::Kind::Row, false)),
+        under(11, block(12, 1, pages::Kind::Cell, false)),
+        under(TABLE, block(13, 2, pages::Kind::Row, false)),
+        under(13, block(CELL, 1, pages::Kind::Cell, false)),
+    ]
+}
+
+#[test]
+fn anothers_edit_lights_its_line_of_a_table_in_a_toggle_that_stands_open() {
     for is_open in [true, false] {
-        let toggle = pages::Kind::Toggle { open: is_open };
-        let table = pages::Kind::Table {
-            aligns: vec![String::new()],
-        };
-        let blocks = vec![
-            block(TITLE, 1, pages::Kind::Title, false),
-            block(9, 2, toggle, false),
-            under(9, block(TABLE, 1, table, false)),
-            under(TABLE, block(11, 1, pages::Kind::Row, false)),
-            under(11, block(12, 1, pages::Kind::Cell, false)),
-            under(TABLE, block(13, 2, pages::Kind::Row, false)),
-            under(13, block(CELL, 1, pages::Kind::Cell, false)),
-        ];
-        let mut open = open_with(blocks, Vec::new());
+        let mut open = open_with(a_table_in_a_toggle(is_open), Vec::new());
         open.edited(ADA, types(CELL));
         assert_eq!(open.shows("pages-lit-1"), is_open);
         assert_eq!(open.shows("pages-edited-1"), is_open);
@@ -332,6 +336,28 @@ fn a_comment_rises_by_its_mark_with_who_said_it_and_folds_away() {
         "my own comment is no news to me"
     );
     assert!(open.shows("pages-row-6-comments"));
+}
+
+#[test]
+fn a_comment_on_a_cell_rises_by_the_mark_of_that_cell_and_opens_there() {
+    for (is_open, width) in [(true, 1800.), (true, 700.), (false, 1800.)] {
+        let mut open = open_with(a_table_in_a_toggle(is_open), Vec::new());
+        open.cx.simulate_resize(width, 1000.);
+        open.commented(CELL, 1, ADA);
+        assert_eq!(open.shows("pages-said-1"), is_open, "at {width}");
+        assert_eq!(open.shows("pages-row-14-comments"), is_open, "at {width}");
+        if !is_open {
+            continue;
+        }
+        let told = open.cx.node("pages-comment-told").children().first();
+        let told = told.and_then(|told| told.interactivity()?.aria.label.clone());
+        let said = "ada commented on words 12, row 2, words 14: Which day?";
+        assert_eq!(told.as_deref(), Some(said), "at {width}");
+        open.cx.simulate_click("pages-said-1-opens");
+        open.cx.run_until_parked();
+        let on = open.pages.read(|view| view.open_page.talk.open);
+        assert_eq!(on, Some(CELL), "at {width}");
+    }
 }
 
 #[test]

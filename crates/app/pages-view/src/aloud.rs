@@ -43,10 +43,13 @@ impl Pages {
         let (author, opening) = said.opening.as_ref()?;
         let is_read_there = self.open_page.talk.open == Some(block);
         let is_mine = self.me.map(Principal::Account).as_ref() == Some(author);
-        if is_read_there | is_mine {
+        let names = self.accounts.names();
+        let is_unread = names.member(author).is_empty();
+        let is_name_to_come = is_unread & self.accounts.refused().is_none();
+        if is_read_there | is_mine | is_name_to_come {
             return None;
         }
-        let name = self.accounts.names().member(author);
+        let name = names.spoken(author);
         let words = words::said_on(&name, &self.block_called(block), opening);
         Some(Said::polite(words).numbered(said.seq))
     }

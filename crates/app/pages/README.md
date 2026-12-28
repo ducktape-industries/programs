@@ -137,8 +137,9 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
 - **What a press opens takes the keys**: History and Discussion opened by a key hold them, and their
   close gives them back.
 - **Told as it happens** (`aloud.rs`): what was refused or not saved, a delete that asks to be
-  confirmed, what moved blocks now stand under, and a comment someone else makes. Each edit another
-  account lands is not: an agent writing a page would never let a reader speak.
+  confirmed, what moved blocks now stand under, and a comment someone else makes, once its
+  writer's name is read. Each edit another account lands is not: an agent writing a page would never
+  let a reader speak.
 
 - **The menu a `/`, a `[[` or an `@` opens** is walked from the block's own field, which names it
   (`walks`): the row the arrows are on is what a reader hears, with its place among the others.
@@ -159,10 +160,14 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
   of them, at every step of an edge that is dragged or as it passes one width. The app lays them out
   by one rule at every width instead (`ui/across.rs`): the words stand in the middle and give way as
   the pane narrows, and the lane right of them takes the margin, up to a side's width and never less
-  than the mark of the block's comments and the faces of the agents at work there need. A table's column somebody sized keeps its width and the
+  than the widest mark of comments on a line of the block and the faces of the agents at work there need. A table's column somebody sized keeps its width and the
   others share the rest, down to their least (`columns::Width`), and a picture is as wide as it is,
   down to the page's width, in its own shape. A table's lines leave the same room for a toggle around
   it and for the lane, so its last column is whole.
+- **The comments on a table's cell are counted right of the cell's line** and open under that line, each
+  cell with a mark of its own in the order the cells stand (`page_lines::blocks_on_line`), behind the
+  faces of who commented where the margins hold faces. The cell is raised as a block with comments is. What
+  just happened, a link and the bar of a changed line find a cell by the same line.
 - **An agent at work on a block stands right of its words** (`ui/at_work.rs`), on every pane: its face,
   with a ring going round it while its turn does, behind the count of the comments, so nothing that
   stood there moves as it comes. One called in a table's cell stands right of that cell's line, and
@@ -176,7 +181,7 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
   the words (`margin_holds_what_an_agent_does`). The others are a bubble of what was just said, for where
   it stands, and a table wider than the page, for how far it can slide. The paper asks the last once for
   all tables (`Marks::slid`), with the room the app keeps beside the page for its scroll bar taken away (`of_the_page`).
-- **The box of a table's comments** stands under its last line (`Row::foot`), so its rows stay
+- **The box of a whole table's comments** stands under its last line (`Row::foot`), so its rows stay
   together, and opening it turns the page to that line.
 - **A table wider than the page** slides to the column the keys come to or that is written in
   (`columns.rs`), and with large letters most tables are. A cell under a hand stays where it is.
@@ -583,7 +588,7 @@ A comment box the reader opens at its block (the lane's control, the toolbar or 
 asks its conversation for the keyboard (`conversations_contract::frame::Given { compose }`), so the
 reader writes at once. One opened by a link, a notification's included, or by a comment that just
 rose is opened to be read and asks for nothing. A box closed leaves its block in hand, with the
-caret in its words under a pointer and with the keyboard down under a finger.
+caret in its words, a cell's in that cell, under a pointer and with the keyboard down under a finger.
 
 Where the page itself brings the keys to words, nothing stays chosen there
 (`Doc::chooses_no_more`): a box closed, a link or a line of History that leads to a block, find

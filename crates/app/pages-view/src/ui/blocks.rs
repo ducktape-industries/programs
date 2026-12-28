@@ -28,7 +28,7 @@ use crate::edit::Choice;
 use crate::find::Place;
 use crate::hand::field_id;
 use crate::keys::COMMENT;
-use crate::page_lines::{Drawn, Laid, Line};
+use crate::page_lines::{Drawn, Laid, Line, blocks_on_line};
 use crate::pictures::{To, Upload};
 use crate::sight::{Owed, Sight};
 use crate::slides::{self, Leaving, Spot};
@@ -330,21 +330,35 @@ fn end(cx: Cx) -> AnyElement {
         .into_any_element()
 }
 
-fn reveal_on(view: &Pages, row: &Row, line: usize) -> Option<u64> {
+fn reveal_mark(view: &Pages, row: &Row, line: usize) -> Option<Stateful<Div>> {
     let (block, n) = view.open_page.reveal?;
-    let line_block = row.lines.get(line).map(|line| line.id);
-    let head = (line == 0) & (block == row.id);
-    (head | (line_block == Some(block))).then_some(n)
+    let is_there = blocks_on_line(row, line).any(|there| there == block);
+    let mark = || {
+        div()
+            .id(ElementId::Name(format!("pages-reveal-{n}").into()))
+            .role(Role::Group)
+            .aria_label(view.block_called(block))
+            .absolute()
+            .inset_0()
+            .aria_active_descendant()
+    };
+    is_there.then(mark)
 }
 
-fn reveal_mark(n: u64, said: String) -> Stateful<Div> {
-    div()
-        .id(ElementId::Name(format!("pages-reveal-{n}").into()))
-        .role(Role::Group)
-        .aria_label(said)
-        .absolute()
-        .inset_0()
-        .aria_active_descendant()
+fn changed_bar(view: &Pages, row: &Row, line: usize, k: &Kit) -> Option<Stateful<Div>> {
+    let changed = &view.open_page.history.changed;
+    let is_changed = blocks_on_line(row, line).any(|block| changed.contains_key(&block));
+    let bar = || {
+        div()
+            .id(named_by_line(row, line, "-changed"))
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(px(-8.))
+            .w(px(2.))
+            .bg(k.theme.accent)
+    };
+    is_changed.then(bar)
 }
 
 fn rem(px: f64) -> view::Rems {
@@ -399,13 +413,12 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     let id = row.id;
     let theme = k.theme;
     let selected = view.open_page.selected.contains(&id);
-    let count = marks.comments.get(&id).copied().unwrap_or_default();
     let section = marks.sections.get(&id);
     let indent = row.block.kind.indent() as usize + depth;
-    let ground = match (selected, count) {
+    let ground = match (selected, is_all_commented_on(row, 0, marks)) {
         (true, _) => Some(theme.accent_soft),
-        (false, 1..) => Some(theme.surface_raised),
-        (false, 0) => None,
+        (false, true) => Some(theme.surface_raised),
+        (false, false) => None,
     };
     let pressed = presses(id, cx);
     let up = cx.listener(move |view: &mut Pages, event: &MouseUpEvent, _, cx| {
@@ -480,32 +493,14 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     let ground = ground.unwrap_or(theme.background);
     line = line.child(match marks.still {
         true => still_words(view, row, ground, k),
-        false => {
-            let stood = Stood {
-                depth,
-                least_lane: least_lane_of(view, id, marks.counted_beside(id), k),
-                slid: marks.slid.get(&id).copied().unwrap_or_default(),
-            };
-            drawn_words(view, row, stood, ground, cx, k)
-        }
+        false => drawn_words(view, row, (depth, marks), ground, cx, k),
     });
     if !k.margins_hold_faces {
         line = line.children(section.map(|section| section_marks(view, id, section, k)));
     }
-    if view.open_page.history.changed.contains_key(&id) {
-        line = line.child(
-            div()
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .left(px(-8.))
-                .w(px(2.))
-                .bg(theme.accent),
-        );
-    }
-    if let Some(n) = reveal_on(view, row, 0) {
-        line = line.child(reveal_mark(n, view.block_called(id)));
-    }
+    line = line
+        .children(changed_bar(view, row, 0, k))
+        .children(reveal_mark(view, row, 0));
     let people = (marks.here.get(&(id, 0))).filter(|_| !marks.still);
     let people = people.map(Vec::as_slice).unwrap_or_default();
     let first = first_line(&row.block.kind, &k.ladder);
@@ -545,12 +540,9 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         let chip = super::linking::chip(view, id, leads, cx, k);
         line = line.child(super::popup_by(Stands::Over, clear, chip));
     }
-    let beside = lane_and_the_least_it_keeps(view, id, marks, cx, k);
+    let beside = lane_and_the_least_it_keeps(view, row, 0, marks, cx, k);
     let line = band(view, named_by_line(row, 0, "-band"), line, beside, k);
-    let line = match row.line_id(0) == row.foot() {
-        true => over_its_box(view, id, line, marks, cx, k),
-        false => line,
-    };
+    let line = over_its_box(view, row, 0, line, marks, cx, k);
     let open = !row.is_folded();
     let has_lines_after_it = row.block.kind.is_table() & (depth == 0);
     let holds = !row.children.is_empty() & !has_lines_after_it;
@@ -731,31 +723,42 @@ fn faces(view: &Pages, id: u64, byline: &Byline, k: &Kit) -> Vec<Stateful<Div>> 
     faces
 }
 
+fn block_open_under(view: &Pages, row: &Row, line: usize) -> Option<u64> {
+    let open = view.open_page.talk.open?;
+    let is_under = match open == row.id {
+        true => row.line_id(line) == row.foot(),
+        false => blocks_on_line(row, line).any(|block| block == open),
+    };
+    is_under.then_some(open)
+}
+
 fn over_its_box(
     view: &Pages,
-    id: u64,
-    line: AnyElement,
+    row: &Row,
+    line: usize,
+    drawn: AnyElement,
     marks: &Marks,
     cx: Cx,
     k: &Kit,
 ) -> AnyElement {
-    let card = (view.open_page.talk.open == Some(id))
-        .then(|| super::discussion::bubble(view, id, cx, k))
-        .flatten();
-    let Some(card) = card else { return line };
+    let card = block_open_under(view, row, line)
+        .and_then(|block| Some((block, super::discussion::bubble(view, block, cx, k)?)));
+    let Some((block, card)) = card else {
+        return drawn;
+    };
     let below = under_the_words(view, k)
         .flex()
         .flex_col()
         .pt(space::XS)
         .child(card);
-    let sight = sight_name(view, &format!("pages-row-{id}"));
+    let sight = sight_name(view, &format!("pages-row-{block}"));
     let sight = sight.filter(|_| !marks.still);
     let sight = sight.map(|name| told_sight(name, Sight::box_told, cx));
     div()
         .relative()
         .flex()
         .flex_col()
-        .child(line)
+        .child(drawn)
         .child(below)
         .children(sight)
         .into_any_element()
@@ -775,25 +778,10 @@ fn least_lane_of(view: &Pages, id: u64, (comments, agents): (usize, usize), k: &
     least_lane(held, k.ladder.touch)
 }
 
-/// The lane of a table's line under its first: who is at work there, and nothing else.
-fn lane_of_a_later_line(
-    view: &Pages,
-    row: &Row,
-    line: usize,
-    (marks, least): (&Marks, view::Rems),
-    cx: Cx,
-    k: &Kit,
-) -> Option<Stateful<Div>> {
-    let at = (row.id, line);
-    if marks.at_work(at).is_empty() {
-        return None;
-    }
-    let says_what_it_does = at_work::says_what_it_does(view, at, marks, cx);
-    let working = at_work::faces(view, at, marks, says_what_it_does, cx, k);
-    let lane = lane(named_by_line(row, line, "-lane"), least)
-        .when(says_what_it_does, |lane| lane.flex_nowrap())
-        .children(working);
-    Some(lane)
+fn is_all_commented_on(row: &Row, line: usize, marks: &Marks) -> bool {
+    let on_the_block = marks.comments_on(row.id, (row.id, 0));
+    let on_the_line = marks.comments_on(row.line_id(line), (row.id, line));
+    on_the_block + on_the_line > 0
 }
 
 /// The light that passes over a line while an agent at work there reads.
@@ -804,42 +792,42 @@ fn read_light(row: &Row, line: usize, marks: &Marks, k: &Kit) -> Option<Stateful
 
 fn lane_and_the_least_it_keeps(
     view: &Pages,
-    id: u64,
+    row: &Row,
+    line: usize,
     marks: &Marks,
     cx: Cx,
     k: &Kit,
 ) -> (Option<Stateful<Div>>, view::Rems) {
-    let (count, agents) = marks.counted_beside(id);
-    let least = least_lane_of(view, id, (count, agents), k);
-    let section = marks.sections.get(&id).filter(|_| k.margins_hold_faces);
-    let byline = marks.bylines.get(&id);
-    let has_comments_mark = comments_mark_w(view, id, count, k).is_some();
-    let has_a_mark = has_comments_mark | (agents > 0) | section.is_some() | byline.is_some();
-    if !has_a_mark {
-        return (None, least);
+    let (id, at) = (row.id, (row.id, line));
+    let least = least_lane_of(view, id, marks.most_beside_a_line_of(id), k);
+    let is_first = line == 0;
+    let (mut beside, mut blocks_beside) = (Vec::new(), Vec::new());
+    for block in blocks_on_line(row, line) {
+        let byline = marks.bylines.get(&block);
+        let byline = byline.into_iter().flat_map(|by| faces(view, block, by, k));
+        let count = marks.comments_on(block, at);
+        let said = (count > 0).then(|| comments(view, (id, block), count, marks, cx, k));
+        let stood = beside.len();
+        beside.extend(byline.map(IntoElement::into_any_element));
+        beside.extend(said);
+        blocks_beside.extend((beside.len() > stood).then_some(block));
     }
+    let section = (marks.sections.get(&id)).filter(|_| is_first & k.margins_hold_faces);
+    let says_what_it_does =
+        section.is_none() && at_work::says_what_it_does(view, at, &blocks_beside, marks, cx);
+    let working = at_work::faces(view, at, marks, says_what_it_does, cx, k);
+    beside.extend(working.into_iter().map(IntoElement::into_any_element));
+    let has_none = is_first & (marks.comments_on(id, at) == 0);
+    let to_say = has_none && offers_comment(view, id, k);
+    beside.extend(to_say.then(|| comment_to_say(view, id, cx, k)));
     let section = section.map(|section| section_marks(view, id, section, k));
-    let byline = byline.map(|byline| faces(view, id, byline, k));
-    let words = (id, 0);
-    let says_what_it_does = section.is_none() && at_work::says_what_it_does(view, words, marks, cx);
-    let working = at_work::faces(view, words, marks, says_what_it_does, cx, k);
-    let comments = comments(view, id, marks, cx, k);
-    let (said, to_say) = match count {
-        0 => (None, comments),
-        _ => (comments, None),
-    };
-    let lane = lane(
-        ElementId::Name(format!("pages-row-{id}-lane").into()),
-        least,
-    );
-    let lane = lane
-        .when(says_what_it_does, |lane| lane.flex_nowrap())
-        .children(byline.into_iter().flatten())
-        .children(said)
-        .children(working)
-        .children(to_say)
-        .children(section);
-    (Some(lane), least)
+    beside.extend(section.map(IntoElement::into_any_element));
+    let lane = (!beside.is_empty()).then(|| {
+        lane(named_by_line(row, line, "-lane"), least)
+            .when(says_what_it_does, |lane| lane.flex_nowrap())
+            .children(beside)
+    });
+    (lane, least)
 }
 
 fn offers_comment(view: &Pages, id: u64, k: &Kit) -> bool {
@@ -883,59 +871,66 @@ fn count_w(count: usize, k: &Kit) -> view::Rems {
     view::Rems(k.ladder.icon_row.0 + space::XXS.0 + digits.0)
 }
 
-fn comments(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<AnyElement> {
-    let count = marks.comments.get(&id).copied().unwrap_or_default();
+fn opens_comments(
+    view: &Pages,
+    (row, block): (u64, u64),
+    (part, says): (&str, &str),
+    cx: Cx,
+    k: &Kit,
+) -> Stateful<Div> {
     let open =
-        cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.open_comments(id, cx));
-    let pressed = presses(id, cx);
-    let control = move |key: String, label: SharedString| {
-        div()
-            .id(ElementId::Name(key.into()))
-            .flex_none()
-            .capture_any_mouse_down(pressed)
-            .on_click(open)
-            .role(Role::Button)
-            .focusable()
-            .aria_label(label)
-            .flex()
-            .items_center()
-            .gap(space::XXS)
-            .text_color(k.theme.muted)
-    };
-    let named = |says: &str| SharedString::from(words::on(says, &view.block_called(id)));
-    match count {
-        0 if offers_comment(view, id, k) => Some(
-            control(format!("pages-row-{id}-comment"), named(&words::COMMENT))
-                .size(rem(24.))
-                .justify_center()
-                .m(rem(-4.))
-                .when(!k.ladder.touch, shown_when_pointed_at)
-                .child(design::icon("message-square-plus", k.ladder.icon_row))
-                .into_any_element(),
-        ),
-        0 => None,
-        count => {
-            let said = named(&words::comments(count));
-            let mark = control(format!("pages-row-{id}-comments"), said)
-                .w(count_w(count, k))
-                .min_h(rem(24.))
-                .aria_expanded(view.open_page.talk.open == Some(id))
-                .child(design::icon("message-square", k.ladder.icon_row))
-                .child(words::count(count));
-            let told = view.told(k).filter(|_| !marks.still);
-            let bubble = told.and_then(|fresh| fresh.said(id)).and_then(|said| {
-                let opens_right = bubble_opens_right(view, id, marks, cx);
-                fresh::bubble(view, id, said, opens_right, cx, k)
-            });
-            let mark_and_bubble = div()
-                .id(ElementId::Name(format!("pages-row-{id}-said").into()))
-                .relative()
-                .flex_none()
-                .child(mark)
-                .children(bubble);
-            Some(mark_and_bubble.into_any_element())
-        }
-    }
+        cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.open_comments(block, cx));
+    div()
+        .id(ElementId::Name(format!("pages-row-{block}-{part}").into()))
+        .flex_none()
+        .capture_any_mouse_down(presses(row, cx))
+        .on_click(open)
+        .role(Role::Button)
+        .focusable()
+        .aria_label(words::on(says, &view.block_called(block)))
+        .flex()
+        .items_center()
+        .gap(space::XXS)
+        .text_color(k.theme.muted)
+}
+
+fn comment_to_say(view: &Pages, id: u64, cx: Cx, k: &Kit) -> AnyElement {
+    opens_comments(view, (id, id), ("comment", &words::COMMENT), cx, k)
+        .size(rem(24.))
+        .justify_center()
+        .m(rem(-4.))
+        .when(!k.ladder.touch, shown_when_pointed_at)
+        .child(design::icon("message-square-plus", k.ladder.icon_row))
+        .into_any_element()
+}
+
+fn comments(
+    view: &Pages,
+    (row, block): (u64, u64),
+    count: usize,
+    marks: &Marks,
+    cx: Cx,
+    k: &Kit,
+) -> AnyElement {
+    let says = words::comments(count);
+    let mark = opens_comments(view, (row, block), ("comments", &says), cx, k)
+        .w(count_w(count, k))
+        .min_h(rem(24.))
+        .aria_expanded(view.open_page.talk.open == Some(block))
+        .child(design::icon("message-square", k.ladder.icon_row))
+        .child(words::count(count));
+    let told = view.told(k).filter(|_| !marks.still);
+    let bubble = told.and_then(|fresh| fresh.said(block)).and_then(|said| {
+        let opens_right = bubble_opens_right(view, block, marks, cx);
+        fresh::bubble(view, block, said, opens_right, cx, k)
+    });
+    div()
+        .id(ElementId::Name(format!("pages-row-{block}-said").into()))
+        .relative()
+        .flex_none()
+        .child(mark)
+        .children(bubble)
+        .into_any_element()
 }
 
 fn lead(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Option<AnyElement> {
@@ -1039,8 +1034,15 @@ fn fence(view: &Pages, row: &Row, lang: &str, code: AnyElement, cx: Cx, k: &Kit)
     view.fences.draw(fence, &k.ladder, &k.theme, cx)
 }
 
-fn drawn_words(view: &Pages, row: &Row, stood: Stood, ground: Hsla, cx: Cx, k: &Kit) -> AnyElement {
-    let words = body(view, row, stood, cx, k);
+fn drawn_words(
+    view: &Pages,
+    row: &Row,
+    (depth, marks): (usize, &Marks),
+    ground: Hsla,
+    cx: Cx,
+    k: &Kit,
+) -> AnyElement {
+    let words = body(view, row, (depth, marks), cx, k);
     let words = match view.open_page.struck.contains(&row.id) {
         true => div()
             .relative()
@@ -1137,7 +1139,7 @@ fn loaded(view: &Pages, url: &str) -> Option<crate::store::Picture> {
     view.open_page.pictures.get(url)?.shown.clone()
 }
 
-fn body(view: &Pages, row: &Row, stood: Stood, cx: Cx, k: &Kit) -> AnyElement {
+fn body(view: &Pages, row: &Row, (depth, marks): (usize, &Marks), cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     match &row.block.kind {
         Kind::Divider => div()
@@ -1146,7 +1148,9 @@ fn body(view: &Pages, row: &Row, stood: Stood, cx: Cx, k: &Kit) -> AnyElement {
             .h(px(1.))
             .bg(theme.border)
             .into_any_element(),
-        Kind::Table { .. } | Kind::SizedTable { .. } => table_head(view, row, stood, cx, k),
+        Kind::Table { .. } | Kind::SizedTable { .. } => {
+            table_head(view, row, (depth, marks), cx, k)
+        }
         Kind::Image { url } => picture(view, row, url, cx, k),
         Kind::Embed { link, .. } => embedded(view, row.id, link, cx, k),
         kind => {
@@ -1323,15 +1327,6 @@ fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
         })
 }
 
-/// Where a block stands: how deep in others, the least its lane takes, and a table wider than the page
-/// as far as it is slid.
-#[derive(Clone, Copy, Debug, Default)]
-struct Stood {
-    depth: usize,
-    least_lane: view::Rems,
-    slid: Slid,
-}
-
 fn beside_a_table(depth: usize) -> f32 {
     let borders = rem(f64::from(TABLE_BORDERS_PX)).0;
     let indent = rem(INDENT_PX * depth as f64).0;
@@ -1376,7 +1371,7 @@ fn tables_past_the_page(
     cx: &App,
 ) -> BTreeMap<u64, Slid> {
     let tables = laid.tables.iter().filter_map(|(id, depth)| {
-        let least = least_lane_of(view, *id, marks.counted_beside(*id), k);
+        let least = least_lane_of(view, *id, marks.most_beside_a_line_of(*id), k);
         let table = table_of(view, doc.row(*id)?, (*depth, least), k);
         Some((*id, table, view.slid_to(*id)))
     });
@@ -1474,10 +1469,17 @@ fn column_edge(
         .into_any_element()
 }
 
-fn table_head(view: &Pages, row: &Row, stood: Stood, cx: Cx, k: &Kit) -> AnyElement {
-    let table = Rc::new(table_of(view, row, (stood.depth, stood.least_lane), k));
+fn table_head(
+    view: &Pages,
+    row: &Row,
+    (depth, marks): (usize, &Marks),
+    cx: Cx,
+    k: &Kit,
+) -> AnyElement {
+    let least = least_lane_of(view, row.id, marks.most_beside_a_line_of(row.id), k);
+    let table = Rc::new(table_of(view, row, (depth, least), k));
     let edges = column_edges(row.id, &table, cx, k);
-    table_line(view, row, 0, (table, stood.slid, Some(edges)), cx, k)
+    table_line(view, row, 0, (table, Some(edges)), marks, cx, k)
 }
 
 fn heads(table: &Row) -> Vec<String> {
@@ -1540,13 +1542,17 @@ fn table_line(
     view: &Pages,
     row: &Row,
     line: usize,
-    (table, slid, edges): (Rc<Table>, Slid, Option<AnyElement>),
+    (table, edges): (Rc<Table>, Option<AnyElement>),
+    marks: &Marks,
     cx: Cx,
     k: &Kit,
 ) -> AnyElement {
     let (id, line_id) = (row.id, row.line_id(line));
     let theme = k.theme;
     let last = line + 1 >= row.lines.len();
+    let is_over_a_box = block_open_under(view, row, line).is_some();
+    let is_chosen = view.open_page.selected.contains(&id);
+    let slid = marks.slid.get(&id).copied().unwrap_or_default();
     let slide = slid.slide;
     let ways = slide.slides();
     let has_a_bar = last & !k.ladder.touch & (ways != Slides::Nowhere);
@@ -1609,7 +1615,11 @@ fn table_line(
             .found(view.found_at(at));
             let area =
                 (edges.into_iter()).fold(area, |area, (edge, claim)| area.claim_at(edge, claim));
+            let is_commented_on = marks.comments_on(cell, (id, line)) > 0;
             as_wide(div().id(words_box(cell)), *width)
+                .when(is_commented_on & !is_chosen, |cell| {
+                    cell.bg(theme.surface_raised)
+                })
                 .on_hover(hovered)
                 .on_focus_within(came)
                 .px(space::SM)
@@ -1630,7 +1640,7 @@ fn table_line(
         .flex()
         .border_x_1()
         .border_t_1()
-        .when(last, |grid| grid.border_b_1())
+        .when(last | is_over_a_box, |grid| grid.border_b_1())
         .border_color(theme.border)
         .when(is_the_head, |head| {
             head.font_weight(FontWeight::SEMIBOLD).bg(theme.surface)
@@ -1691,13 +1701,11 @@ fn table_line_row(
     cx: Cx,
     k: &Kit,
 ) -> AnyElement {
-    let (id, line_id) = (row.id, row.line_id(line));
-    let count = marks.comments.get(&id).copied().unwrap_or_default();
+    let id = row.id;
     let people = (marks.here.get(&(id, line))).map_or(&[][..], Vec::as_slice);
     let theme = k.theme;
-    let least = least_lane_of(view, id, marks.counted_beside(id), k);
+    let (lane, least) = lane_and_the_least_it_keeps(view, row, line, marks, cx, k);
     let table = Rc::new(table_of(view, row, (depth, least), k));
-    let slid = marks.slid.get(&id).copied().unwrap_or_default();
     let pressed = presses(id, cx);
     let up = cx.listener(move |view: &mut Pages, event: &MouseUpEvent, _, cx| {
         let held = event.modifiers;
@@ -1709,14 +1717,12 @@ fn table_line_row(
             view.moved(id, event.pressed_button.is_some(), window, cx)
         },
     );
-    let drawn = table_line(view, row, line, (table, slid, None), cx, k);
+    let drawn = table_line(view, row, line, (table, None), marks, cx, k);
     let said = words::table_row(line, row.lines.len());
-    let reveal = reveal_on(view, row, line).map(|n| reveal_mark(n, said.clone()));
     let first = first_line(&row.block.kind, &k.ladder);
     let here = here::beside(view, (id, line), people, first, k);
     let has_caret = line_holds_caret(view, row, line);
     let edited = view.told(k).and_then(|fresh| fresh.edited(row, line));
-    let lane = lane_of_a_later_line(view, row, line, (marks, least), cx, k);
     let at = div()
         .id(named_by_line(row, line, ""))
         .relative()
@@ -1728,7 +1734,9 @@ fn table_line_row(
         .aria_label(said)
         .on_mouse_move(moved)
         .when(has_caret, |at| hears_presses_off(at, cx))
-        .when(count > 0, |at| at.bg(theme.surface_raised))
+        .when(is_all_commented_on(row, line, marks), |at| {
+            at.bg(theme.surface_raised)
+        })
         .when(view.open_page.selected.contains(&id), |at| {
             at.bg(theme.accent_soft)
         })
@@ -1743,7 +1751,8 @@ fn table_line_row(
                 .min_w_0()
                 .child(drawn),
         )
-        .children(reveal)
+        .children(changed_bar(view, row, line, k))
+        .children(reveal_mark(view, row, line))
         .children(here)
         .children(edited.map(|edited| fresh::name_tag(view, edited, people, k)));
     let at = band(
@@ -1753,10 +1762,7 @@ fn table_line_row(
         (lane, least),
         k,
     );
-    match line_id == row.foot() {
-        true => over_its_box(view, id, at, marks, cx, k),
-        false => at,
-    }
+    over_its_box(view, row, line, at, marks, cx, k)
 }
 
 fn is_being_read(view: &Pages, url: &str) -> bool {
@@ -2627,7 +2633,7 @@ mod row_tests {
         cx.run_until_parked();
         let far = crate::hand::field_id(145);
         cx.update(&pages, |view, _, cx| {
-            view.open_page.pending_focus = Some(145);
+            view.open_page.pending_focus = Some(Place::Block(145));
             cx.notify();
         });
         cx.run_until_parked();
@@ -3908,12 +3914,10 @@ mod row_tests {
     #[test]
     fn under_a_pointer_every_blocks_comment_is_laid_out_and_the_pointer_only_shows_it() {
         let mut cx = embed_and_table(2000., false);
-        for (id, band) in [(5, "pages-row-5-band"), (6, "pages-row-6-7-band")] {
+        for (id, line) in [(5, "pages-row-5"), (6, "pages-row-6-7")] {
             let comment = format!("pages-row-{id}-comment");
-            assert!(
-                cx.find(&format!("pages-row-{id}-lane")).is_some(),
-                "in the lane"
-            );
+            let (band, lane) = (format!("{line}-band"), format!("{line}-lane"));
+            assert!(holds(&cx, &lane, &comment), "in the lane");
             assert_eq!(
                 cx.style(&comment).opacity,
                 Some(0.),
@@ -3929,9 +3933,8 @@ mod row_tests {
                 Some((super::BAND.to_owned(), Some(1.))),
                 "and its band's"
             );
-            assert_eq!(cx.interactivity(band).group.as_deref(), Some(super::BAND));
-            let lane = format!("pages-row-{id}-lane");
-            assert!(holds(&cx, band, &lane), "over the lane");
+            assert_eq!(cx.interactivity(&band).group.as_deref(), Some(super::BAND));
+            assert!(holds(&cx, &band, &lane), "over the lane");
         }
         cx.simulate_click("pages-row-5-comment");
         cx.run_until_parked();
@@ -3980,16 +3983,15 @@ mod row_tests {
 
     #[test]
     fn under_a_finger_a_blocks_comment_opens_wherever_it_is_drawn_beside_the_block() {
-        for (width, block, hears) in [
-            (390., 5, "pages-grip-5"),
-            (1000., 5, "pages-grip-5"),
-            (1000., 6, "pages-row-6-7"),
+        for (width, block, hears, lane) in [
+            (390., 5, "pages-grip-5", "pages-row-5-lane"),
+            (1000., 5, "pages-grip-5", "pages-row-5-lane"),
+            (1000., 6, "pages-row-6-7", "pages-row-6-7-lane"),
         ] {
             let mut cx = embed_and_table(width, true);
             cx.simulate_mouse_down(hears, MouseDownEvent::default());
             let comment = format!("pages-row-{block}-comment");
-            let lane = format!("pages-row-{block}-lane");
-            assert!(holds(&cx, &lane, &comment), "{block} at {width}");
+            assert!(holds(&cx, lane, &comment), "{block} at {width}");
             cx.simulate_press(&comment);
             let opened = framed(&mut cx, &format!("pages-bubble-{block}-frame"));
             assert_eq!(opened, conversation(block), "{block} at {width}");
@@ -4493,7 +4495,7 @@ mod row_tests {
             view.accounts = agent_named();
         });
         let head = |cx: &TestAppContext| {
-            let lane = cx.style("pages-row-6-lane");
+            let lane = cx.style("pages-row-6-7-lane");
             view::testing::drawn_px(lane.min_size.width).expect("the lane's least")
         };
         let foot = |cx: &TestAppContext| {

@@ -1,5 +1,6 @@
 //! The faces a drawn block's lane carries: who wrote it, on the first block of each run one person
-//! wrote, who else changed it since the last version, and who commented on it.
+//! wrote, who else changed it since the last version, and who commented on it. A table's cell shows
+//! whose it is only beside who commented on it.
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -8,7 +9,7 @@ use pages_contract::BlockId;
 use crate::Pages;
 use crate::discussion::Commenters;
 use crate::history::Changed;
-use crate::page_lines::Laid;
+use crate::page_lines::drawn_at;
 use crate::sync::Tree;
 
 /// One block's faces: who wrote it, who else changed it since the version, who else commented.
@@ -27,7 +28,7 @@ pub(crate) struct Bylines {
 }
 
 struct Of {
-    laid: Rc<Laid>,
+    shape: Rc<()>,
     came: Rc<()>,
     changed: Rc<Changed>,
     commenters: BTreeMap<BlockId, Commenters>,
@@ -44,7 +45,7 @@ impl Of {
     }
 
     fn is_as(&self, now: &Of) -> bool {
-        Rc::ptr_eq(&self.laid, &now.laid)
+        Rc::ptr_eq(&self.shape, &now.shape)
             & Rc::ptr_eq(&self.came, &now.came)
             & Rc::ptr_eq(&self.changed, &now.changed)
             & self.commented().eq(now.commented())
@@ -63,7 +64,7 @@ impl Pages {
             return;
         };
         let now = Of {
-            laid: doc.laid(),
+            shape: Rc::clone(doc.shape()),
             came: Rc::clone(doc.sync.heard.came()),
             changed: Rc::clone(&self.open_page.history.changed),
             commenters: self.open_page.talk.commenters.clone(),
@@ -72,7 +73,12 @@ impl Pages {
         if held.of.as_ref().is_some_and(|of| of.is_as(&now)) {
             return;
         }
-        let told = bylines(&doc.order(), &doc.sync.heard, &now.changed, &now.commenters);
+        let in_tables = now.commented().map(|(block, _)| *block).filter(|block| {
+            let drawn = drawn_at(doc.around(*block), *block);
+            drawn.is_some_and(|(row, _)| row != *block)
+        });
+        let drawn = (doc.order(), in_tables.collect());
+        let told = bylines(&drawn, &doc.sync.heard, &now.changed, &now.commenters);
         held.of = Some(now);
         if *held.told != told {
             held.told = Rc::new(told);
@@ -81,22 +87,26 @@ impl Pages {
 }
 
 fn bylines(
-    drawn: &[BlockId],
+    (rows, commented_in_tables): &(Vec<BlockId>, Vec<BlockId>),
     heard: &Tree,
     changed: &Changed,
     commented: &BTreeMap<BlockId, Commenters>,
 ) -> BTreeMap<BlockId, Byline> {
     let mut found = BTreeMap::new();
     let mut last_author = None;
-    for block in drawn {
-        let Some(author) = heard.nodes().get(block).and_then(|node| node.by) else {
+    let author_of = |block: &BlockId| heard.nodes().get(block).and_then(|node| node.by);
+    let commenters_of = |block: &BlockId, author: u64| -> Vec<u64> {
+        (commented.get(block).into_iter())
+            .flat_map(|commented| commented.by.iter().copied())
+            .filter(|by| *by != author)
+            .collect()
+    };
+    for block in rows {
+        let Some(author) = author_of(block) else {
             continue;
         };
         let changer = changed.get(block).copied().filter(|by| *by != author);
-        let commenters: Vec<u64> = (commented.get(block).into_iter())
-            .flat_map(|commented| commented.by.iter().copied())
-            .filter(|by| *by != author)
-            .collect();
+        let commenters = commenters_of(block, author);
         let starts_a_run = last_author != Some(author);
         last_author = Some(author);
         let shown = starts_a_run | changer.is_some() | !commenters.is_empty();
@@ -104,6 +114,20 @@ fn bylines(
             let byline = Byline {
                 author,
                 changer,
+                commenters,
+            };
+            found.insert(*block, byline);
+        }
+    }
+    for block in commented_in_tables {
+        let Some(author) = author_of(block) else {
+            continue;
+        };
+        let commenters = commenters_of(block, author);
+        if !commenters.is_empty() {
+            let byline = Byline {
+                author,
+                changer: None,
                 commenters,
             };
             found.insert(*block, byline);
@@ -170,7 +194,7 @@ mod tests {
             },
         )]
         .into();
-        let drawn = [1, 2, 3, 4, 5, 6, 7];
+        let drawn = (vec![1, 2, 3, 4, 5, 6, 7], Vec::new());
         let found = bylines(&drawn, &heard, &changed, &commented);
         let expected = [
             (1, byline(15, None, &[])),
@@ -186,7 +210,19 @@ mod tests {
     fn a_run_follows_the_blocks_as_drawn_not_as_stored() {
         let heard = tree(&[(1, 15), (2, 17), (3, 15)]);
         let none = BTreeMap::new();
-        let found = bylines(&[1, 3], &heard, &none, &BTreeMap::new());
+        let drawn = (vec![1, 3], Vec::new());
+        let found = bylines(&drawn, &heard, &none, &BTreeMap::new());
         assert_eq!(found, BTreeMap::from([(1, byline(15, None, &[]))]));
+    }
+
+    #[test]
+    fn a_cell_shows_whose_it_is_only_beside_somebody_else_who_commented_on_it() {
+        let heard = tree(&[(1, 15), (8, 17), (9, 17)]);
+        let by = |by| Commenters { asked: 3, by };
+        let commented = [(8, by(vec![17])), (9, by(vec![17, 19]))].into();
+        let drawn = (vec![1], vec![8, 9]);
+        let found = bylines(&drawn, &heard, &[(9, 18)].into(), &commented);
+        let expected = [(1, byline(15, None, &[])), (9, byline(17, None, &[19]))];
+        assert_eq!(found, BTreeMap::from(expected));
     }
 }

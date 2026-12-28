@@ -12,7 +12,7 @@ use crate::open_page::{Opening, Unopened};
 use crate::removed::{Became, Told};
 use crate::store;
 use crate::visited::Visit;
-use crate::{Pages, words};
+use crate::{Pages, find, words};
 
 impl Pages {
     pub(crate) fn watch(&mut self, cx: &mut Context<Self>) {
@@ -315,7 +315,7 @@ impl Pages {
         self.stands(cx);
         self.open_page.is_just_made = is_just_made;
         if is_just_made {
-            self.open_page.pending_focus = Some(pages_contract::TITLE);
+            self.open_page.pending_focus = Some(find::Place::Block(pages_contract::TITLE));
         }
         if self.side == crate::Side::History {
             self.open_history(cx);

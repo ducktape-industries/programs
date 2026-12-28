@@ -29,7 +29,7 @@ use crate::{Kit, Pages};
 
 /// What stands beside the page's blocks, each at its block.
 pub(super) struct Marks {
-    pub(super) comments: BTreeMap<BlockId, usize>,
+    pub(super) comments: BTreeMap<Beside, BTreeMap<BlockId, usize>>,
     pub(super) sections: BTreeMap<BlockId, BTreeSet<u64>>,
     pub(super) bylines: Rc<BTreeMap<BlockId, Byline>>,
     pub(super) working: BTreeMap<Beside, Vec<Shown>>,
@@ -42,7 +42,7 @@ pub(super) struct Marks {
 impl Marks {
     pub(super) fn of(view: &Pages, working: BTreeMap<Beside, Vec<Shown>>, k: &Kit) -> Self {
         Self {
-            comments: view.discussed_blocks(),
+            comments: view.comments_beside(),
             sections: view.sections(),
             bylines: match k.margins_hold_faces {
                 true => Rc::clone(view.open_page.bylines.told()),
@@ -71,7 +71,7 @@ impl Marks {
             marks.map(|(at, mark)| (*at, mark.clone())).collect()
         }
         Self {
-            comments: kept(&self.comments, blocks),
+            comments: beside(&self.comments, blocks),
             sections: kept(&self.sections, blocks),
             bylines: Rc::new(kept(&self.bylines, blocks)),
             working: beside(&self.working, blocks),
@@ -85,19 +85,28 @@ impl Marks {
         self.working.get(&at).map_or(&[], Vec::as_slice)
     }
 
-    /// How many comments stand beside `block`, and how many agents at work beside the line of it with
-    /// the most of them.
-    pub(super) fn counted_beside(&self, block: BlockId) -> (usize, usize) {
-        let comments = self.comments.get(&block).copied().unwrap_or_default();
-        let lines = self.working.range((block, 0)..=(block, usize::MAX));
-        let agents = lines.map(|(_, there)| there.len()).max();
-        (comments, agents.unwrap_or_default())
+    pub(super) fn comments_on(&self, block: BlockId, at: Beside) -> usize {
+        let on_the_line = self.comments.get(&at);
+        let count = on_the_line.and_then(|on_the_line| on_the_line.get(&block));
+        count.copied().unwrap_or_default()
+    }
+
+    pub(super) fn most_beside_a_line_of(&self, row: BlockId) -> (usize, usize) {
+        let lines = (row, 0)..=(row, usize::MAX);
+        let comments = self.comments.range(lines.clone());
+        let comments = comments.flat_map(|(_, there)| there.values().copied());
+        let agents = self.working.range(lines);
+        let agents = agents.map(|(_, there)| there.len());
+        (
+            comments.max().unwrap_or_default(),
+            agents.max().unwrap_or_default(),
+        )
     }
 
     fn agents_at_work(&self) -> BTreeMap<BlockId, usize> {
         let blocks = self.working.keys();
         blocks
-            .map(|(block, _)| (*block, self.counted_beside(*block).1))
+            .map(|(block, _)| (*block, self.most_beside_a_line_of(*block).1))
             .collect()
     }
 
@@ -265,7 +274,8 @@ impl Reads {
             lines.beside(marks.here.keys().copied());
             lines.whole(self.under_a_finger);
         }
-        lines.whole(apart(&stood.comments, &marks.comments));
+        let commented = apart(&stood.comments, &marks.comments);
+        lines.whole(commented.map(|(row, _)| row));
         lines.at(apart(&stood.sections, &marks.sections));
         if !Rc::ptr_eq(&stood.bylines, &marks.bylines) {
             lines.at(apart(&stood.bylines, &marks.bylines));

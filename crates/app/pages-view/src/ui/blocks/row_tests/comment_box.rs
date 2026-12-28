@@ -1,4 +1,5 @@
 use super::*;
+use crate::discussion::Commenters;
 use crate::edit::Target;
 use crate::words;
 use conversations::frame;
@@ -289,4 +290,186 @@ fn closing_the_comments_of_a_table_leaves_the_page_where_it_is() {
     let asked = asked_of_the_list(&mut cx);
     let turns = |ask: &ListCommand| matches!(ask, ListCommand::ScrollToRevealItem(_));
     assert!(!asked.iter().any(turns), "{asked:?}");
+}
+
+fn on_two_cells(width: f32, touch: bool) -> (TestAppContext, Entity<Pages>) {
+    paged(width, touch, |view| {
+        view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
+        let commented = Commenters {
+            asked: 2,
+            by: vec![18],
+        };
+        view.open_page.talk.commenters = [(8, commented)].into();
+        *view.open_page.talk.parts = Loadable::Ready(vec![heard(8, 2), heard(12, 1)]);
+    })
+}
+
+#[test]
+fn the_comments_of_a_cell_are_counted_right_of_its_line_and_open_under_it() {
+    let (head, foot) = ("pages-row-6-7", "pages-row-6-10");
+    for (width, touch) in [(2000., false), (390., true)] {
+        for (cell, line, other) in [(8, head, foot), (12, foot, head)] {
+            let (mut cx, _) = on_two_cells(width, touch);
+            let mark = format!("pages-row-{cell}-comments");
+            let bubble = format!("pages-bubble-{cell}");
+            let is_in = |cx: &TestAppContext, line: &str, part: &str, key: &str| {
+                holds(cx, &format!("{line}-{part}"), key)
+            };
+            assert!(is_in(&cx, line, "lane", &mark), "{cell} at {width}");
+            assert!(!is_in(&cx, other, "whole", &mark), "{cell} at {width}");
+            cx.simulate_press(&mark);
+            cx.run_until_parked();
+            assert!(is_in(&cx, line, "whole", &bubble), "{cell} at {width}");
+            assert!(!is_in(&cx, other, "whole", &bubble), "{cell} at {width}");
+            let frame = format!("{bubble}-frame");
+            assert_eq!(framed(&mut cx, &frame), conversation(cell));
+            cx.simulate_press(&mark);
+            cx.run_until_parked();
+            assert!(cx.find(&bubble).is_none(), "the count shuts it again");
+            cx.simulate_press(&mark);
+            cx.run_until_parked();
+            cx.simulate_frame_ask(&frame, None, frame::CLOSE, Vec::new());
+            cx.run_until_parked();
+            assert!(cx.find(&bubble).is_none());
+            let field = crate::hand::field_id(cell);
+            let has_the_caret = cx.focused().and_then(Node::key) == Some(field.as_str());
+            assert_eq!(has_the_caret, !touch, "{cell} at {width}");
+        }
+    }
+}
+
+#[test]
+fn a_cell_commented_on_is_raised_and_names_itself_and_shows_who_commented_where_faces_are() {
+    for (width, touch) in [(2000., false), (390., true)] {
+        let (cx, _) = on_two_cells(width, touch);
+        let is_raised = |cell: u64| {
+            let cell = format!("{}-box", crate::hand::field_id(cell));
+            cx.style(&cell).background.is_some()
+        };
+        assert_eq!([8, 9, 11, 12].map(is_raised), [true, false, false, true]);
+        let label = cx.interactivity("pages-row-12-comments").aria.label.clone();
+        let cell = "What, row 2, the plan for tomorrow";
+        let said = words::on(&words::comments(1), cell);
+        assert_eq!(label.map(|label| label.to_string()), Some(said));
+        let who = holds(&cx, "pages-row-6-7-whole", "pages-row-8-commented-by-18");
+        assert_eq!(who, !touch, "{width}");
+    }
+}
+
+#[test]
+fn each_block_of_a_line_has_a_count_of_its_own_and_an_agent_there_comes_after_them() {
+    let work = at_work(11, 17);
+    let (mut cx, _) = paged(2000., false, |view| {
+        view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
+        view.accounts = agent_named();
+        view.open_page.working = Loadable::Ready(vec![work.clone()]).into();
+        let commented = vec![heard(6, 1), heard(10, 1), heard(11, 3), heard(12, 1)];
+        *view.open_page.talk.parts = Loadable::Ready(commented);
+    });
+    let lane = cx.node("pages-row-6-10-lane").children().iter();
+    let beside: Vec<_> = lane.filter_map(Node::key).collect();
+    let mark = mark_on(6, &work);
+    let [on_the_line, on_one, on_the_other] = [10, 11, 12].map(|id| format!("pages-row-{id}-said"));
+    assert_eq!(beside, [&on_the_line, &on_one, &on_the_other, &mark]);
+    let does = format!("{mark}-does");
+    assert!(cx.find(&does).is_none(), "its words have no room there");
+    cx.simulate_press("pages-row-12-comments");
+    cx.run_until_parked();
+    let is_open = |block: u64| cx.find(&format!("pages-bubble-{block}")).is_some();
+    assert_eq!([6, 10, 11, 12].map(is_open), [false, false, false, true]);
+}
+
+#[test]
+fn escape_in_a_cell_shuts_its_comments_and_leaves_the_caret_there() {
+    let (mut cx, _) = on_two_cells(2000., false);
+    let field = crate::hand::field_id(8);
+    cx.simulate_press("pages-row-8-comments");
+    cx.run_until_parked();
+    cx.simulate_focus(&field);
+    cx.simulate_field_key(&field, "escape");
+    cx.run_until_parked();
+    assert!(cx.find("pages-bubble-8").is_none());
+    assert_eq!(cx.focused().and_then(Node::key), Some(field.as_str()));
+}
+
+#[test]
+fn a_link_to_the_comments_of_a_cell_opens_them_at_its_line_with_the_caret_in_the_cell() {
+    let (mut cx, pages) = on_two_cells(2000., false);
+    cx.simulate_range("pages-rows", 3..5);
+    cx.update(&pages, |view, _, cx| {
+        view.arrive(Target::Comments(1, 8), cx)
+    });
+    let asked = asked_of_the_list(&mut cx);
+    let line = ListCommand::ScrollToRevealItem(2);
+    assert!(asked.contains(&line), "{asked:?}");
+    assert!(holds(&cx, "pages-row-6-7-whole", "pages-bubble-8"));
+    let field = crate::hand::field_id(8);
+    assert_eq!(cx.focused().and_then(Node::key), Some(field.as_str()));
+    let named = cx.interactivity("pages-reveal-1").aria.label.clone();
+    let cell = words::block(&words::cell(0, 0, "When"), "When");
+    assert_eq!(named.map(|named| named.to_string()), Some(cell));
+}
+
+#[test]
+fn the_comments_in_a_closed_toggle_and_who_wrote_them_show_once_it_opens() {
+    const TOGGLE: &str = "pages-toggle-5";
+    let inside = (pages::Kind::Toggle { open: false }, Some(5));
+    let mut blocks = table_blocks(inside, &[&["When", "What"]]);
+    let below_the_table = pages::PageBlock {
+        id: 20,
+        parent: Some(5),
+        pos: vec![9],
+        kind: pages::Kind::Paragraph,
+        ..blocks[1].clone()
+    };
+    blocks.push(below_the_table);
+    let mut cx = discussed(2000., |view| {
+        view.doc = Some(Doc::of(page(), Sync::of(1, 0, Tree::of(blocks)), 100));
+        let commented = Commenters {
+            asked: 1,
+            by: vec![18],
+        };
+        view.open_page.talk.commenters = [(8, commented.clone()), (20, commented)].into();
+        *view.open_page.talk.parts = Loadable::Ready(vec![heard(8, 1), heard(20, 1)]);
+    });
+    for is_open in [false, true, false, true] {
+        for block in [8, 20] {
+            for part in ["comments", "commented-by-18"] {
+                let mark = format!("pages-row-{block}-{part}");
+                assert_eq!(cx.find(&mark).is_some(), is_open, "{mark}");
+            }
+        }
+        cx.simulate_click(TOGGLE);
+        cx.run_until_parked();
+    }
+}
+
+#[test]
+fn a_cells_open_comments_go_with_the_toggle_around_them() {
+    let inside = (pages::Kind::Toggle { open: true }, Some(5));
+    let tree = table_after(inside, &[&["When", "What"]]);
+    let mut cx = discussed(2000., |view| {
+        view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree), 100));
+        *view.open_page.talk.parts = Loadable::Ready(vec![heard(8, 1)]);
+        view.open_page.talk.open = Some(8);
+    });
+    assert!(cx.find("pages-bubble-8").is_some());
+    cx.simulate_click("pages-toggle-5");
+    cx.run_until_parked();
+    assert!(cx.find("pages-bubble-8").is_none());
+}
+
+#[test]
+fn a_line_with_a_cell_changed_since_the_version_has_its_bar() {
+    let (mut cx, pages) = on_two_cells(2000., false);
+    let has_a_bar = |cx: &TestAppContext| {
+        ["pages-row-6-7-changed", "pages-row-6-10-changed"].map(|bar| cx.find(bar).is_some())
+    };
+    assert_eq!(has_a_bar(&cx), [false, false]);
+    cx.update(&pages, |view, _, cx| {
+        view.open_page.history.changed = Rc::new([(11, 18)].into());
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(has_a_bar(&cx), [false, true]);
 }

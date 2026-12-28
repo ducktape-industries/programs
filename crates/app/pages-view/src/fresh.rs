@@ -9,7 +9,7 @@ use view::accounts::Names;
 use view::prelude::*;
 
 use crate::doc::{Row, Todos};
-use crate::page_lines;
+use crate::page_lines::{blocks_on_line, drawn_at};
 use crate::{Kit, Pages, Side};
 
 const OPENING_COLUMNS: usize = 120;
@@ -57,11 +57,6 @@ fn rewrites(change: &Change) -> Option<BlockId> {
         }
         Change::Checked { .. } | Change::Removed { .. } | Change::Moved { .. } => None,
     }
-}
-
-fn draws(row: &Row, block: BlockId) -> bool {
-    let mut inside = row.children.iter().filter(|_| !row.is_folded());
-    page_lines::own_line(row, block).is_some() || inside.any(|child| draws(child, block))
 }
 
 async fn spoken(host: Host, page: PageId, seq: u64) -> Result<Option<(MsgRow, Names)>, Error> {
@@ -145,14 +140,8 @@ async fn message(host: Host, page: PageId, seq: u64) -> Result<Option<MsgRow>, E
 
 impl Fresh {
     pub(crate) fn edited(&self, row: &Row, line: usize) -> Option<Edited> {
-        let on_line = row.lines.get(line).into_iter();
-        let cells = on_line.flat_map(|line| {
-            let cells = line.cells.iter().map(|cell| &cell.id);
-            std::iter::once(&line.id).chain(cells)
-        });
-        let whole = (line == 0).then_some(&row.id);
-        (whole.into_iter().chain(cells))
-            .filter_map(|block| self.edits.get(block))
+        blocks_on_line(row, line)
+            .filter_map(|block| self.edits.get(&block))
             .max_by_key(|edited| edited.seq)
             .copied()
     }
@@ -174,7 +163,7 @@ impl Pages {
         };
         let seen = self.open_page.contents.seen_of(doc.page.id);
         let at = doc.laid().place(block).map(|place| place.line);
-        let is_drawn = || doc.around(block).iter().any(|row| draws(row, block));
+        let is_drawn = || drawn_at(doc.around(block), block).is_some();
         seen.zip(at).is_some_and(|(seen, at)| seen.contains(&at)) && is_drawn()
     }
 

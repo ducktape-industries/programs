@@ -124,8 +124,8 @@ impl Pages {
             }
         }
         let goes_to = self.open_page.pending_focus.take();
-        if let Some(row) = goes_to.filter(|_| has_fields) {
-            self.focus_row(row, window);
+        if let Some(place) = goes_to.filter(|_| has_fields) {
+            self.focus_words(place, window);
         }
     }
 
@@ -214,11 +214,11 @@ impl Pages {
         let open = &mut self.open_page;
         let sent = open
             .pending_focus
-            .filter(|sent| open.focus.row == Some(*sent));
+            .filter(|sent| open.focus.row == Some(sent.row()));
         let types = open.focus.caret().is_some() | sent.is_some();
         open.focus = Focus::on(Some(row));
         if types {
-            open.pending_focus = Some(row);
+            open.pending_focus = Some(Place::Block(row));
         }
     }
 

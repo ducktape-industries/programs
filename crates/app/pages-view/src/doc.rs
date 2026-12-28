@@ -91,6 +91,7 @@ pub(crate) struct Doc {
     count: u64,
     /// This one of the docs opened of the page: another counts from the start.
     reading: Rc<()>,
+    shape: Rc<()>,
     laid: OnceCell<Rc<Laid>>,
     todos: OnceCell<Todos>,
     lists_before_the_change: Option<Vec<numbers::Strand>>,
@@ -439,6 +440,7 @@ impl Doc {
             },
             count: 0,
             reading: Rc::default(),
+            shape: Rc::default(),
             laid: OnceCell::new(),
             todos: OnceCell::new(),
             lists_before_the_change: None,
@@ -984,9 +986,18 @@ impl Doc {
         self.lists_before_the_change
             .get_or_insert_with(|| numbers::strands(&self.rows));
         self.sync.reshaped();
-        self.moved.shape = true;
+        self.draws_other_rows();
         self.laid = OnceCell::new();
         self.todos = OnceCell::new();
+    }
+
+    fn draws_other_rows(&mut self) {
+        self.moved.shape = true;
+        self.shape = Rc::default();
+    }
+
+    pub(crate) fn shape(&self) -> &Rc<()> {
+        &self.shape
     }
 
     pub(crate) fn take_moved(&mut self) -> Option<Moved> {
@@ -1490,7 +1501,7 @@ impl Doc {
         row.moved = now;
         row.unfolded = Some(unfolded);
         row.children.iter_mut().for_each(Row::reseed_all);
-        self.moved.shape = true;
+        self.draws_other_rows();
         Some(())
     }
 
@@ -1842,6 +1853,7 @@ mod tests {
             moved: Moved::default(),
             count: 0,
             reading: Rc::default(),
+            shape: Rc::default(),
             laid: std::cell::OnceCell::new(),
             todos: std::cell::OnceCell::new(),
             lists_before_the_change: None,

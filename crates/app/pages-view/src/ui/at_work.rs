@@ -1,6 +1,7 @@
 //! The agents at work on a block or a line of a table, in the lane right of its words: each one's face, with a ring going
 //! round it while its turn does, and beside one that is there alone what it does, where the margin
 //! has room for the words.
+use pages_contract::BlockId;
 use view::design::{self, Rim, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
@@ -38,11 +39,23 @@ pub(super) fn faces_w(agents: usize) -> Option<Rems> {
     Some(Rems(ringed_w().0 * agents as f32 + between))
 }
 
-pub(super) fn says_what_it_does(view: &Pages, at: Beside, marks: &Marks, cx: &App) -> bool {
+pub(super) fn says_what_it_does(
+    view: &Pages,
+    at: Beside,
+    blocks_before_it: &[BlockId],
+    marks: &Marks,
+    cx: &App,
+) -> bool {
     let is_alone = marks.at_work(at).len() == 1;
-    let byline = marks.bylines.get(&at.0).filter(|_| at.1 == 0);
-    let commenters = byline.map_or(0, |by| by.commenters.len());
-    is_alone && margin_holds_what_an_agent_does(view, commenters, cx)
+    let commenters = |block: &BlockId| {
+        let byline = marks.bylines.get(block);
+        byline.map_or(0, |by| by.commenters.len())
+    };
+    match blocks_before_it {
+        [] => is_alone && margin_holds_what_an_agent_does(view, 0, cx),
+        [block] => is_alone && margin_holds_what_an_agent_does(view, commenters(block), cx),
+        _ => false,
+    }
 }
 
 pub(super) fn faces(

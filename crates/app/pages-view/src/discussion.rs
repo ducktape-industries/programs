@@ -16,7 +16,7 @@ use crate::block::Shape;
 use crate::doc::Row;
 use crate::find::Place;
 use crate::focus::Focus;
-use crate::page_lines::{self, Line};
+use crate::page_lines::{self, Beside, Line, drawn_at};
 
 /// Who commented on one block, newest head of its conversation asked, oldest commenter first.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -264,6 +264,18 @@ impl Pages {
         counts
     }
 
+    pub(crate) fn comments_beside(&self) -> BTreeMap<Beside, BTreeMap<BlockId, usize>> {
+        let mut found: BTreeMap<Beside, BTreeMap<BlockId, usize>> = BTreeMap::new();
+        let Some(doc) = &self.doc else { return found };
+        let commented = self.discussed_blocks().into_iter();
+        for (block, count) in commented.filter(|(_, count)| *count > 0) {
+            if let Some(at) = drawn_at(doc.around(block), block) {
+                found.entry(at).or_default().insert(block, count);
+            }
+        }
+        found
+    }
+
     pub(crate) fn only_on_blocks(&self) -> Option<usize> {
         let on_page = *self.open_page.talk.is_page_spoken_on.ready()?;
         let on_blocks: usize = self.discussed_blocks().values().sum();
@@ -427,16 +439,19 @@ impl Pages {
         let held = doc.and_then(|doc| page_lines::beside(&doc.rows, block));
         let row = held.map_or(block, |(row, _)| row);
         let held = doc.and_then(|doc| doc.row(row));
+        let cell = held.and_then(|table| table.column_of(block));
+        let cell = cell.map(|_| Place::Cell(row, block));
         let is_a_table = held.is_some_and(|row| row.block.kind.is_table());
-        let stays_down = is_a_table | cx.touch();
+        let stays_down = (is_a_table & cell.is_none()) | cx.touch();
+        let place = cell.unwrap_or(Place::Block(row));
         let rests = doc
             .filter(|_| !stays_down)
-            .and_then(|doc| doc.chooses_no_more(Place::Block(row)));
+            .and_then(|doc| doc.chooses_no_more(place));
         self.open_page
             .pending
-            .extend(rests.map(|command| (row, command)));
+            .extend(rests.map(|command| (place.words(), command)));
         self.open_page.focus = Focus::on(Some(row));
-        self.open_page.pending_focus = (!stays_down).then_some(row);
+        self.open_page.pending_focus = (!stays_down).then_some(place);
     }
 
     fn turn_to(&mut self, block: BlockId) {

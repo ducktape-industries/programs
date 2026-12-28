@@ -109,6 +109,17 @@ const MOVES: &[fn(&mut Pages)] = &[
     |view| view.show_comments(PLAIN),
     |view| view.show_comments(TABLE),
     |view| view.open_page.talk.open = None,
+    |view| *view.open_page.talk.parts = Loadable::Ready(vec![heard(NAME, 1), heard(CELL, 12)]),
+    |view| {
+        let commented = Commenters {
+            asked: 12,
+            by: vec![18],
+        };
+        view.open_page.talk.commenters = [(CELL, commented)].into();
+    },
+    |view| view.show_comments(CELL),
+    |view| view.open_page.talk.open = None,
+    |view| view.open_page.reveal = Some((CELL, 2)),
     |view| view.open_page.focus = Focus::on(Some(PLAIN)),
     |view| view.open_page.focus = Focus::on(Some(LAST)),
     |view| view.open_page.focus = Focus::on(None),

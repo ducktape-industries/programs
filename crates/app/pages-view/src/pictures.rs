@@ -16,6 +16,7 @@ use view::prelude::*;
 
 use crate::block::{Kind, Shape};
 use crate::doc::Doc;
+use crate::find::Place;
 use crate::focus::Focus;
 use crate::page_lines::Line;
 use crate::unsent::Key;
@@ -353,7 +354,7 @@ impl Pages {
         };
         if let Some(below) = below.filter(|_| writes_in == Some(at)) {
             self.open_page.focus = Focus::on(Some(below));
-            self.open_page.pending_focus = Some(below);
+            self.open_page.pending_focus = Some(Place::Block(below));
         }
         for (block, photo) in places.into_iter().zip(photos) {
             self.goes_up((key, block), photo, cx);
