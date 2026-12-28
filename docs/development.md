@@ -11,7 +11,10 @@ and by tests' `[dev-dependencies]`. founding's build script refuses any other
 link, and a program with no contract. A wasm crate exports its program and
 nothing else, so its manifest says `test = false`: a crate without that line
 links a test program on every landing, with or without a test in it, and a
-crate with it runs none of its tests anywhere. A program is a cdylib
+crate with it runs none of its own tests. A library that has tests in its
+source and still says `test = false` has them built by another crate, as
+`crates/sdk/view-unit-tests` does for `view` to compile them unoptimized, and
+a test of founding refuses one whose tests nothing builds. A program is a cdylib
 for wasm32 the host loads by blob id; a view is a cdylib for wasm32 the
 desktop loads from a file. Both run with a `usize` of 32 bits while every test
 runs with 64, so a product of two counts is taken in `u64`: no test sees it

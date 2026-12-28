@@ -179,8 +179,8 @@ opt-level = 2
 [profile.dev.package.program]
 opt-level = 2
 
-# Not 2: the views' tests run no faster for it, and the kit's own, which a round waits for longest where a change
-# reaches it, take twice as long to compile.
+# Not 2: the views' tests run no faster for it. The kit's own tests are a crate apart, view-unit-tests, so that they
+# are compiled unoptimized like every other crate's: a round waits for them longest where a change reaches the kit.
 [profile.dev.package.view]
 opt-level = 1
 

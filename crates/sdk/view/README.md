@@ -2862,7 +2862,7 @@ as the next, and answers where a named box stands (`place(key)`), where each
 picture stands (`pictures()`), which box each text is cut to and how far the text
 itself reaches (`said()`), for a test of what fits beside what.
 The kit in HTML for the design canvas is `web/`: `kit-tokens.css` is
-generated from the theme and design.rs (`KIT_TOKENS=write cargo test -p view
---lib design::web_tests`, and the test fails while it is stale), `kit.css`
+generated from the theme and design.rs (`KIT_TOKENS=write cargo test -p
+view-unit-tests design::web_tests`, and the test fails while it is stale), `kit.css`
 mirrors design.rs's components as `kit-*` classes under both ladders, and
 `kit.js` draws their icons.

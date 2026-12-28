@@ -292,16 +292,23 @@ fn say(module: &mut String, name: &str, english: &str, line: &str, takes: &BTree
     );
 }
 
+fn given(name: &str) -> String {
+    std::env::var(name).unwrap_or_else(|_| panic!("a build script has {name}"))
+}
+
 /// A crate's whole build script.
 pub fn build() {
-    println!("cargo::rerun-if-changed=pack");
-    let given =
-        |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("a build script has {name}"));
-    let folder = Path::new(&given("CARGO_MANIFEST_DIR")).join("pack");
+    build_as(&given("CARGO_PKG_NAME"), "pack");
+}
+
+/// The build script of a crate that compiles the source of the one named `name`, whose pack is at `pack` from here.
+pub fn build_as(name: &str, pack: &str) {
+    println!("cargo::rerun-if-changed={pack}");
+    let folder = Path::new(&given("CARGO_MANIFEST_DIR")).join(pack);
     let built = Pack::read(&folder).and_then(|pack| {
         let tags: Vec<&str> = pack.tags().collect();
         println!("cargo::rustc-env=SENTENCES={}", tags.join(","));
-        pack.build(&given("CARGO_PKG_NAME"))
+        pack.build(name)
     });
     let Built { module, words } = built.unwrap_or_else(|wrong| panic!("\n{wrong}\n"));
     let out = given("OUT_DIR");

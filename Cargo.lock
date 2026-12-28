@@ -13042,7 +13042,6 @@ dependencies = [
  "file-type",
  "futures",
  "identity-contract",
- "node-wire",
  "ownership-contract",
  "profile-contract",
  "program",
@@ -13105,6 +13104,38 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "view-unit-tests"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "borsh-json",
+ "design",
+ "ducklink",
+ "error",
+ "file-type",
+ "futures",
+ "identity-contract",
+ "node-wire",
+ "ownership-contract",
+ "profile-contract",
+ "program",
+ "programs-contract",
+ "qrcodegen",
+ "sentences",
+ "serde",
+ "serde_json",
+ "store",
+ "taffy",
+ "typed-link",
+ "unicode-segmentation",
+ "view-derive",
+ "view-gpui",
+ "view-wire",
+ "words",
 ]
 
 [[package]]

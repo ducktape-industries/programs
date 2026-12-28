@@ -2,7 +2,8 @@
 //! tests/main.rs, because each program links anew all the crate stands on. One that needs a process
 //! of its own, or that a tool runs by name, is a `[[test]]` of the manifest. Cargo builds only what a
 //! manifest names there, so a file named nowhere, and a doc test of a crate that says it has none,
-//! would never run and nobody would hear.
+//! would never run and nobody would hear. A library that says `test = false` over tests in its source has
+//! them built by another crate, whose `[[test]]` is that library's source.
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -40,6 +41,20 @@ fn sources_in(folder: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+fn sources_under(folder: &Path) -> Vec<PathBuf> {
+    let mut sources = sources_in(folder);
+    sources.extend(folders_in(folder).iter().flat_map(|it| sources_under(it)));
+    sources
+}
+
+fn programs_of(folder: &Path) -> Vec<PathBuf> {
+    let manifest = manifest_of(folder);
+    let tests = manifest.get("test").and_then(Value::as_array);
+    let paths = tests.into_iter().flatten();
+    let paths = paths.filter_map(|test| test.get("path")?.as_str());
+    paths.map(|path| folder.join(path)).collect()
+}
+
 fn unrun(folder: &Path) -> Vec<PathBuf> {
     let files = sources_in(&folder.join("tests"));
     if files.len() < 2 {
@@ -50,9 +65,7 @@ fn unrun(folder: &Path) -> Vec<PathBuf> {
     if is_found {
         return files;
     }
-    let tests = manifest["test"].as_array().unwrap();
-    let programs = tests.iter().filter_map(|test| test.get("path")?.as_str());
-    let programs: Vec<PathBuf> = programs.map(|path| folder.join(path)).collect();
+    let programs = programs_of(folder);
     let main = fs::read_to_string(folder.join("tests/main.rs")).unwrap_or_default();
     let named = |file: &PathBuf| {
         let name = file.file_stem().unwrap().to_str().unwrap();
@@ -70,17 +83,25 @@ fn unread(folder: &Path) -> Vec<PathBuf> {
     if doctest != Some(&Value::Boolean(false)) {
         return Vec::new();
     }
-    let (mut unread, mut folders) = (Vec::new(), vec![folder.join("src")]);
-    while let Some(folder) = folders.pop() {
-        unread.extend(sources_in(&folder).into_iter().filter(|file| {
+    let sources = sources_under(&folder.join("src")).into_iter();
+    sources
+        .filter(|file| {
             let source = fs::read_to_string(file).unwrap();
             let lines = source.lines().map(str::trim_start);
             let mut docs = lines.filter(|line| line.starts_with("///") || line.starts_with("//!"));
             docs.any(|line| line.contains("```"))
-        }));
-        folders.extend(folders_in(&folder));
-    }
-    unread
+        })
+        .collect()
+}
+
+fn leaves_its_tests_out(folder: &Path) -> bool {
+    let manifest = manifest_of(folder);
+    let test = manifest.get("lib").and_then(|lib| lib.get("test"));
+    let holds_one = |file: &PathBuf| {
+        let source = fs::read_to_string(file).unwrap();
+        source.lines().any(|line| line.trim() == "#[test]")
+    };
+    test == Some(&Value::Boolean(false)) && sources_under(&folder.join("src")).iter().any(holds_one)
 }
 
 fn every_crate() -> Vec<PathBuf> {
@@ -104,5 +125,22 @@ fn every_test_file_is_built_and_beside_the_others_of_its_crate() {
     assert_eq!(
         unrun, none,
         "each needs a `mod` in its crate's tests/main.rs, and the crate `autotests = false` with that file as a `[[test]]`"
+    );
+}
+
+#[test]
+fn a_library_that_leaves_its_tests_out_has_them_built_by_another_crate() {
+    let crates = every_crate();
+    let built = crates.iter().flat_map(|it| programs_of(it));
+    let built: Vec<PathBuf> = built.map(|it| it.canonicalize().unwrap()).collect();
+    let library = |folder: &PathBuf| folder.join("src/lib.rs").canonicalize().unwrap();
+    let left_out = crates.iter().filter(|it| leaves_its_tests_out(it));
+    let unrun: Vec<&PathBuf> = left_out
+        .filter(|it| !built.contains(&library(it)))
+        .collect();
+    let none: Vec<&PathBuf> = Vec::new();
+    assert_eq!(
+        unrun, none,
+        "its `[lib]` says `test = false` and its source holds tests"
     );
 }

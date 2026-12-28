@@ -1,4 +1,4 @@
-/* Generated from programs crates/sdk/design and crates/sdk/view/src/design.rs by `KIT_TOKENS=write cargo test -p view --lib design::web_tests`. */
+/* Generated from programs crates/sdk/design and crates/sdk/view/src/design.rs by `KIT_TOKENS=write cargo test -p view-unit-tests design::web_tests`. */
 
 :root {
   --root: 13px;
