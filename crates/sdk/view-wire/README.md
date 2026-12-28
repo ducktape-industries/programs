@@ -685,8 +685,8 @@ them itself, so build nothing new on them, and add none.
 | `slot.itemed` | The programs whose notifier tells which item an address is. |
 | `slot.items_of` | The items some addresses belong to. |
 | `slot.endings` | Which of some items have ended. |
-| `slot.unread` | The items with unread notices. |
-| `slot.oldest_unread` | The oldest unread link of an item. |
+| `slot.unread` | The items with notices that show as new. |
+| `slot.oldest_unread` | The link of an item's oldest notice that shows as new. |
 | `slot.findable` | The rows the app's search matches by itself: what the sidebar lists and no program can be asked for. |
 | `slot.creatables` | What each program's view can make. |
 | `slot.create` | One of those, made. |
@@ -708,7 +708,7 @@ them itself, so build nothing new on them, and add none.
 | `host.read_parts` | The same for some conversations and threads, with their unread. |
 | `host.start_read_display` | Where what is new begins in a conversation. |
 | `host.shown` | How far the person read one now. |
-| `host.notice_counts` | How many unread notices each conversation has. |
+| `host.notice_counts` | How many notices of each conversation show as new. |
 | `host.reads_owed` | What this device read that the person's record does not hold. |
 | `host.reads_taken` | What that record holds. |
 | `host.reads_told` | Read marks, sealed, for the app to write there. |
@@ -725,15 +725,32 @@ refuse them with `unknown_request`.
 At level 79 `host.read_parts` watches just the requested conversation paths
 and thread roots (`None` for the timeline). The first snapshot and each
 changed snapshot match the request in length and order. Each part has its
-own optional read position and unread notice count. `display_after` is
+own optional read position and two counts of its notices: `unread_notices`
+are those past the position, which show as new, and `unseen_notices` every
+unread one, 0 from an app that does not know it. `display_after` is
 instead the optional starting boundary for new-content marks across that
 conversation. Only `host.start_read_display` establishes a new boundary,
 once per conversation, without reading anything. Subscribing never writes.
 `host.shown` still advances read positions, not the display boundary.
-`slot.oldest_unread` asks for the oldest outstanding original link of one
-slot item. It returns `None` if none remains and does not mark it read.
+`slot.oldest_unread` asks for the link of the oldest notice of one slot item
+that shows as new. It returns `None` if none does and does not mark it read.
 Older hosts omit these methods from `host.methods` and refuse them with
 `unknown_request`; the earlier methods and their replies are unchanged.
+
+How far a person read a conversation says what shows as new in it, on every surface; it does not say
+that they looked at what it passed. `ReadPlace::unseen` says that: the posts at or below the positions
+that nobody looked at. A view says so of what it moves a position past without showing it, as a press on a
+conversation's row does (`Unseen::through`), and tells a post again as it comes into view, which takes
+it out. A notice of a message stays unread, listed and on the badge, until its message was looked at on
+any device or the notice was opened or cleared. Two devices join by the furthest position and by what
+either looked at. A device that keeps the field short names more posts than those, never fewer, so a
+notice may stay listed for it and none goes. `host.read_places` says positions alone. An app or a
+notifier that does not know the field drops it, and every post it passes reads as looked at.
+
+So a notice is counted in one of two ways. `slot.unread`, `slot.oldest_unread`, `host.notice_counts` and
+`unread_notices` count what shows as new: an unread notice of a message past where its conversation is
+read, and an unread one linked to no conversation. The list of notices, the badge and `unseen_notices`
+count every unread one.
 
 How far a person read is one record for all of their devices. The host keeps this device's copy
 and hands the notifier that carries reads what the record does not hold yet (`host.reads_owed`, a

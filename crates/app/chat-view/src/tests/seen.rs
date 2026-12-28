@@ -34,7 +34,7 @@ fn the_open_room_alone_is_followed_and_its_divider_stays_where_it_was_entered() 
         let read = PartRead {
             read_to,
             display_after: Some(1),
-            unread_notices: 0,
+            ..PartRead::default()
         };
         cx.host().stream::<WatchReadParts>().send(vec![read]);
         cx.run_until_parked();

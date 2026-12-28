@@ -335,6 +335,11 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
 - `SHOWN` (`Shown { at, read_to, threads }`): each visible message advances its own part. A loaded
   page or a visible parent alone does not show its replies. The frame reports advances together to
   `host.shown` and tells the embedder, which need not return them to the host. It is never answered.
+  A message the advance passed and that never came into view is reported as unseen
+  (`ReadPlace::unseen`): a room opened at its foot says so of those above the screen, and a direct room
+  of the replies in threads nobody opened. While the app counts a notice of such a message
+  (`PartRead::unseen_notices`), each older message is reported to it as it comes into view, which reads
+  that notice; the embedder hears of none, since how far the room is read does not move.
   On hosts offering `host.read_parts`, each reply button follows the position and outstanding
   notifications of its thread. Neither mounting a button nor subscribing marks a message read.
 - `THREAD_FOLLOWED` (`ThreadFollowed { at, root, followed }`): a frame of one thread tells as its reader
@@ -1478,8 +1483,9 @@ with no pane open, a phone too:
 
 - **What.** How far they read each conversation, the notices about each item, each notice they
   opened, and everything at once (`view::methods::ReadMark`). Each number only grows, so two devices
-  join by the furthest of each and neither undoes the other. The app's notification centre keeps
-  this device's copy and says which marks the record does not hold yet (`host.reads_owed`).
+  join by the furthest of each and, of the messages passed, by what either looked at
+  (`ReadPlace::unseen`), and neither undoes the other. The app's notification centre keeps this
+  device's copy and says which marks the record does not hold yet (`host.reads_owed`).
 - **Where.** The notifications role keeps the record, a row a name (`Read`, `Reads`), and knows of
   none what it says: each row's name and bytes are sealed by the newest key of this program's
   personal folder (files-sealed's `custody` and `Keys::seal_rows`), which every device of the account

@@ -1,7 +1,7 @@
 //! A call made from a direct room, or from a huddle in one or in an encrypted room, is written at its
 //! session's own place: what it says of that before and while it goes on, and what it leaves the
 //! person to find.
-use view::methods::ReadPlace;
+use view::methods::{ReadPlace, Unseen};
 
 use super::*;
 
@@ -165,6 +165,7 @@ fn an_answer_the_call_showed_is_told_read_and_its_thread_opens_at_the_calls_plac
             read_to: 5,
             threads: vec![(5, 7)],
             since: 0,
+            unseen: Unseen::default(),
         }]
     );
     let link = cx.update(&voice, |voice, _, _| voice.thread_link());

@@ -78,7 +78,7 @@ which is English whoever reads.
   copies its link and the list says so for a moment, since the menu is gone by then
   (`words::LINK_COPIED`). The tree holds every
   channel the reader joined, a channel they have not
-  joined while the host holds an unread notice for them in it (`host.notice_counts`), then their
+  joined while a notice for them in it shows as new (`host.notice_counts`), then their
   direct rooms. Archived rooms leave both lists. Browse channels (`ui/browse.rs`,
   `joining.rs`) lists every channel open to every poster that is not archived, found by name, with
   how many joined it (`MemberCounts`, on a line each row keeps before the count is read) and Join, or
@@ -386,7 +386,8 @@ The centre keeps how far this person read: what they read on this device, joined
 other devices told (`crates/app/conversations-view/README.md`, "One read for every device").
 Conversations reports rows that enter view
 (`host.shown`), separately for each timeline and thread. A thread beside the room reports the
-same way. A direct room retains whole-room reading when the last main row appears at the foot.
+same way. A direct room is read whole, threads included, when the last main row appears at the foot;
+what of it never came into view is told as unseen, so its notices stay.
 Chat names the place the pane shows (`host.showing`: the room, or the room and the root of the
 thread beside it) whether or not the pane is on screen, and the app reopens the pane there;
 naming a place does not read its contents.
@@ -398,7 +399,8 @@ keeps only the first origin, distinct from a read. The pane follows `host.read_p
 room alone (`read.rs`) and freezes the divider on entry, not on each update. Existing read positions, including
 an older common lower bound, stand. A display origin can suppress an old activity mark, never an
 outstanding notification. `host.notice_counts` alone supplies room marks, their numbers and the
-rooms counted in closed folders. A new message without a notification does not light a room.
+rooms counted in closed folders, and counts no notice of a message the room is read past. A new
+message without a notification does not light a room.
 `Heads` includes replies: it supplies the initial display boundary, not an unread test against a
 timeline cursor. Clearing a notice does not advance that cursor.
 

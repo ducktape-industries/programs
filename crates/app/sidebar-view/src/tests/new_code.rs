@@ -45,8 +45,8 @@ fn rooms_read() -> ReadPlaces {
     let read = rooms.map(|room| ReadPlace {
         conversation: conversations::link::path(&place(&room), None).join("/"),
         read_to: 1,
-        threads: Vec::new(),
         since: 1,
+        ..ReadPlace::default()
     });
     ReadPlaces {
         places: read.collect(),

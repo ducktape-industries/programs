@@ -27,8 +27,9 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   for each thing it is about, four of them. Pressing one opens its newest notice. The list of them all,
   under the bell and in a phone's Notifications tab, is `ducktape-industries/notices`
   (`crates/app/notices-view`), which the view names in its manifest (`View::NOTICES`).
-- `slot.unread` (level 65): the items the notification centre holds unread notices about on this
-  network, each with its program, its title, how many are unread and when the newest was posted.
+- `slot.unread` (level 65): the items of this network with notices that show as new, which leaves out
+  one of a message its conversation is read past, each with its program, its title, how many there are
+  and when the newest was posted.
   The sidebar's notifier reads the reader's notices in the notifications record (on a first run `Head`
   and then what stands by it, `LiveNotices`, each finished by `Told`, so it reads none of the account's
   past; `ToldSince` after the last it read, a page of them finished in one ask) and files each under the place its object sits at, by the item that place's label names. A
@@ -70,18 +71,19 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   away. Neither raises a row: a row comes from a notice the person was told (below). A host before
   level 65 refuses `slot.unread` `unknown_request`, and only involved places are dotted.
   Pressing a row, in Desk or Workspace, by a click or by Enter or Space (each reaches the view's one
-  press), reads every notice its item holds and every involved place lit under it (`read.rs`): for
-  each
-  unread row the centre files under it, the view asks the oldest unread link (`slot.oldest_unread`),
-  and tells that link's conversation read through its own newest message (conversations' `Newest`
-  for a resource's conversation, `PartHeads` for a part's, such as a page block's comments;
-  `host.shown` with `since` and `read_to` at it), every thread included, until none is left in a
-  conversation not yet told. A notice linked to no conversation is read as the pressed item's pane
-  comes to the front; that changes the centre's unread, and the press goes on from there until
-  nothing the item holds is unread. A notice can also come before its conversation lists the message it
-  names (a sealed one no block carries yet): the press reads as far as the conversation goes and goes
-  on once it lists that message. An involved place is told read through its own newest message the same way. The press reads; it
-  does not close or move any pane.
+  press), puts out the light of everything its item holds, threads included, and of every involved place
+  lit under it (`read.rs`): for each row that shows as new under it in the centre, the view asks the
+  oldest such link (`slot.oldest_unread`), and tells that link's conversation read through its own
+  newest message (conversations' `Newest` for a resource's conversation, `PartHeads` for a part's, such
+  as a page block's comments; `host.shown` with `since` and `read_to` at it), until none is left in a
+  conversation not yet told. It says that nobody looked at any of it (`unseen`), so each notice stays
+  listed and unread until its own message is on a screen, or it is opened or cleared: with the light
+  out, it is how the person finds what they have not seen. A notice linked to no conversation is read as
+  the pressed item's pane comes to the front; that changes what the centre shows as new, and the press
+  goes on from there until nothing the item holds does. A notice can also come before its conversation
+  lists the message it names (a sealed one no block carries yet): the press goes as far as the
+  conversation does and goes on once it lists that message. An involved place is told read through its
+  own newest message the same way. The press closes and moves no pane.
 - `slot.rail`: the programs the app offers, with their labels, groups, unread badges and faces (the
   icon and tint each one's view manifest names).
 - `slot.findable`: the view hands the host the rows Search can find by nothing else. An app itself is

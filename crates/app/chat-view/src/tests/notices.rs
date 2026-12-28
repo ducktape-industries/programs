@@ -109,6 +109,7 @@ fn the_hosts_read_place_is_the_panes_position() {
             read_to: 3,
             threads: vec![(2, 4)],
             since: 1,
+            ..ReadPlace::default()
         }],
     });
     let view = cx.open::<Chat>();
@@ -128,6 +129,7 @@ fn a_read_another_pane_told_the_host_joins_this_panes_position() {
             read_to,
             threads,
             since: 1,
+            ..ReadPlace::default()
         }],
     };
     let places = cx.host().stream::<WatchReadPlaces>();
@@ -491,8 +493,8 @@ fn opening_before_kept_reads_land_preserves_the_unopened_thread() {
         places: vec![ReadPlace {
             conversation: "@ducktape-industries/chat/room/general".into(),
             read_to: 3,
-            threads: Vec::new(),
             since: 1,
+            ..ReadPlace::default()
         }],
     });
     cx.run_until_parked();
@@ -533,8 +535,8 @@ fn a_room_mark_and_its_number_follow_notices_even_with_a_later_reply() {
         places: vec![ReadPlace {
             conversation: "@ducktape-industries/chat/room/general".into(),
             read_to: 3,
-            threads: Vec::new(),
             since: 3,
+            ..ReadPlace::default()
         }],
     });
     let counts = cx.host().stream::<WatchNoticeCounts>();

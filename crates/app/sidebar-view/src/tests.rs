@@ -2749,7 +2749,9 @@ fn a_room_with_unread_posts_lowers_its_own_rows_and_no_other_however_many_stand(
 fn pressing_a_lit_room_reads_it_through_its_newest_message_threads_included() {
     use conversations::Conversations;
     use std::cell::RefCell;
-    use view::methods::{SlotItem, SlotOldestUnread, TellShown, WatchSlotUnread, refusal};
+    use view::methods::{
+        ReadPlace, SlotItem, SlotOldestUnread, TellShown, Unseen, WatchSlotUnread, refusal,
+    };
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, filed("chat/notes", Parent::Top));
@@ -2796,11 +2798,17 @@ fn pressing_a_lit_room_reads_it_through_its_newest_message_threads_included() {
     cx.simulate_click("filed-chat/notes");
     cx.run_until_parked();
     let told = cx.host().requests::<TellShown>();
-    let notes = "@ducktape-industries/chat/room/notes";
+    let pressed = ReadPlace {
+        conversation: "@ducktape-industries/chat/room/notes".into(),
+        read_to: 9,
+        threads: Vec::new(),
+        since: 9,
+        unseen: Unseen::through(9),
+    };
     assert!(
-        told.iter()
-            .any(|place| place.conversation == notes && place.since == 9 && place.read_to == 9),
-        "the room is read through its newest message, its unopened thread too: {told:?}"
+        told.contains(&pressed),
+        "the room is passed through its newest message, its unopened thread too, and nothing of it was \
+         looked at: {told:?}"
     );
     let items: Vec<(String, String)> = (asked.borrow().iter())
         .map(|item| (item.program.clone(), item.item.clone()))
@@ -5695,8 +5703,8 @@ fn a_place_the_reader_takes_part_in_lights_as_its_answer_moves_and_one_read_asks
         ReadPlace {
             conversation: conversations::link::path(&room, None).join("/"),
             read_to: through,
-            threads: Vec::new(),
             since: 1,
+            ..ReadPlace::default()
         }
     };
     places.send(ReadPlaces {

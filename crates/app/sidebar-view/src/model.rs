@@ -140,7 +140,7 @@ pub(crate) fn hex(text: &str) -> String {
 
 /// The rows, the names of the groups folded and the last of the person's notices Desk has read, as
 /// the store holds them, whether Desk has read up to the newest since it loaded, whether it goes on
-/// from the point the account's devices share (`sharing.rs`), what the centre holds unread (`slot.unread`)
+/// from the point the account's devices share (`sharing.rs`), what the centre says shows as new (`slot.unread`)
 /// and the involved places lit (`involved.rs`) with the rows they dot, the item each program's notifier told an address belongs to
 /// (`slot.items_of`), the id each program renamed since runs under now, as the programs role's
 /// `Renames` say, and whether those were heard since Desk last asked for them.

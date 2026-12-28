@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use conversations_contract::ReadPosition;
 use view::Task;
 use view::methods::{
-    NotifySeenAll, PartRead, ReadPart, ReadPlace, ReadStart, StartReadDisplay, TellShown,
+    NotifySeenAll, PartRead, ReadPart, ReadPlace, ReadStart, StartReadDisplay, TellShown, Unseen,
     WatchReadParts, refusal,
 };
 use view::prelude::*;
@@ -78,6 +78,7 @@ impl ChatNotices {
                 read_to: position.timeline,
                 threads: position.threads.into_iter().collect(),
                 since: position.since,
+                unseen: Unseen::default(),
             });
         }
         for key in kept_keys(&self.session.signer) {

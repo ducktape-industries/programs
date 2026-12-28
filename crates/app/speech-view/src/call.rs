@@ -16,7 +16,7 @@ use view::accounts::Names;
 use view::live::{DEFAULT_PRIORITY, Track};
 use view::methods::{
     AudioDevice, AudioKind, FrameAsking, FrameTell, HostRandom, Interface, LiveMode, LivePublish,
-    LiveTrack, MicrophoneDevices, OpAllow, Publishing, ReadPlace, TellShown, VoiceAccept,
+    LiveTrack, MicrophoneDevices, OpAllow, Publishing, ReadPlace, TellShown, Unseen, VoiceAccept,
     VoiceAcceptAnswer, VoiceConnect, VoiceFarewell, VoiceFarewellEvent, VoiceItem, VoiceJoin,
     VoiceJoinRoom, VoiceMute, VoiceMuting, VoiceOpen, VoiceOutput, VoiceOutputRoute, VoiceSeal,
     VoiceSealOffer, VoiceSealed, VoiceSend, VoiceSendEvent,
@@ -1002,6 +1002,7 @@ impl Call {
             read_to: root,
             threads: vec![(root, reply)],
             since: 0,
+            unseen: Unseen::default(),
         });
     }
 

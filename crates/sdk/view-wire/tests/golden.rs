@@ -1381,6 +1381,7 @@ fn every_method() -> Vec<Sampled> {
                 read_to: Some(14),
                 display_after: Some(8),
                 unread_notices: 1,
+                unseen_notices: 2,
             }],
         ),
         exchange::<methods::StartReadDisplay>(
@@ -1405,6 +1406,7 @@ fn every_method() -> Vec<Sampled> {
                     read_to: 12,
                     threads: vec![(9, 14)],
                     since: 8,
+                    ..methods::ReadPlace::default()
                 }],
             },
         ),
@@ -1423,6 +1425,7 @@ fn every_method() -> Vec<Sampled> {
                 read_to: 12,
                 threads: vec![(9, 14)],
                 since: 8,
+                ..methods::ReadPlace::default()
             },
             (),
         ),
@@ -1484,6 +1487,11 @@ fn every_method() -> Vec<Sampled> {
                         read_to: 12,
                         threads: vec![(9, 14)],
                         since: 8,
+                        unseen: methods::Unseen {
+                            timeline: methods::Spans::of(4, 6),
+                            threads: vec![(9, methods::Spans::default())],
+                            elsewhere: methods::Spans::from(vec![(1, 2), (5, 8)]),
+                        },
                     }),
                     methods::ReadMark::Item {
                         program: "forge".into(),

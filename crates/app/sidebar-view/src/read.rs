@@ -1,17 +1,18 @@
-//! A press on a row reads every notice and involved place its item holds: each conversation is told
-//! read through its newest message (`host.shown`), threads included. A notice linking elsewhere is
-//! the item's pane's to read, and one of a message not listed yet waits until it is.
+//! A press on a row puts out the light of every notice and involved place its item holds: each
+//! conversation is told read through its newest message (`host.shown`), threads included, and nothing of
+//! it looked at, so its notices stay for the person to find them by. A notice linking elsewhere is the
+//! item's pane's to read, and one of a message not listed yet waits until it is.
 use std::collections::BTreeMap;
 
 use conversations_contract::Address;
 use futures::future::try_join_all;
 use view::Task;
-use view::methods::{ReadPlace, SlotItem, SlotOldestUnread, SlotUnreadItem, TellShown};
+use view::methods::{ReadPlace, SlotItem, SlotOldestUnread, SlotUnreadItem, TellShown, Unseen};
 use view::prelude::*;
 
 use crate::Sidebar;
 
-/// What an item holds unread: the centre's rows under it, and the involved places lit under it.
+/// What shows as new under an item: the centre's rows under it, and the involved places lit under it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Unread {
     pub(crate) rows: Vec<SlotUnreadItem>,
@@ -181,6 +182,7 @@ async fn read_to_the_newest(host: &Host, at: &Address) -> Result<u64, Error> {
         read_to: head,
         threads: Vec::new(),
         since: head,
+        unseen: Unseen::through(head),
     };
     host.ask::<TellShown>(read).await?;
     Ok(head)

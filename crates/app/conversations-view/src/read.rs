@@ -1,12 +1,15 @@
-//! Each visible row advances only its part. The centre holds the positions; the conversation
-//! follows the threads its timeline offers and tells the centre what entered the viewport.
+//! Each visible row advances only its part, and what it passed that never entered the viewport is told
+//! as unseen. The centre holds the positions; the conversation follows the threads its timeline offers
+//! and tells the centre what entered the viewport.
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use conversations_contract::frame::{Given, SHOWN, Shown, THREAD_FOLLOWED, ThreadFollowed};
 use serde::{Deserialize, Serialize};
 use view::methods::{
-    FrameAsking, FrameTell, Framing, PartRead, ReadPart, ReadPlace, TellShown, WatchReadParts,
+    FrameAsking, FrameTell, Framing, PartRead, ReadPart, ReadPlace, Spans, TellShown, Unseen,
+    WatchReadParts,
 };
 use view::prelude::*;
 
@@ -68,6 +71,32 @@ impl Timeline {
         let below = below.take_while(|(_, is_left_out)| **is_left_out);
         below.last().map_or(seq, |(seq, _)| *seq)
     }
+
+    /// The posts drawn from `seq` up, the newest first.
+    fn drawn_from(&self, seq: u64) -> impl Iterator<Item = u64> + '_ {
+        let held = self.left_out.range(..=seq).rev();
+        let drawn = held.filter(|(_, is_left_out)| !**is_left_out);
+        drawn.map(|(seq, _)| *seq)
+    }
+}
+
+/// What the centre was told of one part: how far it is read, and which of its posts were looked at.
+#[derive(Clone, Default, PartialEq)]
+struct Told {
+    to: u64,
+    seen: Spans,
+}
+
+impl Told {
+    fn looked_at(&mut self, first: u64, last: u64) {
+        self.seen = self.seen.and(&Spans::of(first, last));
+        self.to = self.to.max(last);
+    }
+
+    /// The posts from `start` on that it is read past and nobody looked at.
+    fn unseen_from(&self, start: u64) -> Spans {
+        Spans::of(start, self.to).except(&self.seen)
+    }
 }
 
 #[derive(Default)]
@@ -80,8 +109,9 @@ struct WindowReads {
     own: Option<PartRead>,
     followed: Vec<Option<u64>>,
     following: Option<view::Task<()>>,
-    appeared: BTreeMap<Option<u64>, u64>,
-    sent: BTreeMap<Option<u64>, u64>,
+    /// The posts that came into view since the centre was last told.
+    appeared: BTreeMap<Option<u64>, Spans>,
+    told: BTreeMap<Option<u64>, Told>,
 }
 
 impl Reads {
@@ -108,6 +138,20 @@ impl WindowReads {
             Some(root) => self.parts.get(&root),
             None => self.own.as_ref(),
         }
+    }
+
+    /// Whether the centre is to hear that these posts came into view: they go past what it was told, or
+    /// an unread notice may be of one of them.
+    fn waits_for(&self, thread: Option<u64>, posts: &RangeInclusive<u64>) -> bool {
+        let Some(told) = self.told.get(&thread) else {
+            return true;
+        };
+        let may_be_told_of = || {
+            let part = self.part(thread);
+            part.map_or(!self.followed.is_empty(), |part| part.unseen_notices != 0)
+        };
+        let is_told = told.seen.holds(*posts.end());
+        !is_told && (told.to < *posts.end() || may_be_told_of())
     }
 }
 
@@ -206,24 +250,53 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
         let served = message.seq != 0 && !message.pending && !message.deleted;
-        let to = (message.thread, message.seq);
+        let post = message.seq..=message.seq;
         served
-            .then(|| self.reads_on_sight(pane, &message.id, to, cx))
+            .then(|| self.reads_on_sight(pane, &message.id, (message.thread, post), cx))
             .flatten()
+    }
+
+    /// Where the look at `first` begins in its part: right under the post drawn above it, since a number
+    /// between the two is of another part or of a post told nowhere here. The post alone where what is
+    /// above it is not held.
+    fn looked_at_from(&self, part: Option<u64>, first: u64) -> u64 {
+        let (drawn, starts_at): (Vec<u64>, Option<u64>) = match part {
+            None => {
+                let room = self.room.as_ref().filter(|room| room.filter.is_none());
+                let Some(room) = room else {
+                    return first;
+                };
+                let drawn = self.reads.window.timeline.drawn_from(first).take(2);
+                (drawn.collect(), (!room.has_older).then_some(1))
+            }
+            Some(root) => {
+                let replies = self.messages(Pane::Thread(root));
+                let drawn = (replies.iter().rev())
+                    .filter(|reply| reply.thread == part && !reply.deleted)
+                    .map(|reply| reply.seq)
+                    .filter(|seq| (1..=first).contains(seq));
+                let holds_the_first = self.thread(root).is_some_and(|thread| !thread.has_older);
+                (drawn.take(2).collect(), holds_the_first.then_some(root + 1))
+            }
+        };
+        match drawn[..] {
+            [post, above] if post == first => above + 1,
+            [post] if post == first => starts_at.unwrap_or(first),
+            _ => first,
+        }
     }
 
     pub(crate) fn reads_on_sight(
         &self,
         pane: Pane,
         id: &str,
-        (part, seq): (Option<u64>, u64),
+        (part, posts): (Option<u64>, RangeInclusive<u64>),
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
         let window = &self.reads.window;
         let belongs = pane.root().is_none() || pane.root() == part;
-        let advances = window.sent.get(&part).is_none_or(|&sent| sent < seq);
         let reads_the_room = self.reads.visible && self.inline_post().is_none();
-        let watch = reads_the_room && belongs && advances;
+        let watch = reads_the_room && belongs && window.waits_for(part, &posts);
         if !watch {
             return None;
         }
@@ -233,9 +306,10 @@ impl Conversation {
             if !Rc::ptr_eq(&window.place, &place) {
                 return;
             }
-            let to = window.appeared.entry(part).or_default();
-            if seq > *to {
-                *to = seq;
+            let appeared = window.appeared.entry(part).or_default();
+            let with_these = appeared.and(&Spans::of(*posts.start(), *posts.end()));
+            if *appeared != with_these {
+                *appeared = with_these;
                 cx.notify();
             }
         });
@@ -304,7 +378,7 @@ impl Conversation {
         let before = std::mem::replace(&mut window.timeline, timeline.clone());
         let changed_whole = window.whole_at_foot && before.replies != timeline.replies;
         if changed_whole {
-            window.sent.remove(&None);
+            window.told.remove(&None);
         }
         let answered = timeline.replies.keys();
         let roots: BTreeSet<u64> = answered.chain(&timeline.shows_of).copied().collect();
@@ -368,55 +442,86 @@ impl Conversation {
         let whole_at_foot = self.reads.whole && at_foot && self.alone().is_none();
         let arriving = whole_at_foot && !self.reads.window.whole_at_foot;
         if arriving {
-            self.reads.window.sent.remove(&None);
+            self.reads.window.told.remove(&None);
         }
         self.reads.window.whole_at_foot = whole_at_foot;
         let holds_the_start =
             room.filter.is_none() && room.messages.ready().is_some() && !room.has_older;
         self.follow_parts(cx);
+        let appeared = std::mem::take(&mut self.reads.window.appeared);
+        let mut looks = Vec::new();
+        for (part, posts) in &appeared {
+            for (first, last) in posts.iter() {
+                looks.push((*part, self.looked_at_from(*part, first), last));
+            }
+        }
         let window = &mut self.reads.window;
-        let mut rows = std::mem::take(&mut window.appeared);
-        let last_shown = window
-            .timeline
-            .last
-            .is_some_and(|last| rows.get(&None) == Some(&last));
+        let before = |part: Option<u64>| window.told.get(&part).cloned().unwrap_or_default();
+        let mut told: BTreeMap<Option<u64>, Told> = BTreeMap::new();
+        for (part, first, last) in looks {
+            let part_told = told.entry(part).or_insert_with(|| before(part));
+            part_told.looked_at(first, last);
+        }
+        let last_shown = (window.timeline.last).is_some_and(|last| {
+            let timeline = appeared.get(&None);
+            timeline.is_some_and(|posts| posts.holds(last))
+        });
         let read_whole = whole_at_foot && last_shown;
         if read_whole {
             for (&root, &last) in &window.timeline.replies {
-                let to = rows.entry(Some(root)).or_default();
-                *to = (*to).max(last);
+                let thread = Some(root);
+                let part_told = told.entry(thread).or_insert_with(|| before(thread));
+                part_told.to = part_told.to.max(last);
             }
         }
-        let seen = rows.get(&None).or(window.sent.get(&None)).copied();
-        let seen = seen.or(holds_the_start.then_some(0));
-        if let Some(to) = seen.map(|seen| window.timeline.read_with(seen)) {
-            rows.insert(None, to);
-        }
-        rows.retain(|part, seq| {
-            let sent = window.sent.entry(*part).or_default();
-            if *sent >= *seq {
-                return false;
+        let has_read = told.contains_key(&None) || window.told.contains_key(&None);
+        if has_read || holds_the_start {
+            let part_told = told.entry(None).or_insert_with(|| before(None));
+            let to = window.timeline.read_with(part_told.to);
+            if part_told.to < to {
+                part_told.looked_at(part_told.to + 1, to);
             }
-            *sent = *seq;
-            true
-        });
-        if rows.is_empty() {
+        }
+        told.retain(|part, told| told.to != 0 && window.told.get(part) != Some(&*told));
+        if told.is_empty() {
             return;
         }
+        let further = |part: &Option<u64>, told: &Told| {
+            let before = window.told.get(part).map_or(0, |before| before.to);
+            (before < told.to).then_some(told.to)
+        };
         let shown = Shown {
             at: crate::place::address(&window.place),
-            read_to: rows.remove(&None),
-            threads: rows
-                .into_iter()
-                .filter_map(|(root, seq)| Some((root?, seq)))
+            read_to: told
+                .get(&None)
+                .and_then(|timeline| further(&None, timeline)),
+            threads: (told.iter())
+                .filter_map(|(part, thread)| Some(((*part)?, further(part, thread)?)))
                 .collect(),
+        };
+        let timeline = told.get(&None).cloned().unwrap_or_default();
+        let threads = || {
+            told.iter()
+                .filter_map(|(part, thread)| Some(((*part)?, thread)))
         };
         cx.host().notify::<TellShown>(ReadPlace {
             conversation: conversations_contract::link::path(&shown.at, None).join("/"),
-            read_to: shown.read_to.unwrap_or_default(),
-            threads: shown.threads.clone(),
+            read_to: timeline.to,
+            threads: threads().map(|(root, thread)| (root, thread.to)).collect(),
             since: 0,
+            unseen: Unseen {
+                timeline: timeline.unseen_from(1),
+                threads: threads()
+                    .map(|(root, thread)| (root, thread.unseen_from(root + 1)))
+                    .collect(),
+                elsewhere: Spans::default(),
+            },
         });
+        window.told.append(&mut told);
+        let is_read_no_further = shown.read_to.is_none() && shown.threads.is_empty();
+        if is_read_no_further {
+            return;
+        }
         if !self.reads.hears {
             return;
         }

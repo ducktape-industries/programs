@@ -285,6 +285,7 @@ fn furthest(one: &ReadMark, other: &ReadMark) -> ReadMark {
                 read_to: one.read_to.max(other.read_to),
                 threads: threads.into_iter().collect(),
                 since: one.since.max(other.since),
+                ..ReadPlace::default()
             })
         }
         (
@@ -444,7 +445,7 @@ fn room(room: &str, read_to: u64) -> ReadMark {
         conversation: format!("chat/room/{room}"),
         read_to,
         threads: vec![(9, read_to + 1)],
-        since: 0,
+        ..ReadPlace::default()
     })
 }
 
@@ -648,6 +649,7 @@ struct PlaceWithOneFieldMore {
     read_to: u64,
     threads: Vec<(u64, u64)>,
     since: u64,
+    unseen: Unseen,
     until: u64,
 }
 
@@ -663,6 +665,7 @@ fn a_mark_a_later_build_sealed_with_a_field_more_reads_as_the_place_it_names() {
         read_to: 5,
         threads: vec![(2, 4)],
         since: 1,
+        unseen: Unseen::through(1),
         until: 9,
     });
     let place = ReadPlace {
@@ -670,6 +673,7 @@ fn a_mark_a_later_build_sealed_with_a_field_more_reads_as_the_place_it_names() {
         read_to: 5,
         threads: vec![(2, 4)],
         since: 1,
+        unseen: Unseen::through(1),
     };
     assert_eq!(
         wire::decode(&wire::encode(&later)),

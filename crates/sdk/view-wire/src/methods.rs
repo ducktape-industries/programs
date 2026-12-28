@@ -40,6 +40,8 @@ pub use program::{Interface, Program};
 pub mod older;
 mod perf;
 pub use perf::*;
+mod unseen;
+pub use unseen::{Spans, Unseen};
 
 mod sealed {
     pub trait Sealed {}
@@ -1362,7 +1364,7 @@ pub struct NoticeTold {
 pub struct ReadPlaces {
     pub places: Vec<ReadPlace>,
 }
-/// How many of the person's notices linked into conversations of one program are unread: every conversation whose count is above 0 in the first item of `host.notice_counts`, then the conversations whose count moved, one that emptied as 0.
+/// How many of the person's notices linked into conversations of one program show as new, unread and of posts past where each is read: every conversation whose count is above 0 in the first item of `host.notice_counts`, then the conversations whose count moved, one that emptied as 0.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -1370,7 +1372,7 @@ pub struct ReadPlaces {
 pub struct NoticeCounts {
     pub counts: Vec<NoticeCount>,
 }
-/// One conversation, named by its link path under conversations, and how many of the person's notices linked into it are unread.
+/// One conversation, named by its link path under conversations, and how many of the person's notices linked into it show as new, unread and of posts past where it is read.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -1400,10 +1402,15 @@ pub struct ReadStart {
 pub struct PartRead {
     pub read_to: Option<u64>,
     pub display_after: Option<u64>,
+    /// The unread notices of posts past `read_to`.
     pub unread_notices: u32,
+    /// Every unread notice of the part, those of posts `read_to` passed and nobody looked at too: while there is one, a view tells of older posts as they are looked at. An older app says 0.
+    #[serde(default)]
+    #[borsh(skip)]
+    pub unseen_notices: u32,
 }
 
-/// One conversation, named by its link path under conversations, read to `read_to`, each thread read to its newest reply seen, and everything at or below `since` read, threads included.
+/// One conversation, named by its link path under conversations, read to `read_to`, each thread read to its newest reply read, and everything at or below `since` read, threads included. What is read shows as new nowhere. Whether anyone looked at it is `unseen`'s to say, and a notice stays unread until its own post was looked at. An app that does not know `unseen` takes the notice of every post read as read.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -1413,8 +1420,12 @@ pub struct ReadPlace {
     pub read_to: u64,
     pub threads: Vec<(u64, u64)>,
     pub since: u64,
+    /// The posts read here that nobody looked at; empty where each was looked at, and in `host.read_places`, which says positions alone. To keep it short a device may name more than those, never fewer: a notice may stay listed for it, and none goes.
+    #[serde(default)]
+    #[borsh(skip)]
+    pub unseen: Unseen,
 }
-/// How far this person read one thing. Every number in it only grows, so what two of their devices read of one thing joins by the furthest of each.
+/// How far this person read one thing. Every number in it only grows, so what two of their devices read of one thing joins by the furthest of each and by what either looked at.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub enum ReadMark {
@@ -1427,7 +1438,7 @@ pub enum ReadMark {
         seen: u64,
         closed: u64,
     },
-    /// The notices about one object of `program`, `tag` its `<kind>/<id>`, through attribution change `seen`: the person opened the notice of it. A message's is its conversation's to say.
+    /// The notices about one object of `program`, `tag` its `<kind>/<id>`, through attribution change `seen`: the person opened the notice of it. A message's is its conversation's to say, and is told here only where a device keeps the conversation's mark too short to say it.
     Notice {
         program: String,
         tag: String,
@@ -2780,7 +2791,7 @@ methods! {
     WatchSlotWindows, "slot.windows", 45, (), SlotWindows;
     /// `slot.rail`: a subscription for the slot's view: the rail as it stands, an item per change, the first at subscribe.
     WatchSlotRail, "slot.rail", 45, (), SlotRail;
-    /// `slot.unread`: a subscription for the slot's view: each item this network's notification centre holds unread notices about, with how many, an item per change, the first at subscribe.
+    /// `slot.unread`: a subscription for the slot's view: each item with notices that show as new ([`SlotUnread`]), with how many, an item per change, the first at subscribe.
     WatchSlotUnread, "slot.unread", 65, (), SlotUnread;
     /// `slot.findable`: the slot's view hands the host the rows Search matches under Items, replacing the ones it handed before.
     SetSlotFindable, "slot.findable", 45, SlotFindable, ();
@@ -2831,7 +2842,7 @@ methods! {
     NotifyChange, "notify.change", 53, NoticeOfChange, Delivery;
     /// `host.read_places`: a subscription to where this person has read the conversations of the named program on this device, as the host keeps it from what conversations' views show: the first item every such place, then an item per move with the places that moved. `unknown_request` before.
     WatchReadPlaces, "host.read_places", 53, String, ReadPlaces;
-    /// `host.notice_counts`: a subscription to how many of this person's notices linked into each conversation of the named program are unread, as the host's notification centre keeps them while it files and reads notices: the first item every conversation with a count above 0, then an item per move with the counts that moved. `unknown_request` before.
+    /// `host.notice_counts`: a subscription to how many of this person's notices linked into each conversation of the named program show as new ([`NoticeCounts`]), as the host's notification centre keeps them while it files and reads notices and the conversation is read on: the first item every conversation with a count above 0, then an item per move with the counts that moved. `unknown_request` before.
     WatchNoticeCounts, "host.notice_counts", 58, String, NoticeCounts;
     /// `host.shown`: where this person has read a conversation the view draws itself, which the host keeps forward only, as it keeps a framed conversation's `conversations.shown`. `unknown_request` before.
     TellShown, "host.shown", 53, ReadPlace, ();
@@ -2863,6 +2874,7 @@ methods! {
     FramingGiven, "host.framing", 74, (), Framing;
     WatchReadParts, "host.read_parts", 79, Vec<ReadPart>, Vec<PartRead>;
     StartReadDisplay, "host.start_read_display", 79, Vec<ReadStart>, ();
+    /// `slot.oldest_unread`: the link of the oldest notice of one item that shows as new ([`SlotUnread`]), none where none does. Asking reads nothing. `unknown_request` before.
     SlotOldestUnread, "slot.oldest_unread", 79, SlotItem, Option<String>;
     WatchSlotItemed, "slot.itemed", 80, (), SlotListed;
     SlotItemsOf, "slot.items_of", 80, TitleAsk, ItemsOf;
@@ -3799,8 +3811,10 @@ pub struct SlotFace {
     pub icon: String,
     pub tint: crate::manifest::Tint,
 }
-/// The items the notification centre holds unread notices about on this network, as the slot's view
-/// sees them.
+/// The items of this network that have a notice which shows as new, as the slot's view sees them. A
+/// notice shows as new while it is unread, but for one of a message its conversation is read past
+/// ([`ReadPlace`]): that one stays unread, in the list of notices and on the badge, and no item is named
+/// or counted for it.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -3808,8 +3822,8 @@ pub struct SlotFace {
 pub struct SlotUnread {
     pub items: Vec<SlotUnreadItem>,
 }
-/// One item with unread notices: the program and item they name (from an
-/// attribution change), that item's title, how many are unread and when the newest was posted.
+/// One item with notices that show as new: the program and item they name (from an
+/// attribution change), that item's title, how many of them there are and when the newest was posted.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]

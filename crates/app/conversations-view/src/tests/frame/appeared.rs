@@ -1,6 +1,6 @@
 use super::super::threads::list_shows;
 use super::*;
-use view::methods::{PartRead, ReadPart, TellShown, WatchReadParts};
+use view::methods::{FrameTell, PartRead, ReadPart, Spans, TellShown, Unseen, WatchReadParts};
 
 fn with_replies() -> Talk {
     let talk = one_reply_under_2();
@@ -36,6 +36,11 @@ fn messages_wait_for_their_own_appearance_and_only_advance_their_part() {
         assert_eq!(reports.len(), 1);
         assert_eq!(reports[0].read_to, 3);
         assert!(reports[0].threads.is_empty());
+        let above = Unseen {
+            timeline: Spans::of(1, 2),
+            ..Unseen::default()
+        };
+        assert_eq!(reports[0].unseen, above, "nobody looked at the rows above");
         assert!(cx.find("chat-shown-m3").is_none());
         cx.update(&view, |chat, _, cx| {
             chat.toggle_thread(InThread::under(2), cx)
@@ -46,6 +51,10 @@ fn messages_wait_for_their_own_appearance_and_only_advance_their_part() {
         let reports = cx.host().requests::<TellShown>();
         let seen = reports.last().unwrap();
         assert_eq!(seen.threads, [(2, 4)]);
+        assert!(
+            seen.unseen.is_empty(),
+            "none stands before it in its thread"
+        );
         assert_eq!(seen.read_to, 0);
         assert_eq!(seen.since, 0);
         assert_eq!(seen.conversation, path);
@@ -56,7 +65,54 @@ fn messages_wait_for_their_own_appearance_and_only_advance_their_part() {
         cx.run_until_parked();
         appeared(&mut cx, 6);
         let reports = cx.host().requests::<TellShown>();
-        assert_eq!(reports.last().unwrap().threads, [(2, 6)]);
+        let seen = reports.last().unwrap();
+        assert_eq!(seen.threads, [(2, 6)]);
+        let told_before_it_was_hidden = [(2, Spans::of(3, 4))];
+        assert_eq!(
+            seen.unseen.threads, told_before_it_was_hidden,
+            "and the message between the two is another thread's"
+        );
+    }
+}
+
+#[test]
+fn a_reader_who_goes_back_up_says_so_of_each_row_while_a_notice_of_one_is_unread() {
+    for phone in [false, true] {
+        let (mut cx, _view, _) = open_on(with_replies(), |cx| {
+            let _ = cx.host().stream::<WatchReadParts>();
+        });
+        cx.simulate_touch(phone);
+        threaded(&mut cx);
+        beside_the_thread(&mut cx, None);
+        appeared(&mut cx, 3);
+        let told = |cx: &TestAppContext| {
+            let embedder = cx.host().requests::<FrameTell>();
+            let reports = cx.host().requests::<TellShown>();
+            (reports.len(), embedder.len())
+        };
+        let (at_the_foot, embedder_told) = told(&cx);
+        let unread = |cx: &mut TestAppContext, unseen_notices| {
+            let timeline = PartRead {
+                read_to: Some(3),
+                unseen_notices,
+                ..PartRead::default()
+            };
+            let parts = cx.host().stream::<WatchReadParts>();
+            parts.send(vec![timeline, PartRead::default(), PartRead::default()]);
+            cx.run_until_parked();
+        };
+        unread(&mut cx, 0);
+        assert!(cx.find("chat-shown-m1").is_none(), "no notice waits for it");
+        unread(&mut cx, 1);
+        assert!(cx.find("chat-shown-m3").is_none(), "it was seen");
+        appeared(&mut cx, 1);
+        let report = cx.host().requests::<TellShown>().pop().unwrap();
+        assert_eq!(report.read_to, 3);
+        assert_eq!(report.unseen.timeline, Spans::of(2, 2));
+        let both = (at_the_foot + 1, embedder_told);
+        assert_eq!(told(&cx), both, "how far the room is read did not move");
+        assert!(cx.find("chat-shown-m2").is_some());
+        assert!(cx.find("chat-shown-m1").is_none());
     }
 }
 
@@ -400,6 +456,8 @@ fn a_whole_room_needs_the_last_row_in_view_at_the_foot() {
     tail(&mut cx, true);
     assert_eq!(cx.host().requests::<TellShown>().len(), 1);
     appeared(&mut cx, 3);
-    let reports = cx.host().requests::<TellShown>();
-    assert_eq!(reports.last().unwrap().threads, [(2, 4)]);
+    let report = cx.host().requests::<TellShown>().pop().unwrap();
+    assert_eq!(report.threads, [(2, 4)]);
+    let never_on_the_screen = [(2, Spans::of(3, 4))];
+    assert_eq!(report.unseen.threads, never_on_the_screen);
 }
