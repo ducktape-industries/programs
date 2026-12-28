@@ -1,8 +1,7 @@
 //! Words at their whole width (`Given::full_width`), under a finger and a pointer alike: the reader's
-//! own words alone have a ground, with their time beside it, or under it where they need that room;
-//! anyone else's stand bare under a face and a name, a figure between two rules, and what opens in a
-//! line. Two that stand bare one under the other are parted by a line. Under a finger the reader's own
-//! stand at the right; under a pointer they begin at the edge everyone's do, where the eye runs down.
+//! own words alone have a ground, at the right with their time at its left, or under it where they
+//! need that room; anyone else's stand bare under a face and a name, a figure between two rules, and
+//! what opens in a line. Two that stand bare one under the other are parted by a line.
 use fence_view::Stance;
 use view::design::{Face, Ladder, space};
 use view::prelude::*;
@@ -123,18 +122,6 @@ pub(super) fn edge_or(chat: &Conversation, pane: Pane, beside_faces: Rems) -> Re
     }
 }
 
-/// Where the reader's own message begins in what holds it.
-pub(super) fn own_at_the_right(ladder: &Ladder) -> bool {
-    ladder.touch
-}
-
-pub(super) fn at_their_edge<E: Styled>(own: E, ladder: &Ladder) -> E {
-    match own_at_the_right(ladder) {
-        true => own.items_end(),
-        false => own.items_start(),
-    }
-}
-
 pub(super) fn aside(theme: &Theme, ladder: &Ladder) -> Div {
     div()
         .max_w_full()
@@ -143,7 +130,7 @@ pub(super) fn aside(theme: &Theme, ladder: &Ladder) -> Div {
         .flex()
         .flex_wrap()
         .items_center()
-        .when(own_at_the_right(ladder), Styled::justify_end)
+        .justify_end()
         .gap(space::XS)
         .text_type(ladder.caption)
         .text_color(theme.muted)
@@ -257,30 +244,34 @@ pub(super) fn own(
                 };
                 let sending = sending.take_if(|_| last_words == Some(at));
                 let words = boxed(id, run, theme).children(sending.map(in_the_lower_edge));
-                beside_or_else_under(words, aside.take(), ladder)
+                beside_or_else_under(words, aside.take())
             }
             Part::File => {
                 let files = run.into_iter().map(|file| div().max_w_full().child(file));
-                let column = div().w_full().flex().flex_col();
-                at_their_edge(column, ladder).children(files)
+                let at_the_right = div().w_full().flex().flex_col().items_end();
+                at_the_right.children(files)
             }
             Part::Over | Part::Figure | Part::Thing | Part::Mark => {
                 div().w_full().min_w_0().flex().flex_col().children(run)
             }
         })
         .collect();
-    at_their_edge(div().w_full().flex().flex_col(), ladder)
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .items_end()
         .gap(space::SM)
         .children(over_the_things)
         .children(runs)
         .children(marks)
 }
 
-fn beside_or_else_under(words: Stateful<Div>, aside: Option<Div>, ladder: &Ladder) -> Div {
+fn beside_or_else_under(words: Stateful<Div>, aside: Option<Div>) -> Div {
     div()
         .w_full()
         .flex()
-        .when(own_at_the_right(ladder), Styled::flex_row_reverse)
+        .flex_row_reverse()
         .flex_wrap()
         .items_end()
         .gap_x(space::SM)

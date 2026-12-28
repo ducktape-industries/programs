@@ -855,11 +855,10 @@ supplies among them too (`full::inset`); the hover's actions, the arrows' cells 
 as they were:
 
 - A ground means one thing: the reader's own, their words and the field they write in. Their words stand
-  in a soft box under no face and no name, on a phone at the right. On a desktop they begin where everyone
-  else's do (`full::own_at_the_right`): a question and its answer are read down one edge, not across a pane
-  from one side to the other. They take the width there is, so a line of
-  theirs wraps only where the pane ends: their time, and in debug mode their block, stand past the box
-  where the line has room left for both, and on the next one, at the box's edge, where it
+  in a soft box at the right, on a phone and on a desktop, under no face and no name: the side they stand at
+  says whose they are before a word is read. They take the width there is, so a line of
+  theirs wraps only where the pane ends: their time, and in debug mode their block, stand at the left of the
+  box where the line has room left for both, and on the next one, at the box's edge, where it
   has none. The layout says which (`full::beside_or_else_under`: a row that wraps, the words first).
   A post on its way has that room already, as wide as the newest time and block that landed
   (`full::room_for_the_time_it_lands_with`), so it stands still as it lands. What they hand

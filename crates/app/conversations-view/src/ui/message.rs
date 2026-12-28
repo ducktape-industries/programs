@@ -397,8 +397,7 @@ pub fn card(
             let line = full::own(chat, &message, said, aside, (theme, ladder));
             let opens = took.then(|| taken(took, head, (FULL_OWN_TAKES, UNDER_HEAD), div()));
             let unsent = full::unsent(chat, &message, cx, theme, ladder);
-            let words = full::at_their_edge(words, ladder);
-            let words = words.children(opens).child(line);
+            let words = words.items_end().children(opens).child(line);
             let margin = gutter.map(|mark| full::margin(&id, mark, ladder));
             (None, margin, words.children(unsent))
         }

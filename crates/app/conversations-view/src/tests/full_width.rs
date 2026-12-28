@@ -1,5 +1,5 @@
-//! Words at their whole width (`Given::full_width`): the reader's own in a box, anyone else's under a small
-//! name, what is under way in one line over the field, and off, every message as it stood before.
+//! Words at their whole width (`Given::full_width`): the reader's own in a box at the right, anyone else's
+//! under a small name, what is under way in one line over the field, and off, every message as it stood before.
 use super::frame::{hosted_row, rows_answered};
 use super::linked::{NOW, Works, ada_the_agent, bound, linking, says, standing, task};
 use super::*;
@@ -846,8 +846,7 @@ fn a_shut_message_of_paragraphs_ends_under_a_whole_line() {
 fn has_the_whole_width(cx: &TestAppContext, node: &Node, key: &str) -> bool {
     let style = |node: &Node| node.style().map(|id| &cx.styles()[id]);
     let whole = Some(view::relative(1.).into());
-    let hugs = style(node).and_then(|style| style.align_items);
-    let hugs = matches!(hugs, Some(AlignItems::FlexEnd | AlignItems::FlexStart));
+    let hugs = style(node).and_then(|style| style.align_items) == Some(AlignItems::FlexEnd);
     let within = node.children().iter().find(|child| holds(child, key));
     within.is_none_or(|child| {
         let is_whole = style(child).is_some_and(|style| style.size.width == whole);
@@ -987,7 +986,7 @@ fn a_links_card_is_as_wide_as_a_links_preview_and_as_a_reading_column_once_open(
         for (card, is_own) in [(written, false), (told, false), (own, true)] {
             let stands = |widest: view::Rems| Stands {
                 whole_up_to: Some(widest.into()),
-                ends_at_the_right: is_own && full_width && touch,
+                ends_at_the_right: is_own && full_width,
             };
             assert_eq!(card_stands(&cx, &card), stands(design::widths::DETAIL));
             cx.simulate_click(&format!("{card}-unfold"));

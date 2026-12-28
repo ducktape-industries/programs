@@ -1,6 +1,6 @@
-//! The reader's own words take the width there is: the time, and in debug mode the block, stand beside
-//! their box where the line has room left for them, and under it where it has none. Under a finger the box
-//! ends at the right edge, under a pointer it begins at the left one.
+//! The reader's own words take the width there is and end at the right edge, on a phone and on a desktop
+//! alike: the time, and in debug mode the block, stand at the left of their box where the line has room
+//! left for them, and under it where it has none.
 use super::debug::debug;
 use super::full_width::{at_a_desk, drawn, page_wide};
 use super::linked::{NOW, Works};
@@ -63,18 +63,11 @@ fn own_words_wrap_only_where_the_pane_ends_and_the_time_takes_what_they_leave() 
                 place("height"),
             )
         };
-        let (wide, time, block) = own(1000.);
+        let (wide, time, _) = own(1000.);
         assert!(wide.width() >= LAUGHS as f32 * LETTER, "on one line");
-        let last = block.unwrap_or(time);
-        let takes = match touch {
-            true => wide.left - time.left,
-            false => last.right - wide.right,
-        };
-        let said_beside = match touch {
-            true => time.right <= wide.left && wide.left > 500.,
-            false => wide.right <= time.left && wide.left < 500.,
-        };
-        assert!(said_beside, "touch {touch}: {time:?} {wide:?}");
+        let is_beside = time.right <= wide.left && wide.left > 500.;
+        assert!(is_beside, "touch {touch}: {time:?} {wide:?}");
+        let takes = wide.left - time.left;
         let (narrowest, ..) = own(120.);
         let edges = 120. - narrowest.width();
         let mut stood = [false, false];
@@ -86,13 +79,8 @@ fn own_words_wrap_only_where_the_pane_ends_and_the_time_takes_what_they_leave() 
             stood[usize::from(fits)] = true;
             assert_eq!(block.is_some(), in_debug && !touch);
             for aside in [Some(time), block].into_iter().flatten() {
-                let on_their_line = aside.top < words.bottom;
-                let (is_past_them, is_at_their_edge) = match touch {
-                    true => (aside.right <= words.left, aside.right <= words.right),
-                    false => (words.right <= aside.left, words.left <= aside.left),
-                };
-                let is_beside = on_their_line && is_past_them;
-                let is_under = !on_their_line && is_at_their_edge;
+                let is_beside = aside.right <= words.left && aside.top < words.bottom;
+                let is_under = aside.top >= words.bottom && aside.right <= words.right;
                 assert_eq!(
                     (is_beside, is_under),
                     (fits, !fits),

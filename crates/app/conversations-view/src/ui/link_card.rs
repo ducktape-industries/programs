@@ -28,9 +28,8 @@ pub(crate) fn cards(
             let id = format!("chat-message-{}-link-{at}", message.id);
             if let Some(page) = chat.web_page(message.seq, link) {
                 let is_own = super::full::is_own(chat, message);
-                let at_the_right = is_own && super::full::own_at_the_right(ladder);
                 let card = web_card(chat, id, link, page, cx, theme, ladder);
-                return Some(card.when(at_the_right, Styled::ml_auto).into_any_element());
+                return Some(card.when(is_own, Styled::ml_auto).into_any_element());
             }
             let shown = chat.link_shown(link).filter(|_| !embeds)?;
             Some(card(id, last_part(link), shown, theme, ladder))
