@@ -646,7 +646,8 @@ is read"), or its first parents where its commits have no places yet; the two pa
 first parent holds fewer commits than another. Neither walk goes on into the
 history both sides share, also when the source has merged the target in. A source that is its own base has landed, and
 is refused as not advancing the target. Several bases, as a branch has that both stands on another and took
-the target in, are merged into one first, a level deep (gitcore's `merge::Base`). From that base, gitcore's 3-way merge takes
+the target in, are merged into one first, and so are the older ones they share, all the way down, as git does
+(gitcore's `merge::Base`; the commits it reads count toward `log_walk` together). From that base, gitcore's 3-way merge takes
 each path changed on one side from that side and merges a file changed on both line by line, held to
 `merge_cost` per file. What both sides changed alike is taken once, wherever each
 side's diff to the base placed it (gitcore's README). Edits of the two sides that overlap or

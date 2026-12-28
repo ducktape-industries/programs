@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use gitcore::walk::{commits, is_ancestor, merge_bases, squash_bases};
-use gitcore::{Hash, Oid};
+use gitcore::{Hash, Link, Objects, Oid};
 use program::{ExecCtx, MockHost};
 
 use super::{Reads, Shortened};
@@ -347,7 +347,7 @@ struct Told {
     compared: Vec<Option<Apart>>,
     only_in_the_first: BTreeSet<Oid>,
     held_by_both: Vec<Oid>,
-    under_those: Vec<Vec<Oid>>,
+    under_those: BTreeSet<Vec<Oid>>,
     brought: Vec<Vec<u8>>,
     met_on_the_third: Vec<(Oid, bool)>,
 }
@@ -357,6 +357,28 @@ fn squashed_from(host: &MockHost, one: Oid, other: Oid) -> Vec<Oid> {
     let store = ObjectStore::new(&ctx);
     let merge = ThroughSquashes::between(store, &[one], &[other], WALK).unwrap();
     squash_bases(&merge, &one, &other, WALK).unwrap()
+}
+
+fn older_ones_their_merge_starts_from(
+    history: &ThroughSquashes<'_>,
+    these: &[Oid],
+) -> BTreeSet<Vec<Oid>> {
+    let by_age = |id: &Oid| match history.link(id).unwrap() {
+        Some(Link::Commit(commit)) => (commit.time, *id),
+        other => panic!("{other:?}"),
+    };
+    let mut under = BTreeSet::new();
+    let mut left = vec![these.to_vec()];
+    while let Some(mut these) = left.pop() {
+        these.sort_by_key(by_age);
+        for (before, id) in these.iter().enumerate().skip(1) {
+            let shared = merge_bases(history, &these[..before], id, WALK).unwrap();
+            if under.insert(shared.clone()) {
+                left.push(shared);
+            }
+        }
+    }
+    under
 }
 
 fn told(host: &MockHost, [one, other, third]: [Oid; 3]) -> Told {
@@ -369,9 +391,7 @@ fn told(host: &MockHost, [one, other, third]: [Oid; 3]) -> Told {
     let only = commits(&git, &[one], &[other], WALK).unwrap();
     let merge = ThroughSquashes::between(store.clone(), &[one], &[other], WALK).unwrap();
     let held_by_both = merge_bases(&merge, &[one], &other, WALK).unwrap();
-    let under_those = (held_by_both.windows(2))
-        .map(|two| merge_bases(&merge, &two[..1], &two[1], WALK).unwrap())
-        .collect();
+    let under_those = older_ones_their_merge_starts_from(&merge, &held_by_both);
     let brought = merge.brought(one, other, WALK).unwrap();
     let three = ThroughSquashes::between(store, &[one, other], &[third], WALK).unwrap();
     let met = merge_bases(&three, &[one], &other, WALK).unwrap();

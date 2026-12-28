@@ -9,6 +9,7 @@ const MAIN: &str = "refs/heads/main";
 const LOWER: &str = "refs/heads/lower";
 const UPPER: &str = "refs/heads/upper";
 const RELEASE: &str = "refs/heads/release";
+const BESIDE: &str = "refs/heads/beside";
 
 const LOW: &[u8] = b"1\nlow\n3\n";
 const LOW_UP: &[u8] = b"1\nlow up\n3\n";
@@ -109,8 +110,27 @@ fn rebase(sandbox: &MemorySandbox, branch: &str) {
     act(sandbox, OWNER, &close).unwrap();
 }
 
+fn head(sandbox: &MemorySandbox, branch: &str) -> Oid {
+    Oid::from_hex(Hash::Sha1, at(sandbox, branch).as_bytes()).unwrap()
+}
+
+fn goes_on(
+    sandbox: &MemorySandbox,
+    store: &mut MemoryObjects,
+    branch: &str,
+    takes_in: &[Oid],
+    files: Files,
+) {
+    let stood = head(sandbox, branch);
+    let next = file_commit(store, &[&[stood][..], takes_in].concat(), 6, files);
+    let mut brought = all_ids(store);
+    brought.retain(|id| !holds(sandbox, *id));
+    let pack = pack_of(store, &brought);
+    push(sandbox, OWNER, "project", &[(stood, next, branch)], &pack).unwrap();
+}
+
 fn tree_at(sandbox: &MemorySandbox, branch: &str) -> Oid {
-    let head = Oid::from_hex(Hash::Sha1, at(sandbox, branch).as_bytes()).unwrap();
+    let head = head(sandbox, branch);
     let blob = sandbox.reads(1).blob_get(forge::blob_id_of(&head)).unwrap();
     Commit::parse(&blob.body, Hash::Sha1).unwrap().tree
 }
@@ -200,13 +220,8 @@ fn a_commit_two_squashes_alone_name_counts_for_nothing_before_it_goes_too() {
         let sandbox = founded_with(&stack.store, &branches);
         land(&sandbox, LOWER, RELEASE);
         land(&sandbox, LOWER, MAIN);
-        let landed = Oid::from_hex(Hash::Sha1, at(&sandbox, MAIN).as_bytes()).unwrap();
         let edited: Files = &[("a", b"1\nlow main\n3\n"), ("b", b"main\n")];
-        let edited = file_commit(&mut stack.store, &[landed], 6, edited);
-        let mut brought = all_ids(&stack.store);
-        brought.retain(|id| !holds(&sandbox, *id));
-        let pack = pack_of(&stack.store, &brought);
-        push(&sandbox, OWNER, "project", &[(landed, edited, MAIN)], &pack).unwrap();
+        goes_on(&sandbox, &mut stack.store, MAIN, &[], edited);
         delete(&sandbox, LOWER);
         if lets_go {
             come_to_rest(&sandbox);
@@ -216,4 +231,53 @@ fn a_commit_two_squashes_alone_name_counts_for_nothing_before_it_goes_too() {
     });
     assert!(refusals[0].contains("both-changed"), "{refusals:?}");
     assert_eq!(refusals[0], refusals[1]);
+}
+
+fn on_one_and_on_main_as_it_was(lower_at: i64) -> Stack {
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let root = file_commit(&mut store, &[], 1, &[("a", b"1\n")]);
+    let main = file_commit(&mut store, &[root], 2, &[("a", b"2\n")]);
+    let own: Files = &[("a", b"1\n"), ("low", b"low\n")];
+    let lower = file_commit(&mut store, &[root], lower_at, own);
+    let both: Files = &[("a", b"2\n"), ("low", b"low\n")];
+    let upper = file_commit(&mut store, &[lower, main], lower_at + 1, both);
+    Stack {
+        store,
+        main,
+        lower,
+        upper,
+    }
+}
+
+#[test]
+fn a_change_that_took_main_in_twice_lands_after_one_made_from_it_landed() {
+    let lower_has_the_lower_id = |stack: &Stack| stack.lower < stack.main;
+    let mut stacks = (3..).map(on_one_and_on_main_as_it_was);
+    let mut stack = stacks.find(lower_has_the_lower_id).unwrap();
+    let beside: Files = &[("a", b"2\n"), ("beside", b"\n"), ("low", b"low\n")];
+    let beside = file_commit(&mut stack.store, &[stack.upper], 5, beside);
+    let branches = [
+        (MAIN, stack.main),
+        (LOWER, stack.lower),
+        (UPPER, stack.upper),
+        (BESIDE, beside),
+    ];
+    let sandbox = founded_with(&stack.store, &branches);
+    land(&sandbox, LOWER, MAIN);
+    let edited: Files = &[("a", b"3\n"), ("low", b"low\n")];
+    goes_on(&sandbox, &mut stack.store, MAIN, &[], edited);
+    let took_main_in: Files = &[("a", b"3\n"), ("low", b"low\n"), ("up", b"up\n")];
+    let main = head(&sandbox, MAIN);
+    goes_on(&sandbox, &mut stack.store, UPPER, &[main], took_main_in);
+    land(&sandbox, BESIDE, MAIN);
+    let edited: Files = &[("a", b"4\n"), ("beside", b"\n"), ("low", b"low\n")];
+    goes_on(&sandbox, &mut stack.store, MAIN, &[], edited);
+    land(&sandbox, UPPER, MAIN);
+    let files: Files = &[
+        ("a", b"4\n"),
+        ("beside", b"\n"),
+        ("low", b"low\n"),
+        ("up", b"up\n"),
+    ];
+    assert_eq!(tree_at(&sandbox, MAIN), tree_with(&mut stack.store, files));
 }
