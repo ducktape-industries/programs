@@ -50,8 +50,9 @@ it and is told which login it is. Every step is an op or a query that an agent, 
 Models screen send alike. `Ways` (`WaysIn` in a reader's language) and `WaysHanded` list what each
 provider offers, with `plan` telling a login from a key.
 
-A node model runs on holds the account. On a network founded without an AI account that is none yet, so a
-computer's owner starts model there first; until then the refusal of `OpenSignIn` or `AddKey` says this op:
+A node model runs on holds the account: a founding starts model on the founder's computer, and halo's
+`SlotsOf` lists every node it runs on. For any other node `OpenSignIn` and `AddKey` are refused, saying
+how its owner starts model there:
 
 ```
 ducktape query halo '{"nodes_of": {"owner": 15, "after": null, "limit": null}}'
