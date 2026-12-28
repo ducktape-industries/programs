@@ -1,0 +1,19 @@
+[package]
+name = "promises-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+conversations-contract = { path = "../../conversations/contract" }
+ducklink = { workspace = true }
+program = { path = "../../../sdk/program" }
+# why a count was refused, as the scheduler tells it
+scheduler-contract = { path = "../../../system/scheduler/contract" }
+store = { path = "../../../sdk/store" }
+subscriptions-contract = { path = "../../subscriptions/contract" }
+
+[dev-dependencies]
+describe = { path = "../../../sdk/describe" }

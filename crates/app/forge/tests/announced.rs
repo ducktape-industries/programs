@@ -181,7 +181,7 @@ fn each_event_is_announced_at_its_own_path_saying_whether_it_ends_or_asks() {
     act(&sandbox, OWNER, &close).unwrap();
     let said = sandbox.announced();
     let kinds: Vec<&str> = said.iter().map(|it| it.kind.as_str()).collect();
-    assert_eq!(kinds, ["moved", "moved", "opened", "checked", "closed"]);
+    assert_eq!(kinds, ["moved", "moved", "opened", "failed", "closed"]);
     let main = path(&["project", "ref", "refs", "heads", "main"]);
     assert_eq!(said[0].addresses, std::slice::from_ref(&main));
     let change = path(&["project", "change", "1"]);

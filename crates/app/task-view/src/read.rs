@@ -522,6 +522,12 @@ pub(crate) async fn read_head(host: Host, task: u32) -> Result<Option<Head>, Err
     let waits = every_wait(&host, std::slice::from_ref(&row)).await?;
     let way = host.query(::task_contract::ask::Stages { task }).await?;
     let way = way.and_then(|way| way.read()).unwrap_or_default();
+    let kept = host.query_all(|page| ::task_contract::ask::KeptOpen {
+        tasks: vec![task],
+        page,
+    });
+    let kept = kept.await?.into_iter().next();
+    let kept = kept.and_then(|(_, kept)| kept.read());
     Ok(Some(Head {
         id: row.id,
         title: row.title,
@@ -539,6 +545,7 @@ pub(crate) async fn read_head(host: Host, task: u32) -> Result<Option<Head>, Err
         updated: row.updated.time,
         finished: row.finished.map(|stamp| stamp.time),
         waits: waits.into_iter().map(|(_, wait)| wait).collect(),
+        open_until: kept.map(|kept| kept.until),
         stage: way.at,
         stages: way.all.into_iter().map(StageRow::from).collect(),
     }))

@@ -118,6 +118,17 @@
       }
     ],
     [
+      "(u32, Open<KeptOpen>)",
+      {
+        "tuple": {
+          "elements": [
+            "u32",
+            "Open<KeptOpen>"
+          ]
+        }
+      }
+    ],
+    [
       "(u32, Open<Recommendation>)",
       {
         "tuple": {
@@ -802,6 +813,25 @@
               [
                 "level",
                 "Level"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "KeptOpen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "until",
+                "String"
+              ],
+              [
+                "at",
+                "Stamp"
               ]
             ]
           }
@@ -1504,6 +1534,11 @@
               32,
               "Answer",
               "Op__Answer"
+            ],
+            [
+              33,
+              "KeepOpen",
+              "Op__KeepOpen"
             ]
           ]
         }
@@ -1638,6 +1673,25 @@
               [
                 "conversation",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__KeepOpen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "until",
+                "Option<String>"
               ]
             ]
           }
@@ -2074,6 +2128,19 @@
     ],
     [
       "Open<Glance>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<KeptOpen>",
       {
         "sequence": {
           "elements": "u8",
@@ -2948,6 +3015,29 @@
               [
                 "items",
                 "Vec<(Vec<String>, Option<String>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(u32, Open<KeptOpen>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(u32, Open<KeptOpen>)>"
               ],
               [
                 "next",
@@ -4830,6 +4920,11 @@
               41,
               "Asks",
               "Query__Asks"
+            ],
+            [
+              42,
+              "KeptOpen",
+              "Query__KeptOpen"
             ]
           ]
         }
@@ -5020,6 +5115,25 @@
               [
                 "account",
                 "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__KeptOpen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tasks",
+                "Vec<u32>"
               ],
               [
                 "page",
@@ -5768,6 +5882,11 @@
               32,
               "Asks",
               "Reply__Asks"
+            ],
+            [
+              33,
+              "KeptOpen",
+              "Reply__KeptOpen"
             ]
           ]
         }
@@ -5888,6 +6007,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Hearing>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__KeptOpen",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(u32, Open<KeptOpen>)>"
             ]
           }
         }
@@ -6599,6 +6730,10 @@
                 "Recommendation"
               ],
               [
+                "ko/",
+                "KeptOpen"
+              ],
+              [
                 "sh/",
                 "()"
               ],
@@ -6884,6 +7019,19 @@
       {
         "sequence": {
           "elements": "(Vec<String>, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u32, Open<KeptOpen>)>",
+      {
+        "sequence": {
+          "elements": "(u32, Open<KeptOpen>)",
           "length_range": {
             "end": 4294967295,
             "start": 0

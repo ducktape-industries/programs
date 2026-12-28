@@ -311,6 +311,10 @@ pub(crate) fn set_status_at(
     let was = task.status;
     let was_finished = was.is_finished();
     let finishes = status.is_finished();
+    let ends_now = finishes & !was_finished;
+    if ends_now {
+        crate::kept_open::may_finish(ctx, id)?;
+    }
     unfile(ctx, was, id)?;
     file(ctx, status, id)?;
     task.status = status;
@@ -478,7 +482,11 @@ pub(crate) fn unlink(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Erro
     Ok(())
 }
 
-fn will_end(ctx: &QueryCtx, link: &str, awaited: Option<AccountNumber>) -> Result<(), Error> {
+pub(crate) fn will_end(
+    ctx: &QueryCtx,
+    link: &str,
+    awaited: Option<AccountNumber>,
+) -> Result<(), Error> {
     let ends = ends(ctx, link)?;
     if ends.is_empty() {
         return Err(invalid(format!(

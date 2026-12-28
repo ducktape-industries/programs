@@ -2057,6 +2057,7 @@ pub(crate) fn set_manager(
         )));
     }
     *current = manager;
+    crate::announced::handed_over(ctx, &account, &named);
     save(ctx, account)?;
     MANAGED.remove(ctx, &(was, number));
     MANAGED.insert(ctx, &(manager, number));

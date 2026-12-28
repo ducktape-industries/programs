@@ -76,6 +76,8 @@ pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("w/");
 // and change, so a check on it is announced as related to the change, and another change that lands
 // with it while this one is open is not said to have landed it.
 pub const HEADED: Set<(String, String, u64)> = Set::new("headed/");
+// The open changes forge last announced as approved.
+pub const APPROVED: Set<(String, u64)> = Set::new("approved/");
 // How many notices forge posted in its changes' conversations, which names each one's id.
 pub const NOTICES: Item<u64> = Item::new("notices");
 // Every status a reporter gave a commit: by repository, commit, reporter and context.

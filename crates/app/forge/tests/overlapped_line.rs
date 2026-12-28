@@ -395,7 +395,7 @@ fn a_status_required_from_now_on_has_the_whole_line_tested_again() {
 
 fn checks_said(rig: &Rig, commit: &str) -> Vec<(bool, bool)> {
     let said = rig.sandbox.announced().into_iter();
-    said.filter(|said| said.kind == "checked")
+    said.filter(|said| ["passed", "failed", "errored"].contains(&said.kind.as_str()))
         .filter(|said| said.text.contains(commit))
         .map(|said| (said.settles, said.asks))
         .collect()

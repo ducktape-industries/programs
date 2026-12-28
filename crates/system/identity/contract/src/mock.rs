@@ -411,6 +411,13 @@ fn answer(
             })
         }
         Query::ActsFor { account, any_of } => Reply::ActsFor(acts_for(profiles, account, &any_of)),
+        Query::Standings { accounts } => {
+            let standing = |number| match profile_of(book, profiles, number)?.kind {
+                Kind::Program { standing, .. } => Some(standing),
+                Kind::User | Kind::System(_) | Kind::Foreign { .. } => Some(Standing::Active),
+            };
+            Reply::Standings(accounts.into_iter().map(standing).collect())
+        }
         Query::Operates { account } => Reply::Operates(moderated.operators.contains(&account)),
         Query::Operators { .. } => Reply::Operators(PageResponse {
             height: 0,

@@ -195,7 +195,9 @@ fn taken<'a>(text: &'a str, of: &str) -> Vec<&'a str> {
     let path = format!("{of}::");
     let mut items = Vec::new();
     for (at, _) in text.match_indices(&path) {
-        let within = text[..at].ends_with(|letter: char| letter.is_alphanumeric() || letter == '_');
+        let before = &text[..at];
+        let before = before.strip_suffix("::").unwrap_or(before);
+        let within = before.ends_with(|letter: char| letter.is_alphanumeric() || letter == '_');
         if within {
             continue;
         }
@@ -207,6 +209,12 @@ fn taken<'a>(text: &'a str, of: &str) -> Vec<&'a str> {
         }
     }
     items
+}
+
+#[test]
+fn a_module_that_shares_a_crates_name_is_no_such_crate() {
+    let text = "crate::pages::ROWS, my_pages::ROWS, ::pages::SHOWN; use pages::KEPT;";
+    assert_eq!(taken(text, "pages"), ["SHOWN", "KEPT"]);
 }
 
 #[test]

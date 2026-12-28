@@ -6,6 +6,7 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::open::Open;
 use abi::{carrier, kernel};
 
+use crate::announced::telling_who_stops;
 use crate::devices::{device, devices_of, publish, retire};
 use crate::rules::{
     ACCOUNTS, FOUNDER, MANAGED, NAMES, OF_FOREIGN, OF_PROGRAM, STATUSES, account, add_key,
@@ -101,9 +102,15 @@ impl Program for Identity {
                 look,
                 picture,
             } => set_look(ctx, account, look, picture),
-            Op::Suspend { account } => suspend(ctx, account),
-            Op::Resume { account } => resume(ctx, account),
-            Op::Revoke { account } => revoke(ctx, account),
+            Op::Suspend { account } => {
+                telling_who_stops(ctx, vec![account], || suspend(ctx, account))
+            }
+            Op::Resume { account } => {
+                telling_who_stops(ctx, vec![account], || resume(ctx, account))
+            }
+            Op::Revoke { account } => {
+                telling_who_stops(ctx, vec![account], || revoke(ctx, account))
+            }
             Op::SetOwnership { account, ownership } => set_ownership(ctx, account, ownership),
             Op::AnswerParty {
                 account,
@@ -114,7 +121,9 @@ impl Program for Identity {
             Op::SetScript { account, script } => set_script(ctx, account, script),
             Op::SetManager { account, manager } => set_manager(ctx, account, manager),
             Op::SetStatus { account, text } => set_status(ctx, account, text),
-            Op::RevokeMany { accounts } => revoke_many(ctx, accounts),
+            Op::RevokeMany { accounts } => {
+                telling_who_stops(ctx, accounts.clone(), || revoke_many(ctx, accounts))
+            }
             Op::AddReaderKey {
                 account,
                 scheme,

@@ -139,6 +139,10 @@ id = "ducktape-industries/task"
 code = "task.wasm"
 
 [[programs]]
+id = "ducktape-industries/promises"
+code = "promises.wasm"
+
+[[programs]]
 id = "ducktape-industries/quickchat"
 code = "quickchat.wasm"
 

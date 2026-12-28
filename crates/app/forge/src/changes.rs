@@ -969,6 +969,7 @@ fn goes_into(ctx: &ExecCtx, repo: &str, mut change: Change, into: &[u8]) -> Resu
     check_endpoints(&change.into, &change.from)?;
     touched(&mut change, &env);
     save_change(ctx, repo, &change)?;
+    crate::approval::judge_apart(ctx, repo, &change);
     Ok(OpReply::Change {
         height: env.height,
         n: change.n,

@@ -43,6 +43,7 @@ ownership = { path = "../../system/ownership", optional = true }
 pages = { path = "../../app/pages", optional = true }
 profile = { path = "../../app/profile", optional = true }
 programs = { path = "../../system/programs", optional = true }
+promises = { path = "../../app/promises", optional = true }
 push = { path = "../../app/push", optional = true }
 quickchat = { path = "../../app/quickchat", optional = true }
 rank = { path = "../../halo-extension-rank/chain", optional = true }

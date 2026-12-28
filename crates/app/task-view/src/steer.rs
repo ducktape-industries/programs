@@ -110,10 +110,12 @@ fn acts_on(view: &Tasks, task: &Head) -> Vec<Act> {
     };
     let is_over = matches!(task.status, Word::Done | Word::Cancelled);
     let typed = [Some(RENAME), brief, Some(ADD_LINK)].into_iter().flatten();
+    let finishes = |act: &Act| matches!(act.does, Does::Sets(Word::Done | Word::Cancelled));
     (first.iter().copied())
         .chain(typed)
         .chain(card)
         .chain((!is_over).then_some(CANCEL))
+        .filter(|act| task.open_until.is_none() || !finishes(act))
         .collect()
 }
 

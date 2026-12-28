@@ -137,6 +137,22 @@ pub(crate) fn answer() -> Op {
     }
 }
 
+pub(crate) fn keep_open() -> Op {
+    Op::KeepOpen {
+        task: 1638,
+        until: Some(
+            "duck://example-0a1b2c3d/@ducktape-industries/forge/programs/change/2400".into(),
+        ),
+    }
+}
+
+pub(crate) fn kept_open() -> Query {
+    Query::KeptOpen {
+        tasks: vec![1638],
+        page: first_page(),
+    }
+}
+
 pub(crate) fn recommendations() -> Query {
     Query::Recommendations {
         tasks: vec![1638],

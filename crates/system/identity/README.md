@@ -559,6 +559,20 @@ a listener does stops or undoes the account. An agent, a program's own account, 
 another network's account and a key added are not announced, nor is an account of the founding,
 which is made before any program could listen; and where no program fills the role, nothing is.
 
+It hears too that an account stops, so that what waits on it can go to another. As `Suspend`,
+`Resume`, `Revoke` or `RevokeMany` moves how an account stands (`Standings`), identity announces it at
+the account's own address in the same way, of kind `suspended`, `resumed` or `revoked`
+(`Standing::kind`), with `StandingMoved { account, now }` as its event and whoever sent the op as its
+cause, or nobody for the validators' vote. An op that moves nothing announces nothing: an agent its
+manager resumes while the network still suspends it, an account revoked twice. An account the
+network suspends stops every account it manages, however many, and only its own standing is
+announced: whoever has to hear that an agent stopped listens at the agent and at each account above
+it (`Profile` names its manager), and asks `Standings` when any of them is heard of. Who stands above
+it moves with `SetManager`, so that is announced there too, of kind `handed-over`
+(`HANDED_OVER_KIND`) with `HandedOver { account, manager }` as its event and whoever sent the op as its
+cause: whoever listens asks `Profile` again and listens above the new manager. A node's account, which
+halo stops as its node leaves, is not announced.
+
 ## Link previews
 
 `LinkPreviews { paths, page }` answers the link_previews contract (`store::labels`): an account's

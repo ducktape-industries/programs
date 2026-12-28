@@ -440,6 +440,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             crate::line::set_depth(ctx, &repo, depth).map(|()| None)
         }
         Op::DropWatch => return crate::watchers::drop_kept(ctx).map(|()| None),
+        Op::TellApproval { repo, n } => crate::approval::tell(ctx, &repo, n).map(|()| None),
         Op::Create { repo, hash } => create(ctx, actor, &repo, hash).map(|()| None),
         Op::Configure { repo, settings } => configure(ctx, &repo, settings).map(|()| None),
         Op::SettingsEdit {

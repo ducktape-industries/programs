@@ -1,10 +1,11 @@
 //! What identity announces: a person's account once, as it is made, with an invite or without, and
-//! no other account, no other key and no account refused.
+//! no other account, no other key and no account refused; each account that stops or acts again, as
+//! its own standing moves and only then; and each that another account comes to manage.
 use subscriptions_contract::Announced;
 
 use super::invites::{INVITE, used_by};
 use super::*;
-use crate::{USER_CREATED_KIND, UserCreated};
+use crate::{HANDED_OVER_KIND, HandedOver, StandingMoved, USER_CREATED_KIND, UserCreated};
 
 const LISTENER: &str = "acme/subscriptions";
 const CROSSPOND: &str = "crosspond";
@@ -130,4 +131,81 @@ fn an_account_is_made_all_the_same_where_nobody_hears() {
     let store = memory();
     assert_eq!(create(&store, ALICE, "Alice"), 1);
     assert_eq!(announced(&store), []);
+}
+
+fn stands(store: &MockHost, by: &[u8], op: Op) -> Vec<(u64, Standing, Option<u64>, String)> {
+    let told = heard(store, signed(store, by), op).into_iter();
+    let read = told.map(|told| {
+        let moved: StandingMoved = abi::decode(&told.event).unwrap();
+        assert_eq!(told.kind, moved.now.kind());
+        assert_eq!(told.addresses, [format!("identity/{}", moved.account)]);
+        (moved.account, moved.now, told.by, told.text)
+    });
+    read.collect()
+}
+
+#[test]
+fn an_account_that_stops_acts_again_or_is_revoked_is_announced_as_it_moves_and_only_then() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let agent = create_agent(&store, ALICE, "Scout");
+    let moved = |now, text: &str| vec![(agent, now, Some(alice), text.to_owned())];
+    let suspend = || Op::Suspend { account: agent };
+    let resume = || Op::Resume { account: agent };
+    let revoke = || Op::Revoke { account: agent };
+    let suspended = moved(Standing::Suspended, "Scout was suspended");
+    assert_eq!(stands(&store, ALICE, suspend()), suspended);
+    assert_eq!(stands(&store, ALICE, suspend()), []);
+    let resumed = moved(Standing::Active, "Scout acts again");
+    assert_eq!(stands(&store, ALICE, resume()), resumed);
+    let revoked = moved(Standing::Revoked, "Scout was revoked");
+    assert_eq!(stands(&store, ALICE, revoke()), revoked);
+    assert_eq!(stands(&store, ALICE, revoke()), []);
+}
+
+#[test]
+fn an_account_another_comes_to_manage_is_announced_as_it_moves_and_only_then() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let bob = create(&store, BOB, "Bob");
+    let agent = create_agent(&store, ALICE, "Scout");
+    let hand = |manager| Op::SetManager {
+        account: agent,
+        manager,
+    };
+    let goes = |by: &[u8], manager| {
+        let told = heard(&store, signed(&store, by), hand(manager)).into_iter();
+        let read = told.map(|told| {
+            assert_eq!(told.kind, HANDED_OVER_KIND);
+            assert_eq!(told.addresses, [format!("identity/{agent}")]);
+            let moved: HandedOver = abi::decode(&told.event).unwrap();
+            (moved.account, moved.manager, told.by, told.text)
+        });
+        read.collect::<Vec<_>>()
+    };
+    assert_eq!(goes(ALICE, alice), [], "it had that manager already");
+    let to_bob = (agent, bob, Some(alice), "Bob manages Scout now".to_owned());
+    assert_eq!(goes(ALICE, bob), [to_bob]);
+    let to_itself = (
+        agent,
+        agent,
+        Some(bob),
+        "Scout manages itself now".to_owned(),
+    );
+    assert_eq!(goes(BOB, agent), [to_itself]);
+}
+
+#[test]
+fn accounts_revoked_together_are_each_announced_once() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let agents = ["Scout", "Clerk"].map(|name| create_agent(&store, ALICE, name));
+    let accounts = [agents, agents].concat();
+    let told = stands(&store, ALICE, Op::RevokeMany { accounts });
+    let told: Vec<_> = told
+        .into_iter()
+        .map(|(account, now, by, _)| (account, now, by))
+        .collect();
+    let each = agents.map(|agent| (agent, Standing::Revoked, Some(alice)));
+    assert_eq!(told, each);
 }

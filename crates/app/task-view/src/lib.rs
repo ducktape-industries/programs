@@ -187,6 +187,8 @@ pub struct Head {
     pub finished: Option<u64>,
     /// Everything it waits on, the first first.
     pub waits: Vec<Wait>,
+    /// What has to be over before anybody finishes it.
+    pub open_until: Option<String>,
     pub stages: Vec<StageRow>,
     /// The stage under way, counted from 0: past the last once all are behind it.
     pub stage: u32,

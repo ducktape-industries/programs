@@ -1,7 +1,8 @@
 //! What forge announces at the subscriptions role for each event it tells: at a change's, a ref's,
 //! a check's or a repository's own duck:// path, whether it ends something one waits on and whether
-//! the change's people should look; a check names the changes its commit headed as related.
-use ::program::{Error, ExecCtx, Principal, QueryCtx, Reply};
+//! the change's people should look; a check names the changes its commit headed as related. A change's
+//! approval, which no single event decides, is announced as it moves (`approval.rs`).
+use ::program::{Error, ExecCtx, Principal, ProgramId, QueryCtx, Reply};
 use subscriptions_contract::Announced;
 
 use crate::state::HEADED;
@@ -27,13 +28,33 @@ pub(crate) fn announce(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
     let Some(said) = said(ctx, event)? else {
         return Ok(());
     };
+    let (closed, event) = (closed(ctx, event), abi::encode(event));
+    send(ctx, subscriptions, said, closed, event);
+    Ok(())
+}
+
+pub(crate) fn approval(ctx: &ExecCtx, repo: &str, n: u64, approved: bool) {
+    let (kind, text) = match approved {
+        true => ("approved", format!("change {n} in {repo} is approved")),
+        false => (
+            "unapproved",
+            format!("change {n} in {repo} is approved no more"),
+        ),
+    };
+    let said = on_change(repo, n, kind, None, text, NEITHER);
+    if let Some((subscriptions, said)) = subscriptions_contract::seated(ctx.env()).zip(said) {
+        send(ctx, subscriptions, said, false, Vec::new());
+    }
+}
+
+fn send(ctx: &ExecCtx, subscriptions: ProgramId, said: Said, closed: bool, event: Vec<u8>) {
     let program = ctx.env().program.clone();
     let path = |tail: &[String]| {
         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
         ducklink::path(&program, &tail)
     };
     let Some(address) = path(&said.tail) else {
-        return Ok(());
+        return;
     };
     let announced = Announced {
         addresses: vec![address],
@@ -42,13 +63,12 @@ pub(crate) fn announce(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
         text: said.text,
         settles: said.settles,
         asks: said.asks,
-        closed: closed(ctx, event),
+        closed,
         related: said.related.iter().filter_map(|tail| path(tail)).collect(),
-        event: abi::encode(event),
+        event,
     };
     let announce = subscriptions_contract::Op::Announce(announced);
     ctx.emit(subscriptions, &announce, Reply::Wanted);
-    Ok(())
 }
 
 fn account_of(by: Option<&Principal>) -> Option<u64> {
@@ -290,7 +310,7 @@ fn said(ctx: &QueryCtx, event: &Watched) -> Result<Option<Said>, Error> {
             };
             Some(Said {
                 tail: crate::check_path(repo, commit, &status.context),
-                kind: "checked",
+                kind: status.state.word(),
                 by: Some(status.reporter.clone()),
                 text: format!(
                     "{} on {commit} in {repo}: {}",

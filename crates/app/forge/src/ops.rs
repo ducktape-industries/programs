@@ -227,6 +227,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::CarryOn
         | Op::MergeStage { .. }
         | Op::MergeStageRefused { .. }
+        | Op::TellApproval { .. }
         | Op::LetChecksGo { .. }
         | Op::SetFileLimit { .. }
         | Op::Tool(_) => None,
@@ -296,6 +297,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::AdoptOwners { .. }
         | Op::MergeStage { .. }
         | Op::MergeStageRefused { .. }
+        | Op::TellApproval { .. }
         | Op::LetChecksGo { .. }
         | Op::SetFileLimit { .. }
         | Op::Transferred { .. }

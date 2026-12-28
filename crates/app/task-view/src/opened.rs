@@ -191,6 +191,7 @@ impl Tasks {
         let linked: Vec<String> = linked.map(|(link, _)| link.clone()).collect();
         let waited = self.open.head().into_iter().flat_map(|task| &task.waits);
         let waited = waited.map(|wait| wait.link.clone());
+        let open_until = (self.open.head()).and_then(|task| task.open_until.clone());
         let happened = self.open.record.links();
         let brief = self.open.told_brief().map(|brief| brief.what.as_str());
         let now = self.open.head().filter(|_| self.in_a_card);
@@ -201,6 +202,7 @@ impl Tasks {
         });
         let shown: Vec<String> = (linked.iter().cloned())
             .chain(waited)
+            .chain(open_until)
             .chain(written)
             .chain(happened)
             .collect();

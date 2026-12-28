@@ -142,6 +142,7 @@
     "stage_at_of_count_name": "Stage {at} of {count}: {name}",
     "start": "Start",
     "status": "Status",
+    "stays_open_until_this_is": "Stays open until this is settled",
     "steps": "steps",
     "take_off_lock_screen": "Take off the lock screen",
     "task": "Task",

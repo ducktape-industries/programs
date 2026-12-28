@@ -222,6 +222,9 @@ pub fn describe(op: &Op) -> Description {
             vec![change(n), field("head", Value::text(expected_from))],
         ),
         Op::MergeLeave { repo, n } => ("Take change out of its merge line", repo, vec![change(n)]),
+        Op::TellApproval { repo, n } => {
+            ("Announce whether change is approved", repo, vec![change(n)])
+        }
         Op::MergeStage { repo, into } => (
             "Stage the merge line's next change",
             repo,

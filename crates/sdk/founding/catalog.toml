@@ -214,6 +214,11 @@ title = "Tasks"
 summary = "each piece of work, its NOW, its steps and its conversation"
 
 [[programs]]
+id = "ducktape-industries/promises"
+title = "Promises"
+summary = "what everyone agreed to keep, watched by itself and taken up when it breaks"
+
+[[programs]]
 id = "ducktape-industries/quickchat"
 title = "Quickchat"
 summary = "a light conversation with an agent, named by the agent"

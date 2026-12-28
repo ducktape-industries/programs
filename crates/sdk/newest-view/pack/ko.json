@@ -7,6 +7,10 @@
     "Adopted",
     "채택"
   ],
+  "agreed_to": [
+    "Agreed to",
+    "합의"
+  ],
   "asked_for": [
     "Asked for",
     "요청"
@@ -39,6 +43,10 @@
     "Ended",
     "종료"
   ],
+  "failed": [
+    "Failed",
+    "실패"
+  ],
   "merged": [
     "Merged",
     "병합"
@@ -51,17 +59,33 @@
     "Opened",
     "열기"
   ],
+  "passed": [
+    "Passed",
+    "통과"
+  ],
   "posted": [
     "Posted",
     "올림"
+  ],
+  "proposed": [
+    "Proposed",
+    "제안"
   ],
   "pushed": [
     "Pushed",
     "푸시"
   ],
+  "resumed": [
+    "Resumed",
+    "다시 시작"
+  ],
   "reviewed": [
     "Reviewed",
     "검토"
+  ],
+  "revoked": [
+    "Revoked",
+    "해지"
   ],
   "scheduled": [
     "Scheduled",
@@ -70,6 +94,14 @@
   "started": [
     "Started",
     "시작"
+  ],
+  "superseded": [
+    "Superseded",
+    "대체됨"
+  ],
+  "suspended": [
+    "Suspended",
+    "정지"
   ],
   "took_back": [
     "Took back",

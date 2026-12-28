@@ -334,6 +334,7 @@ impl MemorySandbox {
     pub fn heard(&self) -> Vec<forge::Watched> {
         let announced = self.announced().into_iter();
         announced
+            .filter(|said| !said.event.is_empty())
             .map(|said| abi::decode(&said.event).unwrap())
             .collect()
     }

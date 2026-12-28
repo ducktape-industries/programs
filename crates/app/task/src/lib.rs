@@ -9,6 +9,7 @@ mod finished;
 mod glance;
 mod heard;
 mod kept;
+mod kept_open;
 mod nows;
 mod panels;
 mod program;
@@ -149,6 +150,13 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("parts", Value::text(takes.join(", "))),
             ],
         ),
+        Op::KeepOpen { task, until } => match until {
+            Some(until) => (
+                format!("Keep task {task} open"),
+                vec![field("until this is over", Value::text(until.clone()))],
+            ),
+            None => (format!("Let task {task} be finished"), Vec::new()),
+        },
         Op::Announced(activity) => (
             format!("Hear activity {}", activity.n),
             vec![field("activity", Value::count(activity.n))],

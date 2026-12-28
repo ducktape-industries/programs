@@ -1,0 +1,433 @@
+//! Promises: what this network agreed to keep, how each stands, who has it where one broke, and the
+//! way to another: a sentence, which an agent finds a measure for and proposes.
+#[macro_use(as_is, say)]
+extern crate view as _;
+
+mod act;
+mod agent;
+mod open;
+mod pick;
+#[cfg(test)]
+mod tests;
+mod ui;
+mod words;
+
+use std::future::Future;
+
+use harness_contract::AskableAgent;
+use promises_contract::{BREAK, Card, PROGRAM, PageRequest, PromiseId, TaskId, ask};
+use quickchat_ask::Asking;
+use serde::{Deserialize, Serialize};
+use task_contract::TaskRow;
+use view::accounts::Accounts;
+use view::methods::{ChainHeads, HostRoute};
+use view::prelude::*;
+use view::{Paged, Running};
+
+use agent::AskedOf;
+use open::Open;
+use pick::Picking;
+
+pub(crate) const PAGE: u64 = 50;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Route {
+    #[default]
+    List,
+    New,
+    Promise(PromiseId),
+    /// Another promise in place of this one, to be proposed.
+    Change(PromiseId),
+    Talk(PromiseId),
+}
+
+impl Route {
+    fn path(self) -> String {
+        match self {
+            Route::List => String::new(),
+            Route::New => "new".to_owned(),
+            Route::Promise(promise) => promise.to_string(),
+            Route::Change(promise) => format!("{promise}/change"),
+            Route::Talk(promise) => format!("{promise}/talk"),
+        }
+    }
+
+    pub(crate) fn depth(self) -> usize {
+        match self {
+            Route::List => 0,
+            Route::New | Route::Promise(_) => 1,
+            Route::Change(_) | Route::Talk(_) => 2,
+        }
+    }
+
+    pub(crate) fn promise(self) -> Option<PromiseId> {
+        match self {
+            Route::List | Route::New => None,
+            Route::Promise(promise) | Route::Change(promise) | Route::Talk(promise) => {
+                Some(promise)
+            }
+        }
+    }
+
+    /// Whether what stands open is a sentence to hand to an agent.
+    pub(crate) fn asks(self) -> bool {
+        matches!(self, Route::New | Route::Change(_))
+    }
+
+    /// The page this one was opened from.
+    pub(crate) fn under(self) -> Route {
+        match self {
+            Route::List | Route::New | Route::Promise(_) => Route::List,
+            Route::Change(promise) | Route::Talk(promise) => Route::Promise(promise),
+        }
+    }
+}
+
+/// The page a path opens. A time a promise broke stands on the promise's own.
+pub(crate) fn route_of(route: &str) -> Route {
+    let steps: Vec<&str> = route.split('/').filter(|step| !step.is_empty()).collect();
+    let numbered = |step: &str| ducklink::number(step);
+    let opened = match steps.as_slice() {
+        ["new"] => Some(Route::New),
+        [promise] => numbered(promise).map(Route::Promise),
+        [promise, "change"] => numbered(promise).map(Route::Change),
+        [promise, "talk"] => numbered(promise).map(Route::Talk),
+        [promise, step, _] if *step == BREAK => numbered(promise).map(Route::Promise),
+        _ => None,
+    };
+    opened.unwrap_or_default()
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Promises {
+    route: Route,
+    whose: view::Whose,
+    /// What is to stay true, as typed.
+    typed: TextField,
+    /// A question to an agent on its way, held until it is known whether it was posted.
+    asking: Asking,
+    asked: Option<AskedOf>,
+    #[serde(skip)]
+    visits: view::Visits,
+    #[serde(skip)]
+    chain: Option<String>,
+    #[serde(skip)]
+    account: Option<u64>,
+    #[serde(skip)]
+    accounts: Accounts,
+    #[serde(skip)]
+    quickchat: Running,
+    #[serde(skip)]
+    quickchat_runs_as: String,
+    /// The id promises runs under on this network, which its links and conversations are named by.
+    #[serde(skip)]
+    runs_as: String,
+    #[serde(skip)]
+    runs_tasks: Running,
+    #[serde(skip)]
+    promises: Option<Paged<Card, Promises>>,
+    #[serde(skip)]
+    stand: design::Stand,
+    /// The tasks of the promises shown, by which it is said who has one.
+    #[serde(skip)]
+    tasks: Reread<Vec<TaskRow>>,
+    #[serde(skip)]
+    open: Open,
+    /// The group whose members agree, where the network named one.
+    #[serde(skip)]
+    owners: Reread<Option<u64>>,
+    #[serde(skip)]
+    members: Reread<Vec<u64>>,
+    #[serde(skip)]
+    owns: Reread<bool>,
+    #[serde(skip)]
+    picking: Option<Picking>,
+    /// The first agents that may be asked, and those a text typed finds.
+    #[serde(skip)]
+    offered: Reread<Vec<AskableAgent>>,
+    #[serde(skip)]
+    found: Reread<pick::Found>,
+    #[serde(skip)]
+    out: Option<Task<()>>,
+    #[serde(skip)]
+    refused: Option<String>,
+}
+
+impl View for Promises {
+    const NAME: &'static str = "Promises";
+    const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
+    const DESCRIPTION: &'static str = "What this network agreed to keep: whether each holds now, who is on it where one broke, and a \
+         way to propose another in a sentence.";
+    const ICON: &'static str = "icons/handshake.svg";
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Host,
+        Capability::Chain,
+        Capability::Program,
+        Capability::Op,
+        // a task, what was counted, and a promise's conversation
+        Capability::Link,
+    ];
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
+
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        cx.follow::<HostRoute>((), |view, route, cx| match route {
+            Ok(route) => {
+                view.visits.routed();
+                view.go(route_of(&route), cx)
+            }
+            Err(refused) => cx.log_refused("the route", &refused),
+        })
+        .detach();
+        view::Visits::follow(
+            cx,
+            |view| &mut view.visits,
+            |view, place, cx| view.return_to(&place, cx),
+        );
+        cx.follow::<HostSession>((), |view, session, cx| match session {
+            Ok(session) => view.seated(session, cx),
+            Err(refused) => cx.log_refused("the session", &refused),
+        })
+        .detach();
+        cx.follow::<ChainHeads>((), |_, head, cx| match head {
+            Ok(head) => cx.time_is(head.time),
+            Err(refused) => cx.log_refused("the chain's heads", &refused),
+        })
+        .detach();
+        cx.follow_running(
+            self,
+            quickchat_contract::PROGRAM,
+            |view| &mut view.quickchat,
+            |_, _| {},
+        );
+        cx.follow_running(
+            self,
+            task_contract::PROGRAM,
+            |view| &mut view.runs_tasks,
+            |_, _| {},
+        );
+        cx.stand(
+            self,
+            |view| &mut view.owners,
+            ownership_contract::ask::Owners,
+            |owners| owners,
+            |_, _| {},
+        );
+        cx.observe_self(|view, window, cx| {
+            view.read_tasks(cx);
+            view.read_owners(cx);
+            view.name_what_was_counted(cx);
+            view.look_for_agents(window, cx);
+        })
+        .detach();
+        self.promises = Some(Self::every_promise(cx));
+        self.read_open(cx);
+    }
+}
+
+export_view!(Promises);
+
+impl Promises {
+    fn every_promise(cx: &mut Context<Self>) -> Paged<Card, Promises> {
+        Paged::new(
+            |reading, after| {
+                let page = PageRequest::resume(after, PAGE);
+                let promises = reading.host().query(ask::Promises { page });
+                async move {
+                    let promises = promises.await?;
+                    let read = promises.items.iter().filter_map(|card| card.read());
+                    Ok((read.collect(), promises.next))
+                }
+            },
+            |view: &mut Self| view.promises.as_mut(),
+            cx,
+        )
+    }
+
+    pub(crate) fn listed(&self) -> &[Card] {
+        let listed = self.promises.as_ref().map(Paged::rows);
+        listed.unwrap_or_default()
+    }
+
+    /// Whom the broken promises shown are with now is their tasks' to say.
+    fn read_tasks(&mut self, cx: &mut Context<Self>) {
+        if !self.runs_tasks.runs() {
+            return;
+        }
+        let of_the_open = self.open.tasks();
+        let listed = self.listed().iter();
+        let of_the_listed = listed.filter_map(|card| card.promise.broken.and(card.promise.task));
+        let mut tasks: Vec<TaskId> = of_the_listed.chain(of_the_open).collect();
+        tasks.sort_unstable();
+        tasks.dedup();
+        if tasks.is_empty() {
+            return;
+        }
+        let page = PageRequest::resume(None, tasks.len() as u64);
+        let asked = task_contract::ask::Numbered { tasks, page };
+        cx.stand(
+            self,
+            |view| &mut view.tasks,
+            asked,
+            |tasks| tasks.items,
+            |_, _| {},
+        );
+    }
+
+    pub(crate) fn task(&self, task: TaskId) -> Option<&TaskRow> {
+        let mut tasks = self.tasks.ready()?.iter();
+        tasks.find(|row| row.id == task)
+    }
+
+    fn read_owners(&mut self, cx: &mut Context<Self>) {
+        let Some(Some(group)) = self.owners.ready().copied() else {
+            return;
+        };
+        let members = ownership_contract::ask::Members {
+            group,
+            page: PageRequest::resume(None, PAGE),
+        };
+        cx.stand(
+            self,
+            |view| &mut view.members,
+            members,
+            |members| members.items,
+            |_, _| {},
+        );
+        if let Some(account) = self.account {
+            let owns = ownership_contract::ask::InGroup { group, account };
+            cx.stand(self, |view| &mut view.owns, owns, |owns| owns, |_, _| {});
+        }
+    }
+
+    pub(crate) fn may_agree(&self) -> bool {
+        self.account.is_some() && self.owns.ready() == Some(&true)
+    }
+
+    fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
+        if self.whose.changes(&session) {
+            self.typed.reset("");
+            (self.asking, self.asked) = (Asking::default(), None);
+            (self.picking, self.refused) = (None, None);
+            (self.owns, self.offered) = (Reread::default(), Reread::default());
+        }
+        self.quickchat_runs_as = session.runs_as(quickchat_contract::PROGRAM).to_owned();
+        self.runs_as = session.runs_as(PROGRAM).to_owned();
+        self.chain = Some(session.chain_id);
+        self.account = session.account;
+        self.look_whether_it_was_asked(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn go(&mut self, route: Route, cx: &mut Context<Self>) {
+        if let Some(promise) = route.promise() {
+            self.stand = self.stand.goes_to(promise.to_string(), self.stand.at());
+        }
+        if route.promise() != self.route.promise() {
+            self.open = Open::default();
+        }
+        if route != self.route {
+            (self.picking, self.refused) = (None, None);
+            self.open.is_ending = false;
+            if route.asks() {
+                self.asks_anew(route);
+            }
+            self.route = route;
+        }
+        self.read_open(cx);
+        self.name_place(cx);
+        cx.notify();
+    }
+
+    fn return_to(&mut self, place: &[u8], cx: &mut Context<Self>) {
+        self.visits.returned();
+        let route = std::str::from_utf8(place).map_or(Route::List, route_of);
+        self.go(route, cx);
+    }
+
+    fn name_place(&mut self, cx: &mut Context<Self>) {
+        let place = self.route.path().into_bytes();
+        self.visits.settle(self.route.depth(), place, cx);
+    }
+
+    pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
+        match self.visits.pops(self.route.depth()) {
+            true => self.go(self.route.under(), cx),
+            false => self.visits.back(cx),
+        }
+    }
+
+    pub(crate) fn step_under(&mut self, cx: &mut Context<Self>) {
+        self.visits.steps_under();
+        self.go(self.route.under(), cx);
+    }
+
+    /// Runs one thing the person asked for, one at a time, and says why where it did not go through.
+    fn act(
+        &mut self,
+        work: impl Future<Output = Result<(), String>> + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if self.out.is_some() {
+            return;
+        }
+        self.refused = None;
+        let from = self.route.promise();
+        let of = self.open.promise().map(|open| open.terms.words.clone());
+        self.out = Some(cx.hear(work, move |view, ended, cx| {
+            view.out = None;
+            view.open.is_ending = false;
+            if let Err(said) = ended {
+                let is_seen_there = view.route.promise() == from;
+                view.refused = Some(match of.filter(|_| !is_seen_there) {
+                    Some(of) => words::refused_of(&of, &said),
+                    None => said,
+                });
+            }
+            cx.notify();
+        }));
+        cx.notify();
+    }
+
+    pub(crate) fn is_busy(&self) -> bool {
+        self.out.is_some()
+    }
+
+    /// A page of this program.
+    pub(crate) fn link_to(&self, route: Route) -> Option<String> {
+        let path = route.path();
+        let tail: Vec<&str> = path.split('/').collect();
+        ducklink::mint(self.chain.as_ref()?, &self.runs_as, &tail)
+    }
+
+    pub(crate) fn link_to_task(&self, task: TaskId) -> Option<String> {
+        let task = task.to_string();
+        ducklink::mint(self.chain.as_ref()?, task_contract::PROGRAM, &[&task])
+    }
+
+    /// The conversation about a promise.
+    pub(crate) fn talk_link(&self, promise: PromiseId) -> Option<String> {
+        let at = conversations_contract::Address {
+            resource: promises_contract::resource(&self.runs_as, promise),
+            anchor: Vec::new(),
+        };
+        let path = conversations_contract::link::path(&at, None);
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        let conversations = conversations_contract::PROGRAM;
+        ducklink::mint(self.chain.as_ref()?, conversations, &path)
+    }
+
+    pub(crate) fn named(&self, account: u64) -> String {
+        let name = self.accounts.faces().name(account);
+        words::account(account, name)
+    }
+}
+
+impl Render for Promises {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        ui::render(self, window, cx)
+    }
+}
+
+view::sentences!();

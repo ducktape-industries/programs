@@ -135,6 +135,9 @@ impl Program for Task {
             Query::Recommendations { tasks, page } => {
                 Reply::Recommendations(crate::recommended::recommendations(ctx, &tasks, &page)?)
             }
+            Query::KeptOpen { tasks, page } => {
+                Reply::KeptOpen(crate::kept_open::kept_open(ctx, &tasks, &page)?)
+            }
             Query::AwaitedBy { account, page } => {
                 Reply::Tasks(crate::waits::awaited_by(ctx, account, &page)?)
             }
@@ -254,6 +257,7 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             recommended,
             takes,
         } => crate::recommended::answer(ctx, task, link, &recommended, &takes),
+        Op::KeepOpen { task, until } => crate::kept_open::keep_open(ctx, task, until),
         Op::Announced(activity) => announced(ctx, activity),
         Op::SetStages { task, stages, at } => set_stages(ctx, task, stages, at),
         Op::ReachStage { task, at } => reach_stage(ctx, task, at),

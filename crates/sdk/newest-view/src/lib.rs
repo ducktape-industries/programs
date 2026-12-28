@@ -244,8 +244,9 @@ impl What {
     }
 }
 
-const ACTS: [(&str, Words); 18] = [
+const ACTS: [(&str, Words); 26] = [
     ("adopted", crate::sentences::adopted),
+    ("agreed", crate::sentences::agreed_to),
     ("asked", crate::sentences::asked_for),
     ("changed", crate::sentences::changed),
     ("checked", crate::sentences::checked),
@@ -254,13 +255,20 @@ const ACTS: [(&str, Words); 18] = [
     ("edited", crate::sentences::edited),
     ("ended", crate::sentences::ended),
     ("errored", crate::sentences::could_not_finish),
+    ("failed", crate::sentences::failed),
     ("merged", crate::sentences::merged),
     ("moved", crate::sentences::moved),
     ("opened", crate::sentences::opened),
+    ("passed", crate::sentences::passed),
+    ("proposed", crate::sentences::proposed),
     ("pushed", crate::sentences::pushed),
+    ("resumed", crate::sentences::resumed),
     ("reviewed", crate::sentences::reviewed),
+    ("revoked", crate::sentences::revoked),
     ("scheduled", crate::sentences::scheduled),
     ("started", crate::sentences::started),
+    ("superseded", crate::sentences::superseded),
+    ("suspended", crate::sentences::suspended),
     ("user-created", crate::sentences::user_created),
     ("withdrawn", crate::sentences::took_back),
 ];

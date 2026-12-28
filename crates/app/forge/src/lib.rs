@@ -16,6 +16,7 @@
 //! - `queries.rs`, `reads.rs`, `diffs.rs`, `change_queries.rs`: the answers
 //!   to its repository, object and change questions
 //! - `merging.rs`: the op that merges a change where it stands, or what stands in its way
+//! - `approval.rs`: whether a change is approved, announced as it moves
 //! - `ci.rs`: what the program in the role `ci` is told; `ends.rs`: when an op's work is over
 //! - `objects.rs`: git objects over the store's blobs; `file_limit.rs`: the most bytes a new file
 //!   holds, asked of every blob before it is stored
@@ -29,6 +30,7 @@ mod adopt;
 mod already;
 mod announced;
 mod apart;
+mod approval;
 mod change_heads;
 mod change_lists;
 mod change_queries;

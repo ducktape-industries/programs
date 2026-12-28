@@ -270,6 +270,8 @@ pub enum Op {
     DropWatch,
     #[tool_op(ends = at_once, description = "Send change n into another branch, into (a full ref name, like refs/heads/main), which must exist: where it goes in moves, and what it brings, its number, reviews and conversation stay. Retarget moves every open change of one branch at once; ChangeRepoint gives a change another source. Refused while it waits in its merge line (MergeLeave takes it out). Its author, or whom the change's policy admits. Returns Change.", returns = OpReply, example = crate::examples::change_retarget)]
     ChangeRetarget { repo: String, n: u64, into: Vec<u8> },
+    #[tool_op(ends = at_once, description = "Any account, and forge's own booked run: announce change n as approved, or as approved no more, where that moved since it was last announced. Nothing where it did not, or once the change is over.", example = crate::examples::tell_approval)]
+    TellApproval { repo: String, n: u64 },
 }
 
 /// A text, and the whole text it was written from.
@@ -347,6 +349,7 @@ impl Op {
             | Op::Transferred { .. }
             | Op::Unstage { .. }
             | Op::LetChecksGo { .. }
+            | Op::TellApproval { .. }
             | Op::CarryOn => None,
         }
     }

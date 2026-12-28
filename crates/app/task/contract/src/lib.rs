@@ -117,6 +117,13 @@ pub struct TaskRow {
     pub steps: u32,
 }
 
+/// What has to be over before a task is finished, and who said so when.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct KeptOpen {
+    pub until: String,
+    pub at: Stamp,
+}
+
 /// The stages a task goes through, and the one under way: counted from 0, past the last once all are behind it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Stages {
@@ -330,6 +337,8 @@ pub enum Op {
         recommended: Recommended,
         takes: Vec<String>,
     },
+    #[tool_op(ends = at_once, description = "Keep a task open until what a link names is over, whoever holds it and whatever they say: from then on SetStatus done or cancelled is refused, saying why, while the link's own program answers that its end is still to come (its link_ends query: a change not merged or closed yet, a run not ended, a broken promise not back). It is asked anew each time somebody finishes the task, so a link whose program is gone or refuses to answer keeps nothing. until is the whole duck:// link, and null lifts it: the account that set it and whoever asked for the task do either at any time, and anyone once it keeps nothing any more, such as when that account was revoked. A link that ends by an account's act alone, is over already or names nothing here is refused. It links nothing and is no step; the owner may still wait there with await. Writes nothing when it is unchanged.", example = crate::examples::keep_open)]
+    KeepOpen { task: TaskId, until: Option<String> },
 }
 
 #[derive(
@@ -506,6 +515,12 @@ pub enum Query {
     #[ask(Reply::Asks(Vec<Open<notifications_contract::PanelRow>>))]
     #[tool_query(description = "For the notifications role alone, which hands it to the account it is for among what waits on it in every program (its Asks): the questions tasks wait on the account to answer, the newest first, each with its task's title, the NOW that asks it, who asks and since when, where it is answered, and the recommended answer where one press can give it. AwaitedBy lists the same tasks for anyone.", example = crate::examples::asks)]
     Asks(notifications_contract::PanelsFor),
+    #[ask(Reply::KeptOpen(PageResponse<(TaskId, Open<KeptOpen>)>))]
+    #[tool_query(description = "What keeps the tasks given open, in their order, a page of tasks at a time: the link that has to be over before one is finished, and who said so when. A task somebody may finish now is left out.", example = crate::examples::kept_open)]
+    KeptOpen {
+        tasks: Vec<TaskId>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -542,6 +557,7 @@ pub enum Reply {
     Recommendations(PageResponse<(TaskId, Open<Recommendation>)>),
     LinksFound(::store::found::Found),
     Asks(Vec<Open<notifications_contract::PanelRow>>),
+    KeptOpen(PageResponse<(TaskId, Open<KeptOpen>)>),
 }
 
 #[test]
@@ -582,6 +598,7 @@ fn op_variants_only_append() {
             "AwaitAlso",
             "Recommend",
             "Answer",
+            "KeepOpen",
         ]
     );
 }
@@ -633,6 +650,7 @@ fn query_and_reply_variants_only_append() {
             "Recommendations",
             "LinksFound",
             "Asks",
+            "KeptOpen",
         ]
     );
     assert_eq!(
@@ -671,6 +689,7 @@ fn query_and_reply_variants_only_append() {
             "Recommendations",
             "LinksFound",
             "Asks",
+            "KeptOpen",
         ]
     );
 }

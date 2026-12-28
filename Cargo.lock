@@ -4433,6 +4433,7 @@ dependencies = [
  "profile",
  "program",
  "programs",
+ "promises",
  "protocol",
  "push",
  "quickchat",
@@ -8970,6 +8971,7 @@ dependencies = [
  "parts",
  "profile",
  "programs",
+ "promises",
  "push",
  "quickchat",
  "rank",
@@ -9076,6 +9078,83 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.6",
+]
+
+[[package]]
+name = "promises"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "awaits",
+ "borsh",
+ "conversations-contract",
+ "crosspond-contract",
+ "describe",
+ "ducklink",
+ "harness-contract",
+ "identity",
+ "identity-contract",
+ "ownership",
+ "ownership-contract",
+ "program",
+ "promises-contract",
+ "scheduler",
+ "scheduler-contract",
+ "store",
+ "subscriptions",
+ "subscriptions-contract",
+ "task",
+ "task-contract",
+]
+
+[[package]]
+name = "promises-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "conversations-contract",
+ "describe",
+ "ducklink",
+ "program",
+ "scheduler-contract",
+ "store",
+ "subscriptions-contract",
+]
+
+[[package]]
+name = "promises-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "promises",
+]
+
+[[package]]
+name = "promises-program"
+version = "0.1.0"
+dependencies = [
+ "program",
+ "promises",
+]
+
+[[package]]
+name = "promises-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "conversations-contract",
+ "ducklink",
+ "harness-contract",
+ "identity-contract",
+ "ownership-contract",
+ "promises-contract",
+ "quickchat-ask",
+ "quickchat-contract",
+ "sentences",
+ "serde",
+ "task-contract",
+ "view",
 ]
 
 [[package]]

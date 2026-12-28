@@ -33,7 +33,8 @@ pub(crate) fn tell(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
         let told = [deliver, abi::encode(event)].concat();
         ctx.emit_raw(program, told, Reply::Wanted);
     }
-    crate::announced::announce(ctx, event)
+    crate::announced::announce(ctx, event)?;
+    crate::approval::after(ctx, event)
 }
 
 pub(crate) fn heads_moved(

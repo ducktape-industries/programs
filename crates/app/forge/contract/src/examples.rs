@@ -597,6 +597,10 @@ pub(crate) fn merge_leave() -> Op {
     Op::MergeLeave { repo: repo(), n: 1 }
 }
 
+pub(crate) fn tell_approval() -> Op {
+    Op::TellApproval { repo: repo(), n: 1 }
+}
+
 pub(crate) fn merge_stage() -> Op {
     Op::MergeStage {
         repo: repo(),

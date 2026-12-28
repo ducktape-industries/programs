@@ -3670,6 +3670,11 @@
               64,
               "ChangeRetarget",
               "Op__ChangeRetarget"
+            ],
+            [
+              65,
+              "TellApproval",
+              "Op__TellApproval"
             ]
           ]
         }
@@ -4706,6 +4711,25 @@
               [
                 "url",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__TellApproval",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
               ]
             ]
           }
@@ -10708,6 +10732,10 @@
               ],
               [
                 "headed/",
+                "()"
+              ],
+              [
+                "approved/",
                 "()"
               ],
               [

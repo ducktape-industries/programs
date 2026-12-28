@@ -96,6 +96,34 @@ pub enum Standing {
     Revoked,
 }
 
+impl Standing {
+    /// The kind of activity announced at an account as it comes to stand so.
+    pub fn kind(self) -> &'static str {
+        match self {
+            Standing::Active => "resumed",
+            Standing::Suspended => "suspended",
+            Standing::Revoked => "revoked",
+        }
+    }
+}
+
+/// The event of such an activity: whose standing moved, and to what.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct StandingMoved {
+    pub account: AccountNumber,
+    pub now: Standing,
+}
+
+/// The kind of activity announced at a program account as another account comes to manage it.
+pub const HANDED_OVER_KIND: &str = "handed-over";
+
+/// The event of a `handed-over` activity: the account, and who manages it now.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct HandedOver {
+    pub account: AccountNumber,
+    pub manager: AccountNumber,
+}
+
 /// What an account is, told to whoever meets it on its own network or another. It may gain kinds,
 /// so it stands in an [`Open`], which a reader without the kind still carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -1,0 +1,414 @@
+{
+  "account_number": [
+    "account {number}",
+    "계정 {number}"
+  ],
+  "again_at_the_next_done": [
+    "Kept again at the next that is done in time",
+    "다음 하나가 제때 끝나면 다시 지켜집니다"
+  ],
+  "again_at_the_next_in_time": [
+    "Kept again at the next that is in time",
+    "다음 하나가 제때 오면 다시 지켜집니다"
+  ],
+  "again_at_the_next_told": [
+    "Kept again at the next that is kept",
+    "다음 하나가 지켜지면 다시 지켜집니다"
+  ],
+  "again_once_done": [
+    "Kept again once {kept} of the last {of} that came since are done in time. So far {so_far}.",
+    "그 뒤로 온 마지막 {of}개 가운데 {kept}개가 제때 끝나면 다시 지켜집니다. 지금까지 {so_far}개입니다."
+  ],
+  "again_once_in_time": [
+    "Kept again once {kept} of the last {of} that came since are in time. So far {so_far}.",
+    "그 뒤로 온 마지막 {of}개 가운데 {kept}개가 제때 오면 다시 지켜집니다. 지금까지 {so_far}개입니다."
+  ],
+  "again_once_told": [
+    "Kept again once {kept} of the last {of} that came since are kept. So far {so_far}.",
+    "그 뒤로 온 마지막 {of}개 가운데 {kept}개가 지켜지면 다시 지켜집니다. 지금까지 {so_far}개입니다."
+  ],
+  "agree": [
+    "Agree",
+    "동의"
+  ],
+  "agreed_by": [
+    "Agreed by {who}, {when}",
+    "{who, particle, 이/가} 동의, {when}"
+  ],
+  "ask_agent_in_room": [
+    "Ask an agent in a room",
+    "대화방에서 에이전트에게 부탁하세요"
+  ],
+  "ask_someone_else": [
+    "Ask someone else",
+    "다른 에이전트에게 부탁"
+  ],
+  "ask_who": [
+    "Ask {who}",
+    "{who}에게 부탁"
+  ],
+  "broken_since": [
+    "Broken since {since}",
+    "{since}부터 깨짐"
+  ],
+  "broken_since_nobody": [
+    "Broken since {since}, nobody is on it",
+    "{since}부터 깨짐, 맡은 사람 없음"
+  ],
+  "broken_since_who": [
+    "Broken since {since}, {who} is on it",
+    "{since}부터 깨짐, {who, particle, 이/가} 맡음"
+  ],
+  "counted_did_not_read": [
+    "What was counted did not read: {why}.",
+    "센 것을 읽을 수 없습니다: {why}."
+  ],
+  "counted_since": [
+    "Counted since {since}",
+    "{since}부터 셈"
+  ],
+  "days": [
+    "{days, plural, one {# day} other {# days}}",
+    "{days, plural, other {#일}}"
+  ],
+  "discuss": [
+    "Discuss",
+    "이야기하기"
+  ],
+  "drop_it": [
+    "Drop it",
+    "제안 거두기"
+  ],
+  "drop_takes": [
+    "It is counted no more and leaves the list.",
+    "더는 세지 않고 목록에서 빠집니다."
+  ],
+  "everyone_it_names_is_gone": [
+    "Everyone it names is gone or put it down. It stays open until someone takes it.",
+    "약속에 적힌 모두가 떠났거나 손을 놓았습니다. 누군가 맡을 때까지 열려 있습니다."
+  ],
+  "failed": [
+    "Failed",
+    "실패"
+  ],
+  "first_takes_it": [
+    "{first} takes it",
+    "{first, particle, 이/가} 맡습니다"
+  ],
+  "first_takes_it_then": [
+    "{first} takes it, then {others}",
+    "{first, particle, 이/가} 맡고, 그다음은 {others}"
+  ],
+  "hours": [
+    "{hours, plural, one {# hour} other {# hours}}",
+    "{hours, plural, other {#시간}}"
+  ],
+  "how_it_stands_shows_here": [
+    "How it stands shows here.",
+    "잘 지켜지는지 여기에 보입니다."
+  ],
+  "how_should_it_be": [
+    "How should it be?",
+    "어떻게 바뀌어야 하나요?"
+  ],
+  "if_it_breaks": [
+    "If it breaks",
+    "깨지면"
+  ],
+  "in_place_of": [
+    "In place of: {words}",
+    "이것을 대신함: {words}"
+  ],
+  "in_your_own_words": [
+    "In your own words. {who} works out how to measure it and proposes it here.",
+    "편한 말로 적으세요. {who, particle, 이/가} 재는 방법을 찾아 여기에 제안합니다."
+  ],
+  "it_broke_times": [
+    "{times, plural, one {It broke once} other {It broke # times}}",
+    "{times, plural, other {#번 깨졌습니다}}"
+  ],
+  "its_task_is_being_opened": [
+    "Its task is being opened",
+    "작업을 여는 중"
+  ],
+  "joins_the_list": [
+    "It joins the list as a proposal, and is counted from then on.",
+    "목록에 제안으로 올라가고, 그때부터 셉니다."
+  ],
+  "kept": [
+    "Kept",
+    "지켜짐"
+  ],
+  "kept_again_since": [
+    "Kept again since {since}",
+    "{since}부터 다시 지켜짐"
+  ],
+  "kept_no_more": [
+    "Kept no more",
+    "더는 지키지 않음"
+  ],
+  "kept_until": [
+    "Kept until {ended}",
+    "{ended}까지 지킴"
+  ],
+  "last_one_came": [
+    "The last one came {when}",
+    "마지막으로 온 때: {when}"
+  ],
+  "late_by": [
+    "Late by {how_long}",
+    "{how_long} 늦음"
+  ],
+  "late_still_waiting": [
+    "Late, still waiting",
+    "늦었고, 아직 기다리는 중"
+  ],
+  "late_then_called_off": [
+    "Late, then called off",
+    "늦었고, 그 뒤 취소됨"
+  ],
+  "leave_it_as_it_is": [
+    "Leave it as it is",
+    "그대로 두기"
+  ],
+  "minutes": [
+    "{minutes, plural, one {# minute} other {# minutes}}",
+    "{minutes, plural, other {#분}}"
+  ],
+  "new_promise": [
+    "New promise",
+    "새 약속"
+  ],
+  "no_agent_here_answers_you": [
+    "No agent here answers you yet.",
+    "아직 여기에는 나에게 답하는 에이전트가 없습니다."
+  ],
+  "no_promise_is_here": [
+    "No promise is here",
+    "여기에는 약속이 없습니다"
+  ],
+  "nobody_can_agree_yet": [
+    "Nobody can agree yet: this network has not named its owners.",
+    "아직 아무도 동의할 수 없습니다. 이 네트워크가 소유자를 정하지 않았습니다."
+  ],
+  "nobody_is_on_it": [
+    "Nobody is on it",
+    "맡은 사람이 없습니다"
+  ],
+  "nobody_proposed_one_by_this": [
+    "Nobody proposed one by this number.",
+    "이 번호로 제안된 약속이 없습니다."
+  ],
+  "not_kept": [
+    "Not kept",
+    "지켜지지 않음"
+  ],
+  "nothing_came": [
+    "Nothing came",
+    "오지 않음"
+  ],
+  "nothing_came_to_count_yet": [
+    "Nothing came to count yet, so it is neither kept nor broken.",
+    "아직 셀 것이 오지 않아, 지켜지지도 깨지지도 않았습니다."
+  ],
+  "nothing_counted_yet": [
+    "Nothing counted yet",
+    "아직 센 것 없음"
+  ],
+  "nothing_is_promised_yet": [
+    "Nothing is promised yet",
+    "아직 약속이 없습니다"
+  ],
+  "nothing_was_said_of_it": [
+    "Nothing was said of it",
+    "설명이 없습니다"
+  ],
+  "of_the_last_done": [
+    "{broken, plural, =0 {{kept} done in time} other {{kept} done in time, # late}}",
+    "{broken, plural, =0 {제때 끝남 {kept}개} other {제때 끝남 {kept}개, 늦음 #개}}"
+  ],
+  "of_the_last_in_time": [
+    "{broken, plural, =0 {{kept} in time} other {{kept} in time, # late}}",
+    "{broken, plural, =0 {제때 {kept}개} other {제때 {kept}개, 늦음 #개}}"
+  ],
+  "of_the_last_that_may_fail": [
+    "{broken, plural, =0 {{kept} in time} other {{kept} in time, # late or failed}}",
+    "{broken, plural, =0 {제때 {kept}개} other {제때 {kept}개, 늦거나 실패함 #개}}"
+  ],
+  "of_the_last_told": [
+    "{broken, plural, =0 {{kept} kept} other {{kept} kept, # not kept}}",
+    "{broken, plural, =0 {지켜짐 {kept}개} other {지켜짐 {kept}개, 지켜지지 않음 #개}}"
+  ],
+  "on_it": [
+    "On it",
+    "맡은 사람"
+  ],
+  "open_conversation": [
+    "Open the conversation",
+    "대화 열기"
+  ],
+  "opens_work_once_agreed": [
+    "It opens work by itself once agreed.",
+    "동의하면, 깨질 때 저절로 작업이 열립니다."
+  ],
+  "others_or_last": [
+    "{others} or {last}",
+    "{others} 또는 {last}"
+  ],
+  "owner_agrees_for_everyone": [
+    "An owner of this network agrees for everyone: {named}.",
+    "이 네트워크의 소유자가 모두를 대신해 동의합니다: {named}."
+  ],
+  "passed_over": [
+    "{times, plural, one {One was} other {# were}} passed over, since counting was refused: {why}.",
+    "세는 것이 거부되어 {times}개를 건너뛰었습니다: {why}."
+  ],
+  "pick_promise": [
+    "Pick a promise",
+    "약속 고르기"
+  ],
+  "promise": [
+    "Promise",
+    "약속"
+  ],
+  "promise_did_not_read": [
+    "This promise did not read: {why}.",
+    "이 약속을 읽을 수 없습니다: {why}."
+  ],
+  "promises": [
+    "Promises",
+    "약속"
+  ],
+  "promises_did_not_read": [
+    "Promises did not read: {why}.",
+    "약속을 읽을 수 없습니다: {why}."
+  ],
+  "proposal_says_who_made_it": [
+    "A proposal says who made it.",
+    "제안에는 누가 했는지가 남습니다."
+  ],
+  "propose_change": [
+    "Propose a change",
+    "변경 제안"
+  ],
+  "proposed_by": [
+    "Proposed by {who}",
+    "{who, particle, 이/가} 제안"
+  ],
+  "proposed_until": [
+    "Proposed until {ended}",
+    "{ended}까지 제안됨"
+  ],
+  "reading": [
+    "Reading",
+    "불러오는 중"
+  ],
+  "say_what_should_stay_true": [
+    "Say what should stay true. Once an owner agrees, it is counted, and it opens work by itself when it breaks.",
+    "앞으로도 지켜져야 할 일을 적어 주세요. 소유자가 동의하면 그때부터 세고, 깨지면 저절로 작업이 열립니다."
+  ],
+  "search_agents": [
+    "Search agents",
+    "에이전트 검색"
+  ],
+  "see_old_one": [
+    "See the old one",
+    "이전 약속 보기"
+  ],
+  "see_what_replaced_it": [
+    "See what replaced it",
+    "대신한 약속 보기"
+  ],
+  "should_be_like": [
+    "Within two days, and why",
+    "이틀 안에, 그리고 그 까닭"
+  ],
+  "sign_in_to_propose": [
+    "Sign in to propose a promise",
+    "로그인하면 약속을 제안할 수 있습니다"
+  ],
+  "since_to": [
+    "{since} to {over}",
+    "{since}부터 {over}까지"
+  ],
+  "since_when": [
+    "Since {since}",
+    "{since}부터"
+  ],
+  "stays_true_like": [
+    "A question from outside is answered within a day",
+    "밖에서 온 질문에 하루 안에 답한다"
+  ],
+  "stop_keeping_it": [
+    "Stop keeping it",
+    "그만 지키기"
+  ],
+  "stop_takes": [
+    "It leaves the list and opens no more work, for everyone here. What it counted stays.",
+    "여기 모두의 목록에서 빠지고 더는 작업을 열지 않습니다. 센 것은 남습니다."
+  ],
+  "take_it": [
+    "Take it",
+    "맡기"
+  ],
+  "task_number": [
+    "Task {number}",
+    "작업 {number}"
+  ],
+  "tasks_does_not_run_here": [
+    "Tasks does not run on this network, so nobody is told of it.",
+    "이 네트워크에서는 작업 앱이 실행되지 않아, 아무에게도 알리지 않습니다."
+  ],
+  "tell_it_what_should_stay_true": [
+    "Tell it what should stay true and to propose it here. Quickchat, which asks from this page, does not run on this network.",
+    "앞으로도 지켜져야 할 일을 말하고, 여기에 제안해 달라고 하세요. 이 화면에서 바로 부탁하는 퀵챗이 이 네트워크에서는 실행되지 않습니다."
+  ],
+  "the_last_ones": [
+    "The last ones",
+    "최근 것"
+  ],
+  "then_next": [
+    "{before}, then {next}",
+    "{before}, 그다음은 {next}"
+  ],
+  "under_a_minute": [
+    "under a minute",
+    "1분 미만"
+  ],
+  "what_should_stay_true": [
+    "What should stay true?",
+    "무엇이 계속 지켜져야 하나요?"
+  ],
+  "while_each_done": [
+    "Kept while each one is done in time",
+    "하나하나 제때 끝나는 동안 지켜집니다"
+  ],
+  "while_each_in_time": [
+    "Kept while each one is in time",
+    "하나하나 제때 오는 동안 지켜집니다"
+  ],
+  "while_each_told": [
+    "Kept while each one is kept",
+    "하나하나 지켜지는 동안 지켜집니다"
+  ],
+  "while_share_done": [
+    "Kept while {kept} of the last {of} are done in time",
+    "마지막 {of}개 가운데 {kept}개가 제때 끝나는 동안 지켜집니다"
+  ],
+  "while_share_in_time": [
+    "Kept while {kept} of the last {of} are in time",
+    "마지막 {of}개 가운데 {kept}개가 제때 오는 동안 지켜집니다"
+  ],
+  "while_share_told": [
+    "Kept while {kept} of the last {of} are kept",
+    "마지막 {of}개 가운데 {kept}개가 지켜지는 동안 지켜집니다"
+  ],
+  "who_is_working_on_it": [
+    "{who} is working on it",
+    "{who, particle, 이/가} 하고 있습니다"
+  ],
+  "why": [
+    "Why",
+    "까닭"
+  ]
+}

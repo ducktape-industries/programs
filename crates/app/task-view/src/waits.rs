@@ -74,8 +74,12 @@ impl Tasks {
         if self.is_in_the_flow(task, wait) {
             return Place::within_the_task();
         }
-        let place = Place::of(&wait.link, &self.open.labels);
-        match change_named(&wait.link) {
+        self.place_at(&wait.link)
+    }
+
+    pub(crate) fn place_at(&self, link: &str) -> Place {
+        let place = Place::of(link, &self.open.labels);
+        match change_named(link) {
             Some(called) => Place { called, ..place },
             None => place,
         }

@@ -262,6 +262,8 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.newest-view]
 opt-level = 3
+[profile.release.package.promises-view]
+opt-level = 3
 [profile.release.package.sidebar-view]
 opt-level = 3
 [profile.release.package.harness-view]

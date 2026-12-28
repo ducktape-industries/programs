@@ -428,6 +428,7 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `Rebase { repo: r, n: 1, onto: main, expected_head: b }` | one squash commit of the change on `onto`, and the change's source moved to it under a CAS on `b`; `OpReply::Rebased { height, n, oid }` |
 | `ChangeRepoint { repo: r, n: 1, from: feature }` | the change's source becomes `from`; `OpReply::Change` |
 | `ChangeRetarget { repo: r, n: 1, into: b"refs/heads/main".to_vec() }` | the change goes into `into`; `OpReply::Change` |
+| `TellApproval { repo: r, n: 1 }` | any account, and forge's own run after a review, a new head, an edit or another target: announces that the change came to be approved, or is approved no more ("Announced"), and nothing where neither moved; empty output |
 | `DeleteBranch { repo: r, branch: b"refs/heads/old".to_vec(), expected: a }` | deletes an unprotected branch at `a` that no open change names; one deleted already changes nothing; empty output |
 | `Prune { repo: r, prefix: b"refs/heads/".to_vec(), after: None, limit: 128 }` | deletes a page of branches whose work landed (the head reaches them, or a merged change landed that exact head) that are unprotected and no open change's source or target, and sends the next page; the next page's cursor or null |
 | `Retarget { repo: r, from: b"refs/heads/dev".to_vec(), into: b"refs/heads/main".to_vec(), after: None, limit: 128 }` | a page of open changes into `dev` target `main` and the next page is sent; the next page's cursor or null |
@@ -1049,12 +1050,24 @@ over; and null at a path forge announces nothing at, such as `<repo>/<n>`:
 | `pushed` | `Head` | no | no |
 | `edited` | `Edited` | no | no |
 | `reviewed` | `Reviewed` | no | yes |
+| `approved` | none: the change came to be approved | no | no |
+| `unapproved` | none: it is approved no more | no | no |
 | `merged` | `Merged` | yes | yes |
 | `closed` | `Closed` | yes | yes |
 | `staged` | `Staged` | no | no |
 | `left` | `Left` | no | yes |
 | `dispatched` | `Dispatched` | no | no |
-| `checked` | `Status`, once it passed, failed, errored or was superseded | yes | when it failed or errored, unless its commit is a squash behind its merge line's front |
+| `passed`, `failed`, `errored`, `superseded` | `Status`, as it ended so | yes | when it failed or errored, unless its commit is a squash behind its merge line's front |
+
+One review is not an approval: a change is `approved` while a reviewer it names, other than its author,
+last approved it and that approval covers its source as it is now, the rule its merge is held to where
+the repository requires a review (`changes::reviewed`). A change that names no reviewer never is. forge
+judges it after a review, a new source head, an edit and a new target, in a run of its own
+(`TellApproval { repo, n }`, `src/approval.rs`: any account may send it, and it announces nothing where
+nothing moved), and keeps in `APPROVED` which open changes it announced so; `unapproved` follows a
+request for changes, a push the approval does not cover, a reviewer taken off and a move into a target
+(`ChangeRetarget`, `Retarget`) that lacks what the source merged in since the approval. A merge or a
+close says neither. These two name no account as their `by` and carry no `event`.
 
 A watch a program kept from before is told each event as it always was (`deliver ++ borsh(Watched)`)
 until that program drops it with `DropWatch`, once it is subscribed: no walk of an upgrade drops one,

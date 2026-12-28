@@ -118,19 +118,68 @@ fn wait_line(
     look: &OpenedLook,
     cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
+    let (said, is_stopped) = waits_for(view, task, wait);
+    let since = when_at(wait.since, cx);
+    let since = say!(since_since, since);
+    let line = Line {
+        id: format!("task-wait-{at}"),
+        icon: "clock",
+        said,
+        beneath: since,
+        ink: match is_stopped {
+            true => look.theme.danger,
+            false => look.theme.foreground,
+        },
+    };
+    let link = (!view.is_in_the_flow(task.id, wait)).then_some(&wait.link);
+    linked_line(line, link, look, cx)
+}
+
+/// What a task may not be finished before.
+fn open_until_line(
+    view: &Tasks,
+    link: &String,
+    look: &OpenedLook,
+    cx: &mut Context<Tasks>,
+) -> Stateful<Div> {
+    let line = Line {
+        id: "task-open-until".to_owned(),
+        icon: "lock",
+        said: say!(stays_open_until_this_is).to_owned(),
+        beneath: view.place_at(link).called,
+        ink: look.theme.foreground,
+    };
+    linked_line(line, Some(link), look, cx)
+}
+
+/// A line that says one thing over another, and opens what it is about where that is elsewhere.
+struct Line {
+    id: String,
+    icon: &'static str,
+    said: String,
+    beneath: String,
+    ink: Hsla,
+}
+
+fn linked_line(
+    line: Line,
+    link: Option<&String>,
+    look: &OpenedLook,
+    cx: &mut Context<Tasks>,
+) -> Stateful<Div> {
     let OpenedLook {
         sizes,
         ladder,
         theme,
     } = look;
-    let (said, is_stopped) = waits_for(view, task, wait);
-    let since = when_at(wait.since, cx);
-    let since = say!(since_since, since);
-    let heard = design::heard([said.clone(), since.clone()]);
-    let ink = match is_stopped {
-        true => theme.danger,
-        false => theme.foreground,
-    };
+    let Line {
+        id,
+        icon,
+        said,
+        beneath,
+        ink,
+    } = line;
+    let heard = design::heard([said.clone(), beneath.clone()]);
     let words = div()
         .flex_1()
         .min_w_0()
@@ -141,17 +190,17 @@ fn wait_line(
             div()
                 .text_type(sizes.small)
                 .text_color(theme.muted)
-                .child(since),
+                .child(beneath),
         );
     let line = lined(look)
-        .id(format!("task-wait-{at}"))
-        .child(design::icon("clock", ladder.icon_row).text_color(theme.muted))
+        .id(id)
+        .child(design::icon(icon, ladder.icon_row).text_color(theme.muted))
         .child(words);
-    if view.is_in_the_flow(task.id, wait) {
+    let Some(link) = link else {
         return line;
-    }
-    let address = wait.link.clone();
-    let link = wait.link.clone();
+    };
+    let address = link.clone();
+    let link = link.clone();
     let open =
         cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_beside(&link));
     let line = line.child(design::chevron(ladder, theme));
@@ -174,7 +223,9 @@ fn waits(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) 
     let lines: Vec<_> = (task.waits.iter().enumerate())
         .map(|wait| wait_line(view, task, wait, look, cx))
         .collect();
-    div().flex().flex_col().children(lines).children(nothing)
+    let open_until = (task.open_until.as_ref()).map(|link| open_until_line(view, link, look, cx));
+    let lines = div().flex().flex_col().children(lines).children(nothing);
+    lines.children(open_until)
 }
 
 fn facts(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) -> Div {
