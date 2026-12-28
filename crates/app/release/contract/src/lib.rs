@@ -248,9 +248,9 @@ pub mod op {
         Go { arrival: u64 } = 5,
         #[tool_op(ends = at_once, description = "Withdraw the requests for arrived release arrival's bytes while they are fetched; one withdrawn already stays so. The account its channel rings, or the vote or release's holder.", example = crate::examples::withdraw)]
         Withdraw { arrival: u64 } = 6,
-        #[tool_op(ends = at_once, description = "Tell the next of the networks that follow channel, those not told as far as its release n and with no answer still to give, a page of what it carries that they were not told yet, each release with its bytes offered, and book the run after it; nothing once none of them is left. release books each run itself; anyone may send one sooner.", example = crate::examples::send)]
+        #[tool_op(ends = at_once, description = "Tell the next of the networks that follow channel, those not told as far as its release n and with no answer still to give, a page of what it carries that they were not told yet, each release with its bytes offered, and book the run after it; nothing once none of them is left. release books each run itself; any account may send one sooner.", example = crate::examples::send)]
         Send { channel: String, n: u64 } = 7,
-        #[tool_op(ends = at_once, description = "Tell the network over link the next page of what channel carries that it was not told yet, in the order it was published, each release with its bytes offered; nothing while it has not answered the page before, or once it was told all or follows no more. release books each page itself as the one before is answered; anyone may send one sooner.", example = crate::examples::catch_up)]
+        #[tool_op(ends = at_once, description = "Tell the network over link the next page of what channel carries that it was not told yet, in the order it was published, each release with its bytes offered; nothing while it has not answered the page before, or once it was told all or follows no more. release books each page itself as the one before is answered; any account may send one sooner.", example = crate::examples::catch_up)]
         CatchUp { channel: String, link: LinkId } = 8,
         #[tool_op(ends = at_once, description = "What the network over link answered release's ask about channel: whether it follows. Only crosspond sends it, once the packet's ack lands.", example = crate::examples::answered)]
         Answered {
@@ -337,7 +337,7 @@ pub mod op {
         Bundle { channel: String, note: String } = 21,
         #[tool_op(
             ends = at_once,
-            description = "Tell the next of the networks that follow channel, those with no answer still to give, a page of what it carries that they were not told yet, the word that it goes together last, and book the run after it; nothing once none of them is left. release books each run itself; anyone may send one sooner.",
+            description = "Tell the next of the networks that follow channel, those with no answer still to give, a page of what it carries that they were not told yet, the word that it goes together last, and book the run after it; nothing once none of them is left. release books each run itself; any account may send one sooner.",
             example = crate::examples::send_bundle
         )]
         SendBundle { channel: String } = 22,
