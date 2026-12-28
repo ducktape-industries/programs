@@ -55,7 +55,7 @@ fn goes_up(cx: &mut TestAppContext) {
 }
 
 fn posted(talk: &Talk) -> Option<Vec<conversations::Block>> {
-    talk.posted.borrow().iter().find_map(|op| match op {
+    talk.posted.borrow().iter().rev().find_map(|op| match op {
         conversations::Op::Post { blocks, .. } => Some(blocks.clone()),
         _ => None,
     })
@@ -88,23 +88,53 @@ fn a_picture_stands_drawn_from_the_press_to_send_until_the_row_that_lands() {
             let blocks = posted(&talk).expect("the post goes once its files are up");
             let layers: Vec<_> = places.iter().map(|place| pictures(&cx, place)).collect();
             for (place, layers) in places.iter().zip(&layers) {
-                let [photo, _kept] = layers[..] else {
-                    panic!("its file is drawn over the photo: {layers:?}");
+                let [_kept, photo] = layers[..] else {
+                    panic!("the photo stands for its file: {layers:?}");
                 };
                 assert_eq!([photo], from_here[..]);
                 assert!(cx.interactivity(place).on_click.is_some());
             }
 
-            talk.rows.borrow_mut().push(MsgRow {
-                message_id: id,
-                blocks,
-                ..row(4, 7, "")
-            });
-            moved(&mut cx);
+            let lands = |cx: &mut TestAppContext, posted: MsgRow| {
+                talk.rows.borrow_mut().push(posted);
+                moved(cx);
+            };
+            lands(
+                &mut cx,
+                MsgRow {
+                    message_id: id,
+                    blocks,
+                    ..row(4, 7, "")
+                },
+            );
             for (place, layers) in places.iter().zip(&layers) {
-                assert_eq!(pictures(&cx, place), layers[1..], "drawn as it was already");
+                assert_eq!(pictures(&cx, place), *layers, "drawn as it was already");
             }
             assert_eq!(cx.host().requests::<BlobGet>().len(), read);
+
+            post_at(&mut cx, &view, &place(), None, "and one more thing");
+            let next = MsgRow {
+                message_id: waiting_id(&view),
+                ..row(5, 7, "and one more thing")
+            };
+            lands(&mut cx, next);
+            for (place, layers) in places.iter().zip(&layers) {
+                assert_eq!(pictures(&cx, place), *layers, "words take no photo's place");
+            }
+
+            stages(&mut cx, &view, &under(&view, None), &["three.png"]);
+            sends(&mut cx, touch);
+            let message_id = waiting_id(&view);
+            goes_up(&mut cx);
+            let next = MsgRow {
+                message_id,
+                blocks: posted(&talk).expect("the next picture goes too"),
+                ..row(6, 7, "")
+            };
+            lands(&mut cx, next);
+            for (place, layers) in places.iter().zip(&layers) {
+                assert_eq!(pictures(&cx, place), layers[..1], "the photo is let go");
+            }
         }
     }
 }

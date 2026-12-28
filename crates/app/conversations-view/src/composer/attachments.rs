@@ -13,6 +13,7 @@ use view::design::{Moves, Sent};
 use view::methods::Picked;
 
 use super::{Draft, Send, Target};
+use crate::attach::{FileKey, key_of};
 use crate::voice::Voice;
 
 const ON_ITS_WAY: &str = "on-its-way/";
@@ -129,6 +130,10 @@ impl Attaching {
             Upload::Landed(file) => Some(file),
             _ => None,
         }
+    }
+
+    pub(crate) fn landed_photo(&self) -> Option<(FileKey, Arc<Image>)> {
+        Some((key_of(self.landed()?), self.photo.clone()?))
     }
 
     // where its bytes are read, once a file in files has them

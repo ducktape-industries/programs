@@ -12,7 +12,7 @@ use view::{Div, Img, Stateful};
 
 use super::{button, full};
 use crate::attach::gallery::{InPlace, PicturePlace, opens_in_place};
-use crate::attach::{Drawing, Enlarged, Place, Unread, Watching};
+use crate::attach::{DrawnFrom, Enlarged, Place, Unread, Watching};
 use crate::composer::attachments::is_on_its_way;
 use crate::copy_picture::Holder;
 use crate::{Conversation, words};
@@ -23,34 +23,31 @@ const INSET: Pixels = px(24.);
 const WHOLE: &str = "chat-picture";
 pub(crate) const WHOLE_OVERLAY: &str = "chat-picture-overlay";
 
-/// The layers a picture is drawn in: the photo this device sent, and over it the blobs of its file,
-/// which wait behind a plate only where no photo stands under them.
 fn drawn(
-    drawing: Drawing,
+    from: DrawnFrom,
     (wide, high): (f32, f32),
     fit: fn() -> ObjectFit,
     name: String,
     theme: Theme,
-) -> Vec<Img> {
-    let layer =
-        |image: Img| (image.w(px(wide)).h(px(high)).flex_none().max_w_full()).object_fit(fit());
-    let is_covered = drawing.blobs.is_some();
-    let photo = (drawing.photo).map(|photo| match is_covered {
-        true => layer(img(photo)).absolute().top_0().left_0(),
-        false => layer(img(photo)),
-    });
-    let has_a_photo = photo.is_some();
-    let kept = drawing.blobs.map(|blobs| {
-        let kept = layer(blob_img(blobs))
-            .with_fallback(move || not_drawn(&name, &theme).size_full().into_any_element());
-        match has_a_photo {
-            true => kept,
-            false => {
-                kept.with_loading(move || div().size_full().bg(theme.surface).into_any_element())
-            }
-        }
-    });
-    photo.into_iter().chain(kept).collect()
+) -> Img {
+    let drawn = match from {
+        DrawnFrom::Photo(photo) => img(photo),
+        DrawnFrom::File(blobs, photo) => blob_img(blobs)
+            .with_loading(move || match &photo {
+                Some(photo) => {
+                    let photo = img(photo.clone()).size_full().object_fit(fit());
+                    photo.into_any_element()
+                }
+                None => div().size_full().bg(theme.surface).into_any_element(),
+            })
+            .with_fallback(move || not_drawn(&name, &theme).size_full().into_any_element()),
+    };
+    drawn
+        .w(px(wide))
+        .h(px(high))
+        .flex_none()
+        .max_w_full()
+        .object_fit(fit())
 }
 
 fn not_drawn(name: &str, theme: &Theme) -> Div {
@@ -74,7 +71,7 @@ fn standing(
     chat: &Conversation,
     id: String,
     place: PicturePlace<'_>,
-    drawn: Vec<Img>,
+    drawn: Img,
     (wide, high): (f32, f32),
     theme: &Theme,
 ) -> Stateful<Div> {
@@ -82,8 +79,8 @@ fn standing(
     let stands = div().id(id).flex().flex_none().max_w_full();
     match place.holds(seen) {
         InPlace::Gone => stands.w(px(wide)).h(px(high)).bg(theme.surface),
-        InPlace::Beside => stands.children(drawn),
-        InPlace::Named(name) => stands.motion(opens_in_place(name)).children(drawn),
+        InPlace::Beside => stands.child(drawn),
+        InPlace::Named(name) => stands.motion(opens_in_place(name)).child(drawn),
     }
 }
 
@@ -164,7 +161,7 @@ fn itself(
                 .child(said)
         });
         let size = view::picture::fit(drawing.size, (FILE_W.into(), PICTURE_H.into()));
-        let drawn = drawn(drawing, size, || ObjectFit::Contain, name, theme);
+        let drawn = drawn(drawing.from, size, || ObjectFit::Contain, name, theme);
         let picture = standing(
             chat,
             format!("{id}/picture"),

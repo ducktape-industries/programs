@@ -151,7 +151,7 @@ fn pictured(
 ) -> AnyElement {
     let size = (wide(Some(drawing.size)), HIGH);
     let name = line.files[at].name.clone();
-    let drawn = super::drawn(drawing, size, || ObjectFit::Cover, name, *theme);
+    let drawn = super::drawn(drawing.from, size, || ObjectFit::Cover, name, *theme);
     let place = PicturePlace {
         files: &line.id,
         which: at as u64,

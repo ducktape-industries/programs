@@ -664,7 +664,7 @@ impl Conversation {
             .filter(|row| room.indexed.contains(&row.message_id) && row.is_sealed())
             .map(|row| (row.message_id.clone(), row.seq))
             .collect();
-        let mut landed = Vec::new();
+        let (mut landed, mut photos) = (Vec::new(), BTreeMap::new());
         for (_, draft) in self.drafts.entities() {
             if !draft.get().waiting.iter().any(is_indexed) {
                 continue;
@@ -675,11 +675,15 @@ impl Conversation {
                 if let Some((seq, own)) = sealed_at.zip(post.projection()) {
                     self.opened.hold(&room.id, *seq, own.blocks);
                 }
+                photos.extend(post.files.iter().filter_map(Attaching::landed_photo));
                 landed.push(post.message_id);
             }
         }
         room.indexed.clear();
         let left = !landed.is_empty();
+        if !photos.is_empty() {
+            self.files_mut().photos_landed = photos;
+        }
         for message_id in landed {
             self.read_refused(message_id, cx);
         }

@@ -38,13 +38,19 @@ pub(crate) struct Shown {
     pub(crate) sealed: bool,
 }
 
-/// What a message's picture is drawn from: the blobs its file is in, over the photo this device sent
-/// for as long as its post is on its way.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Drawing {
-    pub(crate) photo: Option<Arc<Image>>,
-    pub(crate) blobs: Option<Vec<String>>,
+    pub(crate) from: DrawnFrom,
     pub(crate) size: (u32, u32),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum DrawnFrom {
+    /// The photo this device sends, while its file goes up.
+    Photo(Arc<Image>),
+    /// The blobs its file is in, and the photo that stands until they are here, where this device
+    /// sent one.
+    File(Vec<String>, Option<Arc<Image>>),
 }
 
 pub(crate) fn files_of(blocks: &[Block]) -> Vec<Attachment> {
@@ -812,19 +818,21 @@ impl Conversation {
         })
     }
 
+    pub(crate) fn photo_sent_as(&self, file: &Attachment) -> Option<Arc<Image>> {
+        let on_its_way = self.sent_from_here(file, |its| its.photo.clone());
+        on_its_way.or_else(|| self.files().photos_landed.get(&key_of(file)).cloned())
+    }
+
     pub(crate) fn drawing(&self, file: &Attachment) -> Option<Drawing> {
-        let photo = self.sent_from_here(file, |its| its.photo.clone());
         let kept = self.files().picture(file);
-        let size = match (&kept, &photo) {
-            (Some(kept), _) => kept.size,
-            (None, Some(photo)) => picture_size(photo.bytes())?,
-            (None, None) => return None,
-        };
-        Some(Drawing {
-            photo,
-            blobs: kept.map(|kept| kept.blobs),
-            size,
-        })
+        if let Some(Picture { blobs, size }) = kept {
+            let from = DrawnFrom::File(blobs, self.photo_sent_as(file));
+            return Some(Drawing { from, size });
+        }
+        let photo = self.sent_from_here(file, |its| its.photo.clone())?;
+        let size = picture_size(photo.bytes())?;
+        let from = DrawnFrom::Photo(photo);
+        Some(Drawing { from, size })
     }
 
     pub(crate) fn message_id_at(&self, pane: Pane, seq: u64) -> Option<String> {

@@ -159,7 +159,7 @@ impl Seen {
                     let watch_refused = files.watch_refused.get(&key).cloned();
                     FileSeen {
                         shown,
-                        photo: chat.sent_from_here(file, |its| its.photo.clone()),
+                        photo: chat.photo_sent_as(file),
                         unread,
                         opening,
                         downloading: chat.is_downloading(file),

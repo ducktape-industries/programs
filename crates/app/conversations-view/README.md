@@ -172,8 +172,11 @@ A post on its way stands from the press as the row it lands as, so that nothing 
 is under Today, the day it is of once it lands (one whose delivery failed is of no day), and its
 author's name stands over it where a quiet lies between it and the post above, counted from the
 chain's time as it was sent (`Waiting::sent_at`). Its files stand in their places: a picture is drawn
-from the device's own photo while it goes up, and its file is then drawn over that photo
-(`Conversation::drawing`), any other file is the card it lands as. None of them is read again once it
+from the device's own photo while it goes up, and then from its file, for which that photo stands until
+the file's picture is here (`Conversation::drawing`). It stands so in the row that lands too, since a
+file may still have to come back from the network, as it does to a page, which keeps none it put. No
+host says when it has drawn a file, so a post's photos go as the next post from here that has any
+lands (`Files::photos_landed`). Any other file is the card it lands as. None of them is read again once it
 is up, since the put tells what a read would (`put_from_here`), but for a text's first lines and the
 site in a zip. A line that says who, over a message or among the rows an embedder supplies, is
 unseen until every name in it is read (the view SDK's `Accounts::once_named`), since a name that came last would push aside

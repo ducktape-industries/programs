@@ -3,6 +3,7 @@
 //! a second of a voice that plays, moves what draws files and nothing else.
 use std::cell::Ref;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use conversations_contract::message::Attachment;
 use files_contract::BlobId;
@@ -30,6 +31,7 @@ pub(crate) struct Files {
     pub(crate) host_plays_videos: bool,
     pub(crate) host_shrinks_pictures: bool,
     pub(crate) shown: BTreeMap<FileKey, Shown>,
+    pub(crate) photos_landed: BTreeMap<FileKey, Arc<Image>>,
     held: BTreeSet<FileKey>,
     unread: BTreeMap<FileKey, (Attachment, Unread)>,
     follows: BTreeMap<FileKey, Task<()>>,
@@ -247,6 +249,7 @@ impl Files {
         self.reads.clear();
         self.unread.clear();
         self.shown.clear();
+        self.photos_landed.clear();
     }
 
     pub(crate) fn retry(&mut self, cx: &mut Context<Self>) {
