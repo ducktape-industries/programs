@@ -48,6 +48,23 @@ once a block writes what it read, so what holds now needs the chain's tip as wel
   the block after its page opened, and its validator's key is on no account
   (`Network::claims_the_validator` in `crates/sdk/rig`).
 
+## A view is one user of its program
+
+Nothing a person does in a view may need the view. Otherwise whoever builds the view decides what can be
+done, and the program is no protocol.
+
+- A program's guide and op descriptions are enough to write another client from, with no look at this
+  repository. What a client owes beside the op stands there: the order of the steps, the exact bytes of
+  what is sealed or signed, the label or message another reader looks for, and a worked value to check
+  against. A type or a path of ours in their place says nothing to whoever writes that client.
+- An order of steps, a wait or a judgment that only a view's code knows is a part of the act that its
+  program still lacks. The program takes it wherever the network can decide it. Where only the person's
+  own device can, since the value is sealed to it, the guide says it and a library in `crates/sdk` does
+  it for the view and for a command alike, as `crates/sdk/files-sealed` does.
+- A command needs no app and looks for none, and a view needs no command.
+- The reviewer refuses a change that adds an act with no other way to do it, and one whose guide could
+  not be followed by another client.
+
 ## Delivery
 
 - Forge's `main` is this repository's one branch of record, and `.forge/workflows` says what holds it
