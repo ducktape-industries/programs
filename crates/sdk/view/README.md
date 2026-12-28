@@ -1162,14 +1162,16 @@ measure differently above it on the next run don't move it.
 
 ## Lanes
 
-A view that declares `Capability::Lane` reaches a node on a halo lane under its program's own name,
-through the connected node: `lane.call` for one answer, and `lane.follow` for what the node goes on
-saying (`cx.follow::<FollowLane>(LaneFollow { lane, node, ask }, ..)`, wire level 121). `ask` is in words
+A view that declares `Capability::Lane` reaches a node on a halo lane under its program's own name:
+`lane.call` for one answer, through the connected node, and `lane.follow` for what the node goes on
+saying (`cx.follow::<FollowLane>(LaneFollow { lane, node, ask }, ..)`, wire level 121), over a link of the
+app's own to that node where one holds and else through the connected one, which nothing tells the view or
+the lane's program. `ask` is in words
 of the lane's program, whose placement there judges who may hear: the app signs the ask as the seated
 account, for this node and lane alone (`program::lane_follow`), and the view signs nothing. What comes is
-`LaneHeard`: `Opened` and then `Bytes`, cut anywhere, until `Finished`. An app whose connection came back
-opens the stream again and says `Opened` again, so a view that would not show the same words twice counts the
-bytes it has.
+`LaneHeard`: `Opened` and then `Bytes`, cut anywhere, until `Finished`. Where the way it came by went, the
+app's connection or that link, the app opens the stream again and says `Opened` again, so a view that would
+not show the same words twice counts the bytes it has.
 
 A lane of another program's is followed where that program's own view names it in `SHARED_LANES`, by what
 follows the program's name. The two keep apart what the names say: the program judges which accounts hear what

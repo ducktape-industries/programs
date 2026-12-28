@@ -2182,7 +2182,8 @@ pub struct LaneFollow {
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub enum LaneHeard {
     /// A stream is open, and what follows is what the far end says on it from its first byte. It comes
-    /// again after the app's connection to its node came back, since that opened another.
+    /// again whenever the way it came by went, the app's connection to its node or a link of the app's
+    /// own to the far end, since the app then opens another.
     Opened,
     Bytes(#[serde(with = "crate::codec::bin")] Vec<u8>),
     /// The far end said all it had to: the last item.
@@ -2777,9 +2778,10 @@ methods! {
     /// one of another program's that its own view shares ([`crate::manifest::shared_lanes`]); any
     /// other is refused [`refusal::NOT_SHARED`]. The host signs the ask as the seated account, with
     /// no press, in words good for this node, lane and ask alone (`program::lane_follow`), and the
-    /// far end's program judges who may hear. A reconnect opens the stream again, as it does every
-    /// subscription, and one that breaks beyond the connected node is refused
-    /// [`refusal::LANE_BROKEN`], which is its last item.
+    /// far end's program judges who may hear. It comes over a link of the app's own to that node where
+    /// one holds, else through the connected node, and once that way goes the stream is opened again
+    /// ([`LaneHeard::Opened`]). One that breaks otherwise is refused [`refusal::LANE_BROKEN`], which is
+    /// its last item.
     FollowLane, "lane.follow", 121, LaneFollow, LaneHeard;
     VoiceConnect, "voice.open", 9, VoiceOpen, VoiceItem;
     VoiceSendEvent, "voice.send", 9, VoiceSend, ();
@@ -4734,7 +4736,8 @@ pub mod refusal {
         /// The lane is another program's, whose view does not share it with the views of others
         /// ([`crate::manifest::shared_lanes`]).
         NOT_SHARED = "not_shared";
-        /// A followed lane's stream broke beyond the connected node before its far end finished.
+        /// A followed lane's stream broke before its far end finished, and not because the app lost the
+        /// way it came by, which opens another ([`super::LaneHeard::Opened`]).
         LANE_BROKEN = "lane_broken";
         /// The node did not take the proof the host signed with the session's
         /// key, and opened no live session: the request's last item.
