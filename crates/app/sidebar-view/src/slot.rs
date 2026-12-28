@@ -1,8 +1,10 @@
 //! What the app's slot tells the sidebar, each as it told it last: the windows and their panes, the
 //! programs on the rail, which of them answer lists and titles, what the views make, and each
-//! opening. It tells whoever reads, so all of it stays when another account is seated.
+//! opening. It tells whoever reads, so all of it stays when another account is seated, and new code
+//! goes on from what the lists are drawn of.
 use std::collections::BTreeSet;
 
+use serde::{Deserialize, Serialize};
 use view::methods::{
     Choices, Creatables, Hosted, Method, SlotPane, SlotRail, SlotRow, SlotWindows,
     WatchSlotCreatables, WatchSlotDoorless, WatchSlotFolderListed, WatchSlotItemed,
@@ -16,14 +18,19 @@ use crate::Sidebar;
 
 const SETTINGS: Words = Words::as_is("Settings");
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct Slot {
     pub(crate) windows: Stamped<SlotWindows>,
     pub(crate) rail: Stamped<SlotRail>,
     pub(crate) titled: Stamped<BTreeSet<String>>,
+    #[serde(skip)]
     pub(crate) creatables: Creatables,
+    #[serde(skip)]
     pub(crate) choices: Option<Choices>,
+    #[serde(skip)]
     pub(crate) opens_tagged: bool,
+    #[serde(skip)]
     pub(crate) asks_finders: bool,
     doorless: Stamped<BTreeSet<String>>,
     listed: Stamped<BTreeSet<String>>,

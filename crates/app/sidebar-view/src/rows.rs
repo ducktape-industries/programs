@@ -19,7 +19,8 @@ use crate::{Sidebar, Spot, words};
 
 /// All an item's row on Desk draws. What stands `beside` its title is the nearest folder it is filed
 /// in, and under a finger what its program is called or what an app says of itself now, with what
-/// those words are to the reader (`mark`); `described` is what a screen reader adds.
+/// those words are to the reader (`mark`); `described` is what a screen reader adds. A row the hand is
+/// at listens to it no more.
 #[derive(Clone, PartialEq)]
 pub(crate) struct DeskRow {
     pub(crate) key: String,
@@ -32,6 +33,7 @@ pub(crate) struct DeskRow {
     pub(crate) wears: Wears,
     pub(crate) stands: Stands,
     pub(crate) came: Option<usize>,
+    pub(crate) hand_is_at: bool,
 }
 
 impl DeskRow {
@@ -112,12 +114,13 @@ impl Sidebar {
             false => words::STAR,
         };
         let hovered = key.clone();
-        let hover = cx.listener(move |view, over: &bool, _, cx| {
-            if *over {
-                view.preview(&hovered, cx);
-                view.pick(Spot::Row(hovered.clone()), cx);
-            }
+        let hover = cx.listener(move |view, over: &bool, _, cx| match over {
+            true => view.pick(Spot::Row(hovered.clone()), cx),
+            false => view.hand_leaves(&hovered, cx),
         });
+        let gone_to = key.clone();
+        let hand =
+            cx.listener(move |view, _: &MouseMoveEvent, _, cx| view.hand_goes_to(&gone_to, cx));
         let target = Target::Row(item.picked());
         let menu = cx.listener(move |view, event: &MouseDownEvent, window, cx| {
             view.open_menu(target.clone(), Some(event.position), window, cx)
@@ -132,6 +135,7 @@ impl Sidebar {
         )
         .aria_selected(wears.front)
         .on_hover(hover)
+        .when(!shown.hand_is_at, |row| row.on_mouse_move(hand))
         .on_mouse_down(MouseButton::Right, menu);
         let opens = design::beside(div())
             .id(SharedString::from(format!("open-{key}")))

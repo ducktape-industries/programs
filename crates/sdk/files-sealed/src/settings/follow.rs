@@ -11,6 +11,7 @@ use files_contract::{BlobId, CHUNK_SIZE, Node, Op, PageRequest, PersonalContent,
 use mls_view::mls_keys::Store as _;
 use rand_chacha::ChaCha20Rng;
 use rand_core::SeedableRng;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use view::methods::{BlobBody, NewBlob, PutBlobs};
 use view::prelude::*;
 use view::{AskAgain, Standing, Task, View};
@@ -18,7 +19,7 @@ use view::{AskAgain, Standing, Task, View};
 use super::custody::{self, Custody, Device, PassedOver, Seat, files};
 use super::envelope::{self, Keys};
 use super::user_files::open_user_files;
-use super::{Arrived, Batch, Declared, Field, Joining, Value, Values, Write};
+use super::{Arrived, Batch, Declared, Entry, Field, Joining, Value, Values, Write};
 use crate::{FilesHost, PAGE, fault};
 
 const KEPT: &str = "files-settings/values";
@@ -201,6 +202,43 @@ pub struct Shared {
     standing: Vec<Standing>,
     folder: Option<((u64, &'static str), Standing)>,
     unanswered: Option<Task<()>>,
+}
+
+/// The settings as a view shows them, which is what it hands new code in its state. The new code draws
+/// them from its first picture on and writes nothing until it has read what the device keeps.
+#[derive(Serialize, Deserialize)]
+struct Shown {
+    #[serde(with = "view::borsh_bytes")]
+    declared: Declared,
+    #[serde(with = "view::borsh_bytes")]
+    values: BTreeMap<Entry, Value>,
+}
+
+impl Serialize for Shared {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let values = self.visible().into_iter();
+        let values = values.filter_map(|(key, value)| Some((self.declared.entry(&key)?, value)));
+        let shown = Shown {
+            declared: self.declared.clone(),
+            values: values.collect(),
+        };
+        view::undrawn::serialize(&shown, s)
+    }
+}
+
+impl<'de> Deserialize<'de> for Shared {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let Shown { declared, values } = view::undrawn::deserialize(d)?;
+        let values = Values {
+            received: values,
+            ..Values::default()
+        };
+        Ok(Self {
+            declared,
+            values,
+            ..Self::default()
+        })
+    }
 }
 
 impl Shared {

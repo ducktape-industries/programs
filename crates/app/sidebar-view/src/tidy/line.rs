@@ -26,21 +26,30 @@ pub(crate) struct InSight {
     opened_since: bool,
 }
 
-/// What the line says: how the ask stands, how many rows it took off, the words it was asked in,
-/// its quickchat, whether Undo puts the rows back and whether it is over, so it can be put away.
+/// The quickchat of an ask, which the ask itself opens: it comes a moment after the line does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Chat {
+    Coming,
+    At(u64),
+}
+
+/// What the line says: who was asked and how that stands, how many rows it took off, the words it was
+/// asked in, its quickchat, whether Undo puts the rows back and whether it is over, so it can be put away.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Says {
+    pub(crate) agent: u64,
     stands: String,
     removed: Option<String>,
     said: Option<String>,
-    pub(crate) quickchat: Option<u64>,
+    pub(crate) quickchat: Option<Chat>,
     pub(crate) undoes: bool,
     pub(crate) is_over: bool,
 }
 
 impl Says {
-    fn only(stands: String) -> Self {
+    fn only(agent: u64, stands: String) -> Self {
         Self {
+            agent,
             stands,
             removed: None,
             said: None,
@@ -105,41 +114,44 @@ impl Sidebar {
         Some(Says { quickchat, ..says })
     }
 
-    fn tidy_asked_says(&self, tidying: Tidying) -> (Says, Option<u64>) {
+    fn tidy_asked_says(&self, tidying: Tidying) -> (Says, Option<Chat>) {
         let agent = self.agent_name(tidying.agent);
         let in_doubt = self.tidy.in_doubt & tidying.quickchat.is_none();
-        let says = match in_doubt {
-            true => Says::only(says!(
+        let stands = match in_doubt {
+            true => says!(
                 format!("{agent}: not yet known whether the ask went through"),
                 format!("{agent}: 요청 전달 여부는 아직 모릅니다")
-            )),
-            false => Says {
-                said: tidying.said,
-                ..Says::only(says!(
-                    format!("{agent} is tidying"),
-                    format!("{} 정리하는 중", particle::subject(&agent))
-                ))
-            },
+            ),
+            false => says!(
+                format!("{agent} is tidying"),
+                format!("{} 정리하는 중", particle::subject(&agent))
+            ),
         };
-        (says, tidying.quickchat)
+        let says = Says {
+            said: tidying.said.filter(|_| !in_doubt),
+            ..Says::only(tidying.agent, stands)
+        };
+        let chat = tidying.quickchat.map_or(Chat::Coming, Chat::At);
+        (says, (!in_doubt).then_some(chat))
     }
 
-    fn tidy_ended(&self, news: News) -> Option<(Says, Option<u64>)> {
-        let over = |stands: String| Says {
+    fn tidy_ended(&self, news: News) -> Option<(Says, Option<Chat>)> {
+        let over = |agent: u64, stands: String| Says {
             is_over: true,
-            ..Says::only(stands)
+            ..Says::only(agent, stands)
         };
         if news == News::NotAsked {
-            let (agent, why) = self.tidy.refused.as_ref()?;
-            let agent = self.agent_name(*agent);
+            let (asked, why) = self.tidy.refused.as_ref()?;
+            let agent = self.agent_name(*asked);
             let not_asked = says!(
                 format!("{agent} was not asked: {why}"),
                 format!("{agent}에게 요청하지 못했습니다: {why}")
             );
-            return Some((over(not_asked), None));
+            return Some((over(*asked, not_asked), None));
         }
         let tidied = self.tidied()?;
         let agent = self.agent_name(tidied.agent);
+        let over = |stands: String| over(tidied.agent, stands);
         let says = match tidied.end {
             End::Applied(undo) => Says {
                 said: tidied.said,
@@ -159,7 +171,7 @@ impl Sidebar {
                 format!("{} 정리하지 않았습니다: {words}", particle::subject(&agent))
             )),
         };
-        Some((says, tidied.quickchat))
+        Some((says, tidied.quickchat.map(Chat::At)))
     }
 
     pub(crate) fn told_on_screen(&mut self, on_screen: bool, cx: &mut Context<Self>) {

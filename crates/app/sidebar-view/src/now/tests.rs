@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use newest_view::testing::{
-    self, ADA, BEN, CLO, COMPUTE, Kept, READER, a_busy_network, did, posted,
+    self, ADA, BEN, CLO, COMPUTE, Kept, READER, SAYS_ITS_ROOMS_TITLE, a_busy_network, did, posted,
 };
 use subscriptions::{Newest, Subscriptions};
 use view::methods::{HostSession, LinkPlace, Session, SlotRail, SlotRow, WatchSlotRail};
@@ -107,6 +107,15 @@ fn now_shows_the_newest_three_the_reader_may_read_and_none_of_their_own() {
     }
     let beat = cx.interactivity("now-beat-3").motion.clone();
     assert!(beat.is_none_or(|beat| beat.enter.is_none()));
+}
+
+#[test]
+fn a_place_called_by_the_very_words_said_there_is_told_by_its_program() {
+    let kept = a_busy_network();
+    let asked = posted(6, CLO, SAYS_ITS_ROOMS_TITLE);
+    kept.borrow_mut().push(asked);
+    let cx = opened(&kept, Some(READER));
+    assert_eq!(says(&cx, 6).unwrap(), ["tf · alive", "chat"]);
 }
 
 #[test]
@@ -465,6 +474,16 @@ fn now_starts_folded_again_for_another_account() {
     cx.run_until_parked();
     assert_eq!(stands_in_now(&cx), ["now-head"]);
     assert_eq!(cx.interactivity("now-head").aria.expanded, Some(false));
+}
+
+#[test]
+fn new_code_draws_the_lines_that_stood_before_it_is_told_anything() {
+    let mut cx = opened(&a_busy_network(), Some(READER));
+    let (lines, texts) = (stands_in_now(&cx), cx.texts());
+    assert!(says(&cx, 3).is_some(), "{texts:?}");
+    crate::tests::taken_over(&mut cx);
+    assert_eq!(stands_in_now(&cx), lines);
+    assert_eq!(cx.texts(), texts);
 }
 
 const ALONE: &str = "duck://testnet-0a1b2c3d/@ducktape-industries/subscriptions/now";

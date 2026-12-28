@@ -1580,7 +1580,8 @@ the first picture. So do the answers that what it shows was made of, and they an
 the next instance, in every read begun before a node does ("What changed"). So nothing sealed or
 private goes in it (a decrypted name, a sealed file's text, the words of a draft in a sealed place):
 keep it `#[serde(skip)]` and read it again, or keep it sealed in the store (files-sealed
-`keep_sealed`). No view is owed it at a launch: an app may keep none (an older one, a device with no
+`keep_sealed`). A person's shared settings (files-sealed `Shared`) may go in it: the view's store holds
+them in the clear on the same disk. No view is owed it at a launch: an app may keep none (an older one, a device with no
 key store), and another network starts the view from `new`. So what must outlive the app's run (a
 fold, a way picked, a size set) goes in the store, read in `attach` and written as it changes
 (Keeping things on the device).

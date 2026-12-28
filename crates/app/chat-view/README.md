@@ -179,7 +179,10 @@ did not open (`words::SEALED_UNOPENED`), which `conversations-sealed` knows agai
   for the thread the message is in (`THREAD_OPEN` with `landing`, `Chat::landing_led_to_a_thread`) or
   tells chat it landed in the room (`LANDED`, `Chat::landing_taken`), and either rewrites that one
   visit. A page the reader opens themselves before that (`Chat::reader_opened_a_page_of_the_room`), or a place they
-  go back to, ends the landing, and what comes of it later moves nothing. On the phone a route that
+  go back to, ends the landing, and what comes of it later moves nothing. A route that names the
+  thread its message is in, as Now's do and a saved message's (`message:<root>/<seq>`), opens that thread
+  with the room (`Chat::open_the_thread_named`), so a phone draws the thread's page and never the room's before
+  it; the frame still says where the message stands, and has the last word. On the phone a route that
   names the room alone shows it with neither over it; under a pointer both stay, since they stand
   beside it.
 - Each visit has a number (`view::VisitNumber`), one more as a room is entered or a link moves the

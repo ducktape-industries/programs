@@ -635,7 +635,7 @@ impl Sidebar {
         );
     }
 
-    fn kept_folder(&self, folder: u64) -> bool {
+    pub(crate) fn kept_folder(&self, folder: u64) -> bool {
         let top = self.workspace.levels.get(&Holder::Top);
         let kept = top.and_then(|level| level.kept.ready());
         kept.is_some_and(|kept| kept.contains(&folder))

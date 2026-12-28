@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use futures::StreamExt as _;
 use newest_view::{Did, Place, beat};
+use serde::{Deserialize, Serialize};
 use subscriptions_contract::PageRequest;
 use view::accounts::Principal;
 use view::design::{self, Ladder, placeholder, space};
@@ -27,11 +28,16 @@ const ROLLS: Timing = Timing {
     ..design::CHANGE
 };
 
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct Now {
     reader: Option<(String, Option<u64>)>,
+    #[serde(skip)]
     did: Reread<Vec<Did>>,
     room: usize,
+    #[serde(skip)]
     came: design::Arrivals<u64>,
+    #[serde(skip)]
     newest: design::Moves<(), Did>,
     unfolded: bool,
 }
@@ -65,7 +71,7 @@ impl Now {
 
 impl Sidebar {
     pub(crate) fn follow_now(&mut self, cx: &mut Context<Self>) {
-        let reader = Some((self.reader.chain.clone(), self.reader.account));
+        let reader = Some(self.reader.whom());
         let the_same = self.reader.chain.is_empty() | (self.now.reader == reader);
         if the_same {
             return;
@@ -75,6 +81,13 @@ impl Sidebar {
             ..Now::default()
         };
         self.read_now(cx);
+    }
+
+    /// New code reads Now for the reader it was read for, in the room and the fold it was left in.
+    pub(crate) fn go_on_with_now(&mut self, cx: &mut Context<Self>) {
+        if self.now.reader.is_some() {
+            self.read_now(cx);
+        }
     }
 
     fn read_now(&mut self, cx: &mut Context<Self>) {
@@ -89,10 +102,11 @@ impl Sidebar {
         );
     }
 
-    pub(crate) fn settle_now(&mut self) {
-        let is_left_alone = self.is_left_alone();
-        if let Some(lines) = self.now.found().filter(|_| is_left_alone) {
+    pub(crate) fn settle_now(&mut self, cx: &mut Context<Self>) {
+        let takes_its_room = self.is_left_alone() & self.now.wants_other_room();
+        if let Some(lines) = self.now.found().filter(|_| takes_its_room) {
             self.now.room = lines;
+            cx.notify();
         }
     }
 

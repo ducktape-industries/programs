@@ -41,7 +41,10 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   with it. A view writes only the values that moved, since one that writes a whole row back undoes
   what another device has set in it meanwhile. A value taken away is kept as taken away, so
   `Shared::has_ever_kept` tells a family nothing was ever set in from one the person emptied, on every
-  device that has joined.
+  device that has joined. A view may carry its `Shared` in its snapshot, so the code that takes its
+  place draws the settings in its first picture. Only what is declared and visible crosses, which this
+  store keeps in the clear beside it anyway; it is for drawing alone, and nothing is sent from it: the
+  store is read again as after any start, and `Shared::loaded` is false until it was.
 - **Joining.** A device joins the account once it has read the folder to its end for the first
   time. What the account keeps then stands, its removals too, and what this device had set in a field
   the account keeps anything of, without having received it, is let go, so a second device shows what

@@ -67,10 +67,20 @@ pub(crate) fn whole_place_of(room: &str, visit: u64) -> Vec<u8> {
 }
 
 impl Chat {
-    pub(crate) fn follow_route(&mut self, channel: String, seq: u64, cx: &mut Context<Self>) {
+    /// Opens a link's message in the room, and at once in the thread the link says it is in.
+    pub(crate) fn follow_route(
+        &mut self,
+        channel: String,
+        thread: Option<u64>,
+        seq: u64,
+        cx: &mut Context<Self>,
+    ) {
         self.visits.routed();
         self.search_clear();
         self.open_at(channel, seq, cx);
+        if let Some(root) = thread {
+            self.open_the_thread_named(root, seq, cx);
+        }
         let page_over_the_room_goes = seq == 0 && cx.touch();
         if page_over_the_room_goes {
             self.uncover_the_room();

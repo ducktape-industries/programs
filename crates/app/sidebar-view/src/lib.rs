@@ -93,7 +93,7 @@ pub struct Sidebar {
     waits_unfolded: bool,
     #[serde(default)]
     shape_is_read: bool,
-    #[serde(skip)]
+    #[serde(default)]
     stood: Option<coming::Stood>,
     #[serde(default)]
     icons: Reread<BTreeMap<String, (String, Tint)>>,
@@ -113,21 +113,21 @@ pub struct Sidebar {
     only_here: Stamped<BTreeSet<titles::Id>>,
     #[serde(skip)]
     finder: Finder,
-    #[serde(skip)]
+    #[serde(default)]
     reader: Reader,
-    #[serde(skip)]
+    #[serde(default)]
     whose: view::Whose,
-    #[serde(skip)]
+    #[serde(default)]
     slot: Slot,
     #[serde(skip)]
     renames: Reread<BTreeMap<String, String>>,
     #[serde(skip)]
     accounts: Accounts,
-    #[serde(skip)]
+    #[serde(default)]
     shared: Shared,
     #[serde(skip)]
     shared_seat: Option<Seat>,
-    #[serde(skip)]
+    #[serde(default)]
     desk: Desk,
     #[serde(skip)]
     desk_drawn: DeskDrawn,
@@ -149,15 +149,15 @@ pub struct Sidebar {
     ungrouped_on_desk: Reread<BTreeSet<String>>,
     #[serde(skip)]
     item_asks: BTreeMap<String, (Vec<String>, [Task<()>; 2])>,
-    #[serde(skip)]
+    #[serde(default)]
     now: now::Now,
-    #[serde(skip)]
+    #[serde(default)]
     waits: waits::Waits,
     #[serde(skip)]
     tidy: tidy::Tidy,
-    #[serde(skip)]
+    #[serde(default)]
     phone: phone::Phone,
-    #[serde(skip)]
+    #[serde(default)]
     recent: Recent,
     #[serde(skip)]
     apps: Apps,
@@ -174,6 +174,8 @@ pub struct Sidebar {
     #[serde(skip)]
     previewing: Option<Previewing>,
     #[serde(skip)]
+    hand_at: Option<String>,
+    #[serde(skip)]
     desk_holds_the_keys: bool,
     #[serde(skip)]
     carrying: design::Carrying<String>,
@@ -188,7 +190,8 @@ pub struct Sidebar {
 }
 
 /// Whom the sidebar reads for, as the session told it last: no signer until one was told.
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 struct Reader {
     chain: String,
     signer: Option<String>,
@@ -204,6 +207,10 @@ impl Reader {
             signer: Some(session.signer),
             account: session.account,
         }
+    }
+
+    fn whom(&self) -> (String, Option<u64>) {
+        (self.chain.clone(), self.account)
     }
 
     // A device keeps one Desk for each account and one for a key with none, so an account told again
@@ -386,10 +393,23 @@ impl View for Sidebar {
         self.follow_quickchat(cx);
         self.read_store(cx);
         cx.observe_self(|view, _, cx| view.settle(cx)).detach();
+        if self.reader.signer.is_some() {
+            self.go_on(cx);
+        }
     }
 }
 
 impl Sidebar {
+    /// New code draws what the code before it drew, before the host or the store has told it anything:
+    /// it holds what those told last, and asks again what follows from that.
+    fn go_on(&mut self, cx: &mut Context<Self>) {
+        self.take_shared_rows();
+        self.desk.rows.mark_unread();
+        self.read_icons(cx);
+        self.go_on_with_now(cx);
+        cx.notify();
+    }
+
     /// No pointer is over the sidebar and nothing is open there, so what stands in it may move.
     pub(crate) fn is_left_alone(&self) -> bool {
         !self.attended.pointed_at & matches!(self.over, Over::Nothing)
@@ -402,8 +422,9 @@ impl Sidebar {
         self.settle_naming(cx);
         self.settle_ask();
         self.settle_notes();
-        self.settle_now();
+        self.settle_now(cx);
         self.settle_waits(cx);
+        self.settle_desk(cx);
         self.settle_apps();
         self.settle_tidys_line(cx);
         self.once_moved(Step::Lists, Self::follow_lists, cx);
@@ -702,6 +723,7 @@ impl Sidebar {
     fn show_workspace(&mut self, cx: &mut Context<Self>) {
         self.phone.place = phone::Place::Workspace;
         self.set_mode(Mode::Workspace, cx);
+        cx.notify();
     }
 
     fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {

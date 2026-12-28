@@ -33,6 +33,8 @@ pub const FILES: &str = "ducktape-industries/files";
 pub const DOVS_THREAD: u64 = 200;
 /// One that `ADA` answered under too.
 pub const DOVS_THREAD_ANSWERED: u64 = 210;
+/// A message that says what its room is called, as the one a room took its title from does.
+pub const SAYS_ITS_ROOMS_TITLE: u64 = 300;
 const CONVERSATIONS_CODE: BlobId = BlobId::Sha256([2; 32]);
 
 const CALLED: [(&str, BlobId, &str); 3] = [
@@ -104,10 +106,14 @@ fn the_rooms(asked: conversations_contract::Query) -> conversations_contract::Re
         }
         conversations_contract::Query::LinkPreview { path, .. } => {
             let seq = path.last().expect("a message's link").clone();
+            let words = match seq == SAYS_ITS_ROOMS_TITLE.to_string() {
+                true => "tf\nalive".into(),
+                false => format!("said {seq}"),
+            };
             conversations_contract::Reply::LinkPreview(Some(Preview {
                 title: "tf-alive · ada".into(),
                 caption: format!("Message {seq}"),
-                body: PreviewBody::Words(format!("said {seq}")),
+                body: PreviewBody::Words(words),
             }))
         }
         conversations_contract::Query::Thread { root_seq, .. } => {

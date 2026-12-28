@@ -4,8 +4,10 @@
 //! answer changes only when the reader asks to see it, so nobody answers what they have not read.
 use std::collections::BTreeMap;
 
+use borsh::{BorshDeserialize, BorshSerialize};
 use notifications_contract::ask::Asks;
 use notifications_contract::{PanelPress, PanelRow, PanelsFor, ProgramId};
+use serde::{Deserialize, Serialize};
 use view::accounts::Principal;
 use view::design::{self, Kind, Ladder, space};
 use view::host::Ended;
@@ -26,7 +28,7 @@ const CHANGED: Words = Words::new("Show what changed", "바뀐 내용 보기");
 const NOTHING: Words = Words::new("Nothing waits on you now", "답을 기다리는 일이 없습니다");
 
 /// One thing that waits on the reader, as its program lists it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Waiting {
     program: ProgramId,
     row: PanelRow,
@@ -52,15 +54,21 @@ enum Given {
     Answered(String),
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct Waits {
+    #[serde(skip)]
     read: Reread<Vec<Waiting>>,
     /// As they stand in the sidebar, which may be behind what was read.
+    #[serde(with = "view::borsh_bytes")]
     drawn: Vec<Waiting>,
+    #[serde(skip)]
     has_moved: bool,
     told: Option<String>,
     tells_none: bool,
+    #[serde(skip)]
     given: BTreeMap<String, Given>,
+    #[serde(skip)]
     heads: Option<Task<()>>,
 }
 
@@ -100,9 +108,9 @@ impl Waits {
     }
 
     /// Draws what was read, but for the one told, whose words stay while one press would answer them.
-    fn take_what_was_read(&mut self) {
+    fn take_what_was_read(&mut self) -> bool {
         let Some(read) = self.read.ready() else {
-            return;
+            return false;
         };
         let keeps = self.told().filter(|told| told.press().is_some());
         let drawn: Vec<Waiting> = (read.iter())
@@ -111,10 +119,12 @@ impl Waits {
                 _ => waiting.clone(),
             })
             .collect();
+        let draws_others = self.drawn != drawn;
         self.drawn = drawn;
         self.given
             .retain(|id, _| self.drawn.iter().any(|waiting| waiting.id() == *id));
         self.has_moved = false;
+        draws_others
     }
 
     fn take_what_changed(&mut self, id: &str) {
@@ -134,19 +144,21 @@ impl Waits {
         self.told = ids.find(|id| self.still_asks(id));
     }
 
-    fn settle(&mut self, is_left_alone: bool, is_unfolded: bool) {
+    /// Answers whether anything moved in what is drawn or told.
+    fn settle(&mut self, is_left_alone: bool, is_unfolded: bool) -> bool {
         let stood = self.told.as_deref().and_then(|told| self.place(told));
-        if is_left_alone & self.has_moved {
-            self.take_what_was_read();
-        }
+        let before = (self.told.clone(), self.tells_none);
+        let draws_others = match is_left_alone & self.has_moved {
+            true => self.take_what_was_read(),
+            false => false,
+        };
+        let tells_one = is_unfolded & !self.tells_none & self.told().is_none();
         if self.drawn.is_empty() {
             (self.told, self.tells_none) = (None, false);
-            return;
-        }
-        let tells_one = is_unfolded & !self.tells_none;
-        if tells_one & self.told().is_none() {
+        } else if tells_one {
             self.tell_from(stood.unwrap_or_default());
         }
+        draws_others | (before != (self.told.clone(), self.tells_none))
     }
 }
 
@@ -184,7 +196,10 @@ impl Sidebar {
     }
 
     pub(crate) fn settle_waits(&mut self, cx: &mut Context<Self>) {
-        self.waits.settle(self.is_left_alone(), self.waits_unfolded);
+        let is_left_alone = self.is_left_alone();
+        if self.waits.settle(is_left_alone, self.waits_unfolded) {
+            cx.notify();
+        }
         let shows_ages =
             self.waits_unfolded & self.attended.on_screen & !self.waits.drawn.is_empty();
         match (shows_ages, self.waits.heads.is_some()) {

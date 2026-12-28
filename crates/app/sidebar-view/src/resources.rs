@@ -252,7 +252,7 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
             kept,
             ..
         } => {
-            let mark = kept.then(|| standing_mark(format!("{id}-kept"), "lock", ladder, theme));
+            let mark = kept.then(|| kept_mark(&id, ladder, theme));
             let row = folder(
                 id.clone(),
                 name,
@@ -438,6 +438,11 @@ fn name_to_come(id: &'static str, ladder: &Ladder, theme: &Theme) -> Stateful<Di
     placeholder::region(id, words::READING, a_name(ladder, theme)).w_full()
 }
 
+/// What says that a Personal Workspace is one, on its row and while it is named.
+pub(crate) fn kept_mark(id: &str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    standing_mark(format!("{id}-kept"), "lock", ladder, theme)
+}
+
 fn standing_mark(id: String, glyph: &'static str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let glyph = design::icon(glyph, ladder.icon_row);
     div()
@@ -571,15 +576,13 @@ pub(crate) fn face<E: ParentElement>(
     theme: &Theme,
 ) -> E {
     let strong = wears.front | wears.unread;
-    let place = place.map(|name| {
-        design::sidebar_title(format!("{name} /"), false, ladder, theme)
-            .text_type(ladder.body)
-            .id(SharedString::from(format!("place-{key}")))
-            .text_color(theme.muted)
-            .flex_none()
-            .max_w_full()
-    });
-    let into = titled(into, icon, place, title, strong, ladder, theme);
+    let into = match place {
+        None => titled(into, icon, title, strong, ladder, theme),
+        Some(folder) => {
+            let into = iconed(into, icon, strong, ladder, theme);
+            into.child(in_a_folder(folder, key, title, strong, ladder, theme))
+        }
+    };
     match wears.unread {
         true => {
             let dot = SharedString::from(format!("unread-{key}"));
@@ -592,39 +595,84 @@ pub(crate) fn face<E: ParentElement>(
 pub(crate) fn titled<E: ParentElement>(
     into: E,
     icon: &Option<String>,
-    place: Option<Stateful<Div>>,
     title: Option<&str>,
     strong: bool,
     ladder: &Ladder,
     theme: &Theme,
 ) -> E {
-    let into = match icon {
-        Some(icon) => {
-            let drawn = view::svg()
-                .path(icon.clone())
-                .size(ladder.icon_row)
-                .flex_none();
-            into.child(design::sidebar_lead(drawn, strong, theme))
-        }
-        None => into,
+    let named = named(title, strong, ladder, theme);
+    iconed(into, icon, strong, ladder, theme).child(named.flex_1())
+}
+
+fn iconed<E: ParentElement>(
+    into: E,
+    icon: &Option<String>,
+    strong: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> E {
+    let Some(icon) = icon else {
+        return into;
     };
+    let drawn = view::svg()
+        .path(icon.clone())
+        .size(ladder.icon_row)
+        .flex_none();
+    into.child(design::sidebar_lead(drawn, strong, theme))
+}
+
+fn named(title: Option<&str>, strong: bool, ladder: &Ladder, theme: &Theme) -> Div {
     let named = match title {
         Some(title) => {
             design::sidebar_title(title.to_owned(), strong, ladder, theme).text_type(ladder.body)
         }
         None => div().child(name_to_come("title-reading", ladder, theme)),
     };
-    let named = named.min_w_0();
-    let Some(place) = place else {
-        return into.child(named.flex_1());
+    named.min_w_0()
+}
+
+const HALF: f32 = 0.5;
+
+/// A title after the folder it is in. The shorter of the two is whole up to half the room and the
+/// other takes what that leaves, so both are read however long either is, and both are whole wherever
+/// the two fit.
+fn in_a_folder(
+    folder: &str,
+    key: &str,
+    title: Option<&str>,
+    strong: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
+    let words = |words: String| {
+        design::sidebar_title(words, false, ladder, theme)
+            .text_type(ladder.body)
+            .text_color(theme.muted)
     };
-    into.child(
-        design::wraps(div().flex_1().min_w_0().flex(), ladder)
-            .items_center()
-            .gap_x(design::space::XS)
-            .child(place)
+    let place = div()
+        .id(SharedString::from(format!("place-{key}")))
+        .flex()
+        .min_w_0()
+        .gap_x(design::space::XXS)
+        .child(words(folder.to_owned()).min_w_0())
+        .child(words("/".to_owned()).flex_none());
+    let named = named(title, strong, ladder, theme);
+    let room = design::wraps(div().flex_1().min_w_0().flex(), ladder)
+        .items_center()
+        .gap_x(design::space::XS);
+    if ladder.narrow {
+        return room.child(place.flex_none().max_w_full()).child(named);
+    }
+    let folder_is_shorter =
+        title.is_none_or(|title| design::at_most_wide(folder) <= design::at_most_wide(title));
+    match folder_is_shorter {
+        true => room
+            .child(place.flex_none().max_w(relative(HALF)))
             .child(named),
-    )
+        false => room
+            .child(place)
+            .child(named.flex_none().max_w(relative(HALF))),
+    }
 }
 
 pub(crate) fn goes_once_read(

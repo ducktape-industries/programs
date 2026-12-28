@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use abi::open::Open;
-use conversations_contract::Principal;
+use conversations_contract::{Address, Principal};
 use harness_contract::{AskedIn, Contract as Harness, PageRows, Place, ToolKind, TurnNow, WorkNow};
 use newest_view::testing::{
     ADA, BEN, CLO, COMPUTE, DOV, DOVS_THREAD, DOVS_THREAD_ANSWERED, Kept, READER, a_busy_network,
@@ -968,12 +968,26 @@ fn an_answer_under_ones_own_post_is_told_as_that_post_until_another_answers() {
         .push(answered(8, DOV, 205, Some(DOVS_THREAD)));
     let mut cx = opened(&net);
     assert!(says(&cx, DOV).contains(&format!("said {DOVS_THREAD}")));
+    let opens = |cx: &mut TestAppContext| {
+        cx.simulate_click(&format!("now-{DOV}"));
+        cx.run_until_parked();
+        cx.host().visited(LinkPlace::Here).pop()
+    };
+    let named = |root: u64, seq: u64| {
+        let thread = Address::in_thread(a_room().resource, Some(root));
+        let tail = conversations_contract::link::path(&thread, Some(seq));
+        let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+        ducklink::mint("testnet#0a1b2c3d", conversations_contract::PROGRAM, &tail)
+    };
+    assert_eq!(opens(&mut cx), named(DOVS_THREAD, DOVS_THREAD));
     hear(
         &mut cx,
         &net,
         answered(9, DOV, 215, Some(DOVS_THREAD_ANSWERED)),
     );
     assert!(says(&cx, DOV).contains(&"said 215".to_owned()));
+    let its_thread = named(DOVS_THREAD_ANSWERED, 215);
+    assert_eq!(opens(&mut cx), its_thread, "the room need not look for it");
 }
 
 #[test]

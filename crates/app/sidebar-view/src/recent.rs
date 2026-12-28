@@ -1,17 +1,20 @@
 //! The apps last opened from Resources on this device, a few at most, each in the place it took: one
 //! opened again stays where it is, and a new one takes the place of the one opened longest ago.
 use borsh::{BorshDeserialize, BorshSerialize};
+use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
 use crate::{Sidebar, shape};
 
 const PLACES: usize = 4;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
 pub(crate) struct Recent(Vec<Opened>);
 
 /// An app and which opening was its last, counted over all of them.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 struct Opened {
     program: String,
     turn: u64,

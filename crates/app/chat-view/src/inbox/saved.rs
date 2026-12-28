@@ -132,6 +132,12 @@ impl Inbox {
         }
     }
 
+    pub(crate) fn thread_of(&self, room: &str, seq: u64) -> Option<u64> {
+        let mut kept = self.saved.ready().into_iter().flatten();
+        let saved = kept.find(|saved| is(saved, room, seq))?;
+        saved.message.thread
+    }
+
     pub(crate) fn unsave(&mut self, room: &str, seq: u64, cx: &mut Context<Self>) {
         self.saved_menu = None;
         let mut kept = self.saved.ready().into_iter().flatten();

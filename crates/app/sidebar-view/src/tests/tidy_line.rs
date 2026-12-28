@@ -176,6 +176,47 @@ fn each_way_an_ask_ends_is_told_on_a_phone_until_the_person_leaves_the_screen_it
 }
 
 #[test]
+fn see_chat_stands_from_the_first_drawing_of_the_line_and_is_pressed_once_there_is_a_chat() {
+    const CHAT: &str = "desk-tidy-chat";
+    for phone in [false, true] {
+        let mut desk = Desk::of_two(phone);
+        desk.cx.host().never::<Submit<quickchat::Quickchat>>();
+        tidy_with_chief(&mut desk.cx);
+        assert!(desk.told("chief is tidying"), "{:?}", desk.texts());
+        let chat = desk.cx.interactivity(CHAT);
+        assert!(chat.on_click.is_none() & (chat.aria.disabled == Some(true)));
+
+        let host = desk.cx.host();
+        host.handle::<Submit<quickchat::Quickchat>>(|_| {
+            Ok(view::testing::applied(abi::encode(&7u64)))
+        });
+        host.answer_held::<Submit<quickchat::Quickchat>>();
+        desk.cx.run_until_parked();
+        let chat = desk.cx.interactivity(CHAT);
+        assert!(chat.on_click.is_some() & chat.aria.disabled.is_none());
+    }
+}
+
+#[test]
+fn the_line_names_no_agent_by_a_number_while_its_name_is_read() {
+    let mut desk = Desk::of_two(false);
+    desk.cx.host().never::<Asked<identity::Identity>>();
+    tidy_with_chief(&mut desk.cx);
+    let words = &desk.cx.node(LINE).children()[0].children()[0];
+    let style = &desk.cx.styles()[words.style().expect("the words have a look")];
+    assert_eq!(style.opacity, Some(0.), "{:?}", desk.texts());
+}
+
+#[test]
+fn new_code_says_how_the_tidy_ended_before_it_is_told_anything() {
+    let mut desk = Desk::of_two(false);
+    desk.tidied(&ENDS[0]);
+    let stood = desk.texts();
+    taken_over(&mut desk.cx);
+    assert_eq!(desk.texts(), stood);
+}
+
+#[test]
 fn another_place_the_phone_turns_to_leaves_the_line_too() {
     let mut desk = Desk::of_two(true);
     desk.tidied(&ENDS[0]);

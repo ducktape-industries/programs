@@ -61,7 +61,7 @@ files = { path = "../files" }
 access = { path = "../../system/access" }
 ownership = { path = "../../system/ownership" }
 rig = { path = "../../sdk/rig" }
-view = { path = "../../sdk/view", features = ["scenario"] }
+view = { path = "../../sdk/view", features = ["laid", "scenario"] }
 
 [package.metadata.ducktape]
 ships = true

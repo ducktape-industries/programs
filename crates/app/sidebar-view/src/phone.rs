@@ -8,6 +8,7 @@ mod pull;
 
 use std::rc::Rc;
 
+use serde::{Deserialize, Serialize};
 use store::glance::GlanceMark;
 use view::design::{self, Carries as _, Ladder, Orientation, space};
 use view::methods::SlotRow;
@@ -21,6 +22,7 @@ use crate::model::{DeskLine, OpenItem};
 use crate::render::{Drawn, desk_gaps, desk_menus, desk_spots, head_shown};
 use crate::resources::{self, Stands, end_mark};
 use crate::rows::{self, DeskRow};
+use crate::tidy::Chat;
 use crate::{DESK, Longer, MENU, Mode, Sidebar, words};
 pub(crate) use find::Find;
 use pull::Pull;
@@ -47,7 +49,7 @@ pub(crate) const PLACES: &[view::Place] = &[
 ];
 
 /// A place the phone's dock offers.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Place {
     #[default]
     Desk,
@@ -85,14 +87,17 @@ impl Place {
 /// What the phone shows: whether a finger holds the sidebar at all, its place, the program whose
 /// list Resources is in, Desk's second tab, what is looked for by name, while something is, and
 /// where a finger has pulled the place, if the host tells of that.
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct Phone {
     pub(crate) place: Place,
     pub(crate) held: bool,
     within: Option<String>,
     unread_alone: bool,
+    #[serde(skip)]
     pub(crate) find: Option<Find>,
     pub(crate) hears_pulls: bool,
+    #[serde(skip)]
     pull: Pull,
 }
 
@@ -121,7 +126,11 @@ impl Phone {
 
 impl Sidebar {
     pub(crate) fn tell_place(&mut self, cx: &mut Context<Self>) {
-        self.phone.held = cx.touch();
+        let held = cx.touch();
+        if self.phone.held != held {
+            self.phone.held = held;
+            cx.notify();
+        }
         if self.phone.held {
             cx.set_showing(self.phone.place.route());
         }
@@ -284,7 +293,9 @@ impl Sidebar {
         if rows.is_empty() {
             let none_kept = kept.is_empty();
             let is_yet_to_come = self.waits_for_its_desk() | self.may_yet_begin();
-            let is_told = self.desk_ready() & !(none_kept & is_yet_to_come);
+            let is_known = self.desk_ready() | self.desk_rested();
+            let is_read = is_known & !(none_kept & is_yet_to_come);
+            let is_told = is_read | !none_kept | self.desk_stood_empty();
             let says = match (is_told, none_kept) {
                 (false, _) => {
                     let coming = self.rows_to_come(ladder, theme, cx);
@@ -383,6 +394,7 @@ impl Sidebar {
                             ..stands
                         },
                         came: came.get(*key).copied(),
+                        hand_is_at: false,
                     });
                     let id = ElementId::Name(shown.id().into());
                     let shows = (shown.clone(), moves.clone(), ladder);
@@ -460,13 +472,17 @@ impl Sidebar {
     ) -> Option<Stateful<Div>> {
         let says = self.tidy_says()?;
         let act = |id, label| bare_word(id, label, theme, ladder).text_type(ladder.secondary);
-        let chat = says.quickchat.map(|quickchat| {
-            let press =
-                cx.listener(move |view, _: &ClickEvent, _, cx| view.see_chat(quickchat, cx));
-            design::pressed(
-                act("desk-tidy-chat", words::SEE_CHAT).on_click(press),
-                ladder,
-            )
+        let agent = says.agent;
+        let chat = says.quickchat.map(|chat| {
+            let word = act("desk-tidy-chat", words::SEE_CHAT);
+            match chat {
+                Chat::At(quickchat) => {
+                    let press = cx
+                        .listener(move |view, _: &ClickEvent, _, cx| view.see_chat(quickchat, cx));
+                    design::pressed(word.on_click(press), ladder)
+                }
+                Chat::Coming => word.aria_disabled(true).opacity(0.5),
+            }
         });
         let undo = says.undoes.then(|| {
             let press = cx.listener(|view, _: &ClickEvent, _, cx| view.undo_tidy(cx));
@@ -499,7 +515,7 @@ impl Sidebar {
             .items_center()
             .justify_end()
             .min_h(ladder.hit)
-            .child(words)
+            .child(self.once_named(words, agent))
             .child(acts.children(chat).children(undo));
         let line = div()
             .id("desk-tidy-status")

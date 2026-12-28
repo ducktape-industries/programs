@@ -144,19 +144,30 @@ pub(crate) fn hex(text: &str) -> String {
 /// and the involved places lit (`involved.rs`) with the rows they dot, the item each program's notifier told an address belongs to
 /// (`slot.items_of`), the id each program renamed since runs under now, as the programs role's
 /// `Renames` say, and whether those were heard since Desk last asked for them.
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct Rows {
+    #[serde(skip)]
     pub(crate) open: Stamped<BTreeMap<String, OpenItem>>,
+    #[serde(skip)]
     pub(crate) folded_groups: BTreeSet<String>,
+    #[serde(skip)]
     pub(crate) unread: Stamped<BTreeSet<String>>,
+    #[serde(skip)]
     pub(crate) noticed: Option<u64>,
+    #[serde(skip)]
     pub(crate) caught_up: bool,
+    #[serde(skip)]
     pub(crate) follows_shared: bool,
+    #[serde(with = "view::undrawn")]
     pub(crate) listed_unread: Vec<SlotUnreadItem>,
+    #[serde(skip)]
     pub(crate) involved: Vec<Lit>,
     pub(crate) itemed: BTreeSet<String>,
     pub(crate) told: BTreeMap<String, BTreeMap<String, String>>,
+    #[serde(skip)]
     pub(crate) names: BTreeMap<String, String>,
+    #[serde(skip)]
     pub(crate) heard_renames: bool,
 }
 
@@ -402,6 +413,9 @@ impl Rows {
     }
 
     pub(crate) fn items_told(&mut self, program: &str, told: &[ItemOf]) -> bool {
+        if told.is_empty() {
+            return false;
+        }
         let program = self.current(program).to_owned();
         let held = self.told.entry(program).or_default();
         let mut moved = false;
@@ -424,7 +438,7 @@ impl Rows {
         moved
     }
 
-    fn mark_unread(&mut self) {
+    pub(crate) fn mark_unread(&mut self) {
         let noticed = (self.listed_unread.iter())
             .filter(|row| row.unread > 0)
             .map(|row| (row.program.as_str(), row.item.as_str()));
@@ -489,7 +503,11 @@ impl Rows {
         asked
     }
 
-    pub(crate) fn keep_told(&mut self, asked: &BTreeMap<String, BTreeSet<String>>) {
+    pub(crate) fn keep_told(&mut self, asked: &BTreeMap<String, BTreeSet<String>>) -> bool {
+        let held = |told: &BTreeMap<String, BTreeMap<String, String>>| {
+            told.values().map(|told| told.len() + 1).sum::<usize>()
+        };
+        let before = held(&self.told);
         self.told.retain(|program, told| {
             let Some(asked) = asked.get(program) else {
                 return false;
@@ -497,6 +515,7 @@ impl Rows {
             told.retain(|address, _| asked.contains(address));
             true
         });
+        held(&self.told) != before
     }
 
     pub(crate) fn folded(&self) -> Writes {

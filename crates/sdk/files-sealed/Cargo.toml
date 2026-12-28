@@ -12,7 +12,7 @@ publish = false
 # account's devices.
 [features]
 personal = ["dep:mldsa", "dep:rand_chacha"]
-view = ["dep:view", "mls-view/view"]
+view = ["dep:serde", "dep:view", "mls-view/view"]
 
 [dependencies]
 view = { path = "../view", optional = true }
@@ -26,6 +26,7 @@ mls-member = { path = "../../lib/mls-member" }
 mls-groups = { path = "../../lib/mls-groups" }
 seal = { path = "../../lib/seal" }
 borsh.workspace = true
+serde = { workspace = true, optional = true }
 futures.workspace = true
 chacha20poly1305.workspace = true
 hkdf.workspace = true

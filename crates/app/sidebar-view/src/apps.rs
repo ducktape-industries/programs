@@ -242,13 +242,14 @@ impl Sidebar {
                 self.phone.place = Place::Resources;
                 self.set_mode(Mode::Resources, cx);
                 self.enter(Some(program.to_owned()), cx);
+                cx.notify();
             }
             false => self.open_program(program, cx),
         }
     }
 
     pub(crate) fn may_put_apps_on_desk(&self, sections: &Sections) -> bool {
-        self.desk_ready() & !sections.is_empty()
+        self.desk_is_known() & !sections.is_empty()
     }
 
     pub(crate) fn put_word(&self) -> Words {

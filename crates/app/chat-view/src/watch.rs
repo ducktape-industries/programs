@@ -25,7 +25,7 @@ impl Chat {
                 if let Some(opened) = links::opened(&route) {
                     chat.framed = opened.framed;
                     chat.routed = Some((opened.place.clone(), opened.seq));
-                    chat.follow_route(opened.place, opened.seq, cx);
+                    chat.follow_route(opened.place, opened.thread, opened.seq, cx);
                     cx.notify();
                 }
             }

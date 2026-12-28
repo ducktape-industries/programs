@@ -21,9 +21,12 @@ every view that shows it. The sidebar's Now shows three of them above Desk, and 
   view speaks). A verb is said in Korean where `ACTS` has it, and as announced where it has not, since any program
   may announce one of its own. A program's own word for how a thing stands ("Done") is as it said it.
 - The words come from the thing's own program. A posted message is its lines that say anything, run on as one
-  (`view::preview::words`), in its room's name (`Place::Named`, from conversations). An account that answered under
-  its own post, where nobody else has, is told by that post, its words and its link: a "Deploy details" that hangs
-  under what was deployed says nothing alone. Anything else is what was done to it, where the announced word is a verb
+  (`view::preview::words`), in its room's name (`Place::Named`, from conversations), or in its room's program where
+  the room is called by those very words, as a quickchat is by its first message until it is named. An account that
+  answered under its own post, where nobody else has, is told by that post, its words and its link: a "Deploy details"
+  that hangs under what was deployed says nothing alone. A link into a room's thread names the thread
+  (`message:<root>/<seq>`), so chat opens it at once and needs not find the message first; a reply on a page, a task or a
+  change is read in its whole conversation, so its link names the message alone. Anything else is what was done to it, where the announced word is a verb
   (`merged` reads "Merged programs #9 · A calmer sidebar"), or how it stands (`link_standings`: "Done: Ship the
   film"), and its place is that program (`Place::Program`), which each view names as it names programs.
 - `beat`: the dot beside Now, which swells once as a newer activity is heard.

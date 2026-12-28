@@ -4,7 +4,7 @@
 pub mod testing;
 
 use abi::open::{Later, Open};
-use conversations_contract::{MsgRow, POSTED_KIND, Posted};
+use conversations_contract::{Address, MsgRow, POSTED_KIND, Posted};
 use futures::StreamExt as _;
 use futures::future::{join, ready};
 use futures::stream::{self, Stream};
@@ -141,13 +141,38 @@ async fn said(
     let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
     let (at, _) = conversations_contract::link::of(&tail)?;
     let opened = in_a_thread_all_its_own(host, &posted).await;
-    link.tail = conversations_contract::link::path(&at, Some(opened.unwrap_or(posted.seq)));
+    let seq = opened.unwrap_or(posted.seq);
+    link.tail = conversations_contract::link::path(&read_at(&at, posted.thread), Some(seq));
+    let program = at.resource.program.clone();
     let place = host.query(conversations_contract::ask::Label {
         resource: at.resource,
     });
     let (place, words) = join(place, view::preview::words(host, &link, lines)).await;
-    let place = Place::Named(place.ok().flatten()?.title);
-    Some((link.to_string(), What::Posted(words?), place))
+    let (title, words) = (place.ok().flatten()?.title, words?);
+    let place = match is_the_same(&title, &words) {
+        true => Place::Program(program),
+        false => Place::Named(title),
+    };
+    Some((link.to_string(), What::Posted(words), place))
+}
+
+/// Where a post is read. A room shows a thread on its own, so a link into one names the thread, and the
+/// room need not find the message first. Anywhere else a reply is read in its whole conversation, which a
+/// link that names the thread would leave out.
+fn read_at(at: &Address, thread: Option<u64>) -> Address {
+    let is_a_room = chat_contract::room_of(&at.resource.key()).is_some();
+    match is_a_room {
+        true => Address::in_thread(at.resource.clone(), thread),
+        false => at.clone(),
+    }
+}
+
+/// Whether a place is called what was said there, as one is that takes its first message for its
+/// title: beside those words the title tells nothing. A message's words are marked and joined another
+/// way than a title is, so the letters alone are compared.
+fn is_the_same(title: &str, words: &str) -> bool {
+    let letters = |text: &str| -> String { text.chars().filter(|c| c.is_alphanumeric()).collect() };
+    letters(title) == letters(words)
 }
 
 async fn in_a_thread_all_its_own(host: &Host, posted: &Posted) -> Option<u64> {

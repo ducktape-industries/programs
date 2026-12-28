@@ -1,9 +1,9 @@
 //! The card a row of Desk shows under the pointer: beside the row of the app's own sidebar, and in a
 //! pane, where the row is whole, only with more to say than the row and short of its star and ×.
-use view::ScrollEvent;
 use view::methods::WatchSlotWindows;
 use view::preview::{Preview, PreviewBody};
 use view::wire::{Anchor, Node};
+use view::{MouseMoveEvent, ScrollEvent};
 
 use super::*;
 use crate::DESK;
@@ -35,6 +35,9 @@ fn points_at_a_row(cx: &mut TestAppContext) {
     let row = format!("row-{}", open_key("programs", "a"));
     cx.simulate_bounds(&format!("bounds-{row}"), (0., 40.), (WIDE, 26.));
     cx.simulate_hover(&row, true);
+    cx.run_until_parked();
+    assert_eq!(card(cx), None, "the row came under a hand at rest");
+    cx.simulate_mouse_move(&row, MouseMoveEvent::default());
     cx.run_until_parked();
 }
 

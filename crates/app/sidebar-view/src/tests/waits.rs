@@ -184,6 +184,17 @@ fn one_line_says_how_much_waits_and_unfolds_where_it_stands_to_the_first_told_wh
 }
 
 #[test]
+fn new_code_tells_the_question_that_was_told_before_it_is_told_anything() {
+    let mut waits = Waits::of(vec![a_task(1), a_task(2), asks(APPROVALS, 3, None)]);
+    waits.press("waits-head");
+    waits.press(&head(TASK, 2));
+    let stood = waits.cx.texts();
+    taken_over(&mut waits.cx);
+    assert_eq!(waits.cx.texts(), stood);
+    assert_eq!(waits.told(), [2], "a press on it answers what was read");
+}
+
+#[test]
 fn one_press_answers_in_the_words_on_it_and_the_next_is_told() {
     let mut waits = Waits::of(vec![a_task(1), a_task(2), a_task(3)]);
     waits.press("waits-head");

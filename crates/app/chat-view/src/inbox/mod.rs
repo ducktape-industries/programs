@@ -34,7 +34,11 @@ impl Render for Inbox {
 }
 
 pub(crate) enum Moved {
-    Opened { room: String, seq: u64 },
+    Opened {
+        room: String,
+        thread: Option<u64>,
+        seq: u64,
+    },
     Closed,
 }
 
@@ -67,6 +71,7 @@ impl Inbox {
     pub(crate) fn open_in_chat(&mut self, room: &str, seq: u64, cx: &mut Context<Self>) {
         cx.emit(Moved::Opened {
             room: room.to_owned(),
+            thread: self.thread_of(room, seq),
             seq,
         });
     }
@@ -93,7 +98,9 @@ impl Chat {
             .detach();
         cx.subscribe(&inbox, |chat, _, moved, cx| {
             match moved {
-                Moved::Opened { room, seq } => chat.follow_route(room.clone(), *seq, cx),
+                Moved::Opened { room, thread, seq } => {
+                    chat.follow_route(room.clone(), *thread, *seq, cx);
+                }
                 Moved::Closed => chat.close_inbox(),
             }
             cx.notify();

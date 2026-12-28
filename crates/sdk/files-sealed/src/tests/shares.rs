@@ -204,6 +204,27 @@ fn a_pass_draws_the_view_only_where_it_moved_what_the_view_reads() {
 }
 
 #[test]
+fn new_code_shows_the_settings_before_it_reads_what_the_device_keeps_and_sends_none_of_them_again()
+{
+    let net = network();
+    let mut desktop = a_desktop_with(&net, &[("desk/a", "1"), ("desk/b", "2")]);
+    desktop.clears("desk/b");
+    settle(&net, &mut [&mut desktop]);
+    let (stood, sent) = (desk(&[("desk/a", "1")]), batches_from(&net, &desktop));
+    assert_eq!(desktop.shows(), stood);
+
+    desktop.runs_new_code();
+    assert_eq!(desktop.shows(), stood);
+    let is_read = (desktop.cx).update(&desktop.desk, |view, _, _| view.shared.loaded());
+    assert!(!is_read, "nothing is written from what new code was handed");
+
+    desktop.follows();
+    settle(&net, &mut [&mut desktop]);
+    assert_eq!(desktop.shows(), stood);
+    assert_eq!(batches_from(&net, &desktop), sent);
+}
+
+#[test]
 fn a_change_on_either_device_reaches_the_other_even_one_that_was_closed_meanwhile() {
     let net = network();
     let mut desktop = a_desktop_with(

@@ -220,7 +220,9 @@ fn an_app_on_desk_is_asked_of_no_notifier_previews_nothing_and_is_left_to_search
     let told = cx.host().requests::<SetSlotFindable>();
     let mut findable = told.iter().flat_map(|told| &told.rows);
     assert!(findable.all(|row| row.title != "Forge"), "{told:?}");
-    cx.simulate_hover(&format!("row-{}", app_key("forge")), true);
+    let row = format!("row-{}", app_key("forge"));
+    cx.simulate_hover(&row, true);
+    cx.simulate_mouse_move(&row, view::MouseMoveEvent::default());
     cx.run_until_parked();
     assert!(cx.find("sidebar-preview").is_none(), "{:?}", cx.texts());
 }

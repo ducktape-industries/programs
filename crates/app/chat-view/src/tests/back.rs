@@ -263,6 +263,71 @@ fn on_the_phone_a_link_to_a_reply_comes_as_one_page_and_not_a_room_with_a_thread
 }
 
 #[test]
+fn a_link_that_names_its_replys_thread_shows_that_thread_from_the_first_drawing() {
+    for touch in [false, true] {
+        let (mut cx, view) = boot(touch);
+        route_untaken(&mut cx, "general/message:10/150");
+        let on_the_reply = view.read(|chat| chat.frame_link("general", Some(10), Some(150)));
+        assert_eq!(drawn_frame_link(&cx, "chat-thread-frame"), on_the_reply);
+        let thread = Navigation::Visit(place("general", Some(10), 1));
+        assert_eq!(steps(&cx), [thread], "one link is one step");
+        if touch {
+            assert_eq!(top(&view), Page::Thread);
+            assert_eq!(cx.back_handler(), None, "Back there is the window's");
+        }
+        tell_thread_landed(&mut cx, 10, 150);
+        super::frame::landing_in_thread(&mut cx, 10, Some(150));
+        assert_eq!(thread_shown(&view), Some(10));
+        let alone = view.read(|chat| chat.frame_link("general", Some(10), None));
+        assert_eq!(drawn_frame_link(&cx, "chat-thread-frame"), alone);
+    }
+}
+
+#[test]
+fn a_link_that_names_a_thread_and_its_root_shows_the_thread_from_its_start() {
+    let (mut cx, view) = boot(true);
+    route_untaken(&mut cx, "general/message:10/10");
+    let alone = view.read(|chat| chat.frame_link("general", Some(10), None));
+    assert_eq!(drawn_frame_link(&cx, "chat-thread-frame"), alone);
+    super::frame::landing_in_thread(&mut cx, 10, None);
+    assert_eq!(top(&view), Page::Thread);
+    assert_eq!(visits(&cx), 1);
+}
+
+#[test]
+fn a_link_that_names_the_wrong_thread_ends_in_the_one_its_message_is_in() {
+    for touch in [false, true] {
+        let (mut cx, view) = boot(touch);
+        route_untaken(&mut cx, "general/message:10/215");
+        super::frame::landing_in_thread(&mut cx, 210, Some(215));
+        assert_eq!(thread_shown(&view), Some(210));
+        route_untaken(&mut cx, "general/message:10/250");
+        tell_landed(&mut cx, "general", 250);
+        assert_eq!(thread_shown(&view), None, "the room holds it");
+    }
+}
+
+#[test]
+fn a_thread_a_link_named_and_its_reader_closed_stays_closed_as_the_room_finds_the_message() {
+    let (mut cx, view) = boot(false);
+    route_untaken(&mut cx, "general/message:10/150");
+    cx.update(&view, |chat, _, cx| chat.close_thread_beside(cx));
+    cx.run_until_parked();
+    super::frame::landing_in_thread(&mut cx, 10, Some(150));
+    assert_eq!(thread_shown(&view), None);
+}
+
+#[test]
+fn a_link_that_names_a_thread_lands_in_the_room_where_threads_open_below() {
+    let (mut cx, view) = boot(false);
+    cx.update(&view, |chat, _, cx| chat.flip_threads_open(cx));
+    route_untaken(&mut cx, "general/message:10/150");
+    assert_eq!(thread_shown(&view), None);
+    let on_the_reply = view.read(|chat| chat.frame_link("general", None, Some(150)));
+    assert_eq!(room_frame_link(&cx), on_the_reply);
+}
+
+#[test]
 fn under_a_pointer_an_open_room_has_no_back_of_its_own() {
     let (mut cx, _view) = boot(false);
     route(&mut cx, "general/250");

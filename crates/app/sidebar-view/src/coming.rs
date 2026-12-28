@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use files_sealed::settings::Abreast;
+use serde::{Deserialize, Serialize};
 use view::design::placeholder::{self, CAPTION, TITLE};
 use view::design::{self, Ladder, space};
 use view::prelude::*;
@@ -16,18 +17,44 @@ use crate::{Sidebar, fits, shape, words};
 
 /// What Desk stood as on this device when nothing more was on its way: how many lines it held, and
 /// the folder its rows named, by address.
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[serde(default)]
 pub(crate) struct Stood {
     lines: u32,
     pub(crate) folders: BTreeMap<String, String>,
 }
 
 impl Sidebar {
+    fn desk_is_read(&self) -> bool {
+        let is_settled = self.shared.settled() | self.reader.account.is_none();
+        self.desk_ready() & is_settled
+    }
+
+    /// Whom Desk rests for goes to new code, so that a Desk nothing was on its way to isn't drawn as one
+    /// being read until that code has read it too.
+    pub(crate) fn settle_desk(&mut self, cx: &mut Context<Self>) {
+        if !self.desk_is_read() {
+            return;
+        }
+        let rests_for = (!self.desk_is_coming()).then(|| self.reader.whom());
+        if self.desk.rests_for != rests_for {
+            self.desk.rests_for = rests_for;
+            cx.notify();
+        }
+    }
+
+    /// Whether this code has yet to read a Desk that rested as the code before it drew it.
+    pub(crate) fn desk_rested(&self) -> bool {
+        let rests = self.desk.rests_for.as_ref() == Some(&self.reader.whom());
+        rests & !self.desk_is_read()
+    }
+
     /// Whether rows are on their way to Desk by themselves. What waits for another device of the
     /// account, or was refused, is not: a note says so.
     pub(crate) fn desk_is_coming(&self) -> bool {
-        let is_read = self.shared.settled() | self.reader.account.is_none();
-        let is_yet_to_be_read = !(self.desk_ready() & is_read);
+        let is_yet_to_be_read = !self.desk_is_read();
         let is_yet_to_begin = self.files_here() & self.may_yet_begin();
         match self.shared.abreast() {
             Abreast::WaitsForAKey | Abreast::Refused => false,
@@ -43,6 +70,17 @@ impl Sidebar {
         self.reader.account.is_some() & self.desk_is_the_readers() & !may_grow
     }
 
+    /// Whether what stands on Desk is known: it is read, or this device knows what it stood as last.
+    pub(crate) fn desk_is_known(&self) -> bool {
+        self.desk_ready() | self.stood.is_some()
+    }
+
+    /// Whether Desk held no row when nothing more was on its way to it last, so it is drawn as empty and
+    /// not as one being read.
+    pub(crate) fn desk_stood_empty(&self) -> bool {
+        self.stood.as_ref().is_some_and(|stood| stood.lines == 0)
+    }
+
     pub(crate) fn rows_to_come(
         &self,
         ladder: &Ladder,
@@ -51,7 +89,7 @@ impl Sidebar {
     ) -> Option<Stateful<Div>> {
         let fits = fits(cx);
         let lines = (self.stood.as_ref()).map_or(fits, |stood| stood.lines.min(fits));
-        let comes = self.desk_is_coming() & (lines > 0);
+        let comes = self.desk_is_coming() & !self.desk_rested() & (lines > 0);
         comes.then(|| {
             let rows = (0..lines).map(|_| row_to_come(ladder, theme));
             let shapes = div().flex().flex_col().children(rows);
@@ -75,6 +113,7 @@ impl Sidebar {
         if self.stood.as_ref() != Some(&stood) {
             shape::keep_stood(&cx.store(), &stood);
             self.stood = Some(stood);
+            cx.notify();
         }
     }
 }
@@ -127,7 +166,7 @@ mod tests {
         assert_eq!(shapes(&cx), None, "it was read, and holds no row");
         for (lines, room) in [(3, Some(3)), (0, None)] {
             cx.update(&view, |sidebar, _, cx| {
-                sidebar.desk.loaded = false;
+                sidebar.desk = Default::default();
                 sidebar.stood = Some(Stood {
                     lines,
                     ..Stood::default()

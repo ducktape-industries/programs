@@ -12,27 +12,41 @@ pub fn channel_link(chain: &str, channel: &str, seq: Option<u64>) -> Option<Stri
 }
 
 pub fn route_target(route: &str) -> Option<(String, u64)> {
+    let opened = in_chat(route)?;
+    Some((opened.place, opened.seq))
+}
+
+fn in_chat(route: &str) -> Option<Opened> {
+    let opens = |place, thread: Option<u64>, seq| Opened {
+        place,
+        thread: thread.filter(|_| seq > 0),
+        seq,
+        framed: false,
+    };
     let path: Vec<&str> = route.split('/').collect();
     if let Some((at, seq)) =
         conversations_contract::link::of_chat(conversations_contract::link::CHAT_AT, &path)
     {
-        return Some((crate::place::of_root_key(&at.root_key()), seq));
+        let place = crate::place::of_root_key(&at.root_key());
+        return Some(opens(place, at.thread(), seq));
     }
     let taken = view::wire::manifest::Taken::of_taken(route, ::chat_contract::ROOM)?;
     let seq = taken.seq.unwrap_or(0);
     if taken.anchor.is_empty() {
-        return Some((taken.id, seq));
+        return Some(opens(taken.id, None, seq));
     }
     let anchor = (taken.anchor.iter())
         .map(|(kind, id)| conversations_contract::Part::new(kind, id))
         .collect();
     let at = conversations_contract::Address::at(::chat_contract::room(&taken.id), anchor);
-    Some((::chat_contract::place(&at), seq))
+    Some(opens(::chat_contract::place(&at), at.thread(), seq))
 }
 
-/// A route the host handed: the place it opens, the seq it lands on, and whether a frame embeds it.
+/// A route the host handed: the place it opens, the seq it lands on, the thread that message is in where
+/// the link says it, and whether a frame embeds it.
 pub struct Opened {
     pub place: String,
+    pub thread: Option<u64>,
     pub seq: u64,
     pub framed: bool,
 }
@@ -45,16 +59,12 @@ pub fn opened(route: &str) -> Option<Opened> {
         let place = crate::place::of_root_key(&at.root_key());
         return Some(Opened {
             place,
+            thread: None,
             seq,
             framed: true,
         });
     }
-    let (place, seq) = route_target(route)?;
-    Some(Opened {
-        place,
-        seq,
-        framed: false,
-    })
+    in_chat(route)
 }
 
 /// A pressed mention (an account number) becomes `duck://<chain>/identity/<n>`,
@@ -151,6 +161,12 @@ mod tests {
             let id = "forge:web:3".to_owned();
             view::wire::manifest::Taken { id, anchor, seq }.marked_route(::chat::ROOM)
         };
+        let threaded = |root: &str, seq: Option<u64>| {
+            let anchor = vec![(message.to_owned(), root.to_owned())];
+            opened(&route(anchor, seq)).and_then(|opened| opened.thread)
+        };
+        assert_eq!(threaded("7", Some(9)), Some(7));
+        assert_eq!(threaded("7", None), None, "it names no message");
         let room = ("forge:web:3".to_owned(), 9);
         assert_eq!(route_target(&marked(Vec::new(), Some(9))), Some(room));
         let thread = vec![(message.to_owned(), "7".to_owned())];

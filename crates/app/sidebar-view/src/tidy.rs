@@ -2,6 +2,7 @@
 //! of the agent they picked; its first message there ends the ask, and what it said (its desk-tidy
 //! block applied as Desk's own edits with Undo, or why not) is kept for every device.
 mod line;
+pub(crate) use line::Chat;
 #[cfg(test)]
 mod tests;
 
@@ -501,6 +502,12 @@ impl Sidebar {
             || says!(format!("Agent {agent}"), format!("에이전트 {agent}")),
             str::to_owned,
         )
+    }
+
+    /// Words that say the agent's name, unseen until it is read.
+    pub(crate) fn once_named<E: Styled>(&self, words: E, agent: u64) -> E {
+        let name = (self.accounts.names()).member(&Principal::Account(agent));
+        self.accounts.once_named(words, [name.as_str()])
     }
 
     pub(crate) fn asks_for_a_tidy(&self) -> bool {

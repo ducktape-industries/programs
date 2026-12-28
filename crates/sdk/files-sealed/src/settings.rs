@@ -183,7 +183,7 @@ impl Kind {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Declared(Vec<Field>);
 
 impl Declared {

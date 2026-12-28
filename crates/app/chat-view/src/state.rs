@@ -194,6 +194,9 @@ pub struct Room {
     pub(crate) landing_untaken: Option<u64>,
     #[serde(default)]
     pub(crate) thread_landing_untaken: Option<u64>,
+    /// the thread a link named with its message, opened with the room: finding the message opens it no second time
+    #[serde(default)]
+    pub(crate) thread_named: Option<u64>,
     /// where the reader last pressed to write in this room: the frame there gives its composer the keys
     #[serde(skip)]
     pub(crate) to_write: Option<conversations_contract::frame::ToWrite>,

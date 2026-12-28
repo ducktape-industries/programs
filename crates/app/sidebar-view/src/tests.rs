@@ -34,11 +34,13 @@ mod by_keys;
 mod coming;
 mod devices;
 mod finding;
+mod folder_names;
 mod glances;
 mod groups;
 mod korean;
 mod letters;
 mod names;
+mod new_code;
 mod phone;
 mod previews;
 mod pulling;
@@ -1962,7 +1964,9 @@ fn the_row_under_the_pointer_shows_its_preview_until_the_pointer_leaves_the_side
     cx.run_until_parked();
     let key = open_key("programs", "a");
     cx.simulate_bounds(&format!("bounds-row-{key}"), (0., 40.), (200., 30.));
-    cx.simulate_hover(&format!("row-{key}"), true);
+    let row = format!("row-{key}");
+    cx.simulate_hover(&row, true);
+    cx.simulate_mouse_move(&row, view::MouseMoveEvent::default());
     cx.run_until_parked();
     assert!(
         cx.find("sidebar-preview").is_some(),
@@ -2383,19 +2387,19 @@ fn desk_rows_name_their_nearest_folder_whole_and_the_panes_strips_the_whole_trai
 
     let notes_place = format!("place-{}", open_key("chat", "notes"));
     let drawn = format!("{:?}", cx.node(&notes_place));
-    assert!(drawn.contains("App /"), "{drawn}");
+    assert!(drawn.contains("App"), "{drawn}");
     assert!(
         !drawn.contains("Specs"),
         "only the nearest folder is drawn, not the ones above it: {drawn}"
     );
     assert!(
-        !drawn.contains("Harbor /"),
+        !drawn.contains("Harbor"),
         "nor the entry the item sits under: {drawn}"
     );
     assert_eq!(
         cx.style(&notes_place).flex_shrink,
         Some(0.),
-        "the folder's name keeps its width, and the title gives way"
+        "the shorter of the two, here the folder, keeps its width and the title gives way"
     );
     let general_place = format!("place-{}", open_key("chat", "general"));
     assert!(
@@ -3156,6 +3160,46 @@ fn the_plus_menu_names_a_new_folder_at_the_top() {
         cx.find("folder-naming").is_some(),
         "it is named where it goes, last at the top"
     );
+}
+
+#[test]
+fn a_folders_field_says_what_is_named_and_a_personal_workspace_keeps_its_lock_beside_it() {
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "mine"));
+    tree.put(Parent::Top, folder(2, "shared"));
+    tree.kept.borrow_mut().insert(1);
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    cx.host().never::<Asked<Programs>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    let is_named = |cx: &mut TestAppContext, offer: &str, says: &str, is_kept: bool| {
+        cx.simulate_click(&format!("sidebar-menu/{offer}"));
+        cx.run_until_parked();
+        let row = format!("{:?}", cx.node("folder-naming-row"));
+        assert!(row.contains(says), "{offer}: {row}");
+        assert_eq!(row.contains("icons/lock.svg"), is_kept, "{offer}: {row}");
+        cx.simulate_field_key(crate::NAMING, "escape");
+        cx.run_until_parked();
+    };
+    let (a_folder, a_workspace) = ("Folder name", "Personal Workspace name");
+    for (offer, says, is_kept) in [("folder", a_folder, false), ("personal", a_workspace, true)] {
+        cx.simulate_click("sidebar-new");
+        cx.run_until_parked();
+        cx.simulate_bounds("sidebar-menu-anchor", (160., 0.), (24., 24.));
+        cx.run_until_parked();
+        is_named(&mut cx, offer, says, is_kept);
+    }
+    for (row, says, is_kept) in [
+        ("folder-1", a_workspace, true),
+        ("folder-2", a_folder, false),
+    ] {
+        right_press(&mut cx, row);
+        is_named(&mut cx, "rename", says, is_kept);
+        right_press(&mut cx, row);
+        is_named(&mut cx, "describe", "What goes in this folder", is_kept);
+    }
 }
 
 #[test]
@@ -4104,6 +4148,21 @@ fn shared_row(cx: &TestAppContext, key: &str) -> Option<OpenItem> {
         pushed: false,
         group,
     })
+}
+
+/// New code takes over from the open sidebar, and neither the host nor the store nor a node tells it
+/// anything yet: what it draws is its first picture.
+pub(crate) fn taken_over(cx: &mut TestAppContext) {
+    let state = cx.snapshot().expect("the sidebar hands its state on");
+    let host = cx.host();
+    host.never::<view::methods::StoreGet>();
+    host.never::<Asked<Hierarchy>>();
+    host.never::<Asked<Programs>>();
+    host.never::<Asked<attribution::Attribution>>();
+    host.never::<Asked<conversations::Conversations>>();
+    host.never::<Asked<identity::Identity>>();
+    host.never::<Asked<subscriptions::Subscriptions>>();
+    (cx.restore::<Sidebar>(&state)).expect("new code takes it");
 }
 
 fn workspace_host(cx: &TestAppContext, tree: &Rc<Tree>) {

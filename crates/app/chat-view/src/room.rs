@@ -82,6 +82,7 @@ impl Chat {
             room.filter = None;
             room.landing = Some(land);
             room.landing_untaken = Some(land);
+            room.thread_named = None;
         }
         cx.notify();
     }
@@ -111,6 +112,21 @@ impl Chat {
         cx.notify();
     }
 
+    /// A link that names the thread its message is in shows that thread from the first drawing, where
+    /// threads open beside the room. One that does not is led there once the room has found the message.
+    pub(crate) fn open_the_thread_named(&mut self, root: u64, seq: u64, cx: &mut Context<Self>) {
+        let is_beside = !self.threads_below();
+        let room = self.room.as_ref().filter(|_| is_beside);
+        let Some(id) = room.map(|room| room.id.clone()) else {
+            return;
+        };
+        let reply = (seq != root).then_some(seq);
+        self.open_thread_beside(id, root, reply, Vec::new(), cx);
+        if let Some(room) = &mut self.room {
+            room.thread_named = Some(root);
+        }
+    }
+
     pub(crate) fn landing_led_to_a_thread(
         &mut self,
         id: String,
@@ -125,6 +141,10 @@ impl Chat {
             return;
         };
         room.landing_untaken = None;
+        if room.thread_named.take() == Some(root) {
+            cx.notify();
+            return;
+        }
         self.visits.replaces();
         self.open_thread_beside(id, root, reply, root_row, cx);
     }

@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use files_sealed::settings::Value;
+use serde::{Deserialize, Serialize};
 use view::methods::{
     CloseSlotItem, ItemsOf, SlotItem, SlotItemsOf, SlotShowing, TitleAsk, refusal,
 };
@@ -16,15 +17,23 @@ use crate::render::desk_spots;
 use crate::resources::Picked;
 use crate::{Sidebar, fits, shape};
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct Desk {
     pub(crate) rows: Rows,
+    #[serde(skip)]
     pub(crate) loaded: bool,
+    #[serde(skip)]
     pub(crate) reading: Option<Task<()>>,
+    #[serde(skip)]
     pub(crate) reading_point: Option<Task<()>>,
     pub(crate) limit: u32,
+    pub(crate) rests_for: Option<(String, Option<u64>)>,
+    #[serde(skip)]
     pub(crate) came: design::Arrivals<String>,
+    #[serde(skip)]
     openings: Vec<(SlotShowing, bool)>,
+    #[serde(skip)]
     judging: BTreeMap<String, (Vec<String>, Task<()>)>,
 }
 
@@ -250,7 +259,9 @@ impl Sidebar {
         let folded = self.desk.rows.folded();
         self.write(folded, cx);
         let asked = self.desk.rows.addresses_to_judge();
-        self.desk.rows.keep_told(&asked);
+        if self.desk.rows.keep_told(&asked) {
+            cx.notify();
+        }
         let asked: BTreeMap<String, Vec<String>> = (asked.into_iter())
             .map(|(program, addresses)| (program, addresses.into_iter().collect()))
             .collect();
@@ -281,6 +292,22 @@ impl Sidebar {
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refused) => cx.log_refused("a program's items", &refused),
+        }
+    }
+
+    /// The hand went to a row, whose preview shows as it does, once until the hand leaves it. A row that
+    /// came under a hand at rest, as rows above it came or went, shows none.
+    pub(crate) fn hand_goes_to(&mut self, key: &str, cx: &mut Context<Self>) {
+        if self.hand_at.as_deref() != Some(key) {
+            self.hand_at = Some(key.to_owned());
+            cx.notify();
+            self.preview(key, cx);
+        }
+    }
+
+    pub(crate) fn hand_leaves(&mut self, key: &str, cx: &mut Context<Self>) {
+        if self.hand_at.take_if(|at| at == key).is_some() {
+            cx.notify();
         }
     }
 

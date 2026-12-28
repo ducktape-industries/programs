@@ -197,7 +197,7 @@ impl Sharing for crate::Sidebar {
 }
 
 impl crate::Sidebar {
-    fn take_shared_rows(&mut self) {
+    pub(super) fn take_shared_rows(&mut self) {
         *self.desk.rows.open = rows(&self.shared);
         self.desk.rows.folded_groups = folded_groups(&self.shared);
         for item in self.desk.rows.open.values_mut() {

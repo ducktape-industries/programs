@@ -21,7 +21,7 @@ const PROGRAM: &str = "sidebar";
 
 #[derive(Default, Serialize, Deserialize)]
 struct Desk {
-    #[serde(skip)]
+    #[serde(default)]
     shared: Shared,
     #[serde(skip)]
     held: bool,
@@ -128,6 +128,11 @@ impl Laptop {
         let again = Self::signing_with(&self.net, self.seat.signer.clone());
         again.cx.host().share_store(&self.cx.host());
         again
+    }
+
+    fn runs_new_code(&mut self) {
+        let state = self.cx.snapshot().expect("the view hands its state on");
+        self.desk = (self.cx.restore::<Desk>(&state)).expect("new code takes it");
     }
 
     fn turn(&mut self) {

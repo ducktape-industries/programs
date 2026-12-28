@@ -6,7 +6,7 @@ use super::*;
 
 fn names_its_folder(cx: &TestAppContext, room: &str) -> bool {
     let place = cx.find(&format!("place-{}", open_key("chat", room)));
-    place.is_some_and(|place| format!("{place:?}").contains("App /"))
+    place.is_some_and(|place| format!("{place:?}").contains("App"))
 }
 
 fn seated(cx: &mut TestAppContext) -> Openings {

@@ -117,8 +117,10 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   (`Pages  Title  Specs / Workspace`): a folder by its name, an entry as Workspace calls it (below)
   and an app itself by the rail's name for it. A trail is handed once every name in it is read,
   and one of an item on Desk before any pane shows it, so a pane that turns to it changes its folders and its title at once. The view reads them from hierarchy's `trails` for
-  every item Desk or a pane shows, in one live read. A Desk row is too narrow for the whole trail, so it draws only the nearest folder's name, muted
-  and never cut, ahead of the title, and the title takes the width left. An Ungrouped item, or one
+  every item Desk or a pane shows, in one live read. A Desk row is too narrow for the whole trail, so it draws only the nearest folder's name, muted,
+  ahead of the title. Where the two do not fit, the shorter of them keeps its width up to half the row
+  and the other is cut, so a folder with a long name leaves the title to read, and a long title its
+  folder. An Ungrouped item, or one
   filed at the top, shows its title alone. A host before it refuses it `unknown_request`, and its
   strips show titles alone.
 - `slot.listed`: the programs on this network whose notifier answers lists.
@@ -440,8 +442,10 @@ direct message to the person, and while `desk/tidying` or `desk/tidied` names th
 notice filed under it raises no row (Desk's point moves past it as past any notice), since Desk's
 line shows or has shown what the answer did. That line opens it: while the record or the end names a
 quickchat and quickchat runs, See chat stands at the line's end, beside Undo, and a press opens the
-quickchat for a look, which puts no row on Desk. An ask not yet known to have gone through names none, so
-there is nothing to open until it is found. The line says who tidied and how many rows left Desk, then
+quickchat for a look, which puts no row on Desk. The ask opens its quickchat, so See chat stands from the
+first drawing of the line, pale and with nothing to press, until the record names it: a word that came late
+could push the rows down under the hand. An ask not yet known to have gone through has none. The words that
+name the agent are unseen until its name is read (`Accounts::once_named`). The line says who tidied and how many rows left Desk, then
 the person's own words, which are cut first; what still does not fit beside the presses takes a second
 line, and the × keeps its corner. Once
 the next ask or Undo clears both, a later notice there raises a row as any does.
@@ -552,7 +556,10 @@ as many lines as Desk held last on this device (`shape/stood`), or all it may ta
 It is kept once Desk holds all it will (`desk_is_all_there`), and never before the session names an
 account: a Desk nobody was asked about yet is not an empty one.
 Beside that number stands the folder each row named, so a row names its folder as it comes. Nothing
-under Now is drawn before the store has told the sidebar's shape. Each row has a star and a ×, in
+under Now is drawn before the store has told the sidebar's shape. New code that takes over a running sidebar, as at
+a Set, holds in its state what the host and the store told the code before it, so its first picture is the
+one that stood, and it reads all of it again from there (`go_on` in `lib.rs`): what the person sees never
+empties to fill again, and a Desk with no row that nothing was on its way to gets no shapes (`desk_rested`). Each row has a star and a ×, in
 the columns a group's gear and fold stand in. Below the
 picker the view shows one of two ways, picked there and kept in the store (a view state saved with
 the Linear way this view once had reads as Workspace). An item line of either opens its menu by a right press or the
@@ -608,7 +615,8 @@ shows as one line at the top:
   after a folder's lines, and nothing nested gets one (the view SDK's `design::sidebar_gaps`, which
   chat's room list draws by too). The + offers New folder, made last at the top; a folder's head, by a right press or the Menu key, offers New folder inside it and a
   New for each creatable, made and filed there, then Rename, Describe and Delete; a new or renamed
-  folder is named in place, and Escape there drops the name. Any account of this network writes the Workspace; an account of a
+  folder is named in place, in a field that says what is named and keeps a Personal Workspace's lock beside it,
+  and Escape there drops the name. Any account of this network writes the Workspace; an account of a
   linked network is refused by the hierarchy. What the hierarchy refuses (a filing, a move, a
   folder op) shows as one line at the Workspace's top until there was time to read it, it is pressed or the next op is
   sent, and one that holds a name or a description the person wrote, which is nowhere else by then, stays until it is pressed;
@@ -698,7 +706,9 @@ its program answers for the row's link (`link_preview`, read by the view SDK's `
 its caption and its words or lines. It takes no pointer, so what it lies over is still pressed. In a pane of its own the
 view draws each row whole, so there the card comes only once it has more to say than the row, and stands short of the
 row's star and ×. An app's row has none. It follows the row the pointer moves to at once, letting the
-read before go, and closes when the pointer leaves the sidebar, the rows scroll under it or a row is opened. A row of Desk the
+read before go, and closes when the pointer leaves the sidebar, the rows scroll under it or a row is opened. A row
+that comes under a pointer at rest, as what stands above it grows or goes, is lit but shows none: only a move over
+it says that the hand went there. A row of Desk the
 arrows come to shows its own too, until Escape or the keys leave Desk: `on_focus_within` says so, and
 under a host that never tells it (wire level below 104) the arrows open none, since none would close.
 

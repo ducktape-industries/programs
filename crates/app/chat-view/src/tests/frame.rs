@@ -634,7 +634,7 @@ fn a_room_that_reads_as_sealed_is_entered_once_whichever_way_it_was_opened() {
     let (mut cx, view) = opened();
     cx.update(&view, |chat, _, cx| {
         chat.seals.device = crate::sealing::Entering::Waiting;
-        chat.follow_route("dm-7-8".into(), 0, cx);
+        chat.follow_route("dm-7-8".into(), None, 0, cx);
         assert_eq!(chat.seals.opened.as_deref(), Some("dm-7-8"));
         let unsealed = Read::Open {
             sealable: false,

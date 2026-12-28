@@ -22,6 +22,7 @@ use crate::model::{DeskLine, OpenItem};
 use crate::picks::{spot_of, target_of};
 use crate::resources::{self, Line, Picked, Stands, Wears};
 use crate::rows::DeskRow;
+use crate::tidy::Chat;
 use crate::{DESK, LIST, Longer, MENU, Mode, NAMING, Sidebar, Spot, fits, words};
 
 pub(crate) type Menus = Rc<[Option<(String, Target)>]>;
@@ -298,6 +299,7 @@ impl Sidebar {
                             ..stands
                         },
                         came: came.get(*key).copied(),
+                        hand_is_at: self.hand_at.as_ref() == Some(*key),
                     };
                     let (row, shown) = (shown.id(), (shown, *ladder));
                     drawn.row(id, &row, shown, cx, move |view, (shown, ladder), cx| {
@@ -454,10 +456,20 @@ impl Sidebar {
                 design::sidebar_caption(label, ladder, theme).text_color(theme.sidebar_foreground);
             div().id(id).flex_none().child(label)
         };
-        let chat = says.quickchat.map(|quickchat| {
-            let chat = act("desk-tidy-chat", words::SEE_CHAT)
-                .on_click(cx.listener(move |view, _, _, cx| view.see_chat(quickchat, cx)));
-            pressable(widely(chat), words::SEE_CHAT)
+        let agent = says.agent;
+        let chat = says.quickchat.map(|chat| {
+            let word = act("desk-tidy-chat", words::SEE_CHAT);
+            match chat {
+                Chat::At(quickchat) => {
+                    let sees = cx.listener(move |view, _, _, cx| view.see_chat(quickchat, cx));
+                    pressable(widely(word.on_click(sees)), words::SEE_CHAT)
+                }
+                Chat::Coming => widely(word)
+                    .role(view::Role::Button)
+                    .aria_label(words::SEE_CHAT)
+                    .aria_disabled(true)
+                    .opacity(0.5),
+            }
         });
         let undo = says.undoes.then(|| {
             let undo =
@@ -493,7 +505,7 @@ impl Sidebar {
             .justify_end()
             .gap_x(design::space::SM)
             .py(design::space::XS)
-            .child(words.flex_auto().max_w_full())
+            .child(self.once_named(words.flex_auto().max_w_full(), agent))
             .child(acts.children(chat).children(undo));
         let line = div()
             .id("desk-tidy-status")
@@ -533,9 +545,16 @@ impl Sidebar {
                 view.drop_the_name(window, cx);
             }
         });
+        let is_kept = match writing.naming {
+            Naming::NewKept => true,
+            Naming::Rename(folder) | Naming::Describe(folder) => self.kept_folder(folder),
+            Naming::NewFolder(_) | Naming::Group(_) | Naming::NewGroup(_) => false,
+        };
         let label = match writing.naming {
-            Naming::NewFolder(_) | Naming::Rename(_) => says!("Folder name", "폴더 이름"),
-            Naming::NewKept => says!("Personal Workspace name", "개인 작업 공간 이름"),
+            Naming::NewFolder(_) | Naming::NewKept | Naming::Rename(_) => match is_kept {
+                true => says!("Personal Workspace name", "개인 작업 공간 이름"),
+                false => says!("Folder name", "폴더 이름"),
+            },
             Naming::Describe(_) => says!("What goes in this folder", "이 폴더의 용도"),
             Naming::Group(_) | Naming::NewGroup(_) => says!("Group name", "그룹 이름"),
         };
@@ -545,13 +564,16 @@ impl Sidebar {
             command: false,
         };
         let field = view::Input::new(NAMING, &writing.field, label)
+            .placeholder(label)
             .on_submit(named)
             .claims([escape])
             .on_key(dropped)
             .flex_1();
+        let mark = is_kept.then(|| resources::kept_mark("folder-naming", ladder, theme));
         let row = design::sidebar_folder("folder-naming-row", true, depth, ladder, theme);
         design::sidebar_gap(row, gap)
             .child(field)
+            .children(mark)
             .into_any_element()
     }
 
