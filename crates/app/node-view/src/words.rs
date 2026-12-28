@@ -94,6 +94,8 @@ pub(crate) const WAITING_FOR_IT: &str = "Waiting for the computer. It shows up h
 pub(crate) const FULL_COMES: &str =
     "Waiting for the computer. It shows up here once it has copied the network, in a few minutes.";
 pub(crate) const WORKS_ONCE: &str = "The line works once. The first computer that runs it becomes yours, so give it to nobody else.";
+pub(crate) const WORKS_ONCE_AND_ASKS: &str = "The line works once. The computer that runs it then asks here to be yours. Say yes only if the key it shows here is the one on its own terminal.";
+pub(crate) const NO_LINE: &str = "The network answered with no line.";
 pub(crate) const NOTHING_RUNS_YET: &str =
     "Nothing runs on that computer until you switch it on here.";
 pub(crate) const THEN_YOU_SWITCH_ON: &str = "Once it is yours, you switch on what it may do.";

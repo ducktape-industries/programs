@@ -685,6 +685,39 @@ fn a_line_that_cannot_be_made_says_why_and_is_made_on_a_retry() {
 }
 
 #[test]
+fn where_the_app_can_make_no_invite_the_network_makes_the_line_and_its_computer_asks_here() {
+    let (mut cx, world) = opens(&THIS, Vec::new());
+    let halo = cx.host().stand::<Halo>();
+    let browser = "A browser can't make an invite.";
+    cx.host()
+        .refuse::<InviteDevice>(view::methods::refusal::INVITE_UNSUPPORTED, browser);
+    cx.host().handle::<Submit<identity::Identity>>(|op| {
+        let whole = identity::Op::InviteNode {
+            key: None,
+            owner: None,
+        };
+        assert_eq!(op, whole);
+        let made = identity::ComputerInvite {
+            key: vec![6; 32],
+            join: JOIN.into(),
+            line: Some(LINE.into()),
+        };
+        Ok(applied(abi::encode(&made)))
+    });
+    click(&mut cx, "nodes-add-computer");
+    assert!(!shows(&cx, browser), "{:?}", cx.texts());
+    assert!(shows(&cx, words::WORKS_ONCE_AND_ASKS));
+    assert!(!shows(&cx, words::WORKS_ONCE));
+    click(&mut cx, "nodes-line-copy");
+    assert_eq!(copied(&cx).as_deref(), Some(LINE));
+    world.borrow_mut().machines.push(studio());
+    halo.moved();
+    cx.run_until_parked();
+    assert!(cx.find("nodes-asks-key").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("nodes-take").is_some());
+}
+
+#[test]
 fn where_no_server_leads_a_computer_here_no_line_is_made_until_the_vote_named_one() {
     const NOBODY: &str = "No phone or computer can come in with an invite yet";
     let (mut cx, world) = opens(&THIS, Vec::new());

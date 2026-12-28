@@ -10,7 +10,7 @@ use schedule_view::Reader;
 use view::Ended;
 use view::accounts::Found;
 use view::block_clock::BlockClock;
-use view::methods::{CreateInvite, HaloAt, InviteCreate, InviteDevice};
+use view::methods::{CreateInvite, HaloAt, InviteCreate, InviteDevice, refusal};
 use view::prelude::*;
 
 use crate::whom::Picking;
@@ -64,6 +64,7 @@ pub(crate) enum Line {
     },
     Made {
         full: bool,
+        asks: bool,
         line: String,
         notes: Vec<String>,
         starts: Vec<StatedOnAComputer>,
@@ -139,6 +140,10 @@ impl Line {
             | Line::Made { full, .. }
             | Line::Refused { full, .. } => *full,
         }
+    }
+
+    pub(crate) fn asks(&self) -> bool {
+        matches!(self, Line::Made { asks: true, .. })
     }
 }
 
@@ -265,24 +270,34 @@ async fn names(host: &Host, keys: &[Vec<u8>]) -> Result<Vec<(Vec<u8>, String)>, 
     Ok(names)
 }
 
-async fn invite(host: &Host) -> Result<(String, String), String> {
-    let made = host.ask::<InviteDevice>(()).await;
-    let made = made.map_err(|refused| design::sentence(&refused))?;
-    let mine = Op::InviteNode {
-        key: Some(made.key),
-        owner: None,
+/// A line a computer joins by. Where this app can make no invite, as in a browser, the network makes
+/// the whole line: everyone can read that one, so whichever computer runs it asks first.
+struct Invite {
+    line: String,
+    asks: bool,
+}
+
+async fn invite(host: &Host) -> Result<Invite, String> {
+    let (key, text) = match host.ask::<InviteDevice>(()).await {
+        Ok(made) => (Some(made.key), Some(made.text)),
+        Err(refused) if refused.code == refusal::INVITE_UNSUPPORTED => (None, None),
+        Err(refused) => return Err(design::sentence(&refused)),
     };
+    let mine = Op::InviteNode { key, owner: None };
     let answer = host.ask::<Submit<Identity>>(mine).await;
     let ended = host.ended(identity_contract::PROGRAM, answer).await;
     let Ended::Applied(output) = &ended else {
         return Err(design::ended(&ended).unwrap_or_default());
     };
     let kept: ComputerInvite = abi::decode(output).map_err(|fault| fault.sentence)?;
-    Ok((kept.join, made.text))
+    let asks = text.is_none();
+    let own = text.map(|text| format!("{} '{text}'", kept.join));
+    let line = own.or(kept.line).ok_or(words::NO_LINE)?;
+    Ok(Invite { line, asks })
 }
 
 struct Made {
-    line: String,
+    invite: Invite,
     notes: Vec<String>,
     starts: Vec<StatedOnAComputer>,
 }
@@ -291,9 +306,8 @@ async fn line(host: Host, full: bool) -> Result<Made, String> {
     let starts = hosting_view::starts(&host).await;
     let starts = starts.map_err(|refused| design::sentence(&refused))?;
     if !full {
-        let (join, text) = invite(&host).await?;
         return Ok(Made {
-            line: format!("{join} '{text}'"),
+            invite: invite(&host).await?,
             notes: Vec::new(),
             starts,
         });
@@ -303,9 +317,10 @@ async fn line(host: Host, full: bool) -> Result<Made, String> {
     });
     let node = node.await.map_err(|refused| words::makes_none(&refused))?;
     let notes = node.notes.iter().map(design::sentence).collect();
-    let (join, text) = invite(&host).await?;
+    let mut invite = invite(&host).await?;
+    invite.line = format!("{} '{}'", invite.line, node.invite);
     Ok(Made {
-        line: format!("{join} '{text}' '{}'", node.invite),
+        invite,
         notes,
         starts,
     })
@@ -360,10 +375,11 @@ impl Nodes {
         if self.owned.sending.is_none() {
             self.owned.pressed = None;
         }
-        if let Line::Made { before, .. } = &mut self.owned.line {
+        if let Line::Made { before, asks, .. } = &mut self.owned.line {
             let before = before.get_or_insert_with(|| keys.clone());
-            let mut mine = read.computers.mine.iter().map(|computer| &computer.key);
-            let came = mine.find(|key| !before.contains(key)).cloned();
+            let mut new = keys.iter().filter(|key| !before.contains(key));
+            let came = new.find(|key| *asks || read.computers.of(key).is_some());
+            let came = came.cloned();
             if let Some(came) = came {
                 self.owned.line = Line::None;
                 let waits_for_it = self.opened && self.pick == Pick::Adding;
@@ -408,12 +424,13 @@ impl Nodes {
             let before = view.owned().map(Read::keys);
             view.owned.line = match made {
                 Ok(Made {
-                    line,
+                    invite,
                     notes,
                     starts,
                 }) => Line::Made {
                     full,
-                    line,
+                    asks: invite.asks,
+                    line: invite.line,
                     notes,
                     starts,
                     before,

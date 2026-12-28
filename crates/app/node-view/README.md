@@ -80,7 +80,9 @@ Add a computer (`src/computers.rs`) makes one line to paste on the other compute
 device made (`invite.device`), kept on identity as one for a computer (`InviteNode`), so whichever
 computer runs the line first is the reader's at once and no person comes in by it. Nothing of it is this
 page's alone: `ducktape invite-computer` makes the same line, and whoever sends `InviteNode` with no key of
-their own, as an agent does, is answered a whole one, whose computer then asks its owner here. The line holds the
+their own, as an agent does, is answered a whole one, whose computer then asks its owner here. Where the app
+can make no invite (`invite_unsupported`), as in a browser, the page takes such a line itself, says that its
+computer will ask, and opens the one that does. The line holds the
 invite's secret, so it stays in this view's memory alone: reopened, the page shows the same line, and a
 restart forgets it, though the invite stands among the reader's invites until it is used or withdrawn.
 No line is made on a network whose halo names no server that leads a computer to it: the page says so in

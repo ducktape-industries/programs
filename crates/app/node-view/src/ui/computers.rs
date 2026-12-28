@@ -346,9 +346,13 @@ pub(super) fn adding(
         .children(title)
         .child(quiet(words::PASTE_THERE))
         .children(line(view, ladder, theme, cx));
+    let once = match view.owned.line.asks() {
+        true => words::WORKS_ONCE_AND_ASKS,
+        false => words::WORKS_ONCE,
+    };
     let notes = design::section(theme)
         .children(starts(view).map(|starts| design::quiet(starts, theme)))
-        .child(quiet(words::WORKS_ONCE))
+        .child(quiet(once))
         .child(quiet(words::THIS_ONE));
     let above = match one_page {
         true => "nodes-picked-back",
