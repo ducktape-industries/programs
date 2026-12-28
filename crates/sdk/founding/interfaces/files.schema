@@ -939,6 +939,29 @@
       }
     ],
     [
+      "LinkContents",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "Vec<String>"
+              ],
+              [
+                "offset",
+                "u64"
+              ],
+              [
+                "len",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LinkEnds",
       {
         "struct": {
@@ -970,6 +993,29 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkedContents",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "version",
+                "Vec<u8>"
+              ],
+              [
+                "size",
+                "u64"
+              ],
+              [
+                "spans",
+                "Vec<Span>"
               ]
             ]
           }
@@ -2013,6 +2059,26 @@
               1,
               "Some",
               "Leaf"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<LinkedContents>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "LinkedContents"
             ]
           ]
         }
@@ -3309,6 +3375,11 @@
               54,
               "FindByName",
               "Query__FindByName"
+            ],
+            [
+              55,
+              "LinkContents",
+              "Query__LinkContents"
             ]
           ]
         }
@@ -3893,6 +3964,18 @@
                 "paths",
                 "Vec<String>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkContents",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkContents"
             ]
           }
         }
@@ -4535,6 +4618,11 @@
               47,
               "SealedTo",
               "Reply__SealedTo"
+            ],
+            [
+              48,
+              "LinkContents",
+              "Reply__LinkContents"
             ]
           ]
         }
@@ -4837,6 +4925,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Option<BlobId>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkContents",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<LinkedContents>"
             ]
           }
         }

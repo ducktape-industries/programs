@@ -583,6 +583,14 @@ pub(crate) fn link_ends() -> Query {
     })
 }
 
+pub(crate) fn link_contents() -> Query {
+    Query::LinkContents(::store::contents::LinkContents {
+        path: vec!["docs".into(), "README.md".into()],
+        offset: 0,
+        len: 4096,
+    })
+}
+
 pub fn adopt() -> Op {
     Op::AdoptOwners {
         kind: "files.path".into(),

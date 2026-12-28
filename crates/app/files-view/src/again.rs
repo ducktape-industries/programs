@@ -16,6 +16,7 @@ use crate::{queries, words};
 pub(crate) struct Began {
     pub(crate) text: String,
     pub(crate) clear: String,
+    pub(crate) chain: String,
     pub(crate) shows: Shows,
 }
 
@@ -25,13 +26,20 @@ impl Form {
             return;
         };
         let device = self.below.as_ref().and_then(|below| below.device.clone());
-        let path = self.write.on().to_owned();
-        let account = self.whose.account();
-        let asked = (path, began.clear);
+        let ask = queries::Ask {
+            path: self.write.on().to_owned(),
+            clear: began.clear,
+            chain: began.chain,
+            reader: self.whose.account(),
+            device,
+            kept: None,
+            shows: began.shows,
+            code: false,
+        };
         let host = cx.host();
         let read = async move {
             let head = host.query(files_contract::ask::Head).await?;
-            let read = queries::file(host, asked, account, None, device, began.shows);
+            let read = queries::file(host, ask);
             Ok::<_, Error>((head.map(|row| row.id), read.await?))
         };
         let why = design::ended(ended).unwrap_or_default();

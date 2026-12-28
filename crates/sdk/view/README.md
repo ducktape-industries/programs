@@ -332,16 +332,22 @@ Such a modal draws its own ground: the app puts no surface and no shade under it
 bare shows the view, as while it is laid out unseen (`opacity(0.)`) to learn its room. An older app
 puts its surface there.
 
-`artifact(id, link)` delegates presentation and activation to the host. The
-host shows a document card with the filename and actual source program;
-pressing it opens the page in the fenced artifact viewer, a window of its
-own (the desktop's and the browser's Artifact window, a full-screen sheet on
-iOS and in a phone's browser). A host without an artifact viewer can open its
-link instead. A card never plays its page inline. `.open()` says the page is
-what the view shows there (a file opened, not a link mentioned): a host with a
-web view then draws the page in place, with no card to press first. The element takes no
-listeners: reading, reloading and opening belong to the host. Files, blobs and zip members retain their
-existing access checks, and the view must declare `Capability::Artifact`.
+`artifact(id, link)` is a page at a `duck://` link, whose bytes the host reads where the link's program
+says they are (the link_contents contract, `store::contents`) and confines. It is a card with the
+page's name and its program's, whose press opens the link as any press on a link does, in that
+program's view. A phone, and a phone's browser, open the page itself in a full-screen sheet, and an app
+that does not know this yet in a window of its own. A card never plays its page.
+
+`.open()` says the page is what the view shows there (a file opened, not a link mentioned): the desktop
+draws it in place, with no card to press first, and a phone keeps its card. A page whose height, or
+least height, is a share of its room (`h_full`, `min_h_full`) has that room and scrolls by itself, so
+what it pins to its edges stays there; any other is as tall as what it holds. A desktop's browser draws
+in place only one that has its room, and a card for any other.
+Say `min_h_full` in a container that scrolls: an app that does not know the rule draws the page as tall
+as it is, and the container scrolls it.
+
+The element takes no listeners: reading, reloading and opening belong to the host. What only some may
+read keeps its checks, and the view must declare `Capability::Artifact`.
 
 A node using `on_aux_click` to start a long press can listen for `on_press_cancel` alongside
 `on_mouse_move` and `on_mouse_up`. Drop the gesture on cancellation and commit only on release.

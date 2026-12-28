@@ -211,6 +211,8 @@ it asks as rows (`Entries` for paths, `Folder` for a folder by name, `Listing` f
 folders first, as a person reads one, `WithExtension` for a kind of file): they name no snapshot and no tree, so a commit elsewhere moves none of them, and a
 folder's page goes on by name whatever was committed since the page before it. A file's bytes
 are read by `Spans`, which says which blobs hold the range asked, so a reader counts no chunks.
+`LinkContents { path, offset, len }` says the same of a link path (the link_contents contract,
+`store::contents`), so whoever opens a link reads what it names without knowing files.
 The blob a file's id names is a `FileObj` (kind `file`), which `ducktape blob read` decodes with no
 query, so its form is wire and only grows by a kind beside it. `files-view` browses it: a folder at the
 head, a file by the blobs its `Spans` name (which never change; its first 64 KiB, or all of
@@ -220,12 +222,13 @@ where that is less, and zoomed by buttons or a pinch, a file's text (a
 `.md` file drawn as its document by the SDK's `markdown`, its relative links opening the
 files they name and its `mermaid` and `json-render` blocks drawn by `fence-view` as the diagram and the
 screen they write; an `.html` or `.htm` file drawn as its page, an artifact the host opens
-at once, a `.schema` record drawn by the SDK's `schema-view` as its parts, variants and fields,
+at once, which on a desk has all the room under the file's head and scrolls by itself, a `.schema` record drawn by the SDK's `schema-view` as its parts, variants and fields,
 a field's type opening beneath it when pressed, and a `.spec.json` file drawn by the SDK's
 `json-render` as the screen it describes,
 its state kept per path and any op it asks sent as the reader once they approve it (the ops
 settled kept on this device per reader), each with Preview and Code to show what it
-is written as), the history, who writes a path (the policy of its nearest guard,
+is written as, a page's code whole however long it is; a page inside a zip, of which files knows the zip
+alone, by its link, for the host to open), the history, who writes a path (the policy of its nearest guard,
 `Guarded`), and the writes the reader may make there (a new folder or a new text file,
 an edit, a rename or move, a removal), each one commit with a message, and where none is given
 the message says what the change does (`Change::says`, which harness's file tools use too, so

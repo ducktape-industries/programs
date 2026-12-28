@@ -653,6 +653,7 @@ impl Files {
         let began = matches!(write, Write::Edit { .. }).then(|| Began {
             text: text.clone(),
             clear: self.clear_to(write.on()),
+            chain: self.chain.clone(),
             shows: self.shows,
         });
         let mut form = self.form_for(write, base);

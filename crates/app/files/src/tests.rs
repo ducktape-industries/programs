@@ -1347,6 +1347,40 @@ fn entries_at_paths_name_no_snapshot_and_spans_hold_a_file_s_bytes() {
 }
 
 #[test]
+fn a_link_to_a_file_answers_the_spans_of_its_bytes_and_a_version_only_its_contents_move() {
+    let host = host();
+    let write = |path: &str, text: &str| {
+        let change = put(&host, path, text);
+        commit(&host, ada(), head(&host), vec![change]).unwrap();
+    };
+    let at = |path: &[&str]| {
+        let asked = Query::LinkContents(store::contents::LinkContents {
+            path: path.iter().map(|part| (*part).to_owned()).collect(),
+            offset: 1,
+            len: 3,
+        });
+        let Reply::LinkContents(held) = ask(&host, asked).unwrap() else {
+            panic!()
+        };
+        held
+    };
+    write("/shared/page.html", "hello");
+    let held = at(&["shared", "page.html"]).unwrap();
+    assert_eq!(held.size, 5);
+    let [span] = held.spans.as_slice() else {
+        panic!("{held:?}")
+    };
+    assert_eq!((span.from, span.len), (1, 3));
+    assert_eq!(&host.borrow().blobs[&span.blob].body[1..4], b"ell");
+    write("/shared/elsewhere.txt", "another path");
+    assert_eq!(at(&["shared", "page.html"]), Some(held.clone()));
+    write("/shared/page.html", "jello");
+    assert_ne!(at(&["shared", "page.html"]).unwrap().version, held.version);
+    assert_eq!(at(&["shared"]), None, "a folder has no bytes of its own");
+    assert_eq!(at(&["shared", "none.html"]), None);
+}
+
+#[test]
 fn a_folder_and_an_extension_answer_the_same_until_what_they_hold_moves() {
     let host = host();
     let write = |path: &str, text: &str| {

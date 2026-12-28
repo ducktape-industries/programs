@@ -1,19 +1,124 @@
 //! A file: the path as crumbs, its name over its kind and size, Download and the writes the reader may
 //! make to it, then what it holds: its picture or video, a markdown file, a `.spec.json` screen or a `.schema` record
 //! drawn, its text, where a link points, or how big it is. Split, it stands beside the list it was opened from.
+//! A page has its name and what is done with it on one line, and all the room below.
+use std::sync::Arc;
+
 use files_contract::NodeRow;
 
 use super::*;
+use crate::code::Code;
 use crate::state::{Opened, name_of};
 use view::file_preview::Preview;
 
 const VIDEO_H: Pixels = px(240.);
+const COPIED_CODE: &str = "files-copy-code";
 
 pub(super) fn screen_key(path: &str) -> String {
     format!("files-screen-{path}")
 }
 
-pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
+/// The room a file is read in, `id`: its head and what it holds in one scroll. A page takes what its
+/// head leaves and scrolls by itself, so what it pins to its edges stays there and its bar takes the
+/// place of the room's own; its code has the same room, and the head does not move between the two.
+pub(super) fn room(
+    id: &'static str,
+    (view, path): (&Files, &str),
+    scroll: Option<&view::ScrollHandle>,
+    cx: Cx,
+    k: &Kit,
+) -> Stateful<Div> {
+    let page = view.file_at(path).filter(|file| view.is_a_page(file));
+    let Some((page, entry)) = page.and_then(|page| Some((page, page.file()?))) else {
+        return tracked(scrolled(id, file(view, path, cx, k)), scroll);
+    };
+    let holds = match (view.page_link(page), view.code_shown(page)) {
+        (Some(link), _) => {
+            let page = artifact("files-html", link).open().min_h_full();
+            let page = page.mr(-design::bar_room(k.ladder.touch));
+            let room = filling("files-page-room").overflow_y_scroll().child(page);
+            tracked(room, scroll).into_any_element()
+        }
+        (None, Some(code)) => code_rows(view, code, k),
+        (None, None) => {
+            let says = body(view, page, &entry.node, cx, k).into_any_element();
+            tracked(scrolled("files-page-room", says), scroll).into_any_element()
+        }
+    };
+    filling(id)
+        .flex()
+        .flex_col()
+        .child(page_head(view, page, &entry.node, cx, k).flex_none())
+        .child(holds)
+}
+
+fn code_rows(view: &Files, code: &Arc<Code>, k: &Kit) -> AnyElement {
+    let (code, theme) = (code.clone(), k.theme);
+    let rows = view.code_rows(code.parts());
+    let row = move |at: usize, _: &mut Window, _: &mut App| {
+        let (is_first, is_last) = (at == 0, at + 1 == code.parts());
+        let part = boxed(data(code.part(at).to_owned()), &theme)
+            .cursor_text()
+            .px(design::space::MD)
+            .border_x_1()
+            .when(is_first, |part| part.pt(design::space::MD).border_t_1())
+            .when(is_last, |part| part.pb(design::space::MD).border_b_1());
+        div()
+            .px(design::space::BLOCK)
+            .when(is_first, |row| row.pt(design::space::MD))
+            .when(is_last, |row| row.pb(design::space::MD))
+            .child(part)
+            .into_any_element()
+    };
+    list("files-text", rows, row)
+        .flex_1()
+        .min_h(px(0.))
+        .into_any_element()
+}
+
+fn boxed(text: Div, theme: &Theme) -> Div {
+    text.border_color(theme.border).bg(theme.surface)
+}
+
+fn tracked(room: Stateful<Div>, scroll: Option<&view::ScrollHandle>) -> Stateful<Div> {
+    room.when_some(scroll, |room, scroll| room.track_scroll(scroll))
+}
+
+fn page_head(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> Stateful<Div> {
+    let path = file.path.as_str();
+    let controls = div()
+        .flex()
+        .flex_wrap()
+        .gap(design::space::SM)
+        .children(shown_as(view, file, cx, k))
+        .children(action_buttons(view, path, cx, k));
+    let named = named(
+        "files-file-title",
+        name_of(path),
+        Some(facts(view, file, node)),
+        k,
+    );
+    div()
+        .id("files-file")
+        .flex()
+        .flex_col()
+        .child(crumbs(view, path, cx, k))
+        .children(read_again(view, cx, k))
+        .child(design::section(&k.theme).child(design::section_bar(named, controls)))
+        .children(crate::policies::row(view, path, cx, &k.ladder, &k.theme))
+}
+
+fn facts(view: &Files, file: &Opened, node: &NodeRow) -> String {
+    let kind = words::kind(node, file.holds(view.shows));
+    format!("{kind} · {}", view::design::byte_size(file.size()))
+}
+
+fn read_again(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
+    let refusal = view.file_shown().refused();
+    refusal.map(|why| refused("files-file", why, cx, k))
+}
+
+fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     let page = div()
         .id("files-file")
         .flex()
@@ -38,63 +143,76 @@ pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
             ))
             .into_any_element();
     };
-    let refusal = view.file_shown().refused();
-    let again = refusal.map(|why| refused("files-file", why, cx, k));
-    let under = format!(
-        "{} · {}",
-        words::kind(&entry.node, file.holds(view.shows)),
-        view::design::byte_size(file.size())
-    );
+    let under = facts(view, file, &entry.node);
+    let shown_as = shown_as(view, file, cx, k);
     page.child(title("files-file-title", name_of(path), Some(under), k))
-        .children(again)
+        .children(read_again(view, cx, k))
         .children(actions(view, path, cx, k))
         .children(crate::policies::row(view, path, cx, &k.ladder, &k.theme))
-        .children(shown_as(view, file, cx, k))
-        .child(
-            div()
-                .id("files-file-body")
-                .px(design::space::BLOCK)
-                .py(design::space::MD)
-                .children(held(view, file, &entry.node, cx, k)),
-        )
+        .children(shown_as.map(|shown| shown.px(design::space::BLOCK).pt(design::space::MD)))
+        .child(body(view, file, &entry.node, cx, k))
         .into_any_element()
 }
 
-fn shown_as(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> Option<AnyElement> {
+fn body(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> Stateful<Div> {
+    div()
+        .id("files-file-body")
+        .px(design::space::BLOCK)
+        .py(design::space::MD)
+        .children(held(view, file, node, cx, k))
+}
+
+/// Preview and Code, of a file drawn as something else than its text, and Copy code while its code shows.
+pub(super) fn shown_as(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> Option<Div> {
     if !view.drawn_beside_its_source(file) {
         return None;
     }
-    let path = file.path.as_str();
-    let held = path.to_owned();
+    let held = file.path.clone();
     let pick = cx.processor(move |view: &mut Files, index: usize, _window, cx| {
-        view.show_source(&held, index == 1);
-        cx.notify();
+        view.pick_source(&held, index == 1, cx)
     });
+    let is_code = view.shows_source(&file.path);
     let toggle = design::segmented(
         "files-shown-as",
         words::SHOWN_AS,
         &k.ladder,
         &k.theme,
-        Some(usize::from(view.shows_source(path))),
-        shown_choices(),
+        Some(usize::from(is_code)),
+        [
+            (ElementId::from("files-preview"), words::SHOW_PREVIEW.into()),
+            (ElementId::from("files-code"), words::SHOW_CODE.into()),
+        ],
         pick,
     );
-    Some(
-        div()
-            .px(design::space::BLOCK)
-            .pt(design::space::MD)
-            .flex()
-            .when(k.ladder.touch, Styled::flex_col)
-            .child(toggle)
-            .into_any_element(),
-    )
+    let has_all_the_code = is_code & !file.text_is_cut();
+    let shown = div()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .children(has_all_the_code.then(|| copies_the_code(view, &file.path, cx, k)));
+    let toggle = div().when(k.ladder.touch, Styled::flex_1).child(toggle);
+    Some(shown.child(toggle))
 }
 
-pub(super) fn shown_choices() -> [(ElementId, SharedString); 2] {
-    [
-        (ElementId::from("files-preview"), words::SHOW_PREVIEW.into()),
-        (ElementId::from("files-code"), words::SHOW_CODE.into()),
-    ]
+fn copies_the_code(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
+    let copied = format!("{COPIED_CODE}:{path}");
+    let answer = view.answers.of(&copied, cx);
+    let path = path.to_owned();
+    let copy = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
+        let code = view.file_at(&path).and_then(Opened::text);
+        if let Some(code) = code.map(str::to_owned) {
+            design::copies(code, copied.clone(), |view| &mut view.answers, cx)
+        }
+    });
+    design::icon_button(
+        COPIED_CODE,
+        design::done_icon("copy", words::COPIED, answer, k.ladder.icon_row, &k.theme),
+        words::COPY_CODE,
+        &k.ladder,
+        &k.theme,
+        copy,
+    )
+    .into_any_element()
 }
 
 /// What the file holds, with no room around it.
@@ -128,7 +246,7 @@ pub(crate) fn held(
         let save = save.map(IntoElement::into_any_element);
         return [said.into_any_element()].into_iter().chain(save).collect();
     };
-    let cut = (!file.whole).then(|| {
+    let cut = file.text_is_cut().then(|| {
         div()
             .pb(design::space::SM)
             .text_size(design::text::SECONDARY)
@@ -163,18 +281,12 @@ pub(crate) fn held(
             )
             .into_any_element()
         }
-        None => div()
-            .id("files-text")
+        None => data(text.to_owned())
             .cursor_text()
             .when(!view.in_a_card, |text| {
-                text.p(design::space::MD)
-                    .border_1()
-                    .border_color(k.theme.border)
-                    .bg(k.theme.surface)
+                boxed(text, &k.theme).p(design::space::MD).border_1()
             })
-            .font_family(design::fonts::FAMILY_MONO)
-            .text_size(design::text::MONO)
-            .child(text.to_owned())
+            .id("files-text")
             .into_any_element(),
     };
     cut.into_iter().chain([words]).collect()

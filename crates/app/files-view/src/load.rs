@@ -204,15 +204,17 @@ impl Files {
             |view| &mut view.file,
             move |view, reading| {
                 view.out.begins_a_read(&path);
-                let device = view.device();
-                queries::file(
-                    reading.host(),
-                    (path, clear),
-                    view.reader.account,
+                let ask = queries::Ask {
+                    chain: view.chain.clone(),
+                    reader: view.reader.account,
+                    device: view.device(),
                     kept,
-                    device,
-                    view.shows,
-                )
+                    shows: view.shows,
+                    code: view.shows_source(&path),
+                    path,
+                    clear,
+                };
+                queries::file(reading.host(), ask)
             },
             Self::reread_file,
             move |view, cx| view.has_read(&read, cx),
@@ -231,6 +233,15 @@ impl Files {
             let clear = self.clear_to(&path);
             self.read_file(path, clear, false, cx);
         }
+    }
+
+    pub(crate) fn pick_source(&mut self, path: &str, source: bool, cx: &mut Context<Self>) {
+        self.show_source(path, source);
+        let is_cut = self.file_at(path).is_some_and(Opened::text_is_cut);
+        if source & is_cut {
+            self.reread_file(cx);
+        }
+        cx.notify();
     }
 
     fn read_history(&mut self, cx: &mut Context<Self>) {

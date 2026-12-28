@@ -14,7 +14,9 @@ use crate::sealing::{At, Device};
 use crate::state::{
     Drawn, FOLDER_PAGE, Folder, Guard, HISTORY_PAGE, Opened, PREVIEW, ROOT, Snapshot,
 };
+use crate::zips;
 use view::file_preview::Shows;
+use view::host::malformed;
 
 pub(crate) async fn folder(
     host: Host,
@@ -153,36 +155,37 @@ pub(crate) async fn base(host: &Host, stored: &str) -> Result<Option<BlobId>, Er
     Ok(commit.map(|commit| commit.id))
 }
 
-pub(crate) async fn file(
-    host: Host,
-    (path, clear): (String, String),
-    reader: Option<u64>,
-    kept: Option<(BlobId, Drawn)>,
-    device: Option<Device>,
-    shows: Shows,
-) -> Result<Opened, Error> {
-    if let Some(sealed) = Protection::at(&host, reader, &path, &clear).await? {
-        return sealed_file(&host, path, reader, kept, device, &sealed, shows).await;
-    }
-    open_file(&host, &path, reader, kept, shows).await
+/// One reading of a file: who reads what, what an earlier reading of the same path drew, and whether
+/// its code is on the screen.
+pub(crate) struct Ask {
+    pub path: String,
+    pub clear: String,
+    pub chain: String,
+    pub reader: Option<u64>,
+    pub device: Option<Device>,
+    pub kept: Option<(BlobId, Drawn)>,
+    pub shows: Shows,
+    pub code: bool,
 }
 
-async fn sealed_file(
-    host: &Host,
-    path: String,
-    reader: Option<u64>,
-    kept: Option<(BlobId, Drawn)>,
-    device: Option<Device>,
-    sealed: &Protection,
-    shows: Shows,
-) -> Result<Opened, Error> {
-    let found = crate::sealing::file(host, device.as_ref(), sealed, &path, kept, shows).await?;
+pub(crate) async fn file(host: Host, ask: Ask) -> Result<Opened, Error> {
+    let Ask { path, clear, .. } = &ask;
+    if let Some(sealed) = Protection::at(&host, ask.reader, path, clear).await? {
+        return sealed_file(&host, ask, &sealed).await;
+    }
+    open_file(&host, ask).await
+}
+
+async fn sealed_file(host: &Host, ask: Ask, sealed: &Protection) -> Result<Opened, Error> {
+    let Ask { path, kept, .. } = ask;
+    let device = ask.device.as_ref();
+    let found = crate::sealing::file(host, device, sealed, &path, kept, ask.shows).await?;
     let (base, entry, bytes, whole, drawn) = match found {
         Some((base, entry, bytes, whole, drawn)) => (base, Some(entry), bytes, whole, drawn),
         None => (None, None, Vec::new(), true, None),
     };
     let guard = match entry {
-        Some(_) => guard(host, sealed.folder(), reader).await?,
+        Some(_) => guard(host, sealed.folder(), ask.reader).await?,
         None => None,
     };
     let mut opened = Opened {
@@ -202,27 +205,30 @@ async fn sealed_file(
             personal: sealed.personal(),
             newer: sealed.newer(host).await?,
         }),
+        zip: None,
     };
     opened.read_doc();
     Ok(opened)
 }
 
-async fn open_file(
-    host: &Host,
-    path: &str,
-    reader: Option<u64>,
-    kept: Option<(BlobId, Drawn)>,
-    shows: Shows,
-) -> Result<Opened, Error> {
+async fn open_file(host: &Host, ask: Ask) -> Result<Opened, Error> {
+    let path = ask.path.as_str();
     let base = base(host, path).await?;
     let entry = open_entry(host, path.to_owned()).await?;
+    let zip = match &entry {
+        Some(_) => None,
+        None => zips::over(host, path).await?,
+    };
+    if let Some((zip, holds)) = zip {
+        return file_in_a_zip(host, ask, zip, holds).await;
+    }
     let read = futures::try_join!(
-        content(host, path, entry.as_ref(), kept, shows),
-        guard_of(host, path, entry.as_ref(), reader),
+        content(host, &ask, entry.as_ref()),
+        guard_of(host, path, entry.as_ref(), ask.reader),
     );
     let ((bytes, whole, drawn, chunks), guard) = read?;
     let mut opened = Opened {
-        path: path.to_owned(),
+        path: ask.path,
         base,
         entry,
         bytes,
@@ -232,30 +238,73 @@ async fn open_file(
         doc: None,
         chunks,
         sealed: None,
+        zip: None,
     };
     opened.read_doc();
     Ok(opened)
 }
 
+async fn file_in_a_zip(host: &Host, ask: Ask, zip: String, holds: BlobId) -> Result<Opened, Error> {
+    let link = crate::actions::link(&ask.chain, &ask.path)
+        .ok_or_else(|| malformed("which network this is has not come yet".to_owned()))?;
+    let first = zips::read(host, &link, 0, PREVIEW).await?;
+    let entry = first.as_ref().map(|(_, size)| EntryRow {
+        path: ask.path.clone(),
+        node: NodeRow::File {
+            file: holds,
+            size: *size,
+            exec: false,
+        },
+        meta: Default::default(),
+    });
+    let (bytes, size) = first.unwrap_or_default();
+    let whole = bytes.len() as u64 == size;
+    let held = Held::InAZip(&link);
+    let mut opened = Opened {
+        drawn: drawn_of(host, &ask, &holds, &held, (&bytes, whole)).await?,
+        path: ask.path,
+        base: None,
+        entry,
+        bytes,
+        whole,
+        guard: None,
+        doc: None,
+        chunks: None,
+        sealed: None,
+        zip: Some(zip),
+    };
+    opened.read_doc();
+    Ok(opened)
+}
+
+/// Where the bytes of a file are read.
+enum Held<'a> {
+    File(&'a BlobId),
+    InAZip(&'a str),
+}
+
+impl Held<'_> {
+    async fn from(&self, host: &Host, offset: u64) -> Result<Vec<u8>, Error> {
+        match self {
+            Held::File(file) => file_reads::range(host, file, offset, u64::MAX).await,
+            Held::InAZip(link) => {
+                let read = zips::read(host, link, offset, u64::MAX).await?;
+                Ok(read.unwrap_or_default().0)
+            }
+        }
+    }
+}
+
 type Content = (Vec<u8>, bool, Option<Drawn>, Option<Vec<[u8; 32]>>);
 
-async fn content(
-    host: &Host,
-    path: &str,
-    entry: Option<&EntryRow>,
-    kept: Option<(BlobId, Drawn)>,
-    shows: Shows,
-) -> Result<Content, Error> {
-    let Some(files_contract::NodeRow::File { file, .. }) = entry.map(|entry| &entry.node) else {
+async fn content(host: &Host, ask: &Ask, entry: Option<&EntryRow>) -> Result<Content, Error> {
+    let Some(NodeRow::File { file, .. }) = entry.map(|entry| &entry.node) else {
         return Ok((Vec::new(), true, None, None));
     };
     let held = file_reads::whole(host, file).await?;
     let first = file_reads::range(host, file, 0, PREVIEW).await?;
     let whole = first.len() as u64 == held.size;
-    let drawn = match Drawn::kept_for(kept, file) {
-        Some(kept) => Some(kept),
-        None => drawn_of(host, file, path, &first, whole, shows).await?,
-    };
+    let drawn = drawn_of(host, ask, file, &Held::File(file), (&first, whole)).await?;
     Ok((first, whole, drawn, chunks_of(&held)))
 }
 
@@ -289,22 +338,27 @@ fn chunks_of(held: &files_contract::Spans) -> Option<Vec<[u8; 32]>> {
 
 async fn drawn_of(
     host: &Host,
-    file: &BlobId,
-    path: &str,
-    first: &[u8],
-    whole: bool,
-    shows: Shows,
+    ask: &Ask,
+    content: &BlobId,
+    held: &Held<'_>,
+    (first, whole): (&[u8], bool),
 ) -> Result<Option<Drawn>, Error> {
-    let wants_all = Drawn::wants_all(path, first, whole, shows);
+    if let Some(kept) = Drawn::kept_for(ask.kept.clone(), content) {
+        return Ok(Some(kept));
+    }
+    let wants_all = Drawn::wants_all(&ask.path, first, whole, ask.shows, ask.code);
     if !wants_all {
         return Ok(None);
     }
-    let read = first.len() as u64;
     let rest = match whole {
         true => Vec::new(),
-        false => file_reads::range(host, file, read, u64::MAX).await?,
+        false => held.from(host, first.len() as u64).await?,
     };
-    Ok(Drawn::of(path, [first, rest.as_slice()].concat(), shows))
+    Ok(Drawn::of(
+        &ask.path,
+        [first, rest.as_slice()].concat(),
+        ask.shows,
+    ))
 }
 
 pub(crate) async fn history(

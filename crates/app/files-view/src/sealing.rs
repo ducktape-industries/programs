@@ -406,7 +406,7 @@ pub(crate) async fn file(
     let (bytes, whole, drawn) = match &found.entry.node {
         NodeRow::File { file, size, .. } => {
             let (first, whole) = writing.read(host, &found, PREVIEW).await?;
-            let wants_all = Drawn::wants_all(path, &first, whole, shows);
+            let wants_all = Drawn::wants_all(path, &first, whole, shows, false);
             let drawn = match (Drawn::kept_for(kept, file), wants_all, whole) {
                 (Some(kept), _, _) => Some(kept),
                 (None, false, _) => None,

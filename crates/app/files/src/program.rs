@@ -189,6 +189,9 @@ impl Program for Files {
             Query::LinkEnds(ask) => Ok(Reply::LinkEnds(::store::ends::answer(ctx, ask, |path| {
                 crate::watchers::end(ctx, path)
             })?)),
+            Query::LinkContents(ask) => {
+                Ok(Reply::LinkContents(crate::previews::contents(ctx, ask)?))
+            }
             Query::LinkPreviews(ask) => Ok(Reply::LinkPreviews(::store::labels::answer(
                 ctx,
                 ask,

@@ -9,7 +9,8 @@ license.workspace = true
 # contexts. A view links it (and `program`) and calls none of them.
 [features]
 # `json`: `labels::query` and `labels::page`, the link_previews or link_standings
-# query a view sends and the page it reads, in the JSON a program's schema encodes.
+# query a view sends and the page it reads, and `contents::query` and `contents::read`,
+# link_contents alike, in the JSON a program's schema encodes.
 json = ["dep:serde_json"]
 
 [dependencies]

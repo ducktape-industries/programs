@@ -146,6 +146,7 @@ pub const SHOWN_AS: &str = "Show the page or its code";
 pub const SHOW_PREVIEW: &str = "Preview";
 pub const EDIT_IN_PAGES: &str = "Edit in Pages";
 pub const SHOW_CODE: &str = "Code";
+pub const COPY_CODE: &str = "Copy code";
 pub const TARGET: &str = "Points to";
 pub const SNAPSHOT: &str = "Snapshot";
 pub const SNAPSHOT_ID: &str = "snapshot id";
@@ -256,7 +257,8 @@ pub fn kind(node: &NodeRow, preview: Preview) -> &'static str {
         (_, Preview::Video) => "Video",
         (_, Preview::Spec) => "Screen",
         (_, Preview::Schema) => "Schema",
-        (_, Preview::Text | Preview::Page) => "Text",
+        (_, Preview::Page) => "Page",
+        (_, Preview::Text) => "Text",
         (_, Preview::Sound | Preview::File) => "File",
     }
 }

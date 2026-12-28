@@ -13,6 +13,7 @@ pub use ::program::{AccountNumber, BlobId, Ownership, Party, Principal, code};
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use std::collections::BTreeMap;
+pub use store::contents::Span;
 pub use store::{PageRequest, PageResponse, PageRows};
 pub use tables::{OWNED, PathGuard, guard_key};
 pub use text_reads::grep;
@@ -369,14 +370,6 @@ pub struct Contents {
     pub eof: bool,
 }
 
-/// Where a range of a file's bytes lies: `len` bytes of the blob from `from`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Span {
-    pub blob: BlobId,
-    pub from: u64,
-    pub len: u64,
-}
-
 /// A file's size and meta, and the spans that hold the range asked, in order.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Spans {
@@ -671,6 +664,9 @@ pub enum Query {
         under: String,
         page: PageRequest,
     },
+    #[ask(Reply::LinkContents(Option<::store::contents::LinkedContents>))]
+    #[tool_query(description = "Which blobs hold len bytes, from offset, of the file at a link path of files: what any program whose links name bytes answers, so a reader of a link needs no other query of files. version is another once the file's contents change, size is how many bytes it has in all, and each span names a blob, where in it the bytes start and how many. A symlink is followed. null where no file stands.", example = examples::link_contents)]
+    LinkContents(::store::contents::LinkContents),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -742,6 +738,7 @@ pub enum Reply {
     LinkEnds(::store::ends::Endings),
     Paths(PageRows<String>),
     SealedTo(Vec<Option<Open<SealedTo>>>),
+    LinkContents(Option<::store::contents::LinkedContents>),
 }
 
 /// files as its callers speak to it.

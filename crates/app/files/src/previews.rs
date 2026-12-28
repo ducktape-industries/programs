@@ -1,6 +1,7 @@
 //! File labels are read from the current filesystem, never copied into chat.
 use ::program::preview::{Preview, PreviewBody, byte_size, first_lines};
 use ::program::{Error, QueryCtx};
+use ::store::contents::{LinkContents, LinkedContents};
 
 /// What a link stands at: its path's entry, or the file whose own inside its last step names, as a
 /// canvas's frame.
@@ -75,6 +76,20 @@ pub(crate) fn preview(
         },
     };
     Ok(Some(preview))
+}
+
+pub(crate) fn contents(ctx: &QueryCtx, ask: LinkContents) -> Result<Option<LinkedContents>, Error> {
+    let path = format!("/{}", ask.path.join("/"));
+    let (_, entry) = crate::queries::stat(ctx, &path, None)?;
+    let Some(crate::Node::File { file, .. }) = entry.map(|entry| entry.node) else {
+        return Ok(None);
+    };
+    let held = crate::objects::spans(ctx, &file, ask.offset, ask.len)?;
+    Ok(held.map(|held| LinkedContents {
+        version: file.digest().to_vec(),
+        size: held.size,
+        spans: held.spans,
+    }))
 }
 
 fn items(entries: u64) -> String {

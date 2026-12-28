@@ -3917,7 +3917,7 @@ pub enum Capability {
     // what it holds of them (`file.read`). Putting them on the network is
     // an op (`op.put`), under [`Capability::Op`].
     File,
-    // The view embeds artifacts ([`crate::Node::Artifact`]), `duck://` pages the app opens in their own window.
+    // The view embeds artifacts ([`crate::Node::Artifact`]), `duck://` pages the app reads and confines.
     Artifact,
     Key = 18,
     /// WebRTC voice calls on the app's own microphone and speaker (`voice.*`).

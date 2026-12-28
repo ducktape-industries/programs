@@ -5,6 +5,7 @@ mod actions;
 mod again;
 mod aloud;
 mod card;
+mod code;
 mod finding;
 mod found;
 mod keys;
@@ -30,6 +31,7 @@ mod video;
 mod watch;
 mod words;
 mod write;
+mod zips;
 
 pub use state::Files;
 

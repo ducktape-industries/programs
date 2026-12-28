@@ -69,6 +69,7 @@ fn opened(bytes: &[u8], whole: bool) -> Opened {
         bytes: bytes.to_vec(),
         whole,
         sealed: None,
+        zip: None,
         drawn: None,
         guard: None,
         doc: None,

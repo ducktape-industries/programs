@@ -538,7 +538,9 @@ pub enum Node {
         media: RemoteMedia,
         on_state: Option<u32>,
     },
-    // An artifact at a `duck://` files path or blob: a card a press opens in its own window, or with `open` its page in place.
+    /// A page at a `duck://` link: a card whose press opens the link, or with `open` the page in place.
+    /// A page whose height or least height is a share of its room has that room and scrolls by itself;
+    /// any other is as tall as what it holds.
     Artifact {
         id: ElementIdWire,
         link: String,

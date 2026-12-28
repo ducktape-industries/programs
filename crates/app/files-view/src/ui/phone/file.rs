@@ -1,56 +1,82 @@
 //! A file's screen: its name, Download and its writes behind the title row's control, its path,
 //! what it is and how big, then its picture or video, a markdown file, a `.spec.json` screen or a `.schema` record drawn, its text, where a link points,
 //! or that it is neither; nearest Expo screen `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx`.
+use std::sync::Arc;
+
 use files_contract::NodeRow;
 use view::Div;
 use view::design::space;
 
 use super::*;
+use crate::code::Code;
 use crate::state::{Opened, name_of};
-use crate::ui::file::{screen_key, video_screen};
+use crate::ui::file::{screen_key, shown_as, video_screen};
 use crate::ui::picture;
 use view::file_preview::Preview;
 
 pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     let page = page("files-file", name_of(path).to_owned(), view, cx, k);
-    let body = match view.file_at(path) {
-        Some(file) => {
-            let refusal = view.file_shown().refused();
-            let again = refusal.map(|why| refused("files-file", why, cx, k));
-            let shown = opened(view, file, cx, k);
-            div()
-                .flex()
-                .flex_col()
-                .children(again)
-                .child(shown)
-                .into_any_element()
-        }
+    let file = view.file_at(path);
+    if let Some(code) = file.and_then(|file| view.code_shown(file)) {
+        let rows = code_rows(view, path, code, cx, k);
+        return page.child(rows).into_any_element();
+    }
+    let body = match file {
+        Some(file) => opened(view, file, cx, k),
         None => match view.file_shown().failed() {
             Some(refusal) => refused("files-file", refusal, cx, k),
             None => to_come::file(k),
         },
     };
-    let policy = crate::policies::row(view, path, cx, &k.ladder, &k.theme);
-    let copied = path_to_copy(view, path, cx, k);
-    let scroller = scroller("files-page").children(copied).children(policy);
-    page.child(scroller.child(body)).into_any_element()
+    let over = over(view, path, cx, k);
+    page.child(scroller("files-page").child(over).child(body))
+        .into_any_element()
+}
+
+/// The rows of a page's code read whole: all that stands over it, then each of its parts.
+fn code_rows(view: &Files, path: &str, code: &Arc<Code>, cx: Cx, k: &Kit) -> List {
+    let (path, code, k) = (path.to_owned(), code.clone(), *k);
+    let rows = view.code_rows(code.parts() + 1);
+    let row = cx.processor(move |view: &mut Files, at: usize, _, cx| {
+        let Some(part) = at.checked_sub(1) else {
+            let over = over(view, &path, cx, &k).pb(space::BLOCK);
+            return over.into_any_element();
+        };
+        data(code.part(part).to_owned(), &k)
+            .px(space::BLOCK)
+            .when(at == code.parts(), |last| last.pb(space::BLOCK))
+            .into_any_element()
+    });
+    list("files-page", rows, row).flex_1().min_h(px(0.))
+}
+
+/// What stands over what a file holds: its path, who can edit it, what it is and how it is shown.
+fn over(view: &Files, path: &str, cx: Cx, k: &Kit) -> Div {
+    let file = view.file_at(path);
+    let refusal = file.and_then(|_| view.file_shown().refused());
+    let over = div()
+        .flex()
+        .flex_col()
+        .children(path_to_copy(view, path, cx, k))
+        .children(crate::policies::row(view, path, cx, &k.ladder, &k.theme))
+        .children(refusal.map(|why| refused("files-file", why, cx, k)));
+    let Some((file, entry)) = file.and_then(|file| Some((file, file.file()?))) else {
+        return over;
+    };
+    let kind = words::kind(&entry.node, file.holds(view.shows));
+    let size = view::design::byte_size(file.size());
+    let facts = design::section(&k.theme)
+        .child(key_value(words::KIND, kind, k))
+        .child(key_value(words::SIZE, size, k));
+    let shown_as = shown_as(view, file, cx, k);
+    over.child(facts)
+        .children(shown_as.map(|shown| shown.px(space::BLOCK).pt(space::SM)))
 }
 
 fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
     let Some(entry) = file.file() else {
         return gone(&file.path, cx, k);
     };
-    let facts = design::section(&k.theme)
-        .child(key_value(
-            words::KIND,
-            words::kind(&entry.node, file.holds(view.shows)),
-            k,
-        ))
-        .child(key_value(
-            words::SIZE,
-            view::design::byte_size(file.size()),
-            k,
-        ));
     let held = held(view, file, &entry.node, cx, k);
     let shown = match &entry.node {
         NodeRow::Symlink { .. } => design::section(&k.theme).child(held),
@@ -59,13 +85,7 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
             .children(edit_in_pages(view, file, cx, k))
             .child(held),
     };
-    div()
-        .flex()
-        .flex_col()
-        .child(facts)
-        .children(shown_as(view, file, cx, k))
-        .child(shown)
-        .into_any_element()
+    shown.into_any_element()
 }
 
 /// What the file holds, with no room around it.
@@ -111,41 +131,10 @@ pub(crate) fn held(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit)
     }
 }
 
-fn shown_as(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> Option<AnyElement> {
-    if !view.drawn_beside_its_source(file) {
-        return None;
-    }
-    let path = file.path.as_str();
-    let held = path.to_owned();
-    let pick = cx.processor(move |view: &mut Files, index: usize, _window, cx| {
-        view.show_source(&held, index == 1);
-        cx.notify();
-    });
-    let toggle = design::segmented(
-        "files-shown-as",
-        words::SHOWN_AS,
-        &k.ladder,
-        &k.theme,
-        Some(usize::from(view.shows_source(path))),
-        [
-            (ElementId::from("files-preview"), words::SHOW_PREVIEW.into()),
-            (ElementId::from("files-code"), words::SHOW_CODE.into()),
-        ],
-        pick,
-    );
-    Some(
-        div()
-            .px(space::BLOCK)
-            .pt(space::SM)
-            .child(toggle)
-            .into_any_element(),
-    )
-}
-
 // The text in the data face, or a markdown file drawn, and, read only in
 // part, how much shows.
 fn text_block(view: &Files, text: &str, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
-    let cut = (!file.whole).then(|| {
+    let cut = file.text_is_cut().then(|| {
         div()
             .pb(space::SM)
             .text_type(k.ladder.caption)

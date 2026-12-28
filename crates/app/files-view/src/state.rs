@@ -15,6 +15,7 @@ use view::design::{Further, Pages};
 use view::file_preview::{Preview, Shows};
 use view::prelude::*;
 
+use crate::code::Code;
 use crate::finding::{Asked, Finding, asked_in};
 use crate::menu::Menu;
 use crate::write::Form;
@@ -377,6 +378,8 @@ pub struct Opened {
     pub doc: Option<Arc<Vec<markdown::Block>>>,
     pub chunks: Option<Vec<[u8; 32]>>,
     pub sealed: Option<crate::sealing::Seal>,
+    /// the zip it lies in, which is all that files knows of it: nobody writes or downloads it alone
+    pub zip: Option<String>,
 }
 
 /// What a file is drawn as from all its bytes, read once for each content it holds.
@@ -386,12 +389,17 @@ pub enum Drawn {
     Picture(Arc<Image>),
     /// a `.schema` record drawn as its shapes
     Schema(Arc<schema_view::Record>),
+    /// what a page is written as, read once its code is asked for
+    Code(Arc<Code>),
 }
 
 impl Drawn {
-    pub fn wants_all(path: &str, first: &[u8], whole: bool, shows: Shows) -> bool {
-        let preview = view::file_preview::of_bytes(name_of(path), first, whole, shows);
-        matches!(preview, Preview::Picture | Preview::Schema)
+    pub fn wants_all(path: &str, first: &[u8], whole: bool, shows: Shows, code: bool) -> bool {
+        match view::file_preview::of_bytes(name_of(path), first, whole, shows) {
+            Preview::Picture | Preview::Schema => true,
+            Preview::Page => code,
+            _ => false,
+        }
     }
 
     pub fn of(path: &str, all: Vec<u8>, shows: Shows) -> Option<Drawn> {
@@ -403,6 +411,10 @@ impl Drawn {
             Preview::Schema => {
                 let record = schema_view::Record::read(&all)?;
                 Some(Drawn::Schema(Arc::new(record)))
+            }
+            Preview::Page => {
+                let code = String::from_utf8(all).ok()?;
+                Some(Drawn::Code(Arc::new(Code::of(code))))
             }
             _ => None,
         }
@@ -466,9 +478,17 @@ impl Opened {
     }
 
     /// The bytes as text, when they are UTF-8; a read cut inside a
-    /// character's bytes still is, up to that character.
+    /// character's bytes still is, up to that character. A page's code, once
+    /// read, is all of it.
     pub fn text(&self) -> Option<&str> {
-        view::file_preview::text(&self.bytes, self.whole)
+        match &self.drawn {
+            Some(Drawn::Code(code)) => Some(code.text()),
+            _ => view::file_preview::text(&self.bytes, self.whole),
+        }
+    }
+
+    pub fn text_is_cut(&self) -> bool {
+        !(self.whole | matches!(self.drawn, Some(Drawn::Code(_))))
     }
 
     /// The file's size as its tree records it; a link's, the length of
@@ -608,6 +628,7 @@ pub struct Files {
     pub(crate) folder_policy: policy_view::Held,
     pub(crate) file_policy: policy_view::Held,
     pub(crate) source: Option<String>,
+    pub(crate) code_rows: view::ListState,
     pub(crate) visits: view::Visits,
     pub(crate) sealing: Option<Entity<crate::sealing::Sealing>>,
     pub(crate) seal_form: Option<Entity<crate::sealing::SealForm>>,
@@ -661,6 +682,7 @@ impl Default for Files {
             folder_policy: Default::default(),
             file_policy: Default::default(),
             source: None,
+            code_rows: Default::default(),
             visits: Default::default(),
             sealing: None,
             seal_form: None,
@@ -731,12 +753,37 @@ impl Files {
 
     pub(crate) fn show_source(&mut self, path: &str, source: bool) {
         self.source = source.then(|| path.to_owned());
+        self.code_rows = view::ListState::default();
+    }
+
+    /// The code of a page read whole, while it shows.
+    pub(crate) fn code_shown<'a>(&self, file: &'a Opened) -> Option<&'a Arc<Code>> {
+        match &file.drawn {
+            Some(Drawn::Code(code)) if self.shows_source(&file.path) => Some(code),
+            _ => None,
+        }
+    }
+
+    /// Where the code that shows stands, drawn in so many rows: a page written again while it is read
+    /// keeps its reader's place.
+    pub(crate) fn code_rows(&self, count: usize) -> view::ListState {
+        let held = self.code_rows.item_count();
+        let kept = held.min(count);
+        if held != count {
+            self.code_rows.splice(kept..held, count - kept);
+        }
+        self.code_rows.clone()
+    }
+
+    /// Whether it is a page the host draws: a file, not a link that reaches none, and one in no sealed
+    /// folder, which the host reads as ciphertext.
+    pub(crate) fn is_a_page(&self, file: &Opened) -> bool {
+        let is_read_by_the_host = file.content().is_some() && file.sealed.is_none();
+        is_read_by_the_host && file.holds(self.shows) == Preview::Page
     }
 
     pub(crate) fn page_link(&self, file: &Opened) -> Option<String> {
-        let drawn = file.sealed.is_none()
-            && file.holds(self.shows) == Preview::Page
-            && !self.shows_source(&file.path);
+        let drawn = self.is_a_page(file) && !self.shows_source(&file.path);
         drawn
             .then(|| crate::actions::link(&self.chain, &file.path))
             .flatten()
@@ -754,7 +801,7 @@ impl Files {
 
     pub(crate) fn drawn_beside_its_source(&self, file: &Opened) -> bool {
         let drawn = match file.holds(self.shows) {
-            Preview::Page => file.sealed.is_none(),
+            Preview::Page => self.is_a_page(file),
             Preview::Picture | Preview::Spec => true,
             Preview::Schema => file.schema().is_some(),
             _ => false,

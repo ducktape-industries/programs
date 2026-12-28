@@ -25,6 +25,19 @@ folders this device is a member of. See the [files contract](../files/README.md)
   from the node itself, which holds only ciphertext, so a sealed `.html` shows its text; a sealed
   markdown file's links keep their addresses and are not looked up.
 
+## An artifact is a file open here
+
+A link to an `.html` file, as a card in a chat, opens this view like any other link to a file, and
+nothing of it is the app's but the page itself: the app confines it and hands it the bytes its
+addresses name. The path, the actions, Preview, Code and Copy code are drawn here. On a desk the page
+says it takes its room whole (`min_h_full`, `ui::file::room`), so the head stands still over it and what
+the page pins to its own edges stays there. A phone shows its card, whose press opens the page over
+the whole screen.
+
+Files knows a zip and nothing in it. A path that goes on past one (`/shared/site.zip/index.html`, as a
+chat links a site someone sent) is read through the host (`zips.rs`, `link.read`): it has no
+guard, no writes and no Download of its own, and its path leads to the zip.
+
 ## Every page has a visit of its own
 
 The window's Back and Forward know a page by the bytes Files names it with (`Route::visit`), and two
