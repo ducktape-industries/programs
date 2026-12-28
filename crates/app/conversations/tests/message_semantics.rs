@@ -154,6 +154,29 @@ fn a_paragraph_opening_with_a_marker_reads_as_a_list_item() {
     );
 }
 
+#[test]
+fn a_duck_link_is_written_as_ducklink_spells_it_and_a_scheme_alone_is_text() {
+    let room = "duck://example-0a1b2c3d/@ducktape-industries/chat/pond";
+    let spans = inline_spans(&format!(
+        "[here]({room}@3), {room}@3/7)에 by a duck:// link"
+    ));
+    let said: Vec<(&str, Option<&Mark>)> = spans
+        .iter()
+        .map(|span| (span.text.as_str(), span.marks.first()))
+        .collect();
+    let (labelled, bare) = (format!("{room}%403"), format!("{room}%403/7"));
+    let (to_the_room, to_the_message) = (Mark::Link(labelled), Mark::Link(bare.clone()));
+    assert_eq!(
+        said,
+        [
+            ("here", Some(&to_the_room)),
+            (", ", None),
+            (bare.as_str(), Some(&to_the_message)),
+            (")에 by a duck:// link", None),
+        ]
+    );
+}
+
 // A bare link typed at a sentence's end leaves its full stop to the sentence.
 #[test]
 fn a_bare_links_trailing_punctuation_stays_prose() {

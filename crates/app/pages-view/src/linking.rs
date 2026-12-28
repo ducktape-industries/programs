@@ -1,6 +1,6 @@
 //! The address of a link on the open page: the field it is typed in, where typed words lead, and
 //! the link set, changed or taken off the words in hand.
-use pages_contract::BlockId;
+use pages_contract::{BlockId, markdown};
 use view::prelude::*;
 use view::wire::TextRange;
 
@@ -29,7 +29,7 @@ pub(crate) fn leads(typed: &str) -> Option<String> {
     let typed = typed.trim();
     let is_part = typed.is_empty() | typed.ends_with("://") | typed.contains(char::is_whitespace);
     (!is_part).then(|| match names_its_way(typed) {
-        true => typed.to_owned(),
+        true => markdown::address(typed),
         false => format!("https://{typed}"),
     })
 }

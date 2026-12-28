@@ -249,6 +249,22 @@ fn a_bare_link_ends_at_a_space_and_leaves_its_closing_punctuation() {
 }
 
 #[test]
+fn a_duck_link_leads_as_ducklink_spells_it_whichever_way_it_is_typed() {
+    let room = "duck://example-0a1b2c3d/@ducktape-industries/chat/pond";
+    let (text, marks) = read_inline(&format!("[here]({room}@3), {room}@3/7)에"), &names());
+    assert_eq!(text, format!("here, {room}@3/7)에"));
+    let links: Vec<(&str, &Style)> = (marks.iter())
+        .map(|mark| (&text[mark.start as usize..mark.end as usize], &mark.style))
+        .collect();
+    let bare = format!("{room}@3/7");
+    let expected = [
+        ("here", &Style::Link(format!("{room}%403"))),
+        (bare.as_str(), &Style::Link(format!("{room}%403/7"))),
+    ];
+    assert_eq!(links, expected);
+}
+
+#[test]
 fn a_list_under_a_to_do_or_a_numbered_item_nests_and_is_written_at_its_parents_content() {
     let source = "- [ ] task\n  - [ ] sub\n10. ten\n    - under ten\n1. a\n   1. b\n      - c";
     let nodes = read(source, &Names::new());

@@ -5,7 +5,8 @@ use crate::{AccountNumber, Marked, Style};
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-const SCHEMES: [&str; 2] = ["duck://", "https://"];
+const DUCK: &str = "duck://";
+const SCHEMES: [&str; 2] = [DUCK, "https://"];
 const TRAILING: &[char] = &['.', ',', ';', ':', '!', '?', ']', '}', '"', '\'', '>'];
 
 pub fn bare_links(text: &str) -> Vec<Range<usize>> {
@@ -14,7 +15,10 @@ pub fn bare_links(text: &str) -> Vec<Range<usize>> {
     while let Some((start, scheme)) = next_scheme(&text[from..]).map(|(at, s)| (from + at, s)) {
         let rest = &text[start..];
         let word = rest.find(char::is_whitespace).unwrap_or(rest.len());
-        let link = link_end(&rest[..word]);
+        let link = match scheme {
+            DUCK => typed_link::bare(&rest[..word]).map_or("", |(typed, _)| typed),
+            _ => link_end(&rest[..word]),
+        };
         if link.len() > scheme.len() {
             found.push(start..start + link.len());
         }
@@ -113,7 +117,7 @@ fn link_bare(read: &mut Read) {
         .map(|range| Marked {
             start: range.start as u32,
             end: range.end as u32,
-            style: Style::Link(read.text[range].to_owned()),
+            style: Style::Link(typed_link::address(&read.text[range])),
         })
         .collect();
     read.marks.extend(linked);
@@ -162,7 +166,7 @@ fn walk(whole: &str, source: &str, offset: usize, names: &Names, read: &mut Read
         if let Some((inner, url, len)) = (byte == b'[').then(|| link(rest)).flatten() {
             let start = read.text.len();
             walk(whole, inner, offset + at + 1, names, read);
-            mark(read, start, Style::Link(url.to_owned()));
+            mark(read, start, Style::Link(typed_link::address(url)));
             at += len;
             continue;
         }

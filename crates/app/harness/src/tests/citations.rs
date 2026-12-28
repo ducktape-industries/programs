@@ -22,7 +22,13 @@ fn agent_posts_and_edits_go_up_whatever_their_citation_form_or_code_length() {
         json!({"post": {"at": {"resource": {"program": chat::PROGRAM, "kind": "room", "id": "general"}, "anchor": []}, "message_id": id,
             "blocks": ::conversations::parse_message(text), "in_timeline": false}})
     };
+    let room = "duck://example-0a1b2c3d/@ducktape-industries/chat/pond";
     let calls = [
+        (
+            "linked",
+            "post",
+            json!({"at": room_at("general"), "text": format!("see [the answer]({room}@3/76)")}),
+        ),
         (
             "bare",
             "post",
@@ -45,9 +51,12 @@ fn agent_posts_and_edits_go_up_whatever_their_citation_form_or_code_length() {
         ),
     ];
     schedule::turn(&world, 3, &calls);
-    for call in ["bare", "code", "raw", "book"] {
+    for call in ["linked", "bare", "code", "raw", "book"] {
         schedule::succeeded(&world.chain, thread, call);
     }
+    let linked = posted(&world, thread, "linked");
+    let links: Vec<&str> = ::conversations::duck_links(&linked.blocks).collect();
+    assert_eq!(links, [format!("{room}%403/76")]);
     let bare = posted(&world, thread, "bare");
     assert!(bare.text.contains("msg 224"), "{}", bare.text);
     let code = posted(&world, thread, "code");

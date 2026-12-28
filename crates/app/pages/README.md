@@ -287,7 +287,9 @@ this one.
   blocks) and a `SetChecked` for each `- [x]` to-do, through the same path, history and feed as
   `Edit`. A `<@N>` mention shows account N's name from identity (`Get`), or N when it has none.
   pages picks the ids, from one past the higher of `highest/` and the page's highest block, and
-  answers them in document order; markdown that reads as no blocks writes nothing.
+  answers them in document order; markdown that reads as no blocks writes nothing. A duck:// link in
+  it is kept as ducklink spells it, however it was typed (`crates/lib/typed-link`), and so is one a
+  person types in the view: in a block's words, as a link's address, or alone in a block they embed.
 - `Reword { page, tag, changes }` — whoever may edit the page. Each change names a block, the words
   `find` that stand there once, letter for letter, and the inline markdown `with` that takes their
   place, so nobody who writes counts bytes: a count one off spoils a page without a refusal.

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use file_reads::picked::only_names;
-use pages_contract::{TITLE, text};
+use pages_contract::{TITLE, markdown, text};
 use serde::{Deserialize, Serialize};
 use view::accounts::{Found, Names, Principal};
 use view::methods::{ClipboardFiles, ClipboardWrite, Pasted};
@@ -1172,8 +1172,10 @@ pub(crate) enum Choice {
 }
 
 fn embed_link(text: &str) -> Option<String> {
-    let link = text.trim();
-    ducklink::Link::parse(link).ok().map(|_| link.to_owned())
+    let typed = text.trim();
+    let is_one_link = markdown::bare_links(typed).contains(&(0..typed.len()));
+    let link = is_one_link.then(|| markdown::address(typed))?;
+    ducklink::Link::parse(&link).is_ok().then_some(link)
 }
 
 pub(crate) fn target_of(tail: &[&str]) -> Option<Target> {

@@ -5,6 +5,7 @@ use view::wire::{Mark, TextMark, TextRange, TextToken};
 use view::{FontStyle, FontWeight, HighlightStyle, StrikethroughStyle, UnderlineStyle};
 
 pub(crate) use pages_contract::markdown::Names;
+use pages_contract::markdown::address;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Inline {
@@ -63,7 +64,7 @@ impl Inline {
             .into_iter()
             .filter(|link| !marked(link) & settled(link))
             .map(|link| TextMark {
-                mark: Mark::Link(self.text[link.clone()].to_owned()),
+                mark: Mark::Link(address(&self.text[link.clone()])),
                 range: TextRange::from(link),
             })
             .collect();
@@ -227,7 +228,7 @@ impl Inline {
         let written = || {
             let mut bare = pages_contract::markdown::bare_links(&self.text).into_iter();
             let link = bare.find(|link| holds(link))?;
-            let leads = self.text[link.clone()].to_owned();
+            let leads = address(&self.text[link.clone()]);
             Some((link, leads))
         };
         marked.find(|(link, _)| holds(link)).or_else(written)

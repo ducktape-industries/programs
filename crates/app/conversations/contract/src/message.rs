@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Principal;
 use fence::CodeLines;
+use typed_link::SCHEMES;
 
 mod fence;
 mod markup;
@@ -581,7 +582,7 @@ pub fn inline_spans(text: &str) -> Vec<Span> {
     let mut plain = String::new();
     let mut index = 0;
     while index < chars.len() {
-        let url = bare_link_char_count(&chars, index);
+        let url = bare_link_at(&chars, index);
         let reference = labelled_link_at(&chars, index);
         let bold = fenced(&chars, index, "**").or_else(|| fenced(&chars, index, "__"));
         let italic = fenced(&chars, index, "*").or_else(|| fenced(&chars, index, "_"));
@@ -607,9 +608,8 @@ pub fn inline_spans(text: &str) -> Vec<Span> {
                 marks: vec![Mark::Link(target)],
             });
             index += len;
-        } else if let Some(len) = url {
+        } else if let Some((target, len)) = url {
             flush_plain(&mut plain, &mut spans);
-            let target: String = chars[index..index + len].iter().collect();
             spans.push(Span {
                 text: target.clone(),
                 marks: vec![Mark::Link(target)],
@@ -647,20 +647,20 @@ fn flush_plain(plain: &mut String, spans: &mut Vec<Span>) {
     }
 }
 
-fn bare_link_char_count(chars: &[char], at: usize) -> Option<usize> {
-    let starts_link = LINK_SCHEMES.iter().any(|scheme| {
+fn bare_link_at(chars: &[char], at: usize) -> Option<(String, usize)> {
+    let starts_link = SCHEMES.iter().any(|scheme| {
         let mut rest = chars[at..].iter();
         scheme.chars().all(|c| rest.next() == Some(&c))
     });
     if !starts_link {
         return None;
     }
-    let run: String = chars[at..]
+    let word: String = chars[at..]
         .iter()
         .take_while(|c| !c.is_whitespace())
         .collect();
-    let len = run[..ducklink::bare_end(&run)].chars().count();
-    (len > 0).then_some(len)
+    let (typed, address) = typed_link::bare(&word)?;
+    Some((address, typed.chars().count()))
 }
 
 fn labelled_link_at(chars: &[char], at: usize) -> Option<(String, String, usize)> {
@@ -687,8 +687,8 @@ fn labelled_link_at(chars: &[char], at: usize) -> Option<(String, String, usize)
     }
     let label: String = chars[at + 1..label_end].iter().collect();
     let target: String = chars[url_start..url_end].iter().collect();
-    let linkable = !label.is_empty() && LINK_SCHEMES.iter().any(|s| target.starts_with(s));
-    linkable.then(|| (label, target, url_end + 1 - at))
+    let linkable = !label.is_empty() && SCHEMES.iter().any(|s| target.starts_with(s));
+    linkable.then(|| (label, typed_link::address(&target), url_end + 1 - at))
 }
 
 pub fn mention_at(chars: &[char], at: usize) -> Option<(Principal, usize)> {
@@ -770,5 +770,3 @@ fn fenced(chars: &[char], at: usize, marker: &str) -> Option<(String, usize)> {
     }
     None
 }
-
-const LINK_SCHEMES: [&str; 3] = ["http://", "https://", "duck://"];

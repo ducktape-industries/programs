@@ -359,7 +359,8 @@ message (which `at` names as its last part) and its replies, newest message firs
 message that writes it, to whoever may read the conversation. It reads `thread-link/` (`src/thread_links.rs`),
 which every write of a message keeps: a post adds its links, an edit swaps them, a delete takes them out.
 A link is a paragraph's link mark whose address parses as a duck:// link, so one in
-a quote or in a fold's summary is left out. An upgrade notes the
+a quote or in a fold's summary is left out. `parse_message` writes a typed address into its mark as
+ducklink spells it (`crates/lib/typed-link`), so a link typed as `chat/pond@3` is one too. An upgrade notes the
 messages kept before that, a page a run (`src/upgrade.rs`). A sealed message's links are never seen here, so none is noted.
 
 ## What links a message

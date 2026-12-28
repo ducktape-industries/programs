@@ -45,6 +45,10 @@ than writing it twice.
   written `@<owner>/<name>`), and a path on the reader's own chain (`path`, `on_chain`) for a
   program, which can't name its chain. It is core's crate of that name,
   and its README there is its contract.
+- `typed-link` (`crates/lib/typed-link`): the link somebody typed, for whatever reads typed words into
+  links: `bare` says where one with no brackets round it ends, and `address` gives a typed address as
+  `ducklink` spells it (`chat/pond@3` as `chat/pond%403`, a `/` at the end, a `?…` and a `#…` left
+  off). conversations' messages, pages and `markdown::parse` read links by it.
 - `program::is_id` and `program::slug`: a program id's one spelling (a name, or `owner/name`, each
   name `1..=64` of `[a-z0-9_-]`), and the id written as one segment (`/` as `-`) where a channel
   id names its program.

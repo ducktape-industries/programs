@@ -255,7 +255,7 @@ impl Row {
         self.links.get_or_init(|| {
             let text = self.field.text();
             let bare = markdown::bare_links(&text).into_iter();
-            let mut links: Vec<String> = bare.map(|range| text[range].to_owned()).collect();
+            let mut links: Vec<String> = bare.map(|at| markdown::address(&text[at])).collect();
             if let Kind::Embed { link, .. } = &self.block.kind {
                 links.push(link.clone());
             }

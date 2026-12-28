@@ -1,7 +1,7 @@
 //! Where a message's markdown lies in its source: each formatted run, the markup in it and
 //! what it makes, read by the rules `parse_message` reads it with.
 use super::fence::CodeLines;
-use super::{bare_link_char_count, code_span_at, fenced, labelled_link_at, mention_at};
+use super::{bare_link_at, code_span_at, fenced, labelled_link_at, mention_at};
 use std::ops::Range;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -141,11 +141,11 @@ fn inline(text: &str, base: usize, found: &mut Vec<Markup>) {
                 kind: MarkupKind::Link(target),
             });
             index += len;
-        } else if let Some(len) = bare_link_char_count(&chars, index) {
+        } else if let Some((target, len)) = bare_link_at(&chars, index) {
             found.push(Markup {
                 span: at(index)..at(index + len),
                 markers: Vec::new(),
-                kind: MarkupKind::Link(chars[index..index + len].iter().collect()),
+                kind: MarkupKind::Link(target),
             });
             index += len;
         } else if let Some((_, len)) =

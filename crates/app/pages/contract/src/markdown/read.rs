@@ -496,7 +496,8 @@ fn address_of(written: &str) -> String {
 
 fn embedded(line: &str) -> Option<String> {
     let link = line.trim_end().strip_prefix('<')?.strip_suffix('>')?;
-    ducklink::Link::parse(link).ok().map(|_| link.to_owned())
+    let link = typed_link::address(link);
+    ducklink::Link::parse(&link).is_ok().then_some(link)
 }
 
 fn is_definition(line: &str) -> bool {

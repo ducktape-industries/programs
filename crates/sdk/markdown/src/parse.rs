@@ -50,24 +50,28 @@ impl Builder {
             return self.push(text, marks);
         }
         let mut rest = text;
-        while let Some(at) = ["https://", "http://", "duck://"]
+        while let Some(at) = typed_link::SCHEMES
             .iter()
             .filter_map(|scheme| rest.find(scheme))
             .min()
         {
-            let end = rest[at..]
-                .find(char::is_whitespace)
-                .map_or(rest.len(), |len| at + len);
-            let url = &rest[at..at + ducklink::bare_end(&rest[at..end])];
-            self.push(&rest[..at], marks.clone());
+            let (before, from) = rest.split_at(at);
+            let word = from.split(char::is_whitespace).next().unwrap_or(from);
+            self.push(before, marks.clone());
+            let Some((typed, address)) = typed_link::bare(word) else {
+                self.push(word, marks.clone());
+                rest = &from[word.len()..];
+                continue;
+            };
+            let link = Some(address.clone());
             self.push(
-                url,
+                &address,
                 Marks {
-                    link: Some(url.to_owned()),
+                    link,
                     ..marks.clone()
                 },
             );
-            rest = &rest[at + url.len()..];
+            rest = &from[typed.len()..];
         }
         self.push(rest, marks);
     }
@@ -100,7 +104,7 @@ impl Builder {
             Tag::Emphasis => self.italic += 1,
             Tag::Strong => self.bold += 1,
             Tag::Strikethrough => self.strike += 1,
-            Tag::Link { dest_url, .. } => self.links.push(dest_url.into_string()),
+            Tag::Link { dest_url, .. } => self.links.push(typed_link::address(&dest_url)),
             Tag::Image { .. } => {
                 self.quiet += 1;
                 self.italic += 1;
@@ -430,6 +434,21 @@ mod tests {
             links,
             ["https://x.example/a.png", "https://x.example/s?q=a."]
         );
+    }
+
+    #[test]
+    fn a_duck_link_is_drawn_and_leads_as_ducklink_spells_it_and_a_scheme_alone_is_text() {
+        let room = "duck://example-0a1b2c3d/@ducktape-industries/chat/pond";
+        let said = format!("[here]({room}@3) and {room}@3/7)에, by a duck:// link");
+        let text = only(&said);
+        assert_eq!(
+            text.text,
+            format!("here and {room}%403/7)에, by a duck:// link")
+        );
+        let links: Vec<&str> = (text.runs.iter())
+            .filter_map(|(_, marks)| marks.link.as_deref())
+            .collect();
+        assert_eq!(links, [format!("{room}%403"), format!("{room}%403/7")]);
     }
 
     #[test]

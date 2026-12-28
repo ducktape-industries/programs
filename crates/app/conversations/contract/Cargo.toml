@@ -11,6 +11,7 @@ document = ["dep:markdown"]
 abi = { workspace = true }
 borsh = { workspace = true }
 ducklink = { workspace = true }
+typed-link = { path = "../../../lib/typed-link" }
 program = { path = "../../../sdk/program", features = ["serde"] }
 serde = { workspace = true }
 store = { path = "../../../sdk/store" }

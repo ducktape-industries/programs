@@ -216,6 +216,22 @@ fn escape_leaves_the_words_as_they_were_and_an_address_links_itself() {
     );
 }
 
+#[test]
+fn a_duck_address_typed_or_chosen_is_linked_as_ducklink_spells_it() {
+    let room = |name: &str| format!("duck://example-0a1b2c3d/@ducktape-industries/chat/{name}/76");
+    let (typed, spelled) = (room("pond@3"), Style::Link(room("pond%403")));
+    let (net, mut ada) = at_a_line("the van at ten");
+    ada.chooses(LINE, 4..7);
+    ada.presses(LINE, "ctrl-k");
+    ada.addresses(&typed);
+    ada.keys_on_the_address("enter");
+    assert_eq!(marks(&net), [(4, 7, spelled.clone())]);
+    let (net, mut ada) = at_a_line(&typed);
+    ada.chooses(LINE, 0..typed.len());
+    ada.presses(LINE, "ctrl-k");
+    assert_eq!(marks(&net), [(0, typed.len() as u32, spelled)]);
+}
+
 fn holding(kind: Kind, text: &str) -> Desk {
     let block: BlockEdit = put(LINE, None, None, kind, text);
     Desk::of(&Net::holding(vec![block]), ADA)

@@ -3210,9 +3210,15 @@ mod row_tests {
     #[test]
     fn a_block_holding_one_duck_link_turns_into_an_embed_of_it() {
         let link = format!("  {FRAME_LINK} ");
+        let room = |name: &str| format!("duck://example-0a1b2c3d/@ducktape-industries/chat/{name}");
+        let typed = room("pond@3");
+        let (more, beside) = (format!("{typed} and more"), format!("{typed}에서"));
         let (mut cx, pages) = with_blocks(vec![
             (5, pages::Kind::Paragraph, &link),
             (6, pages::Kind::Paragraph, "https://example.com"),
+            (7, pages::Kind::Paragraph, &typed),
+            (8, pages::Kind::Paragraph, &more),
+            (9, pages::Kind::Paragraph, &beside),
         ]);
         let embed_offered = |cx: &mut TestAppContext, row: u64| {
             cx.update(&pages, |view, window, cx| {
@@ -3221,13 +3227,21 @@ mod row_tests {
             });
             cx.run_until_parked();
             cx.update(&pages, |view, _, _| {
-                (view.menu_choices().into_iter())
-                    .position(|choice| matches!(choice, crate::edit::Choice::Embed(_)))
+                let mut choices = view.menu_choices().into_iter().enumerate();
+                choices.find_map(|(at, choice)| match choice {
+                    crate::edit::Choice::Embed(link) => Some((at, link)),
+                    _ => None,
+                })
             })
         };
         cx.host().never::<view::methods::Submit<pages::Pages>>();
         assert_eq!(embed_offered(&mut cx, 6), None, "a web link is no embed");
-        let at = embed_offered(&mut cx, 5).expect("a block of one duck link offers an embed");
+        let (_, spelled) = embed_offered(&mut cx, 7).expect("a typed link is one");
+        assert_eq!(spelled, room("pond%403"));
+        for row in [8, 9] {
+            assert_eq!(embed_offered(&mut cx, row), None, "{row} says more");
+        }
+        let (at, _) = embed_offered(&mut cx, 5).expect("a block of one duck link offers an embed");
         cx.update(&pages, |view, window, cx| view.pick(at, window, cx));
         cx.run_until_parked();
         let kind = cx.update(&pages, |view, _, _| {
