@@ -57,11 +57,11 @@ was read under.
    `halo/identity.key` in the node's workspace. For another computer the owner copies a line in the
    app, under Nodes, Add a computer. Run on that computer, the line installs the release's `halo`,
    gives it a service (on Linux with the delegation step 1 names) and brings it in as the owner's,
-   with nothing to claim. Where the release's `halo` is installed already, `halo join '<the text>'`
-   does the same, `<the text>` being what the line holds in quotes. The text is an invite for one
-   computer: whoever says it first has their computer listed as the owner's, so it is handed over
-   privately, and the next one is refused. Said again on the same computer, it starts the halo
-   afresh. halo `nodes_of {owner}` lists the nodes an account owns. A computer that joined with
+   with nothing to claim. Where the release's `halo` is installed already, `halo join` with
+   all that the line holds after `sh -s --` does the same: the web addresses the network is found at
+   and the invite. The line is an invite for one computer: whoever says it first has their computer
+   listed as the owner's, so it is handed over privately, and the next one is refused. Said again on
+   the same computer, it starts the halo afresh. halo `nodes_of {owner}` lists the nodes an account owns. A computer that joined with
    `--owner` instead of an invite waits: halo `nodes` names the account it waits for under `asks`,
    and that account takes it with halo `claim {node}`.
 3. **Check that it confines runs.** The halo reads this once as it starts. halo `hosting {key}`
