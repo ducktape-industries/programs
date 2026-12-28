@@ -16,10 +16,12 @@ while the next one chosen is: each is a `cx.until_read`. A page has what it open
 its account, status, agents and policies are read or refused, a group's once its manager,
 members and policies are; what the account signed lately comes after. Where no page stood,
 and on a phone, an account opens at once with the name and the picture its row or a name
-already told, and the rest as it is read. An account that is coming, was refused or is
-nobody's is drawn as each of those (`Stand` in `member.rs`), and "Choose a member" stands
-only where nobody is chosen and somebody is listed. No count is said before it is read, and
-no page is titled by a number while its name is.
+already told, and the rest as it is read. Who it is stands in one place on the page from that
+first drawing on, so the face does not fly there anew once the rest is read. An account that is
+coming, was refused or is nobody's is drawn as each of those (`Stand` in `member.rs`), and
+"Choose a member" stands only where nobody is chosen and somebody is listed. No count is said
+before it is read, and the title of a page whose name is still read is a bar
+(`design::Page::still_read`), which a screen reader hears by its number.
 
 The three stand as the lines of one kit `list`: each group's head, its accounts and its
 Show more. So a draw builds the lines on screen, however many accounts are loaded. When

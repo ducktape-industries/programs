@@ -2,6 +2,9 @@
 //! manages and what it signed lately. Expo `app/(tabs)/members/[number].tsx`
 //! (board 91). What the reader may do about it is `trust`'s, as the desk's is.
 //!
+//! Who the account is ([`head`]) stands in one box ([`body`]) while the rest is
+//! read and after: its face goes by a name, and flies once the way to it changes.
+//!
 //! Reads the member (`Member`) and the session's reader, chain and signing
 //! key. Writes the page stack only: Back, and a manager or an agent opened
 //! over this page (`Members::open`). Open DM and Explorer leave through the
@@ -36,26 +39,26 @@ pub(super) fn page(
     let (title, body) = match stand {
         Stand::Is(row) => {
             let whole = whole(view, (member, &read, row), cx, ladder, theme);
-            (row.name.clone(), whole)
+            (Some(row.name.clone()), whole)
         }
         Stand::Coming => {
             let face = view.face(number);
-            let name = face.map(|face| face.name.clone());
             let coming = coming(view, face, cx, ladder, theme);
-            (name.unwrap_or_default(), coming)
+            (face.map(|face| face.name.clone()), coming)
         }
         Stand::Refused(refusal) => {
             let refused = crate::refused(refusal, cx, ladder, theme);
-            (words::account_title(number), refused.into_any_element())
+            (None, refused.into_any_element())
         }
         Stand::Nobody => {
             let nobody = no_account(number, ladder, theme);
-            (words::account_title(number), nobody.into_any_element())
+            (None, nobody.into_any_element())
         }
     };
+    let is_named = title.is_some();
     design::page(
         "members-member",
-        title,
+        title.unwrap_or_else(|| words::account_title(number)),
         over_the_roster(view, cx),
         ladder,
         theme,
@@ -69,12 +72,15 @@ pub(super) fn page(
             theme,
             opens(explorer_account(number)),
         );
-        page.goes_on(name_key(number))
-            .when(view.me == Some(number), |page| {
-                page.mark(you(ladder, theme))
-            })
-            .caption(words::account(number))
-            .trailing(explorer)
+        let page = match is_named {
+            true => page.goes_on(name_key(number)),
+            false => page.still_read(),
+        };
+        page.when(view.me == Some(number), |page| {
+            page.mark(you(ladder, theme))
+        })
+        .caption(words::account(number))
+        .trailing(explorer)
     })
     .child(body)
     .into_any_element()
@@ -88,10 +94,20 @@ fn coming(
     theme: &Theme,
 ) -> AnyElement {
     let reads = crate::ui::account_to_come("members-loading", face, ladder, theme);
+    let who = face.map(|face| head(view, (face, None), cx, ladder, theme));
+    body(who).child(reads).into_any_element()
+}
+
+fn body(who: Option<Div>) -> Stateful<Div> {
     div()
-        .children(face.map(|face| head(view, (face, None), cx, ladder, theme)))
-        .child(reads)
-        .into_any_element()
+        .id("members-detail")
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .pb(space::BLOCK)
+        .children(who)
 }
 
 fn whole(
@@ -102,15 +118,8 @@ fn whole(
     theme: &Theme,
 ) -> AnyElement {
     let explorer = explorer_account(row.number);
-    let mut body = div()
-        .id("members-detail")
-        .flex_1()
-        .min_h_0()
-        .overflow_y_scroll()
-        .flex()
-        .flex_col()
-        .pb(space::BLOCK)
-        .child(head(view, (row, Some(row)), cx, ladder, theme))
+    let who = head(view, (row, Some(row)), cx, ladder, theme);
+    let mut body = body(Some(who))
         .children(bio(row, ladder))
         .child(crate::status::section(view, member, cx, ladder, theme))
         .child(actions(view, row, explorer, ladder, theme))

@@ -318,9 +318,9 @@ pub(crate) fn group_page(
     theme: &Theme,
 ) -> AnyElement {
     let read = open.get();
+    let is_coming = matches!(&*read.group, Loadable::Idle | Loadable::Loading(_));
     let title = match &*read.group {
         Loadable::Ready(Some(found)) | Loadable::Reloading(Some(found), _) => found.name.clone(),
-        Loadable::Idle | Loadable::Loading(_) => String::new(),
         _ => words::group_title(read.id),
     };
     let about = match &*read.group {
@@ -367,6 +367,7 @@ pub(crate) fn group_page(
         ladder,
         theme,
     )
+    .when(is_coming, design::Page::still_read)
     .caption(words::group_title(read.id))
     .child(column)
     .into_any_element()
@@ -482,11 +483,10 @@ pub(crate) fn policy_page_of(
     theme: &Theme,
 ) -> AnyElement {
     let read = policy.get();
-    let title = read.title().unwrap_or_else(|| match read.is_whole() {
-        true => words::policy_title(id),
-        false => String::new(),
-    });
-    let number = Some(words::policy_title(id)).filter(|number| *number != title);
+    let named = read.title();
+    let is_coming = named.is_none() && !read.is_whole();
+    let title = named.unwrap_or_else(|| words::policy_title(id));
+    let number = Some(words::policy_title(id)).filter(|number| is_coming || *number != title);
     let stays = |_: &mut App| {};
     let shown = page::render(policy, "members-policy", &view.chain, stays, ladder, theme);
     let column = body("members-policy").child(shown);
@@ -497,6 +497,7 @@ pub(crate) fn policy_page_of(
         ladder,
         theme,
     )
+    .when(is_coming, design::Page::still_read)
     .when_some(number, |page, number| page.caption(number))
     .child(column)
     .into_any_element()

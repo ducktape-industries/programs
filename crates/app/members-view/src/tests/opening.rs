@@ -61,6 +61,50 @@ fn a_member_pressed_is_named_before_they_are_read_whole() {
 }
 
 #[test]
+fn the_face_on_a_phone_stands_in_one_place_from_its_first_drawing_on() {
+    let mut cx = opened(true);
+    holds(&cx, is_whole_account);
+    cx.simulate_click("members-row-9");
+    cx.run_until_parked();
+    let first = way_to(cx.root(), "member-9-face").expect("the face the row told");
+    answers(&mut cx);
+    assert!(cx.has_text("scout's bio"), "{:?}", cx.texts());
+    assert_eq!(way_to(cx.root(), "member-9-face"), Some(first));
+}
+
+fn way_to(node: &view::wire::Node, name: &str) -> Option<Vec<String>> {
+    let id = node.identity().map(|id| format!("{id:?}"));
+    let below = match node.key() == Some(name) {
+        true => Vec::new(),
+        false => (node.children().iter()).find_map(|child| way_to(child, name))?,
+    };
+    Some(id.into_iter().chain(below).collect())
+}
+
+#[test]
+fn a_member_opened_by_a_link_on_a_phone_is_a_bar_until_they_are_named() {
+    let mut cx = TestAppContext::new();
+    respond(&mut cx);
+    cx.host().handle::<ProgramDescribe>(|_| Ok(None));
+    cx.host().never::<Query<Identity>>();
+    cx.open::<Members>();
+    phone::on_a_phone(&mut cx);
+    goes(&mut cx, "9");
+    is_still_read(&cx, "members-member-heading", "Account 9");
+    assert!(cx.is_reading("Reading the account"), "{:?}", cx.reading());
+    answers(&mut cx);
+    assert_eq!(owned::words(cx.node("members-member-heading")), "scout");
+    assert!(cx.has_text("scout's bio"), "{:?}", cx.texts());
+}
+
+fn is_still_read(cx: &TestAppContext, heading: &str, spoken: &str) {
+    assert_eq!(owned::words(cx.node(heading)), "");
+    let aria = &cx.interactivity(heading).aria;
+    assert!(aria.busy, "{heading}");
+    assert_eq!(aria.label.as_deref(), Some(spoken));
+}
+
+#[test]
 fn nobody_is_to_be_chosen_before_there_is_whom_to_choose() {
     let mut cx = TestAppContext::new();
     respond(&mut cx);
@@ -119,15 +163,24 @@ fn an_account_that_is_refused_or_missing_says_so_beside_the_list_and_over_it() {
 #[test]
 fn a_group_or_a_policy_is_not_named_by_its_number_while_it_is_read() {
     for touch in TREES {
-        for (route, heading, name) in [
-            ("group/4", "members-group-page-heading", "deployers"),
-            ("policy/30", "members-policy-page-heading", "deploy"),
+        for (route, heading, spoken, name) in [
+            (
+                "group/4",
+                "members-group-page-heading",
+                "Group #4",
+                "deployers",
+            ),
+            (
+                "policy/30",
+                "members-policy-page-heading",
+                "Policy #30",
+                "deploy",
+            ),
         ] {
             let mut cx = opened(touch);
             cx.host().never::<Query<ownership::Ownership>>();
             goes(&mut cx, route);
-            let title = owned::words(cx.node(heading));
-            assert_eq!(title, "", "touch {touch}, {route}");
+            is_still_read(&cx, heading, spoken);
             owned::owned(&mut cx);
             cx.host().answer_held::<Query<ownership::Ownership>>();
             cx.run_until_parked();
