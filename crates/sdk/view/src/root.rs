@@ -76,6 +76,10 @@ pub trait View: Render + Serialize + DeserializeOwned + Default {
     /// The link path of the view that lists the reader's notices, where this view is the network's
     /// sidebar (`wire::manifest::notices`).
     const NOTICES: &'static str = "";
+    /// The rows that open this view's pages in the app's menus, in their order.
+    const MENUS: &'static [crate::MenuRow] = &[];
+    /// What the app's help says of this view, in sections of its own.
+    const HELP: &'static [crate::HelpSection] = &[];
     /// The `<capability>` halves of the method kinds this view asks
     /// through, and the only ones the host lets it reach: a method whose
     /// capability is not here is refused `undeclared_capability`, by the

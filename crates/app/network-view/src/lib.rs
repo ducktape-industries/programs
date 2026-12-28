@@ -129,6 +129,13 @@ impl View for Operations {
         icon: "icons/settings.svg",
         name: crate::sentences::network_settings.english(),
     }];
+    const MENUS: &'static [view::MenuRow] = &[view::MenuRow {
+        menu: view::Menu::Network,
+        route: SETTINGS_ROUTE,
+        icon: "icons/sliders-horizontal.svg",
+        name: crate::sentences::network_settings.english(),
+        about: "",
+    }];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,

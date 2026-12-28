@@ -1321,6 +1321,16 @@ the view declares.
 
 ## What a view declares
 
+At wire level 126 a view says which rows it puts in the app's menus and what the app's help says of it,
+so the app names no program's page. Its manifest's `menus` line (`manifest::menus`) is one JSON list of
+`{"menu":"account","route":"policies","icon":"icons/lock.svg","name":"Policies","about":"Who may write what you own."}`:
+`menu` is `account`, `network`, `node` or `computer` (`menus::Menu`), `route` what the view hears on `host.route`,
+left out for its front, and `about` may be left out. Its `help` line (`manifest::help`) is one of
+`{"title":"Sidebar","says":["…","…"]}`, a paragraph an entry of `says`. Each text is English and stands in the
+other languages where the manifest's others do, on its `says` line (below). An entry that does not read is
+left out alone, so a menu a later level adds costs an older host that row and no other; of two rows with one
+menu and route the first is read. A host before level 126 reads both lines past.
+
 At wire level 119 the view of the program in the network's `sidebar` role names the view that lists the
 person's notices on that network: its manifest's `notices` line is a listed view's `@owner/name`
 (`manifest::notices`; "The person's notices" above says how it is seated). A manifest without the line,
@@ -1346,9 +1356,9 @@ view of the program in the network's `sidebar` role as its main screen, one dock
 before its own Notifications and Settings. A pressed cell hands its route to the view on
 `host.route`, and the cell whose route the view names on `host.showing` is lit, so which place
 shows is the view's alone. A manifest without the line, or with one that does not read, names no
-place, and the phone keeps its own dock; a host before level 96 reads the line past. A desktop's own
-Settings opens two places by their route: `settings` in the view of the validators' program, and
-`this-computer` in the view of the program in the network's `halo` role.
+place, and the phone keeps its own dock; a host before level 96 reads the line past. A desktop from
+before level 126 opens two places from its own Settings by their route: `settings` in the view of the
+validators' program, and `this-computer` in the view of the program in the network's `halo` role.
 
 At wire level 112 a view says the shortcuts it hears for itself, so the app's page of shortcuts lists
 them and a person gives them other keys, with no view named in the app: its manifest's `shortcuts`
@@ -1364,14 +1374,15 @@ no key is both, unless they are heard at different times or in different parts. 
 read is left out alone, of two with one `id` the first is read, and a host before level 112 reads the
 line past.
 
-At wire level 123 a manifest says what it shows a reader in every language its view brings: its last line, `says`, is
+At wire level 123 a manifest says what it shows a reader in every language its view brings: its `says` line is
 one JSON object (`manifest::says`), written where the view has a pack.
 
 `{"of":"chat-view/manifest","texts":[{"name":"chat","lines":[["en","Chat"],["ko","채팅"]]}]}`
 
 Each text is a sentence, by its name in the pack `of` and its line in each language, English among them. A host finds
 the reader's text by the English that another line of the manifest writes (`Says::text`): the view's name, its
-description, its group, and the labels of what it makes and of its places. A language the view does not bring may still
+description, its group, the labels of what it makes and of its places, and from level 126 the texts of its rows in the
+app's menus and of its help. A language the view does not bring may still
 be the network's to say, so a host asks for `of` with the packs of its own words (`host.words_wanted`) and says the line
 that was put for `of`, `name` and that English.
 

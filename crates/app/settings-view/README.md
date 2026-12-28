@@ -2,6 +2,8 @@
 
 What every view shares is in [Writing a view](../../sdk/view/README.md). Its routes are `account`,
 `notifications`, `agents`, `policies` and `invites`, each the section of that name (`Section::of_slug`).
+Each is a row the view puts in the app's account menu (`state::MENUS`), so a section added here gets its
+row here too.
 
 Invites makes a device's invite (the host's `invite.device`, stood on chain by identity's `Invite`). It
 is a link: it is shown as a QR code (`design::Qr`) for a phone's camera and copied for a message, until

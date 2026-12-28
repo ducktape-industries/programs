@@ -5,13 +5,21 @@
 //! reads the state or writes.
 use identity_contract::view::Removal;
 use identity_contract::{Category, Kind, Ownership, Party, Standing};
-use view::Words;
 use view::accounts::{Names, Principal};
 use view::methods::Session;
+use view::{HelpSection, Words};
 
 use crate::queries::Key;
 use crate::rings::Step;
 use crate::state::Problem;
+
+/// The name identity's description calls this row by.
+pub(crate) const INVITE_SOMEONE: Words = crate::sentences::invite_someone;
+
+pub(crate) const HELP: &[HelpSection] = &[HelpSection {
+    title: crate::sentences::inviting_someone.english(),
+    says: &[crate::sentences::press_your_name_and_invite.english()],
+}];
 
 pub(crate) struct FormWords {
     pub(crate) prompt: Words,

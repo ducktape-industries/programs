@@ -17,6 +17,7 @@ mod errands;
 mod finding;
 mod glances;
 mod groups;
+mod help;
 mod involved;
 mod lists;
 mod menu;
@@ -368,6 +369,7 @@ impl View for Sidebar {
     const PLACES: &'static [view::Place] = phone::PLACES;
     const STARTS: &'static str = "@ducktape-industries/chat";
     const NOTICES: &'static str = "@ducktape-industries/notices";
+    const HELP: &'static [view::HelpSection] = help::SECTIONS;
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);

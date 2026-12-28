@@ -2,11 +2,12 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use view::prelude::*;
-use view::{Paged, Task};
+use view::{Menu, MenuRow, Paged, Task, Words};
 
 use crate::photo::Photo;
 use crate::policies::OpenSheet;
 use crate::queries::{Agent, Seat};
+use crate::words;
 
 pub(crate) const COPY_DEVICE_INVITE: &str = "settings/device-invite/copy";
 
@@ -169,16 +170,10 @@ impl Settings {
             Some(seat) => matches!(seat, Some(Seat::Account(_))),
             None => self.session.account.is_some(),
         };
-        [
-            Section::Account,
-            Section::Notifications,
-            Section::Agents,
-            Section::Policies,
-            Section::Invites,
-        ]
-        .into_iter()
-        .filter(|section| has_account || matches!(section, Section::Account | Section::Invites))
-        .collect()
+        Section::ALL
+            .into_iter()
+            .filter(|section| has_account || matches!(section, Section::Account | Section::Invites))
+            .collect()
     }
 
     pub(crate) fn writing(&self) -> bool {
@@ -351,12 +346,58 @@ pub(crate) const PLACES: &[view::Place] = &[
     Section::Invites.place("icons/user-plus.svg"),
 ];
 
+/// Inviting someone comes first, where identity's description sends people to look for it.
+pub(crate) const MENUS: &[MenuRow] = &[
+    Section::Invites.row(
+        "icons/user-plus.svg",
+        words::INVITE_SOMEONE,
+        crate::sentences::link_or_qr_code_that_lets,
+    ),
+    Section::Account.row(
+        "icons/key-round.svg",
+        crate::sentences::profile_and_keys,
+        crate::sentences::your_picture_name_and_keys,
+    ),
+    Section::Notifications.row(
+        "icons/bell.svg",
+        Section::Notifications.words(),
+        crate::sentences::what_rings_your_phone_and_raises,
+    ),
+    Section::Agents.row(
+        "icons/circle-user.svg",
+        Section::Agents.words(),
+        crate::sentences::agents_your_account_manages,
+    ),
+    Section::Policies.row(
+        "icons/lock.svg",
+        Section::Policies.words(),
+        crate::sentences::who_may_write_what_you,
+    ),
+];
+
 impl Section {
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Account,
+        Self::Notifications,
+        Self::Agents,
+        Self::Policies,
+        Self::Invites,
+    ];
+
     const fn place(self, icon: &'static str) -> view::Place {
         view::Place {
             route: self.slug(),
             icon,
             name: self.words().english(),
+        }
+    }
+    const fn row(self, icon: &'static str, name: Words, about: Words) -> MenuRow {
+        MenuRow {
+            menu: Menu::Account,
+            route: self.slug(),
+            icon,
+            name: name.english(),
+            about: about.english(),
         }
     }
     const fn words(self) -> Words {
@@ -372,15 +413,7 @@ impl Section {
         self.words().said()
     }
     pub(crate) fn of_slug(slug: &str) -> Option<Self> {
-        [
-            Self::Account,
-            Self::Notifications,
-            Self::Agents,
-            Self::Policies,
-            Self::Invites,
-        ]
-        .into_iter()
-        .find(|section| section.slug() == slug)
+        Self::ALL.into_iter().find(|section| section.slug() == slug)
     }
     pub(crate) const fn slug(self) -> &'static str {
         match self {

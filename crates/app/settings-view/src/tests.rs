@@ -369,6 +369,19 @@ fn a_route_opens_the_section_it_names_and_any_other_changes_nothing() {
 }
 
 #[test]
+fn every_section_has_its_row_in_the_apps_account_menu_and_inviting_someone_stands_first() {
+    use crate::state::{MENUS, Section};
+    let rows = MENUS.iter().map(|row| row.route);
+    let opened: Vec<_> = rows.map(|route| Section::of_slug(route).unwrap()).collect();
+    assert_eq!(opened[0], Section::Invites);
+    assert_eq!(opened.len(), Section::ALL.len());
+    for section in Section::ALL {
+        assert!(opened.contains(&section), "{section:?}");
+    }
+    assert!(MENUS.iter().all(|row| row.menu == view::Menu::Account));
+}
+
+#[test]
 fn an_arrow_on_the_menu_opens_the_next_section() {
     let mut cx = fixture("ready", false);
     let nav = cx.interactivity("settings/nav");

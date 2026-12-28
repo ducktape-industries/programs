@@ -144,9 +144,13 @@
   },
   "the_manifest_says": {
     "desk": "Desk",
+    "now_is_what_others_just": "Now is what others just did. Desk is yours: what you starred, over what you opened and what you were told of.",
     "resources": "Resources",
     "sidebar": "Sidebar",
+    "under_resources_program_with_list": "Under Resources, a program with a list of its own unfolds it when clicked; the arrow at the end of its row opens the program.",
+    "under_them_is_workspace_networks": "Under them is Workspace, the network's folders and your direct rooms, or Resources, every program the network runs.",
     "what_it_is": "What you opened and what was pushed to you.",
+    "while_something_waits_for_your": "While something waits for your answer, a line between Now and Desk says how much. Press it to see what is asked and to answer.",
     "workspace": "Workspace"
   }
 }

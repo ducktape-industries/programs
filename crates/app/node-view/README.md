@@ -211,8 +211,9 @@ reads; Account links there.
 
 `this-computer` opens the page of the computer the app runs on, where its programs are switched and what
 its owner allows there, as soon as that computer is read as one of the reader's or as one that asks to
-be. Until then the list stands with their computers and Add a computer. `PLACES` names this route, by
-which the app's Settings knows that this view has such a page and opens it.
+be. Until then the list stands with their computers and Add a computer. `MENUS` puts this page in the
+app's own Settings, beside the switch of this computer's halo, and `PLACES` names it for search and for older
+apps.
 
 A route waits for what it opens (`Led`) until something else is opened, and any other route leaves the pick
 as it is.
@@ -235,6 +236,11 @@ peer are its payload across every lane, as its own page has them. It asks for no
 egress, so a node has none to count. Counts are cumulative since the node started. A peer's
 connection path is shown apart from its newest signed height, so signature lag is not read as lost
 connectivity. A host or node without either method shows it as unreported, not zero.
+
+Under its key and address stand its newest block with that block's hash, the state root it computed at it,
+the version of the contract it speaks and the day the network was founded, all from the node's status,
+so two people can compare what their nodes hold. A press copies a hash whole. The app's node menu says
+only whether the node answers and leads here for these.
 
 ## Another member
 

@@ -1653,6 +1653,46 @@ impl View for Board {
 - An app before level 112 lists none of it and tells no keys, and each shortcut is heard by the keys it
   came with. A test gives one another key with `cx.simulate_shortcut(PEN, &["p"])`.
 
+### The app's menus and help
+
+The app names no page of any program. A page a person should reach from one of the app's own menus is a row
+the view puts there, and what they should know of the view is a section it adds to the app's help:
+
+```rust
+impl View for Settings {
+    const MENUS: &'static [MenuRow] = &[MenuRow {
+        menu: Menu::Account,
+        route: "policies",
+        icon: "icons/lock.svg",
+        name: sentences::policies.english(),
+        about: sentences::who_may_write_what_you.english(),
+    }];
+    const HELP: &'static [HelpSection] = &[HelpSection {
+        title: sentences::inviting_someone.english(),
+        says: &[sentences::press_your_name_and_invite.english()],
+    }];
+}
+```
+
+- `Menu::Account` is the menu over the person's name and the account's part of a phone's Settings,
+  `Menu::Network` the network's page in the app's Settings, `Menu::Node` the menu of the node the app
+  talks to, which a phone has on that network's page, and `Menu::Computer` what the app's Settings say of
+  the computer it runs on, which a phone and a web page have not. They stand beside the app's own rows
+  (Lock, Add a device…, Copy node address, the switch of this computer's halo).
+- Views of the group `Settings` come first, then the others as the app lists them; a view's rows keep its order.
+- A press opens the view with the row's `route` as its `host.route`, or at its front where the route is `""`.
+- `about` says what the row opens where its name does not, else it is `""`: a phone draws it under the name, a
+  screen reader adds it.
+- A section of help is a title over paragraphs of one line each. Say what the view shows and what a press
+  there does, and nothing of the windows, keys and menus around it: those are the app's to tell. The view in
+  the `sidebar` role is told of only while the app draws it, and puts no rows: no window opens it.
+- Each text is a sentence the manifest says, under `the_manifest_says` in the pack ("What the manifest shows is a
+  sentence too", below), so any network may word it. A row and help lead to a page and do nothing by themselves: what
+  a person allows, gives away or may do is said on that page, in a sentence no network words.
+- Both stand in the manifest, so they are there before the view has run and while the network is away. What
+  depends on what the view has read has no place in them.
+- An app before level 126 lists none of it, and shows rows and help of its own.
+
 ### What a person wrote
 
 An edit the chain has not answered belongs to what it edits, never to what is on screen. Another
@@ -1822,10 +1862,10 @@ warning. Where a name is held rather than said, as in a constant or a shortcut, 
   would lose the focus or the link that hangs on it. So an id is a word of its own beside its label, never a sentence,
   and a sentence that stands within another in small letters is one of the pack's own (`people_in_text`).
   A log and a panic are for who builds, in English.
-- **What the manifest shows is a sentence too**: the view's name, its description, its group, and the labels of what it
-  creates and of its places. They stand under `the_manifest_says` in `pack/en.json`, and the view writes each as
+- **What the manifest shows is a sentence too**: the view's name, its description, its group, the labels of what it
+  creates and of its places, its rows in the app's menus and its help. They stand under `the_manifest_says` in `pack/en.json`, and the view writes each as
   `const NAME: &'static str = crate::sentences::chat.english();`. The manifest keeps that English, by which the app and the
-  views ask for a thing and keep it, and says the other languages on its last line (view-wire README, "What a view
+  views ask for a thing and keep it, and says the other languages on its `says` line (view-wire README, "What a view
   declares"). The app draws them with no view running and asks the network for them alone, so they are a pack of their own,
   `chat-view/manifest`, and any network may word them. A view with a pack that writes one of them otherwise does not
   compile. A screen that shows the view's own name says `say!(chat)`, never `Self::NAME`, which is what a log and a
@@ -2337,10 +2377,9 @@ one) and its label, space-separated and followed by a comma, or empty for none (
 since level 96: while the view's program fills the `sidebar` role, the phone's dock draws one cell per place
 before its own Notifications and Settings, hands the picked place's route to the view as its
 `host.route`, and lights the cell whose route the view's `host.showing` names; a view naming none
-leaves the dock the app's own. The validators' program's view names one whose route is `settings`: the
-network's settings, which a press in the app's own Settings opens there. The view of the program that holds
-the halo role names one whose route is `this-computer`: what may run on the computer the app runs on, which
-the app's Settings opens there too, and leads to only where it is named; route and icon with no space or comma, the label one line with no
+leaves the dock the app's own. An app from before level 126 opens two places by their routes: the network's
+settings at `settings` in the view of the validators' program, and at `this-computer` in the view of the program
+that holds the halo role, what may run on the computer the app runs on; route and icon with no space or comma, the label one line with no
 comma, or the build fails); then `SHORTCUTS`, one JSON list or empty for none
 (`manifest::shortcuts`, since level 112: "The person's shortcuts" above); then `STARTS`, the link path a network's first
 window opens while the view's program fills the `sidebar` role, or empty for none
@@ -2349,9 +2388,10 @@ the person's notices on that network, as `@owner/name`, or empty for none (`mani
 same view; a host before it draws a list of its own); then
 `SHARED_LANES`, the names under its program's own of the halo lanes that other programs' views may follow, each
 followed by a comma, or empty for none (`manifest::shared_lanes`, since level 121: "Lanes"; one line with no comma or
-`/` each, or the build fails); then what the texts above say in each language the view's pack brings, one JSON object or
+`/` each, or the build fails); then what the texts above and below say in each language the view's pack brings, one JSON object or
 empty for a view with no pack (`manifest::says`, since level 123: "What the manifest shows is a sentence too" above;
-`src/says.rs`); the line list is `manifest::LINES`, part of `schema.txt`).
+`src/says.rs`); then `MENUS` and `HELP`, each one JSON list or empty for none (`manifest::menus`, `manifest::help`,
+since level 126: "The app's menus and help" above); the line list is `manifest::LINES`, part of `schema.txt`).
 
 What the view says rides in its code too. Each crate that has a pack writes its sentences, by name with their
 English, as a line of JSON into the section `ducktape.words`, and what its view's manifest shows as a line of

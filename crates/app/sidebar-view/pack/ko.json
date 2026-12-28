@@ -275,6 +275,10 @@
     "Now",
     "활동 현황"
   ],
+  "now_is_what_others_just": [
+    "Now is what others just did. Desk is yours: what you starred, over what you opened and what you were told of.",
+    "‘활동 현황’에는 다른 사람들이 방금 한 일이 있습니다. ‘데스크’는 내 자리입니다. 별표한 것이 위에, 연 것과 알림받은 것이 아래에 있습니다."
+  ],
   "only_you_can_read_what": [
     "Only you can read what is here",
     "여기 있는 내용은 나만 읽을 수 있습니다"
@@ -479,6 +483,14 @@
     "Try to sync your Desk again",
     "데스크 다시 동기화"
   ],
+  "under_resources_program_with_list": [
+    "Under Resources, a program with a list of its own unfolds it when clicked; the arrow at the end of its row opens the program.",
+    "‘앱’에서 목록이 있는 프로그램은 누르면 목록이 펼쳐지고, 줄 끝의 화살표를 누르면 프로그램이 열립니다."
+  ],
+  "under_them_is_workspace_networks": [
+    "Under them is Workspace, the network's folders and your direct rooms, or Resources, every program the network runs.",
+    "그 아래에는 네트워크의 폴더와 내 개인 방이 있는 ‘작업 공간’이나, 네트워크가 돌리는 모든 프로그램이 있는 ‘앱’이 있습니다."
+  ],
   "undo": [
     "Undo",
     "실행 취소"
@@ -542,6 +554,10 @@
   "what_you_said_before": [
     "What you said before",
     "이전 요청"
+  ],
+  "while_something_waits_for_your": [
+    "While something waits for your answer, a line between Now and Desk says how much. Press it to see what is asked and to answer.",
+    "내 답을 기다리는 일이 있으면 ‘활동 현황’과 ‘데스크’ 사이에 몇 개인지 알려 주는 줄이 나타납니다. 누르면 무엇을 묻는지 보고 답할 수 있습니다."
   ],
   "who_tidies": [
     "Who tidies?",

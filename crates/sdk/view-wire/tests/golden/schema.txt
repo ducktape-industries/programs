@@ -2674,6 +2674,8 @@ starts
 notices
 shared_lanes
 says
+menus
+help
 
 # refusals: every code a host refuses a method with
 unknown_request

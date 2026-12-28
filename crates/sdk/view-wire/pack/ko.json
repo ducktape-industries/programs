@@ -116,8 +116,8 @@
     "자기 글이 얼마나 크게 그려지는지 앱에 묻습니다"
   ],
   "allows_voice": [
-    "makes voice calls with your microphone and speakers: the app records and plays, and the view never hears the call",
-    "마이크와 스피커로 음성 통화를 합니다. 녹음과 재생은 앱이 하고, 뷰는 통화를 듣지 못합니다"
+    "makes voice calls with your microphone and speakers: the app records and plays, the view never hears the call, and the sound goes to whatever service the program names, which may be outside this network",
+    "마이크와 스피커로 음성 통화를 합니다. 녹음과 재생은 앱이 하고 뷰는 통화를 듣지 못하지만, 소리는 프로그램이 정한 서비스로 갑니다. 이 네트워크 밖의 서비스일 수도 있습니다"
   ],
   "allows_web": [
     "shows web pages",

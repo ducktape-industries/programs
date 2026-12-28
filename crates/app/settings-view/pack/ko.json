@@ -107,6 +107,10 @@
     "Agents act as accounts you manage. You answer for what they do.",
     "에이전트는 내가 관리하는 계정으로 움직입니다. 에이전트가 한 일은 내가 책임집니다."
   ],
+  "agents_your_account_manages": [
+    "The agents your account manages.",
+    "내 계정이 관리하는 에이전트입니다."
+  ],
   "agree_to_remove": [
     "Agree to remove",
     "내보내기에 동의"
@@ -347,6 +351,10 @@
     "invite {shown}",
     "초대 {shown}"
   ],
+  "invite_someone": [
+    "Invite someone…",
+    "사람 초대…"
+  ],
   "invite_withdrawn": [
     "Invite withdrawn",
     "초대를 취소했습니다"
@@ -354,6 +362,10 @@
   "invites": [
     "Invites",
     "초대"
+  ],
+  "inviting_someone": [
+    "Inviting someone",
+    "사람 초대하기"
   ],
   "it_was_made_before_network": [
     "It was made before {network} named a server. Make another one now.",
@@ -394,6 +406,10 @@
   "keys_answers_ownership": [
     "{keys} · answers {ownership}",
     "{keys} · 답하는 상대: {ownership}"
+  ],
+  "link_or_qr_code_that_lets": [
+    "A link or QR code that lets one person in.",
+    "한 사람이 들어올 수 있는 링크나 QR 코드를 만듭니다."
   ],
   "made": [
     "Made",
@@ -590,6 +606,14 @@
   "policy_says_who_may_change": [
     "A policy says who may change what you own: your channels, messages, repositories, changes, reviews, models and agents' conversations. You always may.",
     "정책은 채널, 메시지, 저장소, 변경, 리뷰, 모델, 에이전트의 대화처럼 내가 가진 것을 누가 바꿀 수 있는지 정합니다. 나는 언제나 바꿀 수 있습니다."
+  ],
+  "press_your_name_and_invite": [
+    "Press your name and Invite someone… to make an invite: a link and its QR code that let one person in, once.",
+    "이름을 누르고 사람 초대…를 누르면 초대를 만들 수 있습니다. 초대는 링크와 QR 코드이고, 한 사람이 한 번 들어올 수 있습니다."
+  ],
+  "profile_and_keys": [
+    "Profile and keys",
+    "프로필과 키"
   ],
   "program": [
     "program",
@@ -867,6 +891,10 @@
     "What rings your phone and raises a banner on your computers. The rest waits for you in the app.",
     "휴대폰을 울리고 컴퓨터에 배너를 띄울 것을 고릅니다. 나머지는 앱에서 기다립니다."
   ],
+  "what_rings_your_phone_and_raises": [
+    "What rings your phone and raises a banner.",
+    "무엇이 휴대폰을 울리고 배너로 뜰지 정합니다."
+  ],
   "who_agent_answers": [
     "Who {agent} answers",
     "{agent, particle, 이/가} 답하는 상대"
@@ -878,6 +906,10 @@
   "who_may_change_items_on": [
     "Who may change items on it, besides you",
     "나 말고 여기 있는 항목을 바꿀 수 있는 사람"
+  ],
+  "who_may_write_what_you": [
+    "Who may write what you own.",
+    "내 것을 누가 쓸 수 있는지 정합니다."
   ],
   "who_never_changes": [
     "{who} · never changes",
@@ -930,6 +962,10 @@
   "your_name_and_what_you": [
     "Your name and what you posted stay: every node of the network keeps a copy for good.",
     "이름과 게시한 것은 남습니다. 네트워크의 모든 노드가 사본을 계속 보관합니다."
+  ],
+  "your_picture_name_and_keys": [
+    "Your picture, name and keys.",
+    "내 사진, 이름, 키입니다."
   ],
   "your_policies": [
     "Your policies",

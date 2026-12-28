@@ -508,6 +508,48 @@ fn a_nodes_whole_key_and_its_address_are_copied_from_its_pane() {
     }
 }
 
+#[test]
+fn this_nodes_pane_says_the_chain_it_holds_as_of_its_newest_block() {
+    let (mut cx, heads) = ready();
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    let founded = 1_791_504_000_000;
+    let said = move |height, root| NodeStatus {
+        time: founded,
+        height,
+        tip: [0xb2; 32],
+        root: [root; 32],
+        ..status()
+    };
+    click(&mut cx, "nodes-row-0");
+    for (height, root) in [(4201, 0x3f), (4202, 0x40)] {
+        cx.host()
+            .handle::<ChainStatus>(move |()| Ok(said(height, root)));
+        heads.send(head());
+        cx.run_until_parked();
+        let facts = [
+            (say!(newest_block), design::grouped(height)),
+            (say!(state_root), design::short_hex(&abi::hex(&[root; 32]))),
+            (say!(contract_version), "7".into()),
+            (say!(network_founded), design::day(founded)),
+        ];
+        for (label, value) in facts {
+            assert!(cx.has_text(label) && cx.has_text(&value), "{label} {value}");
+        }
+        for (id, hash) in [
+            ("nodes-pane-tip", [0xb2; 32]),
+            ("nodes-pane-root", [root; 32]),
+        ] {
+            click(&mut cx, id);
+            assert_eq!(copied(&cx), Some(abi::hex(&hash)), "{id}");
+        }
+    }
+    click(&mut cx, "nodes-row-1");
+    assert!(
+        cx.find("nodes-pane-chain").is_none(),
+        "another's is unheard"
+    );
+}
+
 fn copied(cx: &TestAppContext) -> Option<String> {
     cx.host().requests::<ClipboardWrite>().last().cloned()
 }

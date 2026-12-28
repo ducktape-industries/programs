@@ -28,6 +28,7 @@ impl View for Settings {
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/circle-user.svg";
     const TINT: Tint = Tint::Pink;
+    const GROUP: &'static str = crate::sentences::settings.english();
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Program,
         Capability::Op,
@@ -41,6 +42,8 @@ impl View for Settings {
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
     const PLACES: &'static [view::Place] = state::PLACES;
+    const MENUS: &'static [view::MenuRow] = state::MENUS;
+    const HELP: &'static [view::HelpSection] = words::HELP;
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);

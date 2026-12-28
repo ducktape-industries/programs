@@ -153,6 +153,22 @@ impl View for Nodes {
         name: crate::sentences::this_computer_page.english(),
     }];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
+    const MENUS: &'static [view::MenuRow] = &[
+        view::MenuRow {
+            menu: view::Menu::Node,
+            route: THIS_NODE,
+            icon: "icons/activity.svg",
+            name: crate::sentences::this_node_row.english(),
+            about: crate::sentences::its_storage_and_traffic.english(),
+        },
+        view::MenuRow {
+            menu: view::Menu::Computer,
+            route: THIS_COMPUTER,
+            icon: "icons/server.svg",
+            name: crate::sentences::what_runs_here.english(),
+            about: crate::sentences::choose_it_on_this_computers.english(),
+        },
+    ];
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);

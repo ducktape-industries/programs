@@ -35,7 +35,7 @@
     "allows_spotlight": "sees what you search for in Spotlight, the rows it finds and the agents you can ask, and orders them; it never sees what you ask, and cannot keep or send any of the rest",
     "allows_store": "keeps its own data on this device",
     "allows_text": "asks the app how big its text draws",
-    "allows_voice": "makes voice calls with your microphone and speakers: the app records and plays, and the view never hears the call",
+    "allows_voice": "makes voice calls with your microphone and speakers: the app records and plays, the view never hears the call, and the sound goes to whatever service the program names, which may be outside this network",
     "allows_web": "shows web pages"
   }
 }

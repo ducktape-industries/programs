@@ -3,9 +3,11 @@
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
+#[cfg(feature = "manifest")]
+use crate::menus::{HelpSection, Menu, MenuRow};
 use crate::methods::Capability;
 #[cfg(feature = "manifest")]
-use crate::shortcuts::{Act, Declared};
+use crate::shortcuts::{Act, Declared, is_one_line};
 
 pub use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 
@@ -13,7 +15,7 @@ pub use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
 /// line added or moved shows there like any other shape. `targets`, `hosts`, `stills` and `acts`
 /// are places nothing is written in or read from any more: views built earlier wrote there.
-pub const LINES: [&str; 27] = [
+pub const LINES: [&str; 29] = [
     "ducktape.view.manifest",
     "name",
     "description",
@@ -41,6 +43,8 @@ pub const LINES: [&str; 27] = [
     "notices",
     "shared_lanes",
     "says",
+    "menus",
+    "help",
 ];
 
 /// Crosses the wire as `blob.manifest`'s answer, so its shape is in
@@ -281,17 +285,79 @@ pub fn notices(text: &str) -> Option<String> {
     is_start(line).then(|| line.to_owned())
 }
 
+/// What a line that is a JSON list holds, an entry this build cannot read left out.
+#[cfg(feature = "manifest")]
+fn listed<T: serde::de::DeserializeOwned>(text: &str, line: usize) -> impl Iterator<Item = T> {
+    let line = text.split('\n').nth(line).unwrap_or_default();
+    let entries: Vec<serde_json::Value> = serde_json::from_str(line).unwrap_or_default();
+    let read = |entry| serde_json::from_value(entry).ok();
+    entries.into_iter().filter_map(read)
+}
+
 #[cfg(feature = "manifest")]
 pub fn shortcuts(text: &str) -> Vec<Declared> {
-    let line = text.split('\n').nth(22).unwrap_or_default();
-    let said: Vec<serde_json::Value> = serde_json::from_str(line).unwrap_or_default();
-    let mut read: Vec<Declared> = Vec::with_capacity(said.len());
-    for shortcut in said {
-        let shortcut = serde_json::from_value(shortcut).ok().and_then(declared);
-        let new = shortcut.filter(|new| read.iter().all(|one| one.which != new.which));
-        read.extend(new);
+    let mut read: Vec<Declared> = Vec::new();
+    for shortcut in listed(text, 22).filter_map(declared) {
+        if read.iter().all(|one| one.which != shortcut.which) {
+            read.push(shortcut);
+        }
     }
     read
+}
+
+/// The rows the view puts in the app's menus, in its order. One of a menu this build has not is left
+/// out, and so is one whose menu and route a row before it has.
+#[cfg(feature = "manifest")]
+pub fn menus(text: &str) -> Vec<MenuRow> {
+    #[derive(Deserialize)]
+    struct Row {
+        menu: String,
+        #[serde(default)]
+        route: String,
+        icon: String,
+        name: String,
+        about: Option<String>,
+    }
+    let row = |row: Row| {
+        let menu = Menu::parse(&row.menu)?;
+        let are_lines = (row.about.iter().chain([&row.name])).all(|text| is_one_line(text));
+        let is_read = is_menu_row(&row.route, &row.icon) & are_lines;
+        is_read.then(|| MenuRow {
+            menu,
+            route: Some(row.route).filter(|route| !route.is_empty()),
+            icon: row.icon,
+            name: row.name,
+            about: row.about,
+        })
+    };
+    let mut read: Vec<MenuRow> = Vec::new();
+    for row in listed(text, 27).filter_map(row) {
+        let is_same = |one: &MenuRow| (one.menu, &one.route) == (row.menu, &row.route);
+        if !read.iter().any(is_same) {
+            read.push(row);
+        }
+    }
+    read
+}
+
+/// A row's route, empty for the view's front, and its icon.
+pub const fn is_menu_row(route: &str, icon: &str) -> bool {
+    (route.is_empty() || is_place_word(route)) && is_place_word(icon) && is_icon(icon)
+}
+
+/// The view's sections of the app's help, in its order.
+#[cfg(feature = "manifest")]
+pub fn help(text: &str) -> Vec<HelpSection> {
+    #[derive(Deserialize)]
+    struct Section {
+        title: String,
+        says: Vec<String>,
+    }
+    let section = |Section { title, says }: Section| {
+        let are_lines = (says.iter().chain([&title])).all(|text| is_one_line(text));
+        (!says.is_empty() & are_lines).then_some(HelpSection { title, says })
+    };
+    listed(text, 28).filter_map(section).collect()
 }
 
 #[cfg(feature = "manifest")]
@@ -310,7 +376,7 @@ struct Said {
 
 #[cfg(feature = "manifest")]
 fn declared(said: Said) -> Option<Declared> {
-    use crate::shortcuts::{Which, is_held_with_another, is_id, is_one_line, read};
+    use crate::shortcuts::{Which, is_held_with_another, is_id, read};
     if let Some(act) = said.act {
         return Act::parse(&act).map(Declared::of_act);
     }
@@ -371,7 +437,6 @@ impl Says {
 
 #[cfg(feature = "manifest")]
 pub fn says(text: &str) -> Says {
-    use crate::shortcuts::is_one_line;
     let line = text.split('\n').nth(26).unwrap_or_default();
     let mut says: Says = serde_json::from_str(line).unwrap_or_default();
     let reads = |text: &SaidText| text.lines.iter().all(|(_, line)| is_one_line(line));
@@ -822,6 +887,60 @@ mod tests {
             assert_eq!(read(none), [], "{none:?}");
         }
         assert_eq!(shortcuts("ducktape.view.manifest\nSized\n"), []);
+    }
+
+    #[cfg(feature = "manifest")]
+    #[test]
+    fn a_menu_row_or_a_part_of_help_that_does_not_read_is_left_out_alone() {
+        let line = |at: usize, line: &str| format!("{}{line}\n", "\n".repeat(at));
+        let rows = |said: &str| menus(&line(27, said));
+        let every = rows(concat!(
+            r#"[{"menu":"account","route":"invites","icon":"icons/user-plus.svg","#,
+            r#""name":"Invite someone…","about":"A link.","later":1},"#,
+            r#"{"menu":"tray","icon":"icons/a.svg","name":"A menu to come"},7,"#,
+            r#"{"menu":"account","route":"invites","icon":"icons/a.svg","name":"Again"},"#,
+            r#"{"menu":"account","route":"a b","icon":"icons/a.svg","name":"Two words"},"#,
+            r#"{"menu":"account","route":"none","icon":"","name":"No icon"},"#,
+            r#"{"menu":"account","route":"mute","icon":"icons/a.svg","name":""},"#,
+            r#"{"menu":"network","icon":"icons/a.svg","name":"Network settings"}]"#,
+        ));
+        let row =
+            |menu, route: Option<&str>, icon: &str, name: &str, about: Option<&str>| MenuRow {
+                menu,
+                route: route.map(str::to_owned),
+                icon: icon.to_owned(),
+                name: name.to_owned(),
+                about: about.map(str::to_owned),
+            };
+        let read = [
+            row(
+                Menu::Account,
+                Some("invites"),
+                "icons/user-plus.svg",
+                "Invite someone…",
+                Some("A link."),
+            ),
+            row(Menu::Network, None, "icons/a.svg", "Network settings", None),
+        ];
+        assert_eq!(every, read);
+
+        let parts = |said: &str| help(&line(28, said));
+        let every = parts(concat!(
+            r#"[{"title":"The sidebar","says":["Now is first.","Desk is next."]},"#,
+            r#"{"title":"Silent","says":[]},{"says":["Untitled"]},"#,
+            r#"{"title":"Two\nlines","says":["Words"]}]"#,
+        ));
+        let read = HelpSection {
+            title: "The sidebar".into(),
+            says: vec!["Now is first.".into(), "Desk is next.".into()],
+        };
+        assert_eq!(every, [read]);
+
+        let built_before = "ducktape.view.manifest\nSized\n";
+        for none in ["", "[", "{}", "null"] {
+            assert_eq!((rows(none), parts(none)), (vec![], vec![]), "{none:?}");
+        }
+        assert_eq!((menus(built_before), help(built_before)), (vec![], vec![]));
     }
 
     #[test]

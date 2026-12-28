@@ -22,6 +22,7 @@
     "blob_transfers_fetching_started_started": "Blob transfers: fetching {started, number} started, {failed, number} failed · serving {serving, number} started, {blobs, number} failed",
     "blobs_answered_another_question": "blobs answered another question",
     "block_age_at_delivery_behind_ms": "Block age at delivery {behind_ms} ms (outside processing) · preceding {commands} commands: {commands_ms} ms (outside processing)",
+    "block_hash": "block hash",
     "block_height": "block {height, number}",
     "block_height_at_time_interval": "Block {height, number} at {time} · interval {interval} · {transactions} transactions · {rate}",
     "block_height_processing_total_ms_ms": "Block {height, number} · processing {total_ms} ms",
@@ -44,6 +45,7 @@
     "committing": "Committing",
     "computer_suspended": "{computer}, suspended",
     "connected": "Connected",
+    "contract_version": "Contract version",
     "copied": "Copied",
     "copies_storages_have_it": "{copies} storages have it",
     "copy_line": "Copy the line",
@@ -148,12 +150,14 @@
     "needs_second_observation_of_this": "Needs a second observation of this node, taken at the next block.",
     "network": "Network",
     "network_answered_with_no_line": "The network answered with no line.",
+    "network_founded": "Network founded",
     "network_keeps_running_and_new": "The network keeps running and new files still upload. They stay on validators until this works again. {older}",
     "network_keeps_running_with_free": "The network keeps running and new files still upload. They stay on validators until this works again, and this node has {free} free. {older}",
     "network_table": "Network table",
     "networks_cadence": "the network's cadence",
     "never_validators_keep_every_file": "Never, validators keep every file",
     "newer": "Newer",
+    "newest_block": "Newest block",
     "next": "Next",
     "next_block": "Next block",
     "next_in_blocks": "next in {length, plural, one {# block} other {# blocks}}",
@@ -263,6 +267,7 @@
     "slowest_transaction_program_position_position": "Slowest transaction: {program} · position {position} · {ms} ms",
     "slowest_transaction_unavailable": "Slowest transaction unavailable",
     "snapshot": "Snapshot",
+    "state_root": "State root",
     "stays_as_it_was_unless": "Stays as it was unless you fill it in again.",
     "still_on_this_node": "still on this node",
     "stopped": "Stopped",
@@ -399,9 +404,13 @@
     "your_vote_reaches_quorum_this": "Your vote reaches the quorum: this happens now, and a vote can't be taken back."
   },
   "the_manifest_says": {
+    "choose_it_on_this_computers": "Choose it on this computer's page. Your other devices open it too.",
+    "its_storage_and_traffic": "Its storage and traffic.",
     "monitor": "Monitor",
     "nodes": "Nodes",
     "this_computer_page": "This computer",
-    "what_it_is": "The network this app talks to: its height and history, every member, with how far each validator's signature is from the tip, the reader's own computers, how one is added and what each may do, this node's storage and traffic, and the validators' vote on one computer: promote, demote or remove it."
+    "this_node_row": "This node…",
+    "what_it_is": "The network this app talks to: its height and history, every member, with how far each validator's signature is from the tip, the reader's own computers, how one is added and what each may do, this node's storage and traffic, and the validators' vote on one computer: promote, demote or remove it.",
+    "what_runs_here": "What runs here"
   }
 }

@@ -14,8 +14,8 @@ answers a request in Approvals, wherever they are. A press on this page asks, an
 
 ## The two screens
 
-The view's own door opens Operations, and `PLACES` names the settings as a place inside it (route
-`settings`), by which the app's own Settings opens them. Each screen's header leads to the other, a press inside
+The view's own door opens Operations. The settings are a place inside it (route `settings`), which `MENUS`
+puts on the network's page in the app's own Settings and `PLACES` names for search and for older apps. Each screen's header leads to the other, a press inside
 the view, since a pane brought to the front by hand stands where it stood and only a link carries a route.
 Which setting was picked is kept. Which screen and which vote are not: a door pressed later
 never opens on a vote long over.

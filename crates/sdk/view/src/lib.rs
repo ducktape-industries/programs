@@ -145,6 +145,8 @@ pub mod live;
 pub mod nobody;
 pub use wire::locale;
 mod line;
+mod menus;
+pub use menus::{HelpSection, Menu, MenuRow};
 pub mod picture;
 pub mod pictures;
 pub mod preview;
@@ -232,6 +234,8 @@ pub struct Manifested {
     pub starts: &'static str,
     pub notices: &'static str,
     pub shared_lanes: &'static [&'static str],
+    pub menus: &'static [MenuRow],
+    pub help: &'static [HelpSection],
     /// The view's pack, whose `manifest` says each text above that a reader is shown. A notifier has none here: its name
     /// stands on what everyone reads alike.
     pub pack: Option<&'static sentence::Pack>,
@@ -239,9 +243,8 @@ pub struct Manifested {
 
 /// A place inside a view the app offers by itself: the route the shell hands as `host.route` when it
 /// is picked, an icon as [`View::ICON`] names one, and its label, which the app's search finds it by. A
-/// phone's dock offers each of the sidebar's as a cell, and the app's own Settings opens the network's
-/// at the place whose route is `settings` in the view of the validators' program, and this computer's
-/// at `this-computer` in the view of the program that holds the halo role.
+/// phone's dock offers each of the sidebar's as a cell. A row in one of the app's menus is a [`MenuRow`]
+/// instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Place {
     pub route: &'static str,
@@ -283,6 +286,8 @@ impl Manifested {
             starts: V::STARTS,
             notices: V::NOTICES,
             shared_lanes: V::SHARED_LANES,
+            menus: V::MENUS,
+            help: V::HELP,
             pack: V::PACK,
         }
     }
@@ -309,6 +314,8 @@ impl Manifested {
             starts: "",
             notices: "",
             shared_lanes: &[],
+            menus: &[],
+            help: &[],
             pack: None,
         }
     }
@@ -418,7 +425,11 @@ impl Manifested {
         }
         len += 1;
         let line = line::Line { out: None, at: len };
-        line.says(self) + 1
+        len = line.says(self) + 1;
+        let line = line::Line { out: None, at: len };
+        len = line.menus(self.menus) + 1;
+        let line = line::Line { out: None, at: len };
+        line.help(self.help) + 1
     }
 
     pub const fn bytes<const N: usize>(&self) -> [u8; N] {
@@ -588,6 +599,18 @@ impl Manifested {
         };
         at = line.says(self);
         at = put(&mut out, at, b"\n");
+        let line = line::Line {
+            out: Some(&mut out),
+            at,
+        };
+        at = line.menus(self.menus);
+        at = put(&mut out, at, b"\n");
+        let line = line::Line {
+            out: Some(&mut out),
+            at,
+        };
+        at = line.help(self.help);
+        at = put(&mut out, at, b"\n");
         assert!(at == N);
         out
     }
@@ -598,7 +621,7 @@ pub const fn manifest_len<V: View>() -> usize {
     Manifested::of_view::<V>().encoded_len()
 }
 
-const _: () = assert!(wire::manifest::LINES.len() == 27);
+const _: () = assert!(wire::manifest::LINES.len() == 29);
 
 pub const fn manifest_bytes<V: View, const N: usize>() -> [u8; N] {
     Manifested::of_view::<V>().bytes()

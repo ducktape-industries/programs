@@ -95,6 +95,10 @@
     "Block age at delivery {behind_ms} ms (outside processing) · preceding {commands} commands: {commands_ms} ms (outside processing)",
     "도착할 때 블록 나이 {behind_ms} ms(처리 시간에 들지 않음) · 앞선 명령 {commands}개: {commands_ms} ms(처리 시간에 들지 않음)"
   ],
+  "block_hash": [
+    "block hash",
+    "블록 해시"
+  ],
   "block_height": [
     "block {height, number}",
     "블록 {height, number}"
@@ -175,6 +179,10 @@
     "Change settings of {name}",
     "{name} 설정 바꾸기"
   ],
+  "choose_it_on_this_computers": [
+    "Choose it on this computer's page. Your other devices open it too.",
+    "이 컴퓨터의 페이지에서 고릅니다. 다른 기기에서도 열 수 있습니다."
+  ],
   "committing": [
     "Committing",
     "커밋"
@@ -186,6 +194,10 @@
   "connected": [
     "Connected",
     "연결됨"
+  ],
+  "contract_version": [
+    "Contract version",
+    "계약 버전"
   ],
   "copied": [
     "Copied",
@@ -471,6 +483,10 @@
     "Its line is made in the app on a computer that already runs one of the network's validators.",
     "추가하는 줄은 이미 이 네트워크의 검증인을 돌리는 컴퓨터의 앱에서 만듭니다."
   ],
+  "its_storage_and_traffic": [
+    "Its storage and traffic.",
+    "저장 공간과 통신량입니다."
+  ],
   "joined_day": [
     "joined {day}",
     "{day} 들어옴"
@@ -679,6 +695,10 @@
     "The network answered with no line.",
     "네트워크가 줄을 만들지 않고 답했습니다."
   ],
+  "network_founded": [
+    "Network founded",
+    "네트워크 시작일"
+  ],
   "network_keeps_running_and_new": [
     "The network keeps running and new files still upload. They stay on validators until this works again. {older}",
     "네트워크는 계속 돌고 새 파일도 올라갑니다. 다시 작동할 때까지 파일은 검증인에 남습니다. {older}"
@@ -702,6 +722,10 @@
   "newer": [
     "Newer",
     "더 새것"
+  ],
+  "newest_block": [
+    "Newest block",
+    "최신 블록"
   ],
   "next": [
     "Next",
@@ -1183,6 +1207,10 @@
     "Snapshot",
     "스냅숏"
   ],
+  "state_root": [
+    "State root",
+    "상태 루트"
+  ],
   "stays_as_it_was_unless": [
     "Stays as it was unless you fill it in again.",
     "다시 채우지 않으면 원래 값이 유지됩니다."
@@ -1354,6 +1382,10 @@
   "this_node_remembers_no_processing": [
     "This node remembers no processing of the block picked.",
     "이 노드에는 고른 블록을 처리한 기록이 없습니다."
+  ],
+  "this_node_row": [
+    "This node…",
+    "이 노드…"
   ],
   "this_one_takes_disk_of": [
     "This one takes the disk of a validator, so that validator frees none of it.",
@@ -1534,6 +1566,10 @@
   "what_it_printed": [
     "What it printed",
     "출력된 내용"
+  ],
+  "what_runs_here": [
+    "What runs here",
+    "여기서 하는 일"
   ],
   "what_runs_on_it_now": [
     "What runs on it now stops, and agents no longer see it. The files made there stay on that computer.",

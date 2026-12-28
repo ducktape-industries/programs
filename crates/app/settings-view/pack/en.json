@@ -136,7 +136,6 @@
     "send_link_when_phone_is": "Send the link when the phone is not beside you. A press on it opens Ducktape the same way. Where it can't be pressed, paste it into Ducktape.",
     "server_or_another_computer_agents": "A server, or another computer agents may use, joins with one line you paste on it.",
     "sessions_signer_is_not_hexadecimal": "the session's signer is not hexadecimal",
-    "settings": "Settings",
     "short_fingerprint_fingerprint": "{short} · fingerprint {fingerprint}",
     "specific_people": "Specific people",
     "standing": "Standing",
@@ -234,10 +233,20 @@
   },
   "the_manifest_says": {
     "account": "Account",
+    "agents_your_account_manages": "The agents your account manages.",
+    "invite_someone": "Invite someone…",
     "invites": "Invites",
+    "inviting_someone": "Inviting someone",
+    "link_or_qr_code_that_lets": "A link or QR code that lets one person in.",
     "my_agents": "My agents",
     "notifications": "Notifications",
     "policies": "Policies",
-    "what_it_is": "Your account, its keys, whom it blocks, what rings you, the agents it manages, your policies, and invites."
+    "press_your_name_and_invite": "Press your name and Invite someone… to make an invite: a link and its QR code that let one person in, once.",
+    "profile_and_keys": "Profile and keys",
+    "settings": "Settings",
+    "what_it_is": "Your account, its keys, whom it blocks, what rings you, the agents it manages, your policies, and invites.",
+    "what_rings_your_phone_and_raises": "What rings your phone and raises a banner.",
+    "who_may_write_what_you": "Who may write what you own.",
+    "your_picture_name_and_keys": "Your picture, name and keys."
   }
 }

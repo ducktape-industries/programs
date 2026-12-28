@@ -30,7 +30,8 @@
 //! sets (`codec/write.rs`). A host that reads a frame from an untrusted
 //! module runs [`sanitize`] first.
 
-pub const WIRE_LEVEL: u32 = 125;
+pub const WIRE_LEVEL: u32 = 126;
+pub const MENUS_LEVEL: u32 = 126;
 pub const NOTICE_TIME_LEVEL: u32 = 125;
 pub const UNSEAL_LEVEL: u32 = 124;
 pub const MANIFEST_SAYS_LEVEL: u32 = 123;
@@ -74,6 +75,7 @@ pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
 
 pub use view_abi as abi;
 pub mod manifest;
+pub mod menus;
 pub mod methods;
 pub mod notifier;
 #[cfg(feature = "scenario")]

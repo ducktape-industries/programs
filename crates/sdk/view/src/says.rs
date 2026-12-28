@@ -1,21 +1,27 @@
-//! What a manifest shows a reader, in each language the view's pack brings it in: its last line, which
+//! What a manifest shows a reader, in each language the view's pack brings it in: its `says` line, which
 //! `wire::manifest::says` reads. The other lines stay English, which is what an app and the views ask and keep things by.
 use crate::line::{Line, is_same};
 use crate::sentence::Line as Sentence;
-use crate::{Manifested, Words};
+use crate::{HelpSection, Manifested, Words};
 
 impl Manifested {
     /// Each text of the manifest a reader is shown, in turn; some stand in more than one place, and some are empty.
     const fn shown(&self, at: usize) -> Option<&'static str> {
         const LISTED_FROM: usize = 3;
         let placed_from = LISTED_FROM + self.creates.len();
+        let menus_from = placed_from + self.places.len();
+        let help_from = menus_from + 2 * self.menus.len();
         match at {
             0 => Some(self.name),
             1 => Some(self.description),
             2 => Some(self.group),
             at if at < placed_from => Some(self.creates[at - LISTED_FROM]),
-            at if at < placed_from + self.places.len() => Some(self.places[at - placed_from].name),
-            _ => None,
+            at if at < menus_from => Some(self.places[at - placed_from].name),
+            at if at < help_from => {
+                let row = &self.menus[(at - menus_from) / 2];
+                Some([row.name, row.about][(at - menus_from) % 2])
+            }
+            _ => said_in(self.help, at - help_from),
         }
     }
 
@@ -33,6 +39,23 @@ impl Manifested {
     }
 }
 
+/// The text at `at` of all the sections say, each after its title.
+const fn said_in(help: &[HelpSection], mut at: usize) -> Option<&'static str> {
+    let mut i = 0;
+    while i < help.len() {
+        let section = &help[i];
+        if at == 0 {
+            return Some(section.title);
+        }
+        if at <= section.says.len() {
+            return Some(section.says[at - 1]);
+        }
+        at -= section.says.len() + 1;
+        i += 1;
+    }
+    None
+}
+
 /// The sentence of the view's pack that is `text` in English.
 const fn sentence(says: &[Sentence], text: &str) -> Sentence {
     let mut i = 0;
@@ -43,7 +66,7 @@ const fn sentence(says: &[Sentence], text: &str) -> Sentence {
         i += 1;
     }
     panic!(
-        "a view that has a pack writes NAME, DESCRIPTION, GROUP, CREATES and the names of PLACES as crate::sentences::<name>.english(), each a sentence under the_manifest_says in pack/en.json"
+        "a view that has a pack writes NAME, DESCRIPTION, GROUP, CREATES, the names of PLACES and the texts of MENUS and HELP as crate::sentences::<name>.english(), each a sentence under the_manifest_says in pack/en.json"
     )
 }
 
@@ -88,7 +111,7 @@ mod tests {
     use crate::prelude::*;
     use crate::sentence::Pack;
     use crate::tests::speech::{IN_THE_MANIFEST, OURS, line};
-    use crate::{Manifested, Place, wire};
+    use crate::{HelpSection, Manifested, Menu, MenuRow, Place, wire};
 
     const CHAT: Words = Words::of(line(&IN_THE_MANIFEST, "chat", &["Chat", "채팅"], true));
     const SHOWN: Pack = Pack {
@@ -101,6 +124,24 @@ mod tests {
                 true,
             ),
             line(&IN_THE_MANIFEST, "desk", &["Desk", "데스크"], true),
+            line(
+                &IN_THE_MANIFEST,
+                "yours",
+                &["What is yours.", "내 것입니다."],
+                true,
+            ),
+            line(
+                &IN_THE_MANIFEST,
+                "first",
+                &["The newest is first.", "새것이 맨 위입니다."],
+                true,
+            ),
+            line(
+                &IN_THE_MANIFEST,
+                "next",
+                &["Then the rest.", "그다음이 나머지입니다."],
+                true,
+            ),
         ],
         ..OURS
     };
@@ -116,6 +157,32 @@ mod tests {
             icon: "icons/house.svg",
             name: "Desk",
         }];
+        const MENUS: &'static [MenuRow] = &[
+            MenuRow {
+                menu: Menu::Account,
+                route: "",
+                icon: "icons/house.svg",
+                name: "Chat",
+                about: "",
+            },
+            MenuRow {
+                menu: Menu::Account,
+                route: "desk",
+                icon: "icons/house.svg",
+                name: "Desk",
+                about: "What is yours.",
+            },
+        ];
+        const HELP: &'static [HelpSection] = &[
+            HelpSection {
+                title: "Desk",
+                says: &["The newest is first."],
+            },
+            HelpSection {
+                title: "Chat",
+                says: &["The newest is first.", "Then the rest."],
+            },
+        ];
         const PACK: Option<&'static Pack> = Some(&SHOWN);
     }
     impl Render for Rooms {
@@ -140,6 +207,17 @@ mod tests {
                 ("chat", Some("Chat"), Some("채팅")),
                 ("rooms", Some("Rooms, and \"calls\""), Some("방과 \"통화\"")),
                 ("desk", Some("Desk"), Some("데스크")),
+                ("yours", Some("What is yours."), Some("내 것입니다.")),
+                (
+                    "first",
+                    Some("The newest is first."),
+                    Some("새것이 맨 위입니다.")
+                ),
+                (
+                    "next",
+                    Some("Then the rest."),
+                    Some("그다음이 나머지입니다.")
+                ),
             ]
         );
         assert_eq!(wire::manifest::creates(text), ["Chat"]);

@@ -1,5 +1,6 @@
-//! This node's pane: its disk, blob store, program state and growth, the Storage they split
-//! into with program state by namespace, and its Network as peers and lanes. Each block is a part.
+//! This node's pane: what it says of the chain it holds, its disk, blob store, program state and
+//! growth, the Storage they split into with program state by namespace, and its Network as peers and
+//! lanes. Each block is a part.
 use node_wire::traffic::{HaloCounts, Page};
 use view::design::Ladder;
 use view::methods::refusal::UNKNOWN_REQUEST;
@@ -47,7 +48,8 @@ fn summary(
 ) -> Stateful<Div> {
     let block = design::section(theme)
         .id("nodes-this")
-        .child(peer::head(view, node, ladder, theme, cx));
+        .child(peer::head(view, node, ladder, theme, cx))
+        .children(held(view, ladder, theme, cx));
     let block = match &*view.storage().observed {
         Loadable::Ready(observed) | Loadable::Reloading(observed, _) => {
             let is_refused = view.storage().uncounted().is_some();
@@ -70,6 +72,47 @@ fn summary(
     block
         .children(taking::block(view, node, ladder, theme, cx))
         .children(peer::motions(view, node, ladder, theme, cx))
+}
+
+fn held(
+    view: &Nodes,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &Context<Nodes>,
+) -> Option<Stateful<Div>> {
+    let tip = view.tip();
+    let status = tip.status.ready()?;
+    let hash = |id: &'static str, what: &'static str, hash: &[u8]| {
+        let whole = abi::hex(hash);
+        let short = design::short_hex(&whole);
+        design::value_to_copy(id, what, whole, ladder, theme)
+            .shown(short)
+            .mono()
+            .copies(&view.answers, |view: &mut Nodes| &mut view.answers, cx)
+    };
+    let newest = div()
+        .flex()
+        .flex_wrap()
+        .gap_x(design::space::SM)
+        .child(design::grouped(status.height))
+        .child(hash("nodes-pane-tip", say!(block_hash), &status.tip));
+    let root = hash("nodes-pane-root", say!(state_root), &status.root);
+    let contract = status.contract.to_string();
+    let founded = design::day(status.time);
+    let facts = div()
+        .id("nodes-pane-chain")
+        .flex()
+        .flex_col()
+        .child(design::fact(say!(newest_block), newest, ladder, theme))
+        .child(design::fact(say!(state_root), root, ladder, theme))
+        .child(design::fact(
+            say!(contract_version),
+            contract,
+            ladder,
+            theme,
+        ))
+        .child(design::fact(say!(network_founded), founded, ladder, theme));
+    Some(facts)
 }
 
 fn unreported(
