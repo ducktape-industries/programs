@@ -11,6 +11,7 @@ use crate::Forge;
 use crate::queries::change_conversation;
 use crate::select::Stage;
 use crate::state::{ChangeTab, Talk};
+use crate::ui::to_come::Reading;
 use crate::ui::{code, conversation, phone, staged};
 use crate::words;
 
@@ -108,7 +109,7 @@ impl Forge {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let Some((change, ..)) = self.change() else {
-            let (reads, reading) = (self.change_query(), words::READING_CHANGE);
+            let (reads, reading) = (self.change_query(), words::READING_A_CARDS_CHANGE);
             let stands = reads.and_then(|query| {
                 staged(self, &query, "forge-change", reading, cx, theme, ladder).err()
             });
@@ -136,10 +137,17 @@ impl Forge {
             return shown;
         }
         let nothing = match self.talk_lines().is_none_or(|lines| lines.is_loading()) {
-            true => design::waiting("forge-card-reading", words::READING_CONVERSATION, theme),
+            true => (self.talk_to_come()).drawn("forge-card-reading", ladder, theme),
             false => design::quiet(words::NOTHING_WRITTEN, theme).id("forge-card-blank"),
         };
         vec![nothing.into_any_element()]
+    }
+
+    pub(crate) fn talk_to_come(&self) -> Reading {
+        match self.in_a_card {
+            true => words::READING_A_CARDS_CONVERSATION,
+            false => words::READING_CONVERSATION,
+        }
     }
 
     /// How far a line of the change's conversation stands in from the sides, which a card sets in itself.

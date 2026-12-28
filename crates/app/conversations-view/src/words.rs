@@ -331,6 +331,7 @@ pub(crate) fn account(number: u64) -> String {
 pub(crate) const THREAD: Words = Words::new("Thread", "스레드");
 pub(crate) const LOADING_MESSAGES: Words = Words::new("Reading messages", "메시지를 불러오는 중");
 pub(crate) const LOADING_THREAD: Words = Words::new("Reading the thread", "스레드를 불러오는 중");
+pub(crate) const READING_REPLIES: Words = Words::new("Reading replies", "답글을 불러오는 중");
 pub(crate) const LOADING_OLDER: Words =
     Words::new("Reading older messages", "이전 메시지를 불러오는 중");
 pub(crate) const SHOW_OLDER: Words = Words::new("Show older messages", "이전 메시지 보기");
@@ -694,7 +695,6 @@ pub(crate) const NOT_THERE: Words = Words::new("The file isn’t there", "파일
 /// photo may still have to come from the cloud.
 pub(crate) const GETTING_PICKED: Words =
     Words::new("Getting what you picked", "고른 파일을 가져오는 중");
-pub(crate) const FILE_READING: Words = Words::new("Reading", "불러오는 중");
 pub(crate) const OPENING: Words = Words::new("Opening", "여는 중");
 pub(crate) const OPENING_THE_THREAD: Words = Words::new("Opening the thread", "스레드를 여는 중");
 pub(crate) const FILE_FAILED: Words =

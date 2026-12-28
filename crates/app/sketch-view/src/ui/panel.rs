@@ -416,8 +416,7 @@ impl Sketches {
         let q = &self.editor.question;
         let mut body = column().child(div().text_color(k.t.agent).child(q.subject.clone()));
         if q.loading.is_some() {
-            let line = div().id("finding-agents").child("Finding agents");
-            body = body.child(design::spinner_after(line, &k.t));
+            body = body.child(design::reading("finding-agents", "Finding agents", &k.t));
         }
         if !q.basis.waiting.is_empty() {
             let line = div().id("saving-selection").child("Saving selection");

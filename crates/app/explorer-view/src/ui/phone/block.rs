@@ -60,7 +60,12 @@ fn missing(view: &Explorer, height: u64, cx: Cx, k: &Look) -> AnyElement {
             | Loadable::Loading(_)
             | Loadable::Ready(Some(_))
             | Loadable::Reloading(Some(_), _),
-        ) => super::parts::waiting("explorer-block-loading", words::READING_BLOCK, k),
+        ) => crate::ui::page_to_come(
+            "explorer-block-loading",
+            words::READING_BLOCK,
+            &k.theme,
+            &k.ladder,
+        ),
     }
 }
 

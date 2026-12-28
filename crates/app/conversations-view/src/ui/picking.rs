@@ -227,7 +227,10 @@ fn grid(
     };
     let said = match listed.is_loading() {
         true => Some(
-            design::waiting("chat-attach-said", words::OPENING, theme).text_type(ladder.secondary),
+            design::coming("chat-attach-said", words::OPENING, ladder, theme)
+                .inset()
+                .names(design::Lead::Icon, 6)
+                .build(),
         ),
         false => {
             (nothing & (further == Further::Ended)).then(|| said(words::NO_FILES_HERE.to_owned()))

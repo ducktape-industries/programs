@@ -133,7 +133,7 @@ fn a_closed_change_whose_branch_is_gone_says_so_and_compares_nothing() {
             assert!(cx.has_text("Branch feature is gone"), "{:?}", cx.texts());
             assert!(!is_drawn(&cx, "forge-files-comparing"), "{tab}");
         }
-        assert!(!cx.has_text("comparing"), "{:?}", cx.texts());
+        assert!(!cx.is_reading(words::COMPARING), "{:?}", cx.texts());
     }
 }
 
@@ -291,9 +291,7 @@ fn a_repository_opens_under_one_notice_until_its_readme_is_read() {
             answers_past(&cx, held);
             cx.run_until_parked();
             assert!(is_drawn(&cx, "forge-readme-loading"), "{:?}", cx.texts());
-            let notices = cx.texts();
-            let notices = notices.iter().filter(|text| text.starts_with("Reading"));
-            assert_eq!(notices.collect::<Vec<_>>(), [words::READING_README]);
+            assert_eq!(cx.reading(), [words::READING_README.said]);
         }
         answers_past(&cx, |_| false);
         cx.run_until_parked();
@@ -559,7 +557,6 @@ fn a_branch_still_compared_says_so_in_its_own_row() {
         press(&mut cx, "forge-tab-refs");
         let said = cx.texts();
         assert!(!cx.has_text("Comparing branches"), "{said:?}");
-        let in_a_row = |text: &String| text.ends_with(words::COMPARING);
-        assert!(said.iter().any(in_a_row), "{said:?}");
+        assert!(cx.is_reading(words::COMPARING), "{said:?}");
     }
 }

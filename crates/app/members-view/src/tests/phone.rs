@@ -108,7 +108,7 @@ fn the_phone_roster_says_it_is_reading_until_the_roster_lands() {
     cx.host().runs(&[]);
     cx.open::<Members>();
     on_a_phone(&mut cx);
-    assert!(cx.has_text("Reading the roster"));
+    assert!(cx.is_reading("Reading the roster"));
     assert!(
         cx.find("members-chips").is_none(),
         "no chips with nobody listed"
@@ -388,7 +388,7 @@ fn ada_before_the_roster(answer: impl FnOnce(&mut TestAppContext)) -> TestAppCon
 #[test]
 fn a_member_page_says_it_is_reading_the_account_until_it_lands() {
     let cx = ada_before_the_roster(|cx| cx.host().never::<Query<Identity>>());
-    assert!(cx.has_text("account 11") && cx.has_text("Reading the account"));
+    assert!(cx.has_text("account 11") && cx.is_reading("Reading the account"));
     assert!(cx.back_handler().is_some(), "Back leaves the page it draws");
 }
 
@@ -490,7 +490,7 @@ fn a_member_page_says_it_is_reading_its_activity() {
     cx.host().never::<ChainBlocks>();
     cx.simulate_click("members-row-11");
     cx.run_until_parked();
-    assert!(cx.has_text("Reading the activity"));
+    assert!(cx.is_reading("Reading the activity"));
 }
 
 #[test]

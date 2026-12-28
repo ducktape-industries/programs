@@ -217,13 +217,7 @@ fn older(chat: &Conversation, theme: &Theme) -> Option<AnyElement> {
         .text_color(theme.muted)
         .flex()
         .items_center()
-        .gap(view::design::space::XS)
-        .child(words::LOADING_OLDER)
-        .child(view::design::spinner(
-            "spinner",
-            words::LOADING_OLDER,
-            theme,
-        ));
+        .child(design::reading("reading", words::LOADING_OLDER, theme));
     let row = div()
         .absolute()
         .top_0()

@@ -320,7 +320,7 @@ fn gathered_bar(
 fn unsigned(view: &Requests, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let lists_are_to_come = view.chain.is_none() || view.reader.is_some();
     if lists_are_to_come {
-        return reading(theme);
+        return reading(ladder, theme);
     }
     design::empty_state(
         "approvals-unsigned",
@@ -333,14 +333,10 @@ fn unsigned(view: &Requests, ladder: &Ladder, theme: &Theme) -> AnyElement {
     .into_any_element()
 }
 
-fn reading(theme: &Theme) -> AnyElement {
-    div()
-        .p(space::BLOCK)
-        .child(design::waiting(
-            "approvals-list-reading",
-            words::READING,
-            theme,
-        ))
+fn reading(ladder: &Ladder, theme: &Theme) -> AnyElement {
+    design::coming("approvals-list-reading", words::READING, ladder, theme)
+        .rows(design::Lead::Nothing, design::placeholder::PAGE)
+        .build()
         .into_any_element()
 }
 
@@ -428,7 +424,7 @@ fn waiting_list(
         return refused(name, refusal, ladder, theme, cx);
     }
     let Some(waiting) = lists.waits() else {
-        return reading(theme);
+        return reading(ladder, theme);
     };
     if waiting.asked.is_empty() {
         let words = (words::NONE_WAITING, words::NONE_WAITING_HINT);
@@ -712,7 +708,7 @@ fn history_list(
         return refused(name, refusal, ladder, theme, cx);
     }
     if lists.answers.is_loading() {
-        return reading(theme);
+        return reading(ladder, theme);
     }
     if lists.answers.count() == 0 {
         let words = (words::NONE_ANSWERED, words::NONE_ANSWERED_HINT);
@@ -871,5 +867,5 @@ fn answered_row(
 fn more_row(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     design::row("approval-history-more", ladder, theme)
         .min_h(ladder.row_tall)
-        .child(design::waiting("reading", words::READING, theme))
+        .child(design::reading("reading", words::READING, theme))
 }

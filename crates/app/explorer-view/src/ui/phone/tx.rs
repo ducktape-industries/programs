@@ -74,7 +74,12 @@ fn missing(page: Option<&OpenTx>, place: TxPlace, cx: Cx, k: &Look) -> AnyElemen
             | Loadable::Loading(_)
             | Loadable::Ready(Some(_))
             | Loadable::Reloading(Some(_), _),
-        ) => super::parts::waiting("explorer-tx-loading", words::READING_TX, k),
+        ) => crate::ui::page_to_come(
+            "explorer-tx-loading",
+            words::READING_TX,
+            &k.theme,
+            &k.ladder,
+        ),
     }
 }
 
@@ -271,7 +276,12 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Option<Div> {
         .child(section("explorer-operation-heading", "Operation", None, k));
     let Some(op) = tx.op() else {
         let id = "explorer-operation-loading";
-        return Some(part.child(super::parts::waiting(id, words::READING_OPERATION, k)));
+        return Some(part.child(crate::ui::facts_to_come(
+            id,
+            words::READING_OPERATION,
+            &k.theme,
+            &k.ladder,
+        )));
     };
     if op.fields.is_empty() {
         return None;

@@ -1,4 +1,5 @@
 //! What several pages of Email draw alike.
+use view::design::placeholder::Coming;
 use view::design::{self, IconButton};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -17,11 +18,9 @@ pub(crate) fn refused(
     design::refused(id, why, &look.ladder, &look.theme, retry)
 }
 
-pub(crate) fn reading(id: &'static str, look: &Look) -> AnyElement {
-    div()
-        .p(design::space::BLOCK)
-        .child(design::waiting(id, words::READING, &look.theme))
-        .into_any_element()
+/// What stands where a page is still read, for the caller to say what comes in it.
+pub(crate) fn coming<'a>(id: &'static str, look: &'a Look) -> Coming<'a> {
+    design::coming(id, words::READING, &look.ladder, &look.theme)
 }
 
 pub(crate) fn quiet(said: impl Into<SharedString>, look: &Look) -> Div {

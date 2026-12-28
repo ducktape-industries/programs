@@ -283,7 +283,7 @@ fn a_snapshot_restores_without_reading_the_window_again() {
         "{:?}",
         restored.texts()
     );
-    assert!(!restored.has_text("Reading transactions"));
+    assert!(!restored.is_reading("Reading the chain"));
 }
 
 #[test]

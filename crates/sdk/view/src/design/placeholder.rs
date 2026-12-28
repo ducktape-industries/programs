@@ -1,16 +1,22 @@
-//! What stands where a read has not landed: shapes in the skeleton's colour, no words and no
-//! pictures, laid out as the rows that replace them lay out, pulsing while they stand and unseen
-//! while the read is a moment old.
-//! The patch that brings the data replaces them; the pulse is the host's, no state waits on time.
-use super::{Face, Type};
+//! What stands where a read has not landed: shapes in the skeleton's colour and no words, laid out as
+//! the rows that replace them. [`coming`] draws the kit's own rows, facts and heads; a view whose rows
+//! are its own draws theirs from [`line`], [`face`] and [`bar`] in a [`region`].
+use super::{Face, Ladder, Type, rem, space};
 use crate::prelude::*;
-use crate::{Div, Hsla, Length, Pixels, Rems, Stateful, px};
+use crate::{Div, Hsla, Length, Pixels, Rems, Stateful, px, relative};
 
 // gpui-kit's list loading row (`crates/component/src/list/loading.rs`): a title's bar 192 wide
 // over a caption's 256 wide, each no wider than its slot, and three such rows.
 pub const TITLE: Pixels = px(192.);
 pub const CAPTION: Pixels = px(256.);
 pub const ROWS: usize = 3;
+pub const PAGE: usize = 14;
+
+const TITLES: [f32; 5] = [0.9, 0.62, 0.78, 0.5, 0.7];
+const CAPTIONS: [f32; 5] = [0.86, 1., 0.68, 0.92, 0.76];
+const SAID: [f32; 4] = [1., 0.94, 0.98, 0.56];
+const NAMED: Pixels = px(72.);
+const READ_W: Rems = rem(560.);
 
 // A box where something not read yet goes, `fill` the raised tone of the ground it sits on
 // (`theme.surface_raised`, gpui-kit's `skeleton.background`; `theme.sidebar_raised` on a
@@ -20,10 +26,10 @@ pub fn bar(fill: Hsla) -> Div {
 }
 
 // A line of `role` words not read yet: a bar as tall as the role's letters, `width` wide and no
-// wider than its slot, centred on the line the words take where the role names one.
+// wider than its slot, centred on the line the words take.
 pub fn line(role: Type, width: impl Into<Length>, fill: Hsla) -> Div {
     let width: Length = width.into();
-    let leading = role.line.map_or(Rems(0.), |line| (line - role.size) / 2.);
+    let leading = (role.line_h() - role.size) / 2.;
     div()
         .w_full()
         .py(leading)
@@ -43,19 +49,197 @@ pub fn region(
     label: impl Into<SharedString>,
     shapes: Div,
 ) -> Stateful<Div> {
+    stands(id, shapes).role(Role::Group).aria_label(label)
+}
+
+fn stands(id: impl Into<ElementId>, shapes: Div) -> Stateful<Div> {
     div()
         .id(id)
-        .role(Role::Group)
-        .aria_label(label)
         .aria_busy(true)
         .motion(super::shows_if_it_lasts())
         .child(shapes.id("shapes").motion(super::pulses()))
 }
 
+/// What a row or a page's head leads with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lead {
+    Nothing,
+    Icon,
+    Face,
+}
+
+enum Part {
+    Head(Lead),
+    Rows {
+        lead: Lead,
+        is_captioned: bool,
+        many: usize,
+    },
+    Said(usize),
+    Facts(usize),
+}
+
+/// A page, or a part of one, that is still being read: see [`coming`].
+pub struct Coming<'a> {
+    id: ElementId,
+    label: SharedString,
+    parts: Vec<Part>,
+    side: Rems,
+    look: (&'a Ladder, &'a Theme),
+}
+
+pub fn coming<'a>(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    ladder: &'a Ladder,
+    theme: &'a Theme,
+) -> Coming<'a> {
+    Coming {
+        id: id.into(),
+        label: label.into(),
+        parts: Vec::new(),
+        side: space::BLOCK,
+        look: (ladder, theme),
+    }
+}
+
+impl Coming<'_> {
+    pub fn inset(mut self) -> Self {
+        self.side = Rems(0.);
+        self
+    }
+
+    pub fn head(self, lead: Lead) -> Self {
+        self.and(Part::Head(lead))
+    }
+
+    pub fn rows(self, lead: Lead, many: usize) -> Self {
+        self.and(Part::Rows {
+            lead,
+            is_captioned: true,
+            many,
+        })
+    }
+
+    pub fn names(self, lead: Lead, many: usize) -> Self {
+        self.and(Part::Rows {
+            lead,
+            is_captioned: false,
+            many,
+        })
+    }
+
+    pub fn said(self, many: usize) -> Self {
+        self.and(Part::Said(many))
+    }
+
+    pub fn facts(self, many: usize) -> Self {
+        self.and(Part::Facts(many))
+    }
+
+    fn and(mut self, part: Part) -> Self {
+        self.parts.push(part);
+        self
+    }
+
+    pub fn build(self) -> Stateful<Div> {
+        let drawn: Vec<Div> = self.parts.iter().map(|part| self.drawn(part)).collect();
+        let shapes = div().flex().flex_col().children(drawn);
+        super::announced(stands(self.id, shapes))
+            .aria_value(self.label)
+            .w_full()
+            .min_h(px(0.))
+            .overflow_hidden()
+    }
+
+    fn drawn(&self, part: &Part) -> Div {
+        match *part {
+            Part::Head(lead) => self.titled(lead),
+            Part::Rows {
+                lead,
+                is_captioned,
+                many,
+            } => {
+                let row = |at| self.row(lead, is_captioned, at).opacity(faint(at, many));
+                div().children((0..many).map(row))
+            }
+            Part::Said(many) => {
+                let fill = self.look.1.surface_raised;
+                let line = |at: usize| {
+                    let width = relative(SAID[at % SAID.len()]);
+                    line(self.look.0.body, width, fill).opacity(faint(at, many))
+                };
+                let lines = div().px(self.side).py(space::MD);
+                lines.max_w(READ_W).children((0..many).map(line))
+            }
+            Part::Facts(many) => {
+                let facts = div().px(self.side).py(space::SM);
+                facts.children((0..many).map(|at| self.fact(at)))
+            }
+        }
+    }
+
+    fn titled(&self, lead: Lead) -> Div {
+        let (ladder, theme) = self.look;
+        let fill = theme.surface_raised;
+        let mark = match lead {
+            Lead::Nothing => None,
+            Lead::Icon => Some(bar(fill).size(ladder.avatar_detail.side)),
+            Lead::Face => Some(face(ladder.avatar_detail, fill)),
+        };
+        let words = super::row_words(line(ladder.title, title_at(0), fill));
+        let words = words.child(line(ladder.secondary, caption_at(2), fill));
+        let head = div().flex().items_center().gap(space::LG);
+        let head = head.px(self.side).py(space::LG);
+        head.children(mark).child(words)
+    }
+
+    fn row(&self, lead: Lead, is_captioned: bool, at: usize) -> Div {
+        let (ladder, theme) = self.look;
+        let fill = theme.surface_raised;
+        let mark = match lead {
+            Lead::Nothing => None,
+            Lead::Icon => Some(super::lead(bar(fill).size(ladder.icon_row))),
+            Lead::Face => Some(face(ladder.avatar, fill)),
+        };
+        let title = line(ladder.body, title_at(at), fill);
+        let words = super::row_words(title);
+        let caption = is_captioned.then(|| line(ladder.caption, caption_at(at), fill));
+        let words = words.children(caption);
+        super::row_box(ladder)
+            .px(self.side)
+            .border_color(theme.border)
+            .when(is_captioned, |row| row.min_h(ladder.row_tall))
+            .children(mark)
+            .child(words)
+    }
+
+    fn fact(&self, at: usize) -> Div {
+        let (ladder, theme) = self.look;
+        let fill = theme.surface_raised;
+        let share = TITLES[at % TITLES.len()];
+        let label = line(ladder.secondary, NAMED * share, fill);
+        let value = line(ladder.secondary, TITLE * share, fill);
+        super::paired(label, value, ladder)
+    }
+}
+
+pub fn faint(at: usize, many: usize) -> f32 {
+    1. - at as f32 / many as f32
+}
+
+pub fn title_at(at: usize) -> Pixels {
+    TITLE * TITLES[at % TITLES.len()]
+}
+
+pub fn caption_at(at: usize) -> Pixels {
+    CAPTION * CAPTIONS[at % CAPTIONS.len()]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::design::{POINTER, TOUCH};
+    use crate::design::{POINTER, TOUCH, row, row_caption, row_title, row_words};
     use crate::wire;
 
     fn lower(element: impl IntoElement) -> (wire::Node, wire::Styles) {
@@ -106,14 +290,12 @@ mod tests {
     }
 
     #[test]
-    fn a_line_is_as_tall_as_its_roles_letters_on_the_roles_line() {
+    fn a_line_to_come_is_as_tall_as_the_words_that_replace_it() {
         let theme = Theme::light();
         for ladder in [&TOUCH, &POINTER] {
             let (node, styles) = lower(line(ladder.body, TITLE, theme.surface_raised));
-            let leading = ladder
-                .body
-                .line
-                .map_or(crate::Rems(0.), |line| (line - ladder.body.size) / 2.);
+            let leading = (ladder.body.line_h() - ladder.body.size) / 2.;
+            assert!(leading.0 > 0., "letters are lower than their line");
             let slot = &styles[node.style().expect("a styled line")];
             assert_eq!(slot.padding.top, Some(leading.into()));
             assert_eq!(slot.padding.bottom, Some(leading.into()));
@@ -132,5 +314,57 @@ mod tests {
         let side = Some(TOUCH.avatar.side.into());
         assert_eq!((drawn.size.width, drawn.size.height), (side, side));
         assert!(node.children().is_empty());
+    }
+
+    #[test]
+    fn what_is_coming_draws_no_words_and_says_what_it_is() {
+        let theme = Theme::light();
+        for ladder in [&TOUCH, &POINTER] {
+            let page = coming("task-reading", "Reading the task", ladder, &theme);
+            let page = page.head(Lead::Face).facts(ROWS).said(4);
+            let page = page.names(Lead::Icon, 2).rows(Lead::Face, PAGE);
+            let (node, _) = lower(page.build());
+            let held = node.interactivity().expect("a status");
+            assert_eq!(held.aria.value.as_deref(), Some("Reading the task"));
+            assert!(held.aria.busy & held.aria.live.is_some());
+            assert!(!holds_words(&node), "{node:?}");
+            assert!(wire::audit(&node).is_empty());
+            let parts = node.children()[0].children();
+            let many: Vec<usize> = parts.iter().map(|part| part.children().len()).collect();
+            assert_eq!(many, [2, ROWS, 4, 2, PAGE]);
+        }
+    }
+
+    #[test]
+    fn a_row_to_come_stands_as_the_kits_row_does() {
+        let theme = Theme::light();
+        for ladder in [&TOUCH, &POINTER] {
+            let page = coming("tasks-reading", "Reading the tasks", ladder, &theme);
+            let (node, styles) = lower(page.rows(Lead::Nothing, 1).build());
+            let shape = &node.children()[0].children()[0].children()[0];
+            let shape = &styles[shape.style().expect("a styled row")];
+            let words = row_words(row_title("Ada", ladder, &theme));
+            let words = words.child(row_caption("#42", ladder, &theme));
+            let real = row("ada", ladder, &theme).min_h(ladder.row_tall);
+            let (real, styles) = lower(real.child(words));
+            let real = &styles[real.style().expect("a styled row")];
+            assert_eq!(shape.min_size.height, real.min_size.height);
+            assert_eq!(shape.padding.left, real.padding.left);
+            assert_eq!(shape.padding.top, real.padding.top);
+            assert_eq!(shape.border_widths.bottom, real.border_widths.bottom);
+            assert_eq!(shape.gap.width, real.gap.width);
+        }
+    }
+
+    #[test]
+    fn a_lists_rows_fade_towards_the_last() {
+        let theme = Theme::light();
+        let page = coming("tasks-reading", "Reading the tasks", &TOUCH, &theme);
+        let (node, styles) = lower(page.rows(Lead::Nothing, ROWS).build());
+        let rows = node.children()[0].children()[0].children();
+        let seen = |row: &wire::Node| styles[row.style().expect("a styled row")].opacity;
+        let seen: Vec<f32> = rows.iter().filter_map(seen).collect();
+        assert_eq!(seen.len(), ROWS);
+        assert!(seen.is_sorted_by(|above, under| above > under), "{seen:?}");
     }
 }

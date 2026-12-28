@@ -10,11 +10,13 @@ use forge_contract::{
     ChangeState, ChangeSummary, CheckState, CommitStatus, Comparison, Content, DiffHunk, FileDiff,
     FileStatus, LineKind, MergeLeft, Mergeability, NameFault, Verdict,
 };
-use view::design;
+use view::design::placeholder::{PAGE, ROWS};
+use view::design::{self, Lead};
 
 use crate::line::Turn;
 use crate::select::{path_of, revision_name};
 use crate::state::{Filter, ReviewRefusal};
+use crate::ui::to_come::Reading;
 
 pub(crate) fn path_text(path: &[u8]) -> String {
     String::from_utf8_lossy(path).into_owned()
@@ -81,8 +83,11 @@ pub(crate) const ACTIONS: &str = "Actions";
 
 pub(crate) const ARCHIVED: &str = "Archived";
 
-pub(crate) const READING_REPOSITORIES: &str = "Reading the repositories";
-pub(crate) const READING_REPOSITORY: &str = "Reading this repository";
+pub(crate) const READING_REPOSITORIES: Reading = Reading::of("Reading the repositories", |page| {
+    page.rows(Lead::Icon, PAGE)
+});
+pub(crate) const READING_REPOSITORY: Reading =
+    Reading::of("Reading this repository", |page| page.facts(6));
 pub(crate) const ALL_REPOSITORIES: &str = "All repositories";
 pub(crate) const NAMED_ELSEWHERE: &str =
     "This network’s Forge has none by that name. Check the link, or find it in the list.";
@@ -91,18 +96,35 @@ pub(crate) fn no_repository(name: &str) -> String {
     format!("No repository named {name}")
 }
 
-pub(crate) const READING_TREE: &str = "Reading the tree";
-pub(crate) const READING_README: &str = "Reading the README";
-pub(crate) const READING_FILE: &str = "Reading the file";
-pub(crate) const READING_HISTORY: &str = "Reading the history";
-pub(crate) const READING_REFS: &str = "Reading refs";
-pub(crate) const READING_CHANGES: &str = "Reading the changes";
-pub(crate) const READING_CHANGE: &str = "Reading this change";
-pub(crate) const READING_CONVERSATION: &str = "Reading the conversation";
-pub(crate) const READING_DIFF: &str = "Reading the diff";
+pub(crate) const READING_TREE: Reading =
+    Reading::of("Reading the tree", |page| page.names(Lead::Icon, PAGE));
+pub(crate) const READING_README: Reading =
+    Reading::of("Reading the README", |page| page.said(PAGE));
+pub(crate) const READING_FILE: Reading = Reading::of("Reading the file", |page| page.said(PAGE));
+pub(crate) const READING_HISTORY: Reading =
+    Reading::of("Reading the history", |page| page.rows(Lead::Face, PAGE));
+pub(crate) const READING_REFS: Reading =
+    Reading::of("Reading refs", |page| page.names(Lead::Icon, PAGE));
+pub(crate) const READING_CHANGES: Reading =
+    Reading::of("Reading the changes", |page| page.rows(Lead::Icon, PAGE));
+pub(crate) const READING_CHANGE: Reading = Reading::of("Reading this change", |page| {
+    page.head(Lead::Nothing).facts(ROWS).said(4)
+});
+pub(crate) const READING_CONVERSATION: Reading = Reading::of("Reading the conversation", |page| {
+    page.rows(Lead::Face, ROWS)
+});
+pub(crate) const READING_A_CARDS_CHANGE: Reading =
+    Reading::of("Reading this change", |card| card.inset().said(ROWS));
+pub(crate) const READING_A_CARDS_CONVERSATION: Reading =
+    Reading::of("Reading the conversation", |card| {
+        card.inset().rows(Lead::Face, ROWS)
+    });
+pub(crate) const READING_DIFF: Reading = Reading::of("Reading the diff", |page| page.said(PAGE));
 pub(crate) const READING_THE_REST: &str = "Reading the rest of the diff";
-pub(crate) const READING_PEOPLE: &str = "Reading the people";
-pub(crate) const COMPARING_ENDPOINTS: &str = "Comparing the endpoints";
+pub(crate) const READING_PEOPLE: Reading =
+    Reading::of("Reading the people", |page| page.names(Lead::Face, ROWS));
+pub(crate) const COMPARING_ENDPOINTS: Reading =
+    Reading::of("Comparing the endpoints", |page| page.said(PAGE));
 pub(crate) const COMPARING: &str = "comparing";
 pub(crate) const NOT_COMPARED: &str = "not compared";
 pub(crate) const NOTHING_TO_COMPARE: &str = "Without it there is nothing to compare.";
@@ -290,7 +312,8 @@ pub(crate) const ALLOW_REF_DELETION: &str = "Allow ref deletion";
 pub(crate) const ALLOW_REF_DELETION_RULE: &str = "Let writers delete branches and tags.";
 pub(crate) const CAN_WRITE: &str = "Can write";
 pub(crate) const EVERYONE: &str = "Everyone";
-pub(crate) const READING_WRITERS: &str = "Reading who may write";
+pub(crate) const READING_WRITERS: Reading =
+    Reading::of("Reading who may write", |page| page.names(Lead::Face, ROWS));
 pub(crate) const WRITES_ALREADY: &str = "They can write here already";
 pub(crate) const GRANT_WRITE_ACCESS: &str = "Grant write access";
 pub(crate) const PICK_A_WRITER: &str = "Pick a member. They can push and merge here.";
@@ -476,11 +499,11 @@ pub(crate) fn left_its_line(left: &MergeLeft) -> String {
     format!("It left its merge line: {}", left.reason)
 }
 
-pub(crate) fn mergeability(found: Option<&Comparison>, is_comparing: bool) -> &'static str {
+pub(crate) fn mergeability(found: Option<&Comparison>, is_comparing: bool) -> Option<&'static str> {
     match found {
-        Some(comparison) => merge_status(comparison.mergeability),
-        None if is_comparing => COMPARING,
-        None => NOT_COMPARED,
+        Some(comparison) => Some(merge_status(comparison.mergeability)),
+        None if is_comparing => None,
+        None => Some(NOT_COMPARED),
     }
 }
 
@@ -620,7 +643,8 @@ pub(crate) const VERDICTS: [(Verdict, &str, &str); 3] = [
 ];
 
 pub(crate) const CHECKS: &str = "Checks";
-pub(crate) const READING_CHECKS: &str = "Reading the checks";
+pub(crate) const READING_CHECKS: Reading =
+    Reading::of("Reading the checks", |page| page.names(Lead::Icon, ROWS));
 pub(crate) const NO_CHECKS: &str = "Nothing has reported on this commit yet.";
 pub(crate) const CI_OFF: &str = "Workflow files are here, but CI is off.";
 pub(crate) const TURN_ON: &str = "Turn on";

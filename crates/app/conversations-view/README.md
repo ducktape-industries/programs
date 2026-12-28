@@ -229,7 +229,7 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   With the row come the faces of the accounts it names and the day it is (`handed.rs`), so the thread's
   first drawing has the author's name and says Today where the asker did. Bytes from before that hold
   the row alone.
-  The thread shows it at once, over "Reading replies", or "No replies" where it has none, until its own
+  The thread shows it at once, over the shapes of its replies, or "No replies" where it has none, until its own
   read answers; that a thread could not be read is then all it says. Left empty, or of another place or
   thread, the thread holds its placeholders until it is read. It and the route come in either order.
 - `Given { latest: true, .. }`: the embedder opens the conversation at its newest message each

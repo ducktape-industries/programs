@@ -49,6 +49,7 @@ enum Kind {
     File,
     Hunk,
     Line,
+    Rest,
 }
 
 struct Rows {
@@ -155,7 +156,7 @@ impl Rows {
     fn painted(&self, index: usize) -> Painted {
         if self.is_the_rest(index) {
             let said = words::READING_THE_REST.into();
-            return Painted::banner(Kind::Hunk, said, Vec::new());
+            return Painted::banner(Kind::Rest, said, Vec::new());
         }
         let at = self.files.partition_point(|file| file.first_row <= index);
         let Some(laid) = at.checked_sub(1).map(|at| &self.files[at]) else {
@@ -821,6 +822,9 @@ fn paint_row(
             .text_size(design::text::CAPTION)
             .text_color(theme.muted)
             .child(row.text.clone())
+            .into_any_element(),
+        Kind::Rest => design::reading("forge-diff-rest", row.text.clone(), theme)
+            .px(design::space::BLOCK)
             .into_any_element(),
         Kind::Line => line_row(row, index, reviewable, active, made, around, theme),
     }

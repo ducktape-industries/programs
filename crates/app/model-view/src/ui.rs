@@ -29,6 +29,8 @@ const NO_NODE: &str = "An account is held by a node that runs Model, and none do
 
 const HANDED: &str = "Agents hand work to this account. It is never an agent's own model.";
 
+const READING: &str = "Reading the model accounts";
+const READING_NODES: &str = "Reading the nodes that run Model";
 const REMOVES: &str = "Model stops asking this account.";
 
 fn pressing(
@@ -384,7 +386,13 @@ fn list(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder)
             return line.into_any_element();
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            return message(design::waiting("accounts-loading", "Reading", theme));
+            let accounts = design::coming("accounts-loading", READING, ladder, theme);
+            let accounts = match ladder.touch {
+                true => accounts,
+                false => accounts.inset(),
+            };
+            let accounts = accounts.rows(design::Lead::Icon, design::placeholder::PAGE);
+            return accounts.build().into_any_element();
         }
     };
     if held.accounts.is_empty() {
@@ -653,8 +661,8 @@ fn no_node_yet(
             Some(line.into_any_element())
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            let waiting = design::waiting("account-node-loading", "Reading", theme);
-            Some(waiting.into_any_element())
+            let reading = design::reading("account-node-loading", READING_NODES, theme);
+            Some(reading.into_any_element())
         }
         Loadable::Ready(_) | Loadable::Reloading(..) => view.served.runs_nowhere().then(|| {
             let line = caption(NO_NODE, theme, ladder).id("account-node-none");

@@ -99,12 +99,12 @@ fn waits(view: &Feeds, look: Look) -> Vec<AnyElement> {
         return Vec::new();
     };
     let reading = words::is_reading(&host_of(&address.address));
-    let waiting = design::waiting("feed-reading", reading, look.theme);
+    let reads = design::under_way("feed-reading", reading, look.theme);
     let known = view
         .known_as()
         .map(|recipe| design::quiet(words::known_as(&recipe.name), look.theme).into_any_element());
-    let waiting = Some(waiting.into_any_element());
-    waiting.into_iter().chain(known).collect()
+    let reads = Some(reads.into_any_element());
+    reads.into_iter().chain(known).collect()
 }
 
 /// Why it is not read as it should be, and that what came is not lost with it.
@@ -226,7 +226,7 @@ fn asked_of(view: &Feeds, conversation: Option<u64>, look: Look) -> AnyElement {
     let link = conversation.and_then(|n| view.conversation_with_it(n));
     let said = match conversation {
         Some(_) => design::quiet(words::ASKED_IT, look.theme).into_any_element(),
-        None => design::waiting("feed-asking", words::ASKING_IT, look.theme).into_any_element(),
+        None => design::under_way("feed-asking", words::ASKING_IT, look.theme).into_any_element(),
     };
     let opens = link.map(|link| {
         let named = words::SEE_THE_ANSWER;
@@ -296,7 +296,10 @@ fn things(view: &Feeds, is_new: bool, look: Look, cx: &mut Context<Feeds>) -> An
             .into_any_element();
     }
     if things.is_loading() {
-        return parts::reading(look);
+        return parts::to_come(look)
+            .rows(design::Lead::Icon, design::placeholder::ROWS)
+            .build()
+            .into_any_element();
     }
     let is_followed = view.open.feed().is_some_and(|feed| feed.state.is_read_on());
     if things.rows().is_empty() {

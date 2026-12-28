@@ -7,6 +7,8 @@ use super::On;
 use crate::shelf::Offering;
 use crate::{Software, is_on_its_way};
 
+pub const READING: &str = "Reading";
+
 pub struct Part {
     pub name: &'static str,
     pub words: String,
@@ -25,7 +27,9 @@ pub fn again(on: On, part: Part, cx: &mut Context<Software>) -> Stateful<Div> {
 }
 
 pub fn reading(name: &str, on: On) -> Stateful<Div> {
-    design::waiting(format!("{name}-reading"), "Reading", on.theme).flex_shrink_0()
+    let facts = design::coming(format!("{name}-reading"), READING, on.ladder, on.theme).inset();
+    let facts = facts.facts(design::placeholder::ROWS).build();
+    facts.flex_shrink_0()
 }
 
 pub fn parts(on: On, cx: &mut Context<Software>) -> Vec<Stateful<Div>> {

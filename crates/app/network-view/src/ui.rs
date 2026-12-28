@@ -23,6 +23,7 @@ pub const START: &str = "network-start";
 const PANE_PAGE: &str = "network-pane-page";
 pub const BACK: &str = "network-pane-page-back";
 const TO_NODES: &str = "This computer in Nodes";
+const READING: &str = "Reading the network's settings";
 
 #[derive(Clone, Copy)]
 struct On<'a> {
@@ -97,10 +98,6 @@ fn around(on: On, block: u64) -> String {
     format!("around {}", on.network.clock.at(block))
 }
 
-fn reading() -> &'static str {
-    "Reading"
-}
-
 fn waits_for<'a, T>(
     read: &'a Reread<T>,
     on: On,
@@ -118,8 +115,8 @@ fn waits_for<'a, T>(
             Err(div().child(refused.px_0()))
         }
         (None, None) => {
-            let waiting = design::waiting("network-setting-reading", reading(), on.theme);
-            Err(div().child(waiting))
+            let reading = design::reading("network-setting-reading", READING, on.theme);
+            Err(div().child(reading))
         }
     }
 }
@@ -287,9 +284,9 @@ fn not_read(
 ) -> AnyElement {
     let page = page(view, ladder, theme, cx);
     let Some(refusal) = view.network.failed() else {
-        let waiting = design::waiting("network-reading", reading(), theme);
-        let waiting = div().p(design::space::BLOCK).child(waiting);
-        return page.child(waiting).into_any_element();
+        let settings = design::coming("network-reading", READING, ladder, theme);
+        let settings = settings.names(design::Lead::Nothing, design::placeholder::PAGE);
+        return page.child(settings.build()).into_any_element();
     };
     let retry = cx.listener(|view: &mut Operations, _: &ClickEvent, _, cx| view.read_again(cx));
     let words = design::sentence(refusal);

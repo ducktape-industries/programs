@@ -2,7 +2,7 @@
 //! and the [`page`] frame one page is drawn in under a Compact body.
 use serde::{Deserialize, Serialize};
 
-use super::{Ladder, TextType, heading, rem, space};
+use super::{Ladder, TextType, Type, heading, placeholder, rem, space};
 use crate::faces::Wearer;
 use crate::interactivity::EventListener;
 use crate::prelude::*;
@@ -596,19 +596,19 @@ impl IntoElement for Page {
                     true => ladder.big_title,
                     false => ladder.title,
                 };
-                let (opens, name) = match self.opens {
+                let opens = self.opens.filter(|_| !self.still_read);
+                let (opens, name) = match opens {
                     Some(opens) => {
                         let name = self.goes_on;
                         (Some(Opens { name, ..opens }), None)
                     }
                     None => (None, self.goes_on),
                 };
-                let heading = titled(&id, self.title, opens, &ladder, &theme)
-                    .text_type(title)
-                    .font_weight(FontWeight::MEDIUM);
                 let heading = match self.still_read {
-                    true => heading.aria_busy(true).motion(super::shows_if_it_lasts()),
-                    false => heading,
+                    true => title_to_come(&id, self.title, title, &theme),
+                    false => titled(&id, self.title, opens, &ladder, &theme)
+                        .text_type(title)
+                        .font_weight(FontWeight::MEDIUM),
                 };
                 let words = div()
                     .flex_grow(1.)
@@ -650,6 +650,7 @@ impl IntoElement for Page {
             false => PageHeader {
                 id: id.clone(),
                 title: self.title,
+                still_read: self.still_read,
                 opens: self.opens,
                 state: match (self.mark, self.caption) {
                     (Some(mark), caption) => Some(
@@ -730,6 +731,17 @@ fn titled(
         .focusable()
         .on_click(press);
     super::heading_holding(key, button, 1, theme).min_w_0()
+}
+
+fn title_to_come(id: &ElementId, title: SharedString, role: Type, theme: &Theme) -> Stateful<Div> {
+    let name = placeholder::TITLE * NAME;
+    let shape = placeholder::line(role, name, theme.surface_raised);
+    let shape = shape.id("shape").motion(super::pulses());
+    super::heading_holding(page_part_key(id, "heading"), shape, 1, theme)
+        .min_w_0()
+        .aria_label(title)
+        .aria_busy(true)
+        .motion(super::shows_if_it_lasts())
 }
 
 fn shrinking(
@@ -826,6 +838,7 @@ pub fn page_header(
     PageHeader {
         id: id.into(),
         title: title.into(),
+        still_read: false,
         opens: None,
         state: None,
         lead: Vec::new(),
@@ -839,6 +852,7 @@ pub fn page_header(
 pub struct PageHeader {
     id: ElementId,
     title: SharedString,
+    still_read: bool,
     opens: Option<Opens>,
     state: Option<AnyElement>,
     lead: Vec<AnyElement>,
@@ -869,6 +883,10 @@ impl PageHeader {
         self.lead.push(control);
         self
     }
+    pub fn still_read(mut self) -> Self {
+        self.still_read = true;
+        self
+    }
     pub fn state(mut self, state: impl IntoElement) -> Self {
         self.state = Some(state.into_any_element());
         self
@@ -882,6 +900,7 @@ impl PageHeader {
 impl gpui::prelude::FluentBuilder for PageHeader {}
 
 const TITLE_BAR: Rems = rem(50.);
+const NAME: f32 = 0.7;
 const STATE_SHARE: f32 = 0.5;
 
 impl IntoElement for PageHeader {
@@ -904,6 +923,10 @@ impl IntoElement for PageHeader {
                 .ml_auto()
                 .children(self.actions)
         });
+        let title = match self.still_read {
+            true => title_to_come(&id, self.title, ladder.title, &theme),
+            false => titled(&id, self.title, self.opens, &ladder, &theme).text_type(ladder.title),
+        };
         let title_row = div()
             .id(page_part_key(&id, "title"))
             .min_h(TITLE_BAR)
@@ -914,7 +937,7 @@ impl IntoElement for PageHeader {
             .px(space::BLOCK)
             .py(space::MD)
             .children(self.lead)
-            .child(titled(&id, self.title, self.opens, &ladder, &theme).text_type(ladder.title))
+            .child(title)
             .children(state)
             .children(actions);
         div()

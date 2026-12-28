@@ -253,14 +253,14 @@ fn compared(view: &Pages, version: &Version, k: &Kit) -> Option<AnyElement> {
     if let Some(refusal) = history.compared.failed() {
         return unread(Some(refusal), k).map(Div::into_any_element);
     }
-    let id = format!("pages-version-{}-compared", version.n);
-    let line = |said: String| design::quiet(said, &k.theme).id(ElementId::Name(id.into()));
+    let id = ElementId::Name(format!("pages-version-{}-compared", version.n).into());
     let is_edited = history.may_be_edited_since(version);
     let Some((changed, is_edited)) = history.compared.ready().zip(is_edited) else {
-        let reading = design::reading(line(words::reading_since(version.n)), &k.theme);
+        let reading = design::reading(id, words::reading_since(version.n), &k.theme);
         return Some(reading.into_any_element());
     };
-    let said = line(words::found_since(version.n, changed.len(), is_edited));
+    let said = words::found_since(version.n, changed.len(), is_edited);
+    let said = design::quiet(said, &k.theme).id(id);
     let said = said.whitespace_normal().role(Role::Status);
     Some(
         said.aria_live(view::accesskit::Live::Polite)

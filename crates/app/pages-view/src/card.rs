@@ -129,8 +129,13 @@ impl Pages {
 
     fn not_here(&self, cx: Cx, k: &Kit) -> AnyElement {
         match self.unopened() {
-            None => design::waiting("pages-card-reading", words::READING_PAGE, &k.theme)
-                .into_any_element(),
+            None => {
+                let (ladder, theme) = (&k.ladder, &k.theme);
+                let words = words::READING_PAGE;
+                let page = design::coming("pages-card-reading", words, ladder, theme);
+                let page = page.inset().said(design::placeholder::ROWS);
+                page.build().into_any_element()
+            }
             Some(Unopened::Gone) => design::quiet(words::GONE, &k.theme).into_any_element(),
             Some(Unopened::Refused(why)) => unread::refused(why, cx, k).into_any_element(),
         }

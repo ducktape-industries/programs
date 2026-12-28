@@ -307,30 +307,26 @@ impl Sketches {
         if unopened & (nothing_drawn | !self.editor.lens.is_set()) {
             let board = &self.editor.board;
             let is_refused = board.failed().is_some();
-            let name = if board.is_missing() {
-                said::NOT_FOUND
-            } else {
-                board.failed().unwrap_or("Opening drawing")
+            let refusal = match board.is_missing() {
+                true => Some(said::NOT_FOUND),
+                false => board.failed(),
             };
-            let opening = !board.is_missing() && !is_refused;
-            let said = div().id("opening").child(name.to_owned());
-            let said = match opening {
-                true => design::spinner_after(said, &k.t),
-                false => said,
+            let Some(why) = refusal else {
+                let opening = design::reading("opening", "Opening drawing", &k.t);
+                let middle = div().id("unopened").size_full().flex();
+                let middle = middle.items_center().justify_center();
+                return root.child(sheet(middle.child(opening)));
             };
             let mut empty = column()
                 .id("unopened")
                 .size_full()
                 .p(space::BLOCK)
-                .child(said);
+                .child(why.to_owned());
             if is_refused {
                 empty = empty.child(k.retry(Unread::Board, cx));
             }
-            if !opening {
-                empty = empty
-                    .child(k.button("list", MY_BOARDS, true, cx, |v, cx| v.show_my_boards(cx)));
-            }
-            return root.child(sheet(empty));
+            let boards = k.button("list", MY_BOARDS, true, cx, |v, cx| v.show_my_boards(cx));
+            return root.child(sheet(empty.child(boards)));
         }
         let readonly = !self.editable();
         let e = &self.editor;

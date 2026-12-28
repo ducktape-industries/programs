@@ -200,9 +200,9 @@ fn over_the_list(view: &Pages, cx: Cx) -> Nav {
 
 fn unread(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let nav = over_the_list(view, cx);
-    let (title, says_it_reads) = super::unread::title(view);
+    let (title, is_still_read) = super::unread::title(view);
     let page = design::page("pages-page", title, nav, &k.ladder, &k.theme);
-    let page = match says_it_reads {
+    let page = match is_still_read {
         true => page.still_read(),
         false => page,
     };

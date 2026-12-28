@@ -55,7 +55,12 @@ pub(super) fn block(
                 | Loadable::Loading(_)
                 | Loadable::Ready(Some(_))
                 | Loadable::Reloading(Some(_), _),
-            ) => waiting("explorer-block-loading", words::READING_BLOCK, theme),
+            ) => page_to_come(
+                "explorer-block-loading",
+                words::READING_BLOCK,
+                theme,
+                ladder,
+            ),
         };
     };
     let look = (&design::POINTER, theme);

@@ -72,8 +72,9 @@ pub(crate) fn list(
     if shown.is_empty() {
         let loading = desk.saved.ready().is_none();
         let empty = match loading {
-            true => design::waiting("desk-saved-loading", words::LOADING_SAVED, theme)
-                .p(design::space::BLOCK)
+            true => design::coming("desk-saved-loading", words::LOADING_SAVED, ladder, theme)
+                .rows(design::Lead::Face, design::placeholder::PAGE)
+                .build()
                 .into_any_element(),
             false => design::empty_state(
                 "desk-saved-empty",

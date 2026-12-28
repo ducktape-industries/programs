@@ -194,9 +194,10 @@ pub(super) fn render(
         }
         if offered.ready().is_none() {
             let reading = words::READING_KINDS;
-            let waiting = design::waiting("nodes-storage-kinds", reading, theme);
+            let kinds = design::coming("nodes-storage-kinds", reading, ladder, theme).inset();
+            let kinds = kinds.names(design::Lead::Nothing, design::placeholder::ROWS);
             let cancel = cancel_alone(ladder, theme, cx).motion(design::shows_if_it_lasts());
-            return section.child(waiting).child(cancel);
+            return section.child(kinds.build()).child(cancel);
         }
         if view.kinds().is_empty() {
             let none = words::NO_KIND.to_owned();
@@ -225,7 +226,7 @@ pub(super) fn render(
     };
     let trying = draft
         .busy()
-        .then(|| design::waiting("nodes-storage-trying", step, theme));
+        .then(|| design::under_way("nodes-storage-trying", step, theme));
     section
         .child(
             div()

@@ -103,11 +103,13 @@ pub(crate) fn unlisted(view: &Pages, id: &str, mine: bool, k: &Kit) -> Stateful<
     let level = view.places.level(LevelAt::of(mine, None));
     let is_read = level.map_or(mine, |level| !level.is_loading());
     let named = |part: &str| ElementId::Name(format!("{id}-{part}").into());
-    let line = match is_read {
-        true => design::quiet(words::NONE_YET, &k.theme).id(named("none")),
-        false => design::waiting(named("reading"), words::READING_PAGES, &k.theme),
-    };
-    line.px(space::BLOCK)
+    if is_read {
+        let none = design::quiet(words::NONE_YET, &k.theme).id(named("none"));
+        return none.px(space::BLOCK);
+    }
+    let pages = design::coming(named("reading"), words::READING_PAGES, &k.ladder, &k.theme);
+    let pages = pages.names(design::Lead::Icon, design::placeholder::PAGE);
+    pages.build()
 }
 
 pub(crate) fn hits(view: &Pages, id: String, mine: bool, cx: Cx, k: &Kit) -> AnyElement {
@@ -116,7 +118,10 @@ pub(crate) fn hits(view: &Pages, id: String, mine: bool, cx: Cx, k: &Kit) -> Any
     let quiet = |said: String| design::quiet(said, &theme).px(space::BLOCK);
     let searching = || {
         let id = ElementId::Name(format!("{id}-reading").into());
-        design::waiting(id, words::SEARCHING, &theme).px(space::BLOCK)
+        let found = design::coming(id, words::SEARCHING, &k.ladder, &theme);
+        found
+            .rows(design::Lead::Icon, design::placeholder::ROWS)
+            .build()
     };
     let reads_on =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.more_hits(mine, cx));

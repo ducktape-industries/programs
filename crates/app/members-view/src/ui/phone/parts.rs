@@ -1,5 +1,5 @@
 //! What the roster and the member page draw the same way: the names a row and its page share, the
-//! mark after the reader's own name, and the quiet and waiting lines.
+//! mark after the reader's own name, and the quiet line.
 use view::Div;
 use view::design::{Ladder, space};
 use view::prelude::*;
@@ -36,17 +36,5 @@ pub(super) fn quiet(
         .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(text.into())
-        .into_any_element()
-}
-
-pub(super) fn waiting(
-    id: &'static str,
-    text: &'static str,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> AnyElement {
-    view::design::waiting(id, text, theme)
-        .p(space::BLOCK)
-        .text_type(ladder.secondary)
         .into_any_element()
 }

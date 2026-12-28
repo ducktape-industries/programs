@@ -361,7 +361,7 @@ fn the_last_accounts_secrets_are_gone_before_the_next_ones_are_read() {
     cx.host().never::<Asked<secrets::Secrets>>();
     seat(&mut cx, CHIEF);
     assert!(!cx.has_text("github"), "{:?}", cx.texts());
-    assert!(cx.has_text(words::READING));
+    assert!(cx.is_reading(words::READING));
 }
 
 #[test]
@@ -798,7 +798,7 @@ fn a_secret_is_drawn_once_with_where_its_value_stands() {
             false => Some(answer(query)),
         });
     let mut cx = opened(cx, "secret/15/github");
-    assert!(cx.has_text(words::READING), "{:?}", cx.texts());
+    assert!(cx.is_reading(words::READING), "{:?}", cx.texts());
     assert!(cx.find("secret-put-new").is_none(), "{:?}", cx.texts());
     cx.host().handle::<Asked<secrets::Secrets>>(answer);
     cx.host().answer_held::<Asked<secrets::Secrets>>();

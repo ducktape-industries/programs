@@ -764,7 +764,7 @@ fn the_people_to_invite_who_did_not_come_say_why_and_are_asked_for_again() {
     line.cx.host().never::<Ask<identity::Identity>>();
     line.cx.simulate_click("huddle-invite");
     line.cx.run_until_parked();
-    assert!(line.cx.has_text(crate::words::LISTING_PEOPLE));
+    assert!(line.cx.is_reading(crate::words::LISTING_PEOPLE));
     line.cx
         .host()
         .refuse::<Ask<identity::Identity>>("unavailable", "no node answered");

@@ -243,9 +243,7 @@ fn itself(
         (Some(_), _, None) => (words::size(file.size), theme.muted, false),
         (None, Some(Unread::Absent), _) => (words::FILE_MISSING.to_owned(), theme.danger, false),
         (None, None, _) if is_on_its_way(file) => (words::size(file.size), theme.muted, false),
-        (None, None | Some(Unread::Reading), _) => {
-            (words::FILE_READING.to_owned(), theme.muted, true)
-        }
+        (None, None | Some(Unread::Reading), _) => (words::size(file.size), theme.muted, true),
     };
     let sound = chat.host_plays_voices && preview == view::file_preview::Preview::Sound;
     let lead = match (video, sound) {

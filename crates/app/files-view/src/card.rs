@@ -6,7 +6,7 @@ use view::prelude::*;
 use view::{Linked, fitted};
 
 use crate::state::{Note, Route};
-use crate::ui::{self, phone};
+use crate::ui::{self, phone, to_come};
 use crate::{Cx, Files, Kit, actions, words};
 
 impl Files {
@@ -76,7 +76,7 @@ impl Files {
         }
         self.linked_in_the_card()?;
         let reading =
-            || design::waiting("files-card-reading", words::READING, &k.theme).into_any_element();
+            || to_come::few_lines("files-card-reading", words::READING, k).into_any_element();
         let shown = match self.page().clone() {
             Route::File(path) => self.file_card(&path, cx, k),
             Route::Folder(path) => {
@@ -116,10 +116,8 @@ impl Files {
         let Some(file) = self.file_at(path) else {
             return match self.file_shown().failed() {
                 Some(refusal) => to_the_sides(vec![ui::refused("files-file", refusal, cx, k)]),
-                None => {
-                    let reading = words::READING_FILE;
-                    design::waiting("files-file-reading", reading, &k.theme).into_any_element()
-                }
+                None => to_come::few_lines("files-file-reading", words::READING_FILE, k)
+                    .into_any_element(),
             };
         };
         let Some(entry) = file.file() else {

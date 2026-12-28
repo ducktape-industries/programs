@@ -360,13 +360,13 @@ fn an_operation_that_carries_nothing_has_no_part_of_its_own() {
 fn an_operation_not_described_yet_says_it_is_being_read() {
     for cx in transaction_pages(|cx| cx.host().never::<ProgramDescribe>()) {
         let texts = cx.texts();
-        assert!(cx.has_text("Reading the operation"), "{texts:?}");
+        assert!(cx.is_reading("Reading the operation"), "{texts:?}");
         assert!(cx.find("explorer-operation").is_none(), "{texts:?}");
     }
 }
 
 #[test]
-fn a_programs_list_still_read_shows_one_row_being_read_and_not_a_screenful() {
+fn a_programs_list_still_read_shows_a_page_of_rows_to_come() {
     let never = |cx: &TestAppContext| cx.host().never::<ChainTxs>();
     let mut cx = TestAppContext::new();
     node(&mut cx, Rc::new(RefCell::new(12)));
@@ -381,8 +381,9 @@ fn a_programs_list_still_read_shows_one_row_being_read_and_not_a_screenful() {
             let row = format!("explorer-tx-reading-{index}");
             cx.find(&row).is_some()
         };
-        let reading: Vec<usize> = (0..100).filter(is_reading).collect();
-        assert_eq!(reading, [0], "{:?}", cx.texts());
+        let reading = (0..100).filter(is_reading).count();
+        let to_come = 2..=view::design::placeholder::PAGE;
+        assert!(to_come.contains(&reading), "{reading}: {:?}", cx.texts());
     }
 }
 

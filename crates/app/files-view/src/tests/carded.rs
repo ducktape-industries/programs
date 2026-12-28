@@ -211,7 +211,7 @@ fn a_path_named_before_anything_is_read_is_read_in_the_card_and_says_why_where_i
         holds_reads(&cx);
         cx.simulate_click("files-linked-retry");
         cx.run_until_parked();
-        assert_eq!(cx.texts(), [words::READING]);
+        assert!(cx.is_reading(words::READING), "{:?}", cx.texts());
         answers_held_reads(&mut cx, &net);
         assert_eq!(cx.texts(), [NOTES]);
     }

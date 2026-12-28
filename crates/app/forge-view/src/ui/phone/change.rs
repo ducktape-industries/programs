@@ -589,13 +589,9 @@ fn replies(
     };
     let Some(rows) = rows.filter(known) else {
         return vec![
-            parts::waiting(
-                id("forge-conversation-loading"),
-                words::READING_CONVERSATION,
-                ladder,
-                theme,
-            )
-            .into_any_element(),
+            (forge.talk_to_come())
+                .drawn(id("forge-conversation-loading"), ladder, theme)
+                .into_any_element(),
         ];
     };
     let earlier = forge.talk_lines().and_then(|lines| {
@@ -664,7 +660,7 @@ fn merge_gate(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Option<AnyElemen
     let strip =
         |said: String| parts::notice(id("forge-merge-block"), said, Tone::Warning, ladder, theme);
     if forge.merge_standing().is_none() {
-        let said = words::COMPARING_ENDPOINTS;
+        let said = words::COMPARING_ENDPOINTS.said;
         let asking = strip(said.to_owned()).child(design::spinner("comparing", said, theme));
         return Some(asking.into_any_element());
     }
@@ -786,7 +782,9 @@ fn files(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
     let Some(query) = forge.diff_query() else {
         let comparing = || {
             let key = id("forge-files-comparing");
-            parts::waiting(key, words::COMPARING_ENDPOINTS, ladder, theme).into_any_element()
+            words::COMPARING_ENDPOINTS
+                .drawn(key, ladder, theme)
+                .into_any_element()
         };
         let stands = uncompared(forge, cx, (ladder, theme)).unwrap_or_else(comparing);
         return column.child(stands).into_any_element();
@@ -1090,8 +1088,7 @@ fn merge_status(
             .collect();
     }
     let comparison = forge.compare();
-    let is_comparing = forge.is_comparing();
-    let word = words::mergeability(comparison, is_comparing);
+    let word = words::mergeability(comparison, forge.is_comparing());
     let distance = comparison.map(|comparison| {
         parts::key_value(
             "Distance",
@@ -1100,10 +1097,9 @@ fn merge_status(
             theme,
         )
     });
-    let said = div().id("mergeability").child(word);
-    let said = match is_comparing {
-        true => design::spinner_after(said, theme),
-        false => said,
+    let said = match word {
+        Some(word) => div().id("mergeability").child(word),
+        None => design::reading("mergeability", words::COMPARING, theme),
     };
     std::iter::once(parts::key_value("Mergeability", said, ladder, theme))
         .chain(distance)
@@ -1303,13 +1299,9 @@ fn checks(
         };
         match forge.stage(&query) {
             Stage::Loading => drawn.push(
-                parts::waiting(
-                    id(format!("forge-checks-{key}-loading")),
-                    words::READING_CHECKS,
-                    ladder,
-                    theme,
-                )
-                .into_any_element(),
+                words::READING_CHECKS
+                    .drawn(id(format!("forge-checks-{key}-loading")), ladder, theme)
+                    .into_any_element(),
             ),
             Stage::Failed(refusal) => {
                 let look = (ladder, theme);

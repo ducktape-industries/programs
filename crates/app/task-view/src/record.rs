@@ -16,7 +16,7 @@ use crate::measures::OpenedLook;
 use crate::read::steps_page;
 use crate::rows::{self, Entry, Tone};
 use crate::told::{Told, read_all};
-use crate::ui::reading_line;
+use crate::ui::READING;
 use crate::words::{on_one_line, when_at};
 
 const RECORD: &str = "record";
@@ -202,7 +202,9 @@ fn end(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Option<Div> 
         return Some(div().child(refused));
     }
     let Some(steps) = steps.filter(|steps| !steps.is_loading()) else {
-        return Some(div().child(reading_line("task-record-reading", theme)));
+        let steps = design::coming("task-record-reading", READING, ladder, theme);
+        let steps = steps.names(design::Lead::Nothing, design::placeholder::ROWS);
+        return Some(div().child(steps.build()));
     };
     let more = facts::more(
         steps.further(),

@@ -41,12 +41,11 @@ fn computers<'a>(core: &'a Core, place: &Place) -> &'a [Computer] {
     }
 }
 
-pub fn state(on: On, place: &Place) -> (String, Tone) {
-    let word = |word: &str| (word.to_owned(), Tone::Quiet);
+pub fn state(on: On, place: &Place) -> Option<(String, Tone)> {
     match (on.view.core.ready(), on.view.core.unread()) {
-        (Some(core), _) => core.state(computers(core, place)),
-        (None, Some(_)) => word("Not read"),
-        (None, None) => word("Reading"),
+        (Some(core), _) => Some(core.state(computers(core, place))),
+        (None, Some(_)) => Some(("Not read".to_owned(), Tone::Quiet)),
+        (None, None) => None,
     }
 }
 

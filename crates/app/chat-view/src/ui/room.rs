@@ -439,8 +439,10 @@ pub(crate) fn search_results(
     ladder: &Ladder,
 ) -> impl IntoElement {
     let found = match &chat.search.hits {
-        Loadable::Idle | Loadable::Loading(_) => vec![searching(theme)],
-        Loadable::Reloading(hits, _) if hits.rows.is_empty() => vec![searching(theme)],
+        Loadable::Idle | Loadable::Loading(_) => vec![searching(false, theme, ladder)],
+        Loadable::Reloading(hits, _) if hits.rows.is_empty() => {
+            vec![searching(false, theme, ladder)]
+        }
         Loadable::Failed(refusal) => {
             let retry = cx.listener(|chat, _: &ClickEvent, _window, cx| {
                 cx.notify();
@@ -480,8 +482,16 @@ pub(crate) fn search_results(
     searched(chat, results, theme)
 }
 
-pub(super) fn searching(theme: &Theme) -> AnyElement {
-    design::waiting("chat-search-waiting", words::SEARCHING, theme).into_any_element()
+pub(super) fn searching(fills: bool, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let found = design::coming("chat-search-waiting", words::SEARCHING, ladder, theme);
+    let found = match fills {
+        true => found,
+        false => found.inset(),
+    };
+    found
+        .rows(design::Lead::Face, design::placeholder::PAGE)
+        .build()
+        .into_any_element()
 }
 
 // The results as they stand; while a new search reads, a thin bar runs along their top.

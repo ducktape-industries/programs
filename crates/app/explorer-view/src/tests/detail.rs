@@ -313,7 +313,11 @@ fn a_page_opened_before_the_roster_asks_when_it_lands() {
     cx.run_until_parked();
     routes.send("program/chat".into());
     cx.run_until_parked();
-    assert!(cx.has_text("Reading the programs role"), "{:?}", cx.texts());
+    assert!(
+        cx.is_reading("Reading the programs role"),
+        "{:?}",
+        cx.texts()
+    );
     assert!(cx.host().requests::<BlobManifest>().is_empty());
     respond(&mut cx);
     cx.host().answer_held::<Query<Programs>>();

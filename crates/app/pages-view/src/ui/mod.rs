@@ -256,8 +256,12 @@ fn search_field(view: &Pages, cx: Cx, k: &Kit) -> Div {
 fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let Some(doc) = &view.doc else {
-        let (title, _) = unread::title(view);
-        return design::page_header("pages-head", title, &k.ladder, &theme).into_any_element();
+        let (title, is_still_read) = unread::title(view);
+        let header = design::page_header("pages-head", title, &k.ladder, &theme);
+        return match is_still_read {
+            true => header.still_read().into_any_element(),
+            false => header.into_any_element(),
+        };
     };
     let title = doc.called();
     let state = doc.saving.said().to_owned();
@@ -291,7 +295,7 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     });
     design::page_header("pages-head", title, &k.ladder, &theme)
         .state(match doc.saving {
-            Saving::Sending => design::waiting("pages-saving", state, &theme).into_any_element(),
+            Saving::Sending => design::under_way("pages-saving", state, &theme).into_any_element(),
             _ => design::quiet(state, &theme).into_any_element(),
         })
         .action(action(

@@ -994,7 +994,11 @@ fn a_code_link_whose_ref_is_gone_shows_its_reading_until_the_root_tells_where_it
         });
         follow(&mut cx, "project/blob/j-9/gone/src/lib.rs");
         assert!(cx.find("forge-page-landing").is_some());
-        assert!(cx.has_text(crate::words::READING_TREE), "{:?}", cx.texts());
+        assert!(
+            cx.is_reading(crate::words::READING_TREE.said),
+            "{:?}",
+            cx.texts()
+        );
         with_refs(&mut cx);
         cx.host().answer_held::<Ask>();
         cx.run_until_parked();

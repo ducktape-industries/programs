@@ -4,7 +4,7 @@
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::parts::{self, quiet, waiting};
+use super::parts::{self, quiet};
 use crate::ChannelInfo;
 use crate::members::{Line, Seatable};
 use crate::ui::Sides;
@@ -47,14 +47,11 @@ pub(super) fn screen(
             .into_any_element();
     }
     let (Some(info), true) = (chat.info(&room.id), chat.details.is_some()) else {
-        return page
-            .child(waiting(
-                "chat-details-loading",
-                says!("Reading the channel", "채널을 불러오는 중"),
-                theme,
-                ladder,
-            ))
-            .into_any_element();
+        let said = says!("Reading the channel", "채널을 불러오는 중");
+        let coming = design::coming("chat-details-loading", said, ladder, theme);
+        let coming = coming.head(design::Lead::Nothing);
+        let coming = coming.names(design::Lead::Face, design::placeholder::PAGE);
+        return page.child(coming.build()).into_any_element();
     };
     let seats = chat.details.as_ref().and_then(|it| it.seats.as_ref());
     let body = seats.map(|seats| {
@@ -90,15 +87,23 @@ fn details_line(
         return div().into_any_element();
     };
     let dm = chat_contract::is_direct(&room.id);
-    let reading =
-        |id: &'static str, said: view::Words| waiting(id, said, theme, ladder).into_any_element();
+    let coming = |id: &'static str, said: view::Words| design::coming(id, said, ladder, theme);
     if !crate::ui::notices::stand_still(chat, dm) {
         return match seats.line(index) {
-            Line::Head => reading("chat-details-reading", words::READING_DETAILS),
+            Line::Head => coming("chat-details-reading", words::READING_DETAILS)
+                .head(design::Lead::Nothing)
+                .names(design::Lead::Icon, design::placeholder::ROWS)
+                .build()
+                .into_any_element(),
             _ => div().into_any_element(),
         };
     }
-    let reading_members = || reading("chat-details-members-loading", words::READING_MEMBERS);
+    let reading_members = || {
+        coming("chat-details-members-loading", words::READING_MEMBERS)
+            .names(design::Lead::Face, design::placeholder::ROWS)
+            .build()
+            .into_any_element()
+    };
     match seats.line(index) {
         Line::Head => details_head(chat, room, info, cx, theme, ladder),
         Line::Foot => details_foot(chat, room, info, cx, theme, ladder),
@@ -107,7 +112,10 @@ fn details_line(
             true => member_row(chat, info, principal, cx, theme, ladder),
             false => div().into_any_element(),
         },
-        Line::More => reading_members(),
+        Line::More => design::reading("chat-details-more", words::READING_MEMBERS, theme)
+            .px(design::space::BLOCK)
+            .min_h(ladder.row)
+            .into_any_element(),
         Line::Nobody => match (seats.failed(), seats.is_loading()) {
             (Some(refusal), _) => crate::members::unread(refusal, cx, theme, ladder),
             (None, true) => reading_members(),

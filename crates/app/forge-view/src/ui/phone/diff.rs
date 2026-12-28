@@ -130,13 +130,13 @@ fn body(
     theme: &Theme,
 ) -> AnyElement {
     let Some(query) = forge.diff_query() else {
-        let said = match forge.change() {
+        let reads = match forge.change() {
             Some(_) => words::COMPARING_ENDPOINTS,
             None => words::READING_CHANGE,
         };
         let waiting = || {
             let key = id("forge-diff-waiting");
-            parts::waiting(key, said, ladder, theme).into_any_element()
+            reads.drawn(key, ladder, theme).into_any_element()
         };
         let stands = uncompared(forge, cx, (ladder, theme)).unwrap_or_else(waiting);
         return div().flex_1().child(stands).into_any_element();

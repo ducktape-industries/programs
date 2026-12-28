@@ -84,8 +84,11 @@ pub(crate) fn list(
             .into_any_element()
     };
     if chat.channels.ready().is_none() {
-        return design::waiting("chat-browse-loading", words::LOADING_CHANNELS, theme)
-            .p(design::space::XXS)
+        let loading = words::LOADING_CHANNELS;
+        return design::coming("chat-browse-loading", loading, ladder, theme)
+            .inset()
+            .rows(design::Lead::Nothing, design::placeholder::PAGE)
+            .build()
             .into_any_element();
     }
     let rows = chat.browsed();

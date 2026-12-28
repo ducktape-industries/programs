@@ -178,7 +178,7 @@ fn a_thread_opened_from_its_message_shows_it_at_once_and_its_replies_under_it_on
         let given = handed(&talk, &Address::of(a_page()));
         let (mut cx, _view) = reading_thread_1(&talk, given, route_first);
         assert!(cx.has_text("hello"), "{:?}", cx.texts());
-        assert!(cx.has_text("Reading replies"), "{:?}", cx.texts());
+        assert!(cx.is_reading("Reading replies"), "{:?}", cx.texts());
         assert!(cx.find("chat-replies-loading").is_none());
         let answering = talk.clone();
         answers_what_it_held(&mut cx, move |query| Ok(answering.answer(query)));
@@ -245,7 +245,7 @@ fn a_thread_opened_from_a_message_with_no_replies_says_so_at_once() {
     let (cx, _view) = reading_thread_1(&talk, given, true);
     assert!(cx.has_text("hello"));
     assert!(cx.has_text(&words::NO_REPLIES), "{:?}", cx.texts());
-    assert!(!cx.has_text("Reading replies"));
+    assert!(!cx.is_reading("Reading replies"));
 }
 
 #[test]
@@ -261,7 +261,7 @@ fn a_thread_that_could_not_be_read_says_so_and_shows_nothing_as_read() {
         query => Ok(answering.answer(query)),
     });
     assert!(!cx.has_text("hello"), "{:?}", cx.texts());
-    assert!(!cx.has_text("Reading replies"));
+    assert!(!cx.is_reading("Reading replies"));
     let texts = cx.texts();
     let is_offered_again = texts.iter().any(|text| text.contains("no node answered"));
     assert!(is_offered_again, "{texts:?}");

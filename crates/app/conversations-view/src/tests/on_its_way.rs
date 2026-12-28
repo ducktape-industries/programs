@@ -28,6 +28,10 @@ fn pictures(cx: &TestAppContext, place: &str) -> Vec<u64> {
     found
 }
 
+fn turns_in(node: &Node) -> bool {
+    node.key() == Some("spinner") || node.children().iter().any(turns_in)
+}
+
 fn opened_on(touch: bool) -> (TestAppContext, Entity<Conversation>, Talk) {
     let (mut cx, view, talk) = open_on(Talk::new(), reads_the_device);
     if touch {
@@ -115,7 +119,7 @@ fn a_file_that_is_no_picture_stands_as_its_card_from_the_press_to_send() {
         for is_up in [false, true] {
             assert!(cx.find(&card).is_some(), "up: {is_up}");
             assert!(cx.has_text("notes.pdf"), "{:?}", cx.texts());
-            assert!(!cx.has_text(&crate::words::FILE_READING));
+            assert!(!turns_in(cx.node(&card)), "nothing is read: up {is_up}");
             if !is_up {
                 goes_up(&mut cx);
             }

@@ -12,9 +12,10 @@ use view::methods::{FrameAnswer, FrameAnswering};
 use view::prelude::*;
 
 use crate::Tasks;
+use crate::measures::OpenedLook;
 use crate::read::is_left_out_of_the_flow;
 use crate::story::{self, Page};
-use crate::ui::reading_line;
+use crate::ui::READING;
 
 /// The message a route names, until the conversation says it is there.
 pub(crate) enum Landing {
@@ -239,12 +240,14 @@ pub(crate) fn message(view: &Tasks, seq: u64, cx: &mut Context<Tasks>) -> Option
 pub(crate) fn frame(
     view: &Tasks,
     keeps: f32,
-    theme: &Theme,
+    look: &OpenedLook,
     cx: &mut Context<Tasks>,
 ) -> AnyElement {
     let given = with_its_rows(view);
     let Some(frame) = embedded(view, view.landing_at(), &given, cx) else {
-        return reading_line("task-talk-reading", theme).into_any_element();
+        let talk = design::coming("task-talk-reading", READING, &look.ladder, &look.theme);
+        let talk = talk.rows(design::Lead::Face, design::placeholder::PAGE);
+        return talk.build().into_any_element();
     };
     let frame = frame.shares_layer().flex_1();
     fitted(frame, move |size, style| style.min_h(size.height * keeps)).into_any_element()

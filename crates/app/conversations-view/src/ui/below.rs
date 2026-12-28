@@ -343,21 +343,10 @@ fn body(
     }
     let reads_replies = thread_state.replies.is_loading() && !thread_state.has_no_replies();
     if reads_replies {
-        let loading = div()
-            .px(design::space::BLOCK)
-            .py(design::space::SM)
-            .text_size(design::text::SECONDARY)
-            .text_color(theme.muted)
-            .flex()
-            .items_center()
-            .gap(design::space::XS)
-            .child(says!("Reading replies", "답글을 불러오는 중"))
-            .child(view::design::spinner(
-                "replies-spinner",
-                says!("Reading replies", "답글을 불러오는 중"),
-                theme,
-            ));
-        body.push(loading.into_any_element());
+        let replies = words::READING_REPLIES;
+        let replies = design::coming("chat-replies-reading", replies, ladder, theme);
+        let replies = replies.rows(design::Lead::Face, design::placeholder::ROWS);
+        body.push(replies.build().into_any_element());
     }
     if chat.inline {
         return body;

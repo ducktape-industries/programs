@@ -182,9 +182,9 @@ fn unlisted(
 ) -> AnyElement {
     let page = design::page("apps-page", TITLE, Nav::Child, ladder, theme);
     let Loadable::Failed(refusal) = &*view.roster else {
-        let reading = design::waiting("apps-reading", "Reading", theme);
-        let reading = div().p(design::space::BLOCK).child(reading);
-        return page.child(reading).into_any_element();
+        let apps = design::coming("apps-reading", "Reading what runs here", ladder, theme);
+        let apps = apps.rows(design::Lead::Icon, design::placeholder::PAGE);
+        return page.child(apps.build()).into_any_element();
     };
     let retry = cx.listener(|view: &mut Software, _: &ClickEvent, _, cx| view.read_again(cx));
     let words = design::sentence(refusal);

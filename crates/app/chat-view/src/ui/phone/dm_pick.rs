@@ -67,7 +67,10 @@ fn choices_list(
         return div().children(refused).into_any_element();
     }
     if chat.people.is_loading() {
-        return super::parts::waiting("chat-dm-pick-loading", words::LOADING_PEOPLE, theme, ladder)
+        let loading = words::LOADING_PEOPLE;
+        return design::coming("chat-dm-pick-loading", loading, ladder, theme)
+            .names(design::Lead::Face, design::placeholder::PAGE)
+            .build()
             .into_any_element();
     }
     if choices.is_empty() {

@@ -293,15 +293,15 @@ pub(crate) fn no_transactions_in(blocks: u64) -> String {
 
 pub(crate) const TO_TRANSACTIONS: &str = "Transactions";
 
-pub(crate) fn transactions_read(read: u64, ended: bool, blocks: u64) -> String {
+pub(crate) fn transactions_read(read: u64, ended: bool, blocks: u64) -> Option<String> {
     match (ended, read) {
-        (true, _) => transactions_in(read, blocks),
-        (false, 0) => READING_TXS.into(),
-        (false, _) => format!(
+        (true, _) => Some(transactions_in(read, blocks)),
+        (false, 0) => None,
+        (false, _) => Some(format!(
             "{} and more in {}",
             plural(read, "transaction", "transactions"),
             last_blocks(blocks)
-        ),
+        )),
     }
 }
 

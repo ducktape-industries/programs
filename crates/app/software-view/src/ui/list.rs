@@ -4,7 +4,7 @@ use view::design::{Items, Kind, Tone};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::unread::Part;
+use super::unread::{Part, READING};
 use super::words::{NONE_MATCH, NOT_ALLOWED, OFFERS_NOTHING, many, news, state};
 use super::{On, core, strong, to_network_settings, unread};
 use crate::core::Core;
@@ -168,20 +168,26 @@ fn row(
     let is_picked = chosen == Some(place);
     let On { ladder, theme, .. } = on;
     let name = super::title(Some(on.shelf), place);
-    let (caption, (state, tone)) = match place.app() {
+    let (caption, stands) = match place.app() {
         Some(app) => {
             let (word, tone) = state(on, app);
-            (app_caption(on, app), (word.to_owned(), tone))
+            (app_caption(on, app), Some((word.to_owned(), tone)))
         }
         None => (core::caption(on, place), core::state(on, place)),
     };
-    let says = match caption.is_empty() {
-        true => state.clone(),
-        false => format!("{state}. {caption}"),
-    };
     let key = key(place);
     let id = ElementId::Name(format!("state-of-{key}").into());
-    let status = word(on, id, state, tone);
+    let (state, status) = match stands {
+        Some((state, tone)) => (state.clone(), word(on, id, state, tone)),
+        None => {
+            let reading = design::reading(id, READING, theme);
+            (READING.to_owned(), reading.flex_none())
+        }
+    };
+    let says = match caption.is_empty() {
+        true => state,
+        false => format!("{state}. {caption}"),
+    };
     let says_more = !caption.is_empty();
     let caption = says_more.then(|| design::row_caption(caption, ladder, theme));
     let words = design::row_words(design::row_title(name.clone(), ladder, theme));

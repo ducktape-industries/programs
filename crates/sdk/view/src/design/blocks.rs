@@ -135,6 +135,10 @@ pub fn fact(
     theme: &Theme,
 ) -> Div {
     let label = div().text_color(theme.muted).child(label.into());
+    paired(label, value, ladder)
+}
+
+pub(super) fn paired(label: Div, value: impl IntoElement, ladder: &Ladder) -> Div {
     let line = div()
         .flex()
         .gap(space::MD)

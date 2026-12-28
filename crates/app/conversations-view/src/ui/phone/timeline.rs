@@ -4,7 +4,7 @@
 use view::list as gpui_list;
 use view::prelude::*;
 
-use super::parts::{self, HAIRLINE, quiet, waiting};
+use super::parts::{self, HAIRLINE, quiet};
 use super::{lifted, message};
 use crate::listing::{Listing, Stands, day_opened};
 use crate::message::ChatMessage;
@@ -129,7 +129,9 @@ fn drawn(
         )
         .children(listing.map(|listing| rows(chat, pane, listing, cx, theme, ladder)))
         .when(timeline && chat.older_loading(), |frame| {
-            let label = waiting("chat-load-older", words::LOADING_OLDER, theme, ladder)
+            let label = design::reading("chat-load-older", words::LOADING_OLDER, theme)
+                .p(design::space::SM)
+                .rounded_full()
                 .bg(theme.background);
             frame.child(
                 div()

@@ -31,11 +31,7 @@ pub(crate) fn quiet_line(text: &'static str, theme: &Theme) -> Div {
         .child(design::quiet(text, theme))
 }
 
-const READING: Words = Words::new("Reading", "불러오는 중");
-
-pub(crate) fn reading_line(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
-    design::reading(quiet_line(READING.said(), theme).id(id), theme)
-}
+pub(crate) const READING: Words = Words::new("Reading", "불러오는 중");
 
 pub(crate) fn count(read: usize, goes_on: bool) -> String {
     match goes_on {
@@ -304,12 +300,13 @@ fn state(view: &List, section: Section, look: &Look, cx: &mut Context<List>) -> 
         let refused = refused(&format!("tasks-{named}"), refusal, look, retry);
         return Some(refused.into_any_element());
     }
-    let theme = &look.theme;
     if is_being_read {
-        let reading = reading_line(format!("tasks-reading-{named}"), theme);
-        return Some(reading.into_any_element());
+        let id = format!("tasks-reading-{named}");
+        let tasks = design::coming(id, READING, &look.ladder, &look.theme);
+        let tasks = tasks.rows(design::Lead::Nothing, design::placeholder::ROWS);
+        return Some(tasks.build().into_any_element());
     }
-    holds_none.then(|| quiet_line(section.says_nothing(), theme).into_any_element())
+    holds_none.then(|| quiet_line(section.says_nothing(), &look.theme).into_any_element())
 }
 
 fn more(

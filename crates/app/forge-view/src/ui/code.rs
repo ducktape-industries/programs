@@ -17,6 +17,7 @@ use crate::state::is_narrow;
 use crate::tree::{Key, Row, Slot};
 use crate::turned::Turned;
 use crate::ui::components::{button, copied, empty_state, id, path_text};
+use crate::ui::to_come::Reading;
 use crate::ui::{beside, staged};
 use crate::words;
 use forge_contract::{BlobView, Content, EntryKind, Query, Reply};
@@ -57,7 +58,7 @@ fn file(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
 
 const INDENT_STEP: Rems = design::rem(14.);
 const GLYPH: Rems = design::rem(12.);
-const READING: (&str, &str) = ("forge-tree-list", words::READING_TREE);
+const READING: (&str, Reading) = ("forge-tree-list", words::READING_TREE);
 
 fn tree(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let column = tree_column(forge, theme);
@@ -324,7 +325,7 @@ pub(crate) fn absent(
 
 pub(crate) fn unresolved(
     forge: &Forge,
-    (element_id, said): (&str, &str),
+    (element_id, said): (&str, Reading),
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,

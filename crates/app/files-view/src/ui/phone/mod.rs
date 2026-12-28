@@ -17,7 +17,7 @@ use view::prelude::*;
 
 use crate::finding::Asked;
 use crate::state::{ROOT, Route, Sheet};
-use crate::ui::{COPIED_PATH, EDIT_IN_PAGES};
+use crate::ui::{COPIED_PATH, EDIT_IN_PAGES, to_come};
 use crate::{Cx, Files, Kit, words};
 
 pub(crate) mod file;
@@ -72,7 +72,7 @@ fn linked(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     let page = page("files-linked", title, view, cx, k);
     let body = match view.unopened() {
         Some(refusal) => refused("files-linked", refusal, cx, k),
-        None => waiting("files-linked-reading", words::READING, k),
+        None => to_come::linked(k),
     };
     let copied = path_to_copy(view, path, cx, k);
     let scroller = scroller("files-page").children(copied);

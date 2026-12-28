@@ -158,10 +158,11 @@ impl Quickchats {
             Listing::Nobody(nobody) => nobody
                 .screen("quickchat", "message-circle", words::YOURS, ladder, theme)
                 .into_any_element(),
-            Listing::Reading => div()
-                .p(design::space::BLOCK)
-                .child(design::waiting("quickchat-reading", words::READING, theme))
-                .into_any_element(),
+            Listing::Reading => {
+                let rows = design::coming("quickchat-reading", words::READING, ladder, theme);
+                let rows = rows.names(design::Lead::Nothing, design::placeholder::PAGE);
+                rows.build().into_any_element()
+            }
             Listing::Refused(why) => {
                 let retry = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| {
                     if let Some(listed) = view.listed.as_mut() {
@@ -210,13 +211,12 @@ impl Quickchats {
                                     })
                                     .into_any_element()
                             }
-                            None => div()
-                                .px(design::space::BLOCK)
-                                .child(design::reading(
-                                    design::quiet(words::READING, &theme).id("reading"),
-                                    &theme,
-                                ))
-                                .into_any_element(),
+                            None => {
+                                let id = "reading";
+                                let row = design::coming(id, words::READING, &ladder, &theme);
+                                let row = row.names(design::Lead::Nothing, 1);
+                                row.build().into_any_element()
+                            }
                         })
                         .collect::<Vec<_>>()
                 });
@@ -385,7 +385,10 @@ impl Quickchats {
             div().child(list.child(design::quiet(words, theme)))
         };
         let answering = match self.offered.listed() {
-            Listed::Reading => return says(list, words::READING.to_owned()),
+            Listed::Reading => {
+                let reading = design::reading("quickchat-agents-read", words::READING, theme);
+                return div().child(list.child(reading));
+            }
             Listed::Refused(refused) => return says(list, design::sentence(refused)),
             Listed::Agents(agents) => agents,
         };
@@ -535,7 +538,16 @@ impl Quickchats {
                 theme,
             )
             .into_any_element(),
-            _ => design::waiting("quickchat-reading", words::READING, theme).into_any_element(),
+            _ => {
+                let said = design::coming("quickchat-reading", words::READING, ladder, theme);
+                let said = match self.in_a_card {
+                    true => said
+                        .inset()
+                        .rows(design::Lead::Face, design::placeholder::ROWS),
+                    false => said.rows(design::Lead::Face, design::placeholder::PAGE),
+                };
+                said.build().into_any_element()
+            }
         }
     }
 

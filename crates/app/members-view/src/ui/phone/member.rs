@@ -13,7 +13,7 @@ use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use super::over_the_roster;
-use super::parts::{face_key, name_key, quiet, waiting, you};
+use super::parts::{face_key, name_key, quiet, you};
 use crate::activity::{Recent, Signed};
 use crate::member::{Member, Row, Stand};
 use crate::ui::{WORDS, key_to_copy};
@@ -87,10 +87,10 @@ fn coming(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let reads = words::READING_ACCOUNT;
+    let reads = crate::ui::account_to_come("members-loading", face, ladder, theme);
     div()
         .children(face.map(|face| head(view, (face, None), cx, ladder, theme)))
-        .child(waiting("members-loading", reads, ladder, theme))
+        .child(reads)
         .into_any_element()
 }
 
@@ -379,12 +379,12 @@ fn activity(
 ) -> Vec<AnyElement> {
     let head = design::section_head("members-activity", words::RECENT_ACTIVITY, ladder, theme);
     let body = match recent {
-        Loadable::Idle | Loadable::Loading(_) => vec![waiting(
-            "members-activity-loading",
-            words::READING_ACTIVITY,
-            ladder,
-            theme,
-        )],
+        Loadable::Idle | Loadable::Loading(_) => {
+            let id = "members-activity-loading";
+            let acts = design::coming(id, words::READING_ACTIVITY, ladder, theme);
+            let acts = acts.rows(design::Lead::Nothing, design::placeholder::ROWS);
+            vec![acts.build().into_any_element()]
+        }
         Loadable::Failed(refusal) => {
             let read = Member::read_activity;
             let refused = crate::again("members-activity", refusal, (member, read), ladder, theme);

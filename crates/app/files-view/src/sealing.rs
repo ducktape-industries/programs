@@ -942,9 +942,9 @@ pub(crate) fn boxed(
 ) -> Option<AnyElement> {
     let seal = view.folder_at(path)?.sealed.as_ref()?;
     if finds_its_key(view, path, seal) {
-        let reading = design::waiting("files-key-reading", words::READING_FOLDER, theme);
-        let reading = div().px(space::BLOCK).py(space::LG).child(reading);
-        return Some(reading.into_any_element());
+        let folder = design::coming("files-key-reading", words::READING_FOLDER, ladder, theme);
+        let folder = folder.names(design::Lead::Icon, design::placeholder::PAGE);
+        return Some(folder.build().into_any_element());
     }
     let card = card(view, path, seal)?;
     let kind = match seal.stands {
@@ -1089,10 +1089,10 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
             vec![design::quiet(design::sentence(refusal), theme).into_any_element()]
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            vec![
-                design::waiting("files-policies-reading", words::READING_POLICIES, theme)
-                    .into_any_element(),
-            ]
+            let id = "files-policies-reading";
+            let lists = design::coming(id, words::READING_POLICIES, ladder, theme).inset();
+            let lists = lists.names(design::Lead::Nothing, design::placeholder::ROWS);
+            vec![lists.build().into_any_element()]
         }
     };
     let picked = LAYOUTS.iter().position(|layout| *layout == form.layout);

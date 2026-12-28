@@ -372,9 +372,14 @@ fn a_transactions_program_opens_and_so_do_an_accounts_transactions_to_one() {
     cx.simulate_input("explorer-search", "ada");
     cx.simulate_submit("explorer-search");
     cx.run_until_parked();
+    cx.host().never::<ChainTxs>();
     cx.simulate_click("explorer-used-chat");
     cx.run_until_parked();
     assert_eq!(shown(), Route::Transactions(Some("chat".into())));
+    let said = cx.texts();
+    assert!(cx.is_reading("Reading transactions"), "{said:?}");
+    let says_none = |text: &String| text.starts_with("No transactions");
+    assert!(!said.iter().any(says_none), "{said:?}");
 }
 
 #[test]

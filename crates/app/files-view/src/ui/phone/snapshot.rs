@@ -23,7 +23,7 @@ pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement 
         },
         None => match view.snapshot.failed() {
             Some(refusal) => refused("files-snapshot", refusal, cx, k),
-            None => waiting("files-snapshot-reading", words::READING_SNAPSHOT, k),
+            None => to_come::snapshot(k),
         },
     };
     page("files-snapshot", title, view, cx, k)

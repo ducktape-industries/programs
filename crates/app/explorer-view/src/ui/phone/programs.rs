@@ -29,7 +29,12 @@ pub(super) fn programs(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         Loadable::Ready(network) | Loadable::Reloading(network, _) => network,
         Loadable::Failed(refusal) => return refused(&design::sentence(refusal), cx, k),
         Loadable::Idle | Loadable::Loading(_) => {
-            return super::parts::waiting("explorer-programs-loading", words::READING_ROLE, k);
+            return crate::ui::rows_to_come(
+                "explorer-programs-loading",
+                words::READING_ROLE,
+                &k.theme,
+                &k.ladder,
+            );
         }
     };
     let listed = if network.is_empty() {

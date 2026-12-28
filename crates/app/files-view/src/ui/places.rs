@@ -5,7 +5,7 @@ use view::{Div, Stateful};
 
 use super::*;
 use crate::menu::On;
-use crate::state::{HOME_GLYPH, Place};
+use crate::state::{HOME_GLYPH, NoHome, Place};
 
 const LATEST: usize = 5;
 
@@ -44,17 +44,15 @@ fn home(view: &Files, cx: Cx, k: &Kit) -> Stateful<Div> {
             place_menu(view, row, "home", &path, cx)
         }
         Err(why) => {
-            let row = row_look(
-                "files/place/home",
-                HOME_GLYPH,
-                words::HOME.into(),
-                words::no_home(&why),
-                k,
-            );
-            match why {
-                crate::state::NoHome::Asking => design::spinner_after(row, &k.theme),
-                _ => row,
-            }
+            let aside = match why {
+                NoHome::Asking => {
+                    let id = "files/place/home/reading";
+                    design::reading(id, words::FINDING_HOME, &k.theme).into_any_element()
+                }
+                _ => words::no_home(&why).into_any_element(),
+            };
+            let home = words::HOME.to_owned();
+            row_look("files/place/home", HOME_GLYPH, home, aside, k)
         }
     }
 }

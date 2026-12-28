@@ -170,7 +170,7 @@ fn shown(
 ) -> AnyElement {
     let file = &line.files[at];
     let key = line.tile(at);
-    let named = |status: AnyElement| {
+    let said = |status: String| {
         div()
             .w_full()
             .px(design::space::SM)
@@ -178,10 +178,9 @@ fn shown(
             .flex_col()
             .items_center()
             .child(div().max_w_full().truncate().child(file.name.clone()))
-            .child(status)
+            .child(div().child(status))
             .into_any_element()
     };
-    let said = |status: String| named(div().child(status).into_any_element());
     match stands {
         Tile::Video(poster) => {
             let video = (file.path.clone(), file.snapshot);
@@ -202,10 +201,7 @@ fn shown(
                 .child(played(ladder, theme))
                 .into_any_element()
         }
-        Tile::Opening => {
-            let opening = div().id("opening").child(words::OPENING);
-            named(design::spinner_after(opening, theme).into_any_element())
-        }
+        Tile::Opening => design::reading("opening", words::OPENING, theme).into_any_element(),
         Tile::Missing => said(words::FILE_MISSING.to_owned()),
         Tile::Failed => said(words::FILE_FAILED.to_owned()),
         Tile::NoPicture => said(words::size(file.size)),

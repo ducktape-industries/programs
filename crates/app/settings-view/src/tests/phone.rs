@@ -122,7 +122,7 @@ fn an_agents_account_has_the_agents_pane() {
 
 #[test]
 fn the_account_says_it_is_being_read() {
-    assert!(phone("loading").has_text("Reading your account"));
+    assert!(phone("loading").is_reading("Reading your account"));
 }
 
 #[test]

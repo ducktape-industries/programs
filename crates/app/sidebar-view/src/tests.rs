@@ -3236,6 +3236,9 @@ fn drawn_after(cx: &TestAppContext, earlier: &str, later: &str) -> bool {
         if let Node::Text(TextNode { content, .. }) = node {
             read.push(content.clone());
         }
+        let busy = node.interactivity().filter(|own| own.aria.busy);
+        let said = busy.and_then(|own| own.aria.label.as_ref());
+        read.extend(said.map(ToString::to_string));
         (node.children().iter()).for_each(|held| texts_and_filed_rooms(held, read));
     }
     let mut read = Vec::new();
@@ -4486,7 +4489,8 @@ fn direct_messages_is_headed_for_a_seated_reader_who_has_no_direct_room() {
         cx.find("head-direct").is_some(),
         "the head shows whether or not there is a room under it"
     );
-    assert!(!cx.has_text("Reading"), "no room is an answer, not a wait");
+    let waits = cx.find("held-end-Direct").is_some();
+    assert!(!waits, "no room is an answer, not a wait");
     tree.personal.borrow_mut().push("chat/dm-7-9".to_owned());
     tree.height.set(tree.height.get() + 1);
     node.moved();

@@ -25,7 +25,7 @@ pub(super) fn page(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds
             let retry = pressed(cx, |view, cx| view.read_open(cx));
             design::refused("thing", why, look.ladder, look.theme, retry).into_any_element()
         }
-        (None, None) => parts::reading(look),
+        (None, None) => parts::page_to_come(look),
     }
 }
 

@@ -250,13 +250,6 @@ pub(super) fn quiet(id: &'static str, text: impl Into<SharedString>, k: &Look) -
         .into_any_element()
 }
 
-pub(super) fn waiting(id: &'static str, text: &'static str, k: &Look) -> AnyElement {
-    design::waiting(id, text, &k.theme)
-        .text_type(k.ladder.secondary)
-        .p(space::BLOCK)
-        .into_any_element()
-}
-
 pub(super) fn empty(
     id: &'static str,
     icon: &str,
@@ -625,8 +618,13 @@ fn tx_row(id: String, k: &Look) -> Stateful<Div> {
 }
 
 fn reading_line(index: usize, k: &Look) -> Stateful<Div> {
-    let reading = design::waiting("reading", words::READING_TX, &k.theme);
-    tx_row(format!("explorer-tx-reading-{index}"), k).child(reading.text_type(k.ladder.body))
+    let fill = k.theme.surface_raised;
+    let title = design::placeholder::title_at(index);
+    let caption = design::placeholder::caption_at(index);
+    let words = design::row_words(design::placeholder::line(k.ladder.body, title, fill))
+        .child(design::placeholder::line(k.ladder.caption, caption, fill));
+    let shapes = design::placeholder::region("reading", words::READING_TX, words);
+    tx_row(format!("explorer-tx-reading-{index}"), k).child(shapes.flex_1())
 }
 
 fn line_name(program: &str) -> &str {

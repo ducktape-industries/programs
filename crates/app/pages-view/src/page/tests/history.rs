@@ -238,7 +238,7 @@ fn a_comparison_says_under_its_version_what_it_found_and_that_it_is_reading() {
             cx.host().never::<Asked>();
             cx.simulate_click("pages-version-1-since");
             cx.run_until_parked();
-            assert!(says(&cx, "Reading what changed since v1"), "{found}");
+            assert!(cx.is_reading("Reading what changed since v1"), "{found}");
             assert!(!says(&cx, found));
             let answer = move |query| match query {
                 Query::ChangedSince { .. } => Ok(changed_since(changed)),

@@ -1,14 +1,11 @@
 //! Every sentence, label and status word both designs show, once: the
 //! desktop's pages (`ui/`) and the phone's screens (`ui/phone/`) word
 //! things from here and never type a sentence the other also types.
-use std::sync::Arc;
-
 use files_contract::{DiffEntry, DiffKind, EntryRow, NodeRow, Principal, SnapshotRow};
-use view::Image;
 use view::accounts::Names;
 use view::design::{byte_size, date, grouped, plural};
 
-use crate::state::{NoHome, Note, Opened, PREVIEW, Place, ROOT, Seen, name_of, parent_of};
+use crate::state::{NoHome, Note, PREVIEW, Place, ROOT, Seen, name_of, parent_of};
 use crate::write::{ListChoice, Naming, Write};
 use view::file_preview::Preview;
 
@@ -273,13 +270,6 @@ pub fn entry_kind(entry: &EntryRow, seen: Seen) -> &'static str {
             &entry.node,
             view::file_preview::of_name(name_of(&entry.path)),
         ),
-    }
-}
-
-pub fn picture(file: &Opened) -> Result<&Arc<Image>, String> {
-    match file.picture() {
-        Some(picture) => Ok(picture),
-        None => Err(READING_PICTURE.to_owned()),
     }
 }
 

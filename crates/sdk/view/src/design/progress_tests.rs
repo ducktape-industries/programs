@@ -50,11 +50,28 @@ fn a_line_waiting_keeps_its_words_and_turns_the_circle_after_them() {
 }
 
 #[test]
-fn a_pane_waiting_is_a_status_whose_circle_follows_its_words() {
+fn a_small_read_is_the_circle_alone_and_says_what_is_read() {
     let theme = Theme::light();
-    let (line, _, _) = crate::testing::lower(|_: &mut Context<()>| {
-        waiting("reading", "Reading the canvases", &theme)
+    let (mark, _, _) = crate::testing::lower(|_: &mut Context<()>| {
+        reading("reading", "Reading the canvases", &theme)
     });
+    let said = mark.interactivity().expect("a status");
+    assert_eq!(said.role, Some(Role::Status));
+    assert_eq!(said.aria.value.as_deref(), Some("Reading the canvases"));
+    assert!(said.aria.busy);
+    let [circle] = mark.children() else {
+        panic!("words are drawn: {mark:?}")
+    };
+    assert_eq!(glyph(circle), format!("icons/{LOADING_CIRCLE}.svg"));
+    assert!(wire::audit(&mark).is_empty());
+}
+
+#[test]
+fn work_a_person_asked_for_says_its_words_and_the_circle_follows_them() {
+    let theme = Theme::light();
+    let (line, _, _) =
+        crate::testing::lower(|_: &mut Context<()>| under_way("uploading", "Uploading", &theme));
+    assert!(wire::audit(&line).is_empty());
     let children = line.children();
     assert!(matches!(&children[0], wire::Node::Text(_)));
     assert_eq!(glyph(&children[1]), format!("icons/{LOADING_CIRCLE}.svg"));

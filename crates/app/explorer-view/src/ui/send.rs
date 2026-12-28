@@ -101,10 +101,9 @@ fn said(view: &Explorer, sending: &Sending, cx: Cx, theme: &Theme) -> Option<Any
     };
     match &sending.read {
         Read::Empty => None,
-        Read::Reading => Some(
-            view::design::waiting("explorer-send-read", words::READING_OP, theme)
-                .into_any_element(),
-        ),
+        Read::Reading => {
+            Some(design::reading("explorer-send-read", words::READING_OP, theme).into_any_element())
+        }
         Read::Unread(why) => Some(quiet(why.clone(), theme.danger)),
         Read::Op { said, .. } => Some(described(view, said, cx, theme)),
     }

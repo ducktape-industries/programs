@@ -186,7 +186,7 @@ fn picked(form: &Form, k: &Kit) -> Option<Div> {
             ElementId::Name(format!("files/upload/{index}").into()),
             file_glyph(&file.name),
             file.name.clone(),
-            caption,
+            parts::caption(caption, k),
             k,
         )
     });

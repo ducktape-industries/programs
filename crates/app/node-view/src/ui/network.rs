@@ -26,8 +26,10 @@ pub(super) fn render(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Cont
     }
     let pane = div().id("nodes-network-pane").flex().flex_col();
     if !is_answered(&view.tip().status) {
-        let coming = design::waiting("nodes-network-loading", words::READING_STATUS, theme);
-        return div().child(pane.child(design::section(theme).child(coming)));
+        let id = "nodes-network-loading";
+        let network = design::coming(id, words::READING_STATUS, ladder, theme);
+        let network = network.head(design::Lead::Icon).facts(4);
+        return div().child(pane.child(network.build()));
     }
     let settings = settings(view, ladder, theme);
     if view.tip().status.failed().is_some() {
@@ -192,14 +194,14 @@ fn summed_up(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) 
                 design::plural(residents, "resident", "residents")
             ))
         }
-        None => design::figure(
-            "nodes-status-validators",
-            words::VALIDATORS,
-            words::NO_VALUE,
-            ladder,
-            theme,
-        )
-        .note(tip.unheard().map_or(words::READING_MEMBERS, words::unheard)),
+        None => {
+            let (id, none) = ("nodes-status-validators", words::NO_VALUE);
+            let figure = design::figure(id, words::VALIDATORS, none, ladder, theme);
+            match tip.unheard() {
+                Some(why) => figure.note(words::unheard(why)),
+                None => figure.note(words::READING_MEMBERS).waiting(),
+            }
+        }
     };
     let cells = vec![
         height.into_any_element(),
@@ -229,7 +231,7 @@ fn throughput(newest: &Blocks, ladder: &Ladder, theme: &Theme) -> design::Figure
     let Some(window) = newest.series() else {
         let unknown = figure(words::NO_VALUE.to_owned());
         return match newest.is_to_come() {
-            true => unknown.note(words::READING_HISTORY),
+            true => unknown.note(words::READING_HISTORY).waiting(),
             false => unknown,
         };
     };

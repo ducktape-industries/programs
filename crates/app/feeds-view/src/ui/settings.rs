@@ -16,7 +16,7 @@ const ADDRESS: &str = "feed-another-address";
 
 pub(super) fn page(view: &Feeds, feed: &Feed, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
     let Some(changing) = &view.open.changing else {
-        return parts::reading(look);
+        return parts::page_to_come(look);
     };
     if view.account.is_none() {
         let (title, hint) = (words::SIGNED_OUT, words::SIGNED_OUT_HINT);

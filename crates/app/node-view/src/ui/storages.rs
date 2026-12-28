@@ -185,11 +185,12 @@ fn stored(
             let retry = clicked(cx, |view, cx| view.read_storages(cx));
             Some(section.child(design::refused("nodes-storages", why, ladder, theme, retry)))
         }
-        Loadable::Idle | Loadable::Loading(_) => Some(section.child(design::waiting(
-            "nodes-storages-loading",
-            words::READING_STORAGES,
-            theme,
-        ))),
+        Loadable::Idle | Loadable::Loading(_) => {
+            let id = "nodes-storages-loading";
+            let kept = design::coming(id, words::READING_STORAGES, ladder, theme).inset();
+            let kept = kept.rows(design::Lead::Nothing, design::placeholder::ROWS);
+            Some(section.child(kept.build()))
+        }
     }
 }
 

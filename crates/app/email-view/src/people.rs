@@ -3,11 +3,11 @@
 use email_contract::{Mailbox, MailboxId};
 use identity_contract::Kind;
 use view::accounts::{Found, Principal};
-use view::design::{self, PickerList};
+use view::design::{self, PickerList, placeholder};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::ui::{Cx, Look, framed, icon_button, is_by_keys, quiet, reading, refused, verb};
+use crate::ui::{Cx, Look, coming, framed, icon_button, is_by_keys, quiet, refused, verb};
 use crate::{Email, words};
 
 const ADD: &str = "email-add-someone";
@@ -136,7 +136,7 @@ impl Email {
 
 pub(crate) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
     let Some(at) = view.at() else {
-        return reading("email-people-reading", look);
+        return div().into_any_element();
     };
     let Look { ladder, theme, .. } = look;
     let head =
@@ -303,7 +303,8 @@ pub(crate) fn add_pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         return unread.into_any_element();
     }
     let Some(domains) = view.domains.ready() else {
-        return reading("email-domains-reading", look);
+        let page = coming("email-domains-reading", look).said(placeholder::ROWS);
+        return page.build().into_any_element();
     };
     let head =
         (!look.alone).then(|| design::heading("email-add-address", words::ADD_ADDRESS, 1, theme));

@@ -109,9 +109,7 @@ fn listed(
             .into_any_element();
     }
     if hits.is_loading() {
-        return design::waiting("files-found-reading", words::FINDING, &k.theme)
-            .p(space::BLOCK)
-            .into_any_element();
+        return crate::ui::to_come::found(k);
     }
     if hits.rows().is_empty() {
         let detail = match asked.under() {

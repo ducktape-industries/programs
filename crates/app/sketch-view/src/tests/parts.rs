@@ -475,14 +475,14 @@ fn a_shelf_says_it_is_read_then_that_it_is_empty_and_that_a_board_is_on_its_way(
     cx.open::<Sketches>();
     go(&mut cx, "");
     seat(&mut cx, 1);
-    assert!(cx.has_text(READING), "{:?}", cx.texts());
+    assert!(cx.is_reading(READING), "{:?}", cx.texts());
     assert!(!cx.has_text(EMPTY));
     let node = held.clone();
     cx.host()
         .handle::<Asked<sketch::Sketch>>(move |query| Ok(node.borrow().answer(query)));
     cx.host().answer_held::<Asked<sketch::Sketch>>();
     cx.run_until_parked();
-    assert!(!cx.has_text(READING));
+    assert!(!cx.is_reading(READING));
     assert!(cx.has_text(EMPTY), "{:?}", cx.texts());
     press(&mut cx, "create");
     assert!(cx.interactivity("create").aria.busy);

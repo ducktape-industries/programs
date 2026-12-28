@@ -216,7 +216,11 @@ fn about(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
     let fact = |label: &str, value: Div| parts::key_value(label, value, ladder, theme);
     let access = |said: String| fact("Access", div().child(said)).into_any_element();
     let access = match forge.writers_stage() {
-        Stage::Loading => access(words::READING_WRITERS.to_owned()),
+        Stage::Loading => {
+            let reads = words::READING_WRITERS.said;
+            let reads = design::reading("forge-about-writers-loading", reads, theme);
+            fact("Access", div().child(reads)).into_any_element()
+        }
         Stage::Failed(refusal) => {
             writers_refused("forge-about-writers", refusal, cx, look).into_any_element()
         }

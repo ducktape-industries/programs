@@ -59,7 +59,7 @@ fn drawn(
         .overflow_y_scroll();
     let is_all_to_come = one_page & view.reads_the_members();
     if is_all_to_come {
-        return pane.child(members_to_come(theme));
+        return pane.child(members_to_come(ladder, theme));
     }
     if one_page {
         pane = pane.children(summary(view, ladder, theme));
@@ -210,10 +210,14 @@ pub(super) fn status_to_come(
             let why = design::sentence(refusal);
             design::refused("nodes-status", why, ladder, theme, retry).into_any_element()
         }
-        None => design::waiting("nodes-status-loading", words::READING_STATUS, theme)
-            .px(design::space::BLOCK)
-            .py(design::space::SM)
-            .into_any_element(),
+        None => {
+            let id = "nodes-status-loading";
+            let status = design::coming(id, words::READING_STATUS, ladder, theme);
+            status
+                .rows(design::Lead::Icon, 1)
+                .build()
+                .into_any_element()
+        }
     }
 }
 
@@ -282,10 +286,10 @@ fn not_live(
     Some(design::refused("nodes-live", why, ladder, theme, retry))
 }
 
-fn members_to_come(theme: &Theme) -> Stateful<Div> {
-    design::waiting("nodes-loading", words::READING_MEMBERS, theme)
-        .px(design::space::BLOCK)
-        .py(design::space::SM)
+fn members_to_come(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    design::coming("nodes-loading", words::READING_MEMBERS, ladder, theme)
+        .rows(design::Lead::Icon, design::placeholder::PAGE)
+        .build()
 }
 
 fn members(
@@ -296,7 +300,7 @@ fn members(
     cx: &mut Context<Nodes>,
 ) -> Vec<AnyElement> {
     if view.reads_the_members() {
-        return vec![members_to_come(theme).into_any_element()];
+        return vec![members_to_come(ladder, theme).into_any_element()];
     }
     let nodes = match &*view.nodes {
         Loadable::Ready(nodes) | Loadable::Reloading(nodes, _) => nodes,

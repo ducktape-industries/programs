@@ -775,7 +775,7 @@ fn the_conversation_asks_for_a_message_to_the_agent_and_names_nobody_before_the_
 
 fn stands_under(cx: &TestAppContext, title: &str) {
     assert!(cx.has_text("with tech"), "{:?}", cx.texts());
-    assert!(!cx.has_text(words::READING), "{:?}", cx.texts());
+    assert!(cx.find("quickchat-reading").is_none(), "{:?}", cx.reading());
     assert!(cx.find("quickchat-talk").is_some(), "{:?}", cx.texts());
     let titles = cx.host().requests::<HostTitle>();
     assert_eq!(titles.last().map(String::as_str), Some(title));
@@ -1181,7 +1181,7 @@ fn with_no_account_here_the_list_and_the_composer_say_why() {
     cx.host().stream::<HostSession>().send(seated(None));
     cx.host().stream::<HostRoute>().send(String::new());
     cx.run_until_parked();
-    assert!(cx.has_text(words::READING), "{:?}", cx.texts());
+    assert!(cx.is_reading(words::READING), "{:?}", cx.texts());
     let locked = [
         "This device's key is locked",
         "Unlock this device's key to ask an agent",
@@ -1210,7 +1210,11 @@ fn with_no_account_here_the_list_and_the_composer_say_why() {
         for said in says {
             assert!(cx.has_text(said), "{state:?}: {:?}", cx.texts());
         }
-        assert!(!cx.has_text(words::READING), "{state:?}: {:?}", cx.texts());
+        assert!(
+            !cx.is_reading(words::READING),
+            "{state:?}: {:?}",
+            cx.texts()
+        );
         let new = cx.interactivity("quickchat-new");
         assert_eq!(new.aria.disabled, Some(true), "{state:?}: it opens nothing");
     }

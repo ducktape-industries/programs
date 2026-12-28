@@ -303,14 +303,10 @@ impl Page<'_> {
     }
 
     fn reading(&self) -> Stateful<Div> {
-        let rows = (0..placeholder::ROWS).map(|_| {
-            self.block().child(placeholder::line(
-                self.ladder.body,
-                placeholder::TITLE,
-                self.theme.surface_raised,
-            ))
-        });
-        placeholder::region("connect-reading", words::READING, div().children(rows))
+        let products = design::coming("connect-reading", words::READING, self.ladder, self.theme);
+        products
+            .rows(design::Lead::Nothing, placeholder::PAGE)
+            .build()
     }
 
     fn unread(

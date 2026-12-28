@@ -18,7 +18,6 @@ use crate::{Holdings, holdings, party, writers};
 // The row's title, and the menu item a view opens its sheet from.
 pub const WHO: Words = Words::new("Who can edit", "수정할 수 있는 사람");
 pub(crate) const READING: Words = Words::new("Reading who can edit it", "수정 권한을 불러오는 중");
-const READING_UNDER_THE_TITLE: Words = Words::new("Reading", "불러오는 중");
 pub(crate) const BEFORE: Words = Words::new("Anyone (no policy yet)", "누구나 (아직 정책 없음)");
 const POLICIES: Words = Words::new("Reading your policies", "내 정책을 불러오는 중");
 const RELINK_HELP: Words = Words::new(
@@ -265,17 +264,15 @@ impl Held {
             (Open::Nothing, Write::Refused(problem)) => Some(problem.clone()),
             _ => None,
         };
-        let words =
-            caption(shown.said(&READING_UNDER_THE_TITLE), ladder, theme).id(format!("{id}/words"));
+        let words = format!("{id}/words");
+        let words = match shown.said() {
+            Some(said) => caption(said, ladder, theme).id(words),
+            None => to_come(words, ladder, theme),
+        };
         let words = match shown.write {
             Write::Landed => design::announced(words),
             Write::Nothing | Write::Sent { .. } | Write::Refused(_) => words,
         };
-        let words = words.when(shown.is_being_read(), |words| {
-            design::announced(words)
-                .aria_busy(true)
-                .motion(design::shows_if_it_lasts())
-        });
         let again = shown.standing.failed().map(|_| {
             let (id, retry) = (format!("{id}/retry"), press(editing, Editing::read));
             design::button(id, design::TRY_AGAIN, ladder, theme, retry)
@@ -574,27 +571,19 @@ impl Editing {
         cx.notify();
     }
 
-    fn is_being_read(&self) -> bool {
-        matches!(&*self.standing, Loadable::Idle | Loadable::Loading(_))
-    }
-
-    fn said(&self, reading: &str) -> String {
+    fn said(&self) -> Option<String> {
         match &*self.standing {
             Loadable::Ready(standing) | Loadable::Reloading(standing, _) => {
-                about(standing, self.reader.as_ref())
+                Some(about(standing, self.reader.as_ref()))
             }
-            Loadable::Failed(refusal) => design::sentence(refusal),
-            Loadable::Idle | Loadable::Loading(_) => reading.to_owned(),
+            Loadable::Failed(refusal) => Some(design::sentence(refusal)),
+            Loadable::Idle | Loadable::Loading(_) => None,
         }
     }
 
-    fn told(&self) -> Vec<String> {
-        match &*self.standing {
-            Loadable::Ready(standing) | Loadable::Reloading(standing, _) => {
-                facts(standing, self.reader.as_ref())
-            }
-            _ => vec![self.said(&READING)],
-        }
+    fn told(&self) -> Option<Vec<String>> {
+        let standing = self.standing.ready()?;
+        Some(facts(standing, self.reader.as_ref()))
     }
 }
 
@@ -810,6 +799,12 @@ fn caption(text: String, ladder: &Ladder, theme: &Theme) -> Div {
         .child(text)
 }
 
+fn to_come(id: String, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    let width = design::placeholder::CAPTION * 0.6;
+    let line = design::placeholder::line(ladder.caption, width, theme.surface_raised);
+    design::placeholder::region(id, READING, div().child(line))
+}
+
 fn about_title(item: &Item) -> String {
     says!(
         format!("{WHO} {}", item.label.said()),
@@ -851,23 +846,26 @@ impl Drawn<'_> {
         let reads_its_page = about.is_some_and(About::reads_its_page);
         let page = about.filter(|_| !reads_its_page);
         let page = page.and_then(|about| about.page.as_ref());
-        let told = match reads_its_page {
-            true => vec![READING.to_owned()],
-            false => self.shown.told(),
-        };
-        let body = match (page, self.shown.standing.failed()) {
-            (Some(page), _) => {
+        let told = self.shown.told().filter(|_| !reads_its_page);
+        let about = format!("{id}/about");
+        let body = match (page, self.shown.standing.failed(), told) {
+            (Some(page), ..) => {
                 let sheet = self.editing.clone();
                 let leaves = move |cx: &mut App| sheet.update(cx, Editing::close);
                 page::render(page, id, self.chain, leaves, ladder, theme).into_any_element()
             }
-            (None, Some(refusal)) => {
+            (None, Some(refusal), _) => {
                 let retry = press(self.editing, Editing::read);
-                let (id, why) = (format!("{id}/about"), design::sentence(refusal));
-                design::refused(&id, why, ladder, theme, retry).into_any_element()
+                let why = design::sentence(refusal);
+                design::refused(&about, why, ladder, theme, retry).into_any_element()
             }
-            (None, None) => div()
-                .id(format!("{id}/about"))
+            (None, None, None) => {
+                let policy = design::coming(about, READING, ladder, theme);
+                let policy = policy.facts(design::placeholder::ROWS);
+                policy.build().into_any_element()
+            }
+            (None, None, Some(told)) => div()
+                .id(about)
                 .flex()
                 .flex_col()
                 .gap(design::space::XXS)
@@ -919,7 +917,10 @@ impl Drawn<'_> {
                 vec![design::refused(&id, why, ladder, theme, retry).into_any_element()]
             }
             Loadable::Idle | Loadable::Loading(_) => {
-                vec![line(POLICIES, theme.muted, ladder).into_any_element()]
+                let policies =
+                    design::coming(format!("{}/relink", self.id), POLICIES, ladder, theme);
+                let policies = policies.rows(design::Lead::Nothing, design::placeholder::ROWS);
+                vec![policies.build().into_any_element()]
             }
         };
         let sending = self.shown.sending().then(|| {

@@ -48,7 +48,12 @@ pub(super) fn chain_gate(view: &Explorer, cx: Cx, k: &Look) -> Option<AnyElement
     }
     Some(match &view.chain.failed {
         Some(sentence) => refused(sentence, cx, k),
-        None => super::parts::waiting("explorer-loading", words::READING_CHAIN, k),
+        None => crate::ui::rows_to_come(
+            "explorer-loading",
+            words::READING_CHAIN,
+            &k.theme,
+            &k.ladder,
+        ),
     })
 }
 
@@ -172,14 +177,14 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
         None => (TxList::Window, "Transactions".to_owned()),
     };
     let matching = view.shown_count(&of);
-    let reading = matches!(&of, TxList::To(_)) && !view.shown_ended(&of);
+    let reading = view.shown_goes_on(&of);
     let count = match &of {
         TxList::To(_) => {
             let read = view.shown_read(&of) as u64;
             words::transactions_read(read, view.shown_ended(&of), held(view))
         }
         TxList::Block { .. } | TxList::Window => {
-            words::transactions_in(matching as u64, held(view))
+            Some(words::transactions_in(matching as u64, held(view)))
         }
     };
     let refusal = view
@@ -202,15 +207,8 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
             k,
         )),
     };
-    let count = match reading {
-        true => {
-            let line = div()
-                .id("explorer-transactions-reading")
-                .child(aside(count, k));
-            design::reading(line, &k.theme).into_any_element()
-        }
-        false => aside(count, k),
-    };
+    let count = count.map(|count| aside(count, k));
+    let count = crate::ui::transactions::count_read(count, reading, &k.theme);
     div()
         .id("explorer-page")
         .flex_1()
@@ -218,7 +216,7 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
         .flex()
         .flex_col()
         .child(section("explorer-transactions-heading", title, None, k))
-        .child(
+        .children(count.map(|count| {
             div()
                 .id("explorer-transactions-count")
                 .flex_none()
@@ -226,8 +224,8 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
                 .pb(space::XXS)
                 .text_type(k.ladder.caption)
                 .text_color(k.theme.muted)
-                .child(count),
-        )
+                .child(count)
+        }))
         .children(refusal)
         .children(list)
         .into_any_element()
@@ -242,7 +240,12 @@ fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         Ok(listed) => listed,
         Err(Some(refusal)) => return refused(&design::sentence(&refusal), cx, k),
         Err(None) => {
-            return super::parts::waiting("explorer-accounts-loading", words::READING_ACCOUNTS, k);
+            return crate::ui::rows_to_come(
+                "explorer-accounts-loading",
+                words::READING_ACCOUNTS,
+                &k.theme,
+                &k.ladder,
+            );
         }
     };
     let counted = view.counts.all().map(words::tx_recorded);
@@ -261,16 +264,13 @@ fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
                 return Vec::new();
             };
             list.show(range.clone());
-            let row = |index| match list.accounts.rows().get(index) {
-                Some(account) => account_line(view, &list, account, cx, &look),
-                None => account_row("explorer-accounts-more".into(), &look).child(
-                    div()
-                        .truncate()
-                        .text_type(look.ladder.caption)
-                        .text_color(look.theme.muted)
-                        .child(words::READING_ACCOUNTS),
-                ),
-            };
+            let row =
+                |index| match list.accounts.rows().get(index) {
+                    Some(account) => account_line(view, &list, account, cx, &look),
+                    None => account_row("explorer-accounts-more".into(), &look).child(
+                        design::reading("reading", words::READING_ACCOUNTS, &look.theme),
+                    ),
+                };
             range.map(row).collect::<Vec<_>>()
         }),
     )

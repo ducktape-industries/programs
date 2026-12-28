@@ -34,12 +34,16 @@ pub(super) fn column(look: Look) -> Div {
     }
 }
 
-pub(super) fn reading(look: Look) -> AnyElement {
-    let waiting = design::waiting("feeds-reading", words::READING, look.theme);
-    div()
-        .p(design::space::BLOCK)
-        .child(waiting)
-        .into_any_element()
+pub(super) fn to_come(look: Look<'_>) -> design::Coming<'_> {
+    design::coming("feeds-reading", words::READING, look.ladder, look.theme)
+}
+
+pub(super) fn page_to_come(look: Look) -> AnyElement {
+    let shapes = to_come(look)
+        .inset()
+        .head(design::Lead::Nothing)
+        .facts(design::placeholder::ROWS);
+    column(look).child(shapes.build()).into_any_element()
 }
 
 /// The page's title, where no row over it says it.

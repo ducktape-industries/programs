@@ -14,7 +14,7 @@ pub(super) fn history(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
     let refusal = shown.and_then(Paged::stale);
     let again = refusal.map(|why| refused("files-history", why, cx, k));
     let body = match shown.filter(|history| !history.is_loading()) {
-        None => waiting("files-history-reading", words::READING_HISTORY, k),
+        None => to_come::history("files-history-reading", k),
         Some(history) => match history.failed() {
             Some(refusal) => refused("files-history", refusal, cx, k),
             None => listed(view, history, cx, k),

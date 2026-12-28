@@ -143,7 +143,7 @@ fn a_reply_is_written_from_the_press_on_while_the_replies_before_it_are_read() {
         });
     cx.simulate_click("chat-message-m2-thread");
     cx.run_until_parked();
-    assert!(cx.has_text("Reading replies"));
+    assert!(cx.is_reading("Reading replies"));
     let page = Address::of(a_page()).place_key();
     let draft = format!("draft-{page}/2");
     let editor = format!("{draft}/editor");

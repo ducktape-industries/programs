@@ -157,19 +157,14 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
     rows
 }
 
-fn searching(theme: &Theme) -> AnyElement {
-    div()
-        .p(design::space::BLOCK)
-        .child(crate::ui::room::searching(theme))
-        .into_any_element()
-}
-
 /// What an asked search shows: its wait, its failure with the way to try
 /// again, or its hits.
 fn hits(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     match &chat.search.hits {
-        Loadable::Idle | Loadable::Loading(_) => searching(theme),
-        Loadable::Reloading(hits, _) if hits.rows.is_empty() => searching(theme),
+        Loadable::Idle | Loadable::Loading(_) => crate::ui::room::searching(true, theme, ladder),
+        Loadable::Reloading(hits, _) if hits.rows.is_empty() => {
+            crate::ui::room::searching(true, theme, ladder)
+        }
         Loadable::Failed(refusal) => {
             let retry = cx.listener(|chat, _: &ClickEvent, _window, cx| {
                 cx.notify();

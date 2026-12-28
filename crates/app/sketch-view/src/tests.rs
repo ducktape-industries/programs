@@ -491,14 +491,14 @@ fn a_board_opens_a_page_at_a_time_and_an_opening_that_breaks_off_leaves_nothing_
         assert_eq!(v.editor.paper.scene.order, [1]);
     });
     assert!(
-        cx.has_text("Opening drawing"),
+        cx.is_reading("Opening drawing"),
         "a part the paper shows whole waits for the rest: {:?}",
         cx.texts()
     );
     rest.set(Rest::Lands);
     cx.host().answer_held::<Asked<sketch::Sketch>>();
     cx.run_until_parked();
-    assert!(!cx.has_text("Opening drawing"), "{:?}", cx.texts());
+    assert!(!cx.is_reading("Opening drawing"), "{:?}", cx.texts());
     cx.update(&entity, |v, _, _| {
         assert_eq!(v.editor.paper.scene.order, [1, 2]);
         let whole = v.editor.paper.scene.whole().unwrap();

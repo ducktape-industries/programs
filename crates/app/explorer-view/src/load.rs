@@ -271,8 +271,20 @@ impl Explorer {
         match list {
             TxList::Block { count, .. } => *count,
             TxList::Window => self.chain.transactions(),
-            TxList::To(_) => self.shown_read(list) + usize::from(!self.shown_ended(list)),
+            TxList::To(_) => {
+                let read = self.shown_read(list);
+                read + match (self.shown_goes_on(list), read) {
+                    (false, _) => 0,
+                    (true, 0) => design::placeholder::PAGE,
+                    (true, _) => 1,
+                }
+            }
         }
+    }
+
+    pub(crate) fn shown_goes_on(&self, list: &TxList) -> bool {
+        let is_a_programs = matches!(list, TxList::To(_));
+        is_a_programs & !self.shown_ended(list) & self.shown_failed(list).is_none()
     }
 
     pub(crate) fn shown_failed(&self, list: &TxList) -> Option<String> {

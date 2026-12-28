@@ -77,6 +77,7 @@ pub(super) enum Item {
         deletions: u64,
     },
     Hunk(String),
+    Rest,
     Line(Line),
     Comment(Published),
     Draft {
@@ -160,7 +161,7 @@ fn diff_of(
             file_rows(file, notes, &mut rows);
         }
         if reads_on(page, only) {
-            rows.push(Item::Hunk(words::READING_THE_REST.to_owned()));
+            rows.push(Item::Rest);
         }
         rows
     })
@@ -415,6 +416,7 @@ fn signature(rows: &[Item]) -> u64 {
             Item::Head => 0.hash(&mut hasher),
             Item::File { path, .. } => path.hash(&mut hasher),
             Item::Hunk(text) => text.hash(&mut hasher),
+            Item::Rest => 1.hash(&mut hasher),
             Item::Line(line) => line.number.hash(&mut hasher),
             Item::Comment(comment) => {
                 (&comment.anchor, &comment.body, comment.outdated).hash(&mut hasher)
@@ -534,6 +536,10 @@ fn draw(
         } => file_head(index, (said, path, status), (*additions, *deletions), look)
             .into_any_element(),
         Item::Hunk(text) => hunk_row(index, text, look).into_any_element(),
+        Item::Rest => design::reading("forge-diff-rest", words::READING_THE_REST, &look.theme)
+            .min_h(look.ladder.row)
+            .pl(look.lead)
+            .into_any_element(),
         Item::Line(line) => line_row(index, line, look, forge, cx).into_any_element(),
         Item::Comment(comment) => comment_card(index, comment, look).into_any_element(),
         Item::Draft {

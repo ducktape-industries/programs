@@ -1,6 +1,6 @@
 //! Read-only detail for one recorded payload, independent of other frames.
 use crate::Agents;
-use crate::results::Kept;
+use crate::results::{Kept, READING};
 use crate::walked::List;
 use view::design::{Ladder, fonts, space};
 use view::prelude::*;
@@ -149,18 +149,25 @@ fn detail(
 ) -> Stateful<Div> {
     let raw_key = format!("payload-raw-{}", opened.key);
     let raw_open = opened.raw_open;
-    let (raw, failed) = match &opened.read {
-        Some(blob) => {
-            let kept = view.talk().map(|talk| talk.results.get(blob));
-            let kept = kept.unwrap_or(Kept::Reading);
-            (kept.words().to_owned(), kept.failed())
-        }
+    let kept = opened.read.as_ref().map(|blob| {
+        let kept = view.talk().map(|talk| talk.results.get(blob));
+        kept.unwrap_or(Kept::Reading)
+    });
+    let (raw, failed) = match &kept {
+        Some(kept) => (kept.words().to_owned(), kept.failed()),
         None => (opened.raw.clone(), opened.failed),
     };
     let parsed = serde_json::from_str::<serde_json::Value>(&raw);
-    let readable = match parsed {
-        Ok(value) => content(&value, theme, ladder),
-        Err(_) => words(&raw, ladder).into_any_element(),
+    let readable = match (kept, parsed) {
+        (Some(Kept::Reading), _) => {
+            let result = design::coming("payload-reading", READING, ladder, theme).inset();
+            result
+                .said(design::placeholder::ROWS)
+                .build()
+                .into_any_element()
+        }
+        (_, Ok(value)) => content(&value, theme, ladder),
+        (_, Err(_)) => words(&raw, ladder).into_any_element(),
     };
     let dismiss_button = cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| {
         close(view, window);

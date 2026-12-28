@@ -21,6 +21,7 @@ use crate::state::{Filter, Menu, RepoTab, Sheet};
 use crate::tree::{self, Slot};
 use crate::ui::branch::Place;
 use crate::ui::components::{rest_of, writers_refused};
+use crate::ui::to_come::{self, Reading};
 use crate::words::{self, ref_label};
 use crate::{Forge, Stage};
 use forge_contract::{BlobView, ChangeSummary, Content, Query, RefInfo, Reply, RepoCard};
@@ -57,7 +58,7 @@ fn body(key: &str, ladder: &Ladder) -> Stateful<Div> {
 
 pub(super) fn unresolved(
     forge: &Forge,
-    (element_id, said): (&str, &str),
+    (element_id, said): (&str, Reading),
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
@@ -826,6 +827,7 @@ struct RefLine {
     name: Vec<u8>,
     label: String,
     facts: String,
+    is_compared: bool,
     browsing: bool,
     default: bool,
     branch: bool,
@@ -834,16 +836,15 @@ struct RefLine {
 impl RefLine {
     fn of(forge: &Forge, info: &RefInfo, comparing: bool) -> RefLine {
         let name = info.name.as_slice();
-        let awaited = forge.awaits_standing(name, comparing);
-        let awaited = awaited.then(|| words::COMPARING.to_owned());
         let facts = std::iter::once(design::short_hex(&info.target))
-            .chain(forge.standing(name).or(awaited))
+            .chain(forge.standing(name))
             .collect::<Vec<_>>()
             .join(" · ");
         RefLine {
             name: name.to_vec(),
             label: ref_label(name),
             facts,
+            is_compared: !forge.awaits_standing(name, comparing),
             browsing: name == forge.head_name(),
             default: name == forge.default_head(),
             branch: name.starts_with(b"refs/heads/"),
@@ -852,10 +853,12 @@ impl RefLine {
 
     fn said(&self) -> String {
         let browsing = self.browsing.then(|| words::BROWSING.to_owned());
+        let comparing = (!self.is_compared).then(|| words::COMPARING.to_owned());
         design::heard([
             words::ref_said(&self.label, self.default),
             browsing.unwrap_or_default(),
             self.facts.clone(),
+            comparing.unwrap_or_default(),
         ])
     }
 }
@@ -873,9 +876,18 @@ fn ref_row(
     theme: &Theme,
 ) -> AnyElement {
     let (named, label) = (words::path_text(&line.name), &line.label);
+    let facts = line.facts.clone();
+    let facts = match line.is_compared {
+        true => facts.into_any_element(),
+        false => {
+            let standing = to_come::standing(&named, ladder.caption, theme);
+            let beside = div().flex().gap(design::space::SM).child(facts);
+            beside.child(standing).into_any_element()
+        }
+    };
     let mut row = Row::titled(id(format!("forge-ref-row-{named}")), label.clone())
         .lead(parts::lead_icon("git-branch", ladder, theme))
-        .caption(parts::caption(line.facts.clone(), ladder, theme))
+        .caption(parts::caption(facts, ladder, theme))
         .chosen(line.browsing)
         .says(line.said());
     if line.default {
@@ -1061,13 +1073,9 @@ fn writers(
     match forge.writers_stage() {
         Stage::Ready(list) => writer_rows(forge, &Writer::rows(list), owner, cx, ladder, theme),
         Stage::Loading => vec![
-            parts::waiting(
-                id("forge-settings-writers-loading"),
-                words::READING_WRITERS,
-                ladder,
-                theme,
-            )
-            .into_any_element(),
+            words::READING_WRITERS
+                .drawn(id("forge-settings-writers-loading"), ladder, theme)
+                .into_any_element(),
         ],
         Stage::Failed(refusal) => {
             let refused = writers_refused("forge-settings-writers", refusal, cx, (ladder, theme));

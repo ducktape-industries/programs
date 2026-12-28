@@ -358,14 +358,8 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
             .child(whole(words, ladder, theme)),
         Line::Nothing { .. } => indented(design::sidebar_line(id.clone(), ladder, theme), depth)
             .child(design::sidebar_caption(NOTHING, ladder, theme).text_type(ladder.caption)),
-        Line::Reading(_) => {
-            indented(design::sidebar_line(id.clone(), ladder, theme), depth).child(design::reading(
-                design::sidebar_caption(words::READING, ladder, theme)
-                    .text_type(ladder.caption)
-                    .id("sidebar-reading"),
-                theme,
-            ))
-        }
+        Line::Reading(_) => indented(design::sidebar_line(id.clone(), ladder, theme), depth)
+            .child(name_to_come("sidebar-reading", ladder, theme)),
     };
     let name = match line {
         Line::Group {
@@ -426,9 +420,17 @@ pub(crate) fn more(
         .aria_selected(false)
         .aria_disabled(true)
         .aria_busy(true)
-        .child(design::sidebar_caption(words::READING, ladder, theme).text_type(ladder.caption))
+        .child(a_name(ladder, theme).id("shapes").motion(design::pulses()))
         .child(page_above);
     design::item(row, view::Role::TreeItem, false)
+}
+
+fn a_name(ladder: &Ladder, theme: &Theme) -> Div {
+    placeholder::line(ladder.body, relative(0.6), theme.sidebar_raised)
+}
+
+fn name_to_come(id: &'static str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    placeholder::region(id, words::READING, a_name(ladder, theme)).w_full()
 }
 
 fn standing_mark(id: String, glyph: &'static str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
@@ -605,10 +607,7 @@ pub(crate) fn titled<E: ParentElement>(
         Some(title) => {
             design::sidebar_title(title.to_owned(), strong, ladder, theme).text_type(ladder.body)
         }
-        None => {
-            let bar = placeholder::line(ladder.body, relative(0.6), theme.sidebar_raised);
-            div().child(placeholder::region("title-reading", words::READING, bar))
-        }
+        None => div().child(name_to_come("title-reading", ladder, theme)),
     };
     let named = named.min_w_0();
     let Some(place) = place else {

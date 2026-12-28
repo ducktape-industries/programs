@@ -738,18 +738,17 @@ pub(crate) fn card(forge: &Forge, theme: &Theme) -> Option<AnyElement> {
                 .text_color(theme.muted)
                 .child(doc)
         }))
-        .child({
-            let line = div()
-                .id("found-caption")
-                .pt(space::XXS)
-                .text_size(design::text::CAPTION)
-                .text_color(theme.muted)
-                .child(caption);
+        .child(
             match found {
-                Found::Asking => design::spinner_after(line, theme),
-                _ => line,
+                Found::Asking => design::reading("found-caption", caption, theme),
+                _ => div()
+                    .id("found-caption")
+                    .text_size(design::text::CAPTION)
+                    .text_color(theme.muted)
+                    .child(caption),
             }
-        });
+            .pt(space::XXS),
+        );
     let (x, y) = pointed.at;
     Some(
         view::anchored()

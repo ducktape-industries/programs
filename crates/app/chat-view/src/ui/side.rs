@@ -269,12 +269,17 @@ fn details_line(
             let removable = !dm & chat.may_change_room();
             member(chat, index, principal, removable, cx, theme)
         }
-        Line::More => said(words::READING_MEMBERS.to_owned()),
+        Line::More => design::reading("chat-details-more-members", words::READING_MEMBERS, theme),
         Line::Nobody => match (seats.failed(), seats.is_loading()) {
             (Some(refusal), _) => {
                 return crate::members::unread(refusal, cx, theme, ladder);
             }
-            (None, true) => said(words::READING_MEMBERS.to_owned()),
+            (None, true) => {
+                let id = "chat-details-no-members";
+                let members = design::coming(id, words::READING_MEMBERS, ladder, theme);
+                let members = members.names(design::Lead::Face, design::placeholder::PAGE);
+                return members.build().into_any_element();
+            }
             (None, false) => said(words::NO_MEMBERS.to_owned()),
         },
     };
@@ -293,13 +298,20 @@ fn details_on_their_way(
     ladder: &Ladder,
 ) -> AnyElement {
     let header = details_header(details_title(chat), cx, theme, ladder);
-    let reading = design::waiting("chat-details-reading", words::READING_DETAILS, theme);
+    let reading = design::coming(
+        "chat-details-reading",
+        words::READING_DETAILS,
+        ladder,
+        theme,
+    );
+    let reading = reading.facts(3);
+    let reading = reading.names(design::Lead::Face, design::placeholder::PAGE);
     div()
         .w_full()
         .flex()
         .flex_col()
         .child(design::section(theme).child(header))
-        .child(reading.px(design::space::BLOCK).pt(design::space::MD))
+        .child(reading.build())
         .into_any_element()
 }
 

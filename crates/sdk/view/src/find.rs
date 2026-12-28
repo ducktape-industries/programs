@@ -449,17 +449,17 @@ impl Bar {
             None => input,
         };
         let said = said.map(|said| {
-            let line = div()
-                .id(ElementId::Name(format!("{id}-said").into()))
-                .flex_none()
-                .text_size(design::text::SECONDARY)
-                .text_color(theme.muted)
-                .role(Role::Status)
-                .aria_live(crate::accesskit::Live::Polite)
-                .child(said);
+            let id = ElementId::Name(format!("{id}-said").into());
             match searching {
-                true => design::spinner_after(line, theme),
-                false => line,
+                true => design::reading(id, said, theme).flex_none(),
+                false => div()
+                    .id(id)
+                    .flex_none()
+                    .text_size(design::text::SECONDARY)
+                    .text_color(theme.muted)
+                    .role(Role::Status)
+                    .aria_live(crate::accesskit::Live::Polite)
+                    .child(said),
             }
         });
         let stepping = |forward: bool| {

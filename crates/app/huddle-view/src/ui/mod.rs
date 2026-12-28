@@ -2331,15 +2331,19 @@ fn menu_row(
                 .into_any_element(),
             false => div().size(px(14.)).flex_none().into_any_element(),
         })
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
-                .truncate()
-                .child(row.name.clone()),
-        )
-        .when(row.listing, |line| {
-            line.child(design::spinner("listing", row.name.clone(), &theme))
+        .map(|line| match row.listing {
+            true => {
+                let name = row.name.clone();
+                let listing = design::reading("listing", name.clone(), &theme);
+                line.aria_label(name).child(listing)
+            }
+            false => line.child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .truncate()
+                    .child(row.name.clone()),
+            ),
         })
         .children(row.twin.clone().map(|id| {
             div()

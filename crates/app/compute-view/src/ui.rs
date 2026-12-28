@@ -749,11 +749,12 @@ impl Render for Compute {
                             retry,
                         ))
                     }
-                    _ => page.child(div().p(design::space::BLOCK).child(design::waiting(
-                        "compute-reading",
-                        "Reading",
-                        &theme,
-                    ))),
+                    _ => page.child(
+                        design::coming("compute-reading", "Reading", ladder, &theme)
+                            .facts(3)
+                            .rows(design::Lead::Icon, design::placeholder::PAGE)
+                            .build(),
+                    ),
                 }
             }
         };

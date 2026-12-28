@@ -72,7 +72,12 @@ fn missing(page: Option<&OpenAccount>, number: u64, cx: Cx, k: &Look) -> AnyElem
         return refused(&design::sentence(refusal), cx, k);
     }
     if !page.is_some_and(OpenAccount::is_no_one) {
-        return super::parts::waiting("explorer-account-loading", words::READING_ACCOUNT, k);
+        return crate::ui::page_to_come(
+            "explorer-account-loading",
+            words::READING_ACCOUNT,
+            &k.theme,
+            &k.ladder,
+        );
     }
     empty(
         "explorer-no-account",
@@ -271,7 +276,12 @@ fn activity(view: &Explorer, page: &OpenAccount, cx: Cx, k: &Look) -> Vec<AnyEle
         )
         .into_any_element(),
         Err(Some(refusal)) => refused(&design::sentence(&refusal), cx, k),
-        Err(None) => super::parts::waiting("explorer-activity-loading", words::READING_ACTIVITY, k),
+        Err(None) => crate::ui::rows_to_come(
+            "explorer-activity-loading",
+            words::READING_ACTIVITY,
+            &k.theme,
+            &k.ladder,
+        ),
     };
     let days = days.map(IntoElement::into_any_element);
     [Some(head.into_any_element()), days, Some(list)]

@@ -6,7 +6,7 @@ use view::{Div, FontWeight, Stateful};
 
 use crate::measures::{Opened, OpenedLook};
 use crate::panes::{Details, Panes};
-use crate::ui::reading_line;
+use crate::ui::READING;
 use crate::{Head, Tasks, facts, flow, turns};
 
 const FLOW_KEEPS: f32 = 0.5;
@@ -130,15 +130,18 @@ fn column(
 ) -> AnyElement {
     let head = match task {
         Some(task) => head(view, task, is_a_phones, look, cx),
-        None => div()
-            .id("task-head")
-            .child(reading_line("task-reading", &look.theme)),
+        None => {
+            let task = design::coming("task-reading", READING, &look.ladder, &look.theme);
+            let task = task.head(design::Lead::Nothing);
+            let task = task.said(design::placeholder::ROWS);
+            div().id("task-head").child(task.build())
+        }
     };
     let keeps = match look.ladder.narrow {
         true => FLOW_KEEPS_IN_LARGE_LETTERS,
         false => FLOW_KEEPS,
     };
-    let flow = flow::frame(view, keeps, &look.theme, cx);
+    let flow = flow::frame(view, keeps, look, cx);
     let column = div().flex_1().min_h_0().flex().flex_col();
     match look.ladder.narrow {
         true => column

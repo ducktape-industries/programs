@@ -22,7 +22,7 @@ pub(super) fn read_history<'a>(
         .as_ref()
         .filter(|history| !history.is_loading());
     let Some(history) = history else {
-        return Err(reading(waiting, words::READING_HISTORY, k));
+        return Err(to_come::history(waiting, k));
     };
     match history.failed() {
         Some(refusal) => Err(refused("files-history", refusal, cx, k)),
@@ -165,7 +165,7 @@ pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement 
     let Some(snapshot) = view.snapshot_at(id) else {
         let waiting = match view.snapshot.failed() {
             Some(refusal) => refused("files-snapshot", refusal, cx, k),
-            None => reading("files-snapshot-reading", words::READING_SNAPSHOT, k),
+            None => to_come::snapshot(k),
         };
         return page.child(waiting).into_any_element();
     };

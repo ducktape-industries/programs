@@ -10,6 +10,7 @@ use crate::{Operations, Place, values};
 
 const NOT_KNOWN: &str = "Not known";
 const IN_A_VOTE: &str = "In a vote";
+const READING: &str = "Reading";
 
 type Value = fn(&Network, Setting) -> Option<String>;
 
@@ -21,24 +22,21 @@ fn stands(on: On, setting: Setting, value: Value) -> State {
     match setting {
         Setting::Following => {
             let following = view.following.ready().and_then(Option::as_ref);
-            State::plain(
-                following
-                    .map(|following| following.caption())
-                    .unwrap_or_default(),
-            )
+            let caption = following.map(|following| following.caption());
+            caption.map_or_else(|| State::to_come(READING), State::plain)
         }
         Setting::Web => match view.web.ready().and_then(Option::as_ref) {
             Some(web) => web::state(web.state),
-            None => State::plain(""),
+            None => State::to_come(READING),
         },
         Setting::Logo => {
             let logo = view.logo.as_ref();
             let is_added = logo.and_then(|logo| logo.read(logo_view::Logo::is_added));
-            State::plain(match is_added {
-                Some(true) => "Added",
-                Some(false) => "None",
-                None => super::reading(),
-            })
+            match is_added {
+                Some(true) => State::plain("Added"),
+                Some(false) => State::plain("None"),
+                None => State::to_come(READING),
+            }
         }
         setting => State::plain(value(on.network, setting).unwrap_or_else(|| NOT_KNOWN.to_owned())),
     }

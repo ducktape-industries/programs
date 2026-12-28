@@ -441,7 +441,7 @@ impl PickerList {
             0 if refused.is_some() => None,
             0 if !is_answered => {
                 let searching = SharedString::from(format!("{id}-searching"));
-                let waiting = super::waiting(searching, SEARCHING, &theme);
+                let waiting = super::reading(searching, SEARCHING, &theme);
                 let waiting = waiting.h(ladder.control).px(space::LG);
                 Some(waiting.into_any_element())
             }

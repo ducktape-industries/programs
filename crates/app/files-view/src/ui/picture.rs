@@ -4,14 +4,16 @@ use super::*;
 use crate::state::{Opened, name_of};
 
 const STEP: f32 = 1.5;
+const TO_COME_H: Pixels = px(240.);
 
 pub(super) fn picture(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
-    let picture = match words::picture(file) {
-        Ok(picture) => picture,
-        Err(sentence) => {
-            return design::waiting("files-picture-note", sentence, &theme).into_any_element();
-        }
+    let Some(picture) = file.picture() else {
+        let room = design::placeholder::bar(theme.surface_raised).h(TO_COME_H);
+        let room = div().child(room.w_full());
+        return design::placeholder::region("files-picture-note", words::READING_PICTURE, room)
+            .w_full()
+            .into_any_element();
     };
     let own = view.picture.own_width(picture);
     let heard = cx.listener(|view: &mut Files, bounds: &Bounds<Pixels>, _, cx| {

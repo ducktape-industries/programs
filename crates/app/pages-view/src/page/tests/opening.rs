@@ -495,7 +495,7 @@ fn a_page_opened_by_its_address_is_said_to_be_read_and_not_called_untitled() {
     cx.simulate_resize(1200., 800.);
     follows(&mut cx, &routes, PLANS);
     assert!(cx.find("pages-reading").is_some(), "{:?}", cx.texts());
-    assert!(cx.has_text(&words::READING_PAGE));
+    assert!(cx.is_reading(&words::READING_PAGE));
     assert!(!cx.has_text(&words::UNTITLED) & !cx.has_text(&words::PAGES));
     lists_one(&cx);
     cx.host().answer_held::<Asked>();
@@ -569,7 +569,7 @@ fn a_page_a_link_opens_that_is_gone_says_so_where_it_would_stand() {
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, None));
         assert!(cx.has_text(&words::GONE), "{:?}", cx.texts());
-        assert!(!cx.has_text(&words::PAGES) & !cx.has_text(&words::READING_PAGE));
+        assert!(!cx.has_text(&words::PAGES) & !cx.is_reading(&words::READING_PAGE));
         assert_eq!(steps(&cx), [visit(PLANS, 1)]);
     }
 }

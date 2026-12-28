@@ -7,10 +7,8 @@ use crate::Stage;
 use crate::ci;
 use crate::select::{ChangeEvent, CheckGroup};
 use crate::state::verdict_verb;
-use crate::ui::components::{
-    badge, button, check_mark, empty_state, id, line_comment, quiet, waiting,
-};
-use crate::ui::{scroller, segments};
+use crate::ui::components::{badge, button, check_mark, empty_state, id, line_comment, quiet};
+use crate::ui::{reading, scroller, segments};
 use crate::words;
 use conversations_contract::MsgRow;
 use forge_contract::{Change, CheckState, CommitStatus, PageResponse, Reply, Review};
@@ -223,7 +221,7 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
         return div().into_any_element();
     }
     let Some(lines) = forge.talk_lines().filter(|lines| !lines.is_loading()) else {
-        return waiting(words::READING_CONVERSATION, theme);
+        return reading("forge-conversation", forge.talk_to_come(), theme, ladder);
     };
     if let Some(refusal) = lines.failed() {
         let retry = cx.listener(|forge, _: &ClickEvent, _, cx| forge.retry_conversation(cx));
@@ -244,7 +242,7 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
     }
     let unknown = |line: &MsgRow| forge.is_forge_line(line).is_none();
     if lines.rows().iter().all(unknown) {
-        return waiting(words::READING_CONVERSATION, theme);
+        return reading("forge-conversation", forge.talk_to_come(), theme, ladder);
     }
     let earlier = cx.listener(|forge, _: &ClickEvent, _, cx| forge.show_earlier_lines(cx));
     let named = ("forge-conversation-earlier", "messages");
@@ -402,7 +400,14 @@ fn check_group(
         return column.into_any_element();
     };
     let rows: Vec<AnyElement> = match forge.stage(&query) {
-        Stage::Loading => vec![waiting(words::READING_CHECKS, theme)],
+        Stage::Loading => {
+            vec![reading(
+                "forge-checks",
+                words::READING_CHECKS,
+                theme,
+                ladder,
+            )]
+        }
         Stage::Failed(refusal) => {
             let checks = "forge-checks";
             vec![crate::ui::refused(

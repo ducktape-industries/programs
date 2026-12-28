@@ -13,7 +13,7 @@ use crate::route::Route;
 use crate::{Email, people, words};
 
 pub(crate) use list::row_id;
-pub(crate) use parts::{framed, icon_button, quiet, reading, refused, verb};
+pub(crate) use parts::{coming, framed, icon_button, quiet, refused, verb};
 pub(crate) use thread::{addresses, called, copy_id};
 
 const LIST_W: Rems = design::rem(320.);
@@ -105,7 +105,13 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         return page_or_bare(view, unread.into_any_element(), look, cx);
     }
     if view.addresses.ready().is_none() {
-        return page_or_bare(view, reading("email-reading", look), look, cx);
+        let list = list::to_come("email-reading", look);
+        let list = div().size_full().overflow_hidden().child(list);
+        let list = list.into_any_element();
+        return match look.alone {
+            true => page_or_bare(view, list, look, cx),
+            false => beside(list, div().into_any_element(), look),
+        };
     }
     let detail = match &view.route {
         Route::AddAddress => Some(people::add_pane(view, look, cx)),
@@ -124,29 +130,31 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         (false, detail) => {
             let pick = || empty("email-pick", words::PICK, words::PICK_HINT, look);
             let detail = detail.unwrap_or_else(|| pick().into_any_element());
-            div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .child(
-                    div()
-                        .w(LIST_W)
-                        .flex_none()
-                        .h_full()
-                        .bg(look.theme.sidebar)
-                        .child(list::pane(view, look, cx)),
-                )
-                .child(
-                    div()
-                        .id("email-detail")
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
-                        .child(detail),
-                )
-                .into_any_element()
+            beside(list::pane(view, look, cx), detail, look)
         }
     }
+}
+
+fn beside(list: AnyElement, detail: AnyElement, look: &Look) -> AnyElement {
+    let list = div()
+        .w(LIST_W)
+        .flex_none()
+        .h_full()
+        .bg(look.theme.sidebar)
+        .child(list);
+    let detail = div()
+        .id("email-detail")
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .child(detail);
+    div()
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .child(list)
+        .child(detail)
+        .into_any_element()
 }
 
 fn no_address(view: &Email, look: &Look, cx: Cx) -> AnyElement {

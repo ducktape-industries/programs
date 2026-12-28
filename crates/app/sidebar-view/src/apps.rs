@@ -3,7 +3,7 @@
 //! each group the rail names as one line that says what it holds and unfolds in place.
 use std::rc::Rc;
 
-use view::design::{self, Ladder, space};
+use view::design::{self, Ladder, placeholder, space};
 use view::methods::SlotRow;
 use view::prelude::*;
 use view::{Div, FontWeight, Hsla, Rems, Stateful, relative};
@@ -295,7 +295,7 @@ impl Sidebar {
         });
         let head = self.column_head(&sections, &drawing, cx);
         let drawn = match sections.is_empty() {
-            true => vec![says(words::READING, theme, ladder).into_any_element()],
+            true => vec![names_to_come(&drawing).into_any_element()],
             false => self.apps_drawn(&sections, &drawing, cx),
         };
         self.list(LIST, APPS, Rc::from([]), spots, menus, at, cx)
@@ -734,14 +734,38 @@ pub(crate) fn glyph(drawn: &Drawn, program: &str, side: Rems, ink: Hsla, ladder:
     }
 }
 
-pub(crate) fn says(words: Words, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
-    div()
-        .id("apps-none")
-        .flex_none()
-        .p(Sizes::of(ladder).side)
-        .text_type(ladder.secondary)
-        .text_color(theme.sidebar_muted)
-        .child(words)
+pub(crate) fn names_to_come(drawing: &Drawing) -> Stateful<Div> {
+    let Drawing {
+        theme,
+        ladder,
+        sizes,
+        across,
+        ..
+    } = drawing;
+    let fill = match ladder.touch {
+        true => theme.surface_raised,
+        false => theme.sidebar_raised,
+    };
+    let name = |side: usize, at: usize| {
+        let name = placeholder::line(ladder.body, placeholder::title_at(at + side), fill);
+        div()
+            .min_h(sizes.line)
+            .flex()
+            .items_center()
+            .gap(sizes.beside)
+            .px(sizes.side)
+            .opacity(placeholder::faint(at, placeholder::PAGE))
+            .child(placeholder::bar(fill).size(ladder.icon_row))
+            .child(name.flex_1().min_w_0())
+    };
+    let column = |side: usize| {
+        let names = (0..placeholder::PAGE).map(|at| name(side, at));
+        let column = div().w(relative(1. / *across as f32)).flex_none();
+        column.flex().flex_col().children(names)
+    };
+    let columns = div().flex().items_start().py(space::SM);
+    let columns = columns.children((0..*across).map(column));
+    placeholder::region("apps-reading", words::READING, columns).flex_none()
 }
 
 fn columns(width: f32, least: f32) -> usize {

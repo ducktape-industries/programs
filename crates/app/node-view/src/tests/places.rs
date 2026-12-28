@@ -71,7 +71,7 @@ fn the_members_come_once_the_status_and_the_votes_are_answered() {
         cx.host().answer_held::<ChainNetwork>();
         cx.run_until_parked();
         assert!(cx.find("nodes-row-0").is_none(), "{:?}", cx.texts());
-        assert!(cx.has_text(words::READING_MEMBERS));
+        assert!(cx.is_reading(words::READING_MEMBERS));
         assert!(!cx.has_text(NOT_VOTING), "nobody knows yet whose votes");
         cx.host().handle::<ChainStatus>(|()| Ok(status()));
         cx.host().answer_held::<ChainStatus>();
@@ -116,7 +116,7 @@ fn a_status_that_is_refused_leaves_no_line_that_says_it_is_read() {
     cx.host().refuse::<ChainStatus>("unavailable", "not yet");
     cx.open::<Nodes>();
     cx.run_until_parked();
-    assert!(!cx.has_text(words::READING_STATUS), "{:?}", cx.texts());
+    assert!(!cx.is_reading(words::READING_STATUS), "{:?}", cx.texts());
 }
 
 #[test]

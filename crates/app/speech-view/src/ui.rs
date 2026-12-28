@@ -174,15 +174,13 @@ impl Voice {
                 return list.child(unread);
             }
             let is_reading = self.rooms().is_none_or(|rooms| rooms.is_loading());
-            let words = match is_reading {
-                true => READING_AGENTS,
-                false => NO_AGENTS,
-            };
-            return list.child(
-                div()
-                    .p(design::space::BLOCK)
-                    .child(design::quiet(words, theme)),
-            );
+            if is_reading {
+                let agents = design::coming("voice-reading", READING_AGENTS, ladder, theme);
+                let agents = agents.names(design::Lead::Nothing, design::placeholder::PAGE);
+                return list.child(agents.build());
+            }
+            let none = design::quiet(NO_AGENTS, theme);
+            return list.child(div().p(design::space::BLOCK).child(none));
         };
         let is_said_below = matches!(rooms.further(), Further::Refused(_));
         list = list.children(unread.filter(|_| !is_said_below));

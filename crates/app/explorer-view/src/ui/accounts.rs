@@ -19,7 +19,10 @@ pub(super) fn accounts(
     let listed = match landed(&list.accounts) {
         Ok(listed) => listed,
         Err(Some(refusal)) => return failed(&design::sentence(&refusal), cx, theme, ladder),
-        Err(None) => return waiting("explorer-accounts-loading", words::READING_ACCOUNTS, theme),
+        Err(None) => {
+            let reads = words::READING_ACCOUNTS;
+            return rows_to_come("explorer-accounts-loading", reads, theme, ladder);
+        }
     };
     let refused = match listed.further() {
         Further::Refused(why) => Some(failed(&design::sentence(why), cx, theme, ladder)),
@@ -53,7 +56,7 @@ pub(super) fn accounts(
                     String::new(),
                     theme,
                 )
-                .child(div().text_color(theme.muted).child(words::READING_ACCOUNTS)),
+                .child(design::reading("reading", words::READING_ACCOUNTS, theme)),
             };
             range.map(row).collect()
         },
@@ -122,7 +125,8 @@ fn acted(
         Ok(acted) if !page.days.is_to_come() => acted,
         Err(Some(refusal)) => return failed(&design::sentence(&refusal), cx, theme, ladder),
         Ok(_) | Err(None) => {
-            return waiting("explorer-activity-loading", words::READING_ACTIVITY, theme);
+            let reads = words::READING_ACTIVITY;
+            return rows_to_come("explorer-activity-loading", reads, theme, ladder);
         }
     };
     let (none, more) = (acted.rows().is_empty(), acted.goes_on());
@@ -176,7 +180,12 @@ pub(super) fn account(
             return failed(&design::sentence(refusal), cx, theme, ladder);
         }
         if !page.is_no_one() {
-            return waiting("explorer-account-loading", words::READING_ACCOUNT, theme);
+            return page_to_come(
+                "explorer-account-loading",
+                words::READING_ACCOUNT,
+                theme,
+                ladder,
+            );
         }
         return empty_state(
             "explorer-no-account",

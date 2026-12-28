@@ -5,7 +5,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::{back, bare_word, column, out_to_the_edge, page, title};
-use crate::apps::{Drawing, Sections, says};
+use crate::apps::{Drawing, Sections, names_to_come};
 use crate::{Sidebar, words};
 
 const FIND: &str = "app-find";
@@ -31,12 +31,10 @@ impl Sidebar {
         let acts = self.apps_acts(&sections, theme, ladder, cx);
         let column = column(title(words::RESOURCES, None, Some(acts), theme, ladder))
             .children(self.phone_refused(theme, ladder, cx));
+        let drawing = Drawing::of(theme, ladder, cx);
         let column = match sections.is_empty() {
-            true => column.child(says(words::READING, theme, ladder)),
-            false => {
-                let drawing = Drawing::of(theme, ladder, cx);
-                column.children(self.apps_drawn(&sections, &drawing, cx))
-            }
+            true => column.child(names_to_come(&drawing)),
+            false => column.children(self.apps_drawn(&sections, &drawing, cx)),
         };
         page("phone-resources", 0, column, theme)
     }
@@ -112,4 +110,13 @@ fn find_line(find: &TextField, back: AnyElement, theme: &Theme, ladder: &Ladder)
         .px(space::BLOCK)
         .child(back)
         .child(design::drawn_out(field, find.is_blank(), ladder))
+}
+
+fn says(words: Words, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+    div()
+        .id("apps-none")
+        .p(space::BLOCK)
+        .text_type(ladder.secondary)
+        .text_color(theme.muted)
+        .child(words)
 }

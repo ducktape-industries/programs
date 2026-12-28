@@ -325,8 +325,9 @@ fn found_rows(
 ) -> AnyElement {
     let searched = match &found.hits {
         None => {
-            return design::waiting("files/found/state", words::SEARCHING, theme)
-                .into_any_element();
+            let found = design::coming("files/found/state", words::SEARCHING, ladder, theme);
+            let found = found.rows(design::Lead::Nothing, design::placeholder::ROWS);
+            return found.build().into_any_element();
         }
         Some(Err(refusal)) => return said("files/found/state", design::sentence(refusal), theme),
         Some(Ok(searched)) if searched.hits.is_empty() => {

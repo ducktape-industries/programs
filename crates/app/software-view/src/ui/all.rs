@@ -332,7 +332,8 @@ pub fn pane(on: On, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {
         Some(checked) => starts(on, checked, cx),
         None => match on.view.busy == Some(Busy::Checking) {
             true => {
-                let checking = design::waiting("apps-checking", "Checking that it fits", on.theme);
+                let checking =
+                    design::under_way("apps-checking", "Checking that it fits", on.theme);
                 group()
                     .child(checking)
                     .children(under_way(on, Busy::Checking))

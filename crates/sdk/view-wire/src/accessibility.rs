@@ -69,6 +69,9 @@ pub enum FaultKind {
     /// `selected` outside a tab, tree item, option, row or cell, `toggled`
     /// outside a toggle, a button, an option or a tree item.
     UnreadState,
+    /// A group or a status that says it is being read and draws words: what is read stands as the
+    /// shape of what comes, or as the circle alone, and its words are its name.
+    BusyWords,
 }
 
 /// Every fault in the tree, depth first.
@@ -289,6 +292,8 @@ fn rules(step: &Step<'_>, duplicate: bool, claimed: &mut bool) -> Rules {
         rules.check(aria.active_descendant, ActiveDescendant, || {
             i.focusable || i.focus_handle.is_some() || std::mem::replace(claimed, true)
         });
+        let is_read = aria.busy & is(&[Role::Group, Role::Status]);
+        rules.check(is_read, BusyWords, || !descendant_text(node).is_empty());
     }
     rules.check(interactive, NestedInteractive, || {
         step.inside(&CONTROL, false)

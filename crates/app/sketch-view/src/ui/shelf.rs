@@ -77,8 +77,9 @@ impl Sketches {
             pane = pane.child(list.flex().flex_col().children(lines));
         }
         if mine.is_some_and(Paged::is_loading) {
-            let reading = design::waiting("boards-reading", "Reading your boards", &k.t);
-            pane = pane.child(around().child(reading));
+            let boards = design::coming("boards-reading", "Reading your boards", &k.l, &k.t);
+            let boards = boards.names(design::Lead::Nothing, design::placeholder::PAGE);
+            pane = pane.child(boards.build());
         }
         let has_none = mine.is_some_and(|mine| {
             !mine.is_loading() & mine.failed().is_none() & mine.rows().is_empty()

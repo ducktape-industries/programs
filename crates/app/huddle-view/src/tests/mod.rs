@@ -1131,7 +1131,7 @@ fn a_list_not_answered_yet_says_so() {
     });
     cx.run_until_parked();
     cx.simulate_click("huddle-pick-camera");
-    assert!(cx.has_text("Looking for devices"));
+    assert!(cx.is_reading("Looking for devices"));
     assert!(!cx.has_text("None found"));
     assert!(disabled(&cx, "huddle-menu-0"));
 }

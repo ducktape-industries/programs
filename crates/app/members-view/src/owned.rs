@@ -3,7 +3,7 @@
 //! a time as far as Show more reaches.
 use ownership_contract::{Group, PageRequest, Party, Policy, PolicyId, Writers, ask};
 use policy_view::page::{self, PolicyPage};
-use view::design::{self, Further, Ladder, space};
+use view::design::{self, Further, Ladder, Lead, placeholder, space};
 use view::prelude::*;
 use view::{Div, Paged, Reading, Stateful};
 
@@ -123,14 +123,19 @@ impl Owned {
 fn instead<T: 'static, V: 'static>(
     id: &'static str,
     listing: &Paged<T, V>,
-    is_reading: &'static str,
+    (is_reading, lead): (&'static str, Lead),
     retry: (&Entity<V>, crate::Reads<V>),
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<AnyElement> {
     match listing.failed() {
         Some(refusal) => Some(crate::again(id, refusal, retry, ladder, theme).into_any_element()),
-        None => listing.is_loading().then(|| reading(id, is_reading, theme)),
+        None => (listing.is_loading()).then(|| {
+            let rows = design::coming(id, is_reading, ladder, theme);
+            rows.rows(lead, placeholder::ROWS)
+                .build()
+                .into_any_element()
+        }),
     }
 }
 
@@ -168,15 +173,6 @@ fn quiet(id: &'static str, text: impl Into<SharedString>, theme: &Theme) -> AnyE
         .into_any_element()
 }
 
-fn reading(id: &'static str, text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
-    div()
-        .id(id)
-        .px(space::BLOCK)
-        .py(space::SM)
-        .child(design::waiting("reading", text, theme))
-        .into_any_element()
-}
-
 pub(crate) fn policy_rows(
     view: &Members,
     policies: &Entity<Policies>,
@@ -189,7 +185,7 @@ pub(crate) fn policy_rows(
     if let Some(instead) = instead(
         id,
         &read.listed,
-        words::READING_POLICIES,
+        (words::READING_POLICIES, Lead::Icon),
         (policies, Policies::ask),
         ladder,
         theme,
@@ -339,7 +335,9 @@ pub(crate) fn group_page(
             crate::again("members-group", refusal, (open, read), ladder, theme).into_any_element()
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            reading("members-group-reading", words::READING_GROUP, theme)
+            let id = "members-group-reading";
+            let manager = design::coming(id, words::READING_GROUP, ladder, theme);
+            manager.rows(Lead::Face, 1).build().into_any_element()
         }
     };
     let (policies_count, policies) = policy_rows(view, &read.policies, cx, ladder, theme);
@@ -424,7 +422,7 @@ fn member_rows(
     if let Some(instead) = instead(
         id,
         &read.members,
-        words::READING_GROUP,
+        (words::READING_GROUP, Lead::Face),
         (open, OpenGroup::read_members),
         ladder,
         theme,

@@ -8,6 +8,7 @@ use crate::select::Uncompared;
 use crate::state::{Dropdown, Menu};
 use crate::ui::commits::reading_on;
 use crate::ui::landed;
+use crate::ui::to_come::Reading;
 use crate::words;
 use forge_contract::{CheckState, LineComment, Query};
 use view::design::{Ladder, Step};
@@ -256,16 +257,6 @@ pub(crate) fn grid(
         None => grid.overflow_y_scroll(),
     };
     (grid, items)
-}
-
-pub(crate) fn loading(id: impl Into<ElementId>, text: &str, theme: &Theme) -> AnyElement {
-    view::design::waiting(id, text.to_owned(), theme)
-        .p(design::space::MD)
-        .into_any_element()
-}
-
-pub(crate) fn waiting(text: &'static str, theme: &Theme) -> AnyElement {
-    view::design::waiting(text, text, theme).into_any_element()
 }
 
 pub(crate) fn rows(
@@ -785,14 +776,14 @@ fn why(key: &str, refusal: &Error, theme: &Theme) -> Stateful<Div> {
 pub(crate) fn rest_of<T>(
     list: Option<&Paged<T, Forge>>,
     query: &Query,
-    (key, text): (&str, &'static str),
+    (key, reads): (&str, Reading),
     cx: &Context<Forge>,
     (ladder, theme): (&Ladder, &Theme),
 ) -> AnyElement {
     let Some(design::Further::Refused(refusal)) = list.map(Paged::further) else {
         return match ladder.touch {
-            true => crate::ui::phone::reading_on(key, text, ladder, theme),
-            false => reading_on(key, text, theme),
+            true => crate::ui::phone::reading_on(key, reads, ladder, theme),
+            false => reading_on(key, reads, theme),
         };
     };
     let query = query.clone();

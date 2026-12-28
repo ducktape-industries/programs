@@ -19,6 +19,7 @@ use super::parts;
 use super::tabs;
 use crate::Forge;
 use crate::id;
+use crate::ui::to_come::Reading;
 use crate::words::{self, path_text, ref_label};
 use forge_contract::{BlobView, Content, Query, Reply};
 use markdown::phone as document;
@@ -82,7 +83,7 @@ pub(super) fn missing(
     .into_any_element()
 }
 
-const READING: (&str, &str) = ("forge-landing", words::READING_TREE);
+const READING: (&str, Reading) = ("forge-landing", words::READING_TREE);
 
 pub(super) fn landing(
     forge: &Forge,

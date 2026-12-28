@@ -135,8 +135,8 @@ fn the_rooms_page_says_it_is_loading_until_the_channels_land() {
     cx.open::<Chat>();
     cx.simulate_touch(true);
     seat(&mut cx);
-    let region = cx.interactivity("chat-rooms-loading");
-    assert!(region.aria.busy && region.aria.label.as_deref() == Some("Reading the rooms"));
+    assert!(cx.find("chat-rooms-loading").is_some());
+    assert!(cx.is_reading("Reading the rooms"), "{:?}", cx.reading());
     assert!(
         !cx.has_text("Reading the rooms"),
         "its placeholders draw no words"
@@ -735,14 +735,14 @@ fn details_say_they_are_loading_until_the_channel_and_members_land() {
     cx.host().never::<Ask<::chat::Chat>>();
     cx.simulate_click("Channel details");
     cx.run_until_parked();
-    assert!(cx.has_text("Reading the members"));
+    assert!(cx.is_reading("Reading the members"));
     cx.update(&view, |chat, _, cx| {
         chat.channels = Default::default();
         chat.named = Default::default();
         cx.notify();
     });
     cx.run_until_parked();
-    assert!(cx.has_text("Reading the channel"));
+    assert!(cx.is_reading("Reading the channel"));
 }
 
 #[test]

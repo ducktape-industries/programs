@@ -553,7 +553,7 @@ fn loading_waits_for_the_host() {
     cx.host().runs(&[]);
     cx.open::<Members>();
     cx.run_until_parked();
-    assert!(cx.has_text("Reading the roster"));
+    assert!(cx.is_reading("Reading the roster"));
 }
 
 #[test]
@@ -775,7 +775,7 @@ fn an_account_chosen_again_shows_its_activity_at_once_and_reads_it_anew() {
     cx.simulate_key_down("members-list", "up");
     cx.run_until_parked();
     assert!(cx.has_text("eddy's bio"));
-    assert!(!cx.has_text("Reading the activity"));
+    assert!(!cx.is_reading("Reading the activity"));
     assert!(
         cx.has_text("block 13 · 0") && cx.find("members-tx-0").is_some(),
         "{:?}",

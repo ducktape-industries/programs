@@ -2,12 +2,13 @@
 //! and the box an answer is written in.
 use email_contract::{Mail, MailId, Person, Sender, Standing, Way};
 use mail::reading::quoted_after;
+use view::design::placeholder::{Lead, ROWS};
 use view::design::{self, Tone};
 use view::picture::fit;
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::{Cx, Look, framed, icon_button, quiet, reading, refused, verb, write};
+use super::{Cx, Look, coming, framed, icon_button, quiet, refused, verb, write};
 use crate::opens::{Opened, Picture};
 use crate::read::Held;
 use crate::talk::{Body, Talk, also_sent_to};
@@ -87,7 +88,9 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         return unread.into_any_element();
     }
     let Some(held) = talk.held.ready() else {
-        return reading("email-thread-reading", look);
+        let thread = coming("email-thread-reading", look).names(Lead::Nothing, 1);
+        let thread = thread.names(Lead::Face, 1).said(ROWS);
+        return thread.build().into_any_element();
     };
     let Some(held) = held.as_ref().filter(|it| it.thread.mailbox == talk.mailbox) else {
         let gone = super::empty(
@@ -304,8 +307,8 @@ fn body(
     match talk.body(id) {
         None => vec![quiet(words::UNOPENED, look).into_any_element()],
         Some(Body::Reading(_)) => {
-            let waits = design::waiting("body-reading", words::READING, &look.theme);
-            vec![waits.into_any_element()]
+            let lines = coming("body-reading", look).inset().said(ROWS);
+            vec![lines.build().into_any_element()]
         }
         Some(Body::Unread(refusal)) => {
             let again = entity.clone();
@@ -449,7 +452,7 @@ fn standing(view: &Email, talk: &Talk, mail: &Mail, look: &Look, cx: Cx) -> Opti
     Some(match standing {
         Standing::Sent { .. } => column.child(status(words::SENT.to_owned(), Tone::Good)),
         Standing::Waiting | Standing::Taken => match talk.under_way.contains(&id) {
-            false => column.child(design::waiting("standing", words::SENDING, theme)),
+            false => column.child(design::under_way("standing", words::SENDING, theme)),
             true => {
                 let said = match standing {
                     Standing::Taken => words::unknown_said(&twice(talk, mail)),

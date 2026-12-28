@@ -45,9 +45,8 @@ fn a_member_pressed_is_named_before_they_are_read_whole() {
             false => "members-detail-title",
         };
         assert_eq!(owned::words(cx.node(name)), "scout", "touch {touch}");
-        for text in ["account 9", "Reading the account"] {
-            assert!(cx.has_text(text), "touch {touch}, {text}: {:?}", cx.texts());
-        }
+        assert!(cx.has_text("account 9"), "touch {touch}: {:?}", cx.texts());
+        assert_eq!(cx.reading(), ["Reading the account"], "touch {touch}");
         for text in ["Choose a member", "Account 9"] {
             assert!(
                 !cx.has_text(text),
@@ -57,7 +56,7 @@ fn a_member_pressed_is_named_before_they_are_read_whole() {
         }
         answers(&mut cx);
         assert!(cx.has_text("scout's bio"), "touch {touch}");
-        assert!(!cx.has_text("Reading the account"), "touch {touch}");
+        assert!(!cx.is_reading("Reading the account"), "touch {touch}");
     }
 }
 

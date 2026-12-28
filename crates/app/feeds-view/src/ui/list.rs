@@ -54,9 +54,14 @@ pub(super) fn starts_one(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> O
     Some(new.into_any_element())
 }
 
+fn to_come(look: Look) -> AnyElement {
+    let rows = parts::to_come(look).rows(design::Lead::Nothing, design::placeholder::PAGE);
+    rows.build().into_any_element()
+}
+
 fn rows(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
     let Some(feeds) = &view.feeds else {
-        return parts::reading(look);
+        return to_come(look);
     };
     if let Some(refusal) = feeds.failed() {
         let why = words::unread(words::UNREAD, &design::sentence(refusal));
@@ -64,7 +69,7 @@ fn rows(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
         return design::refused("feeds", why, look.ladder, look.theme, retry).into_any_element();
     }
     if feeds.is_loading() {
-        return parts::reading(look);
+        return to_come(look);
     }
     let mut rows = Vec::new();
     for card in feeds.rows() {

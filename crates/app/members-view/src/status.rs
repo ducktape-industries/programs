@@ -205,7 +205,7 @@ pub(crate) fn section(
         }
         Loadable::Idle | Loadable::Loading(_) => {
             return section
-                .child(design::waiting(
+                .child(design::reading(
                     "members-status-reading",
                     "Reading status",
                     theme,

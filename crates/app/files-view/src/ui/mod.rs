@@ -20,6 +20,7 @@ mod menu;
 pub(crate) mod phone;
 mod picture;
 mod places;
+pub(crate) mod to_come;
 
 pub(crate) use menu::{carries, menued};
 
@@ -190,7 +191,7 @@ fn body(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
 fn linked(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
     match view.unopened() {
         Some(refusal) => refused("files-linked", refusal, cx, k),
-        None => reading("files-linked-reading", words::READING, k),
+        None => to_come::linked(k),
     }
 }
 
@@ -464,13 +465,6 @@ pub(crate) fn mark(row: Stateful<Div>, marked: bool, k: &Kit) -> Stateful<Div> {
 
 fn line(label: &'static str, value: impl IntoElement, k: &Kit) -> Div {
     design::fact(label, value, &k.ladder, &k.theme)
-}
-
-fn reading(id: &'static str, sentence: &'static str, k: &Kit) -> AnyElement {
-    design::waiting(id, sentence, &k.theme)
-        .px(space::BLOCK)
-        .py(space::LG)
-        .into_any_element()
 }
 
 pub(crate) fn refused(name: &str, refusal: &Error, cx: Cx, k: &Kit) -> AnyElement {

@@ -130,7 +130,11 @@ impl Render for Agents {
             .busy(creating);
         let agents = match &*self.agents {
             Loadable::Idle | Loadable::Loading(_) => {
-                design::waiting("example-reading", "Reading", &theme).into_any_element()
+                design::coming("example-reading", "Reading", ladder, &theme)
+                    .inset()
+                    .names(design::Lead::Nothing, design::placeholder::PAGE)
+                    .build()
+                    .into_any_element()
             }
             Loadable::Failed(refusal) => {
                 let retry = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.reread(cx));

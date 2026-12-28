@@ -306,7 +306,7 @@ fn seated(state: &str, dark: bool) -> (TestAppContext, StreamSender<HostSession>
 }
 #[test]
 fn four_states_are_honest() {
-    assert!(fixture("loading", false).has_text("Reading your account"));
+    assert!(fixture("loading", false).is_reading("Reading your account"));
     assert!(fixture("refused", false).has_text("Account query refused."));
     assert!(fixture("empty", false).has_text("No account"));
     let cx = fixture("ready", false);

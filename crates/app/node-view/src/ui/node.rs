@@ -54,11 +54,9 @@ fn summary(
         }
         Loadable::Failed(refusal) => block.child(unreported(refusal, ladder, theme, cx)),
         _ => {
-            return block.child(design::waiting(
-                "nodes-storage-loading",
-                words::READING_STORAGE,
-                theme,
-            ));
+            let id = "nodes-storage-loading";
+            let storage = design::coming(id, words::READING_STORAGE, ladder, theme).inset();
+            return block.child(storage.facts(design::placeholder::ROWS).build());
         }
     };
     block
@@ -289,10 +287,12 @@ fn namespaces(
     let columns = parts::Columns::of(&names, 4, ladder, cx);
     let header = parts::table_head("nodes-namespaces-head", columns, ladder, theme);
     let Some(counted) = &observed.counted else {
+        let counted = design::coming("nodes-storage-counting", COUNTING, ladder, theme).inset();
+        let counted = counted.names(design::Lead::Nothing, design::placeholder::ROWS);
         return div()
             .id("nodes-storage-namespaces")
             .children(header)
-            .child(design::waiting("nodes-storage-counting", COUNTING, theme));
+            .child(counted.build());
     };
     let rows = &counted.rows;
     let lines = rows.rows.iter().enumerate().map(|(index, row)| {
@@ -431,11 +431,11 @@ fn network(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>
             });
             block.child(design::refused("nodes-traffic", why, ladder, theme, retry))
         }
-        None => block.child(design::waiting(
-            "nodes-traffic-loading",
-            "Reading traffic",
-            theme,
-        )),
+        None => {
+            let id = "nodes-traffic-loading";
+            let traffic = design::coming(id, "Reading traffic", ladder, theme).inset();
+            block.child(traffic.facts(design::placeholder::ROWS).build())
+        }
     }
 }
 

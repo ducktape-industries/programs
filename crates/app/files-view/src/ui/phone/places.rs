@@ -6,10 +6,13 @@
 use view::{Div, Stateful};
 
 use super::*;
-use crate::state::{HISTORY_GLYPH, HOME_GLYPH, Place};
+use crate::state::{HISTORY_GLYPH, HOME_GLYPH, NoHome, Place};
 
 pub(super) fn places(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
-    let history = history_caption(view);
+    let history = match history_caption(view) {
+        Some(words) => caption(words, k),
+        None => caption_to_come(words::READING_HISTORY, k),
+    };
     let places = Place::ALL.map(|place| {
         let (title, caption) = words::place(place);
         place_row(
@@ -65,17 +68,11 @@ fn home(view: &Files, cx: Cx, k: &Kit) -> Stateful<Div> {
     match view.reader.home() {
         Ok(path) => place_row("home", HOME_GLYPH, words::HOME, &path, &path, cx, k),
         Err(why) => {
-            let row = still_row(
-                "files/place/home",
-                HOME_GLYPH,
-                words::HOME,
-                words::no_home(&why),
-                k,
-            );
-            match why {
-                crate::state::NoHome::Asking => design::spinner_after(row, &k.theme),
-                _ => row,
-            }
+            let caption = match why {
+                NoHome::Asking => caption_to_come(words::FINDING_HOME, k),
+                _ => caption(words::no_home(&why), k),
+            };
+            still_row("files/place/home", HOME_GLYPH, words::HOME, caption, k)
         }
     }
 }
@@ -85,7 +82,7 @@ fn place_row(
     glyph: &'static str,
     title: &'static str,
     path: &str,
-    caption: &str,
+    words: &str,
     cx: Cx,
     k: &Kit,
 ) -> Stateful<Div> {
@@ -98,20 +95,18 @@ fn place_row(
         ElementId::Name(format!("files/place/{key}").into()),
         glyph,
         title,
-        caption.to_owned(),
+        caption(words.to_owned(), k),
         k,
         open,
     )
 }
 
-fn history_caption(view: &Files) -> String {
-    let Some(history) = &view.history else {
-        return words::READING_HISTORY.to_owned();
-    };
+fn history_caption(view: &Files) -> Option<String> {
+    let history = view.history.as_ref()?;
     match (history.failed(), history.known().next()) {
-        (Some(refusal), _) => design::sentence(refusal),
-        (None, Some(newest)) => words::message_or_none(&newest.message).to_owned(),
-        (None, None) if history.is_loading() => words::READING_HISTORY.to_owned(),
-        (None, None) => words::NO_SNAPSHOTS.to_owned(),
+        (Some(refusal), _) => Some(design::sentence(refusal)),
+        (None, Some(newest)) => Some(words::message_or_none(&newest.message).to_owned()),
+        (None, None) if history.is_loading() => None,
+        (None, None) => Some(words::NO_SNAPSHOTS.to_owned()),
     }
 }

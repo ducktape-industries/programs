@@ -52,7 +52,7 @@ pub(super) fn screen(
 /// On the way into a call by its link, under the header the check or the door it leads to has:
 /// the huddles to browse are not what was asked for.
 fn arriving(cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let line = design::waiting("huddle-arriving-line", words::ARRIVING, theme)
+    let line = design::under_way("huddle-arriving-line", words::ARRIVING, theme)
         .p(design::space::BLOCK)
         .motion(once_it_is_a_wait());
     match ladder.touch {
@@ -224,10 +224,15 @@ fn standing(
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
     let rooms = view.entry.rooms.as_ref();
+    let id = "huddle-public-status";
     let comes_after_a_leave = view.session.connected & rooms.is_none();
-    let loading = comes_after_a_leave | reading(rooms);
+    let is_on_its_way = comes_after_a_leave | reading(rooms);
+    if is_on_its_way {
+        let rooms = design::coming(id, words::READING_ROOMS, ladder, theme);
+        let rooms = rooms.rows(design::Lead::Nothing, design::placeholder::PAGE);
+        return Some(rooms.build());
+    }
     let line = match rooms {
-        _ if loading => words::READING_ROOMS,
         None => "Connect to browse public huddles.",
         Some(rooms) if matches!(rooms.further(), Further::Refused(_)) => return None,
         Some(rooms) => match rooms.failed().or(rooms.refused()) {
@@ -241,14 +246,8 @@ fn standing(
             None => return None,
         },
     };
-    let line = said(line, ladder, theme)
-        .id("huddle-public-status")
-        .px(design::space::BLOCK)
-        .py(design::space::SM);
-    Some(match loading {
-        true => design::spinner_after(line, theme),
-        false => line,
-    })
+    let line = said(line, ladder, theme).id(id);
+    Some(line.px(design::space::BLOCK).py(design::space::SM))
 }
 
 fn more(

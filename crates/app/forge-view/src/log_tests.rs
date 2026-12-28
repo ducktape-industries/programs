@@ -186,10 +186,10 @@ fn the_row_past_the_commits_held_reads_on() {
     );
     cx.host().never::<Ask>();
     cx.simulate_range("forge-log", 50..64);
-    assert!(cx.has_text("Reading the history"), "{:?}", cx.texts());
+    assert!(cx.is_reading("Reading the history"), "{:?}", cx.texts());
     assert_eq!(cx.interactivity("forge-log-more").role, None);
     cx.simulate_theme(true);
-    assert!(cx.has_text("Reading the history"), "{:?}", cx.texts());
+    assert!(cx.is_reading("Reading the history"), "{:?}", cx.texts());
     assert_eq!(pages(&cx), [0, 50], "one page out");
 }
 
@@ -199,7 +199,7 @@ fn a_log_read_to_its_end_has_no_row_that_reads_on() {
     cx.simulate_click("forge-tab-commits");
     cx.run_until_parked();
     assert_eq!(listed(&cx), 2);
-    assert!(!cx.has_text("Reading the history"), "{:?}", cx.texts());
+    assert!(!cx.is_reading("Reading the history"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -343,7 +343,7 @@ fn a_page_of_the_log_that_was_refused_is_read_again_by_a_press() {
         cx.simulate_range("forge-log", 40..51);
         cx.run_until_parked();
         assert!(cx.find(&refused).is_some(), "{:?}", cx.texts());
-        assert!(!cx.has_text("Reading the history"), "{:?}", cx.texts());
+        assert!(!cx.is_reading("Reading the history"), "{:?}", cx.texts());
 
         serve_long_log(&cx);
         cx.simulate_click(&format!("{more}-retry"));

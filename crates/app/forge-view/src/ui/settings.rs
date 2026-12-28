@@ -278,6 +278,7 @@ fn writers(
             "forge-settings-writers",
             words::READING_WRITERS,
             theme,
+            ladder,
         )],
         Stage::Failed(refusal) => {
             let refused = writers_refused("forge-settings-writers", refusal, cx, (ladder, theme));

@@ -152,11 +152,17 @@ pub(crate) fn asks<T: 'static>(
     move |_, _, cx| of.update(cx, read)
 }
 
-fn reading(theme: &Theme) -> AnyElement {
-    div()
-        .p(design::space::BLOCK)
-        .child(design::waiting("secrets-reading", words::READING, theme))
-        .into_any_element()
+fn list_to_come(ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let list = design::coming("secrets-reading", words::READING, ladder, theme);
+    let list = list.rows(design::Lead::Icon, design::placeholder::PAGE);
+    list.build().into_any_element()
+}
+
+fn secret_to_come(ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let secret = design::coming("secrets-reading", words::READING, ladder, theme);
+    let secret = secret.head(design::Lead::Nothing);
+    let secret = secret.facts(design::placeholder::ROWS);
+    secret.build().into_any_element()
 }
 
 fn body(
@@ -177,7 +183,7 @@ fn body(
                 words::SIGNED_OUT,
                 words::SIGNED_OUT_HINT,
             ),
-            None => reading(theme),
+            None => list_to_come(ladder, theme),
         };
     };
     let mine = owned.get();
@@ -198,7 +204,7 @@ fn body(
                 let unread = words::WAITING_UNREAD;
                 refused("ask", unread, refusal, retry, ladder, theme).into_any_element()
             }
-            (None, None) => reading(theme),
+            (None, None) => secret_to_come(ladder, theme),
         };
         return match list_stands_beside {
             true => beside_the_list(view, &mine, ask, ladder, theme, cx),
@@ -211,7 +217,7 @@ fn body(
         return refused.into_any_element();
     }
     if mine.listed.is_loading() {
-        return reading(theme);
+        return list_to_come(ladder, theme);
     }
     let detail = match &view.open {
         Open::Secret(open) => {
@@ -223,7 +229,7 @@ fn body(
                 empty("secret-not-shared", &words::not_shared(&held.name), &hint)
             };
             match (row, held.row.failed()) {
-                (Some(Some(_)), _) if held.is_value_awaited() => reading(theme),
+                (Some(Some(_)), _) if held.is_value_awaited() => secret_to_come(ladder, theme),
                 (Some(Some(row)), _) => {
                     let secret = Shown {
                         open: &held,
@@ -247,7 +253,7 @@ fn body(
                             refused("secret-may", unread, refusal, retry, ladder, theme)
                                 .into_any_element()
                         }
-                        (Some(_), None, None) => reading(theme),
+                        (Some(_), None, None) => secret_to_come(ladder, theme),
                     }
                 }
                 (Some(None), _) => match &from {
@@ -266,7 +272,7 @@ fn body(
                     )
                     .into_any_element()
                 }
-                (None, None) => reading(theme),
+                (None, None) => secret_to_come(ladder, theme),
             }
         }
         Open::Ask(_) | Open::Nothing if mine.has_none() => {
@@ -457,10 +463,8 @@ impl Listing<'_> {
                 .px(design::space::BLOCK)
                 .child(said)
         });
-        let said = match self.rows.is_reading_more() {
-            true => words::READING_MORE,
-            false => words::MORE,
-        };
+        let reads = self.rows.is_reading_more();
+        let reads = reads.then(|| design::spinner("reading", words::READING_MORE, theme));
         let reads_more = self.reads_more;
         let more = cx.listener(move |view: &mut Secrets, _: &ClickEvent, _, cx| {
             if let Some(mine) = &view.mine {
@@ -469,10 +473,12 @@ impl Listing<'_> {
         });
         let more = design::pressed(design::row(self.more, ladder, theme), ladder)
             .role(Role::Button)
-            .aria_label(said)
+            .aria_label(words::MORE)
+            .aria_busy(reads.is_some())
             .focusable()
             .on_click(more)
-            .child(design::row_title(said, ladder, theme).text_color(theme.muted));
+            .child(design::row_title(words::MORE, ladder, theme).text_color(theme.muted))
+            .children(reads);
         refused.into_iter().chain([more])
     }
 }
@@ -766,7 +772,7 @@ fn here_box(
                 let unread = words::HERE_UNREAD;
                 div().child(refused("secret-here", unread, refusal, retry, ladder, theme).px_0())
             }
-            None => div().child(design::quiet(words::READING, theme)),
+            None => div().child(design::reading("secret-here-read", words::READING, theme)),
         };
     };
     let busy = view.out.is_some();

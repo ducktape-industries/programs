@@ -330,7 +330,10 @@ pub fn render(
             return column.child(failed);
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            return column.child(reading(format!("{id}/reading"), theme));
+            let id = format!("{id}/reading");
+            let policy = design::coming(id, READING, ladder, theme);
+            let policy = policy.facts(design::placeholder::ROWS);
+            return column.child(policy.build());
         }
     };
     let Some(policy) = &read.policy else {
@@ -382,10 +385,6 @@ fn line(words: impl IntoElement) -> Div {
 
 fn quiet(text: impl Into<SharedString>, theme: &Theme) -> Div {
     line(design::quiet(text, theme))
-}
-
-fn reading(id: String, theme: &Theme) -> Div {
-    line(design::waiting(id, READING, theme))
 }
 
 fn facts(
@@ -634,7 +633,11 @@ fn items(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    let is_reading = || vec![reading(format!("{id}/items/reading"), theme).into_any_element()];
+    let is_reading = || {
+        let items = design::coming(format!("{id}/items/reading"), READING, ladder, theme);
+        let items = items.rows(design::Lead::Icon, design::placeholder::ROWS);
+        vec![items.build().into_any_element()]
+    };
     let Some(paged) = &page.items else {
         return is_reading();
     };

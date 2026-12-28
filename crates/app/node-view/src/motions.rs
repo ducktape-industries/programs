@@ -73,7 +73,7 @@ pub(crate) fn confirm(
 
 pub(crate) fn sending(view: &Nodes, theme: &Theme) -> Option<Div> {
     view.voting.sends().then(|| {
-        let line = design::waiting("nodes-voting", words::VOTING, theme)
+        let line = design::under_way("nodes-voting", words::VOTING, theme)
             .px(design::space::BLOCK)
             .min_h(design::size::CONTROL)
             .bg(theme.surface);

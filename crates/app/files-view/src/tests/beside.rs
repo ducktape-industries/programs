@@ -150,6 +150,7 @@ fn a_folder_renamed_or_deleted_takes_the_file_open_beside_it_along() {
 
 #[test]
 fn a_file_under_its_folders_guard_says_who_can_edit_as_soon_as_it_opens() {
+    const ITS_ROW: &str = "Reading who can edit it";
     let net = seeded();
     guarded(&net, net.me(), "/home/dev/team");
     let note = put(&net, "/home/dev/team/todo.txt", b"ship it");
@@ -166,14 +167,14 @@ fn a_file_under_its_folders_guard_says_who_can_edit_as_soon_as_it_opens() {
         });
     press(&mut cx, "files/entry/team");
     let waits = "the page was read, and its row is still to be";
-    assert!(cx.has_text("Reading"), "{waits}: {:?}", cx.texts());
+    assert!(cx.is_reading(ITS_ROW), "{waits}: {:?}", cx.texts());
     answered.set(100);
     cx.host().answer_held::<Query<ownership::Ownership>>();
     cx.run_until_parked();
     answered.set(1);
     press(&mut cx, "files/entry/todo.txt");
     assert!(cx.find("files-file").is_some(), "{:?}", cx.texts());
-    assert!(!cx.has_text("Reading"), "{:?}", cx.texts());
+    assert!(!cx.is_reading(ITS_ROW), "{:?}", cx.texts());
     let rows = cx.texts().into_iter();
     let rows = rows
         .filter(|text| text == policy_view::item::WHO.said())

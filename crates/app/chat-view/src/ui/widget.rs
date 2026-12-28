@@ -61,7 +61,7 @@ pub(crate) fn line(
 fn drawn_line(chat: &Chat, app: &App, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     let said = chat.widget(Slot::Header).map(|shown| {
         let said = match shown {
-            Shown::Loading => words::WIDGET_LOADING.to_owned(),
+            Shown::Loading => return shown.title().to_owned(),
             Shown::Failed { why, .. } => why.clone(),
             Shown::Ready {
                 widget,
@@ -338,12 +338,8 @@ fn drawn(
     };
     let (widget, reply, rows, text) = match shown {
         Shown::Loading => {
-            let line = div()
-                .id(key(slot, "loading"))
-                .text_type(ladder.secondary)
-                .text_color(theme.muted)
-                .child(words::WIDGET_LOADING);
-            return design::spinner_after(line, theme).into_any_element();
+            let id = key(slot, "loading");
+            return design::reading(id, words::WIDGET_LOADING, theme).into_any_element();
         }
         Shown::Failed { why, .. } => return quiet("failed", why.clone(), theme.danger),
         Shown::Ready {

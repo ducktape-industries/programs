@@ -152,7 +152,7 @@ fn the_repositories_say_so_while_they_are_read() {
     configure(&mut cx, "default");
     cx.host().never::<Ask>();
     let cx = seat_phone(cx);
-    assert!(cx.has_text("Reading the repositories"));
+    assert!(cx.is_reading("Reading the repositories"));
 }
 
 #[test]
@@ -745,7 +745,11 @@ fn a_link_stands_at_its_depth_while_its_folder_is_read() {
     cx.update(&view, |forge, _, cx| forge.follow_link(b"", "a/b", cx));
     cx.run_until_parked();
     assert_eq!(cx.interactivity("forge-page-landing").page, Some(3));
-    assert!(cx.has_text(crate::words::READING_TREE), "{:?}", cx.texts());
+    assert!(
+        cx.is_reading(crate::words::READING_TREE.said),
+        "{:?}",
+        cx.texts()
+    );
     no_visit_is_before(&mut cx);
     cx.simulate_back();
     cx.run_until_parked();
@@ -1396,7 +1400,7 @@ fn a_refused_commit_says_why_and_retries() {
         "{:?}",
         cx.texts()
     );
-    assert!(!cx.has_text("Reading the commit"));
+    assert!(!cx.is_reading("Reading the commit"));
     let asked = cx.host().requests::<Ask>().len();
     press(&mut cx, "forge-commit-retry");
     assert!(

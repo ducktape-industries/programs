@@ -143,8 +143,11 @@ fn account_pane(
             .into_any_element()
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            let line = quiet("settings/account/loading", words::READING, ladder, theme);
-            design::reading(line, theme).into_any_element()
+            let id = "settings/account/loading";
+            let account = design::coming(id, words::READING, ladder, theme);
+            let account = account.head(design::Lead::Face);
+            let account = account.rows(design::Lead::Icon, design::placeholder::ROWS);
+            account.build().into_any_element()
         }
     }
 }

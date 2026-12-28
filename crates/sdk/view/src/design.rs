@@ -115,6 +115,7 @@ pub use answers::{
     AnswerWords, Answered, Answers, copies, done_icon, done_line, done_mark, done_words,
 };
 pub use arrivals::{Arrivals, Stood};
+use blocks::paired;
 pub use blocks::{
     Column, cell, fact, figures, legend, section, section_bar, share_part, share_row, share_track,
     status_line, table_head, table_row, title_bar, widths,
@@ -172,10 +173,11 @@ pub use picker::{
     Picker, PickerChoice, PickerList, picker, picker_choice, picker_list, picker_search,
     picker_with,
 };
+pub use placeholder::{Coming, Lead, coming};
 pub use program::preview::byte_size;
 pub use progress::{
     DONE, DOT_STEP_MS, FAILED, LOADING_CIRCLE, dots, dots_after, dots_toned, gleams, reading,
-    spinner, spinner_after, spinner_sized, spinner_toned, top_bar, unconfirmed, waiting,
+    spinner, spinner_after, spinner_sized, spinner_toned, top_bar, unconfirmed, under_way,
 };
 pub use qr::Qr;
 pub use rim::{Rim, goes_round, rimmed};
@@ -1243,10 +1245,15 @@ pub fn lead(child: impl IntoElement) -> Div {
 /// and it dims while held; a row that does not press does not dim
 /// (`Row.tsx:39`).
 pub fn row(id: impl Into<ElementId>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    div()
+    row_box(ladder)
+        .border_color(theme.border)
         .id(id)
         .when(ladder.touch, Stateful::detent)
         .motion(ripples(theme.accent, changes()))
+}
+
+fn row_box(ladder: &Ladder) -> Div {
+    div()
         .w_full()
         .min_h(ladder.row)
         .flex()
@@ -1257,7 +1264,6 @@ pub fn row(id: impl Into<ElementId>, ladder: &Ladder, theme: &Theme) -> Stateful
         .py(space::XS)
         .px(space::BLOCK)
         .border_b_1()
-        .border_color(theme.border)
 }
 
 const TITLE_GAP: Rems = rem(1.);

@@ -22,7 +22,7 @@ pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     let Some(file) = view.file_at(path) else {
         let waiting = match view.file_shown().failed() {
             Some(refusal) => refused("files-file", refusal, cx, k),
-            None => reading("files-file-reading", words::READING_FILE, k),
+            None => to_come::file(k),
         };
         return page.child(waiting).into_any_element();
     };

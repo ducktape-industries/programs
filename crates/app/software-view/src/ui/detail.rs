@@ -151,13 +151,14 @@ pub fn head(
     on: On,
     by: Named,
     title: String,
-    (state, tone): (String, Tone),
+    stands: impl Into<Option<(String, Tone)>>,
     caption: Option<String>,
 ) -> Div {
     let On { ladder, theme, .. } = on;
-    let state = word(on, "app-detail-state", state, tone);
+    let stands: Option<(String, Tone)> = stands.into();
+    let stands = stands.map(|(state, tone)| word(on, "app-detail-state", state, tone));
     if matches!(by, Named::ByTheHead) {
-        return div().flex().child(state);
+        return div().flex().children(stands);
     }
     design::status_line(
         design::row_title(title, ladder, theme)
@@ -165,7 +166,7 @@ pub fn head(
             .role(Role::Heading)
             .aria_level(2)
             .font_weight(FontWeight::MEDIUM),
-        Some(state.into_any_element()),
+        stands.map(|stands| stands.into_any_element()),
         None,
         caption.map(SharedString::from),
         ladder,

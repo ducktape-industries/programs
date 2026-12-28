@@ -374,7 +374,8 @@ fn choices_list(
         return div().children(refused).into_any_element();
     }
     if chat.people.is_loading() {
-        let reading = design::waiting("chat-dm-pick-loading", words::LOADING_PEOPLE, theme);
+        let reading = design::coming("chat-dm-pick-loading", words::LOADING_PEOPLE, ladder, theme);
+        let reading = reading.names(design::Lead::Face, design::placeholder::PAGE);
         return div()
             .flex_1()
             .min_h(px(0.))
@@ -383,7 +384,7 @@ fn choices_list(
                 div()
                     .id("chat-dm-pick-reading")
                     .h(px(PEOPLE_READ))
-                    .child(reading),
+                    .child(reading.inset().build()),
             )
             .into_any_element();
     }

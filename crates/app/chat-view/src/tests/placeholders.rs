@@ -3,9 +3,7 @@
 use super::*;
 
 fn busy(cx: &TestAppContext, key: &str, label: &str) {
-    let region = cx.interactivity(key);
-    assert!(region.aria.busy, "{key} says it is busy");
-    assert_eq!(region.aria.label.as_deref(), Some(label));
+    assert!(cx.is_reading(label), "{key} says it is busy");
     let node = cx.find(key).expect(key);
     assert!(!holds_words(node), "{key} draws no words: {node:?}");
 }

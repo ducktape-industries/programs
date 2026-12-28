@@ -10,8 +10,8 @@ use view::{Div, Stateful, UntilRead, wire};
 use crate::Forge;
 use crate::state::{ChangeForm, Filter, RepoTab};
 use crate::turned::Turned;
-use crate::ui::components::{badge, button, empty_state, heading, id, quiet, rest_of, waiting};
-use crate::ui::{landed, pending, staged, under};
+use crate::ui::components::{badge, button, empty_state, heading, id, quiet, rest_of};
+use crate::ui::{landed, pending, reading, staged, under};
 use crate::words;
 use forge_contract::{ChangeState, ChangeSummary, Query, ReviewCounts};
 use view::design::Ladder;
@@ -558,7 +558,7 @@ pub(crate) fn people_picker(
     let presses: Vec<design::Presses> = presses.collect();
     if presses.is_empty() {
         let nobody = || match forge.people.is_loading() {
-            true => waiting(words::READING_PEOPLE, theme),
+            true => reading("forge-people", words::READING_PEOPLE, theme, ladder),
             false => quiet(words::NO_MEMBER, theme),
         };
         return (div().id(key), vec![more.unwrap_or_else(nobody)]);

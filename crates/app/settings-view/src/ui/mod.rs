@@ -268,7 +268,7 @@ fn node_invite(
             .mt(design::space::MD)
             .into_any_element(),
         Loadable::Loading(_) => {
-            design::waiting("settings/invite/loading", "Making node invite", theme)
+            design::under_way("settings/invite/loading", "Making node invite", theme)
                 .py(design::space::MD)
                 .into_any_element()
         }

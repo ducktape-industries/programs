@@ -11,7 +11,7 @@ use crate::ui::components::{
     whole_name,
 };
 use crate::ui::diff::Route;
-use crate::ui::{landed, pending};
+use crate::ui::{landed, pending, to_come};
 use crate::words;
 use forge_contract::RefInfo;
 use view::design::Ladder;
@@ -205,10 +205,9 @@ fn ref_row(
         .cell(match standing {
             Standing::Said(Some(standing)) => quiet(standing, theme),
             Standing::Said(None) => div().into_any_element(),
-            Standing::Comparing => design::quiet(words::COMPARING, theme)
-                .id(id(format!("forge-ref-comparing-{named}")))
-                .motion(design::shows_if_it_lasts())
-                .into_any_element(),
+            Standing::Comparing => {
+                to_come::standing(&named, ladder.secondary, theme).into_any_element()
+            }
         })
         .cell(div().flex_1());
     if name != marks.default && !tag {

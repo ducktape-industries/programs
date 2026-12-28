@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use store::glance::GlanceMark;
-use view::design::{self, Ladder, Way};
+use view::design::{self, Ladder, Way, placeholder};
 use view::prelude::*;
 use view::preview::PreviewBody;
 use view::wire::{
@@ -645,15 +645,23 @@ impl Sidebar {
         }
         let bounds = self.carrying.drawn(&previewing.key)?;
         let item = self.desk.rows.open.get(&previewing.key)?;
-        let reading = matches!(previewing.shown, Shown::Reading);
         let (title, caption, said) = match &previewing.shown {
-            Shown::Reading => (item.shown_title(), words::READING.to_owned(), None),
-            Shown::Unread => (item.shown_title(), String::new(), None),
-            Shown::Read(preview) => (
-                preview.title.clone(),
-                preview.caption.clone(),
-                said(&preview.body),
-            ),
+            Shown::Reading => {
+                let caption = design::POINTER.caption;
+                let bar = placeholder::line(caption, relative(0.7), theme.surface_raised);
+                let bar = placeholder::region("caption", words::READING, bar);
+                (item.shown_title(), Some(bar), None)
+            }
+            Shown::Unread => (item.shown_title(), None, None),
+            Shown::Read(preview) => {
+                let caption = (!preview.caption.is_empty()).then(|| {
+                    div()
+                        .id("caption")
+                        .text_size(design::text::CAPTION)
+                        .child(preview.caption.clone())
+                });
+                (preview.title.clone(), caption, said(&preview.body))
+            }
         };
         let said = said.map(|said| {
             div()
@@ -678,17 +686,7 @@ impl Sidebar {
             .text_color(theme.foreground)
             .shadow_lg()
             .child(div().font_weight(FontWeight::MEDIUM).child(title))
-            .children((!caption.is_empty()).then(|| {
-                let line = div()
-                    .id("caption")
-                    .text_size(design::text::CAPTION)
-                    .text_color(theme.muted)
-                    .child(caption);
-                match reading {
-                    true => design::reading(line, theme),
-                    false => line,
-                }
-            }))
+            .children(caption.map(|caption| caption.text_color(theme.muted)))
             .children(said);
         let mut at = bounds.top_right();
         let corner = match stands_beside {

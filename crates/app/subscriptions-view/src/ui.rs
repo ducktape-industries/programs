@@ -20,6 +20,8 @@ use crate::walk::{Walk, row_id, walks};
 use crate::{Line, Now};
 use measures::Measures;
 
+const READING: &str = "Reading what everyone does";
+
 #[derive(Clone, Copy)]
 struct Look {
     theme: Theme,
@@ -132,7 +134,7 @@ impl Now {
     ) -> AnyElement {
         let Look { theme, ladder, .. } = look;
         let Some(lines) = &self.lines else {
-            return reading("now-reading", theme).into_any_element();
+            return to_come(look);
         };
         if let Some(refusal) = lines.failed() {
             let again = cx.listener(|view, _: &ClickEvent, _, cx| view.read_on(cx));
@@ -140,14 +142,14 @@ impl Now {
             return design::refused("now", why, ladder, theme, again).into_any_element();
         }
         if lines.is_loading() | !self.work().tells(AtWork::is_read) {
-            return reading("now-reading", theme).into_any_element();
+            return to_come(look);
         }
         let is_told = busy.is_some();
         let busy: Vec<u64> = busy.iter().flatten().map(|(agent, _)| *agent).collect();
         let who = (busy.iter().copied()).chain(lines.rows().iter().map(|line| line.did.who));
         let first_waits = !self.has_said_who && self.reads_who(who);
         if first_waits {
-            return reading("now-reading", theme).into_any_element();
+            return to_come(look);
         }
         self.has_said_who = true;
         if lines.rows().is_empty() & busy.is_empty() {
@@ -400,10 +402,10 @@ fn rule(look: &Look) -> Stateful<Div> {
         .motion(design::slides())
 }
 
-fn reading(id: &'static str, theme: &Theme) -> Div {
-    div()
-        .p(space::BLOCK)
-        .child(design::waiting(id, "Reading…", theme))
+fn to_come(look: &Look) -> AnyElement {
+    let lines = design::coming("now-reading", READING, &look.ladder, &look.theme);
+    let lines = lines.rows(design::Lead::Face, design::placeholder::PAGE);
+    lines.build().into_any_element()
 }
 
 fn rest_of(
@@ -423,7 +425,7 @@ fn rest_of(
     (lines.goes_on()).then(|| {
         sensor(
             format!("now-rest-{after}"),
-            reading("now-rest-reading", theme),
+            design::reading("now-rest-reading", READING, theme).p(space::BLOCK),
         )
         .on_bounds(near)
         .into_any_element()

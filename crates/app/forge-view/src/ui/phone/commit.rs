@@ -100,12 +100,14 @@ fn head(
         let query = forge.commit_query(oid);
         let refusal = forge.logs.get(&query).and_then(|log| log.failed().cloned());
         let Some(refusal) = refusal else {
-            return parts::waiting(
+            return design::coming(
                 id("forge-commit-loading"),
                 "Reading the commit",
                 ladder,
                 &theme,
             )
+            .head(design::Lead::Nothing)
+            .build()
             .into_any_element();
         };
         let retry = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.retry(query.clone(), cx));

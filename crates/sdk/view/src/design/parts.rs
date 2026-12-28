@@ -1,14 +1,16 @@
 //! The parts a desktop pane reads its state by: a number under its label
 //! ([`figure`]), a meter in the Agents form ([`meter`]) over its [`bar`] and a
 //! state as a dot and a word ([`status`]).
-use super::{Ladder, rem, space};
+use super::{Ladder, Type, placeholder, rem, space};
 use crate::prelude::*;
-use crate::{Div, FontWeight, Hsla, Rems, Stateful, relative};
+use crate::{Div, FontWeight, Hsla, Pixels, Rems, Stateful, px, relative};
 
 pub(super) const DOT: Rems = rem(6.);
 const TRACK: Rems = rem(4.);
 const WARNING_FROM: f32 = 0.8;
 const DANGER_FROM: f32 = 1.;
+const VALUE_W: Pixels = px(72.);
+const NOTE_W: Pixels = px(120.);
 
 /// What a state means, which picks its dot's colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +73,7 @@ pub fn figure(
         label: label.into(),
         value: value.into(),
         note: None,
+        note_waits: false,
         waiting: false,
         rolls: false,
         ladder: *ladder,
@@ -79,14 +82,17 @@ pub fn figure(
 }
 
 /// A number with its sentence-case label above it and, if it needs one, a
-/// note under it, the number in the UI face; a figure still being read
-/// moves beside its note, and one that changes while it is watched rolls
+/// note under it, the number in the UI face; where the number is still being
+/// read the shapes of the two stand, and its note says what is read to a screen
+/// reader alone; a note that is still read under a number that is not is its own shape
+/// ([`Figure::note_to_come`]); one that changes while it is watched rolls
 /// ([`rolling`](super::rolling)).
 pub struct Figure {
     id: ElementId,
     label: SharedString,
     value: SharedString,
     note: Option<SharedString>,
+    note_waits: bool,
     waiting: bool,
     rolls: bool,
     ladder: Ladder,
@@ -97,6 +103,11 @@ impl Figure {
     pub fn note(mut self, note: impl Into<SharedString>) -> Self {
         self.note = Some(note.into());
         self
+    }
+
+    pub fn note_to_come(mut self, label: impl Into<SharedString>) -> Self {
+        self.note_waits = true;
+        self.note(label)
     }
 
     pub fn waiting(mut self) -> Self {
@@ -120,16 +131,21 @@ impl IntoElement for Figure {
             .map(AsRef::as_ref)
             .collect();
         let said: SharedString = said.join(", ").into();
-        let value = match self.rolls {
-            true => super::rolling("value", self.value, ladder.title).into_any_element(),
-            false => self.value.into_any_element(),
+        let shape = |id: &'static str, role: Type, width: Pixels| {
+            let line = placeholder::line(role, width, theme.surface_raised);
+            line.id(id).motion(super::pulses()).into_any_element()
+        };
+        let value = match (self.waiting, self.rolls) {
+            (true, _) => shape("value", ladder.title, VALUE_W),
+            (false, true) => super::rolling("value", self.value, ladder.title).into_any_element(),
+            (false, false) => self.value.into_any_element(),
         };
         div()
             .id(self.id)
             .role(Role::Label)
             .aria_label(said.clone())
             .aria_value(said)
-            .aria_busy(self.waiting)
+            .aria_busy(self.waiting | self.note_waits)
             .flex()
             .flex_col()
             .gap(space::XXS)
@@ -143,19 +159,21 @@ impl IntoElement for Figure {
             .child(
                 div()
                     .text_type(ladder.title)
+                    .min_h(ladder.title.line_h())
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.foreground)
                     .child(value),
             )
             .children(self.note.map(|note| {
-                let line = div()
-                    .id("note")
-                    .text_type(ladder.caption)
-                    .text_color(theme.muted)
-                    .child(note);
-                match self.waiting {
-                    true => super::spinner_after(line, &theme),
-                    false => line,
+                match self.waiting | self.note_waits {
+                    true => shape("note", ladder.caption, NOTE_W),
+                    false => div()
+                        .id("note")
+                        .text_type(ladder.caption)
+                        .min_h(ladder.caption.line_h())
+                        .text_color(theme.muted)
+                        .child(note)
+                        .into_any_element(),
                 }
             }))
     }
@@ -352,20 +370,61 @@ mod tests {
     }
 
     #[test]
-    fn a_figure_still_being_read_moves_beside_its_note() {
+    fn a_figure_still_being_read_draws_its_label_and_says_the_rest() {
         let theme = Theme::light();
-        let figure = |waiting: bool| {
+        let drawn = |waiting: bool| {
             let figure = figure("state", "Program state", "-", &POINTER, &theme).note("Counting");
             let figure = if waiting { figure.waiting() } else { figure };
-            lower_styled(figure).0
+            let (node, _) = lower_styled(figure);
+            let said = node
+                .interactivity()
+                .and_then(|held| held.aria.label.clone());
+            assert_eq!(said.as_deref(), Some("Program state, -, Counting"));
+            let mut words = Vec::new();
+            texts(&node, &mut words);
+            words
         };
-        let note = |node: &wire::Node| node.children().last().cloned().expect("a note");
-        assert_eq!(note(&figure(false)).children().len(), 1, "its words alone");
-        assert_eq!(
-            note(&figure(true)).children().len(),
-            2,
-            "its words, then the mark"
-        );
+        assert_eq!(drawn(false), ["Program state", "-", "Counting"]);
+        assert_eq!(drawn(true), ["Program state"]);
+    }
+
+    #[cfg(feature = "laid")]
+    #[test]
+    fn what_stands_under_a_figure_does_not_move_when_it_is_read() {
+        let theme = Theme::light();
+        for ladder in [&crate::design::TOUCH, &POINTER] {
+            let under = |waiting: bool| {
+                let figure = figure("rate", "Transactions", "1.2 / s", ladder, &theme);
+                let figure = figure.note("24 in blocks 1–20");
+                let figure = if waiting { figure.waiting() } else { figure };
+                let next = div().id("under");
+                let (node, styles) = lower_styled(div().child(figure).child(next));
+                let laid = crate::testing::laid::laid(&node, &styles, 300.);
+                laid.place("under").expect("what stands under it").top
+            };
+            assert_eq!(under(true), under(false));
+        }
+    }
+
+    #[test]
+    fn a_figure_whose_note_alone_is_read_draws_its_number() {
+        let theme = Theme::light();
+        let figure = figure("next", "Next out", "42", &POINTER, &theme);
+        let (node, _) = lower_styled(figure.note_to_come("Reading the queue"));
+        let held = node.interactivity().expect("a figure");
+        assert!(held.aria.busy);
+        let said = held.aria.label.as_deref();
+        assert_eq!(said, Some("Next out, 42, Reading the queue"));
+        let mut words = Vec::new();
+        texts(&node, &mut words);
+        assert_eq!(words, ["Next out", "42"]);
+    }
+
+    fn texts(node: &wire::Node, into: &mut Vec<String>) {
+        if let wire::Node::Text(words) = node {
+            into.push(words.content.to_string());
+        }
+        node.children().iter().for_each(|child| texts(child, into));
     }
 
     #[test]

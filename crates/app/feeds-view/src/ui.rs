@@ -173,6 +173,6 @@ fn opened(view: &Feeds, look: Look, cx: &mut Context<Feeds>) -> AnyElement {
             });
             design::refused("feed", why, look.ladder, look.theme, retry).into_any_element()
         }
-        (None, None) => parts::reading(look),
+        (None, None) => parts::page_to_come(look),
     }
 }

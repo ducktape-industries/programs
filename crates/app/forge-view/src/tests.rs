@@ -876,7 +876,11 @@ fn a_conversation_is_being_read_until_it_is_known_whose_lines_it_holds() {
         let lines = forge.talk_lines().expect("the change's conversation");
         assert!(!lines.rows().is_empty(), "its lines are read");
     });
-    assert!(cx.has_text("Reading the conversation"), "{:?}", cx.texts());
+    assert!(
+        cx.is_reading("Reading the conversation"),
+        "{:?}",
+        cx.texts()
+    );
     assert!(!cx.has_text("Reading it now"), "{:?}", cx.texts());
 }
 
@@ -1070,7 +1074,7 @@ fn an_empty_program_explains_how_a_repository_begins() {
 fn an_unborn_repo_says_so_instead_of_resolving_forever() {
     let (cx, _) = opened("unborn");
     assert!(cx.has_text("No commits yet"), "{:?}", cx.texts());
-    assert!(!cx.has_text(words::READING_README));
+    assert!(!cx.is_reading(words::READING_README.said));
 }
 
 #[test]

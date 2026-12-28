@@ -577,7 +577,11 @@ impl Sidebar {
 
     fn nobody_to_ask(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let says = match self.listed_tidiers() {
-            Listed::Reading => words::READING.said(),
+            Listed::Reading => {
+                let agents = design::coming("desk-tidiers-reading", words::READING, ladder, theme);
+                let agents = agents.names(design::Lead::Face, design::placeholder::ROWS);
+                return agents.build().into_any_element();
+            }
             Listed::Refused(refused) => {
                 let again = cx.listener(|view, _: &ClickEvent, _, cx| view.read_tidiers_again(cx));
                 let why = design::sentence(refused);

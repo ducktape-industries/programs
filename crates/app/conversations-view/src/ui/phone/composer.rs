@@ -245,7 +245,7 @@ fn composed(
             )
         }))
         .children(picks_here(chat, &key).then(|| {
-            design::waiting(format!("{key}/picked"), words::GETTING_PICKED, theme)
+            design::under_way(format!("{key}/picked"), words::GETTING_PICKED, theme)
                 .px(design::space::MD)
                 .py(design::space::SM)
         }));

@@ -67,6 +67,20 @@ fn collect_texts(node: &Node, out: &mut Vec<String>) {
     }
 }
 
+pub(crate) fn reading(root: &Node) -> Vec<String> {
+    let mut out = Vec::new();
+    collect_reading(root, &mut out);
+    out
+}
+
+fn collect_reading(node: &Node, out: &mut Vec<String>) {
+    let busy = node.interactivity().filter(|said| said.aria.busy);
+    let said = busy.and_then(|said| said.aria.label.as_ref().or(said.aria.value.as_ref()));
+    out.extend(said.map(|said| said.to_string()));
+    let children = node.children().iter();
+    children.for_each(|child| collect_reading(child, out));
+}
+
 pub(crate) fn left_in_english(root: &Node, given: &[&str]) -> Vec<String> {
     let mut said = texts(Some(root));
     collect_named(root, &mut said);
@@ -117,10 +131,12 @@ fn collect_heard(node: &Node, styles: &crate::wire::Styles, out: &mut Vec<String
             .iter()
             .for_each(|child| collect_heard(child, styles, out));
     };
-    out.push(match &said.aria.label {
-        Some(label) => label.to_string(),
-        None => texts(Some(node)).join(" "),
-    });
+    out.push(
+        match said.aria.label.as_ref().or(said.aria.value.as_ref()) {
+            Some(said) => said.to_string(),
+            None => texts(Some(node)).join(" "),
+        },
+    );
 }
 
 pub fn lies_over_content(root: &Node, styles: &crate::wire::Styles, key: &str) -> bool {

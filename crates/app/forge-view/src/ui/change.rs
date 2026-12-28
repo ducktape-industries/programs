@@ -14,8 +14,7 @@ use crate::state::{ChangeTab, Scope, change_key, is_narrow, verdict_label};
 use crate::turned::Turned;
 use crate::ui::changes::state_chip;
 use crate::ui::components::{
-    Count, badge, button, copied, heading, id, path_text, quiet, short_hex, uncompared, waiting,
-    window,
+    Count, badge, button, copied, heading, id, path_text, quiet, short_hex, uncompared, window,
 };
 use crate::ui::{
     PAGE_X, TAB_BAR_H, beside, branch, commits, counts, diff, dock, pending, staged, under,
@@ -203,7 +202,7 @@ fn merge_said(forge: &Forge, change: &Change, theme: &Theme) -> Option<AnyElemen
             .text_color(theme.warning)
     };
     if forge.merge_standing().is_none() {
-        let said = words::COMPARING_ENDPOINTS;
+        let said = words::COMPARING_ENDPOINTS.said;
         let asking = design::spinner_after(strip(said.to_owned()), theme);
         return Some(asking.into_any_element());
     }
@@ -355,7 +354,9 @@ fn files(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder)
     let Some(query) = forge.diff_query() else {
         let comparing = || {
             let key = id("forge-files-comparing");
-            design::waiting(key, words::COMPARING_ENDPOINTS, theme).into_any_element()
+            words::COMPARING_ENDPOINTS
+                .drawn(key, ladder, theme)
+                .into_any_element()
         };
         return uncompared(forge, cx, (ladder, theme)).unwrap_or_else(comparing);
     };
@@ -409,7 +410,17 @@ fn file_tree(
     let Some(shared) = forge.shared(query) else {
         let is_reading = matches!(forge.stage(query), Stage::Loading);
         return column
-            .children(is_reading.then(|| waiting(words::READING_DIFF, theme)))
+            .children(is_reading.then(|| {
+                let files = design::coming(
+                    id("forge-files-loading"),
+                    words::READING_DIFF.said,
+                    &ladder,
+                    theme,
+                );
+                files
+                    .names(design::Lead::Icon, design::placeholder::PAGE)
+                    .build()
+            }))
             .into_any_element();
     };
     let Reply::Diff {

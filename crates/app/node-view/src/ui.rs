@@ -187,12 +187,12 @@ fn pane(
         Pick::Member(key) => key,
     };
     if view.reads_the_members() {
-        return design::section(theme)
-            .child(design::waiting(
-                "nodes-pane-loading",
-                words::READING_MEMBERS,
-                theme,
-            ))
+        let id = "nodes-pane-loading";
+        let pane = design::coming(id, words::READING_MEMBERS, ladder, theme);
+        let pane = pane.head(design::Lead::Icon).facts(4);
+        return pane
+            .rows(design::Lead::Nothing, design::placeholder::ROWS)
+            .build()
             .into_any_element();
     }
     let members = view.nodes.ready();

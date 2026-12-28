@@ -266,7 +266,7 @@ fn enter_picks_nobody_until_the_name_typed_last_is_answered() {
     cx.run_until_parked();
     let of_the_name_before = |cx: &TestAppContext| cx.find("desk-tidier-1001").is_some();
     assert!(!of_the_name_before(&cx), "{:?}", cx.texts());
-    assert!(cx.has_text("Reading"), "{:?}", cx.texts());
+    assert!(cx.is_reading("Reading"), "{:?}", cx.texts());
     cx.simulate_submit(NAMED);
     cx.run_until_parked();
     assert_eq!(asked(&cx), "[]", "no agent is asked to tidy");

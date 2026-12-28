@@ -12,7 +12,7 @@ use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use super::parts::{face_key, name_key, waiting, you};
+use super::parts::{face_key, name_key, you};
 use crate::roster::{Instead, Line};
 use crate::ui::{found_more, list_more, roster};
 use crate::{Group, Members, Told, name_or_number, standing_badge, words};
@@ -197,7 +197,7 @@ fn chip(
 fn list(view: &Members, cx: &mut Context<Members>, ladder: &Ladder, theme: &Theme) -> AnyElement {
     match view.instead() {
         Some(Instead::Reading) => {
-            return waiting("members-loading", words::READING_ROSTER, ladder, theme);
+            return crate::ui::roster_to_come(ladder, theme);
         }
         Some(Instead::Refused(refusal)) => {
             return crate::refused(refusal, cx, ladder, theme).into_any_element();

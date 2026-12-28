@@ -377,7 +377,11 @@ pub(crate) fn readers(
             let refused = design::refused("readers", why, ladder, theme, retry);
             column = column.child(refused.px_0());
         }
-        (None, None) => column = column.child(design::quiet(words::READING, theme)),
+        (None, None) => {
+            let readers = design::coming("readers-read", words::READING, ladder, theme).inset();
+            let readers = readers.names(design::Lead::Face, design::placeholder::ROWS);
+            column = column.child(readers.build());
+        }
     }
     column
         .child(control(view, ladder, theme, cx))

@@ -399,7 +399,7 @@ impl Forge {
             return;
         };
         let Some(list) = self.writers() else {
-            self.notice = words::READING_WRITERS.into();
+            self.notice = words::READING_WRITERS.said.into();
             cx.notify();
             return;
         };

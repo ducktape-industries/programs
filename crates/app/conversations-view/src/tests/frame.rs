@@ -1668,7 +1668,7 @@ fn a_fitting_frame_whose_messages_are_read_holds_its_composer_alone() {
         };
         shapes.children().len()
     };
-    assert_eq!(shapes(FrameLayout::Fill), 3);
+    assert_eq!(shapes(FrameLayout::Fill), view::design::placeholder::PAGE);
     assert_eq!(
         shapes(FrameLayout::Fit),
         0,

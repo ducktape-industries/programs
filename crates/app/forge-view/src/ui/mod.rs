@@ -20,6 +20,7 @@ pub(crate) mod refs;
 pub(crate) mod repos;
 pub(crate) mod segments;
 pub(crate) mod settings;
+pub(crate) mod to_come;
 
 use std::collections::BTreeMap;
 
@@ -31,8 +32,9 @@ use crate::select::Writer;
 use crate::state::{Dock, Menu, Pending, Progress, RepoTab, Scope, is_narrow};
 use crate::words;
 use crate::{Forge, Stage};
-use components::{Count, badge, button, copied, heading, id, quiet, waiting, writers_refused};
+use components::{Count, badge, button, copied, heading, id, quiet, writers_refused};
 use forge_contract::Reply;
+use to_come::Reading;
 use view::design::{Ladder, placeholder};
 
 const DOCK_W: Pixels = px(300.);
@@ -361,7 +363,7 @@ fn title(
         let to_come = div().w(FACTS_TO_COME).child(to_come);
         title = title.child(placeholder::region(
             id("forge-repo-owner-loading"),
-            words::READING_REPOSITORY,
+            words::READING_REPOSITORY.said,
             to_come,
         ));
     }
@@ -545,7 +547,8 @@ fn about(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
     let writers = match forge.writers_stage() {
         Stage::Ready(list) => Writer::rows(list),
         Stage::Loading => {
-            let reading = waiting(words::READING_WRITERS, theme);
+            let reading =
+                words::READING_WRITERS.drawn(id("forge-about-writers-loading"), ladder, theme);
             return column.child(reading).into_any_element();
         }
         Stage::Failed(refusal) => {
@@ -645,14 +648,14 @@ pub(crate) fn staged<'a>(
     forge: &'a Forge,
     query: &forge_contract::Query,
     element_id: &str,
-    loading_text: &str,
+    loading: Reading,
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Result<&'a Reply, AnyElement> {
     match forge.stage(query) {
         Stage::Ready(reply) => Ok(reply),
-        Stage::Loading => Err(reading(element_id, loading_text, theme)),
+        Stage::Loading => Err(reading(element_id, loading, theme, ladder)),
         Stage::Failed(refusal) => Err(refused(query, element_id, refusal, cx, theme, ladder)),
     }
 }
@@ -661,14 +664,14 @@ pub(crate) fn landed<'a, T>(
     forge: &'a Forge,
     lists: fn(&Forge) -> &BTreeMap<forge_contract::Query, Paged<T, Forge>>,
     query: &forge_contract::Query,
-    (element_id, loading_text): (&str, &str),
+    (element_id, loading): (&str, Reading),
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Result<&'a Paged<T, Forge>, AnyElement> {
     let list = lists(forge).get(query).filter(|list| !list.is_loading());
     let Some(list) = list else {
-        return Err(reading(element_id, loading_text, theme));
+        return Err(reading(element_id, loading, theme, ladder));
     };
     match list.failed() {
         Some(refusal) => Err(refused(query, element_id, refusal, cx, theme, ladder)),
@@ -676,8 +679,14 @@ pub(crate) fn landed<'a, T>(
     }
 }
 
-pub(crate) fn reading(element_id: &str, text: &str, theme: &Theme) -> AnyElement {
-    components::loading(id(format!("{element_id}-loading")), text, theme)
+pub(crate) fn reading(
+    element_id: &str,
+    reads: Reading,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let key = id(format!("{element_id}-loading"));
+    reads.drawn(key, ladder, theme).into_any_element()
 }
 
 pub(crate) fn refused(

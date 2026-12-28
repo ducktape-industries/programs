@@ -163,7 +163,7 @@ fn person(
     theme: &Theme,
 ) -> AnyElement {
     if row.id.is_none() {
-        return nothing(row.name, ladder, theme).into_any_element();
+        return nothing(index, row, ladder, theme).into_any_element();
     }
     let ring = cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| {
         view.pick(index, cx);
@@ -191,8 +191,8 @@ fn route(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let Some(id) = row.id else {
-        return nothing(row.name, ladder, theme).into_any_element();
+    let Some(id) = row.id.clone() else {
+        return nothing(index, row, ladder, theme).into_any_element();
     };
     let glyph = match view.speaker(&id).map(|speaker| speaker.kind) {
         Some(AudioKind::Headphones) => HEADPHONES,
@@ -221,18 +221,26 @@ fn route(
     .into_any_element()
 }
 
-/// A sheet's one line where the host lists no route, or identity no one:
-/// still asking, its refusal, or none found.
-fn nothing(why: String, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+fn nothing(index: usize, row: Row, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    let (id, why) = ("huddle-sheet-none", row.name);
+    let said = match (row.listing, index) {
+        (true, 0) => {
+            let rows = design::coming(id, why, ladder, theme);
+            let rows = rows.names(design::Lead::Icon, design::placeholder::ROWS);
+            return rows.build();
+        }
+        (true, _) => design::reading("listing", why, theme).into_any_element(),
+        (false, _) => why.into_any_element(),
+    };
     div()
-        .id("huddle-sheet-none")
+        .id(id)
         .map(|line| design::tall(line, ladder.sheet_row, ladder))
         .px(design::space::BLOCK)
         .flex()
         .items_center()
         .text_type(ladder.body)
         .text_color(theme.muted)
-        .child(why)
+        .child(said)
 }
 
 /// A build without camera and microphone: said once, under the title.

@@ -53,8 +53,9 @@ pub(crate) fn pane(
             .into_any_element()
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            let line = line("settings/policies/loading", READING, ladder, theme);
-            design::reading(line, theme).into_any_element()
+            let policies = design::coming("settings/policies/loading", READING, ladder, theme);
+            let policies = policies.rows(design::Lead::Icon, design::placeholder::ROWS);
+            policies.build().into_any_element()
         }
     }
 }
@@ -527,9 +528,7 @@ fn items(open: &OpenSheet, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
             design::announced(line(format!("On it now: {}.", items.said())))
         }
         Loadable::Failed(refusal) => design::alerted(line(design::sentence(refusal))),
-        Loadable::Idle | Loadable::Loading(_) => {
-            design::spinner_after(line(COUNTING.to_owned()), theme)
-        }
+        Loadable::Idle | Loadable::Loading(_) => design::reading("items", COUNTING, theme),
     }
 }
 

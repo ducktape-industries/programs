@@ -309,7 +309,7 @@ fn page(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
     if view.chain.blocks.is_empty() && !without_chain {
         return match &view.chain.failed {
             Some(sentence) => failed(sentence, cx, theme, ladder),
-            None => waiting("explorer-loading", words::READING_CHAIN, theme),
+            None => rows_to_come("explorer-loading", words::READING_CHAIN, theme, ladder),
         };
     }
     match view.pages.top().clone() {
@@ -320,11 +320,21 @@ fn page(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
         Route::Tx { height, position } => tx(view, height, position, cx, theme, ladder),
         Route::Accounts => match &view.account_list {
             Some(list) => accounts(view, &list.get(), cx, theme, ladder),
-            None => waiting("explorer-accounts-loading", words::READING_ACCOUNTS, theme),
+            None => rows_to_come(
+                "explorer-accounts-loading",
+                words::READING_ACCOUNTS,
+                theme,
+                ladder,
+            ),
         },
         Route::Account(number) => match view.account_page(number) {
             Some(page) => account(view, &page.get(), cx, theme, ladder),
-            None => waiting("explorer-account-loading", words::READING_ACCOUNT, theme),
+            None => page_to_come(
+                "explorer-account-loading",
+                words::READING_ACCOUNT,
+                theme,
+                ladder,
+            ),
         },
         Route::Programs => programs(view, cx, theme, ladder),
         Route::Program(name) => program(view, &name, cx, theme, ladder),
@@ -339,10 +349,41 @@ fn quiet(id: &'static str, text: impl Into<SharedString>, theme: &Theme) -> AnyE
         .into_any_element()
 }
 
-fn waiting(id: &'static str, text: &'static str, theme: &Theme) -> AnyElement {
-    design::waiting(id, text, theme)
-        .px(design::space::BLOCK)
-        .py(design::space::LG)
+fn rows_to_come(
+    id: &'static str,
+    reads: &'static str,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    design::coming(id, reads, ladder, theme)
+        .rows(design::Lead::Nothing, design::placeholder::PAGE)
+        .build()
+        .into_any_element()
+}
+
+fn facts_to_come(
+    id: &'static str,
+    reads: &'static str,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    design::coming(id, reads, ladder, theme)
+        .facts(design::placeholder::ROWS)
+        .build()
+        .into_any_element()
+}
+
+fn page_to_come(
+    id: &'static str,
+    reads: &'static str,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    design::coming(id, reads, ladder, theme)
+        .head(design::Lead::Nothing)
+        .facts(4)
+        .rows(design::Lead::Nothing, design::placeholder::PAGE)
+        .build()
         .into_any_element()
 }
 
@@ -784,6 +825,8 @@ fn place_route(place: TxPlace) -> Route {
 }
 
 fn reading_row(index: usize, theme: &Theme) -> Stateful<Div> {
+    let width = design::placeholder::title_at(index);
+    let words = design::placeholder::line(design::POINTER.secondary, width, theme.surface_raised);
     div()
         .id(SharedString::from(format!("explorer-tx-reading-{index}")))
         .flex()
@@ -796,7 +839,7 @@ fn reading_row(index: usize, theme: &Theme) -> Stateful<Div> {
         .text_color(theme.muted)
         .aria_label(words::READING_TX.to_owned())
         .aria_selected(false)
-        .child(design::waiting("reading", words::READING_TX, theme))
+        .child(design::placeholder::region("reading", words::READING_TX, words).flex_1())
 }
 
 fn shown_refused(

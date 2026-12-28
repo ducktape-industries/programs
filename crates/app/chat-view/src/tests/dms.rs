@@ -445,7 +445,7 @@ fn a_direct_rooms_details_before_its_first_message_name_its_person_on_a_phone() 
     cx.simulate_click("chat-room-details");
     cx.run_until_parked();
     assert!(cx.has_text(NOTHING_SAID), "{:?}", cx.texts());
-    assert!(!cx.has_text(READING));
+    assert!(!cx.is_reading(READING));
     assert!(cx.find("chat-details-profile").is_some());
     assert!(cx.find("chat-details-notices-head").is_none());
     the_first_message_makes_it(&mut cx);
@@ -488,7 +488,7 @@ fn a_room_gone_while_its_details_stand_says_so_in_them() {
     cx.host().stand::<::chat::Chat>().moved();
     cx.run_until_parked();
     assert!(cx.has_text(NOTHING_THERE), "{:?}", cx.texts());
-    assert!(!cx.has_text(READING));
+    assert!(!cx.is_reading(READING));
     assert!(cx.find("chat-details-profile").is_none());
 }
 

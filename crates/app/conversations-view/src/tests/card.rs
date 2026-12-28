@@ -293,7 +293,6 @@ fn a_card_takes_no_room_until_the_pictures_it_opens_with_are_read() {
             let picture = cx.find(&format!("chat-message-m{holds}-block-0/picture"));
             assert_eq!(picture.is_some(), is_read, "{:?}", cx.texts());
             assert_eq!(cx.has_text(&crate::words::FILE_FAILED), !is_read);
-            assert!(!cx.has_text(&crate::words::FILE_READING));
         }
     }
 }

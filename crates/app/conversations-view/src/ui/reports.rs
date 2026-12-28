@@ -93,8 +93,9 @@ fn beside(chat: &Conversation, cx: Cx, ladder: &Ladder, theme: &Theme) -> AnyEle
 
 fn list(chat: &Conversation, cx: Cx, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let reading = || {
-        design::waiting("reports-reading", words::READING_REPORTS, theme)
-            .p(space::BLOCK)
+        design::coming("reports-reading", words::READING_REPORTS, ladder, theme)
+            .rows(design::Lead::Nothing, design::placeholder::PAGE)
+            .build()
             .into_any_element()
     };
     let Some(pages) = chat.reports.pages() else {
@@ -192,7 +193,7 @@ fn line(
     let Some(row) = row else {
         return design::row("reports-more", ladder, theme)
             .h(tall)
-            .child(design::quiet(words::READING_REPORTS, theme));
+            .child(design::reading("reading", words::READING_REPORTS, theme));
     };
     let number = row.number;
     let new = row.settled.is_none();

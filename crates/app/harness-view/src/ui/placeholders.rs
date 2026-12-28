@@ -1,11 +1,9 @@
 //! What stands where a read has not landed, laid out as what replaces it lays out: the rows of a
 //! list, the lines of one with no faces, and a conversation's page.
-use view::design::placeholder::{self, CAPTION, ROWS, TITLE};
+use view::design::placeholder::{self, CAPTION, PAGE, ROWS};
 use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, Stateful, relative};
-
-use super::ways::inset;
 
 const READING: &str = "Reading";
 const HEADED: usize = 2;
@@ -15,40 +13,22 @@ fn part(width: f32, role: design::Type, theme: &Theme) -> Div {
     placeholder::line(role, relative(width), theme.surface_raised)
 }
 
-fn row(faced: bool, theme: &Theme, ladder: &Ladder) -> Div {
-    let fill = theme.surface_raised;
-    let words = div()
-        .flex_1()
-        .min_w_0()
-        .flex()
-        .flex_col()
-        .child(placeholder::line(ladder.body, TITLE, fill))
-        .child(placeholder::line(ladder.secondary, CAPTION, fill));
-    div()
-        .flex()
-        .items_center()
-        .gap(space::MD)
-        .py(space::SM)
-        .children(faced.then(|| placeholder::face(ladder.avatar, fill)))
-        .child(words)
-}
-
-/// Rows with a face each.
 pub(super) fn rows(id: String, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
-    let rows = (0..ROWS).map(|_| row(true, theme, ladder));
-    inset(
-        placeholder::region(id, READING, div().children(rows)),
-        ladder,
-    )
+    let rows = coming(id, theme, ladder);
+    rows.rows(design::Lead::Face, PAGE).build()
 }
 
-/// Rows of words alone.
 pub(super) fn lines(id: String, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
-    let rows = (0..ROWS).map(|_| row(false, theme, ladder));
-    inset(
-        placeholder::region(id, READING, div().children(rows)),
-        ladder,
-    )
+    let rows = coming(id, theme, ladder);
+    rows.rows(design::Lead::Nothing, ROWS).build()
+}
+
+fn coming<'a>(id: String, theme: &'a Theme, ladder: &'a Ladder) -> design::Coming<'a> {
+    let coming = design::coming(id, READING, ladder, theme);
+    match ladder.touch {
+        true => coming,
+        false => coming.inset(),
+    }
 }
 
 /// One line of words, where words stand.

@@ -9,20 +9,19 @@ use crate::{Chat, words};
 
 pub(crate) fn said(chat: &Chat, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
     let said = chat.rules_said()?;
-    let reading = matches!(said, Said::Reading(_));
+    let id = "chat-rules-said";
     let (text, from) = match said {
-        Said::Text(text) => (text.to_owned(), None),
-        Said::Reading(path) => (words::RULES_READING.to_owned(), Some(path)),
-        Said::File { path, text } => (text.to_owned(), Some(path)),
-        Said::Failed { path, why } => (why.to_owned(), Some(path)),
+        Said::Text(text) => (Some(text.to_owned()), None),
+        Said::Reading(path) => (None, Some(path)),
+        Said::File { path, text } => (Some(text.to_owned()), Some(path)),
+        Said::Failed { path, why } => (Some(why.to_owned()), Some(path)),
     };
-    let body = div()
-        .id("chat-rules-said")
-        .text_type(ladder.body)
-        .child(text);
-    let body = match reading {
-        true => design::spinner_after(body, theme),
-        false => body,
+    let body = match text {
+        Some(text) => div().id(id).text_type(ladder.body).child(text),
+        None => {
+            let rules = design::coming(id, words::RULES_READING, ladder, theme).inset();
+            rules.said(design::placeholder::ROWS).build()
+        }
     };
     let from = from.map(|path| {
         div()

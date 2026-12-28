@@ -43,7 +43,8 @@ fn a_row_being_read_says_who_can_edit_once() {
     cx.host().never::<Query<ownership::Ownership>>();
     cx.open::<Pane>();
     cx.run_until_parked();
-    assert_eq!(cx.texts(), [WHO.said(), "Reading"]);
+    assert_eq!(cx.texts(), [WHO.said()]);
+    assert_eq!(cx.reading(), ["Reading who can edit it"]);
 }
 
 #[test]

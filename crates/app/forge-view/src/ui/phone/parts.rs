@@ -22,6 +22,7 @@ use crate::select::{revision_name, summary_of};
 use crate::state::{Dropdown, Menu, Progress, Scope};
 use crate::ui::branch::{self, Place};
 use crate::ui::components::{Count, rest_of};
+use crate::ui::to_come::Reading;
 use crate::words::{self, ref_label};
 use crate::{Forge, Stage};
 use forge_contract::{ChangeState, ChangeSummary, CommitInfo, Query, Reply, Revision};
@@ -445,17 +446,6 @@ pub(crate) fn quiet(
         .child(text.into())
 }
 
-pub(crate) fn waiting(
-    id: impl Into<ElementId>,
-    text: impl Into<SharedString>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Stateful<Div> {
-    view::design::waiting(id, text, theme)
-        .p(design::space::BLOCK)
-        .text_type(ladder.secondary)
-}
-
 /// A notice's tone (`Notice.tsx` `NoticeKind`): its ground and its words'
 /// colour.
 #[derive(Clone, Copy)]
@@ -514,14 +504,11 @@ pub(crate) fn notice(
         )
 }
 
-/// A read as a screen shows it (`States.tsx` `ReadView`): the reply once
-/// it landed, else the quiet line `loading` says, or the refusal and
-/// Retry in its place (`{id}-loading`, `{id}-refused`, `{id}-retry`).
 pub(crate) fn stage<'a>(
     forge: &'a Forge,
     query: &Query,
     element_id: &str,
-    loading: &str,
+    loading: Reading,
     cx: &mut Context<Forge>,
     (ladder, theme): (&Ladder, &Theme),
 ) -> Result<&'a Reply, AnyElement> {
@@ -536,7 +523,7 @@ pub(crate) fn landed<'a, T>(
     forge: &'a Forge,
     lists: fn(&Forge) -> &BTreeMap<Query, Paged<T, Forge>>,
     query: &Query,
-    (element_id, loading): (&str, &str),
+    (element_id, loading): (&str, Reading),
     cx: &mut Context<Forge>,
     (ladder, theme): (&Ladder, &Theme),
 ) -> Result<&'a Paged<T, Forge>, AnyElement> {
@@ -550,9 +537,9 @@ pub(crate) fn landed<'a, T>(
     }
 }
 
-fn reading(element_id: &str, text: &str, ladder: &Ladder, theme: &Theme) -> AnyElement {
+fn reading(element_id: &str, reads: Reading, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let key = id(format!("{element_id}-loading"));
-    waiting(key, text.to_owned(), ladder, theme).into_any_element()
+    reads.drawn(key, ladder, theme).into_any_element()
 }
 
 pub(crate) fn refused(
@@ -567,8 +554,9 @@ pub(crate) fn refused(
     design::refused(element_id, design::sentence(refusal), ladder, theme, retry).into_any_element()
 }
 
-pub(crate) fn reading_on(key: &str, text: &str, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    waiting(id(key.to_owned()), text.to_owned(), ladder, theme)
+pub(crate) fn reading_on(key: &str, reads: Reading, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    design::reading(id(key.to_owned()), reads.said, theme)
+        .px(design::space::BLOCK)
         .min_h(ladder.row_tall)
         .into_any_element()
 }
@@ -1442,7 +1430,8 @@ fn people_rows(
     let reading = people.is_empty() && forge.people.is_loading();
     if reading {
         let key = format!("{}-reading", ask.key);
-        return waiting(id(key), words::READING_PEOPLE, ladder, theme).into_any_element();
+        let coming = words::READING_PEOPLE.drawn(id(key), ladder, theme);
+        return coming.into_any_element();
     }
     let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.show_more_people(cx));
     let (key, further) = (format!("{}-more", ask.key), forge.people.further());

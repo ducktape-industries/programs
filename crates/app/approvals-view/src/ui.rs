@@ -156,6 +156,16 @@ pub(crate) fn body(id: &'static str) -> Stateful<Div> {
     div().id(id).flex_1().min_h_0().overflow_y_scroll()
 }
 
+fn reading(ladder: &Ladder, theme: &Theme) -> AnyElement {
+    design::coming("approvals-reading", words::READING, ladder, theme)
+        .inset()
+        .head(design::Lead::Nothing)
+        .facts(3)
+        .said(3)
+        .build()
+        .into_any_element()
+}
+
 pub(crate) fn showing(
     view: &Requests,
     ladder: &Ladder,
@@ -163,7 +173,7 @@ pub(crate) fn showing(
     cx: &mut Context<Requests>,
 ) -> AnyElement {
     let Some(card) = view.card.as_ref().map(Entity::get) else {
-        return design::waiting("approvals-reading", words::READING, theme).into_any_element();
+        return reading(ladder, theme);
     };
     as_it_was_read(view, &card, ladder, theme, cx)
 }
@@ -197,9 +207,7 @@ fn as_it_was_read(
             theme,
         )
         .into_any_element(),
-        Loadable::Idle | Loadable::Loading(_) => {
-            design::waiting("approvals-reading", words::READING, theme).into_any_element()
-        }
+        Loadable::Idle | Loadable::Loading(_) => reading(ladder, theme),
     }
 }
 

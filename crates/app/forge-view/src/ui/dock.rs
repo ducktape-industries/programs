@@ -6,7 +6,8 @@ use view::{Div, FontWeight, Stateful};
 
 use crate::Forge;
 use crate::select::{Answered, Standings};
-use crate::ui::components::{badge, copied, id, path_text, quiet, short_hex, waiting};
+use crate::ui::components::{badge, copied, id, path_text, quiet, short_hex};
+use crate::ui::reading;
 use crate::words;
 use forge_contract::{ChangeState, Mergeability, Verdict};
 use view::design::Ladder;
@@ -32,7 +33,7 @@ pub(crate) fn sidebar(
         .border_color(theme.border)
         .bg(theme.background);
     if forge.change().is_none() {
-        return column.child(waiting(words::READING_CHANGE, theme));
+        return column.child(reading("forge-dock", words::READING_CHANGE, theme, ladder));
     }
     let who = crate::policies::change_row(forge, ladder, theme)
         .map(|row| row.border_b_1().border_color(theme.border));
@@ -181,21 +182,17 @@ fn merge_status(forge: &Forge, cx: &Context<Forge>, theme: &Theme) -> Stateful<D
         return ends(section.children(merged.map(|merged| fact(words::MERGED_AS, merged, theme))));
     }
     let comparison = forge.compare();
-    let is_comparing = forge.is_comparing();
-    let verdict = words::mergeability(comparison, is_comparing);
+    let verdict = words::mergeability(comparison, forge.is_comparing());
     let tone = match comparison.map(|c| c.mergeability) {
         Some(Mergeability::UpToDate) | None => theme.muted,
         Some(Mergeability::FastForward) => theme.success,
         Some(Mergeability::Diverged) => theme.warning,
         Some(Mergeability::Unrelated) => theme.danger,
     };
-    let said = div()
-        .id("forge-mergeability-verdict")
-        .text_color(tone)
-        .child(verdict);
-    let said = match is_comparing {
-        true => design::spinner_after(said, theme),
-        false => said,
+    let verdict_id = "forge-mergeability-verdict";
+    let said = match verdict {
+        Some(verdict) => div().id(verdict_id).text_color(tone).child(verdict),
+        None => design::reading(verdict_id, words::COMPARING, theme),
     };
     section = section.child(fact("Mergeability", said, theme));
     if let Some(comparison) = comparison {

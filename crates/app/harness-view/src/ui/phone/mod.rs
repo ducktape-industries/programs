@@ -80,7 +80,7 @@ fn arriving(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Lad
         Loadable::Idle => page.still_read(),
         _ => page,
     };
-    let unread = waiting_as(placeholders::lines, LINK, nowhere, cx, theme, ladder);
+    let unread = waiting_as(placeholders::rows, LINK, nowhere, cx, theme, ladder);
     let why = nowhere.ready().map(|why| {
         let id = "agents-link-nowhere";
         design::empty_state(id, "bot", "Nothing to open", why.clone(), ladder, theme)

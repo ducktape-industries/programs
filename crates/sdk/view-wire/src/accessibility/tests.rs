@@ -971,3 +971,22 @@ fn an_invalid_field_that_says_why_passes() {
     }
     passes(input);
 }
+
+#[test]
+fn what_is_being_read_draws_no_words() {
+    let being_read = |role| {
+        let mut held = roled(role);
+        held.aria = Aria {
+            busy: true,
+            live: Some(Live::Polite),
+            value: Some("Reading the task".into()),
+            ..Default::default()
+        };
+        held
+    };
+    let words = || vec![text("Reading the task")];
+    for role in [Role::Group, Role::Status] {
+        fails(BusyWords, el("reading", being_read(role), words()));
+        passes(el("reading", being_read(role), Vec::new()));
+    }
+}

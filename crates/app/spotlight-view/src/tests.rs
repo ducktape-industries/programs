@@ -182,7 +182,8 @@ fn a_text_nothing_fits_says_so_and_whether_all_was_searched() {
     let cx = shown("zz", vec![bare(false, false)]);
     assert_eq!(lines(&cx), ["Nothing matches \u{201c}zz\u{201d}"]);
     let cx = shown("zz", vec![bare(false, true), bare(true, false)]);
-    assert_eq!(lines(&cx), ["Searching messages and pages"]);
+    assert!(cx.is_reading("Searching messages and pages"));
+    assert!(lines(&cx).is_empty(), "{:?}", lines(&cx));
     let cx = shown("zz", vec![bare(false, true)]);
     assert_eq!(
         lines(&cx),
@@ -215,7 +216,8 @@ fn that_nothing_matched_stands_with_its_text_until_the_next_one_is_answered() {
     tell(&mut cx, "launch", vec![messages(found, false)]);
     assert_eq!(lines(&cx), ["Messages", "1"]);
     tell(&mut cx, "launchy", vec![messages(Vec::new(), true)]);
-    assert_eq!(lines(&cx), ["Searching messages and pages"]);
+    assert!(cx.is_reading("Searching messages and pages"));
+    assert!(lines(&cx).is_empty(), "{:?}", lines(&cx));
     tell(&mut cx, "launchy", vec![messages(Vec::new(), false)]);
     assert_eq!(lines(&cx), nothing("launchy"));
 }

@@ -375,7 +375,7 @@ fn a_page_of_accounts_that_was_refused_says_why_and_is_read_again_by_a_press() {
         cx.simulate_range("explorer-accounts-list", 40..51);
         cx.run_until_parked();
         assert!(cx.has_text(why), "{:?}", cx.texts());
-        assert!(!cx.has_text("Reading accounts"), "{:?}", cx.texts());
+        assert!(!cx.is_reading("Reading accounts"), "{:?}", cx.texts());
         accounts(&cx, members());
         cx.simulate_click("explorer-retry");
         cx.run_until_parked();

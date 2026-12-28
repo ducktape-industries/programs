@@ -11,7 +11,7 @@ use view::prelude::*;
 
 use crate::talk::Talk;
 
-const READING: &str = "Reading this result from the network";
+pub(crate) const READING: &str = "Reading this result from the network";
 const GONE: &str = "The network no longer holds this result";
 const NO_RESULT: &str = "This result's blob holds no read result";
 

@@ -36,9 +36,12 @@ pub(super) fn program(view: &Explorer, name: &str, cx: Cx, k: &Look) -> AnyEleme
     };
     let body = match (&*view.network, code) {
         (Loadable::Failed(refusal), _) => refused(&design::sentence(refusal), cx, k),
-        (Loadable::Idle | Loadable::Loading(_), _) => {
-            super::parts::waiting("explorer-program-loading", words::READING_ROLE, k)
-        }
+        (Loadable::Idle | Loadable::Loading(_), _) => crate::ui::page_to_come(
+            "explorer-program-loading",
+            words::READING_ROLE,
+            &k.theme,
+            &k.ladder,
+        ),
         (Loadable::Ready(_) | Loadable::Reloading(..), None) => empty(
             "explorer-no-program",
             "search-x",
@@ -114,10 +117,11 @@ fn capabilities(page: Option<&OpenProgram>, listed: bool, cx: Cx, k: &Look) -> V
     let head = section("explorer-capabilities-header", "Capabilities", count, k);
     let declared = page.map_or(Declared::Reading, |page| page.declared(listed));
     let rows = match declared {
-        Declared::Reading => vec![super::parts::waiting(
+        Declared::Reading => vec![crate::ui::facts_to_come(
             "explorer-manifest-loading",
             words::READING_CODE,
-            k,
+            &k.theme,
+            &k.ladder,
         )],
         Declared::Refused(refusal) => vec![refused(&design::sentence(refusal), cx, k)],
         Declared::Nothing(why) => vec![quiet("explorer-unlisted", why.sentence(), k)],

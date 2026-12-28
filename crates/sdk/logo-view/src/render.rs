@@ -29,7 +29,10 @@ impl Logo {
             return page.child(refused.px_0());
         }
         let (Some(logo), Some(access)) = (self.shown.ready(), self.access.ready()) else {
-            return page.child(design::waiting("profile-loading", "Reading", theme));
+            let tile = design::placeholder::bar(theme.surface_raised).size(ladder.control * 2.);
+            let tile = div().child(tile);
+            let id = "profile-loading";
+            return page.child(design::placeholder::region(id, "Reading the logo", tile));
         };
         if *access == Access::Unsupported {
             return page.child(design::quiet("This network does not support logos.", theme));

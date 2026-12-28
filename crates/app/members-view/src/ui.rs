@@ -8,7 +8,7 @@
 //! Reads the model (`Members`) and `words`; writes the choice, the filter,
 //! the chip and the list's dragged width.
 use identity_contract::Face;
-use view::design::{Column, size, space, text, widths};
+use view::design::{Column, Lead, placeholder, size, space, text, widths};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, UntilRead};
 
@@ -265,13 +265,7 @@ fn rows(
 ) -> AnyElement {
     match view.instead() {
         Some(Instead::Reading) => {
-            return pad(design::waiting(
-                "members-roster-reading",
-                words::READING_ROSTER,
-                theme,
-            ))
-            .id("members-loading")
-            .into_any_element();
+            return roster_to_come(ladder, theme);
         }
         Some(Instead::Refused(refusal)) => {
             return pad(refused(refusal, cx, ladder, theme)).into_any_element();
@@ -479,6 +473,27 @@ fn member_row(
     items.item(index, row, Role::ListBoxOption)
 }
 
+pub(crate) fn roster_to_come(ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let roster = design::coming("members-loading", words::READING_ROSTER, ladder, theme);
+    let roster = roster.rows(Lead::Face, placeholder::PAGE);
+    roster.build().into_any_element()
+}
+
+pub(crate) fn account_to_come(
+    id: &'static str,
+    face: Option<&Face>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let account = design::coming(id, words::READING_ACCOUNT, ladder, theme);
+    let account = match face {
+        Some(_) => account,
+        None => account.head(Lead::Face),
+    };
+    let account = account.facts(placeholder::ROWS);
+    account.rows(Lead::Nothing, placeholder::ROWS).build()
+}
+
 fn pad(inner: impl IntoElement) -> Div {
     div().px(space::BLOCK).py(space::SM).child(inner)
 }
@@ -511,9 +526,9 @@ fn account(
     match read.stand() {
         Stand::Is(row) => whole(view, (member, &read, row), is_over, cx, theme, ladder),
         Stand::Coming => {
-            let reads = words::READING_ACCOUNT;
-            let reads = pad(design::waiting("members-account-reading", reads, theme));
-            match view.face(read.number) {
+            let face = view.face(read.number);
+            let reads = account_to_come("members-account-reading", face, ladder, theme);
+            match face {
                 Some(face) => div()
                     .child(head(view, (face, None), is_over, cx, theme, ladder))
                     .child(reads)
@@ -933,16 +948,12 @@ fn activity(
     ladder: &Ladder,
 ) -> impl IntoElement {
     let body = match recent {
-        Loadable::Idle | Loadable::Loading(_) => vec![
-            div()
-                .id("members-activity-loading")
-                .child(design::waiting(
-                    "members-activity-reading",
-                    words::READING_ACTIVITY,
-                    theme,
-                ))
-                .into_any_element(),
-        ],
+        Loadable::Idle | Loadable::Loading(_) => {
+            let id = "members-activity-loading";
+            let acts = design::coming(id, words::READING_ACTIVITY, ladder, theme).inset();
+            let acts = acts.names(Lead::Nothing, placeholder::ROWS);
+            vec![acts.build().into_any_element()]
+        }
         Loadable::Failed(refusal) => vec![
             crate::again(
                 "members-activity",

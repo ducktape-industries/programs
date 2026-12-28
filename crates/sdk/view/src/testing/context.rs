@@ -723,6 +723,12 @@ impl TestAppContext {
     pub fn has_text(&self, text: &str) -> bool {
         self.texts().iter().any(|shown| shown == text)
     }
+    pub fn reading(&self) -> Vec<String> {
+        super::reading(self.root())
+    }
+    pub fn is_reading(&self, said: &str) -> bool {
+        self.reading().iter().any(|reading| reading == said)
+    }
     pub fn heard(&self) -> Vec<String> {
         super::heard(self.root(), &self.styles)
     }

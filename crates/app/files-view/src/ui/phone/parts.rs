@@ -2,7 +2,7 @@
 //! the last write left, the Expo kit's `Row` (a lead glyph, a title over a
 //! caption, a chevron), `KeyValue`, `Quiet` and the states a read is in.
 //! Each draws what it is handed.
-use view::design::space;
+use view::design::{placeholder, space};
 use view::{Div, Stateful};
 
 use super::*;
@@ -52,11 +52,21 @@ pub(super) fn scroller(id: &'static str) -> Stateful<Div> {
         .pb(space::BLOCK)
 }
 
+pub(super) fn caption(words: impl Into<SharedString>, k: &Kit) -> AnyElement {
+    design::row_caption(words, &k.ladder, &k.theme).into_any_element()
+}
+
+pub(super) fn caption_to_come(reads: &'static str, k: &Kit) -> AnyElement {
+    let (width, fill) = (placeholder::caption_at(0), k.theme.surface_raised);
+    let line = placeholder::line(k.ladder.caption, width, fill);
+    placeholder::region("caption", reads, line).into_any_element()
+}
+
 pub(super) fn opening_row(
     id: impl Into<ElementId>,
     glyph: &'static str,
     title: impl Into<SharedString>,
-    caption: impl Into<SharedString>,
+    caption: AnyElement,
     k: &Kit,
     press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
@@ -70,7 +80,7 @@ pub(super) fn opening_look(
     id: impl Into<ElementId>,
     glyph: &'static str,
     title: impl Into<SharedString>,
-    caption: impl Into<SharedString>,
+    caption: AnyElement,
     k: &Kit,
 ) -> Stateful<Div> {
     let row = lined(id, glyph, k.theme.muted, title, caption, k)
@@ -81,12 +91,12 @@ pub(super) fn opening_look(
 pub(super) fn listed_row(
     id: impl Into<ElementId>,
     glyph: &'static str,
-    (title, caption): (String, String),
+    (title, words): (String, String),
     is_lit: bool,
     k: &Kit,
 ) -> Stateful<Div> {
-    let said = design::heard([title.clone(), caption.clone()]);
-    opening_look(id, glyph, title, caption, k)
+    let said = design::heard([title.clone(), words.clone()]);
+    opening_look(id, glyph, title, caption(words, k), k)
         .aria_label(said)
         .when(is_lit, |row| row.bg(k.theme.surface))
 }
@@ -95,7 +105,7 @@ pub(super) fn still_row(
     id: impl Into<ElementId>,
     glyph: &'static str,
     title: impl Into<SharedString>,
-    caption: impl Into<SharedString>,
+    caption: AnyElement,
     k: &Kit,
 ) -> Stateful<Div> {
     lined(id, glyph, k.theme.faint, title, caption, k)
@@ -106,7 +116,7 @@ fn lined(
     glyph: &'static str,
     tint: Hsla,
     title: impl Into<SharedString>,
-    caption: impl Into<SharedString>,
+    caption: AnyElement,
     k: &Kit,
 ) -> Stateful<Div> {
     design::row(id, &k.ladder, &k.theme)
@@ -114,10 +124,7 @@ fn lined(
         .child(design::lead(
             design::icon(glyph, k.ladder.icon_row).text_color(tint),
         ))
-        .child(
-            design::row_words(design::row_title(title, &k.ladder, &k.theme))
-                .child(design::row_caption(caption, &k.ladder, &k.theme)),
-        )
+        .child(design::row_words(design::row_title(title, &k.ladder, &k.theme)).child(caption))
 }
 
 pub(super) fn key_value(key: &'static str, value: impl IntoElement, k: &Kit) -> Div {
@@ -150,13 +157,6 @@ pub(super) fn quiet(id: &'static str, sentence: impl Into<SharedString>, k: &Kit
         .text_type(k.ladder.secondary)
         .text_color(k.theme.muted)
         .child(sentence.into())
-        .into_any_element()
-}
-
-pub(super) fn waiting(id: &'static str, sentence: &'static str, k: &Kit) -> AnyElement {
-    design::waiting(id, sentence, &k.theme)
-        .p(space::BLOCK)
-        .text_type(k.ladder.secondary)
         .into_any_element()
 }
 

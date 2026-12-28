@@ -16,7 +16,12 @@ pub(super) fn programs(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
         Loadable::Ready(network) | Loadable::Reloading(network, _) => network,
         Loadable::Failed(refusal) => return failed(&design::sentence(refusal), cx, theme, ladder),
         Loadable::Idle | Loadable::Loading(_) => {
-            return waiting("explorer-programs-loading", words::READING_ROLE, theme);
+            return rows_to_come(
+                "explorer-programs-loading",
+                words::READING_ROLE,
+                theme,
+                ladder,
+            );
         }
     };
     if network.is_empty() {
@@ -208,7 +213,12 @@ pub(super) fn program(
         Loadable::Ready(network) | Loadable::Reloading(network, _) => network,
         Loadable::Failed(refusal) => return failed(&design::sentence(refusal), cx, theme, ladder),
         Loadable::Idle | Loadable::Loading(_) => {
-            return waiting("explorer-program-loading", words::READING_ROLE, theme);
+            return page_to_come(
+                "explorer-program-loading",
+                words::READING_ROLE,
+                theme,
+                ladder,
+            );
         }
     };
     let entry = view.runs(name);
@@ -372,10 +382,11 @@ fn capabilities(
     let declared = page.map_or(Declared::Reading, |page| page.declared(listed));
     let manifest = match declared {
         Declared::Reading => {
-            return vec![waiting(
+            return vec![facts_to_come(
                 "explorer-manifest-loading",
                 words::READING_CODE,
                 theme,
+                ladder,
             )];
         }
         Declared::Refused(refusal) => {

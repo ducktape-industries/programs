@@ -11,8 +11,9 @@ use crate::select::{body_of, summary_of};
 use crate::turned::Turned;
 use crate::ui::branch::{self, Place};
 use crate::ui::components::{
-    badge, button, copied, empty_state, heading, id, quiet, rest_of, short_hex, waiting, way_to,
+    badge, button, copied, empty_state, heading, id, quiet, rest_of, short_hex, way_to,
 };
+use crate::ui::to_come::Reading;
 use crate::ui::{diff, fact, landed};
 use crate::words;
 use forge_contract::{CommitInfo, Query};
@@ -143,9 +144,9 @@ pub(crate) fn log(
 }
 
 const LOG: &str = "forge-log";
-const READING: &str = words::READING_HISTORY;
+const READING: Reading = words::READING_HISTORY;
 
-pub(crate) fn reading_on(key: &str, text: &'static str, theme: &Theme) -> AnyElement {
+pub(crate) fn reading_on(key: &str, reads: Reading, theme: &Theme) -> AnyElement {
     div()
         .id(id(key.to_owned()))
         .w_full()
@@ -153,7 +154,7 @@ pub(crate) fn reading_on(key: &str, text: &'static str, theme: &Theme) -> AnyEle
         .items_center()
         .min_h(design::size::CONTROL)
         .px(design::space::SM)
-        .child(waiting(text, theme))
+        .child(design::reading("reading", reads.said, theme))
         .into_any_element()
 }
 

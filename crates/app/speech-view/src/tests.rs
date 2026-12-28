@@ -1700,7 +1700,7 @@ fn drawn_in_a_huddle_the_agents_are_said_to_be_read_before_it_is_known_who_reads
     cx.open::<Voice>();
     drawn_in_the_call(&mut cx);
     assert!(
-        cx.has_text("Reading the agents you can call"),
+        cx.is_reading("Reading the agents you can call"),
         "{:?}",
         cx.texts()
     );

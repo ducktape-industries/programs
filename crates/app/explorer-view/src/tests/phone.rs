@@ -87,7 +87,13 @@ fn back(cx: &mut TestAppContext) {
 }
 
 fn shows(cx: &TestAppContext, text: &str) {
-    assert!(cx.has_text(text), "no {text:?} in {:?}", cx.texts());
+    let is_shown = cx.has_text(text) | cx.is_reading(text);
+    assert!(
+        is_shown,
+        "no {text:?} in {:?}, {:?}",
+        cx.texts(),
+        cx.reading()
+    );
 }
 
 #[test]

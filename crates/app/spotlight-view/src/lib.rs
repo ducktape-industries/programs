@@ -111,28 +111,23 @@ fn none_found(
     theme: &Theme,
 ) -> view::Div {
     let nothing = nothing_for.filter(|_| !sources.iter().any(|source| source.searching));
-    let searching = nothing.is_none();
-    let missed = !searching & sources.iter().any(|source| source.missed);
-    let said = nothing.map_or_else(
-        || SEARCHING.to_owned(),
-        |text| {
-            says!(
-                format!("Nothing matches “{text}”"),
-                format!(
-                    "{} 맞는 항목이 없습니다",
-                    particle::with(&format!("“{text}”"))
-                )
-            )
-        },
+    let Some(text) = nothing else {
+        let many = match ladder.touch {
+            true => design::placeholder::PAGE,
+            false => design::placeholder::ROWS,
+        };
+        let found = design::coming("searching", SEARCHING, ladder, theme);
+        return div().child(found.rows(design::Lead::Icon, many).build());
+    };
+    let said = says!(
+        format!("Nothing matches “{text}”"),
+        format!(
+            "{} 맞는 항목이 없습니다",
+            particle::with(&format!("“{text}”"))
+        )
     );
-    let line = div()
-        .flex()
-        .items_center()
-        .gap(space::SM)
-        .child(announced(div().id("none")).child(said))
-        .when(searching, |line| {
-            line.child(design::spinner("searching", SEARCHING, theme))
-        });
+    let line = announced(div().id("none")).child(said);
+    let missed = sources.iter().any(|source| source.missed);
     let missed = missed.then(|| announced(div().id("missed")).child(MISSED));
     div()
         .px(space::BLOCK)

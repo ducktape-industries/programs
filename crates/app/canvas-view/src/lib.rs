@@ -397,12 +397,11 @@ impl Canvas {
         let shelf = self.shelf.as_ref().filter(|shelf| !shelf.is_loading());
         let body = match (failed, shelf) {
             (None, None) => {
-                let reading =
-                    design::waiting("canvas-reading", "Reading the canvases in files", &theme)
-                        .px(design::space::BLOCK)
-                        .py(design::space::MD);
+                let reading = "Reading the canvases in files";
+                let reading = design::coming("canvas-reading", reading, &ladder, &theme);
+                let reading = reading.rows(design::Lead::Icon, design::placeholder::PAGE);
                 let (list, _) = self.canvases_list(&[], cx);
-                list.child(reading).into_any_element()
+                list.child(reading.build()).into_any_element()
             }
             (Some(refusal), _) => {
                 let retry =

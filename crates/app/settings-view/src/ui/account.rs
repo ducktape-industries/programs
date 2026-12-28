@@ -99,7 +99,11 @@ pub(super) fn account(
             .into_any_element()
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            design::waiting("settings/account/loading", words::READING, theme).into_any_element()
+            let id = "settings/account/loading";
+            let account = design::coming(id, words::READING, ladder, theme).inset();
+            let account = account.head(design::Lead::Face);
+            let account = account.rows(design::Lead::Icon, design::placeholder::ROWS);
+            account.build().into_any_element()
         }
     }
 }
@@ -556,7 +560,7 @@ fn answers(
         ))
         .child(choices)
         .when(chooses, |line| {
-            line.child(design::waiting(
+            line.child(design::under_way(
                 format!("settings/agents/{number}/answers/saving"),
                 words::SAVING,
                 theme,

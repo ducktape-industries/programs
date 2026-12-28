@@ -644,14 +644,14 @@ fn a_diff_of_several_pages_shows_its_first_while_the_rest_is_read() {
         "what it adds is not read yet"
     );
     cx.simulate_range("forge-diff", read - 20..read + 1);
-    assert!(cx.has_text(words::READING_THE_REST), "{:?}", cx.texts());
+    assert!(cx.is_reading(words::READING_THE_REST), "{:?}", cx.texts());
 
     let last = b"src/gen/file_263.rs".to_vec();
     cx.update(&view, |forge, _, cx| {
         forge.single_file(Some(last.clone()), cx)
     });
     cx.run_until_parked();
-    assert!(cx.has_text(words::READING_THE_REST), "{:?}", cx.texts());
+    assert!(cx.is_reading(words::READING_THE_REST), "{:?}", cx.texts());
     assert!(!cx.has_text(words::NO_CHANGES), "{:?}", cx.texts());
 
     cx.host().handle::<Ask>(|query| Ok(answer_in_pages(&query)));
@@ -662,7 +662,7 @@ fn a_diff_of_several_pages_shows_its_first_while_the_rest_is_read() {
     cx.run_until_parked();
     assert_eq!(diff_lines(&cx), 264 * ROWS_OF_A_FILE);
     assert_eq!(counted(&cx, "forge-files-added"), "+792");
-    assert!(!cx.has_text(words::READING_THE_REST), "{:?}", cx.texts());
+    assert!(!cx.is_reading(words::READING_THE_REST), "{:?}", cx.texts());
 }
 
 #[test]
@@ -731,7 +731,7 @@ fn the_rest_of_a_diff_that_is_refused_says_why_and_reads_again() {
     cx.run_until_parked();
     let why = refusal("refused-capacity").message;
     assert!(cx.has_text(&why), "{:?}", cx.texts());
-    assert!(!cx.has_text(words::READING_DIFF), "{:?}", cx.texts());
+    assert!(!cx.is_reading(words::READING_DIFF.said), "{:?}", cx.texts());
     cx.host().handle::<Ask>(|query| Ok(answer_in_pages(&query)));
     cx.simulate_click("forge-diff-retry");
     cx.run_until_parked();

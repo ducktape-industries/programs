@@ -50,9 +50,9 @@ pub(crate) fn rows(view: &Files, path: &str, cx: Cx, k: &Kit) -> Vec<AnyElement>
         return vec![match view.folder_shown().failed() {
             Some(refusal) => refused("files-folder", refusal, cx, k),
             None => {
-                let reading = waiting("files-folder-reading", words::READING_FOLDER, k);
                 let (list, _) = view.entries_list(path, &[], cx);
-                list.child(reading).into_any_element()
+                let folder = to_come::folder(view.in_a_card, k);
+                list.child(folder).into_any_element()
             }
         }];
     };

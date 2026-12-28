@@ -17,6 +17,7 @@ const TITLE_LINES: usize = 2;
 pub struct State {
     pub word: String,
     pub tone: Option<Tone>,
+    is_read: bool,
 }
 
 pub struct Row {
@@ -32,20 +33,29 @@ impl State {
         Self {
             word: word.into(),
             tone: None,
+            is_read: true,
+        }
+    }
+
+    pub fn to_come(word: impl Into<String>) -> Self {
+        Self {
+            is_read: false,
+            ..Self::plain(word)
         }
     }
 
     pub fn marked(word: impl Into<String>) -> Self {
         Self {
-            word: word.into(),
             tone: Some(Tone::Warning),
+            ..Self::plain(word)
         }
     }
 
     pub fn shown(self, id: impl Into<ElementId>, on: On) -> AnyElement {
-        match self.tone {
-            Some(tone) => design::status(id, self.word, tone, on.theme).into_any_element(),
-            None => div()
+        match (self.is_read, self.tone) {
+            (false, _) => design::reading(id, self.word, on.theme).into_any_element(),
+            (true, Some(tone)) => design::status(id, self.word, tone, on.theme).into_any_element(),
+            (true, None) => div()
                 .flex_none()
                 .max_w_full()
                 .text_type(on.ladder.secondary)

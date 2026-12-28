@@ -20,29 +20,27 @@ pub(super) fn transactions(
         None => (TxList::Window, "Transactions".into()),
     };
     let matching = view.shown_count(&of);
-    let reading = matches!(&of, TxList::To(_)) && !view.shown_ended(&of);
+    let reading = view.shown_goes_on(&of);
     let counted = match &of {
         TxList::To(_) => {
             let read = view.shown_read(&of) as u64;
             words::transactions_read(read, view.shown_ended(&of), blocks)
         }
-        TxList::Block { .. } | TxList::Window => words::transactions_in(matching as u64, blocks),
+        TxList::Block { .. } | TxList::Window => {
+            Some(words::transactions_in(matching as u64, blocks))
+        }
     };
     let refused = shown_refused(view, &of, cx, theme, ladder);
     let list = rows("explorer-transactions-list", "Transactions", view);
     let list = list.goes_on(reading | !view.chain.complete);
     let rows = (matching > 0).then(|| tx_list(list, of, matching).build(cx));
-    let count = match reading {
-        true => {
-            let line = div()
-                .id("explorer-transactions-reading")
-                .child(caption(counted, theme));
-            design::reading(line, theme).into_any_element()
-        }
-        false => caption(counted, theme),
-    };
     let empty = ((matching == 0) & refused.is_none())
         .then(|| quiet("explorer-no-txs", words::no_transactions_in(blocks), theme));
+    let count = count_read(
+        counted.map(|counted| caption(counted, theme)),
+        reading,
+        theme,
+    );
     let older = match view.chain.unlisted_below().filter(|_| view.chain.complete) {
         Some(from) => Some(quiet("explorer-txs-unindexed", unindexed(from), theme)),
         None => (!view.chain.complete & !reading)
@@ -55,7 +53,7 @@ pub(super) fn transactions(
         .flex()
         .flex_col()
         .child(
-            heading("explorer-transactions-heading", &title, Some(count), theme)
+            heading("explorer-transactions-heading", &title, count, theme)
                 .mr(design::bar_room(ladder.touch)),
         )
         .children(refused)
@@ -63,6 +61,22 @@ pub(super) fn transactions(
         .children(empty)
         .children(older)
         .into_any_element()
+}
+
+pub(super) fn count_read(
+    counted: Option<AnyElement>,
+    reading: bool,
+    theme: &Theme,
+) -> Option<AnyElement> {
+    let id = "explorer-transactions-reading";
+    match (counted, reading) {
+        (counted, false) => counted,
+        (Some(counted), true) => {
+            let line = div().id(id).child(counted);
+            Some(design::spinner_after(line, theme).into_any_element())
+        }
+        (None, true) => Some(design::reading(id, words::READING_TXS, theme).into_any_element()),
+    }
 }
 
 pub(super) fn tx(
@@ -94,7 +108,7 @@ pub(super) fn tx(
                 | Loadable::Loading(_)
                 | Loadable::Ready(Some(_))
                 | Loadable::Reloading(Some(_), _),
-            ) => waiting("explorer-tx-loading", words::READING_TX, theme),
+            ) => page_to_come("explorer-tx-loading", words::READING_TX, theme, ladder),
         };
     };
     let code = view
@@ -170,7 +184,7 @@ pub(super) fn tx(
                 )),
         )
         .child(div().h(design::space::LG))
-        .children(operation(view, tx, cx, theme))
+        .children(operation(view, tx, cx, theme, ladder))
         .children(
             tx.receipt
                 .as_ref()
@@ -311,7 +325,7 @@ fn from(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, theme: &Theme) -> Di
         .child(mono(key).text_color(theme.muted))
 }
 
-fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> Option<Div> {
+fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme, ladder: &Ladder) -> Option<Div> {
     let heading = div()
         .id("explorer-operation-heading")
         .px(design::space::BLOCK)
@@ -322,10 +336,11 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> Option<Div> 
         .aria_level(2)
         .child("Operation");
     let Some(op) = tx.op() else {
-        let reading = waiting(
+        let reading = facts_to_come(
             "explorer-operation-loading",
             words::READING_OPERATION,
             theme,
+            ladder,
         );
         return Some(div().child(heading).child(reading));
     };

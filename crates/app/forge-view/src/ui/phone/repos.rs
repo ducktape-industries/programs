@@ -92,7 +92,14 @@ fn judgment(
     if matches!(forge.stage(&query), Stage::Loading) {
         return Vec::new();
     }
-    let page = match parts::stage(forge, &query, "forge-judgment", "", cx, (ladder, theme)) {
+    let page = match parts::stage(
+        forge,
+        &query,
+        "forge-judgment",
+        words::READING_CHANGES,
+        cx,
+        (ladder, theme),
+    ) {
         Ok(Reply::ReviewRequests { page, .. }) => page,
         Ok(_) => return Vec::new(),
         Err(refused) => return vec![refused],

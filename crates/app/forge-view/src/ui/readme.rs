@@ -8,11 +8,12 @@ use crate::markdown::links;
 use crate::ui::code::unresolved;
 use crate::ui::components::{empty_state, id, path_text, quiet};
 use crate::ui::staged;
+use crate::ui::to_come::Reading;
 use crate::words;
 use forge_contract::{BlobView, Content, Query, Reply};
 use view::design::Ladder;
 
-const READING: (&str, &str) = ("forge-readme", words::READING_README);
+const READING: (&str, Reading) = ("forge-readme", words::READING_README);
 
 pub(crate) fn render(
     forge: &Forge,

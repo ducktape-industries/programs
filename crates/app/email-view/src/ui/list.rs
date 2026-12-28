@@ -2,11 +2,11 @@
 //! to the archive, the people of the address and the other addresses.
 use conversations_sealed::Entering;
 use email_contract::{Mailbox, Taking, Thread, ThreadId, Way};
-use view::design::{self, Presses, Stand};
+use view::design::{self, Presses, Stand, placeholder};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::{Cx, Look, framed, icon_button, quiet, reading, refused, verb};
+use super::{Cx, Look, framed, icon_button, quiet, refused, verb};
 use crate::inbox::Inbox;
 use crate::route::Route;
 use crate::{Email, words};
@@ -178,7 +178,7 @@ fn not_yours(at: &Mailbox, look: &Look, cx: Cx) -> AnyElement {
 pub(super) fn not_yours_pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
     match view.at() {
         Some(at) => not_yours(at, look, cx),
-        None => reading("email-pane-reading", look),
+        None => div().into_any_element(),
     }
 }
 
@@ -209,7 +209,7 @@ fn lock(view: &Email, at: &Mailbox, look: &Look) -> Option<Stateful<Div>> {
     }
     let is_at_it = held
         .is_at_it()
-        .then(|| design::waiting("email-lock-at-it", words::LOCK_AT_IT, &look.theme));
+        .then(|| design::under_way("email-lock-at-it", words::LOCK_AT_IT, &look.theme));
     let stands = held.stands.as_ref()?;
     let waits = view.entering == Entering::Waiting;
     match (at.taking, stands.opens) {
@@ -292,6 +292,35 @@ fn thread_row(said: &Said, thread: &Thread, look: &Look) -> Div {
     let files = said
         .has_files
         .then(|| design::icon("paperclip", ladder.icon_row).text_color(theme.muted));
+    let first = div()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .child(who)
+        .child(time);
+    let subject = div()
+        .min_w_0()
+        .truncate()
+        .text_type(ladder.secondary)
+        .child(said.subject.clone());
+    let first_words = div()
+        .flex_1()
+        .min_w_0()
+        .truncate()
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(said.first_words.clone());
+    let last = div()
+        .flex()
+        .items_center()
+        .gap(design::space::XS)
+        .child(first_words)
+        .children(files);
+    in_row(dot, [first, subject, last])
+}
+
+fn in_row(dot: Div, lines: [Div; 3]) -> Div {
+    let lines = div().flex_1().min_w_0().flex().flex_col().children(lines);
     div()
         .flex_1()
         .min_w_0()
@@ -299,44 +328,32 @@ fn thread_row(said: &Said, thread: &Thread, look: &Look) -> Div {
         .items_start()
         .gap(design::space::SM)
         .child(div().flex_none().pt(design::space::SM).child(dot))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(design::space::SM)
-                        .child(who)
-                        .child(time),
-                )
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .text_type(ladder.secondary)
-                        .child(said.subject.clone()),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(design::space::XS)
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_type(ladder.caption)
-                                .text_color(theme.muted)
-                                .child(said.first_words.clone()),
-                        )
-                        .children(files),
-                ),
-        )
+        .child(lines)
+}
+
+/// The threads of an address that are still read, each as tall as [`thread_row`] draws it.
+pub(super) fn to_come(id: &'static str, look: &Look) -> AnyElement {
+    let Look { ladder, theme, .. } = look;
+    let fill = match look.alone {
+        true => theme.surface_raised,
+        false => theme.sidebar_raised,
+    };
+    let rows = (0..placeholder::PAGE).map(|at| {
+        let lines = [
+            placeholder::line(ladder.body, placeholder::title_at(at), fill),
+            placeholder::line(ladder.secondary, placeholder::caption_at(at), fill),
+            placeholder::line(ladder.caption, placeholder::caption_at(at + 1), fill),
+        ];
+        let dot = design::dot(design::Tone::Quiet, theme).opacity(0.);
+        design::row(SharedString::from(format!("to-come-{at}")), ladder, theme)
+            .opacity(placeholder::faint(at, placeholder::PAGE))
+            .child(in_row(dot, lines))
+    });
+    placeholder::region(id, words::READING, div().children(rows))
+        .w_full()
+        .min_h_0()
+        .overflow_hidden()
+        .into_any_element()
 }
 
 fn threads(
@@ -356,7 +373,7 @@ fn threads(
         return vec![unread.into_any_element()];
     }
     if held.threads.is_loading() {
-        return vec![reading("email-threads-reading", look)];
+        return vec![to_come("email-threads-reading", look)];
     }
     let rows = held.threads.rows();
     if rows.is_empty() {
