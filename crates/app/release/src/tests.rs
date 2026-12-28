@@ -10,6 +10,7 @@ use ::program::{
     code,
 };
 use abi::Roles;
+use abi::open::Open;
 use borsh::BorshSchema;
 use borsh::schema::{BorshSchemaContainer, Definition};
 use crosspond_contract::{Carried, Carrying, Delivery, Link};
@@ -86,6 +87,9 @@ thread_local! {
     static CLOSED_LINKS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
     static VOTED_CORE: RefCell<Option<Core>> = const { RefCell::new(None) };
     static RULES: Cell<u64> = const { Cell::new(IN_FORCE) };
+    /// Rules the validators decided on that begin later.
+    static RULES_DECIDED: Cell<Option<u64>> = const { Cell::new(None) };
+    static RULES_ASKED: RefCell<Option<valset_contract::Asked>> = const { RefCell::new(None) };
     static PROGRAMS_IS_OLDER: Cell<bool> = const { Cell::new(false) };
     static DECIDED: Cell<u64> = const { Cell::new(DECISIONS) };
     static IS_NAMED: Cell<bool> = const { Cell::new(true) };
@@ -294,11 +298,18 @@ fn validators_answer(query: &valset_contract::Query) -> Result<valset_contract::
             archive: SERVED,
             before: None,
         })),
+        Query::ProtocolAt { height: u64::MAX } => Reply::ProtocolAt(Some(Activation {
+            version: RULES_DECIDED.get().unwrap_or(RULES.get()),
+            from: 1,
+        })),
         Query::ProtocolAt { .. } => Reply::ProtocolAt(Some(Activation {
             version: RULES.get(),
             from: 1,
         })),
         Query::Core { version: IN_FORCE } => Reply::Core(VOTED_CORE.with_borrow(Clone::clone)),
+        Query::RulesAsked => {
+            Reply::RulesAsked(RULES_ASKED.with_borrow(|asked| asked.as_ref().map(Open::of)))
+        }
         Query::Decisions => Reply::Decisions(DECIDED.get()),
         Query::Validators => Reply::Validators(vec![vec![0xbb; 32], vec![0xaa; 32]]),
         other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),

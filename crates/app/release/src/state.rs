@@ -54,6 +54,8 @@ pub const AUTO: Set<(LinkId, String)> = Set::new("auto/");
 pub const COMING: Map<(LinkId, String), Coming> = Map::new("coming/");
 pub const SAID_OF: Map<u64, String> = Map::new("said_of/");
 pub const HELD_FOR: Set<(ProgramId, u64)> = Set::new("held_for/");
+/// The last arrival that needed the newer rules release had valset ask for last.
+pub const ASKED_TO_BEGIN_FOR: Item<u64> = Item::new("asked_to_begin_for");
 pub const LANDS: Map<(u64, ProgramId), Brought> = Map::new("lands/");
 pub const ASKING: Set<u64> = Set::new("asking/");
 pub const ORIGINS: Map<(LinkId, Vec<u8>), Origin> = Map::new("origins/");

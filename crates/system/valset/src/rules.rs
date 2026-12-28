@@ -1086,7 +1086,12 @@ pub(crate) fn runs(ctx: &ExecCtx, told: Open<Runs>) -> Result<(), Error> {
     let key = ctx.env().signer()?;
     member(ctx, &key)?;
     Runs::told(&told).map_err(error_from)?;
+    let executes = |told: &Open<Runs>| told.read().map(|told| told.protocol);
+    let before = RUNS.get(ctx, &key)?.as_ref().and_then(executes);
     RUNS.put(ctx, &key, &told);
+    if before != executes(&told) {
+        crate::asked::runs_another(ctx)?;
+    }
     match told.read() {
         Some(told) => turns::told(ctx, &key, &told),
         None => Ok(()),

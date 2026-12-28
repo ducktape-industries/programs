@@ -6,6 +6,7 @@ mod checksum;
 mod codes;
 mod coming;
 mod composing;
+mod newer_rules;
 mod program;
 mod rules;
 mod state;

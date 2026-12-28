@@ -4,7 +4,8 @@ use ::program::Work;
 use abi::version::Version;
 use halo_contract::{Capability, Grants};
 use release_protocol::Bundled;
-use valset_contract::{Part, WebUpdate};
+use valset_contract::protocol::Upgrade;
+use valset_contract::{Begin, Part, WebUpdate};
 
 use super::*;
 
@@ -14,6 +15,7 @@ const CALLS_OUT: BlobId = BlobId::Sha256([21; 32]);
 const OF_NEWER_RULES: BlobId = BlobId::Sha256([22; 32]);
 const CALLS_THIS_BOARD: BlobId = BlobId::Sha256([23; 32]);
 const WORKS_FOR_OWNERS: BlobId = BlobId::Sha256([24; 32]);
+const OF_LATER_RULES: BlobId = BlobId::Sha256([25; 32]);
 
 fn halo_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
     use halo_contract::{Query, Reply};
@@ -48,9 +50,11 @@ fn follows() -> MockHost {
         }),
         ..on_nodes.clone()
     };
-    let mut newer_rules = module_declaring(&ours, Some(Vec::new()), None);
-    let since = abi::encode(&(IN_FORCE + 1));
-    custom(&mut newer_rules, ::program::since::SECTION, &since);
+    let needs_rules = |version: u64| {
+        let mut code = module_declaring(&ours, Some(Vec::new()), None);
+        custom(&mut code, ::program::since::SECTION, &abi::encode(&version));
+        code
+    };
     let bodies = [
         (LIVE_OLDER, module_declaring(&older, Some(Vec::new()), None)),
         (
@@ -69,7 +73,8 @@ fn follows() -> MockHost {
             WORKS_FOR_OWNERS,
             module_declaring(&ours, Some(Vec::new()), Some(on_a_computer)),
         ),
-        (OF_NEWER_RULES, newer_rules),
+        (OF_NEWER_RULES, needs_rules(IN_FORCE + 1)),
+        (OF_LATER_RULES, needs_rules(IN_FORCE + 2)),
     ];
     for (blob, body) in bodies {
         let kind = programs::CODE_KIND.to_owned();
@@ -475,8 +480,19 @@ fn a_core_nothing_was_said_of_is_asked_for_by_its_own_note_and_not_by_what_was_l
     arrives(&host, 2, chat(OF_NEWER_RULES, Params::Kept), OF_NEWER_RULES);
     hears_they_go_together(&host, "Rooms open faster.");
     assert_eq!(coming(&host).asked, [1].into());
-    let note = released(STABLE, core(IN_FORCE + 1, NEW, LIVE)).note;
-    assert_eq!(the_one_ask(&host).1, note);
+    let core_note = released(STABLE, core(IN_FORCE + 1, NEW, LIVE)).note;
+    let [rules, core] = asked_of_the_validators(&host).try_into().unwrap();
+    assert!(matches!(
+        rules,
+        valset_contract::Op::Ask {
+            motion: Motion::Begin(_),
+            ..
+        }
+    ));
+    let valset_contract::Op::Ask { note, .. } = core else {
+        panic!("{core:?}");
+    };
+    assert_eq!(note, core_note);
 }
 
 #[test]
@@ -531,11 +547,147 @@ fn code_that_needs_newer_rules_is_asked_for_as_those_begin() {
     let host = follows();
     arrives(&host, 1, chat(OF_NEWER_RULES, Params::Kept), OF_NEWER_RULES);
     hears_they_go_together(&host, "");
-    assert_eq!(asked_of_the_validators(&host), []);
+    assert_eq!(asked_to_begin(&host), [newer_rules()]);
     newer_rules_begin(&host);
     let (motion, _) = the_one_ask(&host);
     let only = [step(CHAT, OF_NEWER_RULES, LIVE_OLDER, &[])];
     assert_eq!(programs_asked_for(&motion), only);
+}
+
+fn newer_rules() -> Begin {
+    Begin {
+        previous: Activation {
+            version: IN_FORCE,
+            from: 1,
+        },
+        version: IN_FORCE + 1,
+    }
+}
+
+fn later_rules() -> Begin {
+    Begin {
+        version: IN_FORCE + 2,
+        ..newer_rules()
+    }
+}
+
+fn people_are_asked_for(motion: &Motion, by: AccountNumber) {
+    let asked = valset_contract::Asked {
+        motion: Open::of(motion),
+        by,
+        note: String::new(),
+        waits_on: Vec::new(),
+        declined: Vec::new(),
+    };
+    RULES_ASKED.set(Some(asked));
+}
+
+/// The rules release has people asked for, which valset keeps from then on.
+fn asked_to_begin(host: &MockHost) -> Vec<Begin> {
+    let asked = asked_of_the_validators(host).into_iter();
+    let begins = asked.map(|asked| match asked {
+        valset_contract::Op::Ask {
+            motion: Motion::Begin(begin),
+            ..
+        } => {
+            people_are_asked_for(&Motion::Begin(begin), OWN);
+            begin
+        }
+        other => panic!("{other:?}"),
+    });
+    begins.collect()
+}
+
+#[test]
+fn the_rules_that_releases_wait_for_are_asked_of_the_validators_once() {
+    let host = automatic();
+    RULES.set(IN_FORCE);
+    arrives(&host, 1, chat(OF_NEWER_RULES, Params::Kept), OF_NEWER_RULES);
+    assert_eq!(asked_to_begin(&host), [newer_rules()]);
+    arrives(&host, 2, board(OF_NEWER_RULES), OF_NEWER_RULES);
+    assert!(matches!(stands(&host, 2), State::Review { .. }));
+    assert_eq!(asked_to_begin(&host), []);
+}
+
+#[test]
+fn releases_that_wait_for_the_vote_have_the_newest_rules_among_them_asked_for() {
+    let host = follows();
+    arrives(&host, 1, chat(OF_LATER_RULES, Params::Kept), OF_LATER_RULES);
+    arrives(&host, 2, board(OF_NEWER_RULES), OF_NEWER_RULES);
+    hears_they_go_together(&host, "");
+    assert_eq!(asked_to_begin(&host), [later_rules()]);
+}
+
+#[test]
+fn older_rules_are_asked_for_only_once_nothing_here_waits_for_the_newer_ones() {
+    let host = automatic();
+    RULES.set(IN_FORCE);
+    arrives(&host, 1, chat(OF_LATER_RULES, Params::Kept), OF_LATER_RULES);
+    assert_eq!(asked_to_begin(&host), [later_rules()]);
+    arrives(&host, 2, board(OF_LATER_RULES), OF_LATER_RULES);
+    arrives(&host, 3, chat(OF_NEWER_RULES, Params::Kept), OF_NEWER_RULES);
+    assert_eq!(stands(&host, 1), State::Superseded);
+    assert_eq!(asked_to_begin(&host), []);
+    arrives(&host, 4, board(OF_NEWER_RULES), OF_NEWER_RULES);
+    assert_eq!(stands(&host, 2), State::Superseded);
+    assert_eq!(asked_to_begin(&host), [newer_rules()]);
+}
+
+#[test]
+fn rules_somebody_else_had_people_asked_for_are_left_to_them_unless_they_are_too_old() {
+    let upgrade = Motion::Upgrade(Upgrade {
+        previous: newer_rules().previous,
+        next: Activation {
+            version: newer_rules().version,
+            from: 5,
+        },
+    });
+    let newer = Motion::Begin(newer_rules());
+    let later = Motion::Begin(later_rules());
+    for (theirs, needs, asks) in [
+        (&newer, OF_NEWER_RULES, None),
+        (&later, OF_NEWER_RULES, None),
+        (&upgrade, OF_NEWER_RULES, None),
+        (&newer, OF_LATER_RULES, Some(later_rules())),
+        (&upgrade, OF_LATER_RULES, Some(later_rules())),
+    ] {
+        let host = automatic();
+        RULES.set(IN_FORCE);
+        people_are_asked_for(theirs, HOLDER);
+        arrives(&host, 1, chat(needs, Params::Kept), needs);
+        assert_eq!(asked_to_begin(&host), Vec::from_iter(asks), "{theirs:?}");
+    }
+}
+
+#[test]
+fn rules_nobody_is_asked_for_any_more_are_asked_for_with_the_next_release_that_waits_for_them() {
+    let host = automatic();
+    RULES.set(IN_FORCE);
+    arrives(&host, 1, chat(OF_NEWER_RULES, Params::Kept), OF_NEWER_RULES);
+    assert_eq!(asked_to_begin(&host), [newer_rules()]);
+    RULES_ASKED.set(None);
+    arrives(&host, 2, board(OF_NEWER_RULES), OF_NEWER_RULES);
+    assert_eq!(asked_to_begin(&host), [newer_rules()]);
+}
+
+#[test]
+fn no_rules_are_asked_for_a_program_somebody_took_back_or_once_they_are_decided() {
+    for (undone, decided) in [(Some(OF_NEWER_RULES), None), (None, Some(IN_FORCE + 1))] {
+        for goes_in_by_itself in [true, false] {
+            let host = match goes_in_by_itself {
+                true => automatic(),
+                false => follows(),
+            };
+            RULES.set(IN_FORCE);
+            UNDONE.set(undone);
+            RULES_DECIDED.set(decided);
+            arrives(&host, 1, chat(OF_NEWER_RULES, Params::Kept), OF_NEWER_RULES);
+            if !goes_in_by_itself {
+                hears_they_go_together(&host, "");
+            }
+            assert_eq!(asked_to_begin(&host), [], "{undone:?} {decided:?}");
+        }
+    }
 }
 
 #[test]
@@ -561,8 +713,10 @@ fn waits_for_newer_rules(may: bool) -> MockHost {
     RULES.set(IN_FORCE);
     MAY_UPDATE.set(may);
     arrives(&host, 1, board(OF_NEWER_RULES), OF_NEWER_RULES);
+    let mut asked = asked_to_begin(&host);
     hears_they_go_together(&host, "");
-    assert_eq!(asked_of_the_validators(&host), []);
+    asked.extend(asked_to_begin(&host));
+    assert_eq!(asked, [newer_rules()]);
     host
 }
 

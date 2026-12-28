@@ -2879,6 +2879,26 @@
       }
     ],
     [
+      "Option<Open<Asked>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Asked>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Open<Source>>",
       {
         "enum": {
@@ -3738,6 +3758,11 @@
               31,
               "AllPassed",
               "Query__AllPassed"
+            ],
+            [
+              32,
+              "RulesAsked",
+              "Query__RulesAsked"
             ]
           ]
         }
@@ -4059,6 +4084,14 @@
       }
     ],
     [
+      "Query__RulesAsked",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Query__Running",
       {
         "struct": {
@@ -4332,6 +4365,11 @@
               30,
               "AllPassed",
               "Reply__AllPassed"
+            ],
+            [
+              31,
+              "RulesAsked",
+              "Reply__RulesAsked"
             ]
           ]
         }
@@ -4630,6 +4668,18 @@
           "fields": {
             "unnamed_fields": [
               "QueryPolicy"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__RulesAsked",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Asked>>"
             ]
           }
         }

@@ -31,6 +31,7 @@ use valset_contract::{Adopted, Motion, web};
 use crate::checksum;
 use crate::codes::Codes;
 use crate::composing::Met;
+use crate::newer_rules::waits_for_rules;
 use crate::state::{
     ANSWERS, ARRIVALS, ASKING, AUTO, Brought, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR, ISSUED,
     ISSUED_CHECKSUMS, LANDS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, ORIGINS, PENDING,
@@ -39,7 +40,7 @@ use crate::state::{
 use crate::upgrade::{CODES_BY_CHANNEL, has_walked};
 use crate::{
     Answered, Arrival, Fetch, Follow, Following, Newest, Note, OBJECT, Op, Origin, Published, Ring,
-    STABLE, Source, State, UPDATES, coming, composing, telling, wanted,
+    STABLE, Source, State, UPDATES, coming, composing, newer_rules, telling, wanted,
 };
 
 pub(crate) const PAGE: u64 = crosspond_contract::MAX_PAGE as u64;
@@ -790,25 +791,6 @@ where
 pub(crate) fn in_force(ctx: &QueryCtx) -> Result<Option<Activation>, Error> {
     let height = ctx.env().height;
     of_valset(ctx, valset_contract::ask::ProtocolAt { height })
-}
-
-/// Why `what` runs only once the validators begin newer rules.
-pub(crate) fn waits_for_rules(
-    codes: &Codes<'_>,
-    what: &What,
-) -> Result<Option<judge::Reason>, Error> {
-    let What::Program { code, .. } = what else {
-        return Ok(None);
-    };
-    let runs = in_force(codes.ctx)?.map_or(abi::began::FIRST, |now| now.version);
-    Ok(match codes.since(code.blob) {
-        Ok(since) => since.filter(|since| *since > runs).map(|since| {
-            judge::Reason::says(format!(
-                "It needs newer rules than this network runs: protocol {since}, where {runs} is in force. It is judged again as the validators begin them."
-            ))
-        }),
-        Err(why) => Some(judge::Reason::unchecked(why)),
-    })
 }
 
 fn runs_already(ctx: &QueryCtx, what: &What, code: Option<crate::BlobId>) -> Result<bool, Error> {
@@ -1786,6 +1768,9 @@ fn apply_unless_held(
         if !together.is_empty() {
             return apply_together(ctx, together);
         }
+    }
+    if waits_only_for_others {
+        newer_rules::ask_to_begin(ctx, codes, &[&arrived])?;
     }
     let mut why = Vec::new();
     for (whom, reason) in reasons {

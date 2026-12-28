@@ -286,11 +286,11 @@ stateDiagram-v2
   reason is carried out once the reason is gone, without another. One whose code needs newer rules than
   are in force (`ducktape.since`) is held in the same way under the program that fills the validators
   role, and judged again as that one announces that newer rules began: until then programs would refuse
-  its Set, so a `Go` is refused with that reason and leaves it held. Both are for what release Sets
-  itself. Where only the vote may Set the name, on an `auto` channel too, a release that waits for a
-  callee or newer rules alone is `ReadyToSet`: releases that wait for the vote are judged together as the
-  validators are asked, and what doesn't fit yet is left out and asked for later (below). A view,
-  core or web release has no interface of its own and is not compared.
+  its Set, so a `Go` is refused with that reason and leaves it held ("Newer rules"). Both are for what
+  release Sets itself. Where only the vote may Set the name, on an `auto` channel too, a release that
+  waits for a callee or newer rules alone is `ReadyToSet`: releases that wait for the vote are judged
+  together as the validators are asked, and what doesn't fit yet is left out and asked for later (below).
+  A view, core or web release has no interface of its own and is not compared.
 - That the bytes are here and what becomes of them are two facts, and crosspond tells the first
   once. As the last blob arrives release keeps them, moves the arrival to `Held` and books `Judge`
   with the scheduler for the next block, in a run and with fuel of its own: whatever refuses there,
@@ -382,10 +382,10 @@ stateDiagram-v2
 - `composed` judges what waits as the one update it makes. Each program is judged as above, over the code
   that will run where the vote's changes land, and against each program it calls twice: as that program
   runs, and as this update would leave it. What does not fit is left out, then what needs it, until all
-  that stays fits together. Left out too is one that needs newer rules, until those begin, and a release
-  that may be older, one taken back here, one whose publisher changed params, one that takes on a role,
-  and a core that is older than the rules in force: each of these needs a person to choose it, on the page
-  that shows updates.
+  that stays fits together. Left out too is one that needs newer rules, until those begin ("Newer rules"),
+  and a release that may be older, one taken back here, one whose publisher changed params, one that takes
+  on a role, and a core that is older than the rules in force: each of these needs a person to choose it,
+  on the page that shows updates.
 - The motion is written by `updating::Update` (`crates/sdk/updating`), which that page uses too, so a vote
   asked for here and one asked for there for the same update are one vote. The judging of the page is its
   own, since it reads through a view and handles adding and undoing as well; both rest on
@@ -407,6 +407,30 @@ stateDiagram-v2
   asked for again: that was their choice.
 - Nobody's vote is cast here: valset refuses to ask where nobody can be asked, and any account may ask for the
   vote themselves from the page.
+
+### Newer rules
+
+Code can need newer protocol rules than a network runs (`ducktape.since`). Rules begin by a vote of the
+validators' people that cannot be undone, so no channel begins them, and nobody would think of them who
+only approved the core that brought them. So as a release here waits for newer rules and for nothing that
+a person has to decide about it, release has valset ask for them (`newer_rules::ask_to_begin`), on an
+automatic channel and on any other. valset keeps that ask and reaches people only once enough validators
+execute that version (valset README, "Asking for a vote"), so it may be sent before anyone took up the core.
+
+What people are asked for is valset's to say, whoever asked, so release reads it there first (valset
+`RulesAsked`):
+
+- Where they are asked for that version or a newer one, release leaves the ask alone, a person's too: those
+  who declined are not asked again, and rules a person chose are not taken back for older ones. The one it
+  does replace is its own ask for newer rules once the release it was for gave way (`ASKED_TO_BEGIN_FOR`, the
+  last arrival that needed them). Any other that waits for those asks again as the older ones begin.
+- Where they are asked for older rules, its ask takes the place of that one, since newer rules bring older
+  ones along.
+- Where they are asked for none, or for some that can begin no more, it asks. So once an ask ended with no
+  rules begun, the next release judged to wait for newer rules asks again.
+
+What still waits as rules begin is judged again and asks for the next ones. Those held on an automatic
+channel are judged again as a newer valset lands, too.
 
 ## Turning updates on
 

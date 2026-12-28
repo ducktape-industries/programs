@@ -3,7 +3,7 @@
 use abi::open::Open;
 use programs::{Change, Entry, Step};
 use valset::protocol::{Activation, Upgrade};
-use valset::{Asked, Motion, Op, Part, Setting as Voted, Waiting, WebUpdate};
+use valset::{Asked, Begin, Motion, Op, Part, Setting as Voted, Waiting, WebUpdate};
 use view::methods::LinkPlace;
 use view::testing::TestAppContext;
 
@@ -395,6 +395,35 @@ fn a_vote_that_waits_for_new_rules_says_when_its_people_are_asked() {
         ],
     );
     has_none(&cx, &[&named("ask", &motion)]);
+}
+
+#[test]
+fn a_vote_for_rules_says_whether_its_people_wait_for_their_computers_or_for_the_rules_before() {
+    for (before, once) in [
+        (
+            HEIGHT,
+            "The validators are asked once enough of their computers run a version that knows these rules.",
+        ),
+        (
+            EPOCH,
+            "The validators are asked once the network's new rules begin.",
+        ),
+    ] {
+        let motion = Motion::Begin(Begin {
+            previous: Activation {
+                version: RUNNING,
+                from: before,
+            },
+            version: RUNNING + 1,
+        });
+        let cx = open(Net {
+            asked: vec![request(&motion, KEVIN, &[])],
+            ..Net::default()
+        });
+        let rules = format!("The rules of version {} begin", RUNNING + 1);
+        reads(&cx, &[&rules, "This cannot be undone.", once]);
+        has_none(&cx, &[&named("ask", &motion)]);
+    }
 }
 
 #[test]

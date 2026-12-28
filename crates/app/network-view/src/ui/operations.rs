@@ -157,7 +157,7 @@ fn about(on: On, vote: &Vote, lines: &[Line], cx: &mut Context<Operations>) -> D
     let is_the_readers = vote.open.waits_on(on.view.reader.account);
     let request = vote.open.request.as_ref();
     let is_answered = |people: &[Person]| people.is_empty();
-    let waits_for_rules = vote.open.voters.is_empty()
+    let nobody_is_asked_yet = vote.open.voters.is_empty()
         & request.is_some_and(|each| is_answered(&each.waits_on) & is_answered(&each.declined));
     let command = by_each(on, vote, cx);
     let nobody = unasked(&vote.open, vote::shown(on)).filter(|_| command.is_none());
@@ -166,7 +166,7 @@ fn about(on: On, vote: &Vote, lines: &[Line], cx: &mut Context<Operations>) -> D
         false => asks(on, vote, &motion, cx),
     };
     top.children(is_the_readers.then(|| quiet(YOURS, on)))
-        .children(waits_for_rules.then(|| quiet(say!(validators_are_asked_once_networks), on)))
+        .children(nobody_is_asked_yet.then(|| quiet(asked_once(on, &motion), on)))
         .children(command)
         .child(
             verbs()
@@ -175,6 +175,18 @@ fn about(on: On, vote: &Vote, lines: &[Line], cx: &mut Context<Operations>) -> D
                 .children(takes_back(on, vote, &motion, cx)),
         )
         .children(nobody)
+}
+
+/// Every vote waits for rules that are decided and begin later, and one for further rules then for the
+/// validators' computers.
+fn asked_once(on: On, motion: &Motion) -> &'static str {
+    let height = on.network.clock.height;
+    match motion {
+        Motion::Begin(begin) if begin.previous.from <= height => {
+            say!(validators_are_asked_once_enough)
+        }
+        _ => say!(validators_are_asked_once_networks),
+    }
 }
 
 /// What whoever asked wrote for the ones who approve: anyone may ask, so it stands as their words.

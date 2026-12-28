@@ -54,7 +54,8 @@ pub enum Op {
         since: u64,
     },
     /// Asks each person whose validators have not voted for the motion to approve it, through the
-    /// approvals role; `note` says what it brings.
+    /// approvals role; `note` says what it brings. A `Begin` of rules too few validators' nodes execute
+    /// yet is kept, and people are asked once enough do.
     Ask {
         motion: Motion,
         note: String,
@@ -445,7 +446,7 @@ pub enum Query {
     #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: web, core and rules always Comes, as the validators' vote next puts up a web app or chooses what the nodes run, and as newer rules begin. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = crate::tools::link_ends)]
     LinkEnds(::store::ends::LinkEnds),
     #[ask(Reply::Asked(PageResponse<Open<Asked>>))]
-    #[tool_query(description = "A page of the motions someone asked the validators' people to approve (Ask) that have not passed: each with who asked and their note, the accounts whose request at the approvals role still waits (waits_on) and those that turned it down (declined). A request is approvals' choice of valset under the key the motion's sha256 in hex, a slash and the account's number. waits_on is empty while the last decision on what the nodes run is not active yet: a core asked for meanwhile is asked once it is.", example = crate::tools::asked)]
+    #[tool_query(description = "A page of the motions someone asked the validators' people to approve (Ask) that have not passed: each with who asked and their note, the accounts whose request at the approvals role still waits (waits_on) and those that turned it down (declined). A request is approvals' choice of valset under the key the motion's sha256 in hex, a slash and the account's number. waits_on is empty while the last decision on what the nodes run is not active yet: a core asked for meanwhile is asked once it is. It is empty too for a Begin whose version too few validators execute yet.", example = crate::tools::asked)]
     Asked { page: PageRequest },
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[tool_query(description = "Labels of valset links, sorted and deduplicated, a page at a time: a link [vote, the motion's sha256 in hex] reads as what the motion changes, once it passed too; null for a motion nobody voted for or was asked to vote for, for one that passed before valset kept it, and for a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = crate::tools::link_previews)]
@@ -459,6 +460,9 @@ pub enum Query {
     #[ask(Reply::AllPassed(PageResponse<Passed>))]
     #[tool_query(description = "The votes that passed, the last one first, a page at a time, each as Passed answers it: one motion is here once, as it passed last. One that passed before valset kept this is absent.", example = crate::tools::all_passed)]
     AllPassed { page: PageRequest },
+    #[ask(Reply::RulesAsked(Option<Open<Asked>>))]
+    #[tool_query(description = "The one ask for newer rules that can still pass (a Begin, an Upgrade or an UpgradeVouched), as Asked answers it, for whoever needs newer rules and would ask for them: an Ask for others takes its place, and one for the same asks those who declined again. Null where nobody asked for any, or what they asked for can pass no more.", example = crate::tools::rules_asked)]
+    RulesAsked,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -513,6 +517,7 @@ pub enum Reply {
     LinkStandings(::store::standings::Standings),
     Passed(Option<Box<Passed>>),
     AllPassed(PageResponse<Passed>),
+    RulesAsked(Option<Open<Asked>>),
 }
 
 /// A motion people were asked to approve, who asked, and whose answer it waits on.

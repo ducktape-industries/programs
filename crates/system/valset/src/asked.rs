@@ -18,7 +18,7 @@ use crate::protocol::START;
 use crate::rules::{self, MOVED, VOTES, named, quorum, validators};
 use crate::schedule;
 use crate::stands::{Stands, stands, stands_whole};
-use crate::together::{code_brought, takes_the_place_of, things};
+use crate::together::{RULES, code_brought, takes_the_place_of, things};
 use crate::{Asked, CoreUpdate, Motion, OBJECT, Op, Open, Part};
 
 pub(crate) const ASKED: Map<Vec<u8>, Asked> = Map::new("asked/");
@@ -55,7 +55,7 @@ pub(crate) fn ask(ctx: &ExecCtx, motion: Motion, note: String) -> Result<(), Err
     ctx.env().role(abi::role::APPROVALS)?;
     let stands = stands_whole(ctx, &motion)?;
     match stands {
-        Stands::Now => {}
+        Stands::Now | Stands::OnceRun(_) => {}
         Stands::From(block, _) => schedule::book(ctx, block, &Op::TellAsked { after: None })?,
         Stands::Over(refusal) => return Err(refusal),
     }
@@ -201,7 +201,7 @@ fn ask_who_is_left(
 ) -> Result<Vec<AccountNumber>, Error> {
     let left = match stands {
         Stands::Now => still_to_vote(ctx, motion, &asked.declined)?,
-        Stands::From(..) | Stands::Over(_) => Vec::new(),
+        Stands::From(..) | Stands::OnceRun(_) | Stands::Over(_) => Vec::new(),
     };
     let gone = asked.waits_on.iter().filter(|who| !left.contains(who));
     for who in gone {
@@ -371,7 +371,7 @@ pub(crate) fn tell(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<(), Error> {
                 take_back(ctx, &id, at_once)?;
                 given_up(ctx, &id, &refusal.message)?;
             }
-            Stands::Now | Stands::From(..) => {
+            Stands::Now | Stands::From(..) | Stands::OnceRun(_) => {
                 let declined = asked.declined.clone();
                 ask_who_is_left(ctx, &id, asked, &motion, &stands)?;
                 if passes_only_with(ctx, &declined, &motion)? {
@@ -417,6 +417,32 @@ pub(crate) fn tell_from_the_first(ctx: &ExecCtx) {
     if seat(ctx).is_some() {
         tell_page_apart(ctx, None);
     }
+}
+
+/// The ask for newer rules: one at a time, since each takes the place of the one before it.
+fn of_rules(ctx: &QueryCtx) -> Result<Option<Asked>, Error> {
+    let under = UNDER.scan(ctx, UNDER.prefix_of(&RULES.to_owned()).limit(1))?;
+    match under.first() {
+        Some((_, id)) => ASKED.get(ctx, id),
+        None => Ok(None),
+    }
+}
+
+pub(crate) fn rules_asked(ctx: &QueryCtx) -> Result<Option<Asked>, Error> {
+    let Some(asked) = of_rules(ctx)? else {
+        return Ok(None);
+    };
+    let stands = stands(ctx, &rules::motion_of(asked.motion.bytes())?)?;
+    Ok((!matches!(stands, Stands::Over(_))).then_some(asked))
+}
+
+/// A validator's node runs another version than before, so newer rules people are asked for, or wait to
+/// be asked for, may stand otherwise now.
+pub(crate) fn runs_another(ctx: &ExecCtx) -> Result<(), Error> {
+    if of_rules(ctx)?.is_some() {
+        tell_from_the_first(ctx);
+    }
+    Ok(())
 }
 
 /// Takes a passed motion's requests back, and holds what its ops bring until they are carried: their

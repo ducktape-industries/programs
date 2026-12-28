@@ -11,7 +11,7 @@ use store::Map;
 use super::notices::managed;
 use super::*;
 use crate::asked::UNDER;
-use crate::protocol::{Activation, Binary, Platform};
+use crate::protocol::{Activation, Binary, Platform, Upgrade, after_opening};
 use crate::rules::named;
 use crate::{Asked, Begin, CoreUpdate, Later, Runs};
 
@@ -207,7 +207,7 @@ fn in_force(chain: &MockChain) -> Activation {
     }
 }
 
-fn every_node_executes(chain: &MockChain, protocol: u64) {
+fn node_executes(chain: &MockChain, validator: u8, protocol: u64) {
     let runs = Runs {
         commit: None,
         core: None,
@@ -216,15 +216,13 @@ fn every_node_executes(chain: &MockChain, protocol: u64) {
         went_back: Later(None),
         starts_again: Later(false),
     };
-    let host = chain.host(crate::PROGRAM);
+    let act = Act::Valset(valset::Act::Runs(Open::of(&runs)));
+    chain.carry(&key(validator), crate::PROGRAM, act).unwrap();
+}
+
+fn every_node_executes(chain: &MockChain, protocol: u64) {
     for validator in [1, 2, 3, NOBODYS] {
-        let env = Env {
-            origin: Origin::Signed(key(validator)),
-            ..chain.env(crate::PROGRAM)
-        };
-        let act = Act::Valset(valset::Act::Runs(Open::of(&runs)));
-        host.attempt(|| Valset::carrier(&host.exec(env), act))
-            .unwrap();
+        node_executes(chain, validator, protocol);
     }
 }
 
@@ -577,6 +575,67 @@ fn rules_that_name_no_block_begin_at_the_first_they_can_whenever_the_vote_passes
     assert!(began.contains(&now.from), "{now:?}");
 }
 
+fn rules_asked(chain: &MockChain) -> Option<Motion> {
+    match chain.query(crate::PROGRAM, &Query::RulesAsked) {
+        Ok(Reply::RulesAsked(asked)) => asked?.read()?.motion.read(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_rules_people_are_asked_for_are_the_last_asked_that_can_still_begin() {
+    let chain = network();
+    let begin = next_rules(&chain);
+    asks(&chain, &opens());
+    assert_eq!(rules_asked(&chain), None);
+    asks(&chain, &begin);
+    assert_eq!(rules_asked(&chain), Some(begin));
+    let now = chain.env(crate::PROGRAM).height;
+    let upgrade = Motion::Upgrade(Upgrade {
+        previous: in_force(&chain),
+        next: Activation {
+            version: RULES + 1,
+            from: after_opening(now + EPOCHS, 4).unwrap(),
+        },
+    });
+    asks(&chain, &upgrade);
+    assert_eq!(rules_asked(&chain), Some(upgrade));
+    passes(&chain, 2 * EPOCHS);
+    assert_eq!(rules_asked(&chain), None, "its block came with no vote");
+}
+
+#[test]
+fn people_are_asked_for_newer_rules_once_enough_of_their_nodes_execute_them() {
+    let chain = network();
+    let rules = Motion::Begin(Begin {
+        previous: in_force(&chain),
+        version: RULES + 1,
+    });
+    let now_execute = |validator: u8, protocol: u64| {
+        node_executes(&chain, validator, protocol);
+        passes(&chain, SETTLED);
+    };
+    asks(&chain, &rules);
+    now_execute(1, RULES + 1);
+    now_execute(2, RULES + 1);
+    assert_eq!(requests(&chain, ADA), [], "two of four validators");
+    assert!(asked(&chain)[0].waits_on.is_empty());
+    let too_early = sends(&chain, ADAS, &Op::Vote(rules.clone())).unwrap_err();
+    assert_eq!(too_early.code, code::WRONG_STATE);
+
+    now_execute(3, RULES + 1);
+    let first = request(&chain, ADA);
+    now_execute(3, RULES);
+    assert_eq!(became(&chain, &first), (State::Withdrawn, vec![]));
+    assert!(asked(&chain)[0].waits_on.is_empty());
+
+    now_execute(3, RULES + 1);
+    both_approve(&chain);
+    assert_eq!(outcome(&chain, &rules), Some(Outcome::Applied));
+    passes(&chain, EPOCHS);
+    assert_eq!(in_force(&chain).version, RULES + 1);
+}
+
 #[test]
 fn a_seat_given_meanwhile_is_asked_too() {
     let chain = network();
@@ -635,6 +694,12 @@ fn an_ask_that_reaches_nobody_or_could_not_be_voted_for_is_refused() {
     let closed_already = Motion::Door { open: false };
     let refused = sends(&chain, ADAS, &asks_for(&closed_already)).unwrap_err();
     assert_eq!(refused.code, code::WRONG_STATE);
+    let begun_already = Motion::Begin(Begin {
+        previous: in_force(&chain),
+        version: RULES,
+    });
+    let refused = sends(&chain, ADAS, &asks_for(&begun_already)).unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
     let unasked = sends(&chain, ADAS, &Op::Decline(opens())).unwrap_err();
     assert_eq!(unasked.code, code::WRONG_STATE);
     chain.profile(managed(12, ADA));

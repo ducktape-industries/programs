@@ -188,6 +188,11 @@ its vote.
   walk that follows the vote puts it there (`go_on`), and its people are asked anew at the block that
   decision is active. An `Ask` sent while a decision is still ahead waits for that
   block the same way.
+- Newer rules begin only where enough validators execute them ("Protocol decisions"), and an update that
+  brings the core and programs that need its rules finds none that do. So an `Ask` for a `Begin` is kept and
+  asks nobody until a quorum's nodes say they execute that version: a node that says another version than
+  before books the walk. Should too many fall back meanwhile, the requests are taken back and it waits again.
+  An `Upgrade` names the block it begins at, which nobody can know ahead, so it is refused until then.
 - Whoever asks hears how it ended, as whoever votes does: `Ask` ends later (awaits), under the motion's own
   name, as the motion passes and its op has run. It ends as failed once the motion can pass no more, another
   takes its place, or those who declined are too many for it to pass without them. That last one leaves the
@@ -205,9 +210,11 @@ its vote.
 - A motion asked for sends no notice of its own ("Who is told that a vote waits"): its request is the notice.
 
 `Asked` lists what is asked for, whom each waits on and who declined, each row `Open`, as `Waiting`'s are, so
-a reader built before a kind of motion reads past it. `Ask` is refused where nothing fills the approvals
-role, for a motion `Vote` would refuse, and where nobody is left to ask: a validator whose node key sits on
-no managed account, or on one whose manager nobody signs for, votes with that key (`ducktape vote`). A motion that vouches for the voter's own node
+a reader built before a kind of motion reads past it. `RulesAsked` answers the one that is for newer rules,
+which whoever would ask for some reads first. `Ask` is refused where nothing fills the approvals
+role, for a motion `Vote` would refuse that waits for no block and no node as above, and where nobody is
+left to ask: a validator whose node key sits on no managed account, or on one whose manager nobody signs
+for, votes with that key (`ducktape vote`). A motion that vouches for the voter's own node
 (`UpgradeVouched`) is a poor thing to ask for, since whoever answers has not looked at that node.
 
 ## Several at once
@@ -301,7 +308,8 @@ older than `CoreUpdate`, lists `Core` alone; `Waiting` lists every kind.
 
 Newer rules are announced as they begin, at `valset/rules` (`Adopted::Rules`): the vote that adopts them
 books an op of valset's own (`Begun`) for that block. A program that needs newer rules than the network has
-waits for them, so whoever holds such an update (release) hears that it can go on and need not ask.
+waits for them, so whoever holds such an update (release, which has valset ask for the rules it needs)
+hears that it can go on.
 
 ## Whose turn it is to move
 

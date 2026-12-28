@@ -214,6 +214,9 @@ impl Program for Valset {
                 Reply::Passed(crate::passed::passed(ctx, &vote)?.map(Box::new))
             }
             Query::AllPassed { page } => Reply::AllPassed(crate::passed::all(ctx, &page)?),
+            Query::RulesAsked => {
+                Reply::RulesAsked(crate::asked::rules_asked(ctx)?.map(|asked| Open::of(&asked)))
+            }
             Query::Words { change } => {
                 Reply::Words(crate::notices::words(ctx, &change.0)?.map(Box::new))
             }

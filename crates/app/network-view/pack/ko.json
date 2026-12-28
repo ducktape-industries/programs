@@ -703,6 +703,10 @@
     "The validators are asked: {does}",
     "검증인에게 물었습니다: {does}"
   ],
+  "validators_are_asked_once_enough": [
+    "The validators are asked once enough of their computers run a version that knows these rules.",
+    "이 규칙을 아는 버전을 쓰는 검증인 컴퓨터가 충분해지면 검증인에게 묻습니다."
+  ],
   "validators_are_asked_once_networks": [
     "The validators are asked once the network's new rules begin.",
     "네트워크의 새 규칙이 시작되면 검증인에게 묻습니다."

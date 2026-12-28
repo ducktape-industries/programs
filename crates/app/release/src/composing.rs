@@ -14,9 +14,10 @@ use valset_contract::{CoreUpdate, Later, WebUpdate};
 
 use crate::Arrival;
 use crate::codes::Codes;
+use crate::newer_rules::{ask_to_begin, waits_for_rules};
 use crate::rules::{
     change_of, comes_after, held_under, in_force, may_be_older, met, of_valset, origin_of,
-    served_web, standing_of, waits_for_rules, was_undone, where_a_set_lands,
+    served_web, standing_of, was_undone, where_a_set_lands,
 };
 use crate::state::HELD_FOR;
 
@@ -26,6 +27,14 @@ struct Proposed {
     change: Change,
     over: BlobId,
     met: Vec<Met>,
+}
+
+/// A release judged by itself, before it is held against what the others bring.
+enum Alone {
+    Fits(Proposed),
+    /// Newer rules are all it waits for.
+    NeedsNewerRules,
+    StaysOut,
 }
 
 /// How new code meets a program it calls: by the code that runs, and by the code this update would
@@ -64,6 +73,7 @@ pub(crate) fn composed(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<Composed, E
     let mut update = Update::default();
     let mut holds = BTreeSet::new();
     let mut proposed = BTreeMap::new();
+    let mut need_newer_rules = Vec::new();
     for arrived in waiting {
         match &arrived.released.what {
             What::Core {
@@ -80,14 +90,16 @@ pub(crate) fn composed(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<Composed, E
                     archive: code.blob,
                 });
             }
-            What::Program { .. } | What::View { .. } => {
-                let fits_alone = proposes(codes, arrived)?;
-                proposed.extend(
-                    fits_alone.map(|proposed| (proposed.change.program().to_owned(), proposed)),
-                );
-            }
+            What::Program { .. } | What::View { .. } => match proposes(codes, arrived)? {
+                Alone::Fits(one) => {
+                    proposed.insert(one.change.program().to_owned(), one);
+                }
+                Alone::NeedsNewerRules => need_newer_rules.push(arrived),
+                Alone::StaysOut => {}
+            },
         }
     }
+    ask_to_begin(ctx, codes, &need_newer_rules)?;
     let brought = meet_beside_each_other(codes, &mut proposed)?;
     let stays = staying(&proposed);
     for (name, proposed) in proposed {
@@ -137,7 +149,7 @@ pub(crate) fn fit_only_together(
     let mut proposed = BTreeMap::new();
     let mut next = vec![arrived.clone()];
     while let Some(arrived) = next.pop() {
-        let Some(one) = proposes(codes, &arrived)? else {
+        let Alone::Fits(one) = proposes(codes, &arrived)? else {
             continue;
         };
         let name = one.change.program().to_owned();
@@ -197,12 +209,12 @@ fn core(
 /// The change a release makes, unless something about it alone keeps it out of what is asked for:
 /// it may be older than what runs, was undone here, breaks what its callers were built against, needs
 /// newer rules, or is not the network's to put on without a person choosing it.
-fn proposes(codes: &Codes<'_>, arrived: &Arrival) -> Result<Option<Proposed>, Error> {
+fn proposes(codes: &Codes<'_>, arrived: &Arrival) -> Result<Alone, Error> {
     let ctx = codes.ctx;
     let what = &arrived.released.what;
     let standing = standing_of(ctx, what, where_a_set_lands(ctx))?;
     let Some((change, over)) = change_of(codes, standing.as_ref(), what) else {
-        return Ok(None);
+        return Ok(Alone::StaysOut);
     };
     let origin = origin_of(ctx, arrived.link, over)?;
     let may_be_older = origin.is_none_or(|origin| may_be_older(arrived, origin).is_some());
@@ -211,9 +223,13 @@ fn proposes(codes: &Codes<'_>, arrived: &Arrival) -> Result<Option<Proposed>, Er
         What::Program { code, .. } => codes.breaks(over, code.blob).is_some(),
         _ => false,
     };
-    let waits_for_rules = waits_for_rules(codes, what)?.is_some();
-    let is_kept_out = may_be_older | was_undone | breaks | waits_for_rules;
-    Ok((!is_kept_out).then_some(Proposed {
+    if may_be_older | was_undone | breaks {
+        return Ok(Alone::StaysOut);
+    }
+    if waits_for_rules(codes, what)?.is_some() {
+        return Ok(Alone::NeedsNewerRules);
+    }
+    Ok(Alone::Fits(Proposed {
         arrival: arrived.n,
         change,
         over,

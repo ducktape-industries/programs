@@ -136,6 +136,7 @@
     "validators_agreed_it_changes_for": "The validators agreed. It changes for everyone at once.",
     "validators_are_asked_about": "The validators are asked: {about}",
     "validators_are_asked_does": "The validators are asked: {does}",
+    "validators_are_asked_once_enough": "The validators are asked once enough of their computers run a version that knows these rules.",
     "validators_are_asked_once_networks": "The validators are asked once the network's new rules begin.",
     "vote_for_exactly_this_is": "A vote for exactly this is open already.",
     "web_access": "Web access",

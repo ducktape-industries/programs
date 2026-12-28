@@ -9,10 +9,11 @@ use release_protocol::{Arrival, Bundled, Released};
 use crate::checksum;
 use crate::rules::{self, Publishing, Subscribing};
 use crate::state::{
-    ANSWERS, ARRIVALS, ASKING, AUTO, BUNDLED_TO, BUNDLES, CARRIES, CAUGHT_UP_TO, CHECKSUMS, COMING,
-    FOLLOWS, GOING, HEARD, HEARS, HELD_FOR, IDLE_FOLLOWERS, ISSUED, ISSUED_CHECKSUMS, LANDS,
-    LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, ORIGINS, PENDING, PUBLISHED, SAID_OF, SENT_TO,
-    SOURCES, SUBSCRIBERS, TOLD_GO, TOLD_TO, WANTED, WANTED_AUTO,
+    ANSWERS, ARRIVALS, ASKED_TO_BEGIN_FOR, ASKING, AUTO, BUNDLED_TO, BUNDLES, CARRIES,
+    CAUGHT_UP_TO, CHECKSUMS, COMING, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR, IDLE_FOLLOWERS,
+    ISSUED, ISSUED_CHECKSUMS, LANDS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, ORIGINS,
+    PENDING, PUBLISHED, SAID_OF, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO, TOLD_TO, WANTED,
+    WANTED_AUTO,
 };
 use crate::{Compared, Op, PROGRAM, Query, Reply, Ring, Wanted, bundles, coming, telling, wanted};
 
@@ -113,6 +114,7 @@ impl Program for Release {
         BUNDLES.table(),
         BUNDLED_TO.table(),
         HELD_FOR.table(),
+        ASKED_TO_BEGIN_FOR.table(),
         HEARD.table(),
         LANDS.table(),
         HEARS.table(),

@@ -297,6 +297,10 @@ pub(crate) fn link_standings() -> Query {
     })
 }
 
+pub(crate) fn rules_asked() -> Query {
+    Query::RulesAsked
+}
+
 pub(crate) fn passed() -> Query {
     Query::Passed { vote: vec![7; 32] }
 }

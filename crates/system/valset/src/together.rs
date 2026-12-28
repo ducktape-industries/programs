@@ -17,6 +17,8 @@ pub(crate) fn code_brought(role: &str, op: &[u8]) -> Vec<BlobId> {
     changes.filter_map(Change::code).collect()
 }
 
+pub(crate) const RULES: &str = "rules";
+
 /// What a motion changes, a name for each thing another motion could change too. A part that goes
 /// with a program's change is part of that change, and no thing of its own.
 pub(crate) fn things(ctx: &QueryCtx, motion: &Motion) -> BTreeSet<String> {
@@ -24,7 +26,7 @@ pub(crate) fn things(ctx: &QueryCtx, motion: &Motion) -> BTreeSet<String> {
     match motion {
         Motion::Core(_) | Motion::CoreUpdate(_) => one("core"),
         Motion::Web { .. } | Motion::WebUpdate(_) => one("web"),
-        Motion::Upgrade(_) | Motion::UpgradeVouched(_) | Motion::Begin(_) => one("rules"),
+        Motion::Upgrade(_) | Motion::UpgradeVouched(_) | Motion::Begin(_) => one(RULES),
         Motion::Together(parts) => {
             let parts = parts.iter().filter(|part| part.goes_with().is_empty());
             parts.flat_map(|part| things(ctx, &part.motion())).collect()

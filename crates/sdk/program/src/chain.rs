@@ -3,7 +3,7 @@ use std::cell::{Cell, Ref, RefCell, RefMut};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 
-use abi::carrier::crosspond::LinkId;
+use abi::carrier::{self, crosspond::LinkId};
 use abi::kernel::identity::{Read as Asked, Reply as Answered};
 use abi::kernel::{self as asks, awaits, ownership, scheduler};
 use abi::role::{self, reads};
@@ -34,6 +34,7 @@ struct Seat {
     execute: Execute,
     kernel: Rc<dyn Fn(ExecCtx, asks::Ask) -> Result<(), Error>>,
     kernel_read: Rc<dyn Fn(QueryCtx, asks::Read) -> Result<Vec<u8>, Error>>,
+    carrier: Rc<dyn Fn(ExecCtx, carrier::Act) -> Result<(), Error>>,
     query: Entry<QueryCtx>,
     access: Entry<QueryCtx>,
     resource: Lookup,
@@ -47,6 +48,7 @@ enum Call<'a> {
     Upgraded(BlobId),
     Execute(&'a [u8]),
     Kernel(asks::Ask),
+    Carrier(carrier::Act),
     Resume { ticket: Ticket, answer: Answer },
 }
 
@@ -607,6 +609,7 @@ impl MockChain {
             execute,
             kernel: Rc::new(|ctx, ask| M::kernel(&ctx, ask)),
             kernel_read: Rc::new(|ctx, read| M::kernel_read(&ctx, read)),
+            carrier: Rc::new(|ctx, act| M::carrier(&ctx, act)),
             query: Rc::new(|ctx, request| crate::query::<M>(&ctx, request)),
             access: Rc::new(|ctx, payload| crate::access::<M>(&ctx, payload)),
             resource: Rc::new(|ctx, key| crate::resource::<M>(&ctx, key)),
@@ -929,6 +932,21 @@ impl MockChain {
         self.run_alone(env, Call::Kernel(ask))
     }
 
+    /// An act the node with this key signs, as the kernel carries it to `program`.
+    pub fn carry(
+        &self,
+        node: &[u8],
+        program: impl Into<ProgramId>,
+        act: carrier::Act,
+    ) -> Result<Vec<u8>, Error> {
+        let env = Env {
+            origin: Origin::Signed(node.to_vec()),
+            sender: self.account(Asked::Account(node.to_vec()))?,
+            ..self.env(program)
+        };
+        self.run_alone(env, Call::Carrier(act))
+    }
+
     /// `program`'s answer to `request`, asked by the chain itself (origin
     /// `Root`, no sender), borsh both ways.
     pub fn query<Q: BorshSerialize, R: BorshDeserialize>(
@@ -1197,6 +1215,7 @@ impl MockChain {
             (_, Call::Upgraded(from)) => Step::Done((seat.upgraded)(host.exec(env.clone()), from)),
             (_, Call::Execute(payload)) => (seat.execute)(host.exec(env.clone()), payload),
             (_, Call::Kernel(ask)) => Step::Done((seat.kernel)(host.exec(env.clone()), ask)),
+            (_, Call::Carrier(act)) => Step::Done((seat.carrier)(host.exec(env.clone()), act)),
             (None, Call::Resume { .. }) => {
                 Step::Done(Err(Error::new(code::PROTOCOL, "nothing is parked")))
             }
