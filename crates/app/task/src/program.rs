@@ -139,6 +139,7 @@ impl Program for Task {
                 Reply::Tasks(crate::waits::awaited_by(ctx, account, &page)?)
             }
             Query::Panels(of) => Reply::Panels(crate::panels::panels(ctx, of)?),
+            Query::Asks(of) => Reply::Asks(crate::panels::asks(ctx, of)?),
             Query::Stages { task } => Reply::Stages(way(ctx, task)?.map(Open::from)),
             Query::LinkProgress(ask) => Reply::LinkProgress(::store::progress::answer(
                 ctx,

@@ -233,8 +233,11 @@ that:
 - `Panels { account, rows }`: what of it stands on a phone's home screen (attribution's "At a glance",
   `panels.rs`), asked by the notifications role alone: how many requests wait on the account and the
   newest of them, each with who asked and since when, opening itself. It carries no press, since a signer
-  reads the op first, and is not there while none waits. It registers itself
-  (`RegisterPanels`) as this code is Set and with each request asked.
+  reads the op first, and is not there while none waits.
+- `Asks { account, rows }`: the same requests among what waits on the account in every program
+  (attribution's "What waits on you"), each with the whole of why it is asked: its first line as the title
+  and the rest under it. approvals registers this and its panel (`RegisterAsks`, `RegisterPanels`) as
+  this code is Set and with each request asked.
 - `Choice { program, key }`: the number of the open request in which that program asks its choice under
   `key`; null once it is settled or withdrawn. The program's own screen of what is being decided links
   its reader to the request by it (`crates/app/secrets-view`).

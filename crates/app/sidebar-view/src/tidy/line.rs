@@ -164,7 +164,7 @@ impl Sidebar {
 
     pub(crate) fn told_on_screen(&mut self, on_screen: bool, cx: &mut Context<Self>) {
         self.attended.on_screen = on_screen;
-        if self.tidy_has_news() {
+        if self.tidy_has_news() | self.waits_unfolded {
             cx.notify();
         }
     }
@@ -176,6 +176,7 @@ impl Sidebar {
         }
         let waits =
             self.has_a_note_to_show() | self.now.wants_other_room() | self.apps_wait_to_move();
+        let waits = waits | self.waits.wait_to_move();
         if self.tidy.in_sight.is_some() | waits {
             cx.notify();
         }

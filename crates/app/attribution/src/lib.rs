@@ -64,6 +64,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "Register the panels this program shows at a glance".to_owned(),
             Vec::new(),
         ),
+        Op::RegisterAsks { .. } => (
+            "Register what waits on an account in this program".to_owned(),
+            Vec::new(),
+        ),
         Op::Received { through } => (
             format!("Received my notices through change {through}"),
             Vec::new(),

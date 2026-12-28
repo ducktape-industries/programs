@@ -3840,26 +3840,37 @@ fn an_upgrade_shelves_a_finished_task_apart_from_the_open_ones_of_its_agent() {
 fn an_opened_task_registers_its_panels_and_a_seat_without_them_refuses_no_task() {
     let host = host_numbered_from(1);
     open(&host, "first").unwrap();
-    let registering = |payload: &[u8]| match abi::decode(payload) {
-        Ok(notifications_contract::Op::RegisterPanels { ask }) => Some(ask),
-        _ => None,
-    };
-    let emitted = host.take_emitted();
-    let (seq, ask) = (emitted.iter().enumerate())
-        .find_map(|(nth, sent)| Some((nth as u64, registering(&sent.message.payload)?)))
-        .unwrap();
     let of = notifications_contract::PanelsFor {
         account: ORTHORY,
         rows: 1,
     };
-    assert_eq!(abi::encode(&Query::Panels(of))[0], ask.query);
-    assert_eq!(abi::encode(&Reply::Panels(Vec::new()))[0], ask.reply);
-    let unknown = Outcome::Rejected(::program::invalid("no such op"));
-    let id = MessageId {
-        program: PROGRAM.into(),
-        seq,
+    let registering = |payload: &[u8]| match abi::decode(payload) {
+        Ok(notifications_contract::Op::RegisterPanels { ask }) => {
+            assert_eq!(abi::encode(&Query::Panels(of))[0], ask.query);
+            assert_eq!(abi::encode(&Reply::Panels(Vec::new()))[0], ask.reply);
+            true
+        }
+        Ok(notifications_contract::Op::RegisterAsks { ask }) => {
+            assert_eq!(abi::encode(&Query::Asks(of))[0], ask.query);
+            assert_eq!(abi::encode(&Reply::Asks(Vec::new()))[0], ask.reply);
+            true
+        }
+        _ => false,
     };
-    Task::reply(&host.exec(env()), &id, &unknown).unwrap();
+    let emitted = host.take_emitted();
+    let registered: Vec<u64> = (emitted.iter().enumerate())
+        .filter(|(_, sent)| registering(&sent.message.payload))
+        .map(|(nth, _)| nth as u64)
+        .collect();
+    assert_eq!(registered.len(), 2, "its panels and what waits");
+    for seq in registered {
+        let unknown = Outcome::Rejected(::program::invalid("no such op"));
+        let id = MessageId {
+            program: PROGRAM.into(),
+            seq,
+        };
+        Task::reply(&host.exec(env()), &id, &unknown).unwrap();
+    }
 }
 
 fn stage(name: &str) -> store::progress::StageMark {

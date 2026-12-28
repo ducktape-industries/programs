@@ -67,6 +67,7 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::MayPost { .. }
         | Query::Hearing { .. }
         | Query::Panels(_)
+        | Query::Asks(_)
         | Query::Alone { .. } => return Ok(()),
     };
     KEEPERS.reads(ctx, task.into())

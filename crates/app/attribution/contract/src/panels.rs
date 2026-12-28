@@ -1,13 +1,15 @@
 //! What stands for an account at a glance, for a phone's home screen: panels of a few rows, each made
 //! by the program whose they are when it is asked, which answers the role alone (`for_the_seat`). Its
-//! `RegisterPanels` names the tags of its query and reply.
+//! `RegisterPanels` names the tags of its query and reply. What waits on the account alone is asked apart
+//! (`RegisterAsks`), in the same rows, so a reader that follows it is told of nothing else.
 use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::progress::ProgressAsk;
 
 use crate::{AccountNumber, PanelDrawn, PanelPress, PanelTongue};
 
-/// The tag of the query that takes one `PanelsFor`, and of the reply that answers `Vec<Open<Panel>>`.
+/// The tag of the query that takes one `PanelsFor`, and of the reply that answers it: `Vec<Open<Panel>>` for
+/// `RegisterPanels`, `Vec<Open<PanelRow>>` for `RegisterAsks`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct PanelsAsk {
     pub query: u8,

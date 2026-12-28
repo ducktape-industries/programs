@@ -1,7 +1,7 @@
 //! The sidebar's own shape in the view's store, apart per device, network and account: the way picked,
-//! what is left unfolded in Workspace and Resources, Desk's fold and height and what it stood as, the
-//! apps last opened and what Workspace's entries were called. Read once as the view starts or a new
-//! account is seated.
+//! what is left unfolded in Workspace and Resources, Desk's fold and height and what it stood as,
+//! whether what waits on the reader is unfolded, the apps last opened and what Workspace's entries were
+//! called. Read once as the view starts or a new account is seated.
 use std::collections::BTreeSet;
 
 use borsh::BorshSerialize;
@@ -16,6 +16,7 @@ use crate::{Mode, Node, kept_under};
 const MODE: &str = "shape/mode";
 const DESK_FOLDED: &str = "shape/desk-folded";
 const DESK_HEIGHT: &str = "shape/desk-height";
+const WAITS_UNFOLDED: &str = "shape/waits-unfolded";
 const STOOD: &str = "shape/stood";
 const RECENT: &str = "shape/recent";
 const KNOWN: &str = "shape/known";
@@ -37,6 +38,7 @@ pub(crate) struct Shape {
     pub(crate) unfolded: BTreeSet<Node>,
     pub(crate) desk_folded: bool,
     pub(crate) desk_height: Option<f32>,
+    pub(crate) waits_unfolded: bool,
     pub(crate) stood: Option<Stood>,
     pub(crate) recent: Recent,
     pub(crate) known: Known,
@@ -50,6 +52,7 @@ impl Shape {
             Err(_) => return Read::Refused,
         };
         let desk_folded = store.get::<bool>(DESK_FOLDED).await.ok().flatten();
+        let waits_unfolded = store.get::<bool>(WAITS_UNFOLDED).await.ok().flatten();
         Read::Kept(Shape {
             mode,
             opened: kept_under::<Holder>(store, HELD)
@@ -62,6 +65,7 @@ impl Shape {
                 .collect(),
             desk_folded: desk_folded.unwrap_or_default(),
             desk_height: store.get::<f32>(DESK_HEIGHT).await.ok().flatten(),
+            waits_unfolded: waits_unfolded.unwrap_or_default(),
             stood: store.get::<Stood>(STOOD).await.ok().flatten(),
             recent: (store.get::<Recent>(RECENT).await.ok().flatten()).unwrap_or_default(),
             known: (store.get::<Known>(KNOWN).await.ok().flatten()).unwrap_or_default(),
@@ -80,6 +84,7 @@ impl Shape {
         if let Some(height) = self.desk_height {
             keep_desk_height(store, height);
         }
+        keep_waits_unfolded(store, self.waits_unfolded);
         if let Some(stood) = &self.stood {
             keep_stood(store, stood);
         }
@@ -105,10 +110,11 @@ pub(crate) fn keep_node(store: &Store, node: &Node, unfolded: bool) {
 }
 
 pub(crate) fn keep_desk_folded(store: &Store, folded: bool) {
-    match folded {
-        true => store.set(DESK_FOLDED, &true),
-        false => store.remove(DESK_FOLDED),
-    }
+    keep_true(store, DESK_FOLDED, folded);
+}
+
+pub(crate) fn keep_waits_unfolded(store: &Store, unfolded: bool) {
+    keep_true(store, WAITS_UNFOLDED, unfolded);
 }
 
 pub(crate) fn keep_desk_height(store: &Store, height: f32) {
@@ -125,6 +131,13 @@ pub(crate) fn keep_recent(store: &Store, recent: &Recent) {
 
 pub(crate) fn keep_known(store: &Store, known: &Known) {
     store.set(KNOWN, known);
+}
+
+fn keep_true(store: &Store, key: &str, is_so: bool) {
+    match is_so {
+        true => store.set(key, &true),
+        false => store.remove(key),
+    }
 }
 
 fn keep_one<T: BorshSerialize>(store: &Store, prefix: &str, value: &T, kept: bool) {

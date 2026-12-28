@@ -232,6 +232,7 @@ pub(super) fn answer(notices: &[Notice], query: attribution::Query) -> attributi
             in_words(told.cloned().expect("a notice Desk read"), true)
         }
         Query::Received { .. } => Reply::Received(None),
+        Query::Asks { .. } => Reply::Asks(Vec::new()),
         other => panic!("Desk asked attribution {other:?}"),
     }
 }

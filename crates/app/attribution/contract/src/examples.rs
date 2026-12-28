@@ -152,6 +152,21 @@ pub(crate) fn register_panels() -> Op {
     }
 }
 
+pub(crate) fn register_asks() -> Op {
+    Op::RegisterAsks {
+        ask: PanelsAsk { query: 9, reply: 7 },
+    }
+}
+
+pub(crate) fn asks() -> Query {
+    Query::Asks {
+        of: PanelsFor {
+            account: 17,
+            rows: 20,
+        },
+    }
+}
+
 pub(crate) fn panels() -> Query {
     Query::Panels {
         of: PanelsFor {

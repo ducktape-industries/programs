@@ -1,7 +1,7 @@
 //! The phone's three places, Resources before anything was opened from it, with a group unfolded and
 //! while an app is looked for, a program's list, a line's sheet and apps being put on Desk for the
 //! design canvas, on a network whose rooms, folders and programs read like a team's, and in a
-//! computer's column Resources and Tidy's line.
+//! computer's column Resources and Tidy's line, and what waits on the reader in both.
 use store::glance::{Glance, GlanceMark};
 
 use super::glances::{answers_glances, runs, says};
@@ -440,6 +440,36 @@ fn export_tidys_line() {
         "sidebar-tidy",
         &TIDIED,
         tidy_line::drawn,
+        |frame| serde_json::to_vec(frame).unwrap(),
+    );
+}
+
+const fn over_desk(name: &'static str, state: &'static str, width: u32, touch: bool) -> Screen {
+    Screen {
+        height: 844,
+        ..told(name, state, width, touch)
+    }
+}
+
+const WAITING: [Screen; 9] = [
+    over_desk("phone", "phone", 390, true),
+    over_desk("phone-narrow", "phone", 320, true),
+    over_desk("phone-folded", "phone-folded", 390, true),
+    over_desk("phone-opened", "phone-opened", 390, true),
+    over_desk("column", "column", 300, false),
+    over_desk("column-narrow", "column", 220, false),
+    over_desk("column-folded", "column-folded", 300, false),
+    over_desk("column-opened", "column-opened", 300, false),
+    over_desk("column-answered", "column-answered", 300, false),
+];
+
+#[test]
+fn export_what_waits() {
+    export_screens(
+        "SIDEBAR_WAITS_SCREEN_EXPORT",
+        "sidebar-waits",
+        &WAITING,
+        waits::drawn,
         |frame| serde_json::to_vec(frame).unwrap(),
     );
 }

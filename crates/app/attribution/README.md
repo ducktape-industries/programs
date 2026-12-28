@@ -190,11 +190,26 @@ what was finished in the last day, drawn as a graph; approvals the requests the 
 answered, while there are any; and model what is left of the network's AI accounts, drawn as bars and
 a ring.
 
+## What waits on you
+
+What waits on an account's own answer is kept by the program it waits in: a task its question,
+approvals a request to sign. Each registers it with `RegisterAsks { ask }`, the tag of its query that
+takes one `PanelsFor` and of the reply that answers `Vec<Open<PanelRow>>`, and answers it to the role
+alone, as it does its panels. `Asks { of }` asks each and answers every row with the program it waits
+in, the newest first. The sidebar shows them on one line over Desk, so a program that begins to ask
+people for something registers its list and is there, and no list of programs is kept anywhere. It
+stands apart from `Panels` because a reader follows it all day: it moves only when something begins or
+ends to wait on the account, and carries nothing else.
+
+A row holds the question whole: `text` its title, `line` its words uncut, `who` asks, `at` since when,
+and `press` where one press can answer it. What an account ought to do some day, such as a task it
+owns, waits on it in no such list.
+
 ## Who may call and who is answered
 
 - `Report`, `ReportWorded`, `ReportDrawn`, `ReportBatch`: a program, about its own objects.
   An op a key signs is refused.
-- `Register`, `RegisterPanels`: a program, for itself.
+- `Register`, `RegisterPanels`, `RegisterAsks`: a program, for itself.
 - `Received` (the op), `Read` and `AlertMeOf`: an account, for itself.
 - `CarryOn`: any account: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
 - A program's rename writes which id its objects are kept under and moves none of
@@ -203,7 +218,7 @@ a ring.
   a key identity says acts as the recipient or reads as it, the program whose own account the
   recipient is, a program asking for an account it runs (`Query::Runs`, how harness
   asks for an agent), or the chain (`Reading`, `crates/system/identity/contract/src/lib.rs`):
-  - by recipient, `Notices`, `LiveNotices`, `Standing`, `Received`, `Reads`, `Panels` and
+  - by recipient, `Notices`, `LiveNotices`, `Standing`, `Received`, `Reads`, `Panels`, `Asks` and
     `Alerts` refuse anyone else;
   - `Notice`, `Told`, `Worded` and `Change` answer the recipient and the program whose object it is about,
     and refuse anyone else, but that the first three answer the program at the `push` role too: it puts what a

@@ -308,6 +308,8 @@ pub enum Op {
         program: ProgramId,
         reasons: Vec<Reason>,
     },
+    #[tool_op(ends = at_once, description = "From a program in which something can wait on an account's own answer, such as a question, a request to sign or an invitation: ask names the tag of its query that takes PanelsFor (the account, and at most how many) and the tag of its reply that answers what waits on that account now, a list of panel rows, the newest first: who asks, the question's title and its words whole, since when, the link that opens it, and the op one press answers it with where one press can. Asks asks it each time it is read, so every list of what waits on somebody has this program's too, with no list naming it. Answer what the account must do before something can go on, never what is only new to it: that is a notice (Report). Registering again replaces ask; the same ask changes nothing, so a program may send it along with its ordinary work.", example = crate::examples::register_asks)]
+    RegisterAsks { ask: PanelsAsk },
 }
 
 #[derive(
@@ -390,6 +392,9 @@ pub enum Query {
         account: AccountNumber,
         page: PageRequest,
     },
+    #[ask(Reply::Asks(Vec<(ProgramId, Open<PanelRow>)>))]
+    #[tool_query(description = "What waits on one account's own answer now, in every program that registered such a list (RegisterAsks), the newest first and at most `rows` of each: the program it waits in, who asks, its title, the question whole, since when, the link that opens it, and press, what one press answers it with: the words, and the op to send to that program as the account. press is null where it takes more than one press, can't be undone or must be read first: open the link. Read again it has what still waits, so what was answered is gone. A program that does not answer is left out. Answered as Notices is.", example = crate::examples::asks)]
+    Asks { of: PanelsFor },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -408,6 +413,7 @@ pub enum Reply {
     Told(Option<Open<Told>>),
     Panels(Vec<(ProgramId, Open<Panel>)>),
     Alerts(PageResponse<AlertOf>),
+    Asks(Vec<(ProgramId, Open<PanelRow>)>),
 }
 
 #[test]
@@ -430,6 +436,7 @@ fn op_variants_only_append() {
             "RegisterPanels",
             "CarryOn",
             "AlertMeOf",
+            "RegisterAsks",
         ]
     );
 }

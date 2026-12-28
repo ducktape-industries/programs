@@ -1,25 +1,32 @@
 //! What stands for an account at a glance: the panels of each program that registered some, asked of
-//! it as they are read, those of what waits on the account first. One that does not answer is left out,
-//! so none keeps the others off a screen.
+//! it as they are read, those of what waits on the account first, and what waits on it alone. A program
+//! that does not answer is left out, so none keeps the others off a screen.
+use std::cmp::Reverse;
+
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx};
 use abi::open::Open;
+use store::Map;
 
 use crate::reader::Reader;
-use crate::state::PANELS;
-use crate::{Panel, PanelAbout, PanelsAsk, PanelsFor};
+use crate::state::{ASKS, PANELS};
+use crate::{Panel, PanelAbout, PanelRow, PanelsAsk, PanelsFor};
 
-pub(crate) fn register(ctx: &ExecCtx, ask: PanelsAsk) -> Result<(), Error> {
+type Registered = Map<ProgramId, PanelsAsk>;
+
+pub(crate) fn register(ctx: &ExecCtx, asked: Registered, ask: PanelsAsk) -> Result<(), Error> {
     let program = ctx.env().sending_program()?;
-    if PANELS.get(ctx, &program)? != Some(ask) {
-        PANELS.put(ctx, &program, &ask);
+    if asked.get(ctx, &program)? != Some(ask) {
+        asked.put(ctx, &program, &ask);
     }
     Ok(())
 }
 
 pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    if let Some(ask) = PANELS.get(ctx, &from.to_owned())? {
-        PANELS.remove(ctx, &from.to_owned());
-        PANELS.put(ctx, &to.to_owned(), &ask);
+    for asked in [PANELS, ASKS] {
+        if let Some(ask) = asked.get(ctx, &from.to_owned())? {
+            asked.remove(ctx, &from.to_owned());
+            asked.put(ctx, &to.to_owned(), &ask);
+        }
     }
     Ok(())
 }
@@ -28,14 +35,33 @@ pub(crate) fn panels(
     ctx: &QueryCtx,
     of: PanelsFor,
 ) -> Result<Vec<(ProgramId, Open<Panel>)>, Error> {
-    Reader::asking(ctx)?.reads(of.account)?;
-    let mut shown = Vec::new();
-    for (program, ask) in PANELS.all(ctx)? {
-        let made = made(ctx, &program, ask, of).unwrap_or_default();
-        shown.extend(made.into_iter().map(|panel| (program.clone(), panel)));
-    }
+    let mut shown = gathered(ctx, PANELS, of)?;
     shown.sort_by_key(|(_, panel)| place(panel));
     Ok(shown)
+}
+
+pub(crate) fn asks(
+    ctx: &QueryCtx,
+    of: PanelsFor,
+) -> Result<Vec<(ProgramId, Open<PanelRow>)>, Error> {
+    let mut waiting = gathered(ctx, ASKS, of)?;
+    let since = |row: &Open<PanelRow>| row.read().and_then(|row: PanelRow| row.at.0);
+    waiting.sort_by_cached_key(|(_, row)| Reverse(since(row)));
+    Ok(waiting)
+}
+
+fn gathered<T>(
+    ctx: &QueryCtx,
+    registered: Registered,
+    of: PanelsFor,
+) -> Result<Vec<(ProgramId, Open<T>)>, Error> {
+    Reader::asking(ctx)?.reads(of.account)?;
+    let mut gathered = Vec::new();
+    for (program, ask) in registered.all(ctx)? {
+        let made = made(ctx, &program, ask, of).unwrap_or_default();
+        gathered.extend(made.into_iter().map(|made| (program.clone(), made)));
+    }
+    Ok(gathered)
 }
 
 /// A device that is told of no panel to show shows the first it has the room for.
@@ -48,17 +74,17 @@ pub(crate) fn place(panel: &Open<Panel>) -> u8 {
     }
 }
 
-fn made(
+fn made<T>(
     ctx: &QueryCtx,
     program: &ProgramId,
     ask: PanelsAsk,
     of: PanelsFor,
-) -> Option<Vec<Open<Panel>>> {
+) -> Option<Vec<Open<T>>> {
     let request = [vec![ask.query], abi::encode(&of)].concat();
     let answer = ctx.query_raw(program.clone(), request).ok()?;
-    let (tag, panels) = answer.split_first()?;
+    let (tag, made) = answer.split_first()?;
     match *tag == ask.reply {
-        true => abi::decode(panels).ok(),
+        true => abi::decode(made).ok(),
         false => None,
     }
 }

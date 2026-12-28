@@ -43,6 +43,7 @@ fn one_notice(asked: attribution::Query) -> Result<attribution::Reply, Error> {
             in_words(notice(seq, Strength::Alert, Kind::Added), true)
         }
         attribution::Query::Received { .. } => attribution::Reply::Received(None),
+        attribution::Query::Asks { .. } => attribution::Reply::Asks(Vec::new()),
         other => panic!("Desk asked attribution {other:?}"),
     })
 }

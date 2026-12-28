@@ -8,6 +8,7 @@ use crate::rules::{
     change_at, changes, changes_of, head, live_notices, notice, notices, read, reads, received,
     received_by, register, registered, relations, report, standing,
 };
+use crate::state::{ASKS, PANELS};
 use crate::words::{ask_at, told, worded};
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -60,7 +61,8 @@ impl Program for Attribution {
                 ask_at(ctx, ask, true)?;
                 report(ctx, vec![told])
             }
-            Op::RegisterPanels { ask } => crate::panels::register(ctx, ask),
+            Op::RegisterPanels { ask } => crate::panels::register(ctx, PANELS, ask),
+            Op::RegisterAsks { ask } => crate::panels::register(ctx, ASKS, ask),
             Op::Read { after, reads } => read(ctx, after, reads),
             Op::AlertMeOf { program, reasons } => alert_me_of(ctx, &program, reasons),
         }
@@ -106,6 +108,7 @@ impl Program for Attribution {
             Query::Told { seq } => Ok(Reply::Told(told(ctx, seq)?)),
             Query::Panels { of } => Ok(Reply::Panels(crate::panels::panels(ctx, of)?)),
             Query::Alerts { account, page } => Ok(Reply::Alerts(alerts(ctx, account, &page)?)),
+            Query::Asks { of } => Ok(Reply::Asks(crate::panels::asks(ctx, of)?)),
         }
     }
 }

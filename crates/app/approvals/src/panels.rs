@@ -1,5 +1,6 @@
-//! The requests an account has not answered, as the notifications role asks them for a phone's home
-//! screen. Each opens itself and none is answered there: a signer reads the op first.
+//! The requests an account has not answered, as the notifications role asks them: for a phone's home
+//! screen as a panel, and among what waits on the account, each with the whole of why it is asked. Each
+//! opens itself and none is answered there: a signer reads the op first.
 use ::program::{Error, ExecCtx, QueryCtx};
 use abi::open::{Later, Open};
 use notifications_contract::{
@@ -8,7 +9,7 @@ use notifications_contract::{
 };
 
 use crate::state::{APPROVALS, MOVED, WAITING};
-use crate::{Query, Reply, headline};
+use crate::{AccountNumber, Query, Reply, headline, lines};
 
 pub(crate) fn register(ctx: &ExecCtx) {
     let Some(seat) = notifications_contract::seated(ctx.env()) else {
@@ -18,9 +19,15 @@ pub(crate) fn register(ctx: &ExecCtx) {
         account: 0,
         rows: 0,
     };
-    let ask = PanelsAsk::of(&Query::Panels(anyone), &Reply::Panels(Vec::new()));
-    let op = notifications_contract::Op::RegisterPanels { ask };
-    ctx.emit(&seat, &op, ::program::Reply::Wanted);
+    let panels = PanelsAsk::of(&Query::Panels(anyone), &Reply::Panels(Vec::new()));
+    let asks = PanelsAsk::of(&Query::Asks(anyone), &Reply::Asks(Vec::new()));
+    let registers = [
+        notifications_contract::Op::RegisterPanels { ask: panels },
+        notifications_contract::Op::RegisterAsks { ask: asks },
+    ];
+    for op in registers {
+        ctx.emit(&seat, &op, ::program::Reply::Wanted);
+    }
 }
 
 pub(crate) fn panels(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Open<Panel>>, Error> {
@@ -29,22 +36,13 @@ pub(crate) fn panels(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Open<Panel>>, 
     if waiting.is_empty() {
         return Ok(Vec::new());
     }
-    let mut rows = Vec::new();
-    for (_, n) in waiting.iter().rev().take(of.rows.into()) {
-        let Some(asked) = APPROVALS.get(ctx, n)? else {
-            continue;
-        };
-        rows.push(Open::from(PanelRow {
-            who: Some(asked.asker),
-            text: headline(&asked.why).to_owned(),
-            mark: PanelMark::Due,
-            link: ducklink::path(&ctx.env().program, &[&n.to_string()]),
+    let rows = rows(ctx, &waiting, of)?.into_iter().map(|row| {
+        Open::from(PanelRow {
             line: Later(String::new()),
-            at: Later(MOVED.get(ctx, n)?),
-            more: Later(0),
-            press: Later(None),
-        }));
-    }
+            ..row
+        })
+    });
+    let rows = rows.collect();
     let panel = Panel {
         name: "waiting".into(),
         title: "Approvals".into(),
@@ -58,4 +56,36 @@ pub(crate) fn panels(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Open<Panel>>, 
         drawn: Later(Vec::new()),
     };
     Ok(vec![panel.into()])
+}
+
+pub(crate) fn asks(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Open<PanelRow>>, Error> {
+    for_the_seat(ctx)?;
+    let waiting = WAITING.scan(ctx, WAITING.prefix_of(&of.account))?;
+    let rows = rows(ctx, &waiting, of)?;
+    Ok(rows.into_iter().map(Open::from).collect())
+}
+
+fn rows(
+    ctx: &QueryCtx,
+    waiting: &[(AccountNumber, u64)],
+    of: PanelsFor,
+) -> Result<Vec<PanelRow>, Error> {
+    let mut rows = Vec::new();
+    for (_, n) in waiting.iter().rev().take(of.rows.into()) {
+        let Some(asked) = APPROVALS.get(ctx, n)? else {
+            continue;
+        };
+        let why: Vec<&str> = lines(&asked.why).skip(1).collect();
+        rows.push(PanelRow {
+            who: Some(asked.asker),
+            text: headline(&asked.why).to_owned(),
+            mark: PanelMark::Due,
+            link: ducklink::path(&ctx.env().program, &[&n.to_string()]),
+            line: Later(why.join("\n")),
+            at: Later(MOVED.get(ctx, n)?),
+            more: Later(0),
+            press: Later(None),
+        });
+    }
+    Ok(rows)
 }

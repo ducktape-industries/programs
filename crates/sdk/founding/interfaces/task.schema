@@ -4825,6 +4825,11 @@
               40,
               "LinksFound",
               "Query__LinksFound"
+            ],
+            [
+              41,
+              "Asks",
+              "Query__Asks"
             ]
           ]
         }
@@ -4844,6 +4849,18 @@
                 "account",
                 "u64"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Asks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PanelsFor"
             ]
           }
         }
@@ -5746,6 +5763,11 @@
               31,
               "LinksFound",
               "Reply__LinksFound"
+            ],
+            [
+              32,
+              "Asks",
+              "Reply__Asks"
             ]
           ]
         }
@@ -5782,6 +5804,18 @@
           "fields": {
             "unnamed_fields": [
               "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Asks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<PanelRow>>"
             ]
           }
         }

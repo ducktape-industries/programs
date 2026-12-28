@@ -1,6 +1,6 @@
-//! The sidebar: Now on top, Desk under it, then Workspace or Resources. What the host, the network
-//! or the person does changes only what the sidebar holds; `settle` then asks for what follows from
-//! that and tells the host what moved, before the draw, which only reads.
+//! The sidebar: Now on top, what waits on the reader and Desk under it, then Workspace or Resources.
+//! What the host, the network or the person does changes only what the sidebar holds; `settle` then
+//! asks for what follows from that and tells the host what moved, before the draw, which only reads.
 mod acts;
 mod apps;
 mod asking;
@@ -38,6 +38,7 @@ mod tidy;
 mod titles;
 mod told;
 mod trails;
+mod waits;
 mod words;
 mod workspace;
 
@@ -86,6 +87,8 @@ pub struct Sidebar {
     desk_folded: bool,
     #[serde(default)]
     desk_height: Option<f32>,
+    #[serde(default)]
+    waits_unfolded: bool,
     #[serde(default)]
     shape_is_read: bool,
     #[serde(skip)]
@@ -146,6 +149,8 @@ pub struct Sidebar {
     item_asks: BTreeMap<String, (Vec<String>, [Task<()>; 2])>,
     #[serde(skip)]
     now: now::Now,
+    #[serde(skip)]
+    waits: waits::Waits,
     #[serde(skip)]
     tidy: tidy::Tidy,
     #[serde(skip)]
@@ -388,6 +393,7 @@ impl Sidebar {
         self.settle_ask();
         self.settle_notes();
         self.settle_now();
+        self.settle_waits(cx);
         self.settle_apps();
         self.settle_tidys_line(cx);
         self.once_moved(Step::Lists, Self::follow_lists, cx);
@@ -402,6 +408,7 @@ impl Sidebar {
         self.follow_glances(cx);
         self.begin_desk(cx);
         self.follow_notices(cx);
+        self.follow_waits(cx);
         self.read_tidy(cx);
         self.follow_tidiers(cx);
         self.walk_pressed(cx);
@@ -426,6 +433,7 @@ impl Sidebar {
             self.workspace = Workspace::default();
             self.glances = Glances::default();
             self.labels = Labels::default();
+            self.waits = waits::Waits::default();
         }
         self.reader = next;
         if another_network {
@@ -701,6 +709,7 @@ impl Sidebar {
         self.mode = self.phone.mode().unwrap_or(shape.mode);
         (self.opened, self.unfolded) = (shape.opened.into(), shape.unfolded.into());
         (self.desk_folded, self.desk_height) = (shape.desk_folded, shape.desk_height);
+        self.waits_unfolded = shape.waits_unfolded;
         self.stood = shape.stood;
         self.recent = shape.recent;
         self.apps.stand(&self.recent);
@@ -715,6 +724,7 @@ impl Sidebar {
             unfolded: (*self.unfolded).clone(),
             desk_folded: self.desk_folded,
             desk_height: self.desk_height,
+            waits_unfolded: self.waits_unfolded,
             stood: self.stood.clone(),
             recent: self.recent.clone(),
             known: (*self.known).clone(),

@@ -227,7 +227,7 @@ impl Sidebar {
 
     pub(crate) fn desk_span(&self, column: Pixels, row: Pixels) -> DeskSpan {
         let drawn = self.desk_drawn;
-        let above = drawn.now.size.height;
+        let above = drawn.whole.top() - drawn.now.top();
         let below = drawn.modes.bottom() - drawn.whole.bottom();
         let most = f32::from(column - above - below);
         let from = (self.desk_height).unwrap_or(f32::from(drawn.whole.size.height));

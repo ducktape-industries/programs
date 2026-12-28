@@ -138,6 +138,7 @@ impl Program for Approvals {
             }
             Query::Words { change } => Ok(Reply::Words(words(ctx, &change.0)?.map(Box::new))),
             Query::Panels(of) => Ok(Reply::Panels(crate::panels::panels(ctx, of)?)),
+            Query::Asks(of) => Ok(Reply::Asks(crate::panels::asks(ctx, of)?)),
             Query::LinkStatus { path } => Ok(Reply::LinkStatus(status(ctx, &path)?)),
             Query::LinkStandings(ask) => Ok(Reply::LinkStandings(::store::standings::answer(
                 ctx,

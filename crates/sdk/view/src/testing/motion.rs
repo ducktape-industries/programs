@@ -1,6 +1,7 @@
 //! A frame whose motion the host would not play fails here (`view-wire`'s README): one that repeats or follows
-//! a voice and would lay the pane out again, which the host rests, and one that eases a length between two
-//! units, which have nothing between them, so the host jumps from the first to the second.
+//! a voice and would lay the pane out again, which the host rests, one that eases a length between two
+//! units, which have nothing between them, so the host jumps from the first to the second, and one that
+//! folds to a part of the height it folds to.
 
 use crate::wire::{ElementIdWire, Live, Node, Pose, StyleId, Styles, TooltipResponse};
 use gpui::{AbsoluteLength, DefiniteLength, Fill, Hsla, Length, Refineable as _, StyleRefinement};
@@ -143,9 +144,33 @@ pub(crate) fn assert_frame_repeats_paint(
     let tooltips = tooltips
         .iter()
         .filter_map(|response| response.content.as_deref());
-    root.into_iter()
-        .chain(tooltips)
-        .for_each(|tree| assert_repeats_paint(tree, styles));
+    for tree in root.into_iter().chain(tooltips) {
+        assert_repeats_paint(tree, styles);
+        assert_folds_whole(tree, styles);
+    }
+}
+
+/// The host stands what folds (`wire::Motion::height`) in a frame as tall as itself, so a part of its
+/// holder's height is a part of its own there: none as it is first drawn, and less at every draw after.
+fn assert_folds_whole(tree: &Node, styles: &Styles) {
+    let folds = (tree.interactivity())
+        .and_then(|interactivity| interactivity.motion.as_ref())
+        .is_some_and(|motion| motion.height.is_some());
+    let look = tree.style().and_then(|id| styles.get(id));
+    if let Some(look) = look.filter(|_| folds) {
+        let is_a_part = |height: Option<Length>| match height {
+            Some(Length::Definite(DefiniteLength::Fraction(part))) => part < 1.,
+            _ => false,
+        };
+        assert!(
+            !is_a_part(look.size.height) & !is_a_part(look.max_size.height),
+            "\"{}\" folds to its own height and takes no part of its holder's: cap a box around it",
+            tree.key().unwrap_or_default()
+        );
+    }
+    for child in tree.children() {
+        assert_folds_whole(child, styles);
+    }
 }
 
 pub fn assert_repeats_paint(tree: &Node, styles: &Styles) {
@@ -451,6 +476,16 @@ mod tests {
         let theme = crate::Theme::light();
         let inside = || div().child(div().child("At work")).id("working");
         held(|| crate::design::gleams(inside(), theme.foreground, &theme).into_any_element());
+    }
+
+    #[test]
+    #[should_panic(expected = "cap a box around it")]
+    fn a_fold_capped_at_a_part_of_its_holder_is_refused() {
+        let (tree, styles, _) = lower::<(), _>(|_| {
+            let folds = crate::design::unfolded("rows", Some("held"));
+            folds.max_h(gpui::relative(0.4)).into_any_element()
+        });
+        assert_folds_whole(&tree, &styles);
     }
 
     #[test]

@@ -96,8 +96,13 @@ is what it has to do itself: what waits on its answer first, with who asks and s
 under how many there are, then its own that wait on someone or something else, which that count leaves out, and what it
 finished last, where there is room. Where an answer is recommended that one press can give (`Answer`), the row carries
 that press; an answer in parts or one nobody can take back is given on the card. `finished` (`finished.rs`) is what was
-done for it in the last day, drawn as a bar an hour, and is not there on a day nothing was. Each task it opens sends the
-role `RegisterPanels`, which changes nothing once it is known; a role that knows no panels refuses that alone, and the
+done for it in the last day, drawn as a bar an hour, and is not there on a day nothing was.
+
+`Asks { account, rows }` is what waits on the account's answer and nothing else (attribution's "What waits on you"), the
+newest question first: the task's title, the NOW that asks it whole, who asks and since when, where it is answered and
+the press an answer recommended has. The sidebar follows it. It is the tasks `AwaitedBy` lists; one whose wait was
+answered and is being told to its owner has left it. Each task it opens sends the role `RegisterPanels` and
+`RegisterAsks`, which change nothing once they are known; a role that knows either not refuses that one alone, and the
 task opens all the same.
 
 ## What it hears

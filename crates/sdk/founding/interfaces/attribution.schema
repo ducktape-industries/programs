@@ -30,6 +30,17 @@
       }
     ],
     [
+      "(String, Open<PanelRow>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Open<PanelRow>"
+          ]
+        }
+      }
+    ],
+    [
       "(String, WordsAsk, Later<bool>)",
       {
         "tuple": {
@@ -887,6 +898,11 @@
               14,
               "AlertMeOf",
               "Op__AlertMeOf"
+            ],
+            [
+              15,
+              "RegisterAsks",
+              "Op__RegisterAsks"
             ]
           ]
         }
@@ -962,6 +978,21 @@
               [
                 "deliver",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RegisterAsks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ask",
+                "PanelsAsk"
               ]
             ]
           }
@@ -3111,6 +3142,11 @@
               18,
               "Alerts",
               "Query__Alerts"
+            ],
+            [
+              19,
+              "Asks",
+              "Query__Asks"
             ]
           ]
         }
@@ -3129,6 +3165,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Asks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "PanelsFor"
               ]
             ]
           }
@@ -3625,6 +3676,11 @@
               13,
               "Alerts",
               "Reply__Alerts"
+            ],
+            [
+              14,
+              "Asks",
+              "Reply__Asks"
             ]
           ]
         }
@@ -3637,6 +3693,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<AlertOf>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Asks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(String, Open<PanelRow>)>"
             ]
           }
         }
@@ -4050,6 +4118,10 @@
                 "PanelsAsk"
               ],
               [
+                "asks/",
+                "PanelsAsk"
+              ],
+              [
                 "follows/",
                 "String"
               ],
@@ -4161,6 +4233,19 @@
       {
         "sequence": {
           "elements": "(String, Open<Panel>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(String, Open<PanelRow>)>",
+      {
+        "sequence": {
+          "elements": "(String, Open<PanelRow>)",
           "length_range": {
             "end": 4294967295,
             "start": 0

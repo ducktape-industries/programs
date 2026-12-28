@@ -1,6 +1,6 @@
 //! What waits on an account's answer, as its phone shows it.
 use super::*;
-use notifications_contract::{Panel, PanelAbout, PanelMark, PanelsFor};
+use notifications_contract::{Panel, PanelAbout, PanelMark, PanelRow, PanelsFor};
 
 fn panels(chain: &MockChain, rows: u8) -> Vec<Panel> {
     let of = PanelsFor {
@@ -36,4 +36,43 @@ fn a_panel_opens_each_request_that_waits_and_is_gone_once_all_are_answered() {
         answer(&chain, ORTHORY, Op::Ran { n }).unwrap();
     }
     assert!(panels(&chain, 3).is_empty());
+}
+
+fn waiting_on(chain: &MockChain, account: AccountNumber) -> Vec<PanelRow> {
+    let of = PanelsFor { account, rows: 20 };
+    let asked = chain.query_as(Origin::Root, PROGRAM, &Query::Asks(of));
+    let Reply::Asks(rows) = asked.unwrap() else {
+        panic!("Asks answers rows");
+    };
+    rows.iter().map(|row| row.read().unwrap()).collect()
+}
+
+#[test]
+fn a_request_waits_on_its_signer_with_the_whole_of_why_until_it_is_answered() {
+    let chain = chain();
+    let asked = Op::AskFrom {
+        target: probe(),
+        why: "Give the new computer its seat\n\nIt votes from then on.\nYou can take it back."
+            .into(),
+        signers: vec![ORTHORY],
+        from: TASK.into(),
+    };
+    let sent = chain.submit(signed(ASKER), PROGRAM, &asked).unwrap();
+    let n: u64 = abi::decode(&sent).unwrap();
+    let waiting = waiting_on(&chain, ORTHORY);
+    let [request] = waiting.as_slice() else {
+        panic!("one request waits: {waiting:?}");
+    };
+    assert_eq!((request.who, request.mark), (Some(ASKER), PanelMark::Due));
+    assert_eq!(request.text, "Give the new computer its seat");
+    assert_eq!(
+        request.line.0,
+        "It votes from then on.\nYou can take it back."
+    );
+    let link = ducklink::path(PROGRAM, &[&n.to_string()]);
+    assert_eq!(request.link, link);
+    assert_eq!(request.press.0, None, "a signer reads the op first");
+    assert_eq!(waiting_on(&chain, EDDY), []);
+    answer(&chain, ORTHORY, Op::Ran { n }).unwrap();
+    assert_eq!(waiting_on(&chain, ORTHORY), []);
 }

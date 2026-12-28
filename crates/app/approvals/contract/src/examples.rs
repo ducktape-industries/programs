@@ -209,6 +209,13 @@ pub(crate) fn choice() -> Query {
     }
 }
 
+pub(crate) fn asks() -> Query {
+    Query::Asks(notifications_contract::PanelsFor {
+        account: 18,
+        rows: 20,
+    })
+}
+
 pub(crate) fn panels() -> Query {
     Query::Panels(notifications_contract::PanelsFor {
         account: 18,

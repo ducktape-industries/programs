@@ -288,3 +288,44 @@ fn a_panel_offers_the_answer_one_press_can_give_and_no_other() {
     }
     assert_eq!(pressed(answer("Yes"), MESSAGE).1, None);
 }
+
+fn waiting_on(host: &MockHost, account: u64) -> Vec<notifications_contract::PanelRow> {
+    let of = notifications_contract::PanelsFor { account, rows: 20 };
+    let env = asked_by_the_seat(env());
+    let Reply::Asks(rows) = Task::query(&host.query(env), Query::Asks(of)).unwrap() else {
+        panic!("Asks answers rows");
+    };
+    rows.iter().map(|row| row.read().unwrap()).collect()
+}
+
+#[test]
+fn what_waits_on_an_account_is_each_question_whole_and_only_until_it_answered() {
+    let (host, id) = asking(OWN_MESSAGE);
+    let now = "The drawing is up. Shall I go ahead with it as drawn?";
+    let says = Op::SetNow {
+        task: id,
+        now: now.into(),
+    };
+    send(&host, TECH, says).unwrap();
+    recommend(&host, TECH, (id, OWN_MESSAGE), Some(answer("Yes"))).unwrap();
+    asked_of(&host, 80, "look at the drafts", ORTHORY);
+    let waiting = waiting_on(&host, ORTHORY);
+    let [asked] = waiting.as_slice() else {
+        panic!("a task of its own asks it nothing: {waiting:?}");
+    };
+    assert_eq!((asked.who, asked.line.0.as_str()), (Some(TECH), now));
+    assert_eq!(asked.text, task(&host, id).title);
+    let link = "@ducktape-industries/task/1104/4";
+    assert_eq!(asked.link.as_deref(), Some(link), "where it is answered");
+    let press = asked.press.0.as_ref().unwrap();
+    assert_eq!(press.says, "Yes");
+    assert_eq!(waiting_on(&host, TECH), []);
+
+    announce(&host, posted(resource(id), Some(5), ORTHORY)).unwrap();
+    assert_eq!(waiting_on(&host, ORTHORY), []);
+
+    let (host, _) = asking(MESSAGE);
+    let elsewhere = waiting_on(&host, ORTHORY).remove(0);
+    assert_eq!(elsewhere.link.as_deref(), Some(MESSAGE_PATH));
+    assert_eq!(elsewhere.press.0, None);
+}

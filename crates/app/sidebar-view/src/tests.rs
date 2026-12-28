@@ -45,6 +45,7 @@ mod pulling;
 mod screens;
 mod tidy_line;
 mod two_writers;
+mod waits;
 
 fn windows(here: u32, front: u32, panes: &[(u32, &str, &str)]) -> SlotWindows {
     let mut windows: Vec<SlotWindow> = Vec::new();
@@ -1602,6 +1603,7 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
                 in_words(notice.cloned().expect("a notice Desk read"), filed)
             }
             attribution::Query::Received { account: READER } => attribution::Reply::Received(None),
+            attribution::Query::Asks { .. } => attribution::Reply::Asks(Vec::new()),
             other => panic!("Desk asked attribution {other:?}"),
         })
     });
@@ -1707,6 +1709,7 @@ fn told_received(kept: &[(&str, u64)], received: Option<u64>) -> Vec<attribution
             attribution::Query::Received { account: READER } => {
                 attribution::Reply::Received(received)
             }
+            attribution::Query::Asks { .. } => attribution::Reply::Asks(Vec::new()),
             other => panic!("Desk asked attribution {other:?}"),
         })
     });
@@ -1786,6 +1789,7 @@ fn desk_catching_up_raises_a_row_only_for_a_notice_that_still_stands() {
                 in_words(notice(seq, Strength::Alert, Kind::Added), true)
             }
             attribution::Query::Received { account: READER } => attribution::Reply::Received(None),
+            attribution::Query::Asks { .. } => attribution::Reply::Asks(Vec::new()),
             other => panic!("Desk asked attribution {other:?}"),
         })
     });
@@ -2475,6 +2479,7 @@ pub(crate) fn shared(cx: &TestAppContext, tree: &Rc<Tree>) {
         .handle::<Asked<Hierarchy>>(move |asked| Ok(answering.answer(asked)));
     cx.host().never::<Asked<Programs>>();
     cx.host().never::<Asked<subscriptions::Subscriptions>>();
+    cx.host().never::<Asked<attribution::Attribution>>();
     cx.host()
         .handle::<Asked<conversations::Conversations>>(|query| match query {
             conversations::Query::Following { .. } => Ok(follows(&[])),
@@ -4340,6 +4345,7 @@ fn a_sidebar_built_with_no_node_reached_shows_the_workspace_it_last_showed() {
     away.host().never::<Asked<Hierarchy>>();
     away.host().never::<Asked<Programs>>();
     away.host().never::<Asked<subscriptions::Subscriptions>>();
+    away.host().never::<Asked<attribution::Attribution>>();
     let session = away.host().stream::<HostSession>();
     away.restore::<Sidebar>(&state).expect("the state restores");
     session.send(signed_in);
@@ -4521,6 +4527,7 @@ fn direct_rooms_that_could_not_be_read_say_so_under_their_head() {
         });
     cx.host().never::<Asked<Programs>>();
     cx.host().never::<Asked<subscriptions::Subscriptions>>();
+    cx.host().never::<Asked<attribution::Attribution>>();
     let _node = cx.host().stand::<Hierarchy>();
     seated_in_workspace(&mut cx);
     assert!(cx.find("head-direct").is_some());
@@ -5119,6 +5126,7 @@ fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
                 }))
             }
             attribution::Query::Received { .. } => Ok(attribution::Reply::Received(None)),
+            attribution::Query::Asks { .. } => Ok(attribution::Reply::Asks(Vec::new())),
             other => panic!("Tidy asked attribution {other:?}"),
         });
     cx.host()
@@ -5418,6 +5426,7 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
                 in_words(notice.cloned().expect("a notice Desk read"), true)
             }
             attribution::Query::Received { account: READER } => attribution::Reply::Received(None),
+            attribution::Query::Asks { .. } => attribution::Reply::Asks(Vec::new()),
             other => panic!("Desk asked attribution {other:?}"),
         })
     });

@@ -363,6 +363,9 @@ pub enum Query {
     #[ask(Reply::Panels(Vec<Open<notifications_contract::Panel>>))]
     #[tool_query(description = "For the notifications role alone, which hands it to the account it is for: the open requests the account has not answered, newest first, as a phone's home screen shows them, each linking the request, whose op a signer reads before they send it. No panel while there are none.", example = crate::examples::panels)]
     Panels(notifications_contract::PanelsFor),
+    #[ask(Reply::Asks(Vec<Open<notifications_contract::PanelRow>>))]
+    #[tool_query(description = "For the notifications role alone, which hands it to the account it is for among what waits on it in every program (its Asks): the open requests the account has not answered, newest first, each with who asks and since when, the first line of why it is asked as its title and the rest of it under that, linking the request, whose op a signer reads before they send it. Waiting lists the same requests.", example = crate::examples::asks)]
+    Asks(notifications_contract::PanelsFor),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -382,6 +385,7 @@ pub enum Reply {
     LinkGlances(::store::glance::Glances),
     Choice(Option<u64>),
     Panels(Vec<Open<notifications_contract::Panel>>),
+    Asks(Vec<Open<notifications_contract::PanelRow>>),
 }
 
 pub struct Contract;

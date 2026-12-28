@@ -1,19 +1,23 @@
-//! What stands for an account at a glance, gathered from the programs that registered panels.
+//! What stands for an account at a glance and what waits on it, gathered from the programs that
+//! registered them.
 use super::*;
 use abi::open::{Later, Open};
 
 const SHOWS: &str = "shows";
 const SILENT: &str = "silent";
 const RENAMED: &str = "shows-now";
+const SHOWS_TOO: &str = "shows-too";
 
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 enum Asked {
     Panels(PanelsFor),
+    Asks(PanelsFor),
 }
 
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 enum Answered {
     Panels(Vec<Open<Panel>>),
+    Asks(Vec<Open<PanelRow>>),
 }
 
 struct Shows;
@@ -28,32 +32,74 @@ impl Program for Shows {
         Ok(())
     }
 
-    fn query(_: &QueryCtx, Asked::Panels(of): Asked) -> Result<Answered, Error> {
-        Ok(Answered::Panels(vec![Open::from(Panel {
-            name: "work".into(),
-            title: format!("{} rows for {}", of.rows, of.account),
-            room: PanelRoom::Wide,
-            count: None,
-            rows: Vec::new(),
-            link: None,
-            titles: Later(Vec::new()),
-            about: Later(None),
-            progress: Later(None),
-            drawn: Later(Vec::new()),
-        })]))
+    fn query(_: &QueryCtx, asked: Asked) -> Result<Answered, Error> {
+        Ok(match asked {
+            Asked::Panels(of) => Answered::Panels(vec![Open::from(Panel {
+                name: "work".into(),
+                title: format!("{} rows for {}", of.rows, of.account),
+                room: PanelRoom::Wide,
+                count: None,
+                rows: Vec::new(),
+                link: None,
+                titles: Later(Vec::new()),
+                about: Later(None),
+                progress: Later(None),
+                drawn: Later(Vec::new()),
+            })]),
+            Asked::Asks(_) => Answered::Asks(vec![asks("a later one", 30), asks("the first", 10)]),
+        })
     }
 }
 
-fn registers(chain: &MockChain, program: &str) {
-    let ask = PanelsAsk::of(
-        &Asked::Panels(PanelsFor {
-            account: 0,
-            rows: 0,
-        }),
-        &Answered::Panels(Vec::new()),
-    );
+/// A second program in which something waits.
+struct ShowsToo;
+
+impl Program for ShowsToo {
+    const NAME: &'static str = SHOWS_TOO;
+    type Op = ();
+    type Query = Asked;
+    type Reply = Answered;
+
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(_: &QueryCtx, _: Asked) -> Result<Answered, Error> {
+        Ok(Answered::Asks(vec![asks("one between them", 20)]))
+    }
+}
+
+fn asks(text: &str, at: u64) -> Open<PanelRow> {
+    Open::from(PanelRow {
+        who: Some(2),
+        text: text.into(),
+        mark: PanelMark::Due,
+        link: None,
+        line: Later(String::new()),
+        at: Later(Some(at)),
+        more: Later(0),
+        press: Later(None),
+    })
+}
+
+const ANYONE: PanelsFor = PanelsFor {
+    account: 0,
+    rows: 0,
+};
+
+fn sends(chain: &MockChain, program: &str, op: Op) {
     let from = ::program::Origin::Program(program.into());
-    (chain.submit(from, PROGRAM, &Op::RegisterPanels { ask })).unwrap();
+    (chain.submit(from, PROGRAM, &op)).unwrap();
+}
+
+fn registers(chain: &MockChain, program: &str) {
+    let ask = PanelsAsk::of(&Asked::Panels(ANYONE), &Answered::Panels(Vec::new()));
+    sends(chain, program, Op::RegisterPanels { ask });
+}
+
+fn registers_asks(chain: &MockChain, program: &str) {
+    let ask = PanelsAsk::of(&Asked::Asks(ANYONE), &Answered::Asks(Vec::new()));
+    sends(chain, program, Op::RegisterAsks { ask });
 }
 
 fn shown(chain: &MockChain) -> Vec<(ProgramId, String)> {
@@ -94,6 +140,50 @@ fn an_account_reads_the_panels_of_each_program_that_answers() {
     chain.seat::<Shows>(RENAMED);
     chain.register(RENAMED, 907);
     assert_eq!(shown(&chain), vec![(RENAMED.into(), made)]);
+}
+
+#[test]
+fn what_waits_on_an_account_is_gathered_from_whoever_registered_it_the_newest_first() {
+    let mut chain = chain();
+    chain.seat::<Shows>(SHOWS);
+    chain.register(SHOWS, 905);
+    chain.seat::<ShowsToo>(SHOWS_TOO);
+    chain.register(SHOWS_TOO, 906);
+    chain.register(SILENT, 907);
+    let of = PanelsFor {
+        account: 1,
+        rows: 20,
+    };
+    let waiting = |chain: &MockChain| -> Vec<(ProgramId, String)> {
+        let asked = asked_by(chain, signed(ADA), Query::Asks { of });
+        let Reply::Asks(waiting) = asked.unwrap() else {
+            panic!("Asks answers what waits");
+        };
+        (waiting.into_iter())
+            .map(|(program, row)| (program, row.read().unwrap().text))
+            .collect()
+    };
+    registers(&chain, SHOWS);
+    assert_eq!(waiting(&chain), [], "a panel is no list of what waits");
+    for program in [SHOWS_TOO, SILENT, SHOWS] {
+        registers_asks(&chain, program);
+    }
+    let row = |program: &str, text: &str| (ProgramId::from(program), text.to_owned());
+    let all = [
+        row(SHOWS, "a later one"),
+        row(SHOWS_TOO, "one between them"),
+        row(SHOWS, "the first"),
+    ];
+    assert_eq!(waiting(&chain), all);
+
+    let refused = asked_by(&chain, signed(b"nobody"), Query::Asks { of });
+    assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    crate::panels::renamed(&ctx, SHOWS_TOO, RENAMED).unwrap();
+    chain.seat::<ShowsToo>(RENAMED);
+    chain.register(RENAMED, 908);
+    assert_eq!(waiting(&chain)[1], row(RENAMED, "one between them"));
 }
 
 #[test]

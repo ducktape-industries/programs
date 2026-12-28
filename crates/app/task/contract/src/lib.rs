@@ -503,6 +503,9 @@ pub enum Query {
     #[ask(Reply::LinksFound(::store::found::Found))]
     #[tool_query(description = "The tasks that text finds, for whoever looks for something without saying which program keeps it: each whose number and title hold every word of it, the last maybe only begun, finished ones too, as its link, its number and title and its status, newest first among those of one word. Search reads what a task's NOW says as well. A page may hold fewer than its limit, or none, and still have next.", example = crate::examples::links_found)]
     LinksFound(::store::found::LinksFound),
+    #[ask(Reply::Asks(Vec<Open<notifications_contract::PanelRow>>))]
+    #[tool_query(description = "For the notifications role alone, which hands it to the account it is for among what waits on it in every program (its Asks): the questions tasks wait on the account to answer, the newest first, each with its task's title, the NOW that asks it, who asks and since when, where it is answered, and the recommended answer where one press can give it. AwaitedBy lists the same tasks for anyone.", example = crate::examples::asks)]
+    Asks(notifications_contract::PanelsFor),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -538,6 +541,7 @@ pub enum Reply {
     LinkEnds(::store::ends::Endings),
     Recommendations(PageResponse<(TaskId, Open<Recommendation>)>),
     LinksFound(::store::found::Found),
+    Asks(Vec<Open<notifications_contract::PanelRow>>),
 }
 
 #[test]
@@ -627,7 +631,8 @@ fn query_and_reply_variants_only_append() {
             "Search",
             "LinkEnds",
             "Recommendations",
-            "LinksFound"
+            "LinksFound",
+            "Asks",
         ]
     );
     assert_eq!(
@@ -664,7 +669,8 @@ fn query_and_reply_variants_only_append() {
             "FinishedAt",
             "LinkEnds",
             "Recommendations",
-            "LinksFound"
+            "LinksFound",
+            "Asks",
         ]
     );
 }

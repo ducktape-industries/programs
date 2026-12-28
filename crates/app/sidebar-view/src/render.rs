@@ -1,5 +1,5 @@
-//! What the sidebar draws: Now, Desk, then the mode picker and the + button over the lines of Workspace
-//! or the apps of Resources, and the menu or what Tidy asks.
+//! What the sidebar draws: Now, what waits on the reader, Desk, then the mode picker and the + button
+//! over the lines of Workspace or the apps of Resources, and the menu or what Tidy asks.
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -48,6 +48,7 @@ impl Render for Sidebar {
         }
         let notes = self.notes_drawn(|note| self.note(note, &ladder, &theme, cx));
         let now = self.happening(&ladder, &theme, cx);
+        let waits = self.waits_line(&ladder, &theme, cx);
         let desk = self.desk(&ladder, &theme, cx);
         let head = self.head(&ladder, &theme, cx);
         let list = match self.mode {
@@ -67,7 +68,8 @@ impl Render for Sidebar {
             .text_color(theme.sidebar_foreground)
             .on_hover(cx.listener(|view, over: &bool, _, cx| view.pointed_at(*over, cx)))
             .child(notes)
-            .child(now);
+            .child(now)
+            .child(waits);
         let column = match self.shape_is_read {
             true => column.children(desk).child(head).child(body),
             false => column,

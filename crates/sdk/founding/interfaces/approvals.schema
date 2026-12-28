@@ -3853,6 +3853,11 @@
               15,
               "Panels",
               "Query__Panels"
+            ],
+            [
+              16,
+              "Asks",
+              "Query__Asks"
             ]
           ]
         }
@@ -3887,6 +3892,18 @@
                 "page",
                 "PageRequest"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Asks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PanelsFor"
             ]
           }
         }
@@ -4195,6 +4212,11 @@
               14,
               "Panels",
               "Reply__Panels"
+            ],
+            [
+              15,
+              "Asks",
+              "Reply__Asks"
             ]
           ]
         }
@@ -4219,6 +4241,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Approval>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Asks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<PanelRow>>"
             ]
           }
         }

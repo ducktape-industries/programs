@@ -1,0 +1,447 @@
+//! What waits on the reader, over Desk: one line that says how much, unfolded where it stands to what each
+//! asks, answered with one press or opened where it is read first, on a computer and under a finger.
+use std::cell::RefCell;
+
+use abi::open::Later;
+use attribution::{Attribution, PanelMark, PanelPress, PanelRow};
+use view::host::Error;
+use view::methods::{
+    Call, ChainHeads, Head, HostSession, HostVisible, NamedSubmit, Session, Submitted,
+};
+use view::testing::{Standings, applied};
+
+use super::phone::{tap, turned_to};
+use super::*;
+
+const TASK: &str = "ducktape-industries/task";
+const APPROVALS: &str = "ducktape-industries/approvals";
+const ASKER: u64 = 21;
+const ASKED_AT: u64 = 60_000;
+const YES: &str = "Yes, go ahead";
+
+type Asking = Rc<RefCell<Vec<(String, PanelRow)>>>;
+
+struct Waits {
+    cx: TestAppContext,
+    asks: Asking,
+    node: Standings<Attribution>,
+}
+
+fn asks(program: &str, n: u64, says: Option<&str>) -> (String, PanelRow) {
+    let row = PanelRow {
+        who: Some(ASKER),
+        text: format!("Title {n}"),
+        mark: PanelMark::Due,
+        link: Some(format!("@{program}/{n}")),
+        line: Later(format!("Question {n}, whole?")),
+        at: Later(Some(ASKED_AT)),
+        more: Later(0),
+        press: Later(says.map(|says| PanelPress {
+            says: says.into(),
+            op: vec![n as u8, says.len() as u8],
+        })),
+    };
+    (program.to_owned(), row)
+}
+
+fn a_task(n: u64) -> (String, PanelRow) {
+    asks(TASK, n, Some(YES))
+}
+
+fn row(program: &str, n: u64) -> String {
+    format!("wait-{program}/@{program}/{n}/{ASKED_AT}")
+}
+
+fn head(program: &str, n: u64) -> String {
+    format!("{}-head", row(program, n))
+}
+
+fn question(n: u64) -> String {
+    format!("Question {n}, whole?")
+}
+
+fn session_of(account: u64) -> Session {
+    Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        account: Some(account),
+        ..Session::default()
+    }
+}
+
+impl Waits {
+    fn on(mut cx: TestAppContext, waiting: Vec<(String, PanelRow)>) -> Self {
+        cx.host().handle::<Asked<identity::Identity>>(|query| {
+            let asker = identity::Profile {
+                number: ASKER,
+                name: "tech".into(),
+                kind: identity::Kind::User,
+            };
+            let answer = identity::mock::found(&[asker.into()], &query);
+            Ok(answer.unwrap_or_else(|| panic!("the sidebar asked identity {query:?}")))
+        });
+        let asks: Asking = Rc::new(RefCell::new(waiting));
+        let read = asks.clone();
+        cx.host()
+            .handle::<Asked<Attribution>>(move |query| match query {
+                attribution::Query::Asks { of } => {
+                    let read = read.borrow();
+                    let rows = read.iter().filter(|_| of.account == READER);
+                    let rows = rows.map(|(program, row)| (program.clone(), Open::of(row)));
+                    Ok(attribution::Reply::Asks(rows.collect()))
+                }
+                other => panic!("the sidebar asked attribution {other:?}"),
+            });
+        let node = cx.host().stand::<Attribution>();
+        let _ = cx.host().stream::<ChainHeads>();
+        let session = cx.host().stream::<HostSession>();
+        let on_screen = cx.host().stream::<HostVisible>();
+        cx.open::<Sidebar>();
+        cx.run_until_parked();
+        session.send(session_of(READER));
+        on_screen.send(true);
+        cx.run_until_parked();
+        Self { cx, asks, node }
+    }
+
+    fn of(waiting: Vec<(String, PanelRow)>) -> Self {
+        let cx = TestAppContext::new();
+        shared(&cx, &Rc::new(Tree::default()));
+        Self::on(cx, waiting)
+    }
+
+    fn under_a_finger(waiting: Vec<(String, PanelRow)>) -> Self {
+        let mut cx = TestAppContext::new();
+        shared(&cx, &Rc::new(Tree::default()));
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 844.);
+        Self::on(cx, waiting)
+    }
+
+    fn press(&mut self, name: &str) {
+        self.cx.simulate_click(name);
+        self.cx.run_until_parked();
+    }
+
+    fn point(&mut self, is_over: bool) {
+        self.cx.simulate_hover("sidebar", is_over);
+        self.cx.run_until_parked();
+    }
+
+    fn becomes(&mut self, waiting: Vec<(String, PanelRow)>) {
+        *self.asks.borrow_mut() = waiting;
+        self.node.moved();
+        self.cx.run_until_parked();
+    }
+
+    fn stands(&self, key: &str) -> bool {
+        self.cx.find(key).is_some()
+    }
+
+    fn sent(&self) -> Vec<Call> {
+        self.cx.host().requests::<NamedSubmit>()
+    }
+
+    /// Which of the questions 1 to 9 are told whole.
+    fn told(&self) -> Vec<u64> {
+        (1..10)
+            .filter(|n| self.cx.has_text(&question(*n)))
+            .collect()
+    }
+}
+
+#[test]
+fn one_line_says_how_much_waits_and_unfolds_where_it_stands_to_the_first_told_whole() {
+    let mut waits = Waits::of(vec![a_task(1), a_task(2), asks(APPROVALS, 3, None)]);
+    assert!(waits.cx.has_text("3 things wait on you"));
+    assert!(!waits.stands("waits-rows"), "it starts folded");
+
+    waits.press("waits-head");
+    assert!(waits.stands(&row(APPROVALS, 3)));
+    assert_eq!(waits.told(), [1]);
+    waits.cx.host().stream::<ChainHeads>().send(Head {
+        height: 1,
+        time: ASKED_AT + 7 * 60_000,
+        ..Head::default()
+    });
+    waits.cx.run_until_parked();
+    assert!(waits.cx.has_text("7 minutes ago"), "{:?}", waits.cx.texts());
+
+    waits.press(&head(TASK, 2));
+    assert_eq!(waits.told(), [2], "pressed, another is told in its place");
+    waits.press(&head(TASK, 2));
+    assert_eq!(waits.told(), [0; 0], "and folds under a second press");
+
+    let kept = |waits: &Waits| waits.cx.host().kept::<bool>("shape/waits-unfolded");
+    assert_eq!(kept(&waits), Some(true));
+    let again = TestAppContext::new();
+    again.host().share_store(&waits.cx.host());
+    shared(&again, &Rc::new(Tree::default()));
+    let mut again = Waits::on(again, vec![a_task(4)]);
+    assert!(again.cx.has_text("1 thing waits on you"));
+    assert_eq!(again.told(), [4], "it stands as it was left");
+    again.press("waits-head");
+    assert_eq!(kept(&again), None);
+}
+
+#[test]
+fn one_press_answers_in_the_words_on_it_and_the_next_is_told() {
+    let mut waits = Waits::of(vec![a_task(1), a_task(2), a_task(3)]);
+    waits.press("waits-head");
+    waits.press(&head(TASK, 2));
+    waits.point(true);
+    waits
+        .cx
+        .host()
+        .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
+    waits.press(&format!("Answer “{YES}”"));
+    let answer = Call {
+        target: TASK.into(),
+        body: vec![2, YES.len() as u8],
+    };
+    assert_eq!(waits.sent(), [answer]);
+    assert!(
+        waits.cx.has_text(&format!("You answered “{YES}”")),
+        "{:?}",
+        waits.cx.texts()
+    );
+    assert!(waits.cx.has_text("2 things wait on you"));
+    assert_eq!(waits.told(), [3], "the one after it");
+
+    waits.becomes(vec![a_task(1), a_task(3)]);
+    assert!(waits.stands(&row(TASK, 2)), "nothing goes under a hand");
+    waits.point(false);
+    assert!(!waits.stands(&row(TASK, 2)));
+    assert_eq!(waits.told(), [3]);
+}
+
+#[test]
+fn a_refused_answer_says_why_and_can_be_given_again() {
+    let mut waits = Waits::of(vec![a_task(1)]);
+    waits.press("waits-head");
+    waits.cx.host().handle::<NamedSubmit>(|_| {
+        Ok(Submitted::Refused {
+            frame: [0; 32],
+            until: 9,
+            refusal: Error::new("wrong_state", "it was answered elsewhere"),
+        })
+    });
+    waits.press("wait-answer");
+    let why = waits.cx.find("wait-refused").expect("why it was refused");
+    let why = format!("{why:?}");
+    assert!(why.contains("was answered elsewhere"), "{why}");
+    assert_eq!(waits.told(), [1]);
+
+    waits
+        .cx
+        .host()
+        .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
+    waits.press("wait-answer");
+    assert!(!waits.stands("wait-refused"));
+    assert!(waits.cx.has_text("Nothing waits on you now"));
+}
+
+#[test]
+fn what_is_read_first_is_only_opened_and_opens_where_it_is_answered() {
+    let mut waits = Waits::of(vec![asks(APPROVALS, 3, None)]);
+    waits.press("waits-head");
+    assert!(!waits.stands("wait-answer"));
+    waits.press("wait-open");
+    assert_eq!(
+        waits.cx.host().visited(LinkPlace::Here),
+        ["duck://testnet-0a1b2c3d/@ducktape-industries/approvals/3"]
+    );
+}
+
+#[test]
+fn it_comes_and_goes_only_while_the_sidebar_is_left_alone_and_leaves_no_line_behind() {
+    let mut waits = Waits::of(Vec::new());
+    assert!(!waits.stands("waits-head"));
+    waits.point(true);
+    waits.becomes(vec![a_task(1)]);
+    assert!(!waits.stands("waits-head"), "nothing comes under a hand");
+    waits.point(false);
+    assert!(waits.cx.has_text("1 thing waits on you"));
+    waits.becomes(Vec::new());
+    assert!(!waits.stands("waits-head"));
+}
+
+#[test]
+fn an_answer_its_asker_changed_is_shown_before_a_press_gives_it() {
+    let mut waits = Waits::of(vec![a_task(1), a_task(2)]);
+    waits.press("waits-head");
+    waits.becomes(vec![
+        asks(TASK, 1, Some("No, leave it")),
+        asks(TASK, 2, Some("No, leave it")),
+    ]);
+    assert!(!waits.stands("wait-answer"));
+    waits.press("wait-changed");
+    assert!(waits.cx.has_text("No, leave it"));
+    assert!(waits.sent().is_empty());
+
+    waits
+        .cx
+        .host()
+        .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
+    waits.press("wait-answer");
+    waits.press("Answer “No, leave it”");
+    let bodies: Vec<_> = waits.sent().into_iter().map(|call| call.body).collect();
+    assert_eq!(
+        bodies,
+        [vec![1, 12], vec![2, 12]],
+        "the one nobody was reading is told as it reads now"
+    );
+}
+
+#[test]
+fn under_a_finger_it_stands_in_desk_alone_and_answers_there() {
+    let mut waits = Waits::under_a_finger(vec![a_task(1), a_task(2)]);
+    turned_to(&mut waits.cx, "workspace");
+    assert!(!waits.stands("waits-head"));
+    turned_to(&mut waits.cx, "desk");
+    tap(&mut waits.cx, "waits-head");
+    assert_eq!(waits.told(), [1]);
+    waits
+        .cx
+        .host()
+        .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
+    waits.press("wait-answer");
+    waits.becomes(vec![a_task(2)]);
+    assert!(waits.cx.has_text("1 thing waits on you"));
+    assert_eq!(waits.told(), [2]);
+}
+
+#[test]
+fn what_waits_on_one_account_is_not_shown_to_the_next() {
+    let mut waits = Waits::of(vec![a_task(1)]);
+    waits.press("waits-head");
+    let session = waits.cx.host().stream::<HostSession>();
+    session.send(session_of(READER + 1));
+    waits.cx.run_until_parked();
+    assert!(!waits.stands("waits-head"), "{:?}", waits.cx.texts());
+}
+
+#[test]
+fn what_waits_is_said_in_korean() {
+    let mut waits = Waits::of(vec![a_task(1), a_task(2)]);
+    waits.cx.simulate_locale(&["ko-KR"]);
+    waits.press("waits-head");
+    assert!(waits.cx.has_text("내 답을 기다리는 일 2개"));
+    waits
+        .cx
+        .host()
+        .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
+    waits.point(true);
+    waits.press("wait-answer");
+    let given = ["Title", "Question", "whole", "tech", "Yes", "go", "ahead"];
+    assert_eq!(waits.cx.left_in_english(&given), [""; 0]);
+}
+
+/// The canvas `asks-in-sidebar.grida` as the view draws it: folded, told, answered, and one that is
+/// only opened.
+pub(super) fn drawn(state: &str) -> TestAppContext {
+    const MINUTE: u64 = 60_000;
+    const NOW: u64 = 6_000 * MINUTE;
+    const APPS: [(&str, &str, view::Tint); 4] = [
+        (TASK, "icons/list-checks.svg", view::Tint::Green),
+        (APPROVALS, "icons/circle-check.svg", view::Tint::None),
+        ("chat", "icons/messages-square.svg", view::Tint::Blue),
+        ("pages", "icons/file-text.svg", view::Tint::Amber),
+    ];
+    const DESK: [(&str, &str, &str); 4] = [
+        (TASK, "2598", "Pull Desk down to find"),
+        ("chat", "design", "#design"),
+        ("pages", "1", "Desk spec"),
+        ("chat", "engineering", "#engineering"),
+    ];
+    const SEAT: &str = "Give the new validator its seat";
+    let asked = |(program, row): (String, PanelRow), minutes: u64, title: &str, said: &str| {
+        let row = PanelRow {
+            text: title.into(),
+            line: Later(said.into()),
+            at: Later(Some(NOW - minutes * MINUTE)),
+            ..row
+        };
+        (program, row)
+    };
+    let waiting = vec![
+        asked(
+            asks(TASK, 1, Some("Yes, go ahead with these screens")),
+            0,
+            "Take your own computer out of the network from any device",
+            "The code is written and waits its turn to merge. The drawing of the app’s screens is up. \
+             Shall I go ahead with them as drawn?",
+        ),
+        asked(
+            asks(TASK, 2, Some("Yes, ship this screen as it is")),
+            7,
+            "Find people on other networks by name and open a chat with them",
+            "Open profile on the name of someone from another network says “No account” today. Shall \
+             I ship the After screen in its place?",
+        ),
+        asked(
+            asks(APPROVALS, 3, None),
+            60,
+            SEAT,
+            "It has run for three weeks without missing a block. Until it votes, the network stops \
+             when one computer does. Another vote takes it back.",
+        ),
+        asked(
+            asks(TASK, 4, Some("Build it")),
+            600,
+            "One computer votes by default, six start together with one vote",
+            "May I add a vote that seats five computers at once?",
+        ),
+    ];
+
+    let mut cx = TestAppContext::new();
+    shared(&cx, &Rc::new(Tree::default()));
+    let (rail, desk) = (cx.host().stream::<WatchSlotRail>(), openings(&cx));
+    let on_a_phone = state.starts_with("phone");
+    if on_a_phone {
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 844.);
+    }
+    let mut waits = Waits::on(cx, waiting);
+    let rows = APPS.map(|(program, icon, tint)| SlotRow {
+        program: program.into(),
+        label: program.into(),
+        face: Some(SlotFace {
+            icon: icon.into(),
+            tint,
+        }),
+        ..SlotRow::default()
+    });
+    rail.send(SlotRail { rows: rows.into() });
+    for (program, item, title) in DESK {
+        desk.send(opened(0, program, item, title));
+    }
+    waits.cx.run_until_parked();
+    if on_a_phone {
+        turned_to(&mut waits.cx, "desk");
+    }
+    if state.ends_with("folded") {
+        assert!(waits.cx.has_text("4 things wait on you"));
+        return waits.cx;
+    }
+    waits.press("waits-head");
+    waits.cx.host().stream::<ChainHeads>().send(Head {
+        height: 1,
+        time: NOW,
+        ..Head::default()
+    });
+    waits.cx.run_until_parked();
+    if state.ends_with("opened") {
+        waits.press(SEAT);
+        assert!(!waits.stands("wait-answer"));
+    }
+    if state.ends_with("answered") {
+        waits.point(true);
+        waits
+            .cx
+            .host()
+            .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
+        waits.press("wait-answer");
+        assert!(waits.cx.has_text("3 things wait on you"));
+    }
+    waits.cx
+}

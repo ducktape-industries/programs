@@ -270,6 +270,7 @@ impl Sidebar {
         let came = self.came_on_desk(&lines, &kept, cx);
         let notes = self.notes_drawn(|note| self.phone_note(note, theme, ladder, cx));
         let now = self.happening(ladder, theme, cx);
+        let waits = self.waits_line(ladder, theme, cx);
         let acts = self.phone_acts(ladder, theme, cx);
         let title = title(words::DESK, None, Some(acts), theme, ladder);
         let column = self
@@ -277,6 +278,7 @@ impl Sidebar {
             .children(self.phone_refused(theme, ladder, cx))
             .child(notes)
             .child(now.px(space::SM))
+            .child(waits.px(space::SM))
             .child(self.phone_desk_strip(theme, ladder, cx))
             .children(self.phone_tidy_status(theme, ladder, cx));
         if rows.is_empty() {
@@ -786,7 +788,7 @@ fn rule(theme: &Theme) -> Div {
         .bg(theme.border)
 }
 
-fn tile(drawn: &Drawn, program: &str, theme: &Theme, ladder: &Ladder) -> Div {
+pub(crate) fn tile(drawn: &Drawn, program: &str, theme: &Theme, ladder: &Ladder) -> Div {
     let [ground, ink] = theme.tile(drawn.tint);
     div()
         .size(ROW_TILE)
