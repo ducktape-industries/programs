@@ -17,7 +17,6 @@ use crate::walked::List;
 
 const DOLLAR: u64 = 1_000_000;
 const DAY_NAMES: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
-const HOURS_A_COLUMN: u64 = 6;
 const COLUMN: (f64, f64) = (3., 18.);
 const FACE_OF_A_LITTLE: f64 = 28.;
 const SHARE: Rems = rem(48.);
@@ -99,25 +98,31 @@ pub(crate) fn clock_of(hour: u64) -> String {
     design::clock(hour).replacen(":00", "", 1)
 }
 
-/// A day of the last seven, by its name.
-pub(super) fn day_name(time: u64, now: u64) -> &'static str {
+fn weekday_or_date(time: u64, range: Range) -> String {
+    match range {
+        Range::Day | Range::Week => DAY_NAMES[(day_of(time) % 7) as usize].to_owned(),
+        Range::Month => design::day_and_month(time),
+    }
+}
+
+pub(super) fn day_name(time: u64, range: Range, now: u64) -> String {
     match day_of(time) == day_of(now) {
-        true => "Today",
-        false => DAY_NAMES[(day_of(time) % 7) as usize],
+        true => "Today".to_owned(),
+        false => weekday_or_date(time, range),
     }
 }
 
 /// When the hours told were, as a sentence ends with it.
 pub(super) fn when(told: Span, range: Range, now: u64) -> String {
     let clock = format!("at {}", clock_of(told.from));
-    let day = match day_name(told.from, now) {
-        "Today" => "today".to_owned(),
-        day => format!("on {day}"),
+    let day = match day_of(told.from) == day_of(now) {
+        true => "today".to_owned(),
+        false => format!("on {}", weekday_or_date(told.from, range)),
     };
     match (range, told.is_an_hour()) {
         (Range::Day, _) => clock,
         (Range::Week, true) => format!("{day} {clock}"),
-        (Range::Week, false) => day,
+        (Range::Week, false) | (Range::Month, _) => day,
     }
 }
 
@@ -148,12 +153,21 @@ struct Hours {
     told: Option<(usize, usize)>,
 }
 
+fn time_a_column_stands_for(range: Range) -> u64 {
+    match range {
+        Range::Day => HOUR,
+        Range::Week => 6 * HOUR,
+        Range::Month => DAY,
+    }
+}
+
 impl Hours {
-    fn of(much: impl Iterator<Item = (u64, u64)>, span: Span, told: Option<Span>) -> Hours {
-        let each = match span.to - span.from > DAY {
-            true => HOURS_A_COLUMN * HOUR,
-            false => HOUR,
-        };
+    fn of(
+        much: impl Iterator<Item = (u64, u64)>,
+        (range, span): (Range, Span),
+        told: Option<Span>,
+    ) -> Hours {
+        let each = time_a_column_stands_for(range);
         let at = |time: u64| ((time - span.from) / each) as usize;
         let mut sums = vec![0; at(span.to - HOUR) + 1];
         for (hour, much) in much.filter(|(hour, _)| span.holds(*hour)) {
@@ -597,7 +611,7 @@ impl State {
                 part,
                 share: share(sum.much(unit), all),
                 is_little: part < 0.01,
-                hours: Hours::of(its.into_iter(), used.span, picked),
+                hours: Hours::of(its.into_iter(), (used.range, used.span), picked),
                 is_open,
             };
             let name = line.name.clone();
@@ -927,7 +941,7 @@ mod tests {
         };
         let hours = Hours::of(
             [(0, 10), (HOUR, 20)].into_iter(),
-            span,
+            (Range::Day, span),
             Some(Span::hour(HOUR)),
         );
         assert_eq!(hours.high.len(), 24);
@@ -943,10 +957,21 @@ mod tests {
         };
         let hours = Hours::of(
             [(5 * HOUR, 10), (6 * HOUR, 20)].into_iter(),
-            week,
+            (Range::Week, week),
             Some(day),
         );
         assert_eq!((hours.high.len(), &hours.high[..2]), (25, &[9, 18][..]));
         assert_eq!(hours.told, Some((4, 7)));
+        let month = Span {
+            from: 0,
+            to: 29 * DAY + HOUR,
+        };
+        let days = Hours::of(
+            [(5 * HOUR, 10), (DAY + HOUR, 20)].into_iter(),
+            (Range::Month, month),
+            Some(day),
+        );
+        assert_eq!((days.high.len(), &days.high[..3]), (30, &[9, 18, 0][..]));
+        assert_eq!(days.told, Some((1, 1)));
     }
 }

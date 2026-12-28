@@ -1,11 +1,12 @@
-//! How much was used, as the Stats page tells it: over a day and a week, in the hour or the day a
-//! hand is on, beside what is usual, and at the prices harness keeps. Beside them, what the fake
-//! harness answers of the hours.
+//! How much was used, as the Stats page tells it: over a day, a week and a month, in the hour or the
+//! day a hand is on, beside what is usual, and at the prices harness keeps. Beside them, what the
+//! fake harness answers of the hours.
 use super::work::{by_asks, in_order};
 use super::*;
 use view::Point;
 
 const HOUR: u64 = 3_600_000;
+const DAY: u64 = 24 * HOUR;
 
 fn kept(provider: &str, thread: u64, model: &str) -> harness::ConversationModel {
     harness::ConversationModel {
@@ -41,15 +42,38 @@ pub(super) fn hours(
     from: u64,
     to: u64,
 ) -> Vec<harness::UsageHour> {
-    spent(records, from, to)
-        .map(|(record, model, usage)| harness::UsageHour {
-            hour: record.time / HOUR * HOUR,
-            agent: record.agent,
-            model,
-            provider: Some("anthropic".into()),
-            summed: harness::Summed { usage, calls: 1 },
-        })
-        .collect()
+    let rows = spent(records, from, to).map(|(record, model, usage)| harness::UsageHour {
+        hour: record.time / HOUR * HOUR,
+        agent: record.agent,
+        model,
+        provider: Some("anthropic".into()),
+        summed: harness::Summed { usage, calls: 1 },
+    });
+    let mut rows: Vec<_> = rows.collect();
+    rows.sort_by_key(|row| row.hour);
+    rows
+}
+
+pub(super) fn stretches(
+    records: &[harness::UsageRecord],
+    (from, to): (u64, u64),
+    step: u64,
+) -> Vec<harness::UsageHour> {
+    let mut rows: Vec<(u64, harness::UsageHour)> = Vec::new();
+    for row in hours(records, from, to) {
+        let at = (row.hour - from / HOUR * HOUR) / step;
+        let whose = |(kept, other): &&mut (u64, harness::UsageHour)| {
+            (*kept, other.agent, &other.model) == (at, row.agent, &row.model)
+        };
+        match rows.iter_mut().find(whose) {
+            Some((_, kept)) => {
+                kept.summed.usage.input += row.summed.usage.input;
+                kept.summed.calls += row.summed.calls;
+            }
+            None => rows.push((at, row)),
+        }
+    }
+    rows.into_iter().map(|(_, row)| row).collect()
 }
 
 pub(super) fn threads(
@@ -231,6 +255,7 @@ fn a_week_has_a_column_a_day_and_a_cell_an_hour_each_with_its_own_list() {
             used(ATLAS, 72, MILLION),
             used(ATLAS, 71, MILLION),
             used(SCOUT, 168, 2 * MILLION),
+            used(ATLAS, 100 * 24, MILLION),
         ],
         ..Net::default()
     };
@@ -263,6 +288,104 @@ fn a_week_has_a_column_a_day_and_a_cell_an_hour_each_with_its_own_list() {
     press(&mut cx, "stats-range-day");
     assert_eq!(listed(&cx), [SCOUT], "the other range keeps no hour");
     assert!(!cx.has_text("today at 8 AM"), "{:?}", cx.texts());
+}
+
+fn seven_million_in_a_month_after_two_in_the_one_before() -> Net {
+    Net {
+        usage: vec![
+            used(SCOUT, 0, 3 * MILLION),
+            used(ATLAS, 72, MILLION),
+            used(ATLAS, 71, MILLION),
+            used(SCOUT, 29 * 24, 2 * MILLION),
+            used(SCOUT, 40 * 24, 2 * MILLION),
+            used(ATLAS, 100 * 24, MILLION),
+        ],
+        prices: vec![price("reported-model")],
+        ..Net::default()
+    }
+}
+
+#[test]
+fn a_month_has_a_column_a_day_by_its_date_and_is_measured_by_the_one_before() {
+    let (mut cx, _) = seated(seven_million_in_a_month_after_two_in_the_one_before(), EDDY);
+    press(&mut cx, "stats-range-month");
+    let beside = "3.5 times the 30 days before, 2.0M";
+    in_order(
+        &cx,
+        &[
+            "30 days",
+            "7.0M",
+            "tokens",
+            beside,
+            "11 Sep",
+            "20 Sep",
+            "29 Sep",
+            "8 Oct",
+            "By agent",
+            "Scout",
+            "5.0M",
+            "Atlas",
+            "2.0M",
+            "All 4 requests to a model in the last 30 days were answered.",
+        ],
+    );
+    assert!(cx.find("stats-map-0").is_none(), "a month has no hours");
+    press(&mut cx, "stats-day-26");
+    in_order(
+        &cx,
+        &["7.0M", beside, "2.0M on 6 Oct", "By agent", "on 6 Oct"],
+    );
+    assert_eq!(listed(&cx), [ATLAS]);
+    press(&mut cx, "stats-day-29");
+    in_order(&cx, &["3.0M today", "By agent", "today", "Scout"]);
+    press(&mut cx, "stats-priced");
+    in_order(
+        &cx,
+        &["$28", "for 7.0M tokens", "3.5 times the 30 days before, $8"],
+    );
+}
+
+#[test]
+fn a_month_is_read_by_the_day_beside_the_hour_under_way_the_page_already_has() {
+    let (mut cx, _) = seated(seven_million_in_a_month_after_two_in_the_one_before(), EDDY);
+    let stretches = |cx: &TestAppContext| {
+        let asked = cx.host().requests::<Query<harness::Harness>>().into_iter();
+        let stretches = asked.filter_map(|query| match query {
+            harness::Query::UsageStretches { from, to, step, .. } => Some((to - from, step)),
+            _ => None,
+        });
+        stretches.collect::<Vec<(u64, u64)>>()
+    };
+    let opened = stretches(&cx);
+    assert!(opened.contains(&(HOUR, HOUR)), "{opened:?}");
+    press(&mut cx, "stats-range-month");
+    let mut of_the_month = stretches(&cx).split_off(opened.len());
+    of_the_month.sort_unstable();
+    let over = LAST_TIME / HOUR * HOUR % DAY + 29 * DAY;
+    assert_eq!(of_the_month, [(over, DAY), (over + HOUR, DAY)]);
+}
+
+#[test]
+fn a_network_that_began_within_the_days_before_is_not_compared_with_them() {
+    let net = Net {
+        usage: vec![used(SCOUT, 0, 3 * MILLION), used(SCOUT, 35 * 24, MILLION)],
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    press(&mut cx, "stats-range-month");
+    let said = "The 30 days before can’t be compared: use began on 4 Sep 2025.";
+    in_order(&cx, &["3.0M", "tokens", said, "By agent"]);
+    press(&mut cx, "stats-range-week");
+    assert!(cx.find("stats-usual").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_months_agent_leads_to_its_metrics_over_the_same_30_days() {
+    let (mut cx, _) = seated(seven_million_in_a_month_after_two_in_the_one_before(), EDDY);
+    press(&mut cx, "stats-range-month");
+    press(&mut cx, "stats-figures");
+    let picked = &cx.interactivity("usage-span-30days").aria;
+    assert_eq!(picked.toggled, ON, "{:?}", cx.texts());
 }
 
 #[test]
@@ -499,7 +622,7 @@ fn prices_that_are_refused_leave_the_switch_off_and_are_asked_for_again() {
 #[test]
 fn hours_that_are_refused_say_so_and_are_asked_for_again() {
     let net = Net {
-        refuses: Some(|query| matches!(query, harness::Query::UsageHours { .. })),
+        refuses: Some(|query| matches!(query, harness::Query::UsageStretches { .. })),
         ..a_day_of_two()
     };
     let (mut cx, shared) = seated(net, EDDY);

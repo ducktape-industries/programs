@@ -904,6 +904,15 @@ pub(crate) fn usage_hours() -> Query {
     }
 }
 
+pub(crate) fn usage_stretches() -> Query {
+    Query::UsageStretches {
+        from: 1_795_392_000_000,
+        to: 1_797_984_000_000,
+        step: 86_400_000,
+        page: page(),
+    }
+}
+
 pub(crate) fn usage_thread_hours() -> Query {
     Query::UsageThreadHours {
         agent: 21,

@@ -116,15 +116,21 @@ pub fn ago_in_words(now: u64, then: u64) -> String {
 
 /// A time in milliseconds as the reader's day: `24 Sep 2026`, `2026년 9월 24일`.
 pub fn day(millis: u64) -> String {
-    let (year, month, day) = year_month_day(local(millis) / 86_400_000);
+    let (year, _, _) = year_month_day(local(millis) / 86_400_000);
+    let day = day_and_month(millis);
+    says!(format!("{day} {year}"), format!("{year}년 {day}"))
+}
+
+pub fn day_and_month(millis: u64) -> String {
+    let (_, month, day) = year_month_day(local(millis) / 86_400_000);
     says!(
         {
             const MONTHS: [&str; 12] = [
                 "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
             ];
-            format!("{day} {} {year}", MONTHS[(month - 1) as usize])
+            format!("{day} {}", MONTHS[(month - 1) as usize])
         },
-        format!("{year}년 {month}월 {day}일")
+        format!("{month}월 {day}일")
     )
 }
 
@@ -179,6 +185,7 @@ mod tests {
         crate::Tongue::Korean.speak();
         assert_eq!(date(at), "2026년 9월 24일 15:42:07");
         assert_eq!(day(at), "2026년 9월 24일");
+        assert_eq!(day_and_month(at), "9월 24일");
         assert_eq!(clock(at), "오후 3:42");
         assert_eq!(clock(0), "오전 12:00");
         assert_eq!(ago(180_000, 0), "3분");
@@ -191,6 +198,7 @@ mod tests {
         let at = 1_790_264_527_000;
         assert_eq!(date(at), "24 Sep 2026, 15:42:07");
         assert_eq!(day(at), "24 Sep 2026");
+        assert_eq!(day_and_month(at), "24 Sep");
         assert_eq!(clock(at), "3:42 PM");
         assert_eq!(clock(0), "12:00 AM");
         assert_eq!(clock(12 * 3_600_000 + 5 * 60_000), "12:05 PM");

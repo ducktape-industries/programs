@@ -1057,6 +1057,10 @@ fn seated_in(
             harness::Query::UsageHours { from, to, .. } => {
                 harness::Reply::UsageHours(page(tokens::hours(&net.usage, from, to)))
             }
+            harness::Query::UsageStretches { from, to, step, .. } => {
+                let summed = tokens::stretches(&net.usage, (from, to), step);
+                harness::Reply::UsageStretches(rows(summed))
+            }
             harness::Query::UsageThreadHours {
                 agent, from, to, ..
             } => {

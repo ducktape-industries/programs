@@ -14,7 +14,8 @@ use view::{Div, Stateful};
 use crate::pieces::{self, Pieces};
 use crate::read::Rooms;
 use crate::tokens::{
-    self, Before, DAYS, HOUR, ModelNames, Range, Span, Unit, Used, days, of_day, sums, whole,
+    self, Before, DAYS_OF_A_WEEK, HOUR, ModelNames, Range, Span, Unit, Used, Usual, days, of_day,
+    sums, whole,
 };
 use crate::told::{Told, read_of, tell};
 use crate::usage::{self, Tab};
@@ -128,7 +129,7 @@ pub(crate) struct State {
     #[serde(skip)]
     pub columns: HandOver,
     #[serde(skip)]
-    pub map: [HandOver; DAYS],
+    pub map: [HandOver; DAYS_OF_A_WEEK],
     #[serde(skip)]
     pub shows_prices: bool,
 }
@@ -395,7 +396,7 @@ impl State {
 
     /// What the range is measured against, and in what. Dollars compare only where every token on
     /// both sides has a price: where one has none, the tokens are compared.
-    pub(crate) fn usual(&self) -> Option<(u64, Unit)> {
+    pub(crate) fn usual(&self) -> Option<Usual> {
         let used = self.shown()?;
         let before = self.before.ready()?;
         if before.range != self.range {
@@ -407,8 +408,8 @@ impl State {
             0 => self.unit(),
             _ => Unit::Tokens,
         };
-        let usual = |unit: Unit| Some((before.usual(prices, unit)?, unit));
-        usual(unit).or_else(|| usual(Unit::Tokens))
+        let usual = before.usual(prices, unit);
+        usual.or_else(|| before.usual(prices, Unit::Tokens))
     }
 
     /// What it is measured against is not read yet, so its line is kept free for it.
@@ -458,7 +459,7 @@ impl State {
         let used = self.shown()?;
         match self.range {
             Range::Day => used.span.hours().nth(at).map(Span::hour),
-            Range::Week => days(used.span).get(at).copied(),
+            Range::Week | Range::Month => days(used.span).get(at).copied(),
         }
     }
 
@@ -678,6 +679,7 @@ impl Agents {
         let span = match self.stats().range {
             Range::Day => usage::Span::Day,
             Range::Week => usage::Span::Week,
+            Range::Month => usage::Span::Month,
         };
         self.enter(Screen::Agent(agent), cx);
         self.usage_span(span, cx);

@@ -11,7 +11,7 @@ use super::front::{BESIDE_THE_WORDS, look};
 use super::tokens::{against, amount, clock_of, day_name, dollars, short, when, worded};
 use crate::Agents;
 use crate::stats::{State, Stopped, Wants};
-use crate::tokens::{HOUR, Range, Span, Unit, Used, days, of_day, sums, whole};
+use crate::tokens::{HOUR, Range, Span, Unit, Used, Usual, days, of_day, sums, whole};
 use crate::walked::List;
 
 const APART_FROM: f32 = 780.;
@@ -26,6 +26,20 @@ const BESIDE_THE_TOTAL: Type = Type::lined(17., 24.);
 pub(crate) fn page(view: &Agents) -> AnyElement {
     let page = view.stats_page().map(IntoElement::into_any_element);
     page.unwrap_or_else(|| div().into_any_element())
+}
+
+fn tall_with_nothing_beside(look: &Look) -> f64 {
+    match look.sizes.touch {
+        true => 96.,
+        false => 104.,
+    }
+}
+
+fn apart_where_thirty_fill_a_row(look: &Look) -> f64 {
+    match look.sizes.touch {
+        true => 3.,
+        false => 5.,
+    }
 }
 
 /// One hour of the map: how deep it is drawn, and what is told of it.
@@ -45,7 +59,11 @@ impl State {
         } = look;
         let choices = Range::ALL.map(|range| {
             let id = SharedString::from(format!("stats-range-{}", range.key()));
-            (ElementId::from(id), SharedString::from(range.label()))
+            let label = match ladder.touch {
+                true => range.label_on_a_phone(),
+                false => range.label(),
+            };
+            (ElementId::from(id), SharedString::from(label))
         });
         let picked = Range::ALL.iter().position(|each| *each == self.range);
         let entity = cx.entity().downgrade();
@@ -70,6 +88,10 @@ impl State {
                 .min_h(ladder.hit),
             None => div().id("stats-price-to-come").min_h(ladder.hit),
         };
+        let across = match ladder.touch {
+            true => 176.,
+            false => 264.,
+        };
         div()
             .flex()
             .flex_wrap()
@@ -77,7 +99,7 @@ impl State {
             .justify_between()
             .gap(space::SM)
             .px(rem(sizes.side))
-            .child(ranges.flex_none().w(rem(176.)).max_w_full())
+            .child(ranges.flex_none().w(rem(across)).max_w_full())
             .child(priced.flex_initial().max_w_full())
     }
 
@@ -129,17 +151,24 @@ impl State {
                 BESIDE_THE_TOTAL.size,
                 size.size,
             ));
-        let usual = self.usual().map(|(usual, by)| {
-            let was = match by == unit {
-                true => amount(usual, by),
-                false => format!("{} tokens", short(usual)),
-            };
-            match (used.range, against(sum.much(by), usual)) {
-                (Range::Day, often) => format!("{often} the usual {was} a day"),
-                (Range::Week, often) if often == "About" => {
-                    format!("About the same as the 7 days before, {was}")
+        let days = used.range.label();
+        let usual = self.usual().map(|usual| match usual {
+            Usual::FirstUsed(hour) => {
+                let began = design::day(hour);
+                format!("The {days} before can’t be compared: use began on {began}.")
+            }
+            Usual::Was(usual, by) => {
+                let was = match by == unit {
+                    true => amount(usual, by),
+                    false => format!("{} tokens", short(usual)),
+                };
+                match (used.range, against(sum.much(by), usual)) {
+                    (Range::Day, often) => format!("{often} the usual {was} a day"),
+                    (_, often) if often == "About" => {
+                        format!("About the same as the {days} before, {was}")
+                    }
+                    (_, often) => format!("{often} the {days} before, {was}"),
                 }
-                (Range::Week, often) => format!("{often} the 7 days before, {was}"),
             }
         });
         let is_to_come = self.waits_for_the_usual();
@@ -177,10 +206,6 @@ impl State {
         let columns: Vec<Column> = columns.collect();
         let picked = self.picked();
         let told = picked.and_then(|told| used.span.hours().position(|hour| told.holds(hour)));
-        let (tall, apart) = match look.sizes.touch {
-            true => (96., 3.),
-            false => (104., 5.),
-        };
         let shown = Day {
             id: "stats-hour",
             named: "What was used in the last 24 hours",
@@ -188,13 +213,13 @@ impl State {
             told,
             hand: &self.columns,
             ink: (theme.agent, theme.agent_soft),
-            tall,
-            apart,
+            tall: tall_with_nothing_beside(look),
+            apart: apart_where_thirty_fill_a_row(look),
         };
         day(&shown, State::hand_on_the_columns, look, cx)
     }
 
-    fn week(&self, used: &Used, tall: f64, look: &Look, cx: &mut Context<State>) -> Div {
+    fn a_column_a_day(&self, used: &Used, tall: f64, look: &Look, cx: &mut Context<State>) -> Div {
         let (theme, unit, prices) = (&look.theme, self.unit(), self.prices());
         let days = days(used.span);
         let now = used.span.to - HOUR;
@@ -203,20 +228,24 @@ impl State {
             Column {
                 much,
                 said: format!("{} {}", amount(much, unit), when(*day, used.range, now)),
-                name: day_name(day.from, now).to_owned(),
-                amount: Some(amount(much, unit)),
+                name: day_name(day.from, used.range, now),
+                amount: (used.range == Range::Week).then(|| amount(much, unit)),
             }
         });
         let columns: Vec<Column> = columns.collect();
         let picked = self.picked();
         let told = picked.and_then(|told| days.iter().position(|day| day.holds(told.from)));
-        let apart = match look.sizes.touch {
-            true => 5.,
-            false => 8.,
+        let (named, apart) = match (used.range, look.sizes.touch) {
+            (Range::Month, _) => (
+                "What was used in the last 30 days",
+                apart_where_thirty_fill_a_row(look),
+            ),
+            (_, true) => ("What was used in the last 7 days", 5.),
+            (_, false) => ("What was used in the last 7 days", 8.),
         };
         let shown = Day {
             id: "stats-day",
-            named: "What was used in the last 7 days",
+            named,
             columns: &columns,
             told,
             hand: &self.columns,
@@ -250,7 +279,7 @@ impl State {
             let is_told = picked.is_some_and(|picked| day.holds(picked.from));
             self.day_of_the_map(
                 at,
-                day_name(day.from, now),
+                day_name(day.from, used.range, now),
                 cells,
                 (told, is_told),
                 look,
@@ -295,14 +324,20 @@ impl State {
     fn day_of_the_map(
         &self,
         at: usize,
-        name: &'static str,
+        name: String,
         cells: Vec<Option<Cell>>,
         told: (Option<usize>, bool),
         look: &Look,
         cx: &Context<State>,
     ) -> Memo {
         let (hand, look) = (self.map[at].clone(), *look);
-        let deps = (name, cells.clone(), told, look.sizes, look.ladder.narrow);
+        let deps = (
+            name.clone(),
+            cells.clone(),
+            told,
+            look.sizes,
+            look.ladder.narrow,
+        );
         let row = format!("stats-map-{at}-row");
         cx.memo(row.clone(), deps, move |_, _, cx| {
             let Look {
@@ -343,7 +378,7 @@ impl State {
                 true => FontWeight::MEDIUM,
                 false => FontWeight::NORMAL,
             };
-            let name = worded(sizes.small, theme.muted, name).font_weight(weight);
+            let name = worded(sizes.small, theme.muted, name.clone()).font_weight(weight);
             design::wraps(div().id(row.clone()).flex(), ladder)
                 .items_center()
                 .child(name.flex_none().w(rem(DAYS_ACROSS)))
@@ -355,11 +390,15 @@ impl State {
         let shown = div().flex();
         match (used.range, apart) {
             (Range::Day, _) => shown.flex_col().child(self.day(used, look, cx)),
+            (Range::Month, _) => {
+                let days = self.a_column_a_day(used, tall_with_nothing_beside(look), look, cx);
+                shown.flex_col().child(days)
+            }
             (Range::Week, true) => {
                 let days = div().w(relative(LEFT_OF_IT)).flex_none();
                 let hours = div().flex_1().min_w_0().pt(space::SM);
                 shown
-                    .child(days.child(self.week(used, 154., look, cx)))
+                    .child(days.child(self.a_column_a_day(used, 154., look, cx)))
                     .child(hours.child(self.map(used, look, cx)))
             }
             (Range::Week, false) => {
@@ -370,7 +409,7 @@ impl State {
                 shown
                     .flex_col()
                     .gap(space::MD)
-                    .child(self.week(used, tall, look, cx))
+                    .child(self.a_column_a_day(used, tall, look, cx))
                     .child(self.map(used, look, cx))
             }
         }

@@ -1,15 +1,19 @@
 //! Hourly sums of reported model tokens, by agent and model and by an agent's conversations, kept
 //! as each usage record is saved and filled in from the records saved before them.
+use super::stretches::{paged, whole_hours};
 use super::{EVENTS, RECORDS, UsageKind, UsageRecord};
 pub(crate) use harness_contract::{Summed, ThreadHour, UsageHour};
 
-use crate::{PageRequest, PageResponse, Usage};
+use crate::state::PRICES;
+use crate::{ModelPrice, PageRequest, PageResponse, Usage};
 
-use program::{Error, ExecCtx, QueryCtx};
+use program::{Error, ExecCtx, QueryCtx, Range};
 
-use store::{Item, Map};
+use std::collections::BTreeMap;
+use store::{Budget, Item, Map, PageRows};
 
 pub const HOUR: u64 = 3_600_000;
+const FUEL_OF_A_ROW: u64 = 200_000;
 
 pub(crate) const BY_MODEL: Map<(u64, u64, String), Summed> = Map::new("usage-hour/");
 pub(crate) const BY_THREAD: Map<(u64, u64, u64), Summed> = Map::new("usage-thread-hour/");
@@ -37,15 +41,15 @@ fn since(ctx: &ExecCtx, first_counted: u64) -> Result<u64, Error> {
     Ok(first_counted)
 }
 
-fn summed(total: Summed, usage: Usage) -> Summed {
+fn summed(total: Summed, more: Summed) -> Summed {
     Summed {
         usage: Usage {
-            input: total.usage.input + usage.input,
-            output: total.usage.output + usage.output,
-            cache_read: total.usage.cache_read + usage.cache_read,
-            cache_write: total.usage.cache_write + usage.cache_write,
+            input: total.usage.input + more.usage.input,
+            output: total.usage.output + more.usage.output,
+            cache_read: total.usage.cache_read + more.usage.cache_read,
+            cache_write: total.usage.cache_write + more.usage.cache_write,
         },
-        calls: total.calls + 1,
+        calls: total.calls + more.calls,
     }
 }
 
@@ -56,13 +60,14 @@ fn add(ctx: &ExecCtx, record: &UsageRecord) -> Result<(), Error> {
     let Some((model, usage)) = tokens(&record.kind) else {
         return Ok(());
     };
+    let once = Summed { usage, calls: 1 };
     let hour = record.time / HOUR * HOUR;
     let by_model = (hour, record.agent, model.clone());
     let total = BY_MODEL.get(ctx, &by_model)?.unwrap_or_default();
-    BY_MODEL.put(ctx, &by_model, &summed(total, usage));
+    BY_MODEL.put(ctx, &by_model, &summed(total, once));
     let by_thread = (record.agent, hour, record.conversation);
     let total = BY_THREAD.get(ctx, &by_thread)?.unwrap_or_default();
-    BY_THREAD.put(ctx, &by_thread, &summed(total, usage));
+    BY_THREAD.put(ctx, &by_thread, &summed(total, once));
     let kept = crate::state::MODEL_KEPT.get(ctx, &record.conversation)?;
     let provider = kept
         .filter(|kept| kept.model == model)
@@ -123,7 +128,7 @@ pub(crate) fn by_model(
     if from > to {
         return Err(program::invalid("usage hours start after their end"));
     }
-    let (first, end) = (from / HOUR * HOUR, to.div_ceil(HOUR) * HOUR);
+    let (first, end) = whole_hours(from, to);
     let listing = page.listing(ctx, PageRequest::scope_of(&(from, to)))?;
     let mut range = listing.scan_ahead(&BY_MODEL.key(&()));
     range.start = range.start.max(BY_MODEL.key(&(first, 0u64, String::new())));
@@ -144,6 +149,65 @@ pub(crate) fn by_model(
     Ok(listing.reply(rows))
 }
 
+/// Whose a sum of one stretch is, of which model, and when the price it had began.
+type Told = (u64, String, Option<u64>);
+
+fn within(
+    ctx: &QueryCtx,
+    (from, to): (u64, u64),
+    prices: &[ModelPrice],
+    providers: &mut BTreeMap<String, Option<String>>,
+    budget: &mut Budget,
+) -> Result<Vec<UsageHour>, Error> {
+    let at = |hour: u64| BY_MODEL.key(&(hour, 0u64, String::new()));
+    let hours = BY_MODEL.scan(ctx, Range::new(at(from), Some(at(to))))?;
+    budget.spend(FUEL_OF_A_ROW * hours.len() as u64);
+    let mut rows: BTreeMap<Told, UsageHour> = BTreeMap::new();
+    for ((hour, agent, model), more) in hours {
+        let provider = match providers.get(&model) {
+            Some(known) => known.clone(),
+            None => {
+                let known = PROVIDERS.get(ctx, &model)?;
+                providers.insert(model.clone(), known.clone());
+                known
+            }
+        };
+        let price = provider
+            .as_deref()
+            .and_then(|provider| ModelPrice::at(prices, provider, &model, hour));
+        let told = (agent, model.clone(), price.map(|price| price.from));
+        let row = rows.entry(told).or_insert_with(|| UsageHour {
+            hour,
+            agent,
+            model,
+            provider,
+            summed: Summed::default(),
+        });
+        row.summed = summed(row.summed, more);
+    }
+    Ok(rows.into_values().collect())
+}
+
+pub(crate) fn by_stretch(
+    ctx: &QueryCtx,
+    from: u64,
+    to: u64,
+    step: u64,
+    page: &PageRequest,
+) -> Result<PageRows<UsageHour>, Error> {
+    if from > to {
+        return Err(program::invalid("usage stretches start after their end"));
+    }
+    let listing = page.listing(ctx, PageRequest::scope_of(&(from, to, step)))?;
+    let prices = PRICES.scan(ctx, Range::prefix(PRICES.key(&())))?;
+    let prices: Vec<ModelPrice> = prices.into_iter().map(|(_, price)| price).collect();
+    let mut providers = BTreeMap::new();
+    let rows = paged(&listing, whole_hours(from, to), step, |stretch, budget| {
+        within(ctx, stretch, &prices, &mut providers, budget)
+    })?;
+    Ok(rows.into())
+}
+
 pub(crate) fn by_thread(
     ctx: &QueryCtx,
     agent: u64,
@@ -154,7 +218,7 @@ pub(crate) fn by_thread(
     if from > to {
         return Err(program::invalid("usage hours start after their end"));
     }
-    let (first, end) = (from / HOUR * HOUR, to.div_ceil(HOUR) * HOUR);
+    let (first, end) = whole_hours(from, to);
     let listing = page.listing(ctx, PageRequest::scope_of(&(agent, from, to)))?;
     let mut range = listing.scan_ahead(&BY_THREAD.key(&agent));
     range.start = range.start.max(BY_THREAD.key(&(agent, first, 0u64)));

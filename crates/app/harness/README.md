@@ -2348,9 +2348,15 @@ is learned from a conversation's kept model (`ModelChange` state) whose model it
 `UsageHours { from, to, page }` answers the agent-and-model sums of the hours that meet
 `[from, to)` (milliseconds), oldest hour first, each with its provider when known;
 `UsageThreadHours { agent, from, to, page }` answers one agent's conversation sums the same way.
-Both are paged and open to anyone. The sums start at the first record saved by code that keeps
-them, and an upgrade adds the records saved before that, each counted once. The per-conversation sums are the hourly meter's (below) kept agent first,
-so one agent's hours read as one range, and filled back to the first record.
+`UsageStretches { from, to, step, page }` answers the agent-and-model sums over stretches of `step` (a
+whole number of hours) from the hour of `from`, for a reader of more hours than it tells one by one: 30
+days by the day were 290 rows where they were 3,663 by the hour. Harness holds the prices beside the
+hours, so it parts a stretch where a price of the model begins, and `hour`, the first hour of a row that
+anything was used in, says which price all of the row costs. A page holds whole stretches, as one of
+`UsageStats` with a `step` does (`src/usage/stretches.rs`). All are paged and open to anyone. The sums
+start at the first record saved by code that keeps them, and an upgrade adds the records saved before
+that, each counted once. The per-conversation sums are the hourly meter's (below) kept agent first, so
+one agent's hours read as one range, and filled back to the first record.
 
 ## Usage stats
 

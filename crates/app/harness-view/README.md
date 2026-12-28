@@ -248,30 +248,36 @@ where it is asked for: an agent opened in its list shows its requests, how many 
 much came from the cache and how many failed, over what the tokens went to, and those four lead to its
 Metrics.
 
-The day is the last 24 hours, a column an hour. The week is today and the six days before it, each from
-the reader's own midnight: a column a day, and under them a map of its hours, since a column says which
-day was heavy and only the map which hour. The hour or the day under a hand is told by the lists too,
-and a press or a lifted finger keeps it. Usual is the average day of the seven before, or of those the
-network had; a week is measured by the same hours a week earlier.
+The day is the last 24 hours, a column an hour. The week is today and the six days before it, and the
+month today and the 29 before it, each day from the reader's own midnight: a column a day, a month's
+named by its date. A week has a map of its hours under them, since a column says which day was heavy and
+only the map which hour; a month has none, for thirty rows of it are more than a reader takes in. The
+hour or the day under a hand is told by the lists too, and a press or a lifted finger keeps it. Usual is
+the average day of the seven before, or of those the network had. A week and a month are measured by the
+same hours as many days earlier, and where the network's first use came after those began, no number of
+theirs is a whole one: the page says when use began in its place (`Usual`).
 
-The hours that are over never change, so they are asked apart from the hour under way, and a block
-brings that hour alone. What an opened agent's tokens went to is asked for the hours that are kept, not
-for each a hand goes over (`src/pieces.rs`): the work of several conversations at one thing is one line,
-a room is one, and what is about nothing is its conversation. Where each was opened never moves
-(`OpenedAt`), so a block sends none of it again, and only a line that nothing else names asks the `Topic`
-of its conversation.
+A day and a week are read by the hour. A month is read by the day, since no part of the page tells its
+hours, and so is what any range is measured against, of which only the sum is told (`UsageStretches`,
+counted from the reader's midnight): thirty days come in fewer rows than a week. The hours that are over
+never change, so they are asked apart from the hour under way, and a block brings that hour alone. What
+an opened agent's tokens went to is asked for the hours that are kept, not for each a hand goes over
+(`src/pieces.rs`), all on one page, since harness sums every hour again for each: the work of several
+conversations at one thing is one line, a room is one, and what is about nothing is its conversation.
+Where each was opened never moves (`OpenedAt`), so a block sends none of it again, and only a line that
+nothing else names asks the `Topic` of its conversation.
 
 The estimated price is off until the reader asks, and then stays. It multiplies the hours' tokens by the
-prices harness keeps (`Prices`), each hour by the one that held then, and turns every amount on the page
-to dollars. Its switch says what the amounts are told in, never what was asked for alone (`State::unit`
-is both), so the prices are read with the hours: where no model used has one, `No price set` stands in
-the switch's place and the page keeps to tokens, and prices that were refused leave it off. Until they are
-read neither stands there. A model with
-no price is said to have none and is left out of the sum, never counted as nothing: what is usual is told
-in dollars only where every token on both sides has a price, and else in tokens. What an opened agent's
-tokens went to is priced by the model each conversation keeps now, since harness sums a conversation's
-hours without it. The page always says what the number is, what the API would charge, since an account on
-a subscription is not charged it, and how old the prices are, the oldest of them, with the page each was
+prices harness keeps (`Prices`), each hour by the one that held then (harness parts a day where a price
+changes), and turns every amount on the page to dollars. Its switch says what the amounts are told in,
+never what was asked for alone (`State::unit` is both), so the prices are read with the hours: where no
+model used has one, `No price set` stands in the switch's place and the page keeps to tokens, and prices
+that were refused leave it off. Until they are read neither stands there. A model with no price is said
+to have none and is left out of the sum, never counted as nothing: what is usual is told in dollars only
+where every token on both sides has a price, and else in tokens. What an opened agent's tokens went to
+is priced by the model each conversation keeps now, since harness sums a conversation's hours without
+it. The page always says what the number is, what the API would charge, since an account on a
+subscription is not charged it, and how old the prices are, the oldest of them, with the page each was
 read from behind a press.
 
 What is stopped is counted as Work counts it. Beside Work it is one line that leads there, which says

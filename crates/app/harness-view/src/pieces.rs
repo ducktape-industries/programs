@@ -69,10 +69,7 @@ async fn over(host: &Host, agent: u64, hours: Span) -> Result<Spent, Error> {
             facets: UsageFacets::Conversations,
             step: None,
             spreads: None,
-            page: PageRequest {
-                after,
-                limit: Some(PAGE),
-            },
+            page: PageRequest::resume(after, u64::MAX),
         };
         let read = host.query(asked).await?.rows;
         for row in read.items {

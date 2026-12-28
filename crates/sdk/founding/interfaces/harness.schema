@@ -10897,6 +10897,25 @@
       }
     ],
     [
+      "PageRows<UsageHour>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<UsageHour>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<Wake>",
       {
         "struct": {
@@ -12453,6 +12472,11 @@
               133,
               "AskedWith",
               "Query__AskedWith"
+            ],
+            [
+              134,
+              "UsageStretches",
+              "Query__UsageStretches"
             ]
           ]
         }
@@ -14227,6 +14251,33 @@
       }
     ],
     [
+      "Query__UsageStretches",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "step",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__UsageSums",
       {
         "struct": {
@@ -15114,6 +15165,11 @@
               114,
               "AskedWith",
               "Reply__AskedWith"
+            ],
+            [
+              115,
+              "UsageStretches",
+              "Reply__UsageStretches"
             ]
           ]
         }
@@ -16110,6 +16166,18 @@
           "fields": {
             "unnamed_fields": [
               "UsageStats"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__UsageStretches",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<UsageHour>"
             ]
           }
         }

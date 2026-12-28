@@ -2033,6 +2033,14 @@ pub enum Query {
     #[ask(Reply::AskedWith(Option<Open<AskedWith>>))]
     #[tool_query(description = "What the agent knew as it gave one answer: the words the model was asked with ahead of the conversation itself, which are its system prompt (its settings file's words, what the network's programs are and do) and its tools, as the JSON text the request opened with. seq is the frame of the answer, a turn's or a summary's; the text is told a stretch at a time from the byte offset, next being where to go on. since is the conversation's newest frame as it was first asked with these same words, so answers that say one since were given the same. A change of the system prompt or of the tools since the last summary is told in the conversation instead, as a frame before the answer. It is kept for good, open or closed. Null for a frame that is no answer, and for an answer harness has this of nowhere: one asked for outside harness, or given before it kept this. Anyone may.", example = examples::asked_with)]
     AskedWith { thread: u64, seq: u64, offset: u64 },
+    #[ask(Reply::UsageStretches(PageRows<UsageHour>))]
+    #[tool_query(description = "Reported model tokens summed per agent and model over stretches of step milliseconds (a whole number of hours; a day is 86400000) counted from the hour of from, over the hours that meet [from,to) in milliseconds since Unix epoch (2027-01-01T00:00Z is 1798761600000), oldest stretch first: what UsageHours answers in fewer rows, for more hours than are worth reading one by one, such as a month by the day. From a reader's own midnight a stretch of a day is that reader's day. hour is the first hour of its stretch in which the agent used the model; where a price of the model (Prices) begins inside a stretch, its hours from then on are a row of their own, so the price that held at hour is what all of a row costs. The limit counts stretches, and none is split over two pages. It says no block, so an answer about hours that are over never moves. Anyone may.", example = examples::usage_stretches)]
+    UsageStretches {
+        from: u64,
+        to: u64,
+        step: u64,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2128,6 +2136,7 @@ pub enum Reply {
     ToolKinds(Vec<Open<ToolOf>>),
     WorkOf(PageRows<Open<WorkNow>>),
     AskedWith(Option<Open<AskedWith>>),
+    UsageStretches(PageRows<UsageHour>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2435,6 +2444,7 @@ fn query_variants_only_append() {
             "ToolKinds",
             "WorkOf",
             "AskedWith",
+            "UsageStretches",
         ]
     );
 }

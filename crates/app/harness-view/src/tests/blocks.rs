@@ -422,7 +422,7 @@ fn the_stats_are_sent_the_hour_under_way_alone() {
     shared.borrow_mut().usage.push(theirs(3, LAST_TIME + 1_000));
     let (sent, asked) = block(&mut cx);
     let hours = (sent.iter()).filter_map(|one| match one {
-        harness::Query::UsageHours { from, to, .. }
+        harness::Query::UsageStretches { from, to, .. }
         | harness::Query::UsageByAgent { from, to, .. } => Some((*from, *to)),
         _ => None,
     });

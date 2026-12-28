@@ -1,6 +1,7 @@
 //! Usage summed per agent and UTC hour and day, overall and by model, tool, egress service,
 //! failure reason and conversation, read for a range. A saved record waits (`unsummed`) to be added
 //! with those after it, and a read adds the ones that wait.
+use super::stretches::{paged, whole_hours};
 use super::{COMPLETE, EVENTS, RECORDS, UsageRecord, unsummed};
 pub(crate) use harness_contract::{
     AgentUsageStat, FacetName, UsageByAgent, UsageCause, UsageFacet, UsageFacets, UsageNames,
@@ -189,10 +190,6 @@ fn scan(
         .collect()
 }
 
-fn whole_hours(from: u64, to: u64) -> (u64, u64) {
-    (from / HOUR * HOUR, to.div_ceil(HOUR) * HOUR)
-}
-
 fn spans(from: u64, to: u64) -> Vec<(u8, u64, u64)> {
     let (days_from, days_to) = (from.div_ceil(DAY) * DAY, to / DAY * DAY);
     if days_from < days_to {
@@ -348,40 +345,15 @@ pub(crate) fn read(
     let family = facets.family();
     let (first, end) = whole_hours(from, to);
     let rows = match step {
-        Some(step) => {
-            let whole_hours = step >= HOUR && step % HOUR == 0;
-            if !whole_hours {
-                return Err(program::invalid(
-                    "a usage stats step is a whole number of hours",
-                ));
-            }
-            let buckets = (end - first).div_ceil(step);
-            let start = listing.offset()? as u64;
-            if start > buckets {
-                return Err(program::invalid("cursor past the end of this listing"));
-            }
-            let asked_to = start.saturating_add(listing.limit()).min(buckets);
-            let mut stop = start;
-            let mut budget = Budget::of_a_page();
-            let mut rows = Vec::new();
-            for bucket in start..asked_to {
-                if budget.is_spent() {
-                    break;
-                }
-                stop = bucket + 1;
-                let at = first.saturating_add(bucket.saturating_mul(step));
-                let until = at.saturating_add(step).min(end);
-                for (facet, stat) in summed(ctx, agent, family, (at, until), &mut budget)? {
-                    rows.push(UsageStatRow {
-                        start: at,
-                        facet,
-                        stat,
-                    });
-                }
-            }
-            let next = (stop < buckets).then(|| stop.to_be_bytes().to_vec());
-            listing.page(rows, next)
-        }
+        Some(step) => paged(&listing, (first, end), step, |stretch, budget| {
+            let sums = summed(ctx, agent, family, stretch, budget)?;
+            let rows = sums.into_iter().map(|(facet, stat)| UsageStatRow {
+                start: stretch.0,
+                facet,
+                stat,
+            });
+            Ok(rows.collect())
+        })?,
         None => {
             let mut rows: Vec<UsageStatRow> = sums(ctx, agent, family, first, end)?
                 .into_iter()

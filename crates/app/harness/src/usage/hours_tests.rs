@@ -1,6 +1,8 @@
-use super::hours::{HOUR, by_model, by_thread, fill_page};
+use super::hours::{HOUR, PROVIDERS, by_model, by_stretch, by_thread, fill_page};
 use super::*;
-use program::MockHost;
+use crate::state::PRICES;
+use crate::{ModelPrice, Price};
+use program::{MockHost, Principal};
 
 fn record(agent: u64, conversation: u64, time: u64, model: &str, input: u64) -> UsageRecord {
     UsageRecord {
@@ -105,6 +107,118 @@ fn records_sum_per_hour_by_agent_and_model_and_by_conversation_and_a_fill_counts
     .unwrap();
     assert_eq!(rest.items.len(), 1);
     assert!(rest.next.is_none());
+}
+
+const DAY: u64 = 24 * HOUR;
+
+fn costs(ctx: &ExecCtx, model: &str, from: u64) {
+    let row = ModelPrice {
+        provider: "p".into(),
+        model: model.into(),
+        from,
+        price: Price::default(),
+        source: "https://example.com/pricing".into(),
+        by: Principal::Account(1),
+        set_at: 0,
+    };
+    PRICES.put(ctx, &(row.provider.clone(), row.model.clone(), from), &row);
+}
+
+/// A row's first hour, whose and of which model it is, its input and its calls.
+type Told = (u64, u64, String, u64, u64);
+
+fn told(rows: Vec<hours::UsageHour>) -> Vec<Told> {
+    let told = rows.into_iter().map(|row| {
+        let summed = row.summed;
+        let hour = row.hour / HOUR;
+        (hour, row.agent, row.model, summed.usage.input, summed.calls)
+    });
+    told.collect()
+}
+
+#[test]
+fn a_stretch_sums_its_hours_and_is_parted_only_where_the_price_of_a_model_changes() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env(crate::PROGRAM));
+    for (agent, hour, model, input) in [
+        (21, 5, "m1", 1),
+        (21, 6, "m1", 2),
+        (22, 6, "m2", 4),
+        (21, 28, "m1", 8),
+        (21, 29, "m1", 16),
+        (21, 30, "m1", 32),
+        (22, 30, "m2", 64),
+        (21, 53, "m1", 128),
+    ] {
+        insert(&ctx, record(agent, 7, hour * HOUR + 1, model, input)).unwrap();
+    }
+    let read = |from: u64, to: u64| {
+        let page = by_stretch(&ctx, from, to, DAY, &PageRequest::default()).unwrap();
+        assert!(page.next.is_none());
+        told(page.items)
+    };
+    let row =
+        |hour, agent, model: &str, input, calls| (hour, agent, model.to_owned(), input, calls);
+    let (from, to) = (5 * HOUR, 54 * HOUR);
+    let by_the_day = [
+        row(5, 21, "m1", 11, 3),
+        row(6, 22, "m2", 4, 1),
+        row(29, 21, "m1", 48, 2),
+        row(30, 22, "m2", 64, 1),
+        row(53, 21, "m1", 128, 1),
+    ];
+    assert_eq!(read(from, to), by_the_day, "days from the hour of `from`");
+    for model in ["m1", "m2"] {
+        PROVIDERS.put(&ctx, &model.to_owned(), &"p".to_owned());
+        costs(&ctx, model, 0);
+    }
+    assert_eq!(read(from, to), by_the_day, "one price parts nothing");
+    costs(&ctx, "m1", 29 * HOUR + 1);
+    costs(&ctx, "m1", u64::MAX);
+    let parted = [
+        row(5, 21, "m1", 11, 3),
+        row(6, 22, "m2", 4, 1),
+        row(29, 21, "m1", 16, 1),
+        row(30, 21, "m1", 32, 1),
+        row(30, 22, "m2", 64, 1),
+        row(53, 21, "m1", 128, 1),
+    ];
+    assert_eq!(
+        read(from, to),
+        parted,
+        "an hour costs what held as it began"
+    );
+    let whole = by_stretch(&ctx, 0, u64::MAX, DAY, &PageRequest::first(2)).unwrap();
+    assert_eq!(whole.items.len(), 5, "two days whole: {:?}", whole.items);
+}
+
+#[test]
+fn a_page_of_stretches_holds_whole_ones_and_the_next_goes_on_from_there() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env(crate::PROGRAM));
+    for (agent, hour) in [(21, 0), (22, 1), (21, 50), (22, 51)] {
+        insert(&ctx, record(agent, 7, hour * HOUR, "m1", 1)).unwrap();
+    }
+    let hours = |rows: Vec<hours::UsageHour>| -> Vec<u64> {
+        rows.into_iter().map(|row| row.hour / HOUR).collect()
+    };
+    let read = |after, limit| {
+        let limit = Some(limit);
+        by_stretch(&ctx, 0, 3 * DAY, DAY, &PageRequest { after, limit }).unwrap()
+    };
+    let first = read(None, 1);
+    assert_eq!(hours(first.items), [0, 1]);
+    let second = read(first.next, 1);
+    assert_eq!(hours(second.items), [0; 0], "a day nothing ran in");
+    let third = read(second.next, 1);
+    assert_eq!((hours(third.items), third.next), (vec![50, 51], None));
+    let every = read(None, u64::MAX);
+    assert_eq!((hours(every.items), every.next), (vec![0, 1, 50, 51], None));
+    for step in [0, HOUR - 1, HOUR + 1] {
+        let refused = by_stretch(&ctx, 0, DAY, step, &PageRequest::default());
+        assert!(refused.is_err(), "{step}");
+    }
+    assert!(by_stretch(&ctx, DAY, 0, DAY, &PageRequest::default()).is_err());
 }
 
 #[test]

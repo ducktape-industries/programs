@@ -166,7 +166,7 @@ fn a_range_of_everyones_that_is_refused_says_why_where_the_last_one_stood() {
     const ROOM: &str = "stats-counted";
     let refused: [(Asks, &str); 2] = [
         (
-            |query| matches!(query, harness::Query::UsageHours { .. }),
+            |query| matches!(query, harness::Query::UsageStretches { .. }),
             "stats-refused",
         ),
         (

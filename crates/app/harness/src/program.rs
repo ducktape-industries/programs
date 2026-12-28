@@ -117,6 +117,7 @@ impl Harness {
     fn reply_to(ctx: &QueryCtx, sight: &Sight, query: Query) -> Result<Reply, Error> {
         if let Query::Usage { from, .. }
         | Query::UsageHours { from, .. }
+        | Query::UsageStretches { from, .. }
         | Query::UsageThreadHours { from, .. }
         | Query::UsageStats { from, .. }
         | Query::UsageCalls { from, .. }
@@ -150,6 +151,14 @@ impl Harness {
             Query::UsageHours { from, to, page } => Ok(Reply::UsageHours(
                 crate::usage::hours::by_model(ctx, from, to, &page)?,
             )),
+            Query::UsageStretches {
+                from,
+                to,
+                step,
+                page,
+            } => Ok(Reply::UsageStretches(crate::usage::hours::by_stretch(
+                ctx, from, to, step, &page,
+            )?)),
             Query::UsageThreadHours {
                 agent,
                 from,
