@@ -10,6 +10,8 @@ pub mod fonts {
     pub const FAMILY_MONO: &str = ".code";
     pub const EARLIER_UI: &str = "Inter";
     pub const EARLIER_MONO: &str = "JetBrains Mono";
+    pub const MONO_REGULAR: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf");
+    pub const MONO_BOLD: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Bold.ttf");
     /// The Hangul face behind [`FAMILY_UI`]: neither Latin family draws
     /// 한글, so every Korean run falls back, and the fallback is named
     /// rather than searched (`app/src/shell.rs`'s chains).

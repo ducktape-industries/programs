@@ -61,18 +61,18 @@ fn sheet(ctx: &QueryCtx, printing: Printing) -> Result<Sheet, Error> {
         exposure,
     } = printing;
     let exposure = f32::from(exposure.unwrap_or(EXPOSURE_AS_IT_IS)) / f32::from(EXPOSURE_AS_IT_IS);
-    print::printable(&words)?;
+    let text = print::text(&words)?;
     let (_, file) = read_here(ctx, &picture, None)?;
     let photograph = picture::opened(&picture, &file)?;
     let [width, height] = picture::even_sides_of_its_own_shape(&photograph);
-    let (bytes, content_type) = if words.is_empty() {
+    let (bytes, content_type) = if text.is_empty() {
         let light = picture::light(&photograph, [width, height]);
         (picture::jpeg(&light, exposure)?, JPEG)
     } else {
         let light = picture::light(&photograph, [width, height].map(|side| side / print::CELL));
         let kinds = kinds::kinds(&light, exposure);
         (
-            picture::png(&print::printed(&kinds, &words)?, [width, height])?,
+            picture::png(&print::printed(&kinds, &text)?, [width, height])?,
             PNG,
         )
     };

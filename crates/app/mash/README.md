@@ -1,7 +1,7 @@
 # mash
 
-A photograph goes in with a few words, and out comes the same picture made of those words: bare black ground where it
-was dark, small print where it was light. It gives a post, a page, an invitation or a talk one look, and turns a
+A photograph goes in with a text, and out comes the same picture made of that text: bare black ground where it was
+dark, small print where it was light. It gives a post, a page, an invitation or a talk one look, and turns a
 plain photograph into something people stop at. With no words it answers the photograph itself on the same ground and
 in the same tone, so the two stand well side by side.
 
@@ -34,8 +34,11 @@ The scene decides whether the picture is any good, so most of the thought goes t
    {"print": {"picture": "/shared/images/2027-01-04/cfe75d90b4c98f76.png", "words": ["hello", "from next door"], "exposure": null}}
    ```
 
-   Two or three short words out of the text, in its reader's language, such as somebody in the scene would say: only
-   their mood is read. A text in two languages gets a print in each from the one photograph.
+   The words are set in order, letter by letter, over all that is light, and begin again where they end. Give a few
+   short ones out of the text, such as somebody in the scene would say, or something longer that belongs there: a
+   poem, a letter, a piece of code, about 7,000 letters at most for a picture twice as wide as high. Only their mood
+   is read, so one print does for a text in two languages. Where a network's pictures should look like one set, give
+   them all the same text.
 5. **Look again, at the print.** What is dark goes missing. Where a whole thing did, print once more with `exposure`
    140, or up to 240 for a very dark one. Where only a thin line between two pale faces went, exposure fills the ground
    with print and doesn't bring it back: have the photograph edited, with a thick black gap where the line is.
@@ -59,10 +62,10 @@ A block never draws. `Print` asks mash's own `Sheet` with `Ctx::query_outside`, 
 `Sheet` goes through these files in order:
 
 1. `picture.rs` reads the file, turns it the way its camera says is up, and lays its light on a grid. The answer keeps the photograph's shape, its longer side 1600 points, and a cell of the grid is two points each way.
-2. `kinds.rs` gives each cell one of five kinds: ground, faint, middle, deep or bare ink. Grain is evened out where nothing happens, what is beside a thing sets it off, and a speck goes with its neighbours. A deep part keeps a rim of bare ink, and one too narrow for letters is bare all through, so a thing keeps its outline.
-3. `print.rs` fills one sheet with the words for each of the three lettered kinds, and each cell shows what it covers of its kind's sheet. The words are picked by a row of numbers that is the same on every computer, so the same photograph and words make the same picture.
+2. `kinds.rs` gives each cell one of five kinds: ground, faint, middle, deep or bare ink. Grain is evened out where nothing happens, what is beside a thing sets it off, and a speck goes. A deep part keeps a rim of bare ink, and what is narrower than a letter, such as a bird's leg, is bare all through, so a thing keeps its outline.
+3. `print.rs` lays a grid of fixed-width places over the picture and sets the text into it in order, line by line. A place takes a letter only where seven tenths of it is lettered, so no letter is cut in half, and up to three faint letters standing alone are left out. The kinds then say how a letter looks: thin on ground where it is faint, bold on ground in the middle, cut out of ink where it is deep. The same photograph and text make the same picture on every computer.
 4. `picture.rs` writes it: a png of 16 shades from the ground to the ink, 30 to 70 KB, or a jpeg where there are no words.
 
-The typeface is Pretendard, whole, from `crates/sdk/design`: Latin, Hangul and kana.
+The typefaces come whole from `crates/sdk/design`: JetBrains Mono, and Pretendard for the letters it lacks, Hangul and kana among them, each of which takes two places.
 
 mash keeps no table. While files takes a print's bytes mash holds them on its `drawn/` lines and lets go once files has them. Where files refuses the commit they stay held until the next print takes their place.

@@ -12,8 +12,9 @@ use ::program::{
 };
 use files_contract::paths::Root;
 
-use crate::kinds::{BARE, DEEP, EMPTY, kinds};
+use crate::kinds::{BARE, DEEP, EMPTY, FAINT, Kinds, kinds};
 use crate::picture::Light;
+use crate::print::{set, text};
 use crate::*;
 
 const ADA: &[u8] = b"ada";
@@ -381,4 +382,63 @@ fn a_deep_thing_keeps_a_bare_rim_and_a_narrow_one_is_bare_all_through() {
         [EMPTY, BARE, DEEP, BARE]
     );
     assert_eq!(row[45..48], [BARE; 3]);
+}
+
+#[test]
+fn a_thin_dim_thing_is_bare_all_through_and_a_speck_is_left_out() {
+    let wide = 60;
+    let is_lit = |column: usize, row: usize| {
+        let is_leg = (10..14).contains(&column);
+        let is_speck = (40..43).contains(&column) && (29..32).contains(&row);
+        is_leg || is_speck
+    };
+    let points = (0..wide * 60).map(|at| {
+        if is_lit(at % wide, at / wide) {
+            0.25
+        } else {
+            0.
+        }
+    });
+    let light = Light {
+        wide,
+        high: 60,
+        points: points.collect(),
+    };
+    let row = &kinds(&light, 1.).cells[30 * wide..31 * wide];
+    assert_eq!(row[10..14], [BARE; 4]);
+    assert_eq!(row[40..43], [EMPTY; 3]);
+}
+
+fn one_line(kind_at: impl Fn(usize) -> u8) -> Kinds {
+    let row: Vec<u8> = (0..100).map(kind_at).collect();
+    Kinds {
+        wide: 100,
+        cells: row.repeat(10),
+    }
+}
+
+fn read(kinds: &Kinds, words: &str) -> String {
+    let text = text(&[words.to_owned()]).unwrap();
+    let stood = set(kinds, &text);
+    stood.iter().map(|stood| stood.letter.letter).collect()
+}
+
+#[test]
+fn a_text_runs_on_in_order_from_one_lit_thing_to_the_next_and_stands_on_no_dark() {
+    let is_dark = |column: usize| (30..60).contains(&column);
+    let two_things = one_line(|column| if is_dark(column) { EMPTY } else { DEEP });
+    assert_eq!(read(&two_things, "abcd\n    efgh"), "abcd efgh abc");
+    assert_eq!(read(&two_things, "안녕"), "안녕 안녕 안");
+    let text = text(&["abcdefgh".to_owned()]).unwrap();
+    let begins: Vec<f32> = (set(&two_things, &text).iter())
+        .map(|stood| stood.at[0])
+        .collect();
+    assert!(begins.iter().all(|at| *at < 60. || *at >= 120.));
+}
+
+#[test]
+fn a_few_faint_letters_by_themselves_are_left_out() {
+    let faint_up_to = |end: usize| one_line(move |at| if at < end { FAINT } else { EMPTY });
+    assert_eq!(read(&faint_up_to(15), "abcdefgh"), "");
+    assert_eq!(read(&faint_up_to(30), "abcdefgh"), "abcdef");
 }

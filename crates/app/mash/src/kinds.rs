@@ -1,5 +1,7 @@
-//! Light turned into a few kinds of print, clean at its edges: each cell gets one kind, specks go
-//! with their neighbours, and what is deep keeps a bare rim so that a thing keeps its outline.
+//! Light turned into a few kinds of print, clean at its edges: each cell gets one kind, specks go,
+//! and what is deep keeps a bare rim, and what is thin is bare, so that a thing keeps its outline.
+use std::ops::Range;
+
 use crate::picture::Light;
 
 pub(crate) const EMPTY: u8 = 0;
@@ -16,6 +18,7 @@ const SET_OFF: f32 = 0.7;
 const SET_OFF_REACH: usize = 10;
 const ALIKE_NEIGHBOURS: usize = 4;
 const LEAST_CELLS_FOR_LETTERS: usize = 6;
+const LEAST_CELLS_OF_A_THING: usize = 12;
 
 pub(crate) struct Kinds {
     pub(crate) wide: usize,
@@ -114,26 +117,32 @@ fn without_specks(kinds: &Kinds) -> Kinds {
     Kinds { wide, cells }
 }
 
+pub(crate) fn runs(end: usize, is_in: impl Fn(usize) -> bool) -> Vec<Range<usize>> {
+    let mut runs: Vec<Range<usize>> = Vec::new();
+    for at in (0..end).filter(|at| is_in(*at)) {
+        match runs.last_mut() {
+            Some(run) if run.end == at => run.end = at + 1,
+            _ => runs.push(at..at + 1),
+        }
+    }
+    runs
+}
+
 fn keep_letters_off_the_ends_of_each_run(
     lettered: &mut [bool],
     start: usize,
     cells: usize,
     step: usize,
 ) {
-    let mut from = 0;
-    for end in 0..=cells {
-        let goes_on = end < cells && lettered[start + end * step];
-        if goes_on {
-            continue;
-        }
-        let long = end - from;
-        if long >= LEAST_CELLS_FOR_LETTERS {
-            lettered[start + from * step] = false;
-            lettered[start + (end - 1) * step] = false;
+    for run in runs(cells, |cell| lettered[start + cell * step]) {
+        let bare = if run.len() >= LEAST_CELLS_FOR_LETTERS {
+            vec![run.start, run.end - 1]
         } else {
-            (from..end).for_each(|cell| lettered[start + cell * step] = false);
+            run.collect()
+        };
+        for cell in bare {
+            lettered[start + cell * step] = false;
         }
-        from = end + 1;
     }
 }
 
@@ -155,6 +164,60 @@ fn rimmed(kinds: Kinds) -> Kinds {
     Kinds { wide, cells }
 }
 
+fn patches(is_in: Vec<bool>, wide: usize) -> Vec<Vec<usize>> {
+    let mut left = is_in;
+    let mut patches = Vec::new();
+    for first in 0..left.len() {
+        if !left[first] {
+            continue;
+        }
+        left[first] = false;
+        let mut patch = vec![first];
+        let mut next = 0;
+        while let Some(at) = patch.get(next).copied() {
+            next += 1;
+            let beside = [
+                (at % wide > 0).then(|| at - 1),
+                (at % wide + 1 < wide).then_some(at + 1),
+                at.checked_sub(wide),
+                (at + wide < left.len()).then_some(at + wide),
+            ];
+            for near in beside.into_iter().flatten() {
+                if left[near] {
+                    left[near] = false;
+                    patch.push(near);
+                }
+            }
+        }
+        patches.push(patch);
+    }
+    patches
+}
+
+fn with_thin_parts_bare_and_specks_gone(kinds: Kinds) -> Kinds {
+    let Kinds { wide, mut cells } = kinds;
+    let high = cells.len() / wide;
+    let mut bare: Vec<bool> = cells.iter().map(|kind| *kind == BARE).collect();
+    let mut bare_where_narrow = |start: usize, end: usize, step: usize| {
+        let lit = runs(end, |cell| cells[start + cell * step] >= MIDDLE);
+        let narrow = (lit.into_iter()).filter(|run| run.len() < LEAST_CELLS_FOR_LETTERS);
+        narrow
+            .flatten()
+            .for_each(|cell| bare[start + cell * step] = true);
+    };
+    (0..high).for_each(|row| bare_where_narrow(row * wide, wide, 1));
+    (0..wide).for_each(|column| bare_where_narrow(column, high, wide));
+    for patch in patches(bare, wide) {
+        let is_speck = patch.len() < LEAST_CELLS_OF_A_THING;
+        for at in patch {
+            if cells[at] != BARE {
+                cells[at] = if is_speck { EMPTY } else { BARE };
+            }
+        }
+    }
+    Kinds { wide, cells }
+}
+
 pub(crate) fn kinds(light: &Light, exposure: f32) -> Kinds {
     let set_off = set_off_from_what_is_around(&with_grain_evened_out_where_nothing_happens(light));
     let cells = set_off.points.iter().map(|point| kind_of(point * exposure));
@@ -162,5 +225,5 @@ pub(crate) fn kinds(light: &Light, exposure: f32) -> Kinds {
         wide: light.wide,
         cells: cells.collect(),
     };
-    rimmed(without_specks(&without_specks(&told)))
+    with_thin_parts_bare_and_specks_gone(rimmed(without_specks(&without_specks(&told))))
 }
