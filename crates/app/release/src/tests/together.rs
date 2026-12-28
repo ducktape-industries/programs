@@ -562,11 +562,11 @@ fn what_works_for_a_computers_owner_does_so_by_the_same_vote_and_the_request_say
     let (motion, note) = the_one_ask(&host);
     let for_owners = halo_contract::Op::ForOwners {
         program: CHAT.into(),
-        starts: Some(false),
+        starts: Some(true),
     };
     let says = halo_contract::allows(&for_owners).unwrap();
     assert!(note.contains(&says), "{note}");
-    assert!(says.contains("once the owner switches it on"), "{says}");
+    assert!(says.contains("start there by itself"), "{says}");
     let Motion::Together(parts) = motion else {
         panic!("the program and what it may do: {motion:?}");
     };
@@ -599,7 +599,7 @@ fn a_halo_from_before_owners_could_be_served_holds_no_update_back() {
     );
     hears_they_go_together(&host, "Agents run commands on your computers.");
     let (motion, note) = the_one_ask(&host);
-    assert!(!note.contains("once the owner switches it on"), "{note}");
+    assert!(!note.contains("start there by itself"), "{note}");
     let Motion::Together(parts) = motion else {
         panic!("the program and what it may do: {motion:?}");
     };

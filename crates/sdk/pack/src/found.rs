@@ -122,9 +122,9 @@ fn foundings(config: &Path) -> Result<Vec<(String, String)>> {
     Ok(foundings)
 }
 
-// halo's params with every program's grants, and with each that works for a computer's owner once
-// they switch it on, as its code states them: a program added later needs no vote for them. The
-// config's name lanes alone, so no list beside the code can say otherwise.
+// halo's params with every program's grants, and with each that works for a computer's owner, as its
+// code states them: a program added later needs no vote for them. The config's name lanes alone, so
+// no list beside the code can say otherwise.
 pub fn granted(lanes: Genesis, stated: &[(String, Stated)]) -> Result<Genesis> {
     let names_lanes_alone =
         lanes.grants.is_empty() && lanes.optional.is_empty() && lanes.for_owners.is_empty();
@@ -149,7 +149,7 @@ pub fn granted(lanes: Genesis, stated: &[(String, Stated)]) -> Result<Genesis> {
         }
         let does = stated.on_a_computer.as_ref();
         if does.is_some_and(|does| does.serves == Serves::Chosen) {
-            genesis.for_owners.push((id.clone(), false));
+            genesis.for_owners.push((id.clone(), true));
         }
     }
     Ok(genesis)

@@ -18,9 +18,9 @@ pub const WORKSPACE: &str = halo_extension_workspace_contract::PROGRAM;
 pub enum Works {
     /// None: the pack brings no workspace.
     Nowhere,
-    /// None yet, since the node's cannot run any: one the founder adds and switches it on for.
+    /// Those the founder adds later, since the node's cannot run any.
     Later,
-    /// The node's.
+    /// The node's, and those the founder adds later.
     Here,
 }
 
@@ -37,12 +37,18 @@ pub fn told(tongue: Tongue, works: Works) -> String {
         Works::Nowhere => restarts,
         Works::Later => {
             let later = tongue.say(
-                "This network's computer can't run their commands. Another one can, once you add it and switch that on there.",
-                "이 네트워크의 컴퓨터에서는 명령을 실행할 수 없습니다. 다른 컴퓨터를 추가하고 거기서 켜 주면 실행할 수 있습니다.",
+                "This network's computer can't run their commands, so they run them on each computer you add later.",
+                "이 네트워크의 컴퓨터에서는 명령을 실행할 수 없어서, 나중에 추가하는 컴퓨터에서 실행합니다.",
             );
             format!("{later} {limits} {restarts}")
         }
-        Works::Here => format!("{limits} {restarts}"),
+        Works::Here => {
+            let later = tongue.say(
+                "They run them the same way on each computer you add later.",
+                "나중에 추가하는 컴퓨터에서도 똑같이 실행합니다.",
+            );
+            format!("{limits} {later} {restarts}")
+        }
     }
 }
 

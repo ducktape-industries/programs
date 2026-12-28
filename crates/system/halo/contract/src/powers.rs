@@ -48,7 +48,7 @@ pub fn unsaid_of_owners(
     let is_the_owners = serves == Some(Serves::Chosen);
     (says_nothing && is_the_owners).then(|| Op::ForOwners {
         program: program.to_owned(),
-        starts: Some(false),
+        starts: Some(true),
     })
 }
 

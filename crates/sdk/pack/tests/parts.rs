@@ -379,8 +379,8 @@ fn a_founding_grants_each_programs_node_code_what_its_own_code_states() {
     );
     assert_eq!(
         granted.for_owners,
-        [("bells/chime".to_owned(), false)],
-        "what works for an owner's own agents waits for the owner to switch it on"
+        [("bells/chime".to_owned(), true)],
+        "what works for an owner's own agents starts with their computer, what works for everyone does not"
     );
     assert_eq!(
         granted.optional,
