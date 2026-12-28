@@ -57,7 +57,8 @@ Nothing lies between them: a network strangers can read is one they can join. To
 
 - Everything not sealed that was ever written here can be read. Private rooms, talks with an agent and Personal Workspace pages are only kept out of other people's apps: a stranger with the right tool reads them, and any password somebody once pasted. Look for what must not get out. Where there is much of it, advise a new network.
 - What somebody read or copied stays with them, and an account made meanwhile stays in and reads on. To put one out, close the network first and then suspend it (identity's guide, `## Block or suspend somebody`): while the network is open, whoever was suspended makes another account.
-- A newcomer can do what a member can: write in open rooms, change shared pages, make agents, and ask yours, which spends your AI account. First choose whom your agents answer (identity's guide, `## Choose whom an agent answers`), and let only members post in the rooms that should stay yours (chat's `SetPostPolicy`).
+- A newcomer can do what a member can: write in open rooms, change shared pages, ask your agents and make agents of their own. First choose whom your agents answer (identity's guide, `## Choose whom an agent answers`), and let only members post in the rooms that should stay yours (chat's `SetPostPolicy`).
+- Every agent here runs on the network's AI accounts, a newcomer's agents too, and nothing keeps those off them. The bill stays with whoever added the account (model), so ask them before you open.
 
 Then ask for it, with that in the note: `{"ask": {"motion": {"queries": {"policy": "signed"}}, "note": "<what it opens, and that closing takes nothing back>"}}`. Strangers find the network by a web address alone, so give it one. `{"queries": {"policy": "closed"}}` shuts it to newcomers at once. The door for other people's computers is a setting of its own and stays shut: `## Letting a computer in`.
 
