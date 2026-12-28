@@ -1,6 +1,9 @@
 //! New code that takes over from a sidebar goes on from the picture that stood: it draws the same rows,
 //! marks and icons before anything is told to it, for a pointer and for a finger.
-use view::methods::{HostSession, Session, WatchSlotUnread};
+use conversations::{Address, Conversations, Resource};
+use view::methods::{
+    HostSession, ReadPlace, ReadPlaces, Session, WatchReadPlaces, WatchSlotUnread,
+};
 
 use super::phone::tap;
 use super::*;
@@ -35,6 +38,48 @@ fn icons(cx: &TestAppContext) -> usize {
     format!("{:?}", cx.root()).matches(FACE).count()
 }
 
+/// Twenty-five rooms the reader takes part in: `notes` stands on their first page, `everyone` on the second.
+fn rooms_read() -> ReadPlaces {
+    let others = (0..23).map(|at| format!("room-{at}"));
+    let rooms = (std::iter::once("notes".to_owned()).chain(others)).chain(["everyone".to_owned()]);
+    let read = rooms.map(|room| ReadPlace {
+        conversation: conversations::link::path(&place(&room), None).join("/"),
+        read_to: 1,
+        threads: Vec::new(),
+        since: 1,
+    });
+    ReadPlaces {
+        places: read.collect(),
+    }
+}
+
+fn place(room: &str) -> Address {
+    Address::at(Resource::new("chat", "room", room), Vec::new())
+}
+
+/// Conversations finds something unread in the rooms `unread` names, and has yet to answer a page `waits` names by how many places it holds.
+fn conversations_find(cx: &TestAppContext, unread: &'static [&str], waits: Option<usize>) {
+    (cx.host()).handle_or_hold::<Asked<Conversations>>(move |query| {
+        Some(Ok(match query {
+            conversations::Query::Unread { places } => {
+                if Some(places.len()) == waits {
+                    return None;
+                }
+                let is_unread = |at: &Address| unread.contains(&at.resource.id.as_str());
+                let answers = places.iter().map(|(at, _)| is_unread(at));
+                conversations::Reply::Unread(answers.collect())
+            }
+            conversations::Query::Label { resource } => {
+                conversations::Reply::Label(Some(conversations::Label {
+                    title: resource.id.clone(),
+                    path: vec![resource.id],
+                }))
+            }
+            _ => return None,
+        }))
+    });
+}
+
 fn has_a_dot(cx: &TestAppContext, room: &str) -> bool {
     cx.find(&format!("unread-{}", open_key("chat", room)))
         .is_some()
@@ -57,6 +102,34 @@ fn new_code_draws_the_sidebar_that_stood_before_it_is_told_anything() {
         assert_eq!(icons(&cx), faces, "touch {touch}");
         assert_eq!(ROOMS.map(|room| has_a_dot(&cx, room)), [false, true, false]);
     }
+}
+
+#[test]
+fn a_room_the_reader_takes_part_in_keeps_its_dot_until_its_own_page_is_read_by_new_code() {
+    let mut cx = TestAppContext::new();
+    workspace_host(&cx, &Rc::new(Tree::default()));
+    conversations_find(&cx, &["notes", "everyone"], None);
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let places = cx.host().stream::<WatchReadPlaces>();
+    let openings = seated(&mut cx);
+    rail.send(wearing(&[("chat", FACE)]));
+    for room in ROOMS {
+        openings.send(opened(0, "chat", room, &format!("#{room}")));
+    }
+    cx.run_until_parked();
+    places.send(rooms_read());
+    cx.run_until_parked();
+    let dots = |cx: &TestAppContext| ROOMS.map(|room| has_a_dot(cx, room));
+    assert_eq!(dots(&cx), [true, false, true]);
+
+    taken_over(&mut cx);
+    assert_eq!(dots(&cx), [true, false, true], "before it is told anything");
+
+    conversations_find(&cx, &[], Some(5));
+    cx.run_until_parked();
+    places.send(rooms_read());
+    cx.run_until_parked();
+    assert_eq!(dots(&cx), [false, false, true], "the first page was read");
 }
 
 #[test]

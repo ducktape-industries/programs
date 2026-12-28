@@ -15,10 +15,12 @@ use crate::Sidebar;
 use crate::model::Lit;
 
 /// Each rail program's read positions followed, a page of places at a time in the order they were
-/// first told, so a page holds the same places from then on; and at which page each place stands.
+/// first told, so a page holds the same places from then on; which programs told theirs, or were
+/// refused them; and at which page each place stands.
 #[derive(Default)]
 pub(crate) struct Involved {
     following: BTreeMap<String, Task<()>>,
+    told: BTreeSet<String>,
     pages: BTreeMap<usize, Page>,
     page_of: BTreeMap<String, usize>,
 }
@@ -54,9 +56,29 @@ impl Involved {
         self.pages.entry(at).or_default()
     }
 
-    fn lit(&self) -> Vec<Lit> {
-        let pages = self.pages.values().filter_map(|page| page.lit.ready());
-        pages.flatten().cloned().collect()
+    /// The places lit, of which `stood` were: a page that has yet to answer this code, and a program that
+    /// has yet to tell it its places, leave their own as they stood.
+    fn lit(&self, stood: &[Lit]) -> Vec<Lit> {
+        let untold = stood.iter().filter(|lit| self.is_yet_to_tell(&lit.program));
+        let mut lit: Vec<Lit> = untold.cloned().collect();
+        for page in self.pages.values() {
+            match page.lit.ready() {
+                Some(answered) => lit.extend(answered.iter().cloned()),
+                None => lit.extend(stood.iter().filter(|lit| page.holds(&lit.at)).cloned()),
+            }
+        }
+        lit
+    }
+
+    fn is_yet_to_tell(&self, program: &str) -> bool {
+        self.following.contains_key(program) & !self.told.contains(program)
+    }
+}
+
+impl Page {
+    fn holds(&self, at: &Address) -> bool {
+        let mut places = self.positions.keys();
+        places.any(|place| address_of(place).as_ref() == Some(at))
     }
 }
 
@@ -69,12 +91,16 @@ impl Sidebar {
             .filter(|program| !self.involved.following.contains_key(program))
             .collect();
         for program in programs {
-            let follow =
-                cx.follow::<WatchReadPlaces>(program.clone(), |view, places, cx| match places {
+            let of = program.clone();
+            let follow = cx.follow::<WatchReadPlaces>(program.clone(), move |view, places, cx| {
+                view.involved.told.insert(of.clone());
+                match places {
                     Ok(places) => view.places_read(places, cx),
                     Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
                     Err(refused) => cx.log_refused("where each place was read", &refused),
-                });
+                }
+                view.light_involved(cx);
+            });
             self.involved.following.insert(program, follow);
         }
     }
@@ -121,7 +147,11 @@ impl Sidebar {
                 refused,
             );
         }
-        let lit = self.involved.lit();
+        self.light_involved(cx);
+    }
+
+    fn light_involved(&mut self, cx: &mut Context<Self>) {
+        let lit = self.involved.lit(&self.desk.rows.involved);
         if self.desk.rows.heard_involved(lit) {
             cx.notify();
         }

@@ -161,7 +161,6 @@ pub(crate) struct Rows {
     pub(crate) follows_shared: bool,
     #[serde(with = "view::undrawn")]
     pub(crate) listed_unread: Vec<SlotUnreadItem>,
-    #[serde(skip)]
     pub(crate) involved: Vec<Lit>,
     pub(crate) itemed: BTreeSet<String>,
     pub(crate) told: BTreeMap<String, BTreeMap<String, String>>,
@@ -181,7 +180,7 @@ pub(crate) enum Belongs {
 }
 
 /// A place the reader is involved in that holds something unread here, and the item it files under.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Lit {
     pub(crate) program: String,
     pub(crate) item: String,

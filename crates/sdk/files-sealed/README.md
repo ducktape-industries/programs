@@ -91,9 +91,8 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
 - **Starting again.** Where no device that still acts for the account was given the current key
   (files' `FolderHolders`), a settings folder is closed and founded again by this pass, and the values
   this device had are published as first values. `Shared::started_again` stays true on the device,
-  across openings, until the person has read the view's note (`Shared::heard_started_again`); a view
-  that follows its store hands what changed to `Shared::reread`. The account's own folder holds the person's files,
-  so it waits for a press (`Shared::lost`, `Shared::start_again`): `Start::Beside` keeps it and
+  across openings and in every window, until the person has read the view's note in one of them
+  (`Shared::heard_started_again`). The account's own folder holds the person's files, so it waits for a press (`Shared::lost`, `Shared::start_again`): `Start::Beside` keeps it and
   founds another in its place, `Start::Over` deletes it first. `Shared::starting` stays true until this
   device holds the new folder's key, and `Sharing::shared_started` then says so once, or why there is
   no new folder. One that was kept is held by
@@ -113,6 +112,9 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   `PublishPersonal`. It reads by the page (Files' `PersonalContents`, the rows with what their
   files hold), one page a pass: each is kept and shown as its pass ends, and the next pass goes on
   from it, so a view closed midway goes on where it was. Edits made during a pass wait for it.
+  What another view of the program keeps on this device, in a pane or a window beside this one, is
+  read as the device's store tells of it (`StoreChanges`) and shown with no pass, so it doesn't wait
+  for Files to bring it round, and it comes to a reader with no account too.
   `shared_changed` names the keys whose value moved, and `shared_loaded` says that the values this device kept for the seat
   `Shared::open` was last given are read, whether or not any of them moved. `shared_settled` says
   a pass ended with nothing left to read, so what stands is as new as the account's

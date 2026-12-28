@@ -555,7 +555,6 @@ impl Sidebar {
         if shown.as_ref() == Some(&key) {
             return self.tell_received(cx);
         }
-        Shared::reread(self, &key, cx);
         if key != NOTICED {
             return;
         }

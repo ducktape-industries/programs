@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use abi::open::Open;
 use files::delivery::{Admission, Recipient, Request};
 use files::{Query, Reply};
-use view::methods::{ChainHeads, Head, Query as Ask, StoreGet, refusal};
+use view::methods::{ChainHeads, Head, Query as Ask, StoreChanges, StoreGet, refusal};
 
 use super::*;
 
@@ -530,6 +530,35 @@ fn what_this_device_refuses_is_no_word_of_files_and_is_not_said_to_be_kept() {
         is_kept: false,
     };
     assert_eq!(laptop.refusal(), Some(refusal));
+}
+
+#[test]
+fn what_one_view_keeps_shows_in_another_on_the_device_while_files_has_yet_to_answer_either() {
+    for has_an_account in [true, false] {
+        let net = network();
+        let mut slot = Laptop::new(&net);
+        let mut pane = Laptop::new(&net);
+        pane.cx.host().share_store(&slot.cx.host());
+        for view in [&mut slot, &mut pane] {
+            view.opens(has_an_account.then(|| view.seat.clone()));
+            view.turn();
+        }
+        assert_eq!(pane.shows(), desk(&[]));
+        for view in [&slot, &pane] {
+            view.cx.host().never::<Ask<files::Files>>();
+        }
+        slot.sets(&[("desk/plan", "Mondays")]);
+        let told = pane.cx.host().stream::<StoreChanges>();
+        told.send("files-settings/values".to_owned());
+        pane.turn();
+        assert_eq!(pane.shows(), desk(&[("desk/plan", "Mondays")]));
+
+        pane.sets(&[("desk/walk", "the river")]);
+        told.send("files-settings/values".to_owned());
+        pane.turn();
+        let both = desk(&[("desk/plan", "Mondays"), ("desk/walk", "the river")]);
+        assert_eq!(pane.shows(), both, "its own edit stands over what it reads");
+    }
 }
 
 #[test]

@@ -1,6 +1,7 @@
 //! A program's view follows its settings folder while it is open. An answer Files pushes that
 //! moves what this device must do runs a pass under the device's store turn: it reloads what
-//! another instance kept, keeps this view's edits, then holds the key and exchanges values.
+//! another instance kept, keeps this view's edits, then holds the key and exchanges values. What
+//! another instance keeps meanwhile is read and shown as the device's store tells of it.
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -12,7 +13,7 @@ use mls_view::mls_keys::Store as _;
 use rand_chacha::ChaCha20Rng;
 use rand_core::SeedableRng;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use view::methods::{BlobBody, NewBlob, PutBlobs};
+use view::methods::{BlobBody, NewBlob, PutBlobs, StoreChanges};
 use view::prelude::*;
 use view::{AskAgain, Standing, Task, View};
 
@@ -26,6 +27,7 @@ const KEPT: &str = "files-settings/values";
 const JOINING: &str = "files-settings/joining";
 const UNREAD: &str = "files-settings/unread";
 const STARTED_AGAIN: &str = "files-settings/started-again";
+const KEPT_HERE: [&str; 3] = [KEPT, JOINING, STARTED_AGAIN];
 
 pub type Edits = Vec<(Write, Vec<(String, Value)>)>;
 
@@ -184,6 +186,8 @@ pub struct Shared {
     seat: Option<Seat>,
     opening: u64,
     loaded: bool,
+    told: Option<Task<()>>,
+    reading: Option<Task<()>>,
     queued: Edits,
     passing: bool,
     again: bool,
@@ -333,27 +337,8 @@ impl Shared {
     pub fn heard_started_again<V: Sharing>(view: &mut V, cx: &mut Context<V>) {
         view::store::remove(&cx.host(), STARTED_AGAIN);
         view.shared().started_again = false;
+        Self::read_what_was_kept_since(view, cx);
         cx.notify();
-    }
-
-    pub fn reread<V: Sharing>(view: &mut V, key: &str, cx: &mut Context<V>) {
-        if key != STARTED_AGAIN {
-            return;
-        }
-        let opening = view.shared().opening;
-        let kept = view::store::get::<bool>(&cx.host(), STARTED_AGAIN);
-        cx.land(kept, move |view: &mut V, kept, cx| {
-            let shared = view.shared();
-            if shared.opening != opening {
-                return;
-            }
-            match kept {
-                Ok(started_again) => shared.started_again = started_again.unwrap_or_default(),
-                Err(error) => cx.log_refused("reading shared settings", &error),
-            }
-            cx.notify();
-        })
-        .detach();
     }
 
     pub fn start_again<V: Sharing>(view: &mut V, start: Start, cx: &mut Context<V>) -> bool {
@@ -490,7 +475,6 @@ impl Shared {
         shared.watched = None;
         shared.standing.clear();
         shared.unanswered = None;
-        let opening = shared.opening;
         let wanted = shared.seat.as_ref().map(|seat| (seat.account, program));
         let stands = (shared.folder.as_ref()).is_some_and(|(at, _)| Some(*at) == wanted);
         if !stands {
@@ -509,28 +493,65 @@ impl Shared {
                 view.shared().folder = Some(((account, program), standing));
             }
         }
+        let told = cx.follow::<StoreChanges>((), |view: &mut V, key, cx| {
+            let is_kept_here = |key: String| KEPT_HERE.contains(&key.as_str());
+            if key.is_ok_and(is_kept_here) {
+                Self::read_kept(view, cx);
+            }
+        });
+        view.shared().told = Some(told);
+        Self::read_kept(view, cx);
+        Ok(())
+    }
+
+    fn read_kept<V: Sharing>(view: &mut V, cx: &mut Context<V>) {
         let values = kept(&cx.host());
         let started_again = view::store::get::<bool>(&cx.host(), STARTED_AGAIN);
         let read = async move { Ok::<_, Error>((values.await?, started_again.await?)) };
-        cx.land(read, move |view: &mut V, kept, cx| {
-            let shared = view.shared();
-            if shared.opening != opening {
-                return;
+        let reading = cx.land(read, |view: &mut V, kept, cx| {
+            view.shared().reading = None;
+            match kept {
+                Ok((values, started_again)) => {
+                    Self::was_kept(view, values, started_again.unwrap_or_default(), cx);
+                }
+                Err(error) => {
+                    cx.log_refused("reading shared settings", &error);
+                    if !view.shared().loaded {
+                        Self::was_kept(view, Values::default(), false, cx);
+                    }
+                }
             }
-            let (values, started_again) = kept.unwrap_or_else(|error| {
-                cx.log_refused("reading shared settings", &error);
-                (Values::default(), None)
-            });
-            shared.loaded = true;
-            shared.started_again = started_again.unwrap_or_default();
-            let before = shared.visible();
-            shared.values = values;
-            Self::tell_changed(view, &before, cx);
+        });
+        view.shared().reading = Some(reading);
+    }
+
+    /// A read still out may bring what stood before this view kept something itself: it is made again.
+    fn read_what_was_kept_since<V: Sharing>(view: &mut V, cx: &mut Context<V>) {
+        if view.shared().reading.is_some() {
+            Self::read_kept(view, cx);
+        }
+    }
+
+    fn was_kept<V: Sharing>(
+        view: &mut V,
+        values: Values,
+        started_again: bool,
+        cx: &mut Context<V>,
+    ) {
+        let shared = view.shared();
+        let is_opening = !std::mem::replace(&mut shared.loaded, true);
+        let told = shared.tells();
+        let before = shared.visible();
+        shared.values = values;
+        shared.started_again = started_again;
+        let has_changed = Self::tell_changed(view, &before, cx);
+        if is_opening {
             view.shared_loaded(cx);
-            Self::kick(view, cx);
-        })
-        .detach();
-        Ok(())
+            return Self::kick(view, cx);
+        }
+        if has_changed | (view.shared().tells() != told) {
+            cx.notify();
+        }
     }
 
     pub fn edit<V: Sharing>(
@@ -704,6 +725,7 @@ impl Shared {
             }
             Err(error) => cx.log_refused("keeping shared settings", &error),
         }
+        Self::read_what_was_kept_since(view, cx);
         if view.shared().failed == Some(Failed::FilesCannotShare) {
             Self::stand(view, Watched::WhichFilesRuns, cx);
         }

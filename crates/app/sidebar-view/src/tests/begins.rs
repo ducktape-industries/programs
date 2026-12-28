@@ -4,7 +4,7 @@ use std::cell::RefCell;
 
 use conversations::{Conversations, Query, Reply};
 use view::host::Error;
-use view::methods::{HostSession, Session, WatchSlotWindows};
+use view::methods::{HostSession, Session, StoreChanges, WatchSlotWindows};
 
 use super::phone::tap;
 use super::*;
@@ -179,6 +179,22 @@ fn a_window_that_does_not_begin_desk_leaves_its_room_for_the_one_that_does() {
     let first = Opened::on(cx, false);
     let holds_room = first.cx.find("desk-reading").is_some();
     assert!(holds_room, "{:?}", first.cx.texts());
+}
+
+#[test]
+fn what_a_desk_begins_with_shows_in_the_window_beside_as_the_device_keeps_it() {
+    let seats = seated_in(&["founders"]);
+    let cx = TestAppContext::new();
+    network(&cx, &seats);
+    let panes = [(1, "chat", "general"), (2, "programs", "a")];
+    let mut beside = Opened::in_window(cx, false, windows(2, 1, &panes));
+    let first = beside.again(&seats, false);
+    assert_eq!(first.stands(&["founders"]), [true]);
+    assert_eq!(beside.stands(&["founders"]), [false]);
+    let told = beside.cx.host().stream::<StoreChanges>();
+    told.send("files-settings/values".to_owned());
+    beside.cx.run_until_parked();
+    assert_eq!(beside.stands(&["founders"]), [true]);
 }
 
 #[test]
