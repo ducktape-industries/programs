@@ -395,34 +395,25 @@ fn stored(
 
 fn cached(ctx: &QueryCtx, started: &Started) -> Result<Cached, Error> {
     let protected = forge::protected(ctx, &started.repo)?;
-    let head = protected.first().cloned().unwrap_or_default();
-    let line = |reference: &[u8], writes: bool| Cached {
-        branch: String::from_utf8_lossy(reference).into_owned(),
-        writes,
-    };
     let target = started
         .target
         .as_ref()
         .map(|target| format!("refs/heads/{}", target.branch).into_bytes());
-    Ok(match &started.event {
-        Event::Merge { .. } => {
-            let into = target.unwrap_or(head);
-            line(&into, protected.contains(&into))
-        }
-        Event::Opened { .. } | Event::Updated { .. } => line(&target.unwrap_or(head), false),
-        Event::Push { reference } => match protected.contains(reference) {
-            true => line(reference, true),
-            false => line(&head, false),
-        },
+    let (branch, is_the_branchs_own) = match &started.event {
+        Event::Merge { .. } => (target, true),
+        Event::Opened { .. } | Event::Updated { .. } => (target, false),
+        Event::Push { reference } => (Some(reference.clone()), true),
         Event::Dispatch { .. } | Event::Trigger => {
-            let holder = protected
-                .iter()
-                .find(|branch| forge::holds(ctx, &started.repo, &started.commit, branch));
-            match holder {
-                Some(branch) => line(branch, true),
-                None => line(&head, false),
-            }
+            let holds =
+                |branch: &&Vec<u8>| forge::holds(ctx, &started.repo, &started.commit, branch);
+            (protected.iter().find(holds).cloned(), true)
         }
+    };
+    let head = protected.first().cloned().unwrap_or_default();
+    let written = branch.filter(|branch| protected.contains(branch));
+    Ok(Cached {
+        writes: is_the_branchs_own && written.is_some(),
+        branch: String::from_utf8_lossy(&written.unwrap_or(head)).into_owned(),
     })
 }
 

@@ -1,22 +1,25 @@
-# The crates' tests hold every merge: forge's merge line runs them once on each change's squash, a required status,
-# and that squash is the commit main then holds. rustfmt and clippy are one job of lint.toml's, which runs on a
-# change's heads too. The tests job runs every test of every workspace crate, each test program as soon as it is
-# built and eight at once (the rust toolchain's `beside`): cargo builds them all first and runs them one after
-# another. The first to fail stops the build, since a red change holds itself and every change tested behind it for
-# as long as it takes to say so: the reds built by then are named together, and one in a crate built later is named
-# the next time. The longest single test bounds what is left, so split one that loops over cases into a test a
-# case. Among them founding's hold the committed interfaces/ to what the programs build, and view-wire's golden holds
-# every sample the wire wrote before this landing to read the same after it. The commit the squash stands on writes
-# them first, and only where the change's wire is made of something else than its own (tools/made-of.py): most landings
-# leave the wire alone, and building another for one would compare it with itself. That commit is main, or the squash
-# tested ahead, which has answered for its own wire by the time this one lands. Every change behind a landing waits for
-# this job, so a build no test needs is not here: it follows a push to main, where one run answers for every landing
-# since the last (reproducible.toml, guide.toml, vendored.toml). A push to main or to a change runs nothing here: a job
-# runs, and holds a merge, only while the repository requires its status, so a new job is required once the merge that
-# adds it is on main: required earlier, it puts out of the line every change staged without it. A job that builds runs
-# cargo through the rust toolchain's target-used and ends with its sweep, so its cache line keeps only the units its
-# build used, each with the session its next build takes up. It asks for a slot labelled `merge`, which only the
-# network's fastest machines carry (docs/development.md).
+# The crates' tests hold every merge: forge's merge line runs them once on each change's squash, a required
+# status, and that squash is the commit main then holds. rustfmt and clippy are one job of lint.toml's, which runs
+# on a change's heads too. The tests job runs every test of every workspace crate, each test program as soon as it
+# is built and eight at once (the rust toolchain's `beside`): cargo builds them all first and runs them one after
+# another. The first to fail stops the build, since a red change holds itself and every change tested behind it
+# for as long as it takes to say so: the reds built by then are named together, and one in a crate built later is
+# named the next time. The longest single test bounds what is left, so split one that loops over cases into a test
+# a case. Among them founding's hold the committed interfaces/ to what the programs build, and view-wire's golden
+# holds every sample the wire wrote before this landing to read the same after it. The commit the squash stands on
+# writes them first, and only where the change's wire is made of something else than its own (tools/made-of.py):
+# most landings leave the wire alone, and building another for one would compare it with itself. All else waits
+# for that build, it runs once, and it writes the same bytes however it is compiled, so it is compiled
+# unoptimized, and in a folder of its own: in one with this commit's, two commits' crates would be told apart by
+# no more than when their files were written. That commit is main, or the squash tested ahead, which has answered
+# for its own wire by the time this one lands. Every change behind a landing waits for this job, so a build no
+# test needs is not here: it follows a push to main, where one run answers for every landing since the last
+# (reproducible.toml, guide.toml, vendored.toml). A push to main or to a change runs nothing here: a job runs, and
+# holds a merge, only while the repository requires its status, so a new job is required once the merge that adds
+# it is on main: required earlier, it puts out of the line every change staged without it. A job that builds runs
+# cargo through the rust toolchain's target-used and ends with its sweep, so its cache line keeps only the units
+# its build used, each with the session its next build takes up. It asks for a slot labelled `merge`, which only
+# the network's fastest machines carry (docs/development.md).
 name = "gates"
 
 [on]
@@ -29,7 +32,7 @@ steps = ["""
 wrote=$(mktemp -d)
 before=$(mktemp -d)
 git archive HEAD^ | tar -x -C "$before"
-python3 tools/made-of.py view-wire "$before" || (cd "$before" && WIRE_GOLDEN_OUT="$wrote" target-used cargo test --locked --target-dir "$CARGO_TARGET_DIR/before" -p view-wire --test golden)
+python3 tools/made-of.py view-wire "$before" || (cd "$before" && WIRE_GOLDEN_OUT="$wrote" cargo test --locked --target-dir "$before/target" --config profile.dev.build-override.opt-level=0 --config 'profile.dev.package."*".opt-level=0' --config profile.dev.package.program.opt-level=0 --config profile.dev.package.view-wire.opt-level=0 -p view-wire --test golden)
 WIRE_GOLDEN_BASE="$wrote" target-used beside 8 cargo test --workspace --locked --no-fail-fast
 target-used sweep
 """]

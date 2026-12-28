@@ -573,10 +573,14 @@ impl World {
 
 impl World {
     pub fn open(&self, branch: &str) {
+        self.open_into(branch, "main");
+    }
+
+    pub fn open_into(&self, branch: &str, into: &str) {
         self.forge(&forge::Op::ChangeOpen {
             repo: REPO.into(),
             from: Revision::Ref(format!("refs/heads/{branch}").into_bytes()),
-            into: MAIN.to_vec(),
+            into: format!("refs/heads/{into}").into_bytes(),
             title: "Topic".into(),
             body: String::new(),
             reviewers: Vec::new(),

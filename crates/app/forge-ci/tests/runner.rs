@@ -391,6 +391,23 @@ fn a_change_checks_out_its_target_down_to_their_merge_base_and_only_reads_its_ca
 }
 
 #[test]
+fn a_change_into_a_branch_no_run_writes_the_cache_of_reads_the_heads() {
+    let mut world = World::new();
+    let on_change = NIGHTLY_ON_MACHINE.replace("push = [\"main\"]", "change = [\"opened\"]");
+    let base = world.commit(&[], &[]);
+    let topic = world.commit(&[base], &[("ci.toml", &on_change)]);
+    world.push(None, base, "main");
+    world.push(None, base, "whole-screen");
+    world.push(None, topic, "topic");
+
+    world.open_into("topic", "whole-screen");
+
+    let offer = world.offer("build");
+    assert_eq!(offer.cache.line, format!("{REPO}/ci/build refs/heads/main"));
+    assert!(!offer.cache.writes);
+}
+
+#[test]
 fn a_forge_input_places_a_repositorys_commit_read_as_the_run_starts() {
     let mut world = World::new();
     let tools = "inputs = [{path = 'tools', forge = {repo = 'project', rev = 'main'}}]";

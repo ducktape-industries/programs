@@ -319,7 +319,8 @@ jobs it needs left is at `needs/<job>/<path>`. Its log is kept under `/home/<for
 
 A job's cache line is `<repo>/<file>/<job> <branch>`. A push to a protected branch (or the
 repository's head), a dispatch or trigger of a commit one holds, and a merge line's squash into one
-write that branch's line. Any other check only reads its target's line, or the head's.
+write that branch's line. Any other check only reads: its target's line, or the head's where its target is
+no protected branch, whose line nobody writes, so a change made on top of another starts from what main built.
 
 ## What checks leave
 
