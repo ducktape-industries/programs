@@ -45,10 +45,13 @@ impl Row {
             .map(|target| say!(write_to_target_signed_as, target));
         let optional = beyond(&self.optional, whole.optional).map(if_allowed);
         let asks: Vec<String> = grants.chain(targets).chain(optional).collect();
-        match asks.is_empty() && !self.lacks.is_empty() {
+        let asks = match asks.is_empty() && !self.lacks.is_empty() {
             true => vec![say!(run_there).to_owned()],
             false => asks,
-        }
+        };
+        let undecided =
+            (self.undecided.iter()).map(|_| say!(work_for_computers_owner_and).to_owned());
+        asks.into_iter().chain(undecided).collect()
     }
 }
 
@@ -142,10 +145,12 @@ pub fn section<V: 'static>(
     );
     let asks = hosted.asks.iter().map(|grant| asks_to(*grant).to_owned());
     let optional = hosted.optional.iter().map(|grant| if_allowed(*grant));
+    let undecided =
+        (hosted.undecided && !shown.running).then(|| say!(work_for_computers_owner_and).to_owned());
     let section = design::section(theme)
         .child(head)
         .child(design::quiet(say!(part_of_this_app_runs), theme))
-        .children(asks.chain(optional).map(|words| asked(words, ladder)));
+        .children((asks.chain(optional).chain(undecided)).map(|words| asked(words, ladder)));
     if !shown.running {
         let later = match never_run(hosted) {
             None => say!(once_title_runs_here_you, title = shown.title),

@@ -122,6 +122,7 @@ fn a_row_offers_what_was_missing_only_once_it_is_completed() {
             Some(kept.clone()),
             Some(Vec::new()),
         ),
+        undecided: None,
         kept: Some(kept),
         optional: Vec::new(),
     };
@@ -142,6 +143,7 @@ fn a_row_says_in_plain_words_only_what_its_code_newly_asks() {
             kept,
             optional: Vec::new(),
             lacks,
+            undecided: None,
         };
         row.asks()
     };
@@ -202,6 +204,7 @@ fn a_reader_s_votes_are_in_once_every_row_that_is_missing_has_all_of_them() {
         kept: None,
         optional: Vec::new(),
         lacks: lacks.to_vec(),
+        undecided: None,
     };
     let mine = [vec![1; 32], vec![2; 32]];
     let stand = |voices: &[Vec<u8>], cast: [&[u8]; 2]| {
@@ -220,6 +223,7 @@ fn hosted(asks: Vec<Capability>, optional: Vec<Capability>) -> Hosted {
     Hosted {
         asks,
         optional,
+        undecided: false,
         allowed: true,
         runs_on: Vec::new(),
         more: false,
@@ -251,6 +255,7 @@ fn a_view_votes_for_a_row_only_where_it_can_name_all_the_row_gains() {
         };
         Row {
             lacks: lacking(MODEL, stated, Some(kept.clone()), Some(Vec::new())),
+            undecided: None,
             kept: Some(kept),
             optional: Vec::new(),
         }
@@ -262,4 +267,33 @@ fn a_view_votes_for_a_row_only_where_it_can_name_all_the_row_gains() {
     let held_already = gains(vec![Submit, later]);
     assert_eq!(held_already.votes(), held_already.lacks);
     assert_eq!(held_already.unnamed(), None);
+}
+
+#[test]
+fn a_row_the_vote_has_yet_to_decide_of_lacks_nothing_and_says_what_a_vote_brings() {
+    let starts = Op::ForOwners {
+        program: MODEL.into(),
+        starts: Some(true),
+    };
+    let decided = Row {
+        kept: Some(row(vec![Http, Lane, Submit], &["identity"])),
+        optional: Vec::new(),
+        lacks: Vec::new(),
+        undecided: None,
+    };
+    let undecided = Row {
+        undecided: Some(starts.clone()),
+        ..decided.clone()
+    };
+    assert!(decided.votes().is_empty());
+    assert!(decided.asks().is_empty());
+    assert_eq!(undecided.votes(), std::slice::from_ref(&starts));
+    assert_eq!(undecided.asks(), [say!(work_for_computers_owner_and)]);
+    assert_eq!(undecided.completed(), decided);
+    let waits = [valset_contract::Waiting {
+        motion: motion(&starts).into(),
+        voters: vec![vec![1; 32]],
+    }];
+    let standing = undecided.standing(&[vec![1; 32]], &waits);
+    assert_eq!((standing.cast, standing.mine_are_in), (1, true));
 }

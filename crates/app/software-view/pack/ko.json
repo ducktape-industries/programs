@@ -423,6 +423,10 @@
     "It was not updated, and runs as it did before.",
     "업데이트되지 않았고 전과 같이 돕니다."
   ],
+  "it_works_on_computer_once": [
+    "It works on a computer once its owner switches it on. A vote can also have it start by itself on each computer added from now on, for its owner and all their agents. What runs on the computers already here stays as it is.",
+    "컴퓨터의 소유자가 켜면 그 컴퓨터에서 작동합니다. 투표로 정하면 앞으로 추가하는 컴퓨터마다 저절로 켜져 그 소유자와 소유자의 모든 에이전트에게 답하게도 할 수 있습니다. 이미 있는 컴퓨터에서 도는 것은 그대로입니다."
+  ],
   "its_code_could_not_be": [
     "its code could not be checked",
     "코드를 확인할 수 없었습니다"
@@ -538,10 +542,6 @@
   "new_code": [
     "the new code",
     "새 코드"
-  ],
-  "new_code_does_more_on_node": [
-    "Part of an app runs on a node, one of the computers that hold this network. The new code does more there. Whoever approves the vote allows it too:",
-    "앱의 일부는 이 네트워크를 이루는 컴퓨터, 곧 노드에서 돕니다. 새 코드는 거기서 더 많은 일을 합니다. 투표에 찬성하면 다음도 함께 허용합니다:"
   ],
   "new_code_does_not_fit": [
     "The new code does not fit what runs here, so this app stays on the code it runs.",
@@ -711,6 +711,10 @@
     "Old Apps page",
     "예전 ‘앱’ 화면"
   ],
+  "on_computers_people_add": [
+    "On computers people add",
+    "사람들이 추가하는 컴퓨터에서"
+  ],
   "once_network_is_ready_for": [
     "once the network is ready for it",
     "네트워크가 준비되면"
@@ -858,6 +862,10 @@
   "start_vote_for_several_apps": [
     "Start a vote for {several, number} apps",
     "앱 {several, number}개 투표 시작"
+  ],
+  "start_vote_for_this": [
+    "Start a vote for this",
+    "이 내용으로 투표 시작"
   ],
   "start_vote_to_add_titles": [
     "Start a vote to add {titles}",
@@ -1078,6 +1086,10 @@
   "title_runs_already_and_needs": [
     "{title} runs already, and needs this to do its work.",
     "{title, particle, 은/는} 이미 돌고 있고, 일하려면 이것이 필요합니다."
+  ],
+  "title_runs_already_and_works": [
+    "{title} runs already, and works without this.",
+    "{title, particle, 은/는} 이미 돌고 있고, 이것 없이도 작동합니다."
   ],
   "titles_whose_own_settings_change": [
     "{titles}, whose own settings change too: whoever holds the name does that.",
@@ -1334,6 +1346,10 @@
   "whoever_approves_reads_this_left": [
     "Whoever approves reads this. Left empty, each release speaks for itself.",
     "찬성하는 사람이 읽는 글입니다. 비워 두면 각 릴리스의 설명이 그대로 보입니다."
+  ],
+  "whoever_approves_vote_allows_this": [
+    "Part of an app runs on a node, one of the computers that hold this network. Whoever approves the vote allows this there too:",
+    "앱의 일부는 이 네트워크를 이루는 컴퓨터, 곧 노드에서 돕니다. 투표에 찬성하면 거기서 다음도 함께 허용합니다:"
   ],
   "whoever_this_network_tells_of": [
     "Whoever this network tells of its updates has it brought here, or the validators' vote does.",

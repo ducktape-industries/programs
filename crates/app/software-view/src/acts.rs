@@ -321,14 +321,17 @@ impl Software {
 
     pub(crate) fn allow(&mut self, cx: &mut Context<Self>) {
         let Some((app, row)) = self.app().and_then(|app| {
-            let row = self.lacks(&app)?.clone();
+            let row = self.unvoted(&app)?.clone();
             Some((app, row))
         }) else {
             return;
         };
         let title = self.shelf.as_ref().map(|shelf| shelf.title(&app));
         let title = title.unwrap_or(&app);
-        let says = say!(title_runs_already_and_needs, title);
+        let says = match row.lacks.is_empty() {
+            true => say!(title_runs_already_and_works, title),
+            false => say!(title_runs_already_and_needs, title),
+        };
         let update = Update {
             powers: [(app, row.votes())].into(),
             ..Update::default()

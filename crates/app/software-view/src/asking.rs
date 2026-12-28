@@ -69,7 +69,7 @@ pub async fn update(host: &Host, pack: &Pack, checked: &Checked) -> Result<Updat
     }
     let mut codes = pack.new_codes(&checked.apps);
     codes.retain(|(app, _)| update.programs.contains_key(app));
-    for (app, row) in nodes::lacking(host, codes).await? {
+    for (app, row) in nodes::unvoted(host, codes).await? {
         let shown = checked.allows.get(&app).map(hosting_view::Row::asks);
         let shown = shown.unwrap_or_default();
         let was_shown = row.asks().iter().all(|asked| shown.contains(asked));

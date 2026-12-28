@@ -469,8 +469,12 @@ impl Software {
         Some(&self.shelf.as_ref()?.pack)
     }
 
-    fn lacks(&self, app: &str) -> Option<&Row> {
-        self.nodes.ready()?.lacks.get(app)
+    fn unvoted(&self, app: &str) -> Option<&Row> {
+        self.nodes.ready()?.unvoted.get(app)
+    }
+
+    fn is_allowed(&self, app: &str) -> bool {
+        self.unvoted(app).is_none_or(|row| row.lacks.is_empty())
     }
 
     fn checked_for(&self, place: &Place) -> Option<&Checked> {
@@ -499,7 +503,7 @@ impl Software {
         let is_new = shelf.is_update(app) || shelf.changes_otherwise(app);
         match (is_new, shelf.runs(app), is_view) {
             (true, ..) => Group::Updates,
-            (false, true, _) if self.lacks(app).is_some() => Group::NotAllowed,
+            (false, true, _) if !self.is_allowed(app) => Group::NotAllowed,
             (false, true, _) => Group::Running,
             (false, false, false) => Group::ToAdd,
             (false, false, true) => Group::Views,

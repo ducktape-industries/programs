@@ -163,7 +163,7 @@ fn in_a_vote(on: On, app: &str) -> Option<Div> {
 
 pub fn allows(on: On, asks: &BTreeMap<String, Row>) -> Div {
     let (ladder, theme) = (on.ladder, on.theme);
-    let lead = say!(new_code_does_more_on_node);
+    let lead = say!(whoever_approves_vote_allows_this);
     let each = asks.iter().map(|(app, row)| {
         let asks = div().flex().flex_col().children(row.asks());
         let asks = asks.children(row.unnamed());

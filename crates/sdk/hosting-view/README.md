@@ -9,7 +9,7 @@ The part of an app that runs on a node, for a view that offers it, as Software d
   founding seeds a row for every program it offers; a network founded before the code stated it has
   no row, or one that lacks something. The section shows the row as it is once completed, and where
   there is no row yet offers no node to run it on. What is missing, and the votes that add it, are the
-  view's to show from `lacks`, and `Row::standing` says how those votes stand: how many are in, and
+  view's to show from `unvoted`, and `Row::standing` says how those votes stand: how many are in, and
   whether the reader's are. A program with neither a row nor a statement has no part on a node, and
   `read` answers `None`;
 - the nodes it runs on (`SlotsOf`), and for each node the reader owns (`NodesOf`) whether it runs
@@ -63,9 +63,11 @@ The section says so over the button, as connect-view does. Where the computer it
 grant, which no op changes, there is no button: the section says what the computer told of why, or, where
 it told nothing, what to add to its `halo-node.toml`.
 
-`lacks` answers the row of a program whose code asks for more on a node than this network allows it
-there, and nothing where none is missing: `Row::asks` says what is missing in plain words, and
-`Row::lacks` holds the votes that add it, halo `ChangeGrants` and `ChangeOptional`, each only where
+`unvoted` answers the row of a program of whose code the vote has yet to say something, and nothing where
+it said all: `Row::asks` says what that is in plain words. `Row::undecided` holds the vote that has it work for
+owners and start by itself on the computers people add (halo `ForOwners`), where its code states a switch and
+the network has not ruled; its work never waits on that one. `Row::lacks` is what it does wait on, and holds the
+votes that add it, halo `ChangeGrants` and `ChangeOptional`, each only where
 halo's row lacks something the code states, and naming what is missing alone: what another vote adds
 to the row meanwhile stays. A halo older than those two is sent `Grants` and `Optional` instead, the
 row whole as it then stands, since a vote passes whatever it carries and halo refuses what it cannot
@@ -78,7 +80,7 @@ halo older than `Optional` keeps no such grants, so none is missing there. softw
 parts of the vote that brings the code, and asks the same of the code that runs already, since no Set
 completes a row. `vote` sends one and `allow` several, beside the motions the
 page read (`Waits`, vote-view): one that waits there is joined, any other opened. `Row::votes` is what
-a view may send of them: all, or none
+a view may send of both: all, or none
 where one grant among them is unknown to the build, for which `Row::unnamed` gives the words. A view
 that shows what a running program's grants let a person do reads `row` (what halo keeps, and what
 the code states and halo lacks) and

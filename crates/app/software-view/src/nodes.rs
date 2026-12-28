@@ -1,5 +1,5 @@
-//! What the apps that run do on a node: which run on none, and what the code of each asks for there
-//! that this network does not allow it yet (README).
+//! What the apps that run do on a node: which run on none, and what the vote has yet to say of the
+//! code of each there (README).
 use std::collections::BTreeMap;
 
 use futures::future::try_join_all;
@@ -9,7 +9,7 @@ use view::prelude::*;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Nodes {
     pub on_no_node: Vec<String>,
-    pub lacks: BTreeMap<String, Row>,
+    pub unvoted: BTreeMap<String, Row>,
 }
 
 pub async fn read(host: Host) -> Result<Nodes, Error> {
@@ -20,7 +20,7 @@ pub async fn read(host: Host) -> Result<Nodes, Error> {
         .collect();
     Ok(Nodes {
         on_no_node: on_no_node(&host, &runs).await?,
-        lacks: lacking(&host, runs).await?,
+        unvoted: unvoted(&host, runs).await?,
     })
 }
 
@@ -50,13 +50,13 @@ async fn on_no_node(host: &Host, live: &[(String, String)]) -> Result<Vec<String
     Ok(try_join_all(slots).await?.into_iter().flatten().collect())
 }
 
-pub async fn lacking(
+pub async fn unvoted(
     host: &Host,
     codes: Vec<(String, String)>,
 ) -> Result<BTreeMap<String, Row>, Error> {
     let each = codes
         .iter()
-        .map(|(program, code)| hosting_view::lacks(host, program, code));
+        .map(|(program, code)| hosting_view::unvoted(host, program, code));
     let rows = try_join_all(each).await?;
     let programs = codes.into_iter().map(|(program, _)| program);
     Ok(programs

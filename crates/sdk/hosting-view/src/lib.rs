@@ -34,6 +34,8 @@ pub use ui::{Shown, asked, section, short};
 pub struct Hosted {
     pub asks: Vec<Capability>,
     pub optional: Vec<Capability>,
+    /// Whether the vote has yet to say if it starts by itself on the computers people add.
+    pub undecided: bool,
     pub allowed: bool,
     pub runs_on: Vec<Vec<u8>>,
     pub more: bool,
@@ -72,7 +74,10 @@ impl Press {
 pub struct Row {
     pub kept: Option<Grants>,
     pub optional: Vec<Capability>,
+    /// What its code does not do its work without.
     pub lacks: Vec<halo_contract::Op>,
+    /// What the vote has not said of it on the computers people add: it works without that word.
+    pub undecided: Option<halo_contract::Op>,
 }
 
 impl Row {
@@ -84,13 +89,18 @@ impl Row {
     pub fn votes(&self) -> Vec<halo_contract::Op> {
         match self.unnamed() {
             Some(_) => Vec::new(),
-            None => self.lacks.clone(),
+            None => self.unvoted().cloned().collect(),
         }
+    }
+
+    fn unvoted(&self) -> impl Iterator<Item = &halo_contract::Op> {
+        self.lacks.iter().chain(&self.undecided)
     }
 
     pub fn completed(&self) -> Row {
         let mut whole = Row {
             lacks: Vec::new(),
+            undecided: None,
             ..self.clone()
         };
         for op in &self.lacks {
@@ -158,6 +168,7 @@ pub async fn read(
     Ok(Some(Hosted {
         asks,
         optional: whole.optional,
+        undecided: row.undecided.is_some(),
         allowed: row.kept.is_some(),
         runs_on: slots.into_iter().map(|slot| slot.node).collect(),
         more: next.is_some(),
@@ -250,13 +261,14 @@ async fn statement(host: &Host, code: &str) -> Result<Option<Stated>, Error> {
     Ok(Some(requires::read(&section)?))
 }
 
-pub async fn lacks(host: &Host, program: &str, code: &str) -> Result<Option<Row>, Error> {
+pub async fn unvoted(host: &Host, program: &str, code: &str) -> Result<Option<Row>, Error> {
     let stated = statement(host, code).await?;
     let Some(stated) = stated.filter(|stated| stated.halo.is_some()) else {
         return Ok(None);
     };
     let row = beside(host, program, stated).await?;
-    Ok((!row.lacks.is_empty()).then_some(row))
+    let is_left = row.unvoted().next().is_some();
+    Ok(is_left.then_some(row))
 }
 
 pub async fn row(host: &Host, program: &str, code: &str) -> Result<Row, Error> {
@@ -270,20 +282,22 @@ async fn beside(host: &Host, program: &str, stated: Stated) -> Result<Row, Error
     };
     let kept = host.query(kept).await?;
     let optional = optional(host, program).await?;
-    let lacks = match stated.halo {
+    let (lacks, undecided) = match stated.halo {
         Some(needs) => {
             let has_switch = stated.on_a_computer.is_some_and(|does| does.has_switch);
-            let unsaid = unsaid_of_owners(program, has_switch, of_owners(host, program).await?);
-            let mut lacks = lacking(program, needs, kept.clone(), optional.clone());
-            lacks.extend(unsaid);
-            lacks
+            let ruled = of_owners(host, program).await?;
+            (
+                lacking(program, needs, kept.clone(), optional.clone()),
+                unsaid_of_owners(program, has_switch, ruled),
+            )
         }
-        None => Vec::new(),
+        None => (Vec::new(), None),
     };
     let row = Row {
         kept,
         optional: optional.unwrap_or_default(),
         lacks,
+        undecided,
     };
     Ok(row.read_by_halo(host).await)
 }

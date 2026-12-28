@@ -11,7 +11,7 @@ use crosspond::Crosspond;
 use halo::{Capability, Contract as Halo, Grants};
 use node_wire::{CatalogPage, Offered, PackPage, Packed, tells};
 use program::answers;
-use program::requires::{self, Stated, StatedEveryLink, StatedHalo};
+use program::requires::{self, Stated, StatedEveryLink, StatedHalo, StatedOnAComputer};
 use program::schema::{CALLS_SECTION, Callee, Calls, Table, table};
 use program::since;
 use programs::{Change, Holder, NOTICE, Op, PageResponse, Pending, Programs, Step};
@@ -207,6 +207,7 @@ fn section(
     rules: u64,
     takes_connections: &[u8],
     does: &[Capability],
+    switched: &[u8],
 ) -> Option<Vec<u8>> {
     let runs_the_old = code_asked == code(LIVE);
     if name == since::SECTION {
@@ -221,12 +222,18 @@ fn section(
         let takes_on = code_asked == code(TAKES_ON_A_ROLE);
         let mut takes = takes_connections.iter();
         let takes = takes.any(|byte| code_asked == code(*byte));
+        let has_switch = switched.iter().any(|byte| code_asked == code(*byte));
         return Some(requires::write(&Stated {
             programs: needy.then(|| RANK.to_owned()).into_iter().collect(),
             halo: takes.then(|| StatedHalo {
                 grants: does.to_vec(),
                 targets: Vec::new(),
                 optional: Vec::new(),
+            }),
+            on_a_computer: has_switch.then(|| StatedOnAComputer {
+                title: "Files".to_owned(),
+                says: "Opens files there.".to_owned(),
+                has_switch,
             }),
             fills: takes_on.then(|| NEW_ROLE.to_owned()).into_iter().collect(),
             every_link: (code_asked == code(TAKES_EVERY_LINK))
@@ -289,6 +296,7 @@ fn receipt(program: &str, nested: Vec<Receipt>) -> Receipt {
 }
 
 type Rows = Vec<(&'static str, Grants)>;
+type ForOwners = Option<Vec<(String, bool)>>;
 
 struct Network {
     account: Option<u64>,
@@ -320,6 +328,10 @@ struct Network {
     touch: bool,
     takes_connections: Vec<u8>,
     does: Vec<Capability>,
+    /// The codes that state a switch on each computer.
+    switched: Vec<u8>,
+    /// What the vote says of each program on the computers people add; none from a halo before that.
+    for_owners: ForOwners,
     /// Whether what its host puts is held at once; a put stays open otherwise.
     holds_at_once: bool,
     rows: Rows,
@@ -395,6 +407,8 @@ impl Default for Network {
             touch: false,
             takes_connections: Vec::new(),
             does: vec![Capability::Submit, Capability::Lane],
+            switched: Vec::new(),
+            for_owners: None,
             holds_at_once: true,
             rows: Vec::new(),
             releases: None,
@@ -424,6 +438,7 @@ struct Chain {
     fills: Vec<(&'static str, &'static str)>,
     serves: Serves,
     rows: Rows,
+    for_owners: ForOwners,
     releases: Option<Releases>,
     /// What of the frame sent last the reader sent as themselves.
     sent: Vec<Receipt>,
@@ -572,6 +587,12 @@ impl Chain {
     }
 
     fn allows(&mut self, op: halo::Op) {
+        if let halo::Op::ForOwners { program, starts } = op {
+            let ruled = self.for_owners.as_mut().expect("a halo that reads it");
+            ruled.retain(|(id, _)| *id != program);
+            ruled.extend(starts.map(|starts| (program, starts)));
+            return;
+        }
         let row = |program: &str| self.row(program).expect("a row the test gave");
         let (program, whole) = match op {
             halo::Op::Grants {
@@ -978,16 +999,28 @@ fn on_someones_node(program: &str) -> halo::Placement {
     }
 }
 
+fn unread_by_halo() -> Error {
+    Error::new(abi::reason::INVALID_INPUT, "halo: Query did not decode")
+}
+
 fn halo_answers(
     cx: &TestAppContext,
     chain: Held,
     takes_connections: Vec<u8>,
     does: Vec<Capability>,
+    switched: Vec<u8>,
 ) {
     let rules = chain.borrow().protocol;
     cx.host().handle::<BlobSection>(move |ask| {
         Ok(Some(Sectioned {
-            section: section(&ask.id, &ask.name, rules, &takes_connections, &does),
+            section: section(
+                &ask.id,
+                &ask.name,
+                rules,
+                &takes_connections,
+                &does,
+                &switched,
+            ),
         }))
     });
     cx.host().handle::<ProgramDescribe>(|(program, op)| {
@@ -1013,10 +1046,13 @@ fn halo_answers(
                 nodes: Vec::new(),
                 next: None,
             },
-            halo::Query::Optional { .. } | halo::Query::ForOwners { .. } => {
-                let why = "halo: Query did not decode";
-                return Err(Error::new(abi::reason::INVALID_INPUT, why));
+            halo::Query::ForOwners { program } => {
+                let chain = chain.borrow();
+                let ruled = chain.for_owners.as_ref().ok_or_else(unread_by_halo)?;
+                let ruled = ruled.iter().find(|(id, _)| *id == program);
+                halo::Reply::ForOwners(ruled.map(|(_, starts)| *starts))
             }
+            halo::Query::Optional { .. } => return Err(unread_by_halo()),
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -1086,6 +1122,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
         fills: network.fills,
         serves: network.serves,
         rows: network.rows,
+        for_owners: network.for_owners,
         releases: network.releases,
         sent: Vec::new(),
     };
@@ -1108,7 +1145,13 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
     if network.holds_at_once {
         cx.host().ends::<OpPut>(holds);
     }
-    halo_answers(&cx, chain.clone(), network.takes_connections, network.does);
+    halo_answers(
+        &cx,
+        chain.clone(),
+        network.takes_connections,
+        network.does,
+        network.switched,
+    );
     release_answers(&cx, chain.clone());
     takes_submits(&cx, &chain);
     (network.otherwise)(&cx);

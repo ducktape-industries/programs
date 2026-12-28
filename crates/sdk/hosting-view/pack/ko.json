@@ -59,6 +59,10 @@
     "Stop running it on your node",
     "내 노드에서 그만 실행"
   ],
+  "work_for_computers_owner_and": [
+    "Work for a computer's owner and all their agents, and start by itself on each computer added from now on",
+    "컴퓨터의 소유자와 그 모든 에이전트에게 답하고, 앞으로 추가하는 컴퓨터마다 저절로 켜지기"
+  ],
   "write_to_target_signed_as": [
     "Write to {target}, signed as that node",
     "{target}에 쓰기, 그 노드의 이름으로 서명"

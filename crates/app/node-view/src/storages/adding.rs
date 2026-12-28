@@ -200,8 +200,8 @@ async fn placed(host: &Host, making: &Making, node: &Mine, code: &str) -> Result
     if placed.is_some() {
         return Ok(());
     }
-    let lacks = hosting_view::lacks(host, program, code).await;
-    if let Some(row) = lacks.map_err(said)? {
+    let unvoted = hosting_view::unvoted(host, program, code).await;
+    if let Some(row) = unvoted.map_err(said)? {
         let allowed = hosting_view::allow(host, &row.lacks, &making.waits).await;
         let counted = allowed.map_err(|undone| undone.why)?.pop();
         counted.map_or(Ok(()), |counted| Err(counted.message()))?;

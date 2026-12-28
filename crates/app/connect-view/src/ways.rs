@@ -338,6 +338,7 @@ mod tests {
         Part::Allowed(Hosted {
             asks: Vec::new(),
             optional: Vec::new(),
+            undecided: false,
             allowed: true,
             runs_on: Vec::new(),
             more: false,
@@ -634,6 +635,7 @@ mod tests {
             kept: None,
             optional: Vec::new(),
             lacks: lacks.iter().map(|op| (*op).clone()).collect(),
+            undecided: None,
         };
         assert!(is_barred_by_the_vote(&row(&[&optional, &grants])));
         assert!(!is_barred_by_the_vote(&row(&[&optional])));

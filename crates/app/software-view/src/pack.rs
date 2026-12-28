@@ -1017,7 +1017,7 @@ pub async fn check(host: &Host, pack: &Pack, asked: Asked, puts: Puts) -> Result
         over: pack.beside(&apps),
         judged_by: pack.rules,
         asked,
-        allows: nodes::lacking(host, pack.new_codes(&apps)).await?,
+        allows: nodes::unvoted(host, pack.new_codes(&apps)).await?,
         apps,
         later,
         unfit: judge.unfit,

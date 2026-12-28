@@ -129,8 +129,8 @@ pub(crate) async fn add(
     }
     let programs = apps.iter().filter(|(app, _)| !app.view);
     let codes = programs.map(|(app, _)| (app.id.clone(), app.code.clone()));
-    let lacks = nodes::lacking(&host, codes.collect()).await?;
-    let powers = lacks.into_iter().map(|(app, row)| (app, row.votes()));
+    let unvoted = nodes::unvoted(&host, codes.collect()).await?;
+    let powers = unvoted.into_iter().map(|(app, row)| (app, row.votes()));
     let powers: BTreeMap<_, _> = powers.filter(|(_, votes)| !votes.is_empty()).collect();
     let asks_nobody = is_the_readers(&adds) && powers.is_empty();
     if asks_nobody {

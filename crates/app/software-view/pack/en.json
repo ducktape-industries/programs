@@ -169,6 +169,7 @@
     "nothing_new_is_left_to": "Nothing new is left to start a vote for.",
     "nothing_offers_it_here_yet": "Nothing offers it here yet.",
     "old_apps_page": "Old Apps page",
+    "on_computers_people_add": "On computers people add",
     "once_network_is_ready_for": "once the network is ready for it",
     "one_this_apps_node_offers": "The one this app's node offers",
     "one_validator_tries_new_version": "One validator tries the new version first. The others follow once it runs.",
@@ -232,6 +233,7 @@
     "title_has_to_be_updated": "{title} has to be updated first.",
     "title_is_added_only_when": "{title} is added only when a network is founded: a new name has to name its owner.",
     "title_runs_already_and_needs": "{title} runs already, and needs this to do its work.",
+    "title_runs_already_and_works": "{title} runs already, and works without this.",
     "titles_whose_own_settings_change": "{titles}, whose own settings change too: whoever holds the name does that.",
     "to_add": "To add",
     "to_add_to_add": "{to_add, number} to add",
@@ -302,7 +304,7 @@
     "ask_who_who_voted_for": "Ask {who}, who voted for it, before you approve.",
     "bring_it_here": "Bring it here",
     "by_vote_anyone_here_can": "by a vote anyone here can start",
-    "new_code_does_more_on_node": "Part of an app runs on a node, one of the computers that hold this network. The new code does more there. Whoever approves the vote allows it too:",
+    "it_works_on_computer_once": "It works on a computer once its owner switches it on. A vote can also have it start by itself on each computer added from now on, for its owner and all their agents. What runs on the computers already here stays as it is.",
     "new_network_rules_they_cannot": "New network rules. They cannot be undone, so they are a vote of their own, under Core.",
     "newly_allowed_on_node": "Newly allowed on a node",
     "once_new_rules_begin_network": "Once the new rules begin, the network cannot go back. A computer still on an older version stops following it until it is updated.",
@@ -311,6 +313,7 @@
     "start_the_vote": "Start the vote",
     "start_vote_for_one": "Start a vote for {one}",
     "start_vote_for_several_apps": "Start a vote for {several, number} apps",
+    "start_vote_for_this": "Start a vote for this",
     "start_vote_to_add_titles": "Start a vote to add {titles}",
     "start_vote_to_allow_it": "Start a vote to allow it",
     "start_vote_to_begin_new": "Start a vote to begin the new rules",
@@ -344,6 +347,7 @@
     "who_adds_it": "Who adds it",
     "who_decides": "Who decides",
     "whoever_approves_reads_this_left": "Whoever approves reads this. Left empty, each release speaks for itself.",
+    "whoever_approves_vote_allows_this": "Part of an app runs on a node, one of the computers that hold this network. Whoever approves the vote allows this there too:",
     "why_it_cannot_be_undone": "Why it cannot be undone"
   }
 }

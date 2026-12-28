@@ -18,7 +18,10 @@ pub fn checked<'a>(on: On<'a>, app: &str) -> Option<&'a Checked> {
 
 fn waits(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
     let On { ladder, theme, .. } = on;
-    let row = on.view.lacks(app)?;
+    let row = on.view.unvoted(app)?;
+    if on.view.is_allowed(app) {
+        return None;
+    }
     let lead = say!(code_this_one_runs_now_asks);
     let asks = row.asks().into_iter();
     let waits = group()
@@ -45,6 +48,30 @@ fn waits(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
         .child(start)
         .children(went(on, &[Busy::Allowing]));
     Some(waits)
+}
+
+/// What the vote has yet to say of an app that works without that word.
+fn undecided(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
+    let row = on.view.unvoted(app)?;
+    if !on.view.is_allowed(app) {
+        return None;
+    }
+    let undecided = group()
+        .child(heading(say!(on_computers_people_add), on))
+        .child(design::quiet(say!(it_works_on_computer_once), on.theme));
+    let pack = &on.shelf.pack;
+    if let Some(vote) = pack.vote_allowing(row) {
+        return Some(undecided.child(vote::open(on, say!(in_vote), vote, pack.needed)));
+    }
+    let start = vote::start(
+        on,
+        ("apps-by-itself", say!(start_vote_for_this)),
+        Kind::Outline,
+        Busy::Allowing,
+        Software::allow,
+        cx,
+    );
+    Some(undecided.child(start).children(went(on, &[Busy::Allowing])))
 }
 
 fn on_a_node(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
@@ -118,6 +145,9 @@ fn groups(on: On, app: &str, cx: &mut Context<Software>) -> Vec<Div> {
     }
     if groups.is_empty() {
         groups.extend(settled(on, app));
+    }
+    if !is_asked_there {
+        groups.extend(undecided(on, app, cx));
     }
     groups
 }

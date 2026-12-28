@@ -22,6 +22,7 @@
     "it_can_run_any_command": "It can run any command on the computer it is on, so it is never opened to everyone from here.",
     "only_you_may_use_it": "Only you may use it there. The validators' vote opens it to everyone on this network.",
     "stop_running_it_on_your": "Stop running it on your node",
+    "work_for_computers_owner_and": "Work for a computer's owner and all their agents, and start by itself on each computer added from now on",
     "write_to_target_signed_as": "Write to {target}, signed as that node",
     "you_and_all_your_agents": "You and all your agents may use it there, and whoever you lend your computers to. The validators' vote opens it to everyone on this network.",
     "you_do_not_allow_it": "you do not allow it to {barred}. Switch it off and on again to allow that",

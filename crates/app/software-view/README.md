@@ -417,13 +417,19 @@ update, and goes as it does on the Nodes page.
 
 halo keeps what the network allows an app there, its grants row, which only the validators' vote changes.
 Changing the code leaves the row as it was, so code that needs more would land with that part of it not
-working. The page asks `hosting_view::lacks` what is missing for the code an app is added with, the code an
-update brings and the code that runs:
+working. The page asks `hosting_view::unvoted` what the vote has yet to say of the code an app is added with,
+the code an update brings and the code that runs:
 
 - for the first two it goes in the same vote, and the pane shows it above the button. It allows nothing
   the check did not show, so where halo's row lost something since, the app stands under "Not allowed yet"
   once it lands. valset leaves such a part out where the change it is for was left out;
 - a running app that lacks something stands under "Not allowed yet", with a vote of its own to allow it.
+
+An app may also work for whoever owns a computer (halo `ForOwners`). Until the vote says so, its owner switches
+it on there, for the accounts they name; from then on for all their agents, and it starts by itself on each
+computer that comes by an invite. An app does its work without that word (`Row::undecided`), so it is never held
+as not allowed for want of it: the vote that adds or updates the app carries it, said among what that vote
+allows, and a running app's pane offers a vote for it alone, under "On computers people add".
 
 Nobody can agree to what is not said to them, so where the code asks for a grant this page is too old to
 name, the page asks for none of that app's, and says so where the button would stand (`Row::votes`,
