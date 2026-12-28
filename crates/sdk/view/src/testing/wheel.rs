@@ -25,11 +25,13 @@ pub(crate) fn assert_boxes_leave_the_wheel(tree: &Node, styles: &Styles) {
         let [around @ .., boxed] = chain else {
             return false;
         };
+        if !(boxed.interactivity()).is_some_and(|hears| hears.occlude) {
+            return false;
+        }
         let floor = (0..chain.len()).rfind(|at| floats(&chain[..*at], chain[*at]));
         let is_in_the_flow =
             floor.is_none_or(|floor| around[floor..].iter().any(|node| scrolls(node)));
-        let occludes = boxed.interactivity().is_some_and(|hears| hears.occlude);
-        if occludes & is_in_the_flow {
+        if is_in_the_flow {
             let path = chain.iter().filter_map(|node| node.key());
             keep_it.push(path.collect::<Vec<_>>().join(" > "));
         }

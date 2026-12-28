@@ -496,13 +496,14 @@ impl FakeHost {
     }
 
     pub fn accept(&self, frame: &Frame, host: &crate::host::Host, tree: Option<&Node>) {
-        if let Some(icon) = tree.and_then(super::unbundled_icon) {
+        let new_tree = tree.filter(|_| moves_the_tree(frame));
+        if let Some(icon) = new_tree.and_then(super::unbundled_icon) {
             panic!(
                 "{icon}: the app bundles no such icon (gpui-kit's AllAssets), so it draws nothing"
             );
         }
         let mut state = self.0.borrow_mut();
-        if let Some(tree) = tree {
+        if let Some(tree) = new_tree {
             let mut held = std::mem::take(&mut state.pieces);
             state.pieces = super::pieces(tree)
                 .into_iter()
@@ -702,6 +703,11 @@ impl FakeHost {
         hooks.append(&mut state.after_frame);
         state.after_frame = hooks;
     }
+}
+
+/// Whether the tree the host shows is another one after this frame.
+pub(super) fn moves_the_tree(frame: &Frame) -> bool {
+    frame.root.is_some() | !frame.patches.is_empty()
 }
 
 /// What a subscription hears whose feed no test took.

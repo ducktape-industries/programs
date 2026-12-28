@@ -11,22 +11,25 @@ use std::collections::{HashMap, HashSet};
 /// nearest node that holds it by a name (`Moves::name`).
 type Followed = (Option<String>, Vec<ElementIdWire>);
 
-pub(crate) type EasedLooks = HashMap<Followed, StyleRefinement>;
+/// The lengths each node that eases asked for, by where it stands.
+pub(crate) type EasedLengths = HashMap<Followed, Lengths>;
+
+type Lengths = [(&'static str, Option<Length>); 20];
 
 #[derive(Default)]
 struct Eased {
-    looks: EasedLooks,
+    lengths: EasedLengths,
     names: HashMap<String, usize>,
 }
 
-pub(crate) fn eased_looks(root: Option<&Node>, styles: &Styles) -> EasedLooks {
+pub(crate) fn eased_lengths(root: Option<&Node>, styles: &Styles) -> EasedLengths {
     let mut eased = Eased::default();
     if let Some(root) = root {
         eased.gather(root, styles, &mut Vec::new(), None);
     }
-    let Eased { mut looks, names } = eased;
-    looks.retain(|(name, _), _| name.as_ref().is_none_or(|name| names[name] == 1));
-    looks
+    let Eased { mut lengths, names } = eased;
+    lengths.retain(|(name, _), _| name.as_ref().is_none_or(|name| names[name] == 1));
+    lengths
 }
 
 impl Eased {
@@ -51,10 +54,10 @@ impl Eased {
         let eases = motion.is_some_and(|motion| motion.change.is_some());
         let look = node.style().and_then(|id| styles.get(id));
         if let (true, true, Some(look)) = (is_named, eases, look) {
-            self.looks.insert((None, path.clone()), look.clone());
+            self.lengths.insert((None, path.clone()), lengths(look));
             if let Some((name, holds)) = held_by {
                 let by_name = (Some(name.to_owned()), path[holds..].to_vec());
-                self.looks.insert(by_name, look.clone());
+                self.lengths.insert(by_name, lengths(look));
             }
         }
         for child in node.children() {
@@ -66,13 +69,13 @@ impl Eased {
     }
 }
 
-pub(crate) fn assert_lengths_ease(was: &EasedLooks, now: &EasedLooks) {
+pub(crate) fn assert_lengths_ease(was: &EasedLengths, now: &EasedLengths) {
     for (node, to) in now {
         let Some(from) = was.get(node) else {
             continue;
         };
-        for ((name, from), (_, to)) in lengths(from).into_iter().zip(lengths(to)) {
-            let (Some(from), Some(to)) = (from, to) else {
+        for ((name, from), (_, to)) in from.iter().zip(to) {
+            let (Some(from), Some(to)) = (*from, *to) else {
                 continue;
             };
             assert!(
@@ -85,7 +88,7 @@ pub(crate) fn assert_lengths_ease(was: &EasedLooks, now: &EasedLooks) {
     }
 }
 
-fn lengths(look: &StyleRefinement) -> [(&'static str, Option<Length>); 20] {
+fn lengths(look: &StyleRefinement) -> Lengths {
     let definite = |length: Option<DefiniteLength>| length.map(Length::Definite);
     [
         ("top", look.inset.top),
@@ -415,7 +418,7 @@ mod tests {
                 ground.motion(crate::design::changes()).into_any_element()
             };
             let (tree, styles, _) = lower::<(), _>(|_| ground());
-            eased_looks(Some(&tree), &styles)
+            eased_lengths(Some(&tree), &styles)
         });
         assert_lengths_ease(&from, &to);
     }
@@ -453,7 +456,7 @@ mod tests {
                 div().id(place).children(cards).into_any_element()
             };
             let (tree, styles, _) = lower::<(), _>(|_| cards());
-            eased_looks(Some(&tree), &styles)
+            eased_lengths(Some(&tree), &styles)
         });
         assert_lengths_ease(&from, &to);
     }

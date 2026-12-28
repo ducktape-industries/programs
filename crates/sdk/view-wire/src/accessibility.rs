@@ -5,6 +5,7 @@
 use crate::aria::{HOST_ACTIONS, view_role};
 use crate::{Action, Aria, Interactivity, Node, TextNode};
 use gpui::Role;
+use std::collections::HashSet;
 
 /// A node assistive technology cannot name, place or reach.
 #[derive(Clone, Debug, PartialEq)]
@@ -162,13 +163,9 @@ fn walk(
         true => &mut own,
         false => claimed,
     };
-    let children = node.children();
-    for (index, child) in children.iter().enumerate() {
-        let duplicate = child.key().is_some_and(|key| {
-            children[..index]
-                .iter()
-                .any(|earlier| earlier.key() == Some(key))
-        });
+    let mut beside = HashSet::new();
+    for child in node.children() {
+        let duplicate = child.key().is_some_and(|key| !beside.insert(key));
         walk(child, Some(&step), duplicate, claimed, faults);
     }
 }

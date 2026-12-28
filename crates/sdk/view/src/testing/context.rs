@@ -1,3 +1,4 @@
+use super::fake_host::moves_the_tree;
 use super::focus::{self, Focus};
 use super::{
     FakeHost, assert_frame_accessible, assert_taken_whole, button, chain_to, input, keys,
@@ -86,10 +87,11 @@ pub struct TestAppContext {
     driver: Option<Box<dyn TestDriver>>,
     frame: Frame,
     tree: Option<Node>,
+    nodes: usize,
+    held_to: Option<HeldTo>,
     styles: wire::Styles,
-    eased: super::EasedLooks,
+    eased: super::EasedLengths,
     played: super::Played,
-    dense: Vec<Vec<wire::ElementIdWire>>,
     reports: Vec<TickReport>,
     focus: Option<Focus>,
     pressed_on: Option<Vec<wire::ElementIdWire>>,
@@ -111,6 +113,16 @@ pub struct TestAppContext {
     keys_unsaid: bool,
     input_clock: std::time::Duration,
     pub(super) fits: Option<(f32, crate::design::Ladder)>,
+}
+
+/// What the tree is held to beside its own styles. A tick that moves neither these nor the tree shows
+/// what was judged already, and most ticks of a test are such.
+#[derive(PartialEq)]
+struct HeldTo {
+    touch: bool,
+    faint: gpui::Hsla,
+    dense: Vec<Vec<wire::ElementIdWire>>,
+    fits: Option<(f32, crate::design::Ladder)>,
 }
 
 /// The field that has the keyboard, by the document it shows.
@@ -299,7 +311,8 @@ impl TestAppContext {
         self.sensors.clear();
         self.dialog_openers.clear();
         self.styles = wire::Styles::default();
-        self.eased = super::EasedLooks::new();
+        self.held_to = None;
+        self.eased = super::EasedLengths::new();
         self.played = super::Played::default();
         self.ticks = 0;
         let (width, height) = self.viewport.unwrap_or(VIEWPORT);
@@ -499,14 +512,19 @@ impl TestAppContext {
              does (README, \"When a view renders, and who decides\")"
         );
         let now = driver.spent();
-        self.dense = driver.app_mut().inner.scopes.borrow().dense();
-        let faint = driver.app_mut().global::<crate::Theme>().faint;
+        let held_to = HeldTo {
+            touch: self.touch,
+            faint: driver.app_mut().global::<crate::Theme>().faint,
+            dense: driver.app_mut().inner.scopes.borrow().dense(),
+            fits: self.fits,
+        };
+        let is_moved = moves_the_tree(&frame);
         self.ticks += 1;
         let host = driver.host();
         let typed_in = self.typing_in().or(self.typed_in.take());
-        let dialog_with_focus =
-            (self.tree.as_ref()).and_then(|root| focus::trap(root, self.focus.as_ref()));
-        let stood = match (&self.tree, &self.focus) {
+        let left = self.tree.as_ref().filter(|_| is_moved);
+        let dialog_with_focus = left.and_then(|root| focus::trap(root, self.focus.as_ref()));
+        let stood = match (left, &self.focus) {
             (Some(root), Some(_)) => focus::order(root, &self.styles),
             _ => Vec::new(),
         };
@@ -527,32 +545,14 @@ impl TestAppContext {
             ));
         }
         self.host.accept(&frame, &host, self.tree.as_ref());
-        assert_frame_accessible(self.tree.as_ref(), &frame.tooltip_responses);
-        super::assert_frame_repeats_paint(
-            self.tree.as_ref(),
-            &frame.tooltip_responses,
-            &self.styles,
-        );
-        let eased = super::eased_looks(self.tree.as_ref(), &self.styles);
-        super::assert_lengths_ease(&self.eased, &eased);
-        self.eased = eased;
-        self.played.frame(self.tree.as_ref(), &self.styles);
-        if let Some(tree) = &self.tree {
-            super::assert_widths_stand_in_rows(tree, &self.styles);
-            super::assert_boxes_leave_the_wheel(tree, &self.styles);
-            super::assert_words_seen(tree, &self.styles, faint);
-            super::assert_controls_show_their_names(tree, &self.styles);
-        }
-        if let (true, Some(tree)) = (self.touch, &self.tree) {
-            super::assert_rows_tick(tree, &self.styles);
-            super::assert_rows_alike(tree, &self.styles);
-        }
-        if let (Some((width, ladder)), Some(tree)) = (&self.fits, &self.tree) {
-            super::assert_fits(tree, &self.styles, &self.dense, *width, ladder);
+        assert_frame_accessible(None, &frame.tooltip_responses);
+        super::assert_frame_repeats_paint(None, &frame.tooltip_responses, &self.styles);
+        if is_moved | (self.held_to.as_ref() != Some(&held_to)) {
+            self.judge(held_to);
         }
         let report = TickReport {
             rendered,
-            nodes: self.tree.as_ref().map_or(0, Node::count),
+            nodes: self.nodes,
             patches: frame.patches.len(),
             bytes,
             requests: frame.requests.len(),
@@ -565,13 +565,41 @@ impl TestAppContext {
             whole,
         };
         self.move_focus(&frame, dialog_with_focus, &stood, typed_in);
-        let mut told = self.adopt();
+        let mut told = Vec::new();
+        if is_moved {
+            told.extend(self.adopt());
+            self.forget_sensors();
+        }
         told.extend(self.replace(&frame));
         told.extend(self.focus_told());
-        self.forget_sensors();
         self.host.owe(told);
         self.frame = frame;
         report
+    }
+    /// Holds the tree the host shows to its rules.
+    fn judge(&mut self, held_to: HeldTo) {
+        let (tree, styles) = (self.tree.as_ref(), &self.styles);
+        assert_frame_accessible(tree, &[]);
+        super::assert_frame_repeats_paint(tree, &[], styles);
+        let eased = super::eased_lengths(tree, styles);
+        super::assert_lengths_ease(&self.eased, &eased);
+        self.eased = eased;
+        self.played.frame(tree, styles);
+        self.nodes = tree.map_or(0, Node::count);
+        if let Some(tree) = tree {
+            super::assert_widths_stand_in_rows(tree, styles);
+            super::assert_boxes_leave_the_wheel(tree, styles);
+            super::assert_words_seen(tree, styles, held_to.faint);
+            super::assert_controls_show_their_names(tree, styles);
+        }
+        if let (true, Some(tree)) = (held_to.touch, tree) {
+            super::assert_rows_tick(tree, styles);
+            super::assert_rows_alike(tree, styles);
+        }
+        if let (Some((width, ladder)), Some(tree)) = (&held_to.fits, tree) {
+            super::assert_fits(tree, styles, &held_to.dense, *width, ladder);
+        }
+        self.held_to = Some(held_to);
     }
     fn typing_in(&self) -> Option<TypedIn> {
         let Some(Focus::Path(path)) = &self.focus else {
@@ -759,7 +787,7 @@ impl TestAppContext {
     /// [`assert_fits`](super::assert_fits) takes beside [`Self::root`] and
     /// [`Self::styles`].
     pub fn dense(&self) -> &[Vec<wire::ElementIdWire>] {
-        &self.dense
+        (self.held_to.as_ref()).map_or(&[], |held_to| &held_to.dense)
     }
     /// The base style of the node under `key`, which must be in the tree
     /// and carry one.
@@ -1297,7 +1325,7 @@ impl TestAppContext {
         self.run(vec![event]);
     }
     fn replace(&mut self, frame: &Frame) -> Vec<Event> {
-        let Some(root) = self.tree.clone() else {
+        let Some(root) = self.tree.take() else {
             return Vec::new();
         };
         let mut events = Vec::new();
@@ -1388,6 +1416,7 @@ impl TestAppContext {
                 change,
             });
         }
+        self.tree = Some(root);
         events
     }
     pub fn simulate_select(&mut self, name: &str, chosen: std::ops::Range<usize>) {
@@ -1592,6 +1621,7 @@ impl TestAppContext {
     /// from the frame before.
     pub fn simulate_touch(&mut self, touch: bool) {
         self.touch = touch;
+        self.held_to = None;
         self.eased.clear();
         if self.driver.is_some() {
             self.run(vec![Event::Pointer { touch }]);

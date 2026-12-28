@@ -289,6 +289,43 @@ pub(crate) fn chain_to<'a>(root: &'a Node, key: &str) -> Option<Vec<&'a Node>> {
     chain(root, &mut |chain| chain.last().unwrap().key() == Some(key))
 }
 
+/// The chain to the first node filed under `path` that `is_it` takes, by going down only where the path
+/// leads: every tick asks for some, and a tree may hold a thousand rows.
+pub(crate) fn chain_at<'a>(
+    root: &'a Node,
+    path: &[crate::wire::ElementIdWire],
+    is_it: fn(&Node) -> bool,
+) -> Option<Vec<&'a Node>> {
+    fn walk<'a>(
+        node: &'a Node,
+        row: Option<usize>,
+        path: &[crate::wire::ElementIdWire],
+        is_it: fn(&Node) -> bool,
+        chain: &mut Vec<&'a Node>,
+    ) -> bool {
+        let rest = match crate::wire::identity::segment(node.identity().cloned(), row) {
+            Some(own) => match path.split_first() {
+                Some((next, rest)) if *next == own => rest,
+                _ => return false,
+            },
+            None => path,
+        };
+        chain.push(node);
+        let mut children = node.children().iter().enumerate();
+        let is_found = (rest.is_empty() && is_it(node))
+            || children.any(|(at, child)| {
+                let row = crate::wire::identity::row(node, at);
+                walk(child, row, rest, is_it, chain)
+            });
+        if !is_found {
+            chain.pop();
+        }
+        is_found
+    }
+    let mut out = Vec::new();
+    walk(root, None, path, is_it, &mut out).then_some(out)
+}
+
 pub(crate) fn authored_path(chain: &[&Node]) -> Vec<crate::wire::ElementIdWire> {
     let row = |at: usize| {
         let parent = chain[at.checked_sub(1)?];
@@ -298,9 +335,12 @@ pub(crate) fn authored_path(chain: &[&Node]) -> Vec<crate::wire::ElementIdWire> 
             .position(|child| std::ptr::eq(child, chain[at]))?;
         crate::wire::identity::row(parent, index)
     };
-    (0..chain.len())
-        .filter_map(|at| crate::wire::identity::segment(chain[at].identity().cloned(), row(at)))
-        .collect()
+    let segment = |at: usize| {
+        let own = chain[at].identity().cloned();
+        let row = own.is_none().then(|| row(at)).flatten();
+        crate::wire::identity::segment(own, row)
+    };
+    (0..chain.len()).filter_map(segment).collect()
 }
 
 pub(crate) fn is_unseen(chain: &[&Node], styles: &crate::wire::Styles) -> bool {
@@ -685,7 +725,7 @@ pub use fake_host::{FakeHost, Standings, StreamSender};
 pub(crate) use felt::assert_rows_tick;
 pub use motion::assert_repeats_paint;
 pub(crate) use motion::{
-    EasedLooks, Played, assert_frame_repeats_paint, assert_lengths_ease, eased_looks,
+    EasedLengths, Played, assert_frame_repeats_paint, assert_lengths_ease, eased_lengths,
 };
 pub use notifier::TestNotifier;
 pub use relay::Relay;

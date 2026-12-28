@@ -2,7 +2,7 @@
 //! (`Window::focus`), Tab, a dialog or a node that goes moves it. The README's "Testing" says
 //! those rules, and `render/heirs.rs` of the app's host has them.
 
-use super::{authored_path, chain, is_unseen};
+use super::{authored_path, chain, chain_at, is_unseen};
 use crate::Role;
 use crate::wire::{ElementIdWire, Event, Node, Styles, WidgetCommand};
 
@@ -15,16 +15,14 @@ pub(super) enum Focus {
 
 impl Focus {
     pub(super) fn chain<'a>(&self, root: &'a Node) -> Option<Vec<&'a Node>> {
-        chain(root, &mut |chain| {
-            let node = chain.last().unwrap();
-            match self {
-                Self::Path(path) => node.identity().is_some() && authored_path(chain) == *path,
-                Self::Handle(handle) => node
-                    .interactivity()
-                    .is_some_and(|interactivity| interactivity.focus_handle == Some(*handle)),
-                Self::Dialog(path) => modal_layer(&[*node]) && authored_path(chain) == *path,
-            }
-        })
+        match self {
+            Self::Path(path) => chain_at(root, path, |node| node.identity().is_some()),
+            Self::Handle(handle) => chain(root, &mut |chain| {
+                let own = chain.last().unwrap().interactivity();
+                own.is_some_and(|own| own.focus_handle == Some(*handle))
+            }),
+            Self::Dialog(path) => chain_at(root, path, |node| modal_layer(&[node])),
+        }
     }
 
     pub(super) fn is_field(&self, root: &Node) -> bool {
@@ -296,6 +294,9 @@ pub(super) fn told(
     now: &[Vec<ElementIdWire>],
 ) -> Vec<Event> {
     let mut told = Vec::new();
+    if was == now {
+        return told;
+    }
     chain(root, &mut |chain| {
         if let Some(handler) = hears(chain.last().unwrap()) {
             let path = authored_path(chain);
