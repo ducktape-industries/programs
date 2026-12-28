@@ -1253,6 +1253,12 @@ impl Conversation {
         let (viewer, screenful) = (self.viewer(), screenful(cx));
         let open = self.keep_thread(root);
         let Some(room) = &mut self.room else { return };
+        if target > 0 {
+            let under = room.key_of(root);
+            self.timeline_drawn
+                .borrow_mut()
+                .lands_under(under.as_deref());
+        }
         let kept = open.or_else(|| room.closed.remove(&root));
         let id = room.id.clone();
         let shows_the_target = |kept: &KeptThread| {
@@ -1556,6 +1562,12 @@ impl Conversation {
         true
     }
 
+    fn goes_on_to_a_reply(&self) -> bool {
+        let lands_by_nobodys_press = self.is_in_a_card();
+        let reader_went_on = self.timeline_drawn.borrow().stayed == crate::Stayed::WentOn;
+        !(lands_by_nobodys_press | reader_went_on)
+    }
+
     fn seek(&mut self, root: u64, cx: &mut Context<Self>) {
         let Some(thread) = self.thread(root) else {
             return;
@@ -1564,15 +1576,25 @@ impl Conversation {
         if waiting {
             return;
         }
-        let (target, reached) = (thread.target, thread.reached());
+        let target = thread.target;
+        let mut replies = thread.replies.ready().into_iter().flatten();
+        let reply = replies.find(|row| row.seq == target);
+        let reply = reply.map(|row| crate::Aim::Row(row.message_id.clone()));
+        let reached = reply.is_some();
         let shows_nothing_else = thread.root_row.is_none();
+        let goes_there = reached & self.goes_on_to_a_reply();
         if reached {
             *thread.drawn.borrow_mut() = Drawn {
                 opened_on: Some(target),
+                aim: reply.filter(|_| goes_there),
                 ..Drawn::default()
             };
         }
         drop(thread);
+        if goes_there & self.laid_out_whole(Pane::Timeline) {
+            let is_of_the_root = |aim: &mut crate::Aim| matches!(aim, crate::Aim::Row(_));
+            self.timeline_drawn.borrow_mut().aim.take_if(is_of_the_root);
+        }
         if reached {
             room_of(self).focused = Some((Pane::Thread(root), target));
             self.reveal(Pane::Thread(root), target);
@@ -1968,16 +1990,6 @@ impl Thread {
         let laid = lay_tail(replies, tail, page.rows, page.next.is_some());
         self.has_older |= laid.starts_over;
         root_moved || laid.moved
-    }
-
-    // the reply a link opened the thread on is read, or none was named
-    fn reached(&self) -> bool {
-        let target = self.target;
-        target == 0
-            || self
-                .replies
-                .ready()
-                .is_some_and(|rows| rows.iter().any(|row| row.seq == target))
     }
 }
 

@@ -305,9 +305,37 @@ impl ShortOfRows {
     }
 }
 
+/// Whether the reader is still where the list was last sent, for the reply a landing waits for.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) enum Stayed {
+    /// The list was not heard from since.
+    #[default]
+    Unheard,
+    At(Aim),
+    WentOn,
+}
+
+impl Stayed {
+    fn heard(self, stands: Option<Aim>) -> Self {
+        match (self, stands) {
+            (Self::Unheard, Some(stands)) => Self::At(stands),
+            (Self::At(was), Some(stands)) if was != stands => Self::WentOn,
+            (held, _) => held,
+        }
+    }
+
+    fn sent(self, to: &Aim) -> Self {
+        match (self, to) {
+            (Self::WentOn, _) | (_, Aim::End | Aim::Posted) => Self::WentOn,
+            (Self::Unheard | Self::At(_), _) => Self::Unheard,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Drawn {
     pub(crate) list: Option<(Shape, view::ListState)>,
+    pub(crate) stayed: Stayed,
     /// The message the reader was brought to, for as long as these rows are drawn.
     pub(crate) opened_on: Option<u64>,
     pub(crate) aim: Option<Aim>,
@@ -354,6 +382,22 @@ impl Drawn {
         self.aim = Some(row);
     }
 
+    pub(crate) fn lands_under(&mut self, root: Option<&str>) {
+        self.stayed = Stayed::Unheard;
+        let holds_the_root = self.keys.iter().any(|key| root == Some(key.as_str()));
+        let list = self.list.as_ref().filter(|_| holds_the_root);
+        if let Some((_, state)) = list {
+            state.pause_following_tail();
+        }
+    }
+
+    pub(crate) fn takes_its_aim(&mut self) -> Option<Aim> {
+        let aim = self.aim.take()?;
+        self.short_of_rows_below = None;
+        self.stayed = std::mem::take(&mut self.stayed).sent(&aim);
+        Some(aim)
+    }
+
     /// Whether the list goes on though the room let go of the rows under its reader, or of its place
     /// at its newest: another in its place would take them back to where they were last heard to
     /// stand. Rested at its very end it does not, since a page that lands under its last row would
@@ -387,6 +431,7 @@ impl Drawn {
             self.last_shown = shown.and_then(<[String]>::last).cloned();
             let short = self.short_of_rows_below.take();
             self.short_of_rows_below = short.and_then(|short| self.still_short(short, event));
+            self.stayed = std::mem::take(&mut self.stayed).heard(self.stood_at());
         }
         let shown = (self.keys.get(event.visible_range.clone())).unwrap_or_default();
         let left = |post: &mut Arriving| of_these_rows && !shown.contains(&post.id);

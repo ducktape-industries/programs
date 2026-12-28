@@ -289,9 +289,15 @@ Ours, defined in this crate:
   (`scroll_to_reveal_item`) is judged the same way as the list is drawn: near
   the window the list moves no further than it must, and farther off it goes
   to that row, which then stands at the top, and none of the rows between is
-  drawn. A list a view sends to its end (`scroll_to_end`, or a follow mode set
+  drawn. What stands around the list shows that row too, from the nearest
+  scroller out: one that has it out of sight goes to where all the list shows
+  is seen, or to the row alone where it has no room for that, and a page goes
+  along last for a frame that flows in it. An app older than this moved the
+  nearest scroller alone, and none around a list that scrolls itself. A list a
+  view sends to its end (`scroll_to_end`, or a follow mode set
   to its tail) brings its last rows in the frame that says so, so the host has
-  them as it goes there. A list as tall as its rows (`ListSizingBehavior::Infer`) has no
+  them as it goes there; one that scrolls itself goes to its end alone, and
+  takes nothing around it along. A list as tall as its rows (`ListSizingBehavior::Infer`) has no
   scroll of its own: the host shows a row of it by scrolling the page around
   it, which only a reveal asks for, and needs the rows above it to know where
   it lies. So it is sent the reveal however far the row is, and lets no row

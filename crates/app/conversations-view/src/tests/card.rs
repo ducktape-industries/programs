@@ -58,7 +58,7 @@ fn unfolding_on(
     framing_on(talk, seq, a_links_card(), prepare)
 }
 
-fn a_links_card() -> Given {
+pub(super) fn a_links_card() -> Given {
     Given {
         inline: true,
         entry: Some(1),
@@ -83,7 +83,7 @@ fn embedded_on(
     (cx, view)
 }
 
-fn framing_on(
+pub(super) fn framing_on(
     talk: &Talk,
     seq: u64,
     given: Given,

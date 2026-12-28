@@ -573,11 +573,7 @@ fn aim(
     may_bring_a_row_below: &dyn Fn(&str) -> bool,
 ) {
     let at = |key: &str| keys.iter().position(|held| held == key);
-    let aim = drawn.aim.take();
-    if aim.is_some() {
-        drawn.short_of_rows_below = None;
-    }
-    match aim {
+    match drawn.takes_its_aim() {
         None => {}
         Some(Aim::End | Aim::Anchor(..)) if in_page => {}
         Some(Aim::End | Aim::Posted) => state.scroll_to_end(),

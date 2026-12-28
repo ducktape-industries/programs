@@ -50,6 +50,11 @@ pub(super) fn answers(talk: &Talk, query: Query) -> Reply {
         Query::Reread { read, held } => {
             conversations::reread::against(answers(talk, read.into()), &held)
         }
+        Query::InTimelineAt { mut seqs, .. } => {
+            let listed = talk.rows.borrow();
+            seqs.retain(|seq| listed.iter().any(|row| row.seq == *seq));
+            Reply::InTimeline(seqs)
+        }
         Query::TagSearch { tag, .. } if tag == NO_POSTS => Reply::TagHits(page(Vec::new())),
         Query::TagSearch { .. } => Reply::TagHits(page(around(talk, 40, 3))),
         query => talk.answer(query),

@@ -126,6 +126,17 @@ sight already. Where the message opens a thread, the room is first drawn with th
 (`Conversation::waits_for_its_thread`), so nothing under it moves as they come. A link to a message among the rows
 held reads none and leaves the room what it was: the list goes to that row.
 
+A reply a landing names is brought into sight wherever its reader stood (`Conversation::seek`). The room
+goes to the root, the thread below it opens on the reply, and the thread's list asks for that row by
+`scroll_to_reveal_item`, which the app answers through the box and the room's list around it: they move no
+further than it takes, so the root stays in sight over the reply where there is room for both, and the reply
+is what is seen where there is not. It is asked once, as the replies are read. Where the reply is among the
+rows held, as one also posted to the channel is, the list stays the one it was, and a room at its end lets
+go of that end first (`Drawn::lands_under`): the thread then opens down from the root and does not push it
+out. Where rows are read anew their list is made standing on the root. A reader who moved the room's list
+after it went to the root and before the replies came is left where they went (`Stayed`), and a card, which
+opens by nobody's press, asks for nothing around it.
+
 A reader far up lets go of the newest rows, and the room is a window from then on, but the list goes on as the one they
 hold (`Shape::OffItsTail`): one made anew stands where the view last heard they were, and takes back what the wheel turned since.
 Rested at its very end it gives way to a window's own list (`Drawn::goes_on_off_its_tail`), since a list held by its
