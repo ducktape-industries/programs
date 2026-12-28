@@ -342,6 +342,14 @@ pub struct Shown {
     pub picture: BlobId,
 }
 
+/// A face the network lends an account that set no picture: one for everywhere, and one for each look
+/// it has a picture of.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct StandIn {
+    pub avatar: BlobId,
+    pub looks: Vec<Shown>,
+}
+
 /// An account that has a status, in a list of them.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Stated {
@@ -667,6 +675,8 @@ impl Account {
         }
     }
 
+    /// Its face as its own record says it, with no picture where it set none: what a screen shows
+    /// is `Faces`' answer, which has the one the network lends.
     pub fn face(&self) -> Face {
         Face {
             number: self.number,
@@ -935,6 +945,8 @@ pub enum Op {
         account: AccountNumber,
         party: Party,
     },
+    #[tool_op(ends = at_once, description = "Set the faces the network lends its people and agents: one that set no picture of its own is shown with one of these everywhere, chosen by its number, until it sets one. faces is the whole list in order and takes the place of the one before (StandIns answers it), so send the others back as they are to change one; an empty list lends none, and each app then draws what it draws for an account with no picture. A face added at the end moves nobody but those who come to wear it. Each is a picture (a blob) and one for each look it has one of, as SetLook names them, shown where an app knows what the account is at. An operator of the network (Operators) or the validators' vote. identity holds the pictures while they are lent, so whoever put them may end their own uploads once this applies; one no one holds is refused.", example = examples::set_stand_ins)]
+    SetStandIns { faces: Vec<StandIn> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1199,7 +1211,7 @@ pub enum Query {
     #[tool_query(description = "For each account, in the order given, whether it acts, is suspended or is revoked, a user's as well as a program account's; null for no account.", example = examples::standings)]
     Standings { accounts: Vec<AccountNumber> },
     #[ask(Reply::Faces(Vec<Option<Open<Face>>>))]
-    #[tool_query(description = "What a screen shows of each account asked for, in the order asked, null where there is none: its number, name, picture, kind, whether it is revoked, what it is (a person, an agent, a program's own account; a linked network's account as that network's last card says it), for a program account that narrowed it, whom it answers, and the pictures it shows for what it is at, one for each look it was given (SetLook). No keys: Get has the whole record.", example = examples::faces)]
+    #[tool_query(description = "What a screen shows of each account asked for, in the order asked, null where there is none: its number, name, picture, kind, whether it is revoked, what it is (a person, an agent, a program's own account; a linked network's account as that network's last card says it), for a program account that narrowed it, whom it answers, and the pictures it shows for what it is at, one for each look it was given (SetLook). A person or an agent that set no picture is shown with the one the network lends it (StandIns). No keys: Get has the whole record, which says whether the picture is its own.", example = examples::faces)]
     Faces { accounts: Vec<AccountNumber> },
     #[ask(Reply::Found(PageRows<Open<Face>>))]
     #[tool_query(description = "The accounts whose name starts with starts, or has a word that does, whatever its case, by that word a page at a time, each as Faces shows it; every account by its name where starts is empty. A linked network's accounts are among them, programs' own accounts and their resources' only where programs is true, a revoked account never.", example = examples::named)]
@@ -1230,6 +1242,9 @@ pub enum Query {
     #[ask(Reply::BoundTo(Option<Open<ResourceAddress>>))]
     #[tool_query(description = "The resource an account is the account of: the program that keeps it, by the id it runs under now, and the kind and id that program knows it by; null for any other account.", example = examples::bound_to)]
     BoundTo { account: AccountNumber },
+    #[ask(Reply::StandIns(PageResponse<StandIn>))]
+    #[tool_query(description = "The faces the network lends its people and agents that set no picture (SetStandIns), in order, a page at a time.", example = examples::stand_ins)]
+    StandIns { page: PageRequest },
 }
 
 /// Whether a key acts for an account, and if it did, the height it stopped at: `Until` a height
@@ -1297,6 +1312,7 @@ pub enum Reply {
     Found(PageRows<Open<Face>>),
     Count(u64),
     BoundTo(Option<Open<ResourceAddress>>),
+    StandIns(PageResponse<StandIn>),
 }
 
 /// What the identity role says about an account a program is asked to name.
@@ -1722,6 +1738,7 @@ fn op_variants_only_append() {
             "ResourceAccount",
             "SetBio",
             "NarrowTo",
+            "SetStandIns",
         ]
     );
 }
@@ -1792,6 +1809,7 @@ fn query_and_reply_variants_only_append() {
             "Count",
             "OfResource",
             "BoundTo",
+            "StandIns",
         ]
     );
     assert_eq!(
@@ -1843,6 +1861,7 @@ fn query_and_reply_variants_only_append() {
             "Found",
             "Count",
             "BoundTo",
+            "StandIns",
         ]
     );
 }

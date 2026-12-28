@@ -11,6 +11,7 @@ use crate::rules::{
     NEXT_FOREIGN, OF_FOREIGN, OF_PROGRAM, OF_RESOURCE, READER_KEYS, READER_KEYS_BY, READER_KEYS_OF,
     REMOVAL_AGREEMENTS, STATUSES, SUSPENDED,
 };
+use crate::stand_ins::{COUNT, STAND_INS};
 use ::program::schema::{Table, joined};
 use identity_contract::tables::{
     ACCOUNT_MLS_KEYS, ACCOUNTS, ANSWERS, BLOCKS, CROSSINGS, DEPARTED, DEVICE_GROUP_CHAINS,
@@ -49,6 +50,8 @@ const OWN: &[Table] = &[
     MANAGED.table(),
     STATUSES.table(),
     LOOKS.table(),
+    STAND_INS.table(),
+    COUNT.table(),
     NEXT.table(),
     FOUNDER.table(),
     OF_FOREIGN.table(),

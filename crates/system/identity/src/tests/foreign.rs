@@ -380,7 +380,19 @@ fn crossing_of(store: &MockHost, number: u64) -> Option<Open<Crossing>> {
     }
 }
 
-fn crossed(store: &MockHost, card: &Open<Crossing>, pictured: bool) -> u64 {
+pub(super) fn card_sent(name: &str, avatar: Option<BlobId>, updated_at: u64) -> Open<Crossing> {
+    let nature = Nature::Person.into();
+    Crossing {
+        name: name.into(),
+        avatar,
+        updated_at,
+        nature,
+        keys: Default::default(),
+    }
+    .into()
+}
+
+pub(super) fn crossed(store: &MockHost, card: &Open<Crossing>, pictured: bool) -> u64 {
     let op = Op::Crossed {
         link: 1,
         account: 40,
@@ -440,17 +452,6 @@ fn a_card_from_a_newer_network_is_answered_in_its_own_bytes_and_shows_its_pictur
 fn a_card_that_comes_again_renews_the_account_issued_here_and_makes_none() {
     let store = memory();
     let face = picture(&store, b"a face");
-    let card = |name: &str, avatar, updated_at| -> Open<Crossing> {
-        let nature = Nature::Person.into();
-        Crossing {
-            name: name.into(),
-            avatar,
-            updated_at,
-            nature,
-            keys: Default::default(),
-        }
-        .into()
-    };
     let again = |account, card: &Open<Crossing>| Op::Recrossed {
         link: 1,
         account,
@@ -461,16 +462,20 @@ fn a_card_that_comes_again_renews_the_account_issued_here_and_makes_none() {
         Reply::Number(number) => number,
         other => panic!("{other:?}"),
     };
-    let changed = card("scout k", Some(face), 60);
+    let changed = card_sent("scout k", Some(face), 60);
     let as_itself = as_crosspond(&store);
     Identity::execute(&store.exec(as_itself.clone()), again(40, &changed)).unwrap();
     assert_eq!(number_of(40), None);
-    let scout = crossed(&store, &card("scout", None, 50), true);
+    let scout = crossed(&store, &card_sent("scout", None, 50), true);
     Identity::execute(&store.exec(as_itself.clone()), again(40, &changed)).unwrap();
     assert_eq!(number_of(40), Some(scout));
     assert_eq!(get(&store, scout).card.name, "scout k");
     assert_eq!(get(&store, scout).card.avatar, Some(face));
-    Identity::execute(&store.exec(as_itself), again(40, &card("scout", None, 50))).unwrap();
+    Identity::execute(
+        &store.exec(as_itself),
+        again(40, &card_sent("scout", None, 50)),
+    )
+    .unwrap();
     assert_eq!(get(&store, scout).card.name, "scout k");
     let by_another = env(
         Origin::Program("chat".into()),

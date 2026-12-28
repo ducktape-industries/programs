@@ -1,0 +1,104 @@
+//! The faces the network lends its people and agents: one that set no picture is shown with one of
+//! these, chosen by its number, in every answer that tells its face. Its own record (`Get`) goes on
+//! saying that it has none.
+use ::program::{BlobId, Error, ExecCtx, QueryCtx};
+use abi::open::Open;
+use std::collections::BTreeSet;
+use store::{Item, Map};
+
+use crate::refusals::voted;
+use crate::{AccountNumber, Being, Face, PageRequest, PageResponse, StandIn};
+
+pub(crate) const STAND_INS: Map<u64, StandIn> = Map::new("stand-in/");
+pub(crate) const COUNT: Item<u64> = Item::new("stand-ins");
+
+const LINES: &[u8] = b"stand-in/";
+
+fn line(picture: BlobId) -> Vec<u8> {
+    [LINES, &abi::encode(&picture)].concat()
+}
+
+pub(crate) fn set(ctx: &ExecCtx, faces: Vec<StandIn>) -> Result<(), Error> {
+    if !crate::operators::moderating(ctx)? {
+        return Err(voted(
+            ctx,
+            "the faces the network lends are set by its operators (Operators names them) or by the validators' vote".into(),
+        ));
+    }
+    let lent = STAND_INS.all(ctx)?;
+    let before: BTreeSet<BlobId> = lent.iter().flat_map(|(_, face)| pictures(face)).collect();
+    let now: BTreeSet<BlobId> = faces.iter().flat_map(pictures).collect();
+    for picture in now.difference(&before) {
+        ctx.blob_hold_on(*picture, line(*picture))?;
+    }
+    for picture in before.difference(&now) {
+        ctx.blob_release_lines(line(*picture));
+    }
+    for (at, _) in lent.iter().skip(faces.len()) {
+        STAND_INS.remove(ctx, at);
+    }
+    for (at, face) in (0..).zip(&faces) {
+        STAND_INS.put(ctx, &at, face);
+    }
+    COUNT.put(ctx, &(faces.len() as u64));
+    Ok(())
+}
+
+fn pictures(face: &StandIn) -> impl Iterator<Item = BlobId> {
+    let looks = face.looks.iter().map(|shown| shown.picture);
+    std::iter::once(face.avatar).chain(looks)
+}
+
+pub(crate) fn listed(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<StandIn>, Error> {
+    Ok(STAND_INS.range(ctx, page)?.map(|(_, face)| face))
+}
+
+/// `face` as it is shown: with the picture, and the looks, it is lent for those it has none of.
+pub(crate) fn worn(ctx: &QueryCtx, mut face: Face) -> Result<Face, Error> {
+    let is_lent_one = matches!(face.being, Some(Being::Person | Being::Agent { .. }));
+    if face.avatar.is_some() || !is_lent_one {
+        return Ok(face);
+    }
+    let Some(at) = lent_to(face.number, COUNT.get(ctx)?.unwrap_or_default()) else {
+        return Ok(face);
+    };
+    if let Some(lent) = STAND_INS.get(ctx, &at)? {
+        face.avatar = Some(lent.avatar);
+        if face.looks.0.is_empty() {
+            face.looks.0 = lent.looks.iter().map(Open::of).collect();
+        }
+    }
+    Ok(face)
+}
+
+/// Which of `count` faces account `number` is lent. Faces added after the last one go to accounts
+/// that leave an earlier one for them; everyone else keeps theirs.
+fn lent_to(number: AccountNumber, count: u64) -> Option<u64> {
+    let doubled = count.checked_next_power_of_two()?;
+    let at = number % doubled;
+    match at < count {
+        true => Some(at),
+        false => (count > 0).then(|| at - doubled / 2),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn neighbours_differ_and_faces_added_later_move_only_those_who_take_them() {
+        assert_eq!(lent_to(7, 0), None);
+        assert_eq!(lent_to(7, 1), Some(0));
+        let faces = |count| (0..500).map(move |number| lent_to(number, count).unwrap());
+        for count in 1..70 {
+            assert!(faces(count).all(|at| at < count), "{count}");
+            let grown = faces(count).zip(faces(count + 1));
+            for (number, (before, after)) in grown.enumerate() {
+                assert!(before == after || after == count, "{number} of {count}");
+            }
+        }
+        let together: BTreeSet<u64> = faces(64).skip(100).take(64).collect();
+        assert_eq!(together.len(), 64);
+    }
+}

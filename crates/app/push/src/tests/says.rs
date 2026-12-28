@@ -43,20 +43,17 @@ impl Program for Accounts {
     type Reply = identity::Reply;
 
     fn query(_: &QueryCtx, query: Self::Query) -> Result<Self::Reply, Error> {
-        let identity::Query::Get { number } = query else {
-            panic!("{query:?}")
+        let ada = identity::Profile {
+            number: GUEST,
+            name: "ada".into(),
+            kind: identity::Kind::User,
         };
-        assert_eq!(number, GUEST);
-        Ok(identity::Reply::Account(Some(identity::Account {
-            number,
-            card: identity::Card {
-                name: "ada".into(),
-                avatar: Some(BlobId::Sha256([4; 32])),
-                bio: None,
-                updated_at: 0,
-            },
-            control: identity::Control::User { keys: Vec::new() },
-        })))
+        let shown = identity::Face {
+            avatar: Some(BlobId::Sha256([4; 32])),
+            ..ada.into()
+        };
+        assert!(matches!(query, identity::Query::Faces { .. }), "{query:?}");
+        Ok(identity::mock::found(&[shown], &query).unwrap())
     }
 }
 

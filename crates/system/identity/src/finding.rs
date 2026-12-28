@@ -248,10 +248,14 @@ fn face(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Face>, Error> {
         Control::Program { .. } => narrowed_to(ctx, number)?,
         _ => None,
     };
-    Ok(Some(Face {
+    let face = Face {
         being,
         answers,
         looks: Later(rules::looks(ctx, number)?),
         ..account.face()
-    }))
+    };
+    match rules::awaits_its_picture(ctx, &account)? {
+        true => Ok(Some(face)),
+        false => crate::stand_ins::worn(ctx, face).map(Some),
+    }
 }

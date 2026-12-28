@@ -882,9 +882,13 @@ Every account's face is drawn by `design::face(wearer, size, theme)`, whoever
 it is and whichever view draws it, so one account looks the same everywhere:
 a `faces::Wearer` says what the account is (identity's own `Being`: a person,
 an agent with its standing, a program), the name it goes by and what is known
-of its picture. A person with none wears a pattern drawn from their name
-(`design::pattern`), an agent the duck on its poster's paper (`::design::duck`),
-a program its letter on a square. An agent that no longer acts, suspended or revoked, wears its face
+of its picture. That is the picture identity shows the account with (`Faces`):
+its own, or the one the network lends a person or an agent that set none. An
+account's own record does not say the lent one, so a view that read a record
+draws `faces().of(number)`. Where the network lends none, a person wears a
+pattern drawn from their name (`design::pattern`) and an agent the duck on its
+poster's paper (`::design::duck`); a program wears its letter on a square. An
+agent that no longer acts, suspended or revoked, wears its face
 faded, on every screen. While the picture is on its way, and while the name or
 the being is not read, the face is the plain ground: nothing stands in for a
 face that is about to come. An account identity cannot say the being of wears

@@ -329,7 +329,7 @@ pub(crate) enum Sheet {
 
 impl Explorer {
     pub(crate) fn wearer(&self, account: &Account) -> Wearer {
-        self.accounts.faces().wearing(&account.face())
+        self.accounts.faces().of(account.number)
     }
 
     pub(crate) fn signer(&self, key: &[u8]) -> Wearer {

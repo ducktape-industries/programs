@@ -418,7 +418,13 @@ pub(crate) fn index_holding(
 }
 
 pub(crate) fn accounts(cx: &TestAppContext, accounts: Vec<identity::Account>) {
-    cx.host().handle::<Query<Identity>>(move |query| {
+    cx.host().handle::<Query<Identity>>(recorded(accounts));
+}
+
+pub(crate) fn recorded(
+    accounts: Vec<identity::Account>,
+) -> impl Fn(identity::Query) -> Result<identity::Reply, view::host::Error> {
+    move |query| {
         if let identity::Query::List { page } = query {
             let after = page.after.as_ref().map_or(0, |after| after[0] as usize);
             let rest = accounts.iter().skip(after);
@@ -435,7 +441,7 @@ pub(crate) fn accounts(cx: &TestAppContext, accounts: Vec<identity::Account>) {
         }
         let answer = identity_contract::mock::held(&accounts, &query);
         Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
-    });
+    }
 }
 
 pub(crate) fn node(cx: &mut TestAppContext, tip: Rc<RefCell<u64>>) {

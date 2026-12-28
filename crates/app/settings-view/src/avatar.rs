@@ -1,7 +1,6 @@
 //! Change photo and Remove photo: the reader picks a picture, cuts its square
 //! in the crop sheet and saves it as the avatar of their account or of an
 //! agent they manage, or takes the avatar off. Neither says anything of the card's bio.
-use view::faces::{Card, Wearer};
 use view::host::Ended;
 use view::methods::{
     BlobBody, FilePick, FileRead, FileRelease, Method as _, NewBlob, OpPut, Pick, PutBlobs,
@@ -12,7 +11,6 @@ use view::prelude::*;
 use crate::Settings;
 use crate::actions::ended;
 use crate::photo::Photo;
-use crate::queries::{Account, Agent, Stopped};
 use crate::state::{Form, Problem};
 use crate::words;
 use identity_contract::Op;
@@ -34,42 +32,6 @@ impl Settings {
             cx.notify();
         })
         .detach();
-    }
-
-    pub(crate) fn own_face(&self, account: &Account) -> Wearer {
-        let card = Card {
-            being: account.kind.being(),
-            name: account.name.clone().into(),
-            avatar: account.avatar,
-        };
-        self.accounts.faces().wearing(card)
-    }
-
-    pub(crate) fn agent_face(&self, agent: &Agent) -> Wearer {
-        let card = Card {
-            being: agent.kind.being(),
-            name: agent.name.clone().into(),
-            avatar: agent.avatar,
-        };
-        self.accounts.faces().wearing(card)
-    }
-
-    pub(crate) fn stopped_face(&self, stopped: &Stopped) -> Wearer {
-        let card = Card {
-            being: stopped.being,
-            name: stopped.name.clone().into(),
-            avatar: stopped.avatar,
-        };
-        self.accounts.faces().wearing(card)
-    }
-
-    pub(crate) fn blocked_face(&self, card: &identity_contract::Card) -> Wearer {
-        let card = Card {
-            being: None,
-            name: card.name.clone().into(),
-            avatar: card.avatar,
-        };
-        self.accounts.faces().wearing(card)
     }
 
     pub(crate) fn photo_opening(&self, number: u64) -> bool {

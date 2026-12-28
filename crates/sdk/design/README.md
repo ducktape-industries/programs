@@ -30,8 +30,8 @@ everyone.
 ## The duck
 
 The duck (`src/duck.rs`, `assets/duck/`) is the duck of the launch poster, and an agent with no
-picture of its own wears it. It is drawn in several colours, so its looks are pictures and not
-one-colour masks. Each is a WebP of 256 by 256 pixels, the square of the round face it fills: what a
+picture wears it where its network lends none either (identity's `SetStandIns`). It is drawn in
+several colours, so its looks are pictures and not one-colour masks. Each is a WebP of 256 by 256 pixels, the square of the round face it fills: what a
 circle cut from it leaves out is not seen, so all that matters lies within that circle.
 
 The duck never floats on the page. `awake.webp`, `shut.webp`, `startled.webp` and `asleep.webp` are

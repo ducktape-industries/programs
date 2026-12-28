@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use ::design::names::{Names, Read, unnamed};
 use ::design::wanted::Wanted;
-use identity_contract::{Account, AccountNumber, Being, Face, Look, Shown};
+use identity_contract::{AccountNumber, Being, Face, Look, Shown};
 use program::Principal;
 use program::abi::BlobId;
 use program::abi::open::Open;
@@ -156,7 +156,7 @@ impl From<Wearer> for Worn {
 
 /// What identity says of an account's face.
 #[derive(Clone, Debug)]
-pub struct Card {
+pub(crate) struct Card {
     pub being: Option<Being>,
     pub name: SharedString,
     pub avatar: Option<BlobId>,
@@ -168,16 +168,6 @@ impl From<&Face> for Card {
             being: face.being,
             name: face.name.clone().into(),
             avatar: face.avatar,
-        }
-    }
-}
-
-impl From<&Account> for Card {
-    fn from(account: &Account) -> Self {
-        Self {
-            being: account.being(),
-            name: account.card.name.clone().into(),
-            avatar: account.card.avatar,
         }
     }
 }
@@ -342,8 +332,11 @@ impl Faces {
         }
     }
 
-    pub fn wearing(&self, card: impl Into<Card>) -> Wearer {
-        card.into().worn(self.portraits.as_ref())
+    /// The one whose face a view already holds as identity shows it, from `Among`, `Named` or
+    /// `Faces`; of an account's own record ask [`Faces::of`], since a record says nothing of the
+    /// picture the network lends.
+    pub fn wearing(&self, shown: &Face) -> Wearer {
+        Card::from(shown).worn(self.portraits.as_ref())
     }
 
     /// Account `account`'s face at `stirs`; its first draw reads the pictures it shows for that.

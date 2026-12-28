@@ -107,6 +107,23 @@ Each picture is held on a line of its own as the avatar is, from the op that set
 takes its place, and all go when the account is revoked. Looks stay on this network: a `Crossing`
 carries the avatar alone.
 
+## Stand-ins
+
+A person or an agent that set no picture is shown with one the network lends it
+(`src/stand_ins.rs`). `SetStandIns { faces }`, by an operator or the validators' vote, sets the whole
+list, each a picture and those it has for looks, and `StandIns { page }` answers it. Every answer
+that tells a `Face` (`Faces`, `Named`, `RunBy`, `Among`) carries the lent picture as the account's,
+so a reader draws it as any other, and carries its looks where the account has none of its own. The
+account's record (`Get`) and its card on another network (`Crossing`) go on saying that it set none:
+whoever offers to take a picture off reads that, and another network lends it a face of its own. A
+program's own account, and one nobody can say the kind of, are lent none, nor is someone of a linked
+network whose card names a picture that has not come here yet: they have one, and it is awaited.
+
+Which face an account is lent follows from its number and how many there are, so nothing is written
+as an account is made. Accounts numbered one after another wear different ones, and a face added at
+the end moves only those who come to wear it. While the list is empty an account with no picture has
+none in its `Face`, and the reader draws what it draws for that.
+
 ## A device that asks to join
 
 A new device and a device of the account need nothing but this network to find each other. The new

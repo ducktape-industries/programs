@@ -43,14 +43,30 @@ fn card(cx: &mut TestAppContext, avatar: Option<abi::BlobId>) {
 }
 
 fn cards(cx: &mut TestAppContext, avatar: Option<abi::BlobId>, agent: identity::Account) {
+    cards_where(cx, avatar, agent, None);
+}
+
+// Maya's account and the agent's, each shown with `lent` where it set no picture.
+fn cards_where(
+    cx: &mut TestAppContext,
+    avatar: Option<abi::BlobId>,
+    agent: identity::Account,
+    lent: Option<abi::BlobId>,
+) {
+    let mut maya = maya(7, "Laptop key");
+    maya.card.avatar = avatar;
+    maya.card.bio = Some(BIO.into());
+    let faces = [&maya, &agent].map(|account| identity::Face {
+        avatar: account.card.avatar.or(lent),
+        answers: (account.number == agent.number).then_some(identity::Ownership::Owner),
+        ..account.face()
+    });
     cx.host().handle::<Query<Identity>>(move |q| {
+        if let Some(shown) = identity::mock::found(&faces, &q) {
+            return Ok(shown);
+        }
         Ok(match q {
-            identity::Query::Get { number: 7 } => {
-                let mut maya = maya(7, "Laptop key");
-                maya.card.avatar = avatar;
-                maya.card.bio = Some(BIO.into());
-                identity::Reply::Account(Some(maya))
-            }
+            identity::Query::Get { number: 7 } => identity::Reply::Account(Some(maya.clone())),
             identity::Query::Managed { by: 7, .. } => {
                 identity::Reply::Accounts(identity::PageResponse {
                     height: 42,
@@ -61,7 +77,7 @@ fn cards(cx: &mut TestAppContext, avatar: Option<abi::BlobId>, agent: identity::
             identity::Query::Profile { number: 9 } => {
                 identity::Reply::Profile(Some(policies::ada()))
             }
-            q => known(&[(agent.number, identity::Ownership::Owner)], q),
+            q => ungoverned(q),
         })
     });
     identity_moves(cx);
@@ -176,6 +192,21 @@ fn remove_photo_takes_the_picture_off_and_says_nothing_of_the_bio() {
     cx.simulate_click("settings/photo/remove");
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<Submit<Identity>>().len(), 1);
+}
+
+#[test]
+fn a_picture_the_network_lends_is_the_face_and_not_theirs_to_remove() {
+    let lent = abi::BlobId::Sha256([4; 32]);
+    let mut cx = fixture("ready", false);
+    cx.host().handle::<BlobGet>(|_| Ok(Some(png(8, 8))));
+    cards_where(&mut cx, None, scout(), Some(lent));
+    let read = format!("sha256:{}", "04".repeat(32));
+    assert_eq!(cx.host().requests::<BlobGet>(), [read], "Maya's face");
+    assert!(cx.find("settings/photo/change").is_some());
+    assert!(cx.find("settings/photo/remove").is_none(), "she set none");
+    cx.simulate_click("settings/nav/agents");
+    assert!(cx.find("settings/agents/12/photo/change").is_some());
+    assert!(cx.find("settings/agents/12/photo/remove").is_none());
 }
 
 #[test]

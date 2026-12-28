@@ -648,6 +648,16 @@ pub(crate) fn being(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<crat
         .map(Into::into))
 }
 
+/// Whether a linked network's account set a picture there that has not come here yet.
+pub(crate) fn awaits_its_picture(ctx: &QueryCtx, account: &Account) -> Result<bool, Error> {
+    if account.card.avatar.is_some() {
+        return Ok(false);
+    }
+    let card = CROSSINGS.get(ctx, &account.number)?;
+    let set_there = card.and_then(|card| card.read()?.avatar);
+    Ok(set_there.is_some())
+}
+
 pub(crate) fn home_card(
     ctx: &QueryCtx,
     number: AccountNumber,
@@ -1463,6 +1473,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::StopAsking { .. }
         | Op::AnswerAsking { .. }
         | Op::Block { .. }
+        | Op::SetStandIns { .. }
         | Op::RemoveKey { .. } => Vec::new(),
     }
 }

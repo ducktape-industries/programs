@@ -2,7 +2,7 @@
 //! the policies it owns, its status and what it signed lately. It holds its own reads, and rests
 //! while another page is shown.
 use futures::future::try_join_all;
-use identity_contract::{Account, Face, Sort};
+use identity_contract::{Account, AccountNumber, Face, Sort};
 use ownership_contract::Party;
 use programs_contract::PageRequest;
 use view::prelude::*;
@@ -71,15 +71,20 @@ pub(crate) enum Stand<'a> {
 
 fn managed(by: u64, cx: &mut Context<Member>) -> Paged<Face, Member> {
     let ask = move |reading: &Reading, after| {
-        let page = reading.host().query(identity_contract::ask::Managed {
-            by,
-            page: PageRequest { after, limit: None },
-        });
+        let host = reading.host();
         async move {
-            let page = page.await?;
-            let listed = |account: &&Account| !account.revoked();
-            let managed = page.items.iter().filter(listed);
-            Ok((managed.map(Account::face).collect(), page.next))
+            let managed = identity_contract::ask::Managed {
+                by,
+                page: PageRequest { after, limit: None },
+            };
+            let page = host.query(managed).await?;
+            let listed = page.items.iter().filter(|account| !account.revoked());
+            let numbers: Vec<AccountNumber> = listed.map(|account| account.number).collect();
+            let faces = match numbers.is_empty() {
+                true => Vec::new(),
+                false => shown(&host, numbers).await?,
+            };
+            Ok((faces, page.next))
         }
     };
     Paged::new(ask, managed_slot, cx)
@@ -212,11 +217,23 @@ impl Member {
 
 const HARNESS: &str = "ducktape-industries/harness";
 
+/// Each of `accounts` as every screen shows it: with the picture the network lends it where its own
+/// record has none.
+async fn shown(host: &Host, accounts: Vec<AccountNumber>) -> Result<Vec<Face>, Error> {
+    let faces = host
+        .query(identity_contract::ask::Faces { accounts })
+        .await?;
+    let faces = faces.iter().flatten();
+    Ok(faces.filter_map(|face| face.read()).collect())
+}
+
 async fn account(host: Host, number: u64) -> Result<Option<Row>, Error> {
-    let account = host.query(identity_contract::ask::Get { number }).await?;
+    let account = host.query(identity_contract::ask::Get { number });
+    let (account, faces) = futures::try_join!(account, shown(&host, vec![number]))?;
     let listed =
         |account: &Account| !account.revoked() && Sort::of(&account.kind()) != Sort::Linked;
-    let Some(account) = account.filter(listed) else {
+    let account = account.filter(listed).zip(faces.into_iter().next());
+    let Some((account, face)) = account else {
         return Ok(None);
     };
     let seats = account.keys().iter().map(|key| {
@@ -243,7 +260,7 @@ async fn account(host: Host, number: u64) -> Result<Option<Row>, Error> {
     Ok(Some(Row {
         bio: account.card.bio.clone(),
         devices: account.keys().iter().map(device).collect(),
-        face: account.face(),
+        face,
         seat,
         harnessed,
     }))

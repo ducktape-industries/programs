@@ -165,7 +165,7 @@ fn seat_pane(
             .child(who(
                 &account.name,
                 words::about(account.number, &account.kind),
-                view.own_face(account),
+                view.accounts.faces().of(account.number),
                 crate::ui::photo::presses(
                     view,
                     account.number,
@@ -210,7 +210,7 @@ fn seat_pane(
             .child(who(
                 &stopped.name,
                 words::AGENT_KEY.into(),
-                view.stopped_face(stopped),
+                view.accounts.faces().of(stopped.number),
                 None,
                 ladder,
                 theme,

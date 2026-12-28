@@ -178,6 +178,7 @@ Who may do what (the acting account is `ctx.sender()`):
 | `PublishRecoveryKey { scheme, sealing_key }` | the key that signs the frame, for itself, while the sender's account holds it. It goes when the key leaves the account |
 | `SealToRecoveryKey { key, program, generation, epoch, sealed }` | a device that holds a live leaf of the account's device group for the program, on its current epoch while it is not behind, to a key of its own account that published a sealing key |
 | `SetName`, `SetProfile`, `SetAvatar`, `SetBio`, `SetLook`, `SetStatus` | the account's owner or whom its default names, as identity decides from the account itself: a user or a system account itself; a program account's manager or the program account itself; for one that manages itself or whose manager is revoked, the validators' vote or the account itself. Not on a revoked program account |
+| `SetStandIns` | the faces lent to people and agents that set no picture, by an operator of the network or the validators' vote |
 | `Suspend`, `Resume` | any user's or program account's, by an operator of the network (a member of the group ownership's `NameOwners` names) or the validators' vote: the network's suspension, which stops every account it manages too and which only they lift. A program account's also by its manager or the account itself (the vote for one that manages itself or whose manager is revoked): its pause, which only they lift |
 | `Block { account, blocked }` | any account, for its own list |
 | `Revoke { account }` | the account itself, a program account's manager, and the validators' vote for any user or program account, as identity decides from the account. Only the vote revokes another user's account or a program account that manages itself or whose manager is revoked. Its keys are dropped and its avatar, looks, bio and status cleared; its number, name and history stay |
@@ -217,7 +218,9 @@ account that narrowed whom it answers, with its `Answers`, a page at a time,
 for whoever wants them all; an account it doesn't list answers `Anyone`. A
 `Face` carries the same `answers`, so a view that draws an agent (a DM's
 header, a mention hint, an agent's card) has it with the agent's name and asks
-nothing more; harness-view's page of one agent asks `Answers`.
+nothing more; harness-view's page of one agent asks `Answers`. It carries the
+picture the account is shown with too: its own, or the one the network lends a
+person or an agent that set none (`StandIns { page }` answers those it lends).
 
 ## Who may write a key
 

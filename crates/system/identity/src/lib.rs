@@ -24,6 +24,7 @@ mod program;
 mod recovery;
 mod refusals;
 mod rules;
+mod stand_ins;
 #[cfg(test)]
 mod tests;
 mod upgrade;
@@ -131,6 +132,10 @@ pub fn describe(op: &Op) -> describe::Description {
         } => (
             format!("Set look · {look:?}"),
             vec![account(number), field("picture", picture_shown(picture))],
+        ),
+        Op::SetStandIns { faces } => (
+            "Set the faces of accounts with no picture".into(),
+            vec![field("faces", Value::text(faces.len().to_string()))],
         ),
         Op::SetBio {
             account: number,

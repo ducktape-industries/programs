@@ -138,7 +138,7 @@ fn blocked(
         let unblock =
             cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.unblock(account, cx));
         let id = format!("settings/blocked/{account}/unblock");
-        let face = view.blocked_face(card);
+        let face = view.accounts.faces().of(account);
         let refused = trust.problem(account).map(|problem| {
             design::alerted(div().id(format!("settings/blocked/{account}/refused")))
                 .py(space::SM)

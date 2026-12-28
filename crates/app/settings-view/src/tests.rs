@@ -215,24 +215,26 @@ fn seated(state: &str, dark: bool) -> (TestAppContext, StreamSender<HostSession>
         "suspended" => {
             cx.host()
                 .handle::<BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nscout".to_vec())));
-            cx.host().handle::<Query<Identity>>(|q| {
+            let mut scout = scout();
+            scout.card.avatar = Some(abi::BlobId::Sha256([12; 32]));
+            scout.control = identity::Control::Program {
+                script: None,
+                manager: 7,
+                category: identity::Category::Agent,
+                life: identity::Life::Suspended { keys: Vec::new() },
+            };
+            cx.host().handle::<Query<Identity>>(move |q| {
                 Ok(match q {
                     identity::Query::Resolve { references } => {
                         assert_eq!(references, vec![identity::Reference::Key(vec![0xab, 0xcd])]);
                         identity::Reply::Resolved(vec![Some(12)])
                     }
                     identity::Query::Get { number: 12 } => {
-                        let mut scout = scout();
-                        scout.card.avatar = Some(abi::BlobId::Sha256([12; 32]));
-                        scout.control = identity::Control::Program {
-                            script: None,
-                            manager: 7,
-                            category: identity::Category::Agent,
-                            life: identity::Life::Suspended { keys: Vec::new() },
-                        };
-                        identity::Reply::Account(Some(scout))
+                        identity::Reply::Account(Some(scout.clone()))
                     }
-                    q => ungoverned(q),
+                    q => {
+                        identity::mock::found(&[scout.face()], &q).unwrap_or_else(|| ungoverned(q))
+                    }
                 })
             })
         }
@@ -716,7 +718,7 @@ fn unregistered_key_creates_an_account() {
                 items: vec![],
                 next: None,
             }),
-            q => ungoverned(q),
+            q => known(&[], q),
         })
     });
     cx.simulate_click("settings/account/create/submit");

@@ -1696,6 +1696,11 @@
               47,
               "NarrowTo",
               "Op__NarrowTo"
+            ],
+            [
+              48,
+              "SetStandIns",
+              "Op__SetStandIns"
             ]
           ]
         }
@@ -2529,6 +2534,21 @@
               [
                 "script",
                 "Option<Script>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetStandIns",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "faces",
+                "Vec<StandIn>"
               ]
             ]
           }
@@ -3494,6 +3514,29 @@
       }
     ],
     [
+      "PageResponse<StandIn>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<StandIn>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Vec<u8>>",
       {
         "struct": {
@@ -3948,6 +3991,11 @@
               60,
               "BoundTo",
               "Query__BoundTo"
+            ],
+            [
+              61,
+              "StandIns",
+              "Query__StandIns"
             ]
           ]
         }
@@ -4964,6 +5012,21 @@
       }
     ],
     [
+      "Query__StandIns",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Standings",
       {
         "struct": {
@@ -5442,6 +5505,11 @@
               45,
               "BoundTo",
               "Reply__BoundTo"
+            ],
+            [
+              46,
+              "StandIns",
+              "Reply__StandIns"
             ]
           ]
         }
@@ -5942,6 +6010,18 @@
       }
     ],
     [
+      "Reply__StandIns",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<StandIn>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Standings",
       {
         "struct": {
@@ -6290,6 +6370,25 @@
       }
     ],
     [
+      "StandIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "avatar",
+                "BlobId"
+              ],
+              [
+                "looks",
+                "Vec<Shown>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Standing",
       {
         "enum": {
@@ -6541,6 +6640,14 @@
               [
                 "look/",
                 "BlobId"
+              ],
+              [
+                "stand-in/",
+                "StandIn"
+              ],
+              [
+                "stand-ins",
+                "u64"
               ],
               [
                 "next",
@@ -7039,6 +7146,32 @@
       {
         "sequence": {
           "elements": "RoleKey",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Shown>",
+      {
+        "sequence": {
+          "elements": "Shown",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<StandIn>",
+      {
+        "sequence": {
+          "elements": "StandIn",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -3,7 +3,7 @@
 //! what the programs said; they are worded only when drawn.
 use futures::future::try_join_all;
 use identity_contract::view::Removal;
-use identity_contract::{Being, Kind, Ownership, Party, Reference, Script, Standing};
+use identity_contract::{Kind, Ownership, Party, Reference, Script, Standing};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use view::host::malformed;
@@ -28,10 +28,6 @@ pub struct Stopped {
     pub name: String,
     #[serde(default)]
     pub number: u64,
-    #[serde(default, with = "view::borsh_bytes")]
-    pub being: Option<Being>,
-    #[serde(default, with = "view::borsh_bytes")]
-    pub avatar: Option<abi::BlobId>,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -142,8 +138,6 @@ pub(crate) async fn account(
                     agent.card.name
                 ),
                 number: agent.number,
-                being: agent.being(),
-                avatar: agent.card.avatar,
                 name: agent.card.name,
             }),
             None => Seat::Bare(key),

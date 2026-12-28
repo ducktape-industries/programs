@@ -121,7 +121,7 @@ fn agent_row(
     let open = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
         v.open_sheet(Sheet::Actions(number), cx)
     });
-    let face = design::face(view.agent_face(agent), ladder.avatar, theme);
+    let face = design::face(view.accounts.faces().of(agent.number), ladder.avatar, theme);
     design::row(row_id, ladder, theme)
         .min_h(ladder.row_tall)
         .role(Role::Button)
@@ -219,7 +219,11 @@ fn agent_sheet(
         words::account(number),
         words::standing(agent.standing())
     );
-    let face = design::face(view.agent_face(agent), ladder.avatar_sheet, theme);
+    let face = design::face(
+        view.accounts.faces().of(agent.number),
+        ladder.avatar_sheet,
+        theme,
+    );
     let head = design::sheet_head(format!("settings/agents/{number}/head"), theme).child(named(
         face,
         name_line(&agent.name, ladder.body, ladder),

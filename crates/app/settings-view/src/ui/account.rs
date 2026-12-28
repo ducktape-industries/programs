@@ -41,7 +41,7 @@ pub(super) fn account(
         }
         Loadable::Ready(Some(Seat::Stopped(stopped)))
         | Loadable::Reloading(Some(Seat::Stopped(stopped)), _) => {
-            let wearer = view.stopped_face(stopped);
+            let wearer = view.accounts.faces().of(stopped.number);
             column("settings/account/data")
                 .gap_0()
                 .child(who(&stopped.name, words::AGENT_KEY, wearer, None, theme))
@@ -64,7 +64,7 @@ pub(super) fn account(
         | Loadable::Reloading(Some(Seat::Account(account)), _) => {
             let about = words::about(account.number, &account.kind);
             let keys = super::keys::rows(view, &account.keys, cx, ladder, theme);
-            let wearer = view.own_face(account);
+            let wearer = view.accounts.faces().of(account.number);
             let has_picture = account.avatar.is_some();
             let presses =
                 super::photo::presses(view, account.number, has_picture, cx, ladder, theme);
@@ -491,7 +491,11 @@ fn agent(
             design::row_caption(words::account_keys(number, agent.keys), ladder, theme)
                 .id(format!("settings/agents/{number}/about")),
         );
-    let face = design::face(view.agent_face(agent), design::size::AVATAR, theme);
+    let face = design::face(
+        view.accounts.faces().of(agent.number),
+        design::size::AVATAR,
+        theme,
+    );
     let row = div()
         .id(row_id)
         .flex()
@@ -888,7 +892,11 @@ fn agent_list(
         let pick = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
             v.pick_agent(AgentPick::Agent(number), cx)
         });
-        let face = design::face(view.agent_face(agent), design::size::AVATAR_SM, theme);
+        let face = design::face(
+            view.accounts.faces().of(agent.number),
+            design::size::AVATAR_SM,
+            theme,
+        );
         let keys = words::account_keys(number, agent.keys);
         let said = format!("{}, {keys}, {}", agent.name, words::standing(standing));
         let named = design::row_words(design::row_title(agent.name.clone(), ladder, theme))

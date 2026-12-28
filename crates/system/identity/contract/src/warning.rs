@@ -68,6 +68,7 @@ pub fn warning(op: &Op) -> Description {
         | Op::SetManager { .. }
         | Op::SetStatus { .. }
         | Op::SetLook { .. }
+        | Op::SetStandIns { .. }
         | Op::AddReaderKey { .. }
         | Op::Foreign { .. }
         | Op::PublishDeviceEntry { .. }

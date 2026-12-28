@@ -1,7 +1,7 @@
 //! What a notice says, for the letter that wakes a device of it: as the notifications role's program
 //! answers it to push, and who said it. The route's sending key alone reads it here.
 use abi::open::Open;
-use identity_contract::{Control, Query as Identity, Reply as Answer};
+use identity_contract::{Kind, Query as Identity, Reply as Answer};
 use notifications_contract::{Query as Notices, ROLE, Reply as Noticed};
 use program::{AccountNumber, Error, Origin, QueryCtx, unauthorized, unexpected_reply};
 use push_contract::{SaidBy, Says};
@@ -26,14 +26,16 @@ fn for_the_sender(ctx: &QueryCtx) -> Result<(), Error> {
 fn said_by(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<SaidBy>, Error> {
     let env = ctx.env();
     let target = env.role(abi::role::IDENTITY)?;
-    match ctx.query(target, &Identity::Get { number })? {
-        Answer::Account(account) => Ok(account.map(|account| SaidBy {
-            name: account.card.name,
-            face: account.card.avatar,
-            agent: matches!(account.control, Control::Program { .. }),
-        })),
-        other => Err(unexpected_reply(target, "Get", &other)),
-    }
+    let accounts = vec![number];
+    let face = match ctx.query(target, &Identity::Faces { accounts })? {
+        Answer::Faces(faces) => faces.into_iter().next().flatten(),
+        other => return Err(unexpected_reply(target, "Faces", &other)),
+    };
+    Ok(face.and_then(|face| face.read()).map(|face| SaidBy {
+        name: face.name,
+        face: face.avatar,
+        agent: matches!(face.kind, Kind::Program { .. }),
+    }))
 }
 
 pub(crate) fn says(ctx: &QueryCtx, change: u64) -> Result<Option<Open<Says>>, Error> {

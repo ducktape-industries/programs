@@ -193,6 +193,34 @@ pub(crate) fn set_avatar() -> Op {
     }
 }
 
+pub(crate) fn set_stand_ins() -> Op {
+    let picture = |byte| abi::BlobId::Sha256([byte; 32]);
+    let asleep = crate::Shown {
+        look: crate::Look::Asleep,
+        picture: picture(8),
+    };
+    let faces = vec![
+        crate::StandIn {
+            avatar: picture(7),
+            looks: vec![asleep],
+        },
+        crate::StandIn {
+            avatar: picture(9),
+            looks: Vec::new(),
+        },
+    ];
+    Op::SetStandIns { faces }
+}
+
+pub(crate) fn stand_ins() -> Query {
+    Query::StandIns {
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    }
+}
+
 pub(crate) fn suspend() -> Op {
     Op::Suspend { account: 40 }
 }

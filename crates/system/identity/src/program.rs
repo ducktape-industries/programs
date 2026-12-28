@@ -223,6 +223,7 @@ impl Program for Identity {
                 sealed,
             } => crate::asking::answer(ctx, request, hello, sealed),
             Op::Block { account, blocked } => crate::blocks::block(ctx, account, blocked),
+            Op::SetStandIns { faces } => crate::stand_ins::set(ctx, faces),
         }
     }
 
@@ -413,6 +414,7 @@ impl Program for Identity {
                 Reply::Found(crate::finding::among(ctx, sort, &page)?.into())
             }
             Query::Count { sort } => Reply::Count(crate::finding::count(ctx, sort)?),
+            Query::StandIns { page } => Reply::StandIns(crate::stand_ins::listed(ctx, &page)?),
             Query::Departures { accounts } => {
                 Reply::Departures(crate::groups::departures(ctx, &accounts)?)
             }

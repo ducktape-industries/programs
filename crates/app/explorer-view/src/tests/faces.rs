@@ -1,7 +1,8 @@
-//! Each account's picture is its face wherever the explorer draws one: the
-//! Accounts list and an account's page, on both designs, and the phone's root
-//! avatar; each picture read once however often it is drawn. A key no account
-//! holds has none to wait for.
+//! The picture identity shows an account with is its face wherever the
+//! explorer draws one: the Accounts list and an account's page, whose records
+//! say nothing of a picture the network lends, on both designs, and the
+//! phone's root avatar; each picture read once however often it is drawn. A
+//! key no account holds has none to wait for.
 use super::*;
 use view::methods::BlobGet;
 
@@ -14,10 +15,16 @@ fn blob(byte: u8) -> String {
 fn pictured() -> TestAppContext {
     let mut cx = TestAppContext::new();
     node(&mut cx, Rc::new(RefCell::new(12)));
-    let (mut ada, mut scout) = (ada(), scout());
-    ada.card.avatar = Some(BlobId::Sha256([7; 32]));
-    scout.card.avatar = Some(BlobId::Sha256([8; 32]));
-    accounts(&cx, vec![ada, scout, forge()]);
+    let accounts = || vec![ada(), scout(), forge()];
+    let mut lent = accounts();
+    lent[0].card.avatar = Some(BlobId::Sha256([7; 32]));
+    lent[1].card.avatar = Some(BlobId::Sha256([8; 32]));
+    let (recorded, shown) = (recorded(accounts()), recorded(lent));
+    cx.host()
+        .handle::<Query<Identity>>(move |query| match query {
+            identity::Query::Faces { .. } => shown(query),
+            _ => recorded(query),
+        });
     cx.host().handle::<BlobGet>(|_| Ok(Some(PNG.to_vec())));
     cx.open::<Explorer>();
     cx.run_until_parked();
@@ -38,7 +45,7 @@ fn drawn(cx: &TestAppContext) -> usize {
 }
 
 #[test]
-fn an_accounts_picture_is_its_face_on_both_designs() {
+fn the_picture_an_account_is_shown_with_is_its_face_on_both_designs() {
     for touch in [false, true] {
         let mut cx = pictured();
         if touch {
