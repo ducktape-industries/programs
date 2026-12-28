@@ -6,8 +6,8 @@ use abi::role::halo::http::{Head, Opened};
 use abi::role::halo::{
     Event, HOLD, HTTP_NEXT, HTTP_OPEN, LAND, PLACEMENT, SECRETS, SecretAsk, Seeding,
 };
-use contract::sign_in::{Bound, bound_to};
 use model::{ACCOUNTS, Generation, Kept, NUMBER, ON_NODE, SEALED, State, WAITING};
+use model_wire::sign_in::{Entry, Way};
 use program::MockHost;
 
 use super::renewal::Chain;
@@ -38,6 +38,9 @@ struct Taken {
 
 fn taken(base: &str, provider: Option<(u16, &str)>, handed: Handed) -> Taken {
     let provided = Provider::serving(base).unwrap().word();
+    let offered = model_wire::sign_in::offering(provided).unwrap();
+    let is_key = |way: &&Way| matches!(way.entry, Entry::Key(_));
+    let way = offered.ways.iter().find(is_key).unwrap().id;
     let chain = Chain::of(&[], State::Ready);
     let held = chain.0.clone();
     let ctx = held.exec(MockHost::env(contract::PROGRAM));
@@ -55,7 +58,7 @@ fn taken(base: &str, provider: Option<(u16, &str)>, handed: Handed) -> Taken {
         let step = step(name);
         ACCOUNTS.put(&ctx, &step.1, &kept);
         NUMBER.put(&ctx, &step.1, &added(number));
-        SEALED.put(&ctx, &step.1, &b"sealed".to_vec());
+        SEALED.put(&ctx, &step.1, &name.as_bytes().to_vec());
         WAITING.insert(&ctx, &step);
         ON_NODE.insert(&ctx, &step);
     }
@@ -104,12 +107,9 @@ fn taken(base: &str, provider: Option<(u16, &str)>, handed: Handed) -> Taken {
         PLACEMENT => Ok(signing_in::placement()),
         SECRETS => match abi::decode(&call.payload).unwrap() {
             SecretAsk::Open { sealed } => {
-                assert_eq!(sealed, b"sealed");
-                let bound = Bound {
-                    bound_to: bound_to(OWNER, provided),
-                    value: KEY.as_bytes().to_vec(),
-                };
-                Ok(abi::encode(&abi::encode(&bound)))
+                let name = String::from_utf8(sealed).unwrap();
+                let account = crate::sign_in::keyed(provided, way, name, KEY).unwrap();
+                Ok(abi::encode(&owned(OWNER, account)))
             }
             SecretAsk::Get { .. } => Ok(abi::encode(&None::<Vec<u8>>)),
             SecretAsk::Put { value, .. } => {

@@ -5,7 +5,7 @@ use super::welcome::Welcome;
 use super::*;
 use crate::procedure::team;
 
-const REFUSED: &str = "the provider refused it";
+const REFUSED: &str = "the provider refused the key";
 
 fn unpooled(said: Vec<Reply>) -> Fake {
     Fake {
@@ -40,11 +40,7 @@ fn foundings() -> Vec<Fake> {
         },
         Fake {
             refuses: Some(REFUSED),
-            ..unpooled(vec![
-                choose("anthropic/claude"),
-                typed("old"),
-                choose("later"),
-            ])
+            ..unpooled(vec![choose(KEY), typed("sk-old"), choose("later")])
         },
         Fake {
             fails: Some(REFUSED),
@@ -141,8 +137,8 @@ fn what_a_provider_or_a_program_said_is_kept_under_a_korean_sentence() {
     let refused = korean(Fake {
         refuses: Some(REFUSED),
         ..unpooled(vec![
-            choose("anthropic/claude"),
-            Reply::Text("old".into()),
+            choose(KEY),
+            Reply::Text("sk-old".into()),
             choose("later"),
         ])
     });

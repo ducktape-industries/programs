@@ -7,11 +7,9 @@ extern crate design as _;
 mod attempts;
 mod feeds;
 mod lapses;
-mod logins;
 mod panels;
 mod readings;
 mod renewals;
-mod sign_ins;
 mod standstill;
 mod status;
 #[cfg(test)]
@@ -37,15 +35,11 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
 use identity_contract::AsksAccount as _;
 pub use lapses::{ACCESS, LAPSES, Lapse};
-pub use logins::{LOGINS, TO_NAME};
 use model_wire::adapt::Provider;
 use readings::EVIDENCE;
 pub use readings::{CHECKS, Check};
-use renewals::said_by_its_node;
 pub use renewals::{RENEWALS, is_under_way};
 use scheduler_contract::{Schedule, run_apart};
-use sign_ins::{LAST_SIGN_IN, OPENED};
-pub use sign_ins::{SIGN_INS, SignInRow, TO_SIGN_IN};
 pub use status::{Generation, NUMBER, registered};
 use status::{LABELS, LAST_NUMBER, number};
 use std::collections::BTreeMap;
@@ -77,10 +71,6 @@ pub struct Kept {
 impl Kept {
     pub fn owner(&self) -> u64 {
         self.owner
-    }
-
-    pub fn base(&self) -> &str {
-        &self.base
     }
 
     pub fn kind(&self) -> Kind {
@@ -226,12 +216,6 @@ const OWN: &[Table] = &[
     ACCESS.table(),
     UNSENT.table(),
     UNREACHED.table(),
-    SIGN_INS.table(),
-    TO_SIGN_IN.table(),
-    OPENED.table(),
-    LAST_SIGN_IN.table(),
-    LOGINS.table(),
-    TO_NAME.table(),
     told::TOLD.table(),
     told::REPORTS.table(),
 ];
@@ -294,7 +278,6 @@ impl Program for Model {
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.ctx();
         moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
-        close_lanes(ctx)?;
         open_lanes(ctx)?;
         panels::register(ctx);
         crate::upgrade::carry_on(ctx)
@@ -341,6 +324,12 @@ impl Program for Model {
     LinkGlances(ctx, ask::LinkGlances(asked)) => {
         store::glance::answer(ctx, asked, |path| glance(ctx, path))
     },
+    SignIn(_ctx, request) => Ok(ways::opening(
+        &request.provider,
+        &request.way,
+        &request.challenge,
+        &request.state,
+    )),
     WaysHanded(ctx, _) => Ok(PageResponse {
         height: ctx.env().height,
         items: Vec::new(),
@@ -350,8 +339,8 @@ impl Program for Model {
     MayHear(ctx, request) => {
         feeds::may_hear(ctx, request.call, request.turn, &request.node, request.key)
     },
-    SignIns(ctx, request) => sign_ins::of(ctx, request.opener),
-    Login(ctx, request) => LOGINS.get(ctx, &(request.provider, request.name)),
+    SignIns(_ctx, _) => Err(invalid(contract::on_chain::GONE)),
+    Login(_ctx, _) => Err(invalid(contract::on_chain::GONE)),
     Panels(ctx, ask::Panels(of)) => panels::panels(ctx, of),
     Standstill(ctx, request) => {
         let standstill = standstill::of(ctx, &request.provider)?;
@@ -379,8 +368,7 @@ impl Awaiting for Model {
                     sealed,
                     allow_failure: false,
                 };
-                let owner = ctx.sender_account()?;
-                register(&ctx, node, owner, [one], Existing::Replace)?;
+                register(&ctx, node, [one], Existing::Replace)?;
                 unroutable(&ctx, provider_of(&base)?).await
             }
             Op::Register {
@@ -398,15 +386,12 @@ impl Awaiting for Model {
                     sealed,
                     allow_failure: false,
                 };
-                let owner = ctx.sender_account()?;
-                let existing = Existing::Reject(&label);
-                register(&ctx, node, owner, [addition], existing).map(drop)
+                register(&ctx, node, [addition], Existing::Reject(&label)).map(drop)
             }
             Op::Label { account, label } => status::rename(&ctx, account, &label),
             Op::OpenLanes => open_lanes(&ctx),
             Op::AddMany { node, accounts } => {
-                let owner = ctx.sender_account()?;
-                let results = register(&ctx, node, owner, accounts, Existing::Keep)?;
+                let results = register(&ctx, node, accounts, Existing::Keep)?;
                 ctx.set_return_data(abi::encode(&results));
                 Ok(())
             }
@@ -470,25 +455,12 @@ impl Awaiting for Model {
             } => renewals::said(&ctx, account, ends, renews_at).await,
             Op::Renew { account, at } => renewals::due(&ctx, account, at),
             Op::Lapsed { account, why } => renewals::refused(&ctx, account, why).await,
-            Op::OpenSignIn {
-                provider,
-                account,
-                node,
-                helper,
-            } => sign_ins::open(&ctx, provider, account, node, helper),
-            Op::FinishSignIn { number, returned } => sign_ins::finish(&ctx, number, returned),
-            Op::ReportSignIn { number, report } => match sign_ins::report(&ctx, number, report)? {
-                Some(joined) => unroutable(&ctx, &joined.provider).await,
-                None => Ok(()),
-            },
-            Op::AddKey {
-                provider,
-                account,
-                node,
-                sealed,
-            } => sign_ins::add_key(&ctx, provider, account, node, sealed).await,
-            Op::AskLogin { account, to } => logins::ask(&ctx, account, to),
-            Op::ReportLogin { account, to, named } => logins::report(&ctx, account, to, named),
+            Op::OpenSignIn { .. }
+            | Op::FinishSignIn { .. }
+            | Op::ReportSignIn { .. }
+            | Op::AddKey { .. }
+            | Op::AskLogin { .. }
+            | Op::ReportLogin { .. } => Err(invalid(contract::on_chain::GONE)),
         }
     }
 }
@@ -571,14 +543,9 @@ fn opener(ctx: &ExecCtx, node: Vec<u8>, key: [u8; 32], sealed: Vec<u8>) -> Resul
 }
 
 fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
-    let lane = feed::lane(&ctx.env().program);
-    halo_contract::open_lane(ctx, &lane, halo_contract::Class::Client)
-}
-
-/// Code built before a sign-in went by ops answered it on these, and opens them again if it comes back.
-fn close_lanes(ctx: &ExecCtx) -> Result<(), Error> {
-    for lane in ["login", "sign-in"] {
-        halo_contract::close_lane(ctx, &format!("{}/{lane}", ctx.env().program))?;
+    let program = ctx.env().program.clone();
+    for lane in contract::lanes(&program) {
+        halo_contract::open_lane(ctx, &lane, halo_contract::Class::Client)?;
     }
     Ok(())
 }
@@ -599,10 +566,16 @@ enum Existing<'a> {
     Reject(&'a str),
 }
 
+fn starting(ctx: &QueryCtx, node: &[u8]) -> String {
+    let (node, program) = (abi::hex(node), &ctx.env().program);
+    format!(
+        r#"its owner places model there with halo's PlaceOn, {{"place_on":{{"node":"{node}","program":"{program}"}}}}"#
+    )
+}
+
 fn register(
     ctx: &ExecCtx,
     node: Vec<u8>,
-    owner: u64,
     accounts: impl IntoIterator<Item = Addition>,
     existing: Existing<'_>,
 ) -> Result<Vec<Registration>, Error> {
@@ -610,9 +583,10 @@ fn register(
         return Err(wrong_state(format!(
             "model is not placed on node {}, and an account is added to a node that runs it: {}",
             abi::hex(&node),
-            sign_ins::starting(ctx, &abi::hex(&node))
+            starting(ctx, &node)
         )));
     }
+    let sender = ctx.sender_account()?;
     panels::register(ctx);
     let mut orders = BTreeMap::new();
     let mut results = Vec::new();
@@ -627,7 +601,7 @@ fn register(
         };
         let key = (provider.to_owned(), account.name);
         match ACCOUNTS.get(ctx, &key)? {
-            Some(kept) if kept.owner != owner => {
+            Some(kept) if kept.owner != sender => {
                 let error = already_exists(format!(
                     "{} account {} is account {}'s: it adds it again or removes it",
                     key.0, key.1, kept.owner
@@ -648,7 +622,6 @@ fn register(
             Some(kept) => {
                 let before = registered(&key, number(ctx, &key)?);
                 unchecked(ctx, &before, "added again")?;
-                logins::let_go(ctx, &key, &kept.node, "added again")?;
                 told::ended(ctx, &key)?;
                 CHECKS.remove(ctx, &(kept.node.clone(), key.clone()));
                 ON_NODE.remove(ctx, &(kept.node.clone(), key.clone()));
@@ -675,7 +648,7 @@ fn register(
             node: node.clone(),
             base: account.base,
             kind: account.kind,
-            owner,
+            owner: sender,
             state: State::Waiting,
         };
         ACCOUNTS.put(ctx, &key, &kept);
@@ -795,7 +768,6 @@ pub(crate) fn unanswering_gone(
 fn let_go(ctx: &ExecCtx, key: Key, kept: Kept) -> Result<(), Error> {
     let before = registered(&key, number(ctx, &key)?);
     unchecked(ctx, &before, "removed")?;
-    logins::let_go(ctx, &key, &kept.node, "removed")?;
     told::ended(ctx, &key)?;
     ACCOUNTS.remove(ctx, &key);
     RENEWALS.remove(ctx, &key);
@@ -1582,8 +1554,6 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
         )));
     }
     let mut ended = never_checked(ctx, &node)?;
-    ended |= sign_ins::left_by(ctx, &node)?;
-    ended |= logins::left_by(ctx, &node)?;
     let page = PageRequest {
         after: None,
         limit: Some(limit.clamp(1, u64::from(MAX_PAGE))),
@@ -1837,7 +1807,6 @@ fn sealed(ctx: &QueryCtx, node: &[u8], page: &PageRequest) -> Result<PageRespons
 
 #[allow(deprecated)]
 pub fn describe(op: &Op) -> describe::Description {
-    use contract::sign_in::Joining;
     use describe::{Value, field};
     let call = |title: String, id: u64| (title, vec![field("call", Value::count(id))]);
     let (title, fields) = match op {
@@ -1850,7 +1819,7 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::Add { name, .. } => (format!("Add account {name}"), Vec::new()),
-        Op::OpenLanes => ("Open model's lane".to_owned(), Vec::new()),
+        Op::OpenLanes => ("Open model's lanes".to_owned(), Vec::new()),
         Op::AddMany { accounts, .. } => {
             (format!("Add {} model accounts", accounts.len()), Vec::new())
         }
@@ -1907,6 +1876,15 @@ pub fn describe(op: &Op) -> describe::Description {
             "Hand work to a program, which model refuses".to_owned(),
             Vec::new(),
         ),
+        Op::OpenSignIn { .. }
+        | Op::FinishSignIn { .. }
+        | Op::ReportSignIn { .. }
+        | Op::AddKey { .. }
+        | Op::AskLogin { .. }
+        | Op::ReportLogin { .. } => (
+            "Sign in to an AI account by an op, which model refuses".to_owned(),
+            Vec::new(),
+        ),
         Op::Rejoin { .. } => (
             "Wait again on the call delivered as named".to_owned(),
             Vec::new(),
@@ -1922,59 +1900,6 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Unroutable { provider } => (
             format!("Move or fail the waiting {provider} calls"),
-            Vec::new(),
-        ),
-        Op::OpenSignIn {
-            provider,
-            account,
-            node,
-            helper,
-        } => {
-            let title = match account {
-                Joining::New { label, .. } => {
-                    format!("Start signing in to a new {provider} account, {label}")
-                }
-                Joining::Again { name } => {
-                    format!("Start signing in to {provider} account {name} again")
-                }
-            };
-            let helper = helper.map(|helper| field("may finish it", Value::Account(helper)));
-            let node = (node.as_ref()).map(|node| field("node", Value::text(abi::hex(node))));
-            (title, helper.into_iter().chain(node).collect())
-        }
-        Op::FinishSignIn { number, .. } => (
-            format!("Give sign-in {number} what its page gave back"),
-            Vec::new(),
-        ),
-        Op::ReportSignIn { number, .. } => {
-            (format!("Say how sign-in {number} went on"), Vec::new())
-        }
-        Op::AddKey {
-            provider,
-            account,
-            node,
-            ..
-        } => {
-            let title = match account {
-                Joining::New { label, .. } => format!("Add a {provider} key as {label}"),
-                Joining::Again { name } => {
-                    format!("Put another key in {provider} account {name}")
-                }
-            };
-            (title, vec![field("node", Value::text(abi::hex(node)))])
-        }
-        Op::AskLogin { account, .. } => (
-            format!(
-                "Ask which login {} account {} is",
-                account.provider, account.name
-            ),
-            Vec::new(),
-        ),
-        Op::ReportLogin { account, .. } => (
-            format!(
-                "Answer which login {} account {} is",
-                account.provider, account.name
-            ),
             Vec::new(),
         ),
     };

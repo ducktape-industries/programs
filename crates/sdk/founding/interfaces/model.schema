@@ -3634,6 +3634,26 @@
       }
     ],
     [
+      "Option<Opening>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Opening"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<PanelAbout>",
       {
         "enum": {
@@ -5638,6 +5658,11 @@
               33,
               "MayHear",
               "Query__MayHear"
+            ],
+            [
+              34,
+              "SignIn",
+              "Query__SignIn"
             ]
           ]
         }
@@ -5954,6 +5979,37 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__SignIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "way",
+                "String"
+              ],
+              [
+                "challenge",
+                "String"
+              ],
+              [
+                "state",
+                "String"
+              ],
+              [
+                "nonce",
+                "String"
               ]
             ]
           }
@@ -6399,6 +6455,11 @@
               33,
               "MayHear",
               "Reply__MayHear"
+            ],
+            [
+              34,
+              "SignIn",
+              "Reply__SignIn"
             ]
           ]
         }
@@ -6627,6 +6688,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Sealed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__SignIn",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Opening>"
             ]
           }
         }
@@ -7287,25 +7360,6 @@
       }
     ],
     [
-      "SignInRow",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "sign_in",
-                "SignIn"
-              ],
-              [
-                "label",
-                "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Stage",
       {
         "enum": {
@@ -7758,30 +7812,6 @@
               [
                 "unreached/",
                 "(u64, String)"
-              ],
-              [
-                "sign-in/",
-                "SignInRow"
-              ],
-              [
-                "to-sign-in/",
-                "()"
-              ],
-              [
-                "sign-in-of/",
-                "()"
-              ],
-              [
-                "last-sign-in",
-                "u64"
-              ],
-              [
-                "login/",
-                "Login"
-              ],
-              [
-                "to-name/",
-                "()"
               ],
               [
                 "told/",
@@ -8522,6 +8552,10 @@
               ],
               [
                 "accounts no adapter answers",
+                "()"
+              ],
+              [
+                "sign-ins that went by ops",
                 "()"
               ]
             ]

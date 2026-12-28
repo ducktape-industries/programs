@@ -271,11 +271,7 @@ pub(crate) async fn founding(
     let works = folder::works(port, &genesis.halo);
     let placing = doing(say!(finding_agents_a_place), say!(agents_have_no_place_yet));
     let works = stages.run(MADE, placing, works).await?;
-    let holder = models::Holder {
-        node: &genesis.halo,
-        founder: number,
-    };
-    let selected = models::team_model(port, holder, works, &action);
+    let selected = models::team_model(port, &genesis.halo, number, works, &action);
     let works_here = works == folder::Works::Here;
     let checking = doing(say!(checking_the_model_account), say!(team_has_no_ai_yet));
     let model = stages

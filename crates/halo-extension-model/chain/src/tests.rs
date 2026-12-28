@@ -16,11 +16,11 @@ use ::identity;
 use crate::*;
 
 mod availability;
+mod by_ops;
 mod feeds;
 mod lapses;
 mod panels;
 mod registration;
-mod signing_in;
 mod standstill;
 mod taking_over;
 mod two_writers;
@@ -549,7 +549,12 @@ fn any_account_adds_under_its_bases_provider_and_moves_or_removes_only_its_own()
         .submit(Origin::Signed(OTHER_KEY.to_vec()), halo::PROGRAM, &claim)
         .unwrap();
     let idle = add_as(&chain, OTHER_KEY, unplaced, "y", BASE).unwrap_err();
-    assert!(idle.message.contains("not placed"), "{}", idle.message);
+    assert_eq!(idle.code, code::WRONG_STATE);
+    let starts = format!(
+        r#"halo's PlaceOn, {{"place_on":{{"node":"{}","program":"{PROGRAM}"}}}}"#,
+        abi::hex(&unplaced)
+    );
+    assert!(idle.message.ends_with(&starts), "{idle}");
     remove_as(&chain, OTHER_KEY, "openai", "far").unwrap();
     remove_as(&chain, OTHER_KEY, "anthropic", "mine").unwrap();
     let names: Vec<String> = held(&chain)
@@ -1860,6 +1865,7 @@ fn query_and_reply_variants_only_append() {
         "Words",
         "LiveFeed",
         "MayHear",
+        "SignIn",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);
@@ -2124,20 +2130,21 @@ fn a_limit_its_provider_named_is_kept_with_its_refusal_until_the_refusal_ends() 
 }
 
 #[test]
-fn anyone_opens_models_own_lane_and_asking_again_leaves_it_listed() {
+fn anyone_opens_models_own_lanes_and_asking_again_leaves_them_listed() {
     let chain = chain();
     for _ in 0..2 {
         chain
             .submit(Origin::Signed(OTHER_KEY.to_vec()), PROGRAM, &Op::OpenLanes)
             .unwrap();
     }
-    let name = feed::lane(PROGRAM);
-    let asked = halo::Query::Lane { name };
-    let listed: halo::Reply = chain.query(halo::PROGRAM, &asked).unwrap();
-    let halo::Reply::Lane(Some(lane)) = listed else {
-        panic!("the lane is not listed: {listed:?}");
-    };
-    assert_eq!(lane.cap, halo::Class::Client);
+    for name in contract::lanes(PROGRAM) {
+        let asked = halo::Query::Lane { name: name.clone() };
+        let listed: halo::Reply = chain.query(halo::PROGRAM, &asked).unwrap();
+        let halo::Reply::Lane(Some(lane)) = listed else {
+            panic!("{name} is not listed: {listed:?}");
+        };
+        assert_eq!(lane.cap, halo::Class::Client, "{name}");
+    }
 }
 
 #[test]

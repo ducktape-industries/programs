@@ -362,12 +362,12 @@ asks the founder which to work with through the founding's generic inputs (`proc
 with why the held accounts do not answer first in its caption: a `Choose` with a row for each provider
 model's `WaysIn` lists, by the product a person knows it by (model-wire's `Offering::product`). The one
 chosen is a second `Choose` of its ways, which a provider with one way and no terms skips. The way
-chosen takes a key as a `Secret`, seals it to the model node with drawn bytes (`Random`) and sends
-`AddKey` as the founder; for a plan it sends `OpenSignIn`, asks the client to `Open` the page that node
-opened and hand back the address it returns to or the pasted code, and sends `FinishSignIn` with it. An
-account the founder holds by that way, which does not answer, is the one signed in again. What is refused
-is asked again with its reason first; a way's `terms` are told beside it before it is chosen, and again on
-the question that takes its key or opens its page.
+chosen takes a key as a `Secret` or, for a plan, draws the sign-in's secrets (`Random`) and asks the
+client to `Open` the page and hand back the address it returns to or the pasted code, seals what was
+given to the model node with model's `sign_in::request`, has that node make the account over its
+`<model>/sign-in` lane (`Lane`) and adds it to the pool as the founder. What is refused is asked again
+with its reason first; a way's `terms` are told beside it before it is chosen, and again on the question
+that takes its key or opens its page.
 Every question the procedure asks a founder must have a way on, also in a founding taken up again:
 whether it asks is read from whether an account answers, never from whether the pool holds one. Both
 `Choose`s offer `later` (`abi::founding::LATER`), the providers as their first row so it is in sight

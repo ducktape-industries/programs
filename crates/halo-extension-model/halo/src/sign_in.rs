@@ -1,43 +1,28 @@
-//! The sign-ins this node was told to go on with: a page opened, or what it gave back traded for the
-//! login, which goes on chain as an account sealed to this node. What a page is opened with is derived
-//! from one secret this node keeps, so a restart loses no page and an abandoned one leaves nothing.
+//! An ask on the sign-in lane, answered on its stream: what was sealed to this node opened, a key made
+//! into its account or a plan sign-in's code traded at the plan's token address from here, and the
+//! account sealed back to this node for model; anything else is answered with why.
 use abi::role::halo::http::{Head, Method};
-use abi::role::halo::{Event, FollowAsk, Lock};
+use abi::role::halo::{LaneAsk, StreamId};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use contract::Op;
-use contract::sign_in::{Opening, SignIn, SignInReport, Stage};
+use contract::sign_in::{Answer, Given, Request};
 use model_wire::sign_in::{self as catalog, Entry, GRANT_HEADER, GRANT_PREFIX, Plan, Way};
 use program::{Ctx, Error, invalid, wrong_state};
 
 use crate::accounts::{self, Account, Auth, Grant, Owned, Tokens};
-use crate::{hosted, opening};
+use crate::hosted;
 
 #[cfg(test)]
 mod tests;
 
-pub(crate) const FOLLOWED: u32 = 6;
-const SECRET: &str = "sign-in";
-const SECRET_LEN: u8 = 32;
-
-pub(crate) fn following(program: &str, node: &[u8]) -> FollowAsk {
-    FollowAsk {
-        id: FOLLOWED,
-        program: program.to_owned(),
-        prefixes: vec![model::TO_SIGN_IN.key(&node.to_vec())],
-    }
+fn offered(provider: &str, way: &str) -> Result<&'static Way, String> {
+    catalog::way(provider, way).ok_or_else(|| format!("{provider} offers no way called {way}"))
 }
 
-pub(crate) fn keyed(
-    provider: &str,
-    base: &str,
-    name: String,
-    key: &str,
-) -> Result<Account, String> {
-    let way = catalog::way_held(provider, base, false)
-        .ok_or_else(|| format!("{provider} takes no key at {base}"))?;
-    let Entry::Key(keyed) = &way.entry else {
-        return Err(format!("{} is a sign-in, not a key", way.id));
+pub(crate) fn keyed(provider: &str, way: &str, name: String, key: &str) -> Result<Account, String> {
+    let offered = offered(provider, way)?;
+    let Entry::Key(keyed) = &offered.entry else {
+        return Err(format!("{} is a sign-in, not a key", offered.id));
     };
     let key = key.trim();
     if key.is_empty() {
@@ -48,30 +33,17 @@ pub(crate) fn keyed(
         registration: None,
         name,
         service: provider.to_owned(),
-        base: way.base.to_owned(),
+        base: offered.base.to_owned(),
         auth: Auth::Key { header, value },
         headers: Vec::new(),
     })
 }
 
 pub(crate) fn planned(provider: &str, way: &str) -> Result<(&'static Way, &'static Plan), String> {
-    let offered = catalog::way(provider, way)
-        .ok_or_else(|| format!("{provider} offers no way called {way}"))?;
+    let offered = offered(provider, way)?;
     match &offered.entry {
         Entry::Plan(plan) => Ok((offered, plan)),
         Entry::Key(_) => Err(format!("{} is a key, not a sign-in", offered.id)),
-    }
-}
-
-pub(crate) fn page(plan: &Plan, verifier: &str) -> Opening {
-    let challenge = catalog::challenge(verifier);
-    let back = match plan.comes_back_here() {
-        true => plan.redirect_uri.to_owned(),
-        false => String::new(),
-    };
-    Opening {
-        url: plan.authorize(&challenge, &challenge),
-        back,
     }
 }
 
@@ -95,10 +67,10 @@ pub(crate) fn exchange_body(
 pub(crate) fn code_of(returned: &str, state: &str) -> Result<String, String> {
     let (code, said) = catalog::returned(returned);
     if code.is_empty() {
-        return Err("No code was given.".to_owned());
+        return Err("Paste the code the sign-in page showed.".to_owned());
     }
     match said.is_some_and(|said| said != state) {
-        true => Err("That code belongs to another sign-in.".to_owned()),
+        true => Err("That code belongs to another sign-in: sign in again.".to_owned()),
         false => Ok(code),
     }
 }
@@ -167,28 +139,32 @@ pub(crate) fn granted(signed: Signed<'_>, tokens: Tokens, now_ms: u64) -> Result
     })
 }
 
-/// Why no account came of what a page gave back: the page still gives another code, or it is over.
-enum Untraded {
-    Refused(String),
-    Over(String),
+struct Traded {
+    provider: String,
+    way: String,
+    name: String,
+    returned: String,
+    state: String,
+    verifier: String,
 }
 
-async fn traded(
-    ctx: &Ctx,
-    sign_in: &SignIn,
-    page: &Opening,
-    returned: &str,
-    secret: &[u8],
-) -> Result<Account, Untraded> {
-    use Untraded::{Over, Refused};
-    let (way, plan) = planned(&sign_in.provider, &sign_in.way).map_err(Over)?;
-    let verifier = catalog::verifier(secret, sign_in.number);
-    let state = catalog::challenge(&verifier);
-    if !page.url.contains(&state) {
-        let why = "the node no longer holds what it opened this page with: open a new sign-in";
-        return Err(Over(why.to_owned()));
-    }
-    let code = code_of(returned, &state).map_err(Refused)?;
+async fn traded(ctx: &Ctx, traded: Traded) -> Result<Result<Account, String>, Error> {
+    let Traded {
+        provider,
+        way,
+        name,
+        returned,
+        state,
+        verifier,
+    } = traded;
+    let (way, plan) = match planned(&provider, &way) {
+        Ok(planned) => planned,
+        Err(why) => return Ok(Err(why)),
+    };
+    let code = match code_of(&returned, &state) {
+        Ok(code) => code,
+        Err(why) => return Ok(Err(why)),
+    };
     let now_ms = ctx.env().time;
     let (kind, body) = exchange_body(plan, &code, &state, &verifier);
     let head = Head {
@@ -196,108 +172,101 @@ async fn traded(
         target: plan.token_url.to_owned(),
         headers: vec![("content-type".to_owned(), kind)],
     };
-    let answered = ctx.http(&head, &body).await;
-    let answered = answered.map_err(|error| Refused(error.message))?;
+    let answered = ctx.http(&head, &body).await?;
     if !accounts::grants(answered.status) {
         let said = accounts::refusal(plan.token_url, answered.status, &answered.body);
-        return Err(Refused(said));
+        return Ok(Err(said));
     }
-    let tokens = accounts::tokens(plan.token_url, &answered.body).map_err(Refused)?;
+    let tokens = match accounts::tokens(plan.token_url, &answered.body) {
+        Ok(tokens) => tokens,
+        Err(why) => return Ok(Err(why)),
+    };
     let signed = Signed {
-        provider: &sign_in.provider,
+        provider: &provider,
         way,
         plan,
-        name: sign_in.name.clone(),
+        name,
     };
-    granted(signed, tokens, now_ms).map_err(Refused)
+    Ok(granted(signed, tokens, now_ms))
 }
 
-async fn sealed_here(ctx: &Ctx, sign_in: &SignIn, account: Account) -> Result<Vec<u8>, Error> {
-    let recipient = opening::recipient(&sign_in.node)
-        .ok_or_else(|| wrong_state(format!("node {} is no key", abi::hex(&sign_in.node))))?;
-    let owned = Owned {
-        owner: sign_in.opener,
-        account,
+async fn made(ctx: &Ctx, given: Given) -> Result<Result<Owned, String>, Error> {
+    let (owner, account) = match given {
+        Given::Key {
+            owner,
+            provider,
+            way,
+            name,
+            key,
+        } => (owner, keyed(&provider, &way, name, &key)),
+        Given::Code {
+            owner,
+            provider,
+            way,
+            name,
+            returned,
+            state,
+            verifier,
+            nonce: _,
+            proof: _,
+        } => {
+            let code = Traded {
+                provider,
+                way,
+                name,
+                returned,
+                state,
+                verifier,
+            };
+            (owner, traded(ctx, code).await?)
+        }
     };
-    let json = serde_json::to_vec(&owned).map_err(|error| invalid(error.to_string()))?;
+    Ok(account.map(|account| Owned { owner, account }))
+}
+
+async fn sealed_here(ctx: &Ctx, node: &[u8], owned: &Owned) -> Result<Vec<u8>, Error> {
+    let ed25519: [u8; 32] = node
+        .try_into()
+        .map_err(|_| wrong_state(format!("node {} is no ed25519 key", abi::hex(node))))?;
+    let recipient = delivery::node_recipient(&ed25519)
+        .map_err(|refused| wrong_state(format!("node {}: {refused}", abi::hex(node))))?;
+    let json = serde_json::to_vec(owned).map_err(|error| invalid(error.to_string()))?;
     let plain = abi::encode(&(ctx.env().program.clone(), json));
     hosted::sealed(ctx, recipient.to_vec(), plain).await
 }
 
-fn opened(sign_in: &SignIn, secret: &[u8]) -> SignInReport {
-    let page = planned(&sign_in.provider, &sign_in.way)
-        .map(|(_, plan)| page(plan, &catalog::verifier(secret, sign_in.number)));
-    page.map_or_else(SignInReport::Failed, SignInReport::Opened)
+async fn given(ctx: &Ctx, stream: StreamId) -> Result<Given, Error> {
+    let asked = hosted::lane_read(ctx, stream).await?;
+    let request = abi::decode::<Request>(&asked)
+        .map_err(program::kernel::error_from)
+        .map_err(|why| invalid(format!("this is no sign-in ask: {}", why.message)))?;
+    let opened = hosted::opened(ctx, request.sealed).await?;
+    abi::decode::<Given>(&opened)
+        .map_err(program::kernel::error_from)
+        .map_err(|why| invalid(format!("the sealed sign-in is none: {}", why.message)))
 }
 
-async fn finished(
-    ctx: &Ctx,
-    sign_in: &SignIn,
-    page: &Opening,
-    returned: &str,
-    secret: &[u8],
-) -> Result<SignInReport, Error> {
-    Ok(match traded(ctx, sign_in, page, returned, secret).await {
-        Ok(account) => SignInReport::SignedIn(sealed_here(ctx, sign_in, account).await?),
-        Err(Untraded::Refused(why)) => SignInReport::Refused(why),
-        Err(Untraded::Over(why)) => SignInReport::Failed(why),
+async fn answered(ctx: &Ctx, node: &[u8], given: Given) -> Result<Answer, Error> {
+    let owned = match made(ctx, given).await? {
+        Ok(owned) => owned,
+        Err(why) => return Ok(Answer::Failed(why)),
+    };
+    Ok(Answer::Made {
+        base: owned.account.base.clone(),
+        kind: owned.account.kind(),
+        sealed: sealed_here(ctx, node, &owned).await?,
     })
 }
 
-async fn step(ctx: &Ctx, sign_in: &SignIn) -> Result<SignInReport, Error> {
-    let secret = hosted::made(ctx, SECRET, SECRET_LEN).await?;
-    match &sign_in.stage {
-        Stage::Opening => Ok(opened(sign_in, &secret)),
-        Stage::Finishing { page, returned } => {
-            finished(ctx, sign_in, page, returned, &secret).await
-        }
-        Stage::Open { .. } | Stage::SignedIn(_) | Stage::Failed(_) => Err(wrong_state(
-            "the sign-in stands where its node has nothing to do",
-        )),
-    }
-}
-
-fn told(ctx: &Ctx, node: &[u8], number: u64) -> Result<Option<SignIn>, Error> {
-    let program = &ctx.env().program;
-    if !model::TO_SIGN_IN.row_of(ctx, program, &(node.to_vec(), number))? {
-        return Ok(None);
-    }
-    let row = model::SIGN_INS.row_of(ctx, program, &number)?;
-    Ok(row.map(|row| row.sign_in))
-}
-
-async fn went_on(ctx: &Ctx, node: &[u8], number: u64, broke: Option<&String>) -> Result<(), Error> {
-    // A follow that was cut hands a step again while a run is still at it, and a code trades once.
-    let lock = format!("sign-in-{number}");
-    if hosted::lock(ctx, &lock).await? == Lock::Busy {
-        return Ok(());
-    }
-    let Some(sign_in) = told(ctx, node, number)? else {
-        return Ok(());
+pub(crate) async fn asked(ctx: &Ctx, node: &[u8], stream: StreamId) -> Result<(), Error> {
+    let given = given(ctx, stream).await;
+    let answer = match given {
+        Ok(given) => answered(ctx, node, given).await,
+        Err(why) => Err(why),
     };
-    let report = match broke {
-        Some(why) => SignInReport::Failed(why.clone()),
-        None => {
-            (step(ctx, &sign_in).await).unwrap_or_else(|error| SignInReport::Failed(error.message))
-        }
-    };
-    hosted::land(ctx, &Op::ReportSignIn { number, report }).await?;
-    hosted::unlock(ctx, &lock).await
-}
-
-pub(crate) async fn followed(ctx: &Ctx, node: &[u8], event: &Event) -> Result<(), Error> {
-    let written = halo_queue::written(event, FOLLOWED).unwrap_or_default();
-    let mut numbers = Vec::new();
-    for (key, stands) in written {
-        if stands {
-            numbers.push(model::TO_SIGN_IN.key_of(&key)?.1);
-        }
-    }
-    let broke = match event {
-        Event::Unanswered { why, .. } => Some(why),
-        _ => None,
-    };
-    let steps = numbers.iter();
-    let ran = program::all(steps.map(|number| went_on(ctx, node, *number, broke))).await;
-    crate::first_refusal(ran)
+    let answer = answer.unwrap_or_else(|why| Answer::Failed(why.message));
+    let bytes = abi::encode(&answer);
+    hosted::lane(ctx, &LaneAsk::Write { stream, bytes }).await?;
+    hosted::lane(ctx, &LaneAsk::Finish { stream }).await?;
+    Ok(())
 }

@@ -29,15 +29,6 @@ pub(crate) async fn secret(ctx: &Ctx, name: &str) -> Result<Option<Vec<u8>>, Err
     read("Option<Vec<u8>>", &answer)
 }
 
-pub(crate) async fn made(ctx: &Ctx, name: &str, len: u8) -> Result<Vec<u8>, Error> {
-    let ask = SecretAsk::Make {
-        name: name.to_owned(),
-        len,
-    };
-    let answer = ctx.call_raw(SECRETS, abi::encode(&ask)).await?;
-    read("Vec<u8>", &answer)
-}
-
 pub(crate) async fn opened(ctx: &Ctx, sealed: Vec<u8>) -> Result<Vec<u8>, Error> {
     let answer = ctx
         .call_raw(SECRETS, abi::encode(&SecretAsk::Open { sealed }))

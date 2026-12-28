@@ -218,7 +218,7 @@ fn lanes(chain: &MockChain) -> Vec<String> {
 fn answered_on(program: &str) -> Vec<String> {
     match program {
         files::PROGRAM => vec![files::SEARCH_LANE.into()],
-        model::PROGRAM => vec![model::feed::lane(program)],
+        model::PROGRAM => model::lanes(program).to_vec(),
         secrets::PROGRAM => vec![secrets::lane::LANE.into()],
         connect::PROGRAM => vec![connect::LANE.into()],
         email::PROGRAM => vec![email::LANE.into()],

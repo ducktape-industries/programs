@@ -1,12 +1,12 @@
-//! The one form open over the accounts, kept apart so that an answer lands on the form that asked: a
-//! write already sent says how it ended on the form, or on the page once that form is closed. A step
-//! of a sign-in leaves it open, and it goes on as model tells what came of the step.
+//! The one form open over the accounts, kept apart so that an answer lands on the form that asked:
+//! closing it ends what it was asking, and a write already sent says how it ended on the form, or on
+//! the page once that form is closed.
 use serde::{Deserialize, Serialize};
 use view::methods::{LinkCatch, Submit};
 use view::prelude::*;
 use view::{Ended, Entity, WeakEntity};
 
-use crate::accounts::{Adding, Press, Problem, Served, Then, said, sealed};
+use crate::accounts::{Adding, Login, Press, Problem, Served, Stepped, Then, said, stepped};
 use crate::unseen::News;
 use crate::{Models, OnRow, Picked, Picking, ui};
 
@@ -37,22 +37,14 @@ impl Default for Asks {
 }
 
 pub(crate) enum Sending {
-    Sealing {
-        _sealed: Task<()>,
-    },
+    Step { _asked: Task<()> },
     Write,
-    /// A step of a sign-in ran, and the sign-in is read again.
-    Reading,
 }
 
 /// Where a write was asked for, which is where its end is said.
 pub(crate) enum AskedBy {
     Form(WeakEntity<Form>),
     Row(model_contract::Registered),
-}
-
-fn numbered(output: &[u8]) -> Result<u64, String> {
-    borsh::from_slice(output).map_err(|_| say!(model_answered_no_sign_ins).to_owned())
 }
 
 fn refused_as_gone(ended: &Ended) -> bool {
@@ -83,47 +75,16 @@ impl Form {
         }
     }
 
+    fn begun(&mut self, login: Login) {
+        self.sending = None;
+        if let Asks::Add(adding) = &mut self.asks {
+            adding.login = Some(login);
+        }
+    }
+
     fn stopped(&mut self, problem: String) {
         self.sending = None;
         self.problem = Some(problem.into());
-    }
-
-    /// Takes what was read of its sign-in, and says whether the account is in the pool.
-    fn told(&mut self, served: &Served) -> bool {
-        self.sending
-            .take_if(|sending| matches!(sending, Sending::Reading));
-        let Asks::Add(adding) = &mut self.asks else {
-            return false;
-        };
-        let Some(number) = adding.sign_in else {
-            return false;
-        };
-        if let Loadable::Failed(refusal) = &*served.sign_ins {
-            self.problem = Some(design::sentence(refusal).into());
-        }
-        match served.ended(number) {
-            Some(Ok(())) => true,
-            Some(Err(why)) => {
-                adding.sign_in_is_over();
-                self.problem = Some(why.into());
-                false
-            }
-            None => false,
-        }
-    }
-
-    /// Why it does not go on, where no field says it: its last press, or its sign-in's node.
-    pub(crate) fn refused(&self, served: &Served) -> Option<String> {
-        match (&self.problem, &self.asks) {
-            (Some(Problem::Told(words)), _) => Some(words.clone()),
-            (None, Asks::Add(adding)) => adding.refused(served),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn is_busy(&self, served: &Served) -> bool {
-        let waits = matches!(&self.asks, Asks::Add(adding) if adding.waits_for_its_node(served));
-        self.sending.is_some() | waits
     }
 
     fn write(&self) -> Option<model_contract::Op> {
@@ -196,121 +157,34 @@ impl Models {
                 });
                 self.with_adding(cx, |adding, _| adding.catching = Some(catching));
             }
-            Then::Write(op) => self.step(op, form.downgrade(), cx),
-            Then::Seal(key) => {
+            Then::Ask(step) => {
                 let host = cx.host();
-                let sealed = cx.hear(sealed(host, *key), |view, sealed, cx| {
-                    view.sealed(sealed, cx);
+                let asked = async move { Ok::<_, Error>(stepped(host, *step).await) };
+                let asked = cx.land(asked, |view, done, cx| {
+                    view.stepped(done.map_err(said).flatten(), cx);
                 });
                 form.update(cx, |form, _| {
-                    form.sending = Some(Sending::Sealing { _sealed: sealed });
+                    form.sending = Some(Sending::Step { _asked: asked });
                 });
             }
         }
     }
 
-    fn sealed(&mut self, sealed: Result<model_contract::Op, String>, cx: &mut Context<Self>) {
+    fn stepped(&mut self, done: Result<Stepped, String>, cx: &mut Context<Self>) {
         let Some(form) = self.form.clone() else {
             return;
         };
-        match sealed {
-            Ok(op) => self.write(op, AskedBy::Form(form.downgrade()), cx),
+        match done {
+            Ok(Stepped::Made(op)) => self.write(op, AskedBy::Form(form.downgrade()), cx),
+            Ok(Stepped::Begun(login)) => form.update(cx, |form, cx| {
+                form.begun(*login);
+                cx.notify();
+            }),
             Err(problem) => form.update(cx, |form, cx| {
                 form.stopped(problem);
                 cx.notify();
             }),
         }
-    }
-
-    fn sending(&mut self, form: &WeakEntity<Form>, cx: &mut Context<Self>) {
-        self.problem = None;
-        let _ = form.update(cx, |form, cx| {
-            form.problem = None;
-            form.sending = Some(Sending::Write);
-            cx.notify();
-        });
-    }
-
-    fn send(
-        &mut self,
-        op: model_contract::Op,
-        cx: &mut Context<Self>,
-        each: impl FnOnce(&mut Self, Ended, &mut Context<Self>) + 'static,
-    ) {
-        let host = cx.host();
-        let ended = async move {
-            let answer = host.ask::<Submit<model_contract::Contract>>(op).await;
-            host.ended(model_contract::PROGRAM, answer).await
-        };
-        cx.hear(ended, each).detach();
-        cx.notify();
-    }
-
-    fn step(&mut self, op: model_contract::Op, form: WeakEntity<Form>, cx: &mut Context<Self>) {
-        self.sending(&form, cx);
-        let opens = matches!(op, model_contract::Op::OpenSignIn { .. });
-        self.send(op, cx, move |view, ended, cx| {
-            let stepped = match (design::ended(&ended), ended) {
-                (Some(problem), _) => Err(problem),
-                (None, Ended::Applied(number)) if opens => numbered(&number).map(Some),
-                (None, _) => Ok(None),
-            };
-            view.stepped(form.upgrade(), stepped, cx);
-        });
-    }
-
-    fn stepped(
-        &mut self,
-        form: Option<Entity<Form>>,
-        stepped: Result<Option<u64>, String>,
-        cx: &mut Context<Self>,
-    ) {
-        match (form, stepped) {
-            (Some(form), Ok(opened)) => {
-                form.update(cx, |form, cx| {
-                    form.sending = Some(Sending::Reading);
-                    if let Asks::Add(adding) = &mut form.asks {
-                        adding.sign_in = opened.or(adding.sign_in);
-                    }
-                    cx.notify();
-                });
-                self.read_sign_ins(cx);
-            }
-            (Some(form), Err(problem)) => form.update(cx, |form, cx| {
-                form.stopped(problem);
-                cx.notify();
-            }),
-            (None, Err(problem)) => self.problem = Some(problem),
-            (None, Ok(_)) => {}
-        }
-        cx.notify();
-    }
-
-    pub(crate) fn is_signing_in(&self) -> bool {
-        let form = self.form.as_ref().map(Entity::get);
-        form.is_some_and(|form| match &form.asks {
-            Asks::Add(adding) => adding.sign_in.is_some(),
-            Asks::Rename(..) | Asks::Remove(_) => false,
-        })
-    }
-
-    pub(crate) fn sign_in_told(&mut self, cx: &mut Context<Self>) {
-        let Some(form) = self.form.clone() else {
-            return;
-        };
-        let is_in_the_pool = form.update(cx, |form, cx| {
-            cx.notify();
-            form.told(&self.served)
-        });
-        if is_in_the_pool {
-            self.done(&form, cx);
-        }
-    }
-
-    fn done(&mut self, form: &Entity<Form>, cx: &mut Context<Self>) {
-        self.news = Some(News::Done(form.get().done()));
-        self.form = None;
-        cx.notify();
     }
 
     pub(crate) fn confirm(&mut self, cx: &mut Context<Self>) {
@@ -368,17 +242,31 @@ impl Models {
                 self.put_refusals_away();
                 self.row_answers(account.clone()).sent += 1;
             }
-            AskedBy::Form(form) => self.sending(form, cx),
+            AskedBy::Form(form) => {
+                self.problem = None;
+                let _ = form.update(cx, |form, cx| {
+                    form.problem = None;
+                    form.sending = Some(Sending::Write);
+                    cx.notify();
+                });
+            }
         }
         let removes = matches!(op, model_contract::Op::Remove { .. });
-        self.send(op, cx, move |view, ended, cx| {
+        let host = cx.host();
+        cx.spawn(async move |this, cx| {
+            let answer = host.ask::<Submit<model_contract::Contract>>(op).await;
+            let ended = host.ended(model_contract::PROGRAM, answer).await;
             let gone_already = removes && refused_as_gone(&ended);
             let problem = match gone_already {
                 true => None,
                 false => design::ended(&ended),
             };
-            view.written(asked_by, problem, cx);
-        });
+            let _ = this.update(cx, |view, cx| {
+                view.written(asked_by, problem, cx);
+            });
+        })
+        .detach();
+        cx.notify();
     }
 
     fn written(&mut self, asked_by: AskedBy, problem: Option<String>, cx: &mut Context<Self>) {
@@ -408,13 +296,16 @@ impl Models {
                 form.stopped(problem);
                 cx.notify();
             }),
-            (Some(form), None) => self.done(&form, cx),
+            (Some(form), None) => {
+                self.news = Some(News::Done(form.get().done()));
+                self.form = None;
+            }
             (None, Some(problem)) => self.problem = Some(problem),
             (None, None) => {}
         }
     }
 
-    pub(crate) fn with_adding<R>(
+    fn with_adding<R>(
         &mut self,
         cx: &mut Context<Self>,
         change: impl FnOnce(&mut Adding, &Served) -> R,

@@ -9,6 +9,7 @@ mod examples;
 pub mod feed;
 pub mod handed;
 pub mod login;
+pub mod on_chain;
 pub mod sign_in;
 mod standstill;
 mod status;
@@ -28,6 +29,15 @@ pub use status::AccountStatus;
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/model";
+
+/// The halo lanes model opens for its placed code, each at class client.
+pub fn lanes(program: &str) -> [String; 3] {
+    [
+        login::lane(program),
+        sign_in::lane(program),
+        feed::lane(program),
+    ]
+}
 
 pub const LIMITED: &str = "model_limited";
 pub const REFUSED: &str = "model_refused";
@@ -142,12 +152,12 @@ pub enum Registration {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The network's AI accounts: every API key and subscription login (Claude, ChatGPT, Gemini and others) that answers its agents' model calls, in one pool. Use it to find one by name (Status), rename, order or remove it, or see which are ready or limited when agents stall (which models a provider has is harness's provider_models) and how much of a subscription is used up and when it fills up again (Usage: used is in millionths, so 130000 is 13% used and 87% left). To add an account by a plan's sign-in, or sign a lapsed one in again, send OpenSignIn, give the page it opens to whoever has the login and send FinishSignIn the code they bring back. An account belongs to whoever signs its op, so for a person's send OpenSignIn with helper naming you and ask them through approvals to sign it. A key goes by AddKey, sealed on its holder's own computer: never ask for a key in a message, which all can read. The guide's ## Adding an account has every step. Model calls answered from one network pool of provider accounts: an account is added to any node model is placed on, sealed to that node's key, and is of the provider its base calls; the node keeps it ready, lapsed or failed, and a login whose access the provider refused is ready again once its node holds a later one. harness asks a provider in the harness wire and model assigns the call at once to the node of the first account in the provider's order (each added at its end, moved by the owners group's Order) that may answer it now, whatever account the call names, so calls stay on one account until its provider limits it or reports a full account-wide usage window, and that node's answer, events and end answer the call; an account that cannot answer goes to the end of the order once another takes over, so one that comes back waits its turn and never takes the calls back; an account the provider limits is passed over until its reset, a later confirmed use or a later usage reading that shows room in the window it was limited by, and is given a call only when no unlimited account is ready and its limit ends soonest; a call arriving while no account may answer it but one is still being checked, a call a login gave back because its access was refused while it is being renewed, and a call its account gave back (limited, refused, lost before it delivered anything, or on a node that lost model's placement) while no other unlimited account is ready, waits on chain, named to no node, and model assigns it with the write that lets an account take it; a waiting call ends as no ready account once no account can take it, and otherwise a call stays open until its node answers, fails or loses it or its requester withdraws it, and no number of blocks ends it."
+    "The network's AI accounts: every API key and subscription login (Claude, ChatGPT, Gemini and others) that answers its agents' model calls, in one pool. Use it to find one by name (Status), rename, order or remove it, or see which are ready or limited when agents stall (which models a provider has is harness's provider_models) and how much of a subscription is used up and when it fills up again (Usage: used is in millionths, so 130000 is 13% used and 87% left). A person adds one on the app's Models screen, where they sign in or paste the key and it is sealed to a node. Asked by somebody to add theirs, or to put one back in use, answer with the link that opens that form on their own screen, and never ask for a key or a code in a message, which all can read: duck://<network>/@ducktape-industries/model/<provider> adds an account of a provider, such as anthropic, openai or google, and duck://<network>/@ducktape-industries/model/<provider>/<name> puts the account of that name back in use, for whoever added it. Model calls answered from one network pool of provider accounts: an account is added to any node model is placed on, sealed to that node's key, and is of the provider its base calls; the node keeps it ready, lapsed or failed, and a login whose access the provider refused is ready again once its node holds a later one. harness asks a provider in the harness wire and model assigns the call at once to the node of the first account in the provider's order (each added at its end, moved by the owners group's Order) that may answer it now, whatever account the call names, so calls stay on one account until its provider limits it or reports a full account-wide usage window, and that node's answer, events and end answer the call; an account that cannot answer goes to the end of the order once another takes over, so one that comes back waits its turn and never takes the calls back; an account the provider limits is passed over until its reset, a later confirmed use or a later usage reading that shows room in the window it was limited by, and is given a call only when no unlimited account is ready and its limit ends soonest; a call arriving while no account may answer it but one is still being checked, a call a login gave back because its access was refused while it is being renewed, and a call its account gave back (limited, refused, lost before it delivered anything, or on a node that lost model's placement) while no other unlimited account is ready, waits on chain, named to no node, and model assigns it with the write that lets an account take it; a waiting call ends as no ready account once no account can take it, and otherwise a call stays open until its node answers, fails or loses it or its requester withdraws it, and no number of blocks ends it."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = later, description = "Add an account to a node model is placed on, or add one you added again, which replaces it and moves it to that node: its name, the base it calls (api.anthropic.com is anthropic; api.openai.com and chatgpt.com are openai; generativelanguage.googleapis.com is google), its kind, and the account itself (credential included) sealed to the node's key: an age file to that ed25519 key of the borsh of this program's id and the account's JSON bytes, `name` and `base` as here, `auth` (`\"none\"`, `{\"key\": {\"header\": .., \"value\": ..}}` or a login's `{\"grant\": ..}`, of the kind named) and, where every call carries more, `headers` as [name, value] pairs, and `owner`, the number of the account that sends this op, since sealed bytes are public and hold good for nobody else. OpenSignIn and AddKey make the account for you. A name another account added is refused. It joins the one pool once the node takes it; a replaced account takes no call until then, and calls that no account can take wait for one. Its end is the node's word: ready, or failed and why.", example = crate::examples::add)]
+    #[tool_op(ends = later, description = "Add an account to a node model is placed on, or add one you added again, which replaces it and moves it to that node: its name, the base it calls (api.anthropic.com is anthropic; api.openai.com and chatgpt.com are openai; generativelanguage.googleapis.com is google), its kind, and the account itself (credential included) sealed to the node's key: an age file to that ed25519 key of the borsh of this program's id and the account's JSON bytes, `name` and `base` as here, `auth` (`\"none\"`, `{\"key\": {\"header\": .., \"value\": ..}}` or a login's `{\"grant\": ..}`, of the kind named) and, where every call carries more, `headers` as [name, value] pairs, and `owner`, the number of the account that sends this op, since sealed bytes are public and hold good for nobody else. model's sign-in lane makes it from a key or a plan's sign-in and answers it sealed. A name another account added is refused. It joins the one pool once the node takes it; a replaced account takes no call until then, and calls that no account can take wait for one. Its end is the node's word: ready, or failed and why.", example = crate::examples::add)]
     Add {
         node: Vec<u8>,
         name: String,
@@ -248,36 +258,54 @@ pub enum Op {
         work: crate::handed::Work,
         delivery: Delivery,
     },
-    #[tool_op(ends = later, description = "Start the sign-in of a plan (Claude, ChatGPT), to add an account by it (new: a way that Ways lists with plan true, and what people call the account) or to sign in again one that lapsed (again: its name in Status; it keeps its label and its place). The node that will hold the login opens the page, which is this op's end and stands in SignIns too. Whoever has the login signs in there, and FinishSignIn takes what the page gives back. The account belongs to whoever signs this op. So for a person's account, new or lapsed, name yourself as helper and ask them through approvals to sign it; then read SignIns with them as the opener, give them the page, and finish it with the code they bring you. node is where the login will be held: left out, the account's own node, or the only one model runs on. Each opener's eight newest sign-ins are kept, and an older one is let go. Answers the sign-in's number.", returns = u64, example = crate::examples::open_sign_in)]
+    #[deprecated(
+        note = "a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo"
+    )]
+    #[tool_op(ends = at_once, description = "Refused: a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo.", returns = u64)]
     OpenSignIn {
         provider: String,
-        account: sign_in::Joining,
+        account: on_chain::Joining,
         node: Option<Vec<u8>>,
         helper: Option<u64>,
     },
-    #[tool_op(ends = later, description = "Give back what a sign-in's page came to: the code it showed or, where it went on to an address of the signer's own computer that opens nothing, that whole address. From the sign-in's opener or helper alone. Its end is the node's word: the account is ready, or why it is not. A code its provider did not take leaves the page open, and signing in there once more gives another. The code is public here and worth nothing to anyone else, since the node trades it with a secret of its own.", example = crate::examples::finish_sign_in)]
+    #[deprecated(
+        note = "a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo"
+    )]
+    #[tool_op(ends = at_once, description = "Refused: a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo.")]
     FinishSignIn { number: u64, returned: String },
-    #[tool_op(ends = at_once, description = "The node of a sign-in alone, with its own key, says how it went on: its page, the account made and sealed to this node, why a code was not taken while the page still gives another, or why it is over. A sign-in let go meanwhile is ignored.", example = crate::examples::report_sign_in)]
+    #[deprecated(
+        note = "a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo"
+    )]
+    #[tool_op(ends = at_once, description = "Refused: a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo.")]
     ReportSignIn {
         number: u64,
-        report: sign_in::SignInReport,
+        report: on_chain::SignInReport,
     },
-    #[tool_op(ends = later, description = "Add an API key as an account of whoever signs this op (new: a way that Ways lists with plan false, and what people call the account), or put it in the place of what one of their accounts holds (again: its name in Status). A key never stands in an op in the clear, so its holder seals it on their own computer, and nobody else asks for it or sees it: sealed is an age file to the key of node, one of those model runs on (halo's SlotsOf lists them), its ed25519 key read as X25519. Its plain bytes are the borsh of (this program's id, bytes), those bytes the borsh of (bound_to, the key's bytes), and bound_to is `<the number of the account that signs this op>/<provider>`, like 15/anthropic: sealed for another account it is refused. The node shows the key to its provider, which costs nothing, and its end is what came of that: ready, or failed where the provider refuses it. Ready is also the word where the provider gives no answer, and then the first call tells. Answers the account it became.", returns = Registered, example = crate::examples::add_key)]
+    #[deprecated(
+        note = "a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo"
+    )]
+    #[tool_op(ends = at_once, description = "Refused: a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo.", returns = Registered)]
     AddKey {
         provider: String,
-        account: sign_in::Joining,
+        account: on_chain::Joining,
         node: Vec<u8>,
         sealed: Vec<u8>,
     },
-    #[tool_op(ends = later, description = "Ask which login of its provider an account is, as the account that added it: its node asks the provider for the email and seals it, as an age file, to the X25519 key named here, whose holder alone can read it. Its end is that answer, which Login shows too. The key is of the asker's choosing and asking again puts another answer in its place, though the sealed bytes of each stay in the chain's history. number may be left out for the registration that stands now.", example = crate::examples::ask_login)]
+    #[deprecated(
+        note = "a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo"
+    )]
+    #[tool_op(ends = at_once, description = "Refused: a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo.")]
     AskLogin { account: Registered, to: [u8; 32] },
-    #[tool_op(ends = at_once, description = "The node an account is on, with its own key, answers AskLogin: the login's email sealed to the key asked with, or why its provider named none. An answer to a key that is asked with no more is ignored.", example = crate::examples::report_login)]
+    #[deprecated(
+        note = "a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo"
+    )]
+    #[tool_op(ends = at_once, description = "Refused: a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo.")]
     ReportLogin {
         account: Registered,
         to: [u8; 32],
-        named: login::Named,
+        named: on_chain::Named,
     },
-    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed, opens model's own halo lane where halo does not list it yet: `<model>/live-model-feed`, over which an answer is heard as it forms, at class client. One already listed is left as it is. model opens it as a network founds, adds or upgrades it, and a node that places model sends this as it loads where halo lacks it.", example = crate::examples::open_lanes)]
+    #[tool_op(ends = at_once, description = "Any account, or a node an account claimed, opens model's own halo lanes where halo does not list them yet, each at class client: `<model>/sign-in`, where a node makes an account of what its signer sealed to it; `<model>/login`, where it names an account's login to whoever added it; and `<model>/live-model-feed`, over which an answer is heard as it forms. One already listed is left as it is. model opens them as a network founds, adds or upgrades it, and a node that places model sends this as it loads where halo lacks one.", example = crate::examples::open_lanes)]
     OpenLanes,
 }
 
@@ -396,7 +424,7 @@ pub enum Query {
         usage: UsageCheck,
     },
     #[ask(Reply::Ways(PageResponse<crate::sign_in::Offered>))]
-    #[tool_query(description = "Every way a person gives model's pool an account, by provider: a key the provider issues (plan false) or a plan's browser sign-in (plan true, with the provider's terms when it names them), a page at a time. OpenSignIn starts a plan's sign-in, and AddKey adds a key.", example = crate::asks::ways)]
+    #[tool_query(description = "Every way a person gives model's pool an account, by provider: a key the provider issues (plan false) or a plan's browser sign-in (plan true, with the provider's terms when it names them), a page at a time. SignIn opens a plan's sign-in page; the account is then made on the sign-in lane of the node that will hold it.", example = crate::asks::ways)]
     Ways { page: PageRequest },
     #[ask(Reply::DeliveringCalls(PageResponse<halo_queue::OpenCall>))]
     #[tool_query(description = "The calls a program asked with this streaming delivery that are still open, a page at a time: each call's id, the node it is named to (null while it waits in the queue) and the height it was named to that node or began to wait at. Read by the delivery, so it costs the same however many calls other requesters have open; Delivering says only whether there is one, and Calls and Queued answer every requester's calls whole.", example = crate::asks::delivering_calls)]
@@ -424,17 +452,27 @@ pub enum Query {
         languages: Vec<String>,
         page: PageRequest,
     },
-    #[ask(Reply::SignIns(Vec<crate::sign_in::SignIn>))]
-    #[tool_query(description = "The sign-ins an account opened with OpenSignIn, the newest first and eight at most: each one's number, who may finish it beside its opener, the node and the account it is for, and its stage. Open holds the page to sign in on and, once a code was refused, why; signed_in names the account it became, whose own state is in Status.", example = crate::asks::sign_ins)]
+    #[ask(Reply::SignIns(Vec<crate::on_chain::SignIn>))]
+    #[deprecated(
+        note = "a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo"
+    )]
+    #[tool_query(
+        description = "Refused: a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo."
+    )]
     SignIns { opener: u64 },
-    #[ask(Reply::Login(Option<crate::login::Login>))]
-    #[tool_query(description = "What AskLogin last asked of an account: the key it is answered to and, once its node answered, the login's email as an age file to that key, or why its provider named none; null where nobody asked.", example = crate::asks::login)]
+    #[ask(Reply::Login(Option<crate::on_chain::Login>))]
+    #[deprecated(
+        note = "a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo"
+    )]
+    #[tool_query(
+        description = "Refused: a key is added, and a login signed in or in again, on the app's Models screen, which hands it to its node over halo."
+    )]
     Login { provider: String, name: String },
     #[ask(Reply::Panels(Vec<abi::open::Open<notifications_contract::Panel>>))]
     #[tool_query(description = "For the notifications role alone, which hands it to whoever may read the account it is for: how much is left of the network's accounts, as a phone's home screen shows it. Those that answer calls now come first, in the order calls take them, then the limited ones by when each is full again, then those that must be signed in again; the count is how many answer now, of how many. What is left is the window an account runs out of first. No panel where the network has no account.", example = crate::asks::panels)]
     Panels(notifications_contract::PanelsFor),
     #[ask(Reply::Standstill(Option<Open<crate::Standstill>>))]
-    #[tool_query(description = "Why no account of a provider answers a call now, for whoever waits on one, and null while one can or soon may (it is being checked, or its sign-in renewed). limited is there where some account works and each that does has reached its limit: until is when the first may be asked again, in Unix milliseconds, and null where its provider didn't say. out is the accounts out of use until somebody acts, each with who added it (owner), its label, its kind and why: a grant that lapsed is signed out, a key that lapsed was refused, and one that failed runs on no node. With neither, the network has no account of that provider. Who added an account ends it with OpenSignIn for a grant and AddKey for a key, naming the account as again; anybody may add another by the same two ops (the guide's ## Adding an account). A call that waits goes on by itself once an account can take it. Which conversations wait is harness's WaitsOnProvider.", example = crate::asks::standstill)]
+    #[tool_query(description = "Why no account of a provider answers a call now, for whoever waits on one, and null while one can or soon may (it is being checked, or its sign-in renewed). limited is there where some account works and each that does has reached its limit: until is when the first may be asked again, in Unix milliseconds, and null where its provider didn't say. out is the accounts out of use until somebody acts, each with who added it (owner), its label, its kind and why: a grant that lapsed is signed out, a key that lapsed was refused, and one that failed runs on no node. With neither, the network has no account of that provider. Who added an account signs it in again on the Models screen, and anybody may add another there (the guide's ## Adding an account). A call that waits goes on by itself once an account can take it. Which conversations wait is harness's WaitsOnProvider.", example = crate::asks::standstill)]
     Standstill { provider: String },
     #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
     #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as model reported it (to who added an account, while that account is out of use: which, why, and what ends it); null once it is in use again.", example = crate::asks::words)]
@@ -454,6 +492,15 @@ pub enum Query {
         turn: u64,
         node: Vec<u8>,
         key: Vec<u8>,
+    },
+    #[ask(Reply::SignIn(Option<crate::sign_in::Opening>))]
+    #[tool_query(description = "The page a plan's sign-in opens for the PKCE challenge (base64url SHA-256 of the verifier), state and nonce its signer drew, and the loopback address it returns to on the signer's computer (empty: the page shows a code to paste instead); null for a way that is no plan. The returned address or pasted code goes, sealed with the verifier, to the node's sign-in lane.", example = crate::asks::sign_in)]
+    SignIn {
+        provider: String,
+        way: String,
+        challenge: String,
+        state: String,
+        nonce: String,
     },
 }
 
@@ -482,13 +529,14 @@ pub enum Reply {
     WaysIn(PageResponse<crate::sign_in::Offered>),
     LinkGlances(::store::glance::Glances),
     WaysHanded(PageResponse<crate::sign_in::Offered>),
-    SignIns(Vec<crate::sign_in::SignIn>),
-    Login(Option<crate::login::Login>),
+    SignIns(Vec<crate::on_chain::SignIn>),
+    Login(Option<crate::on_chain::Login>),
     Panels(Vec<abi::open::Open<notifications_contract::Panel>>),
     Standstill(Option<Open<crate::Standstill>>),
     Words(Option<Box<notifications_contract::Words>>),
     LiveFeed(Option<crate::feed::LiveFeed>),
     MayHear(Option<abi::Scheme>),
+    SignIn(Option<crate::sign_in::Opening>),
 }
 
 pub struct Contract;

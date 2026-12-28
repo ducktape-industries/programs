@@ -5,13 +5,11 @@
 //! with why. One the chain no longer holds here leaves the secret, its grant too. What a run
 //! broke over is said Failed under HOLD, so nothing is shown there.
 use abi::role::halo::FollowAsk;
-use contract::sign_in::{self, Bound};
 use contract::{Kind, Op, Registered, Sealed, State};
 use program::{Ctx, Error, QueryCtx};
 use std::collections::BTreeSet;
 
 use crate::accounts::{self, Account, Auth, Grant, Owned};
-use crate::sign_in::keyed;
 use crate::{answer, hosted};
 
 pub(crate) const FOLLOWED: u32 = 1;
@@ -41,21 +39,7 @@ pub(crate) fn reconciled(
     })
 }
 
-fn bound(sealed: &Sealed, base: &str, bound: Bound) -> Result<Account, String> {
-    let for_this = sign_in::bound_to(sealed.owner, &sealed.provider);
-    // What it is bound to is not repeated: this reason is public, and may be the key by mistake.
-    if bound.bound_to != for_this {
-        return Err(format!("the key was not sealed for {for_this}"));
-    }
-    let key =
-        String::from_utf8(bound.value).map_err(|_| "the sealed key is not text".to_owned())?;
-    keyed(&sealed.provider, base, sealed.name.clone(), &key)
-}
-
-pub(crate) fn checked(sealed: &Sealed, base: &str, opened: &[u8]) -> Result<Account, String> {
-    if let Ok(key) = abi::decode::<Bound>(opened) {
-        return bound(sealed, base, key);
-    }
+pub(crate) fn checked(sealed: &Sealed, opened: &[u8]) -> Result<Account, String> {
     let Owned { owner, account } = accounts::unquoted(opened).map_err(|why| {
         format!("what was sealed is not an account with owner, name, base and auth: {why}")
     })?;
@@ -89,16 +73,11 @@ pub(crate) fn verified(account: &Account, id: &Registered, kind: Kind) -> Result
     Ok(())
 }
 
-async fn opened(
-    ctx: &Ctx,
-    sealed: &Sealed,
-    id: &Registered,
-    added: &model::Kept,
-) -> Result<Account, Error> {
+async fn opened(ctx: &Ctx, sealed: &Sealed, id: &Registered, kind: Kind) -> Result<Account, Error> {
     let value = hosted::opened(ctx, sealed.sealed.clone()).await?;
-    let mut account = checked(sealed, added.base(), &value).map_err(program::invalid)?;
+    let mut account = checked(sealed, &value).map_err(program::invalid)?;
     account.registration = id.number;
-    verified(&account, id, added.kind())?;
+    verified(&account, id, kind)?;
     Ok(account)
 }
 
@@ -123,7 +102,7 @@ async fn shown(ctx: &Ctx, id: &Registered) -> Result<Account, Error> {
             .row_of(ctx, program, &key)?
             .unwrap_or_default(),
     };
-    let account = opened(ctx, &sealed, id, &added).await?;
+    let account = opened(ctx, &sealed, id, added.kind()).await?;
     match answer::key_refused(ctx, &account).await {
         Some(why) => Err(program::invalid(why)),
         None => Ok(account),

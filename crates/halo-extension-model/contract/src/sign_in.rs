@@ -1,11 +1,46 @@
-//! How an account joins the pool, all of it by ops. A plan's sign-in is a row on chain: OpenSignIn has
-//! the node that will hold the account open the page, and FinishSignIn gives back the code the page
-//! showed. A key goes by AddKey, sealed to that node by its holder: anything else in an op is public.
+//! A credential made into the account a node holds, over the lane `<model's name>/sign-in`: what was
+//! given (a key, or what a plan's sign-in page returned with its PKCE verifier) comes sealed to the
+//! node, and the account goes back sealed to it, good for its `owner` alone: the account of whoever gave
+//! it, which adds it. The ways and their pages: model's Ways, WaysIn and SignIn.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use model_wire::sign_in as catalog;
 
-use crate::Registered;
+use crate::Kind;
 
-pub const RANDOM: usize = delivery::KEY + delivery::FILE_KEY + delivery::PAYLOAD_NONCE;
+pub const DRAWN: usize = 4 * 32;
+pub const SEALING: usize = delivery::KEY + delivery::FILE_KEY + delivery::PAYLOAD_NONCE;
+
+pub fn lane(program: &str) -> String {
+    format!("{program}/sign-in")
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct Request {
+    pub sealed: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub enum Given {
+    Key {
+        owner: u64,
+        provider: String,
+        way: String,
+        name: String,
+        key: String,
+    },
+    Code {
+        owner: u64,
+        provider: String,
+        way: String,
+        name: String,
+        returned: String,
+        state: String,
+        verifier: String,
+        /// Drawn by the asker and read by no node now, as `proof` is: no plan binds its tokens to them.
+        nonce: String,
+        proof: [u8; 32],
+    },
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Offered {
@@ -17,85 +52,94 @@ pub struct Offered {
     pub terms: Option<String>,
 }
 
-/// The account a sign-in or a key is for.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Joining {
-    /// One the pool does not hold yet: a way the provider offers, and what people call the account.
-    New { way: String, label: String },
-    /// One its signer added before, by its name in Status.
-    Again { name: String },
-}
-
-/// The page to sign in on, and the address of its reader's computer it goes on to: empty, it shows a code.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Opening {
     pub url: String,
     pub back: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct SignIn {
-    pub number: u64,
-    pub opener: u64,
-    pub helper: Option<u64>,
-    pub node: Vec<u8>,
-    pub provider: String,
-    pub way: String,
-    pub name: String,
-    pub stage: Stage,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Stage {
-    Opening,
-    /// The page waits for a code; refused says why the last one was not taken.
-    Open {
-        page: Opening,
-        refused: Option<String>,
-    },
-    /// Its node trades what came back for the login.
-    Finishing {
-        page: Opening,
-        returned: String,
-    },
-    /// The login is in the pool as this registration, and Status says how it stands.
-    SignedIn(Registered),
-    Failed(String),
-}
-
-/// What the node of a sign-in says of it.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum SignInReport {
-    Opened(Opening),
-    /// The account made, sealed to this node.
-    SignedIn(Vec<u8>),
-    /// The code was not taken, and the page still gives another.
-    Refused(String),
-    Failed(String),
-}
-
-/// A sealed value and what alone it holds good for, so nobody adds sealed bytes read here as their own.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-pub struct Bound {
-    pub bound_to: String,
-    pub value: Vec<u8>,
+pub enum Answer {
+    Made {
+        base: String,
+        kind: Kind,
+        sealed: Vec<u8>,
+    },
+    Failed(String),
 }
 
-pub fn bound_to(owner: u64, provider: &str) -> String {
-    format!("{owner}/{provider}")
+pub fn plain(program: &str, given: &Given) -> Vec<u8> {
+    abi::encode(&(program.to_owned(), abi::encode(given)))
 }
 
-pub fn sealed_key(
-    program: &str,
-    node: &[u8],
-    bound_to: String,
-    key: &str,
-    random: &[u8],
-) -> Result<Vec<u8>, String> {
-    let short = || format!("a key is sealed with {RANDOM} random bytes");
-    let (ephemeral, rest) = random.split_first_chunk().ok_or_else(short)?;
-    let (file_key, rest) = rest.split_first_chunk().ok_or_else(short)?;
-    let nonce = rest.first_chunk().ok_or_else(short)?;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Begun {
+    pub verifier: String,
+    pub state: String,
+    pub nonce: String,
+    pub proof: [u8; 32],
+}
+
+impl Begun {
+    pub fn new(drawn: &[u8]) -> Result<Begun, String> {
+        let part = |at: usize| drawn.get(at * 32..at * 32 + 32);
+        let (Some(verifier), Some(state), Some(nonce), Some(proof)) =
+            (part(0), part(1), part(2), part(3))
+        else {
+            return Err(format!("a sign-in draws {DRAWN} random bytes"));
+        };
+        let proof = proof
+            .try_into()
+            .map_err(|_| format!("a sign-in draws {DRAWN} random bytes"))?;
+        Ok(Begun {
+            verifier: catalog::drawn(verifier),
+            state: catalog::drawn(state),
+            nonce: catalog::drawn(nonce),
+            proof,
+        })
+    }
+
+    pub fn challenge(&self) -> String {
+        catalog::challenge(&self.verifier)
+    }
+
+    pub fn given(
+        &self,
+        owner: u64,
+        provider: &str,
+        way: &str,
+        name: &str,
+        returned: &str,
+    ) -> Result<Given, String> {
+        let returned = returned.trim();
+        if returned.is_empty() {
+            return Err("Paste the code the sign-in page showed.".to_owned());
+        }
+        Ok(Given::Code {
+            owner,
+            provider: provider.to_owned(),
+            way: way.to_owned(),
+            name: name.to_owned(),
+            returned: returned.to_owned(),
+            state: self.state.clone(),
+            verifier: self.verifier.clone(),
+            nonce: self.nonce.clone(),
+            proof: self.proof,
+        })
+    }
+}
+
+pub fn request(program: &str, node: &[u8], given: &Given, drawn: &[u8]) -> Result<Vec<u8>, String> {
+    let short = || format!("a sign-in seals with {SEALING} random bytes");
+    let (ephemeral, rest) = drawn
+        .split_first_chunk::<{ delivery::KEY }>()
+        .ok_or_else(short)?;
+    let (file_key, rest) = rest
+        .split_first_chunk::<{ delivery::FILE_KEY }>()
+        .ok_or_else(short)?;
+    let nonce = rest
+        .first_chunk::<{ delivery::PAYLOAD_NONCE }>()
+        .ok_or_else(short)?;
     let seeds = delivery::Seeds {
         ephemeral: *ephemeral,
         file_key: *file_key,
@@ -104,12 +148,8 @@ pub fn sealed_key(
     let node: [u8; delivery::KEY] = node
         .try_into()
         .map_err(|_| format!("a node's key is {} bytes", delivery::KEY))?;
-    let bound = Bound {
-        bound_to,
-        value: key.trim().as_bytes().to_vec(),
-    };
-    let plain = abi::encode(&(program.to_owned(), abi::encode(&bound)));
-    delivery::node_recipient(&node)
-        .and_then(|recipient| delivery::seal(recipient, &seeds, &plain))
-        .map_err(|refused| refused.to_string())
+    let recipient = delivery::node_recipient(&node).map_err(|refused| refused.to_string())?;
+    let sealed = delivery::seal(recipient, &seeds, &plain(program, given))
+        .map_err(|refused| refused.to_string())?;
+    Ok(abi::encode(&Request { sealed }))
 }

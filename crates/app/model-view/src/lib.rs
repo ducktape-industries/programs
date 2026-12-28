@@ -99,7 +99,7 @@ pub struct Models {
     #[serde(skip)]
     me: Option<u64>,
     #[serde(skip)]
-    signer: String,
+    signer: Option<Vec<u8>>,
     #[serde(skip)]
     menu: Option<RowMenu>,
     #[serde(skip)]
@@ -142,6 +142,8 @@ impl View for Models {
         Capability::Host,
         Capability::Link,
         Capability::Chain,
+        Capability::Key,
+        Capability::Lane,
         Capability::Store,
         Capability::Clipboard,
         // what was refused goes by itself once it was read
@@ -172,17 +174,17 @@ impl Models {
     fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
         if self.whose.changes(&session) {
             self.keeping = None;
-            self.with_adding(cx, |adding, _| adding.sign_in_is_over());
         }
         if self.chain != session.chain_id {
             self.chain = session.chain_id;
             cx.notify();
         }
-        if (self.me, &self.signer) == (session.account, &session.signer) {
+        let signer = login::unhex(&session.signer).filter(|key| !key.is_empty());
+        if (self.me, &self.signer) == (session.account, &signer) {
             return;
         }
         self.me = session.account;
-        self.signer = session.signer;
+        self.signer = signer;
         self.logins.clear();
         self.read_kept(cx);
         self.read_accounts(cx);
@@ -411,23 +413,46 @@ impl Models {
     pub(crate) fn ask_login(
         &mut self,
         account: model_contract::Registered,
+        node: Vec<u8>,
         cx: &mut Context<Self>,
     ) {
         let asking = |held: &Login| held.account == account && held.asking.is_some();
         if self.logins.iter().any(asking) {
             return;
         }
-        let key = account.clone();
-        let asked = login::shown(cx.host(), account.clone());
-        let task = cx.hear(asked, move |view, shown, cx| {
-            if let login::Shown::Named(login) = &shown {
-                view.keep_login((key.clone(), login.clone()), cx);
+        let failed = |why: &str| (login::Shown::Failed(why.to_owned()), None);
+        let placed = self.served.model_nodes.ready();
+        let runs_as = placed.and_then(|placed| placed.runs_as.as_deref());
+        let lane = runs_as.map(model_contract::login::lane);
+        let (shown, task) = match (self.me, self.signer.clone(), lane) {
+            (Some(me), Some(signer), Some(lane)) => {
+                let asked = login::Asked {
+                    node,
+                    lane,
+                    account: account.clone(),
+                    me,
+                    signer,
+                };
+                let host = cx.host();
+                let work = async move { Ok::<_, Error>(login::shown(host, asked).await) };
+                let key = account.clone();
+                let task = cx.land(work, move |view, done, cx| {
+                    let said = |error: Error| login::Shown::Failed(design::sentence(&error));
+                    let shown = done.unwrap_or_else(said);
+                    if let login::Shown::Named(login) = &shown {
+                        view.keep_login((key.clone(), login.clone()), cx);
+                    }
+                    view.show_login(key, shown, None);
+                    cx.notify();
+                });
+                (login::Shown::Asking, Some(task))
             }
-            view.show_login(key, shown, None);
-            cx.notify();
-        });
+            (None, ..) => failed(say!(sign_in_to_see_which_login)),
+            (_, None, _) => failed(say!(app_holds_no_key_to_sign)),
+            (_, _, None) => failed(say!(still_reading_where_model_runs)),
+        };
         self.news = Some(News::Login(account.clone()));
-        self.show_login(account, login::Shown::Asking, Some(task));
+        self.show_login(account, shown, task);
         cx.notify();
     }
 

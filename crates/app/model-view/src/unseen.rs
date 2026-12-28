@@ -3,7 +3,7 @@
 use view::Entity;
 use view::prelude::*;
 
-use crate::accounts::Served;
+use crate::accounts::Problem;
 use crate::form::{Asks, Form};
 use crate::{Models, login, registered, words};
 
@@ -27,12 +27,12 @@ impl Form {
         }
     }
 
-    fn tells(&self, served: &Served) -> Option<design::Said> {
-        if let Some(problem) = self.refused(served) {
-            return Some(design::Said::alert(problem));
+    fn tells(&self) -> Option<design::Said> {
+        if let Some(Problem::Told(problem)) = &self.problem {
+            return Some(design::Said::alert(problem.clone()));
         }
-        let signs_in = matches!(&self.asks, Asks::Add(adding) if adding.page(served).is_some());
-        let waits_for_a_code = signs_in & !self.is_busy(served);
+        let signs_in = matches!(&self.asks, Asks::Add(adding) if adding.login.is_some());
+        let waits_for_a_code = signs_in & self.sending.is_none();
         waits_for_a_code.then(|| design::Said::polite(say!(open_sign_in_page_and)))
     }
 }
@@ -48,7 +48,7 @@ impl Models {
 
     pub(crate) fn tells(&self) -> Option<design::Said> {
         if let Some(form) = self.form.as_ref().map(Entity::get) {
-            return form.tells(&self.served);
+            return form.tells();
         }
         let refused = (self.on_rows.iter().rev()).find_map(|row| row.refused.as_ref());
         if let Some(problem) = self.problem.as_ref().or(refused) {

@@ -1,6 +1,6 @@
 //! The model extension's placed code: it answers the calls model assigns to this node as its accounts
 //! (one a restart left is lost, one whose run broke fails with why), takes added accounts, renews
-//! grants, opens and finishes sign-ins, names a login to its owner, keeps the opener secret.
+//! grants, names a login to its registrant, makes a signed-in account, keeps the opener secret.
 mod accounts;
 mod answer;
 mod hearing;
@@ -89,7 +89,7 @@ fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
 }
 
 async fn opened(ctx: &Ctx) -> Result<(), Error> {
-    let lanes = [contract::feed::lane(&ctx.env().program)];
+    let lanes = contract::lanes(&ctx.env().program);
     halo_contract::placed_opens(ctx, &lanes, &contract::Op::OpenLanes).await
 }
 
@@ -106,9 +106,6 @@ async fn followed(ctx: &Ctx) -> Result<(), Error> {
     halo_queue::placed_follow(ctx, &taking::following(&ctx.env().program, &placement.node)).await?;
     halo_queue::placed_follow(ctx, &usage::following(&ctx.env().program, &placement.node)).await?;
     halo_queue::placed_follow(ctx, &opening::following(&ctx.env().program)).await?;
-    let sign_ins = sign_in::following(&ctx.env().program, &placement.node);
-    halo_queue::placed_follow(ctx, &sign_ins).await?;
-    halo_queue::placed_follow(ctx, &login::following(&ctx.env().program, &placement.node)).await?;
     let lost = contract::Op::Lost {
         node: Vec::new(),
         limit: 0,
@@ -205,35 +202,19 @@ impl Awaiting for ModelHalo {
                 entries,
                 ..
             } => usage::read(&ctx, entries, None).await,
-            event @ (Event::Seeded {
-                id: sign_in::FOLLOWED,
-                ..
-            }
-            | Event::Changed {
-                id: sign_in::FOLLOWED,
-                ..
-            }
-            | Event::Unanswered {
-                id: sign_in::FOLLOWED,
-                ..
-            }) => {
+            Event::Lane {
+                lane,
+                arrived: Arrived::Opened { stream, .. },
+            } if lane == contract::login::lane(&ctx.env().program) => {
                 let placement = hosted::placement(&ctx).await?;
-                sign_in::followed(&ctx, &placement.node, &event).await
+                login::asked(&ctx, &placement.node, stream).await
             }
-            event @ (Event::Seeded {
-                id: login::FOLLOWED,
-                ..
-            }
-            | Event::Changed {
-                id: login::FOLLOWED,
-                ..
-            }
-            | Event::Unanswered {
-                id: login::FOLLOWED,
-                ..
-            }) => {
+            Event::Lane {
+                lane,
+                arrived: Arrived::Opened { stream, .. },
+            } if lane == contract::sign_in::lane(&ctx.env().program) => {
                 let placement = hosted::placement(&ctx).await?;
-                login::followed(&ctx, &placement.node, &event).await
+                sign_in::asked(&ctx, &placement.node, stream).await
             }
             Event::Lane {
                 lane,

@@ -164,14 +164,14 @@ pub(crate) fn measured() -> Op {
     }])
 }
 
-pub(crate) fn open_lanes() -> Op {
-    Op::OpenLanes
-}
-
 pub(crate) fn unroutable() -> Op {
     Op::Unroutable {
         provider: "anthropic".into(),
     }
+}
+
+pub(crate) fn open_lanes() -> Op {
+    Op::OpenLanes
 }
 
 pub(crate) fn request_for() -> Op {
@@ -207,59 +207,5 @@ pub(crate) fn lapsed() -> Op {
     Op::Lapsed {
         account: example_registration(),
         why: "the provider refused the refresh token: sign in again".into(),
-    }
-}
-
-pub(crate) fn open_sign_in() -> Op {
-    Op::OpenSignIn {
-        provider: "anthropic".into(),
-        account: sign_in::Joining::Again {
-            name: "claude-15-1".into(),
-        },
-        node: None,
-        helper: Some(21),
-    }
-}
-
-pub(crate) fn finish_sign_in() -> Op {
-    Op::FinishSignIn {
-        number: 7,
-        returned: "ac_7Qx0#E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM".into(),
-    }
-}
-
-pub(crate) fn report_sign_in() -> Op {
-    Op::ReportSignIn {
-        number: 7,
-        report: sign_in::SignInReport::Refused(
-            "Anthropic did not take that code: it ran out".into(),
-        ),
-    }
-}
-
-pub(crate) fn add_key() -> Op {
-    Op::AddKey {
-        provider: "anthropic".into(),
-        account: sign_in::Joining::New {
-            way: "anthropic-key".into(),
-            label: "Work".into(),
-        },
-        node: NODE.to_vec(),
-        sealed: b"age-encryption.org/v1 ...".to_vec(),
-    }
-}
-
-pub(crate) fn ask_login() -> Op {
-    Op::AskLogin {
-        account: example_registration(),
-        to: [5; 32],
-    }
-}
-
-pub(crate) fn report_login() -> Op {
-    Op::ReportLogin {
-        account: example_registration(),
-        to: [5; 32],
-        named: login::Named::Sealed(b"age-encryption.org/v1 ...".to_vec()),
     }
 }

@@ -59,35 +59,6 @@ fn a_verifier_is_challenged_as_rfc_7636_says() {
 }
 
 #[test]
-fn a_verifier_is_the_same_whenever_it_is_asked_and_another_for_each_sign_in_and_secret() {
-    let verifier = sign_in::verifier(&[1; 32], 7);
-    assert_eq!(verifier, sign_in::verifier(&[1; 32], 7));
-    assert_ne!(verifier, sign_in::verifier(&[1; 32], 8));
-    assert_ne!(verifier, sign_in::verifier(&[2; 32], 7));
-    let is_allowed = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_');
-    assert!(verifier.len() == 43 && verifier.bytes().all(is_allowed));
-}
-
-#[test]
-fn an_account_is_signed_in_again_by_the_way_its_base_and_kind_name() {
-    for offering in OFFERINGS {
-        for way in offering.ways {
-            let word = offering.provider.word();
-            assert_eq!(
-                sign_in::way_held(word, way.base, way.is_plan()),
-                Some(way),
-                "{} is the one way of its base and kind",
-                way.id
-            );
-        }
-    }
-    assert_eq!(
-        sign_in::way_held("anthropic", "https://proxy.example", true),
-        None
-    );
-}
-
-#[test]
 fn an_authorize_address_carries_the_plans_client_and_the_sign_ins_own_values() {
     let Some(way) = sign_in::way("openai", "chatgpt") else {
         panic!("openai offers its plan");

@@ -1,8 +1,9 @@
 //! The ways model offers a person to give its pool an account, in the language its reader reads, a page
-//! at a time: each provider's key or plan sign-in, from model-wire's catalog.
+//! at a time: each provider's key or plan sign-in, from model-wire's catalog; and the page a catalog
+//! plan's sign-in opens for what its signer drew, with the loopback address it returns to.
 use ::program::{Error, QueryCtx, invalid};
 use abi::role::halo::MAX_PAGE;
-use contract::sign_in::Offered;
+use contract::sign_in::{Offered, Opening};
 use model_wire::sign_in::{self, Entry, OFFERINGS};
 use store::{PageRequest, PageResponse};
 
@@ -31,7 +32,7 @@ fn offered() -> Vec<Offered> {
             provider_name: offering.name.to_owned(),
             way: way.id.to_owned(),
             name: called(way),
-            plan: way.is_plan(),
+            plan: matches!(way.entry, Entry::Plan(_)),
             terms: None,
         })
     });
@@ -81,6 +82,25 @@ pub(crate) fn ways(
     })
 }
 
+pub(crate) fn opening(
+    provider: &str,
+    way_id: &str,
+    challenge: &str,
+    state: &str,
+) -> Option<Opening> {
+    let Entry::Plan(plan) = &sign_in::way(provider, way_id)?.entry else {
+        return None;
+    };
+    let back = match plan.comes_back_here() {
+        true => plan.redirect_uri.to_owned(),
+        false => String::new(),
+    };
+    Some(Opening {
+        url: plan.authorize(challenge, state),
+        back,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,18 +138,6 @@ mod tests {
     }
 
     #[test]
-    fn every_way_listed_is_one_an_account_joins_and_is_signed_in_again_by() {
-        for listed in offered() {
-            let (provider, plan) = (&listed.provider, listed.plan);
-            let way = sign_in::way(provider, &listed.way).expect("a listed way is offered");
-            assert_eq!(way.is_plan(), plan);
-            let again = sign_in::way_held(provider, way.base, plan);
-            assert_eq!(again.map(|way| way.id), Some(way.id));
-            assert!(sign_in::way_held(provider, "https://proxy.example", plan).is_none());
-        }
-    }
-
-    #[test]
     fn a_way_is_worded_in_the_language_its_reader_reads_and_is_the_same_way() {
         let written = |tags: &[&str]| {
             let tags: Vec<String> = tags.iter().map(|tag| (*tag).to_owned()).collect();
@@ -155,5 +163,23 @@ mod tests {
             assert_eq!(same, *english);
         }
         assert_eq!(written(&["ko"])[0].name, "Claude 구독");
+    }
+
+    #[test]
+    fn a_plan_opens_its_page_for_the_drawn_challenge_and_a_key_opens_none() {
+        let opened = opening("openai", "chatgpt", "the-challenge", "the-state").unwrap();
+        assert!(opened.url.contains("code_challenge=the-challenge"));
+        assert!(opened.url.contains("state=the-state"));
+        assert!(
+            opened.back.starts_with("http://localhost:")
+                || opened.back.starts_with("http://127.0.0.1:")
+        );
+        assert_eq!(opening("openai", "openai-key", "c", "s"), None);
+        assert_eq!(opening("openai", "no-such-way", "c", "s"), None);
+        let claude = opening("anthropic", "claude", "c", "s").unwrap();
+        assert!(
+            claude.back.is_empty(),
+            "claude's page shows a code to paste"
+        );
     }
 }

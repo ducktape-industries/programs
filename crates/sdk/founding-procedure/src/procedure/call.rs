@@ -60,16 +60,18 @@ pub async fn asked<A: Ask>(port: &impl Port, program: &str, ask: A) -> Result<A:
     })
 }
 
-pub async fn awaited<A: Ask, T>(
+pub async fn awaited<A, T>(
     port: &impl Port,
     program: &str,
     ask: impl Fn() -> A,
-    held: impl Fn(A::Reply) -> Option<T>,
-) -> Result<T, Refused> {
+) -> Result<T, Refused>
+where
+    A: Ask<Reply = Option<T>>,
+{
     let head = programs_contract::ask::Program(program.to_owned());
     let (mut after, _) = asked(port, PROGRAMS, head).await?;
     loop {
-        if let Some(held) = held(asked(port, program, ask()).await?) {
+        if let Some(held) = asked(port, program, ask()).await? {
             return Ok(held);
         }
         after = written(port, program, after).await?;
@@ -244,5 +246,22 @@ pub async fn random(port: &impl Port, len: usize) -> Result<Vec<u8>, Refused> {
     match port.call(Request::Random { len }).await {
         Answer::Random(drawn) => Ok(drawn),
         other => Err(unexpected(as_is!("Random"), &other)),
+    }
+}
+
+pub async fn laned(
+    port: &impl Port,
+    node: &[u8],
+    lane: String,
+    body: Vec<u8>,
+) -> Result<Vec<u8>, Refused> {
+    let request = Request::Lane {
+        node: node.to_vec(),
+        lane,
+        body,
+    };
+    match port.call(request).await {
+        Answer::Laned(answered) => answered.map_err(failed),
+        other => Err(unexpected(as_is!("Lane"), &other)),
     }
 }

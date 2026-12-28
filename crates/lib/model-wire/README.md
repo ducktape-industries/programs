@@ -219,10 +219,11 @@ their hosts from
 the same ways, so the model program tells a base's provider from this one list.
 
 Only the model program reads it. Its chain answers `Ways` (each way's id, name and whether it
-is a plan) and `WaysIn` (the same, worded in the languages the asker names). Its halo opens a plan's
-page (`Plan::authorize`, with a challenge it made), reads the code from what came back, trades it at
-`token_url` with the same plan, and makes the account; from a key it makes one with the way's header.
-Whoever adds an account sends model's ops and links none of the catalog, so the page a sign-in opens and
+is a plan), `WaysIn` (the same, worded in the languages the asker names) and
+`SignIn` (`Plan::authorize` for the challenge and state a signer drew, and the redirect
+when `Plan::comes_back_here`); its halo reads the code from what came back, trades it at
+`token_url` with the same plan, and makes the account. A signer (model-view, the founding
+procedure) reads those answers and links none of the catalog, so the page a sign-in opens and
 the exchange that ends it come from one copy, the model program's.
 
 ## The lane rule (`fit`)

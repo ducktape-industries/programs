@@ -147,9 +147,9 @@
     "Making your team",
     "팀을 만들고 있습니다"
   ],
-  "model_left_the_sign_in_at": [
-    "model left the sign-in at {stage}",
-    "model이 로그인을 끝내지 않았습니다: {stage}"
+  "model_offers_no_sign_in": [
+    "model offers no sign-in called {way}",
+    "model이 열 수 없는 로그인입니다: {way}"
   ],
   "name_the_owners": [
     "name this network's owners",

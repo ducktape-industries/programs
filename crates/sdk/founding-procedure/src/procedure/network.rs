@@ -268,7 +268,7 @@ pub async fn claimed(
     batch: &mut Batch,
 ) -> Result<halo::Hosting, Refused> {
     let listed = || halo::ask::Hosting { key: node.to_vec() };
-    let hosting = call::awaited(port, HALO, listed, |held| held).await?;
+    let hosting = call::awaited(port, HALO, listed).await?;
     if hosting.node.owner.is_none() {
         let claim = halo::Op::Claim {
             node: node.to_vec(),

@@ -1,6 +1,7 @@
 //! How a person gives the pool an account of each provider: the ways each provider offers (a key it
 //! issues, or a plan's browser sign-in) with every fact a sign-in needs, read by the model program
-//! alone, and the product a person knows each provider by. Each provider's values live in its module.
+//! alone (its Ways and SignIn queries, its halo's exchange), and the product a person knows each
+//! provider by. Each provider's values live in its adapter's module.
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use sha2::{Digest as _, Sha256};
@@ -99,20 +100,11 @@ pub fn way(provider: &str, way: &str) -> Option<&'static Way> {
         .find(|offered| offered.id == way)
 }
 
-pub fn way_held(provider: &str, base: &str, is_plan: bool) -> Option<&'static Way> {
-    let mut ways = offering(provider)?.ways.iter();
-    ways.find(|way| way.base == base && way.is_plan() == is_plan)
-}
-
-impl Way {
-    pub fn is_plan(&self) -> bool {
-        matches!(self.entry, Entry::Plan(_))
-    }
-}
-
 impl Offering {
     pub fn plan(&self) -> Option<&'static Way> {
-        self.ways.iter().find(|way| way.is_plan())
+        self.ways
+            .iter()
+            .find(|way| matches!(way.entry, Entry::Plan(_)))
     }
 }
 
@@ -158,13 +150,8 @@ pub fn challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
 
-/// What a node derives from its one secret for a sign-in, alike however often it is asked.
-pub fn verifier(secret: &[u8], sign_in: u64) -> String {
-    let mut hashed = Sha256::new();
-    hashed.update(b"sign-in/verifier/");
-    hashed.update(sign_in.to_be_bytes());
-    hashed.update(secret);
-    URL_SAFE_NO_PAD.encode(hashed.finalize())
+pub fn drawn(bytes: &[u8]) -> String {
+    URL_SAFE_NO_PAD.encode(bytes)
 }
 
 pub fn returned(pasted: &str) -> (String, Option<String>) {

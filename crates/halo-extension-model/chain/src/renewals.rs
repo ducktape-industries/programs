@@ -9,7 +9,7 @@ pub fn is_under_way(said: Option<u64>, now: u64) -> bool {
     said.is_none_or(|at| at <= now)
 }
 
-pub(super) fn said_by_its_node(ctx: &ExecCtx, account: &Registered) -> Result<Option<Kept>, Error> {
+fn said_by_its_node(ctx: &ExecCtx, account: &Registered) -> Result<Option<Kept>, Error> {
     let key = account.key();
     let held = ACCOUNTS.get(ctx, &key)?;
     let current = number(ctx, &key)? == account.number;

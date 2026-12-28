@@ -10,7 +10,6 @@ use crate::opening;
 use crate::reply::Replying;
 use crate::taking;
 
-mod naming;
 mod renewal;
 mod showing;
 mod signing_in;
@@ -485,9 +484,7 @@ fn owned(owner: u64, account: Account) -> Vec<u8> {
 
 #[test]
 fn a_sealed_account_is_taken_only_as_the_provider_and_name_it_was_added_as_and_from_its_owner() {
-    let base = "https://api.anthropic.com";
-    let checked =
-        |name: &str, opened: &[u8]| taking::checked(&sealed("anthropic", name), base, opened);
+    let checked = |name: &str, opened: &[u8]| taking::checked(&sealed("anthropic", name), opened);
     let opened = owned(1, account("anthropic", "team"));
     assert_eq!(checked("team", &opened), Ok(account("anthropic", "team")));
     let elsewhere = checked("other", &opened).unwrap_err();
@@ -505,8 +502,7 @@ fn a_sealed_account_is_taken_only_as_the_provider_and_name_it_was_added_as_and_f
 #[test]
 fn no_reason_said_on_chain_quotes_the_secret_it_is_about() {
     const KEY: &str = "sk-ant-secret";
-    let base = "https://api.anthropic.com";
-    let told = |opened: &[u8]| taking::checked(&sealed("anthropic", "team"), base, opened);
+    let told = |opened: &[u8]| taking::checked(&sealed("anthropic", "team"), opened);
     for by_hand in [
         r#""sk-ant-secret""#,
         r#"{"owner":"sk-ant-secret"}"#,
@@ -530,33 +526,6 @@ fn no_reason_said_on_chain_quotes_the_secret_it_is_about() {
             assert!(!why.contains(KEY), "{status} {answered}: {why}");
         }
     }
-}
-
-#[test]
-fn a_sealed_key_is_taken_only_for_the_account_and_provider_it_is_bound_to() {
-    use contract::sign_in::{Bound, bound_to};
-    let base = "https://api.anthropic.com";
-    let taken = |bound_to: String, value: &[u8]| {
-        let bound = Bound {
-            bound_to,
-            value: value.to_vec(),
-        };
-        taking::checked(&sealed("anthropic", "spare"), base, &abi::encode(&bound))
-    };
-    let account = taken(bound_to(1, "anthropic"), b"sk-ant").unwrap();
-    assert_eq!(account.name, "spare");
-    let Auth::Key { header, value } = &account.auth else {
-        panic!("a key makes a key's account: {:?}", account.auth);
-    };
-    assert_eq!((header.as_str(), value.as_str()), ("x-api-key", "sk-ant"));
-    assert!(taken(bound_to(2, "anthropic"), b"sk-ant").is_err());
-    assert!(taken(bound_to(1, "openai"), b"sk-ant").is_err());
-    assert!(taken(bound_to(1, "anthropic"), b" ").is_err());
-    let swapped = taken("sk-ant-secret".to_owned(), b"1/anthropic").unwrap_err();
-    assert!(
-        !swapped.contains("sk-ant"),
-        "the reason is public: {swapped}"
-    );
 }
 
 #[test]
@@ -820,14 +789,7 @@ fn every_follow_a_refused_run_left_is_worked_again_as_the_change_it_was_handed()
         let _step = program::awaiting::start::<crate::ModelHalo>(exec, &abi::encode(&event));
         host.take_calls().len()
     };
-    let follows = [
-        0,
-        taking::FOLLOWED,
-        opening::FOLLOWED,
-        crate::sign_in::FOLLOWED,
-        crate::login::FOLLOWED,
-    ];
-    for id in follows {
+    for id in [0, taking::FOLLOWED, opening::FOLLOWED] {
         let changed = began(Event::Changed {
             id,
             since: 1,
@@ -1136,11 +1098,11 @@ fn sent_on_loading(open: &[&str]) -> Vec<Vec<u8>> {
     let placed = Event::Placed { id: 4 };
     let (_, calls) = program::MockHost::default().run_placed::<crate::ModelHalo>(&placed, |call| {
         if call.target != QUERY {
-            return Err(program::invalid("only the lane is asked about here"));
+            return Err(program::invalid("only the lanes are asked about here"));
         }
         let ask: QueryAsk = abi::decode(&call.payload).unwrap();
         let halo_contract::Query::Lane { name } = abi::decode(&ask.query).unwrap() else {
-            panic!("the lane is asked about first");
+            panic!("the lanes are asked about first");
         };
         let lane = open.contains(&name.as_str()).then(|| listed(&name));
         Ok(abi::encode(&halo_contract::Reply::Lane(lane)))
@@ -1152,12 +1114,13 @@ fn sent_on_loading(open: &[&str]) -> Vec<Vec<u8>> {
 }
 
 #[test]
-fn a_node_that_loads_model_where_halo_lacks_its_lane_has_model_open_it() {
+fn a_node_that_loads_model_where_halo_lacks_one_of_its_lanes_has_model_open_it() {
+    let [login, sign_in, feed] = contract::lanes(contract::PROGRAM);
     let open = [abi::encode(&(
         contract::PROGRAM.to_owned(),
         abi::encode(&Op::OpenLanes),
     ))];
     assert_eq!(sent_on_loading(&[]), open);
-    let feed = contract::feed::lane(contract::PROGRAM);
-    assert!(sent_on_loading(&[&feed]).is_empty());
+    assert_eq!(sent_on_loading(&[&login, &feed]), open);
+    assert!(sent_on_loading(&[&login, &sign_in, &feed]).is_empty());
 }

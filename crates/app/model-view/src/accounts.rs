@@ -1,17 +1,14 @@
 //! What the network holds of model (`Served`): its accounts, each provider's in the order model asks
-//! them, the nodes that run it, the ways it offers and the sign-ins this account opened; and the form
-//! that adds an account (`Adding`), each press of which comes to an op, a page or a key sealed here.
+//! them, the nodes that run it and the ways it offers; and the form that adds an account (`Adding`):
+//! what the person gives, sealed to the chosen node, made into an account on model's sign-in lane.
 use std::collections::BTreeMap;
 
 use halo_contract as halo;
 use hosting_view::Door;
-use model_contract::Op;
-use model_contract::sign_in::{
-    Joining, Offered, Opening, RANDOM, SignIn, Stage, bound_to, sealed_key,
-};
+use model_contract::sign_in::{Answer, Begun, DRAWN, Given, Offered, Opening, SEALING};
 use serde::{Deserialize, Serialize};
 use view::host::all_pages;
-use view::methods::{CatchAsk, HaloAt, HostRandom, LinkCatch};
+use view::methods::{CallLane, CatchAsk, HaloAt, HostRandom, LaneCall, LinkCatch};
 use view::prelude::*;
 
 use crate::words::Told;
@@ -32,11 +29,29 @@ impl Chosen {
     }
 }
 
-/// An account the form signs in again.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Again {
+pub(crate) struct To {
+    pub owner: u64,
     pub provider: String,
     pub name: String,
+    pub node: Vec<u8>,
+    pub program: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Login {
+    pub chosen: Chosen,
+    pub to: To,
+    pub begun: Begun,
+    pub opening: Opening,
+}
+
+impl Login {
+    fn given(&self, returned: &str) -> Result<Given, String> {
+        let Chosen { provider, way } = &self.chosen;
+        let To { owner, name, .. } = &self.to;
+        self.begun.given(*owner, provider, way, name, returned)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -60,8 +75,6 @@ pub(crate) struct Served {
     pub held: Reread<Held>,
     pub model_nodes: Reread<ModelNodes>,
     pub here: Reread<Door>,
-    /// This account's, the newest first, read while the form follows one.
-    pub sign_ins: Reread<Vec<SignIn>>,
 }
 
 impl Served {
@@ -117,33 +130,19 @@ impl Served {
         placed.is_some_and(|placed| placed.catches)
     }
 
-    fn stage(&self, number: u64) -> &Stage {
-        let mut opened = self.sign_ins.ready().into_iter().flatten();
-        let row = opened.find(|sign_in| sign_in.number == number);
-        row.map_or(&Stage::Opening, |sign_in| &sign_in.stage)
-    }
-
-    /// Whether model let a sign-in go, which it does for newer ones of the same account alone.
-    fn let_go(&self, number: u64) -> bool {
-        let opened = self.sign_ins.ready().map(Vec::as_slice).unwrap_or_default();
-        let is_older = opened.first().is_some_and(|newest| newest.number > number);
-        is_older && !opened.iter().any(|sign_in| sign_in.number == number)
-    }
-
-    /// How a sign-in ended, once it has.
-    pub(crate) fn ended(&self, number: u64) -> Option<Result<(), String>> {
-        match self.stage(number) {
-            Stage::SignedIn(_) => Some(Ok(())),
-            Stage::Failed(why) => Some(Err(design::capital(why))),
-            _ => self
-                .let_go(number)
-                .then(|| Err(say!(newer_sign_ins_took_this).to_owned())),
-        }
+    fn free_name(&self, chosen: &Chosen, me: u64) -> String {
+        let stem = format!("{}-{me}-", chosen.way);
+        let taken = |n: &usize| {
+            let mut held = self.accounts().iter();
+            held.any(|row| row.account.name == format!("{stem}{n}"))
+        };
+        let free = (1..).find(|n| !taken(n)).unwrap_or(1);
+        format!("{stem}{free}")
     }
 }
 
-/// The form that adds an account or signs one in again. A plan's sign-in stands on chain: the form
-/// follows the one it opened by its number.
+/// The form that adds an account or signs one in again. It holds what it asks for, so closing it ends
+/// that.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Adding {
@@ -154,8 +153,9 @@ pub(crate) struct Adding {
     pub key: TextField,
     #[serde(skip)]
     pub pasted: TextField,
-    pub again: Option<Again>,
-    pub sign_in: Option<u64>,
+    pub again: Option<To>,
+    #[serde(skip)]
+    pub login: Option<Login>,
     #[serde(skip)]
     pub catching: Option<Task<()>>,
     #[serde(skip)]
@@ -177,24 +177,31 @@ pub(crate) enum Press {
     Returned(Result<String, String>),
 }
 
-/// A key typed here, and the account it is for.
 #[derive(Debug, PartialEq)]
-pub(crate) struct Key {
-    pub provider: String,
-    pub account: Joining,
-    pub node: Vec<u8>,
-    pub program: String,
-    pub owner: u64,
-    pub key: String,
+pub(crate) enum Step {
+    Begin {
+        chosen: Chosen,
+        to: To,
+    },
+    Make {
+        given: Given,
+        to: To,
+        label: Option<String>,
+    },
 }
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum Then {
     Stay,
-    Write(Op),
-    Seal(Box<Key>),
+    Ask(Box<Step>),
     Open(String),
     Catch(CatchAsk),
+}
+
+/// What a step came to: the sign-in begun, or the write that adds the account made.
+pub(crate) enum Stepped {
+    Begun(Box<Login>),
+    Made(model_contract::Op),
 }
 
 /// A field the form needs a person to fill.
@@ -248,14 +255,17 @@ impl Adding {
             false => say!(provider_takes_no_key, provider = account.provider),
         })?;
         let chosen = Chosen::of(way);
-        let again = Again {
+        let to = To {
+            owner: account.owner,
             provider: account.provider,
             name: account.name,
+            node: account.node.clone(),
+            program: served.model_program(),
         };
         Ok(Adding {
             chosen,
             node: Some(account.node),
-            again: Some(again),
+            again: Some(to),
             ..Adding::default()
         })
     }
@@ -297,48 +307,11 @@ impl Adding {
         }
     }
 
-    fn joining(&self, chosen: &Chosen) -> Result<Joining, Problem> {
-        if let Some(again) = &self.again {
-            let name = again.name.clone();
-            return Ok(Joining::Again { name });
+    fn given_label(&self) -> Option<String> {
+        match self.again {
+            Some(_) => None,
+            None => Some(self.label.text().trim().to_owned()),
         }
-        let label = self.label.text().trim().to_owned();
-        if label.is_empty() {
-            return Err(Problem::Empty(Needed::Name));
-        }
-        let way = chosen.way.clone();
-        Ok(Joining::New { way, label })
-    }
-
-    fn stage<'a>(&self, served: &'a Served) -> Option<&'a Stage> {
-        self.sign_in.map(|number| served.stage(number))
-    }
-
-    /// The page to sign in on, from when its node has opened it.
-    pub(crate) fn page<'a>(&self, served: &'a Served) -> Option<&'a Opening> {
-        match self.stage(served)? {
-            Stage::Open { page, .. } | Stage::Finishing { page, .. } => Some(page),
-            Stage::Opening | Stage::SignedIn(_) | Stage::Failed(_) => None,
-        }
-    }
-
-    /// Why the last code was not taken by a page that still gives another.
-    pub(crate) fn refused(&self, served: &Served) -> Option<String> {
-        match self.stage(served)? {
-            Stage::Open { refused, .. } => refused.as_deref().map(design::capital),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn waits_for_its_node(&self, served: &Served) -> bool {
-        let stage = self.stage(served);
-        matches!(stage, Some(Stage::Opening | Stage::Finishing { .. }))
-    }
-
-    pub(crate) fn sign_in_is_over(&mut self) {
-        self.sign_in = None;
-        self.catching = None;
-        self.pasted = TextField::default();
     }
 
     fn choose(&mut self, chosen: Chosen, node: Option<Vec<u8>>, served: &Served) {
@@ -352,59 +325,73 @@ impl Adding {
         self.chosen = chosen;
         self.node = node;
         if was != shown(self) {
-            self.sign_in_is_over();
+            self.login = None;
+            self.catching = None;
+            self.pasted = TextField::default();
         }
     }
 
     fn add(&self, served: &Served, me: Option<u64>) -> Result<Then, Problem> {
-        if self.waits_for_its_node(served) {
-            return Ok(Then::Stay);
-        }
         let (node, program) = self.chosen_to_add(served)?;
+        let label = self.given_label();
+        if label.as_ref().is_some_and(String::is_empty) {
+            return Err(Problem::Empty(Needed::Name));
+        }
         let offered = self.offered(served);
         let offered = offered.ok_or(say!(model_offers_no_way_to))?;
-        let provider = offered.provider.clone();
-        let account = self.joining(&Chosen::of(offered))?;
-        let owner = me.ok_or(say!(sign_in_to_add_model))?;
+        let chosen = Chosen::of(offered);
+        let to = match (&self.again, me) {
+            (Some(again), _) => To {
+                node,
+                program,
+                ..again.clone()
+            },
+            (None, Some(me)) => To {
+                owner: me,
+                provider: chosen.provider.clone(),
+                name: served.free_name(&chosen, me),
+                node,
+                program,
+            },
+            (None, None) => return Err(say!(sign_in_to_add_model).into()),
+        };
         if offered.plan {
-            return Ok(Then::Write(Op::OpenSignIn {
-                provider,
-                account,
-                node: Some(node),
-                helper: None,
-            }));
+            return Ok(Then::Ask(Box::new(Step::Begin { chosen, to })));
         }
         let key = self.key.text().trim().to_owned();
         if key.is_empty() {
             return Err(Problem::Empty(Needed::Key));
         }
-        Ok(Then::Seal(Box::new(Key {
-            provider,
-            account,
-            node,
-            program,
-            owner,
+        let given = Given::Key {
+            owner: to.owner,
+            provider: chosen.provider,
+            way: chosen.way,
+            name: to.name.clone(),
             key,
-        })))
+        };
+        Ok(Then::Ask(Box::new(Step::Make { given, to, label })))
     }
 
     fn open(&self, served: &Served) -> Then {
-        let Some(Opening { url, back }) = self.page(served).cloned() else {
+        let Some(login) = &self.login else {
             return Then::Stay;
         };
+        let Opening { url, back } = login.opening.clone();
         match !back.is_empty() && served.catches() {
             true => Then::Catch(CatchAsk { url, back }),
             false => Then::Open(url),
         }
     }
 
-    fn finish(&mut self, returned: String, served: &Served) -> Then {
-        let takes_a_code = matches!(self.stage(served), Some(Stage::Open { .. }));
-        let Some(number) = self.sign_in.filter(|_| takes_a_code) else {
-            return Then::Stay;
+    fn finish(&mut self, returned: &str) -> Result<Then, Problem> {
+        let Some(login) = &self.login else {
+            return Ok(Then::Stay);
         };
+        let given = login.given(returned)?;
+        let to = login.to.clone();
         self.catching = None;
-        Then::Write(Op::FinishSignIn { number, returned })
+        let label = self.given_label();
+        Ok(Then::Ask(Box::new(Step::Make { given, to, label })))
     }
 
     pub(crate) fn press(
@@ -442,9 +429,9 @@ impl Adding {
                 if pasted.is_empty() {
                     return Err(Problem::Empty(Needed::Code));
                 }
-                return Ok(self.finish(pasted, served));
+                return self.finish(&pasted);
             }
-            Press::Returned(Ok(returned)) => return Ok(self.finish(returned, served)),
+            Press::Returned(Ok(returned)) => return self.finish(&returned),
             Press::Returned(Err(problem)) => {
                 self.catching = None;
                 return Err(problem.into());
@@ -590,35 +577,83 @@ pub(crate) fn said(error: Error) -> String {
     design::sentence(&error)
 }
 
-async fn sign_ins(host: Host, opener: u64) -> Result<Vec<SignIn>, Error> {
-    host.query(model_contract::ask::SignIns { opener }).await
+async fn begun(host: &Host, chosen: Chosen, to: To) -> Result<Login, String> {
+    let drawn = host.ask::<HostRandom>(DRAWN as u32).await.map_err(said)?;
+    let begun = Begun::new(&drawn)?;
+    let asked = model_contract::ask::SignIn {
+        provider: chosen.provider.clone(),
+        way: chosen.way.clone(),
+        challenge: begun.challenge(),
+        state: begun.state.clone(),
+        nonce: begun.nonce.clone(),
+    };
+    let opened = host.query(asked).await.map_err(said)?;
+    let opening = opened.ok_or_else(|| say!(model_offers_no_sign_in, way = chosen.way))?;
+    Ok(Login {
+        chosen,
+        to,
+        begun,
+        opening,
+    })
 }
 
-pub(crate) async fn sealed(host: Host, typed: Key) -> Result<Op, String> {
-    let random = host.ask::<HostRandom>(RANDOM as u32).await.map_err(said)?;
-    let Key {
-        provider,
-        account,
-        node,
-        program,
-        owner,
-        key,
-    } = typed;
-    let bound_to = bound_to(owner, &provider);
-    let sealed = sealed_key(&program, &node, bound_to, &key, &random)?;
-    Ok(Op::AddKey {
-        provider,
-        account,
-        node,
-        sealed,
-    })
+async fn answered(host: &Host, given: &Given, to: &To) -> Result<Answer, String> {
+    let drawn = host.ask::<HostRandom>(SEALING as u32).await.map_err(said)?;
+    let body = model_contract::sign_in::request(&to.program, &to.node, given, &drawn)?;
+    let call = LaneCall {
+        node: to.node.clone(),
+        lane: model_contract::sign_in::lane(&to.program),
+        meta: Vec::new(),
+        body,
+    };
+    let answer = host.ask::<CallLane>(call).await.map_err(said)?;
+    borsh::from_slice(&answer).map_err(|_| say!(node_answered_no_sign_in).to_owned())
+}
+
+async fn made(
+    host: &Host,
+    given: &Given,
+    to: &To,
+) -> Result<(String, model_contract::Kind, Vec<u8>), String> {
+    match answered(host, given, to).await? {
+        Answer::Made { base, kind, sealed } => Ok((base, kind, sealed)),
+        Answer::Failed(why) => Err(design::capital(&why)),
+    }
+}
+
+pub(crate) async fn stepped(host: Host, step: Step) -> Result<Stepped, String> {
+    let (given, to, label) = match step {
+        Step::Begin { chosen, to } => {
+            let login = begun(&host, chosen, to).await?;
+            return Ok(Stepped::Begun(Box::new(login)));
+        }
+        Step::Make { given, to, label } => (given, to, label),
+    };
+    let (base, kind, sealed) = made(&host, &given, &to).await?;
+    let (node, name) = (to.node, to.name);
+    Ok(Stepped::Made(match label {
+        Some(label) => model_contract::Op::Register {
+            node,
+            name,
+            base,
+            kind,
+            sealed,
+            label,
+        },
+        None => model_contract::Op::Add {
+            node,
+            name,
+            base,
+            kind,
+            sealed,
+        },
+    }))
 }
 
 impl Models {
     pub(crate) fn read_accounts(&mut self, cx: &mut Context<Self>) {
         self.read_held(cx);
         self.read_model_nodes(cx);
-        self.read_sign_ins(cx);
     }
 
     pub(crate) fn read_model_nodes(&mut self, cx: &mut Context<Self>) {
@@ -648,20 +683,6 @@ impl Models {
             |view, cx| held(cx.host(), view.me),
             Self::read_held,
             Self::open_linked,
-        );
-    }
-
-    pub(crate) fn read_sign_ins(&mut self, cx: &mut Context<Self>) {
-        let Some(opener) = self.me.filter(|_| self.is_signing_in()) else {
-            self.served.sign_ins = Reread::default();
-            return;
-        };
-        cx.reread_then(
-            self,
-            |view| &mut view.served.sign_ins,
-            |_, reading| sign_ins(reading.host(), opener),
-            Self::read_sign_ins,
-            Self::sign_in_told,
         );
     }
 }

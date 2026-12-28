@@ -67,6 +67,10 @@
     "the app drew no one-time key",
     "앱이 일회용 키를 만들지 못했습니다"
   ],
+  "app_holds_no_key_to_sign": [
+    "This app holds no key to sign the ask with.",
+    "이 앱에는 요청에 서명할 키가 없습니다."
+  ],
   "as_of_at": [
     "As of {at}",
     "{at} 기준"
@@ -78,6 +82,10 @@
   "as_of_at_used_since": [
     "As of {at} · used since",
     "{at} 기준 · 그 뒤에 썼음"
+  ],
+  "ask_could_not_be_written": [
+    "the ask could not be written",
+    "요청을 쓰지 못했습니다"
   ],
   "asking_its_node_which_login": [
     "Asking its node which login this is",
@@ -123,25 +131,17 @@
     "Give the account a name.",
     "계정에 이름을 지어 주세요."
   ],
-  "it_was_asked_again_elsewhere": [
-    "it was asked again elsewhere, or the account was added anew",
-    "다른 곳에서 다시 요청했거나 계정이 새로 추가됐습니다"
-  ],
   "item_limit_reached": [
     "{item} limit reached",
     "{item} 한도에 닿음"
   ],
-  "its_node_has_not_answered": [
-    "its node has not answered",
-    "노드가 아직 답하지 않았습니다"
+  "its_node_answered_no_login": [
+    "its node answered something that is not a login's name",
+    "노드의 답이 로그인 이름이 아닙니다"
   ],
   "its_node_hasnt_taken_it": [
     "Its node hasn't taken it yet.",
     "아직 노드가 맡지 않았습니다."
-  ],
-  "its_node_sealed_something_that": [
-    "its node sealed something that is no email",
-    "노드가 봉인해 보낸 것이 이메일이 아닙니다"
   ],
   "its_provider_asked_to_wait": [
     "Its provider asked to wait until {as_of}.",
@@ -195,9 +195,9 @@
     "The model accounts agents run on, in the order calls use them. Agents see the same usage and limits as this page.",
     "에이전트가 쓰는 모델 계정이며, 호출은 이 순서대로 씁니다. 에이전트도 이 화면과 같은 사용량과 한도를 봅니다."
   ],
-  "model_answered_no_sign_ins": [
-    "Model answered no sign-in's number.",
-    "model의 답에 로그인 번호가 없습니다."
+  "model_offers_no_sign_in": [
+    "Model offers no sign-in called {way}.",
+    "Model에 {way} 로그인 방법이 없습니다."
   ],
   "model_offers_no_way_to": [
     "Model offers no way to add an account.",
@@ -251,10 +251,6 @@
     "New key: {named}",
     "새 키: {named}"
   ],
-  "newer_sign_ins_took_this": [
-    "Newer sign-ins took this one's place, so it is over.",
-    "더 새로운 로그인이 이 로그인을 대신해서 끝났습니다."
-  ],
   "no_model_account_yet": [
     "No model account yet.",
     "아직 모델 계정이 없습니다."
@@ -262,6 +258,10 @@
   "no_node_runs_model_yet": [
     "No node runs model yet, so no account can be added.",
     "아직 model을 돌리는 노드가 없어 계정을 추가할 수 없습니다."
+  ],
+  "node_answered_no_sign_in": [
+    "The node answered something that is no sign-in's answer.",
+    "노드의 답이 로그인에 대한 답이 아닙니다."
   ],
   "node_that_holds_it": [
     "Node that holds it",
@@ -447,6 +447,10 @@
     "Sign in to add a model account.",
     "모델 계정을 추가하려면 로그인하세요."
   ],
+  "sign_in_to_see_which_login": [
+    "Sign in to see which login this is.",
+    "로그인하면 어느 로그인인지 볼 수 있습니다."
+  ],
   "sign_in_with": [
     "Sign in with",
     "로그인 방법"
@@ -454,6 +458,10 @@
   "signed_out": [
     "Signed out",
     "로그아웃됨"
+  ],
+  "still_reading_where_model_runs": [
+    "Still reading where model runs.",
+    "model을 돌리는 노드를 아직 읽고 있습니다."
   ],
   "still_reading_which_nodes_run": [
     "Still reading which nodes run model.",

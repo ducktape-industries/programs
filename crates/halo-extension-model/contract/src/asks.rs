@@ -126,6 +126,16 @@ pub(crate) fn ways_in() -> Query {
     }
 }
 
+pub(crate) fn sign_in() -> Query {
+    Query::SignIn {
+        provider: "openai".into(),
+        way: "chatgpt".into(),
+        challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM".into(),
+        state: "af0ifjsldkj".into(),
+        nonce: "n-0S6_WzA2Mj".into(),
+    }
+}
+
 pub(crate) fn availability_for() -> Query {
     Query::AvailabilityFor {
         provider: "google".into(),
@@ -139,17 +149,6 @@ pub(crate) fn link_glances() -> Query {
         paths: vec![Vec::new()],
         page: page(),
     })
-}
-
-pub(crate) fn sign_ins() -> Query {
-    Query::SignIns { opener: 15 }
-}
-
-pub(crate) fn login() -> Query {
-    Query::Login {
-        provider: "anthropic".into(),
-        name: "claude-15-1".into(),
-    }
 }
 
 pub(crate) fn panels() -> Query {

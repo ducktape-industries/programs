@@ -38,7 +38,7 @@
     "making_each_agent_a_folder": "Making each agent a folder on this node",
     "making_your_network": "Making your network",
     "making_your_team": "Making your team",
-    "model_left_the_sign_in_at": "model left the sign-in at {stage}",
+    "model_offers_no_sign_in": "model offers no sign-in called {way}",
     "name_the_owners": "name this network's owners",
     "network_not_made_yet": "The network isn't made yet",
     "network_not_running_yet": "The network isn't running yet",
