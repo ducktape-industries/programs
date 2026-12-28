@@ -2,14 +2,15 @@
 //! returning, and the lists read again as approvals moves.
 use approvals::{Answered, Approval, Query};
 use view::methods::{
-    ChainHeads, Changes, Head, HostNavigate, HostReturn, HostRoute, Navigation, OpBulk,
+    ChainFacts, ChainHeads, Changes, FactsPage, Head, HostNavigate, HostReturn, HostRoute,
+    Navigation, OpBulk,
 };
 use view::prelude::Query as Asks;
 use view::testing::TestAppContext;
 
 use super::{
     Book, EDDY, NOON, ORTHORY, answered, archive, asked, hosting, one, press, rename, shows,
-    sign_in,
+    sign_in, time_of,
 };
 use crate::{Requests, words};
 
@@ -45,7 +46,10 @@ fn book() -> Book {
 }
 
 fn alone(book: &Book) -> TestAppContext {
-    let mut cx = hosting(book);
+    listing(hosting(book))
+}
+
+fn listing(mut cx: TestAppContext) -> TestAppContext {
     cx.open::<Requests>();
     sign_in(&cx, ORTHORY);
     cx.run_until_parked();
@@ -107,6 +111,34 @@ fn history_lists_the_readers_own_answers_newest_first_with_what_each_was() {
     }
     let when = |text: &String| text.starts_with("Asked by tech · answered ");
     assert!(texts.iter().any(when), "{texts:?}");
+}
+
+#[test]
+fn a_day_is_headed_once_around_an_answer_whose_time_the_node_does_not_keep() {
+    let limit = asked(1, "Raise the upload limit", one(rename("uploads", "large")));
+    let limit = answered(limit, ORTHORY, 900, Answered::Sent);
+    let notes = asked(2, "Pin the launch notes", one(rename("notes", "launch")));
+    let cx = hosting(&Book::of(vec![
+        answered(limit, ORTHORY, 950, Answered::Applied { height: 950 }),
+        answered(notes, ORTHORY, 800, Answered::Declined),
+    ]));
+    cx.host().handle::<ChainFacts>(|_| {
+        Ok(FactsPage {
+            blocks: Vec::new(),
+            listed_from: Some(901),
+        })
+    });
+    let mut cx = listing(cx);
+    press(&mut cx, "approval-tab-history");
+    let texts = cx.texts();
+    assert!(!cx.host().requests::<ChainFacts>().is_empty());
+    let day = view::design::day(time_of(950));
+    let headed = texts.iter().filter(|text| **text == day).count();
+    assert_eq!(headed, 1, "{texts:?}");
+    for answer in ["1-at-950", "1-at-900", "2-at-800"] {
+        let answer = format!("approval-answered-{answer}");
+        assert!(shows(&cx, &answer), "{answer}: {texts:?}");
+    }
 }
 
 #[test]

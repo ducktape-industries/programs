@@ -217,10 +217,10 @@ impl Lists {
         let mut lines = Vec::new();
         let mut shown = None;
         for (at, group) in self.groups.iter().enumerate() {
-            let of = day(&given[group.first()]);
-            if of != shown {
-                lines.extend(of.clone().map(Line::Day));
-                shown = of;
+            let of = day(&given[group.first()]).filter(|of| shown.as_ref() != Some(of));
+            if let Some(of) = of {
+                lines.push(Line::Day(of.clone()));
+                shown = Some(of);
             }
             lines.push(Line::Answer(at, group.clone()));
         }
