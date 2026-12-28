@@ -220,6 +220,7 @@ fn the_repository_policy_decides_merge_and_settings_over_an_open_access_list() {
     let records = || vec![(custody(), 1, team.clone())];
     let (cx, _) = change_open(2, records(), vec![team.clone()]);
     assert!(!disabled(&cx, "forge-merge"), "the policy admits Rae");
+    assert!(!cx.has_text(words::MERGED_BY_WRITERS));
     let (mut cx, _) = opened_open(2, records(), vec![team.clone()]);
     settings(&mut cx);
     assert!(!disabled(&cx, "forge-settings-save"));
@@ -229,6 +230,7 @@ fn the_repository_policy_decides_merge_and_settings_over_an_open_access_list() {
     );
     let (cx, _) = change_open(9, records(), vec![team]);
     assert!(disabled(&cx, "forge-merge"), "the policy leaves Wren out");
+    assert!(cx.has_text(words::MERGED_BY_WRITERS), "{:?}", cx.texts());
 }
 
 #[test]

@@ -126,6 +126,8 @@ pub(crate) enum ChangeEvent<'a> {
     },
     /// forge's line for the close: who closed it
     Closed { by: Option<&'a Principal> },
+    /// forge's line for something else that happened, in its notice's own words
+    Told,
 }
 
 /// Who reviewed the open change: each reviewer's latest verdict, in the
@@ -771,6 +773,12 @@ impl Forge {
         (!said.is_empty()).then(|| said.join(". "))
     }
 
+    pub(crate) fn merges_by_others(&self) -> Option<&'static str> {
+        let merges = self.merge_standing()?.is_ok() & self.merge_said().is_none();
+        let is_out_of_reach = merges & self.is_left_to_writers();
+        is_out_of_reach.then_some(words::MERGED_BY_WRITERS)
+    }
+
     /// The op a press of Merge sends: the one forge names, for a reader who may send it and has
     /// nothing on its way for this change.
     pub(crate) fn merge_op(&self) -> Option<Op> {
@@ -906,6 +914,9 @@ impl Forge {
     }
 
     pub(crate) fn said(&self, row: &MsgRow) -> Vec<::markdown::Block> {
+        if row.deleted {
+            return ::markdown::parse(words::MESSAGE_DELETED);
+        }
         let mentions = conversations_contract::document::Mentions::NameOnly;
         conversations_contract::document::read(&row.blocks, self.names(), mentions)
     }
@@ -1022,6 +1033,15 @@ impl Forge {
         Some(program == Some(self.program()))
     }
 
+    fn is_spoken_of(&self, row: &MsgRow) -> bool {
+        row.reply_count > 0 || self.landed_on(row.seq).is_some()
+    }
+
+    pub(crate) fn line_of(&self, review: &Review) -> Option<&MsgRow> {
+        let mut lines = self.conversation()?;
+        lines.find(|row| review_told_by(row) == Some(review.id))
+    }
+
     pub(crate) fn change_event(&self, row: &MsgRow) -> Option<ChangeEvent<'_>> {
         if !self.is_forge_line(row)? {
             return Some(ChangeEvent::Reply);
@@ -1045,12 +1065,13 @@ impl Forge {
             _ => None,
         };
         if let Some(notice) = row.notice() {
-            return match notice.group.split(' ').next() {
+            let event = match notice.group.split(' ').next() {
                 Some("opened") => Some(ChangeEvent::Opened),
                 Some("merged") => ended.filter(|event| matches!(event, ChangeEvent::Merged { .. })),
                 Some("closed") => ended.filter(|event| matches!(event, ChangeEvent::Closed { .. })),
                 _ => None,
             };
+            return event.or_else(|| self.is_spoken_of(row).then_some(ChangeEvent::Told));
         }
         let mut lines = self.conversation()?.filter(|_| !self.began_earlier());
         let first = lines.find(|row| self.is_forge_line(row) == Some(true));
@@ -1130,6 +1151,12 @@ impl Forge {
             .collect()
     }
 
+    pub(crate) fn offers_review(&self) -> bool {
+        let change = self.change().map(|(change, ..)| change);
+        let is_open = change.is_some_and(|change| change.state == ChangeState::Open);
+        is_open | self.review().is_some()
+    }
+
     /// Whether a review can be pinned: the source head and the comparison
     /// are on screen (Expo `reviewStart`).
     pub(crate) fn reviewable(&self) -> bool {
@@ -1149,7 +1176,7 @@ impl Forge {
     // ------------------------------------------------------ refs
 
     /// How a ref stands against the browsed one: `browsing` for that ref
-    /// itself, a tag nothing, a branch `N ahead · M behind · <word>` once
+    /// itself, a tag nothing, a branch what [`words::compared`] says once
     /// compared.
     pub(crate) fn standing(&self, name: &[u8]) -> Option<String> {
         let head = self.head_name();

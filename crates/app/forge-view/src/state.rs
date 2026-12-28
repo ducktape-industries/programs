@@ -10,6 +10,7 @@ use view::prelude::*;
 use view::{Entity, Paged};
 
 use crate::drafts::{DraftKey, Thing};
+use crate::landing::{Landed, Landing};
 use crate::queries::Writing;
 use crate::words;
 use conversations_contract::MsgRow;
@@ -110,6 +111,8 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) messages: BTreeMap<Talk, Paged<MsgRow, Forge>>,
     #[serde(skip)]
+    pub(crate) landings: u64,
+    #[serde(skip)]
     pub(crate) pending: Vec<Pending>,
     #[serde(skip)]
     pub(crate) diff_scroll: UniformListScrollHandle,
@@ -187,6 +190,9 @@ pub(crate) struct OnPage {
     pub(crate) reveal: Option<Vec<u8>>,
     /// The message id of a reply that landed and is not among the lines read yet.
     pub(crate) posted: Option<String>,
+    pub(crate) landing: Option<Landing>,
+    pub(crate) landed: Option<Landed>,
+    pub(crate) answers_to: BTreeMap<u64, Paged<MsgRow, Forge>>,
     pub(crate) repos_cursor: Option<(String, usize)>,
     pub(crate) diff_cursor: Option<(usize, usize)>,
     pub(crate) rail_cursor: Option<String>,
@@ -559,6 +565,10 @@ impl ReviewSession {
         self.picked() == Verdict::Comment && self.comments.is_empty()
     }
 
+    pub fn says_nothing(&self) -> bool {
+        self.needs_words() && self.body.is_blank()
+    }
+
     /// One draft per anchor: re-staging the same line replaces it.
     pub fn stage(&mut self, comment: PendingComment) {
         match self
@@ -865,6 +875,14 @@ pub(crate) struct Pending {
     pub progress: Progress,
     /// the draft it carries
     pub of: Option<Thing>,
+    pub posts: Option<Posting>,
+}
+
+/// The words of a reply as they went out, and the id their line in the conversation is known by.
+#[derive(Clone, Debug)]
+pub(crate) struct Posting {
+    pub message_id: String,
+    pub text: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

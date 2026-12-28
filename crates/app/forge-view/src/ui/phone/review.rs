@@ -14,6 +14,7 @@ use super::parts::{self, Row};
 use crate::Forge;
 use crate::id;
 use crate::state::{ReviewRefusal, ReviewSession, verdict_label};
+use crate::ui::change::submit_kind;
 use crate::words::{self, VERDICTS};
 use view::design::short_hex;
 
@@ -154,7 +155,7 @@ fn actions(
                 theme,
                 submit,
             )
-            .kind(Kind::Primary)
+            .kind(submit_kind(review))
             .enabled(forge.me_principal().is_some()),
             ladder,
         ))

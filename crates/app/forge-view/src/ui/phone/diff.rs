@@ -38,8 +38,9 @@ pub(super) fn render(
     };
     let key = change_key(&forge.repo_name(), n);
     let page = match &path {
-        None => design::page("forge-page-file", words::ALL_FILES, nav, ladder, theme)
-            .caption(format!("{title} · {total} files")),
+        None => design::page("forge-page-file", words::ALL_FILES, nav, ladder, theme).caption(
+            format!("{title} · {}", design::plural(total, "file", "files")),
+        ),
         Some(path) => {
             let at = files
                 .iter()
@@ -76,8 +77,8 @@ pub(super) fn render(
     let scope = Scope::Change(key.clone());
     under.extend(parts::pending(forge, &scope, cx, ladder, theme));
     under.push(body(forge, (&key, path.as_deref()), cx, ladder, theme));
-    let is_compared = forge.diff_query().is_some();
-    under.extend(is_compared.then(|| review_bar(forge, cx, ladder, theme).into_any_element()));
+    let is_reviewed = forge.diff_query().is_some() & forge.offers_review();
+    under.extend(is_reviewed.then(|| review_bar(forge, cx, ladder, theme).into_any_element()));
     page.children(parts::under_the_title(
         ("forge-file-whole", "The file"),
         under,

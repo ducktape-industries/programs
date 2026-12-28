@@ -164,6 +164,7 @@ impl Writes for Forge {
                     label: kept.written.sending_as(),
                     progress: Progress::Unanswered,
                     of: Some(thing),
+                    posts: None,
                 });
             }
         }

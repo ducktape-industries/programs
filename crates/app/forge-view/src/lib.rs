@@ -35,6 +35,7 @@ mod commit;
 mod drafts;
 mod editor;
 mod labels;
+mod landing;
 mod line;
 mod list;
 mod markdown;
@@ -110,9 +111,10 @@ impl View for Forge {
                     true => cx.notify(),
                     false => forge.open_route(&route, cx),
                 }
+                forge.land_on_what_is_named();
             }
             Err(refusal) => {
-                forge.notice = format!("Couldn’t follow the link: {}", design::sentence(&refusal));
+                forge.notice = words::unfollowed(&refusal);
                 cx.notify();
             }
         })
@@ -175,8 +177,10 @@ impl Forge {
             self.sync(cx);
         }
         self.settle_page(cx);
+        self.settle_landing(cx);
         self.settle_choices(window);
         self.follow_the_turn(window);
+        self.settle_the_reply_whose_line_is_read(cx);
         self.follow_the_reply();
         self.drop_answered_records();
         self.settle_whole_lists();

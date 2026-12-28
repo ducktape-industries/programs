@@ -113,6 +113,8 @@ pub(crate) const READING_CHANGE: Reading = Reading::of("Reading this change", |p
 pub(crate) const READING_CONVERSATION: Reading = Reading::of("Reading the conversation", |page| {
     page.rows(Lead::Face, ROWS)
 });
+pub(crate) const READING_REPLIES: Reading =
+    Reading::of("Reading the replies", |page| page.rows(Lead::Face, ROWS));
 pub(crate) const READING_A_CARDS_CHANGE: Reading =
     Reading::of("Reading this change", |card| card.inset().said(ROWS));
 pub(crate) const READING_A_CARDS_CONVERSATION: Reading =
@@ -229,8 +231,7 @@ pub(crate) const BRANCHES_OR_TAGS: &str = "Branches or tags";
 pub(crate) const DEFAULT_HEAD: &str = "Default head";
 pub(crate) const DEFAULT_HEAD_RULE: &str =
     "What a clone checks out and where changes point by default.";
-pub(crate) const PAGE_SIZE: &str = "Page size";
-pub(crate) const INLINE_BLOB_BOUND: &str = "Inline blob bound";
+pub(crate) const LARGEST_FILE_SHOWN: &str = "Largest file shown";
 pub(crate) const ONLY_THE_OWNER: &str = "Only the owner writes here.";
 pub(crate) const NO_COMMITS_YET: &str = "No commits yet";
 pub(crate) const NO_README: &str = "No README";
@@ -293,13 +294,12 @@ pub(crate) fn forbids(allow_force: bool, allow_delete: bool) -> Option<String> {
 }
 
 pub(crate) fn compared(comparison: &Comparison) -> String {
-    let word = match comparison.mergeability {
-        Mergeability::UpToDate => "merged",
-        Mergeability::FastForward => "fast-forward",
-        Mergeability::Diverged => "diverged",
-        Mergeability::Unrelated => "unrelated",
-    };
-    format!("{} · {word}", distance(comparison))
+    match comparison.mergeability {
+        Mergeability::UpToDate => format!("{} behind · merged", comparison.behind),
+        Mergeability::FastForward => format!("{} ahead · fast-forward", comparison.ahead),
+        Mergeability::Diverged => distance(comparison),
+        Mergeability::Unrelated => "unrelated".to_owned(),
+    }
 }
 
 pub(crate) fn distance(comparison: &Comparison) -> String {
@@ -384,11 +384,24 @@ pub(crate) const CLOSE_THIS_CHANGE: &str = "Close this change";
 pub(crate) const CLOSE_FOR_GOOD: &str = "Close for good";
 pub(crate) const SLIDE_TO_CLOSE: &str = "Slide to close";
 pub(crate) const CLOSING: &str = "Closing";
+pub(crate) const MERGED_BY_WRITERS: &str =
+    "Only people who can write to this repository merge its changes.";
 pub(crate) const CLOSING_IS_FINAL: &str = "Closing is final: a closed change cannot be reopened.";
 pub(crate) const REPLY_IN_CHANGE: &str = "Reply in this change";
 pub(crate) const OPENED_IT: &str = "opened this change";
 pub(crate) const REPLIED: &str = "replied";
+pub(crate) const MESSAGE_DELETED: &str = "Message deleted";
+pub(crate) const LINKED_MESSAGE: &str = "Linked message";
+pub(crate) const NO_SUCH_MESSAGE: &str = "The message this link names is not in this change.";
 pub(crate) const CLOSED_IT: &str = "closed this change";
+
+pub(crate) fn unfollowed(refusal: &view::host::Error) -> String {
+    format!("Couldn’t follow the link: {}", design::sentence(refusal))
+}
+
+pub(crate) fn replies(count: u64) -> String {
+    design::plural(count, "reply", "replies")
+}
 
 pub(crate) fn merged_into(target: &[u8], oid: &str) -> String {
     format!(

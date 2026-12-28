@@ -772,7 +772,7 @@ fn ref_list(
         compare: Rc::new(
             cx.processor(|forge, name: Vec<u8>, window, cx| forge.start_change(name, window, cx)),
         ),
-        may_compare: forge.writes_repo(),
+        may_compare: forge.may_write(),
     };
     let (ladder, theme) = (*ladder, *theme);
     let pressed = query.clone();

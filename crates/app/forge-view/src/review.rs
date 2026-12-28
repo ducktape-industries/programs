@@ -120,8 +120,7 @@ impl Forge {
             return;
         };
         let comments = review.line_comments();
-        let says_nothing = review.needs_words() && review.body.is_blank();
-        if says_nothing {
+        if review.says_nothing() {
             if let Some(review) = self.reviews.get_mut(&key) {
                 review.refused = Some(ReviewRefusal::EmptyComment);
             }

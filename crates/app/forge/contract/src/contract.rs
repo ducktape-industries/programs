@@ -519,7 +519,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Blob { height: u64, blob: BlobView })]
-    #[tool_query(description = "A file's bytes by blob oid, whole or a byte range, with its size and whether it is text.", example = crate::examples::blob)]
+    #[tool_query(description = "A file by blob oid: its size, whether it is text, and the bytes of text alone, whole or a byte range. A binary file answers content binary with no bytes, whatever range is asked: git clone the repository for those (a sparse checkout for a few files). A file over Bounds.blob_bytes answers oversize with no bytes until a range is asked, and each range of it is text or binary on its own bytes.", example = crate::examples::blob)]
     Blob {
         repo: String,
         oid: String,

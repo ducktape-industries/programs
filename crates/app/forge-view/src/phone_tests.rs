@@ -577,6 +577,80 @@ fn an_empty_comment_review_says_say_something_or_discard() {
         "{:?}",
         cx.texts()
     );
+    let words = |cx: &TestAppContext| cx.style("forge-submit-review").text.color;
+    let empty = words(&cx);
+    cx.simulate_input("forge-review-body", "Looks right");
+    cx.run_until_parked();
+    assert_ne!(words(&cx), empty, "it stands out once it says something");
+}
+
+#[test]
+fn a_merged_changes_files_offer_no_review() {
+    for (mode, is_offered) in [("default", true), ("merged", false)] {
+        let mut cx = change(mode);
+        press(&mut cx, "forge-change-tab-files");
+        press(&mut cx, "forge-file-src/lib.rs");
+        assert!(cx.find("forge-page-file").is_some());
+        let start = cx.find("forge-start-review");
+        assert_eq!(start.is_some(), is_offered, "{mode}");
+    }
+}
+
+#[test]
+fn a_change_of_one_file_says_one_file() {
+    let mut cx = phone_answered(|query| {
+        Ok(match query {
+            Query::Diff { .. } => release_diff(1, 2),
+            query => answer(query, "default"),
+        })
+    });
+    press(&mut cx, "forge-repo-project");
+    let mut cx = change_of(cx);
+    press(&mut cx, "forge-change-tab-files");
+    press(&mut cx, "forge-all-files");
+    let texts = cx.texts();
+    assert!(
+        texts.iter().any(|text| text.ends_with(" · 1 file")),
+        "{texts:?}"
+    );
+}
+
+#[test]
+fn a_change_says_what_its_author_wants_only_once_it_says_who() {
+    let mut cx = phone_with(1, |cx| {
+        configure(cx, "default");
+        cx.host().never::<ProgramQuery<Identity>>();
+    });
+    let link = "project/change/1".to_owned();
+    cx.host().stream::<view::methods::HostRoute>().send(link);
+    cx.run_until_parked();
+    let wants = "forge-change-wants";
+    assert_eq!(cx.style(wants).opacity, Some(0.));
+    let host = cx.host();
+    host.handle::<ProgramQuery<Identity>>(|query| Ok(known(&query)));
+    host.answer_held::<ProgramQuery<Identity>>();
+    cx.run_until_parked();
+    assert_eq!(cx.style(wants).opacity, None);
+    assert!(cx.texts().iter().any(|text| text.starts_with("Ada wants")));
+}
+
+#[test]
+fn a_change_its_reader_may_not_merge_says_who_may() {
+    let on_two_accounts = [(1, false), (2, true)];
+    for (account, is_left_to_others) in on_two_accounts {
+        let cx = change_as(account);
+        assert_eq!(disabled(&cx, "forge-merge"), is_left_to_others);
+        let says = cx.has_text(words::MERGED_BY_WRITERS);
+        assert_eq!(says, is_left_to_others, "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn whoever_may_open_a_change_may_compare_a_branch() {
+    let mut cx = phone_with(2, |cx| configure(cx, "default"));
+    press(&mut cx, "forge-repo-project");
+    press(&mut cx, "forge-tab-refs");
+    assert!(!disabled(&cx, "forge-compare-refs/heads/clean"));
 }
 
 #[test]

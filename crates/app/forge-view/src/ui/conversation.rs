@@ -7,6 +7,7 @@ use crate::Stage;
 use crate::ci;
 use crate::select::{ChangeEvent, CheckGroup};
 use crate::state::verdict_verb;
+use crate::ui::answers::with_its_answers;
 use crate::ui::components::{badge, button, check_mark, empty_state, id, line_comment, quiet};
 use crate::ui::{reading, scroller, segments};
 use crate::words;
@@ -183,9 +184,7 @@ fn review_card(
     card.into_any_element()
 }
 
-/// A line forge itself posted, as [`Forge::change_event`] reads it: a
-/// review's card, or what happened to the change.
-fn forge_line(
+fn line(
     forge: &Forge,
     row: &conversations_contract::MsgRow,
     what: ChangeEvent,
@@ -196,8 +195,9 @@ fn forge_line(
     let (change, ..) = forge.change()?;
     let key = row.message_id.clone();
     let (by, what) = match what {
-        ChangeEvent::Reply => return None,
+        ChangeEvent::Reply => return Some(message(forge, row, cx, ladder, theme)),
         ChangeEvent::Review(review) => return Some(review_card(forge, review, cx, theme, ladder)),
+        ChangeEvent::Told => (Some(&row.author), row.notice()?.detail.clone()),
         ChangeEvent::Opened => (Some(&change.author), words::OPENED_IT.to_owned()),
         ChangeEvent::Merged { by, oid } => (by, words::merged_into(&change.into, oid)),
         ChangeEvent::Closed { by } => (by, words::CLOSED_IT.to_owned()),
@@ -213,6 +213,43 @@ fn forge_line(
         theme,
     );
     Some(line.into_any_element())
+}
+
+fn message(
+    forge: &Forge,
+    message: &MsgRow,
+    cx: &mut Context<Forge>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    let author = forge.principal_name(&message.author);
+    let wearer = forge.faces().by(&message.author);
+    let part = format!("message-{}", message.message_id);
+    let drawn_as = format!("forge-message-body-{}", message.message_id);
+    let when = words::block(message.height);
+    let said = design::heard([format!("{author} {}", words::REPLIED), when.clone()]);
+    div()
+        .id(id(format!("forge-message-{}", message.message_id)))
+        .role(Role::Group)
+        .aria_label(said)
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .child(timeline_head(
+            design::face(wearer, design::size::AVATAR, theme),
+            Some(author),
+            words::REPLIED,
+            when,
+            theme,
+        ))
+        .child(div().pl(UNDER_NAME).child(markdown::desktop::render_blocks(
+            &drawn_as,
+            &forge.labelled(&forge.said(message)),
+            theme,
+            &crate::markdown::links(Vec::new(), forge, cx),
+            &mut forge.fences_of_the_change(&part, &drawn_as, ladder, theme, cx),
+        )))
+        .into_any_element()
 }
 
 /// The hidden chat channel of this change, in chat's row shape.
@@ -256,44 +293,12 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
     let rows = view::keyed(lines.rows().iter().rev(), |message| {
         format!("forge-message-{}", message.message_id)
     });
-    for (_, message) in rows {
-        match forge.change_event(message) {
-            Some(ChangeEvent::Reply) => {}
-            Some(what) => {
-                column = column.children(forge_line(forge, message, what, cx, theme, ladder));
-                continue;
-            }
-            None => continue,
-        }
-        let author = forge.principal_name(&message.author);
-        let wearer = forge.faces().by(&message.author);
-        let part = format!("message-{}", message.message_id);
-        let drawn_as = format!("forge-message-body-{}", message.message_id);
-        let when = words::block(message.height);
-        let said = design::heard([format!("{author} {}", words::REPLIED), when.clone()]);
-        column = column.child(
-            div()
-                .id(id(format!("forge-message-{}", message.message_id)))
-                .role(Role::Group)
-                .aria_label(said)
-                .flex()
-                .flex_col()
-                .gap(design::space::XS)
-                .child(timeline_head(
-                    design::face(wearer, design::size::AVATAR, theme),
-                    Some(author),
-                    words::REPLIED,
-                    when,
-                    theme,
-                ))
-                .child(div().pl(UNDER_NAME).child(markdown::desktop::render_blocks(
-                    &drawn_as,
-                    &forge.labelled(&forge.said(message)),
-                    theme,
-                    &crate::markdown::links(Vec::new(), forge, cx),
-                    &mut forge.fences_of_the_change(&part, &drawn_as, ladder, theme, cx),
-                ))),
-        );
+    for (_, row) in rows {
+        let event = forge.change_event(row);
+        let said = event.and_then(|event| line(forge, row, event, cx, theme, ladder));
+        let look = (ladder, theme);
+        let answered = said.map(|said| with_its_answers(forge, row, said, message, cx, look));
+        column = column.children(answered);
     }
     column.into_any_element()
 }

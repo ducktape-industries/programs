@@ -206,7 +206,9 @@ fn merge_said(forge: &Forge, change: &Change, theme: &Theme) -> Option<AnyElemen
         let asking = design::spinner_after(strip(said.to_owned()), theme);
         return Some(asking.into_any_element());
     }
-    Some(strip(forge.merge_said()?).into_any_element())
+    let by_others = || Some(refusal(forge.merges_by_others()?.to_owned()).text_color(theme.muted));
+    let said = forge.merge_said().map(strip).or_else(by_others);
+    said.map(IntoElement::into_any_element)
 }
 
 fn closing(forge: &Forge, change: &Change) -> bool {
@@ -373,7 +375,7 @@ fn files(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder)
         .flex()
         .flex_col()
         .min_h(px(0.))
-        .child(review_bar(forge, cx, theme, ladder))
+        .children((forge.offers_review()).then(|| review_bar(forge, cx, theme, ladder)))
         .child(diff::render(
             forge,
             &query,
@@ -834,7 +836,7 @@ fn finish_panel(
                     theme,
                     submit,
                 )
-                .kind(design::Kind::Primary)
+                .kind(submit_kind(review))
                 .enabled(forge.may_write()),
             ),
         );
@@ -854,6 +856,13 @@ fn finish_panel(
             .child(panel),
     )
     .into_any_element()
+}
+
+pub(crate) fn submit_kind(review: &crate::state::ReviewSession) -> design::Kind {
+    match review.says_nothing() {
+        true => design::Kind::Outline,
+        false => design::Kind::Primary,
+    }
 }
 
 fn review_body(review: &crate::state::ReviewSession, theme: &Theme) -> impl IntoElement + use<> {

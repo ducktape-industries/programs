@@ -73,7 +73,8 @@ How a change merges is forge's to say (`MergeStanding`), and this view works non
 the op forge names, with the heads forge gave it (`Forge::merge_op`: `Merge` where the target
 fast-forwards, `SquashMerge` where the two diverged, `MergeAsk` where the repository requires
 statuses), and is off while that op is on its way, while the change waits in its line, and for a reader
-the repository's policy leaves out. What stands in the way, and why a change last left its line, is said
+the repository's policy leaves out, who reads that those who write to the repository merge its changes
+(`Forge::merges_by_others`). What stands in the way, and why a change last left its line, is said
 in forge's words beside it (`Forge::merge_said`), so a rule forge adds needs nothing here. A way this
 view cannot read leaves Merge off and says so. Reviews are headed "required" or "advisory" as the
 repository has it. A squash that conflicts is found by the op, which says so on the press; and a change
@@ -133,7 +134,10 @@ parent and a change waiting in the line each open what they name. What could not
 where it says so, a folder of the tree in its own row, and a write that was refused says its
 reason until there was time to read it (its words stay in their form), while one nobody answered stays
 until it is dismissed, since it may have gone through. A phone's reply box stands under the conversation, which goes to its end
-once the reader's own reply is among its lines (`Forge::follow_the_reply`). A link to a repository the network does not have opens one page that says
+once the reader's own reply is among its lines (`Forge::follow_the_reply`). A button that can't do what
+it says is off beside the reason; one whose press gives the reason, as a review with nothing said does, stands
+pressable and quiet (`submit_kind`). A review is offered while the change is open or one is under way
+(`Forge::offers_review`). A link to a repository the network does not have opens one page that says
 so and leads to the list (`ui::code::absent`), and a branch that could not be read says why on each tab
 (`unresolved`). A change whose two ends could not be compared says why in Files, and one
 whose branch is gone says that there and in Commits (`select::Uncompared`). A list read a page at a time
@@ -163,14 +167,20 @@ and duck links use the host. An account mentioned in any of the three (`<@17>`) 
 (`Forge::written`); a file of the repository keeps its own words as they are. Reviewer/verdict headers, outdated status and code-line
 comment anchors remain separate from the document body.
 
+The conversation lists what was said at the change itself, forge's own notices among it as events and
+reviews. What was answered in a thread under one of those stands folded there, with how many answers it holds
+(`ui/answers.rs`), and is read once unfolded, newest page first; the reply box says at the change itself.
+Forge's notice of anything else that happened is drawn only where it was answered or is the message a link
+names (`ChangeEvent::Told`).
+
 ## State
 - `state.rs`: `Forge`, what the screen shows and what the reader typed; a
   snapshot keeps navigation and drafts, never wire records. `select.rs` reads
   the screens' facts out of it. A draw only reads: what follows from the state (the window's
-  title, a search reading on, what the page left had asked for) is settled once after what
+  title, a search reading on, what the page left had asked for, the message a link names) is settled once after what
   changed it (`Forge::settle_all`), and what only a draw knows it lacks (a link's label, a text's
   colours) it notes, to be asked for after it. What a page has open or walked to (`OnPage`: a
-  menu, a sheet, a cursor) goes whole as the reader moves. Closed and merged changes compare and list commits by the retained
+  menu, a sheet, a cursor, unfolded answers, the message a link brought it to) goes whole as the reader moves. Closed and merged changes compare and list commits by the retained
   endpoint OIDs returned by forge, never by refs that can be deleted or reused.
 - `drafts.rs`: what the reader wrote and no block has carried. A change form, a
   review and a reply stand under the account that wrote them, the repository and
@@ -256,7 +266,8 @@ carry it any more, and meanwhile the screen takes no second one. One nobody can 
 so, keeps its draft, and leaves it to the reader to look before they send it again. An op stands under
 the account that sent it (`Pending::by`): another the session names later is neither shown it nor told
 how it ended, and a commit that lands then opens no change in their name. A session that names no
-account is nobody else (`view::Whose`).
+account is nobody else (`view::Whose`). A reply has landed as soon as its line is read, which may come
+before how its op ended (`Forge::settle_the_reply_whose_line_is_read`).
 
 What grows with the network or a repository is read a page at a time (`view::Paged`), further as the
 list's end comes into view, on "Show more" where a list is drawn whole, and to its end while a filter
@@ -301,7 +312,7 @@ posts no notice: forge reports each review it asks to the notifications role and
 `HostRoute` hands the view a link's tail, `duck://<chain>/forge/<route>`:
 `<repo>`, `<repo>/<n>` or `<repo>/change/<n>` (change n, read by `forge_contract::change_link`,
 the same reading forge's link previews make), `<repo>/change/<n>/<seq>` (a message of its
-conversation, read by `forge_contract::change_message_link`, which opens the change), `<repo>/commit/<commit>`
+conversation, read by `forge_contract::change_message_link`, which opens the change at it), `<repo>/commit/<commit>`
 (read by `forge_contract::commit_link`) and `<repo>/commit/<commit>/check/<context>` (the commit a check ran
 on, read by `forge_contract::check_link`), `change:<repo>:<n>[/<seq>]`, or `<repo>:<n>[/<seq>]` from an older app (a change's
 conversation: forge's manifest takes `forge/change`, `View::TAKES`, so the app opens a change's
@@ -317,6 +328,12 @@ and with why and a way to ask again where they are refused.
 A ref that names nothing says the branch doesn't exist (it may have merged) and
 offers the same path on the default branch, split where the default branch's
 root holds the path's first name.
+
+A link to a message opens the change's conversation and goes to that message once, marked (`landing.rs`).
+Conversations says which line it was said under (`LinkedAt`), the lines are read back as far as that one,
+the answers under it are unfolded where the message is among them, and the page is shown once it is there. A
+message the change does not have is said in the notice. Following the link again goes there again; Back
+to the change does not.
 
 In a link's card (`view::Given::inline`) the card's own lines say which change it is and how it stands,
 and a press on them opens it, so the view draws what they name and nothing of the screen around it
@@ -347,7 +364,7 @@ and ownership (no record for any key), and an unhandled ask panics. Accounts: 1
 Ada owns `project` and wrote change 1, 2 Rae reviews and holds no write, 9 Wren
 is access's granted writer. `apart_tests.rs` (what one repository, change or page
 holds never shows in another), `change_tests.rs`, `screen_tests.rs`,
-`log_tests.rs`, `stands_tests.rs`, `unseen_tests.rs`, `narrow_tests.rs` and
+`log_tests.rs`, `landing_tests.rs` (links to what was said on a change), `stands_tests.rs`, `unseen_tests.rs`, `narrow_tests.rs` and
 `phone_tests.rs` (the phone at 390 wide) share its helpers;
 `policies_tests.rs` puts keys on record (`owned`). `notifier/` tests forge's
 notifier on its own host.

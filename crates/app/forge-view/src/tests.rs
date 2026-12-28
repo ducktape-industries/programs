@@ -2382,6 +2382,9 @@ mod card_tests;
 #[path = "link_tests.rs"]
 mod link_tests;
 
+#[path = "landing_tests.rs"]
+mod landing_tests;
+
 #[path = "apart_tests.rs"]
 mod apart_tests;
 

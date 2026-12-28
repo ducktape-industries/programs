@@ -224,6 +224,25 @@ pub(crate) async fn conversation(
     Ok((page.items, page.next))
 }
 
+pub(crate) async fn answers(
+    host: Host,
+    at: conversations_contract::Address,
+    root_seq: u64,
+    viewer: Vec<forge_contract::Principal>,
+    after: Option<Vec<u8>>,
+) -> Result<Page<conversations_contract::MsgRow>, Error> {
+    let asked = conversations_contract::ask::RepliesBetween {
+        resource: at.resource,
+        root_seq,
+        viewer,
+        from: 0,
+        before: None,
+        page: conversations_contract::PageRequest::resume(after, LINES),
+    };
+    let (_, answers) = host.query(asked).await?;
+    Ok((answers.items, answers.next))
+}
+
 pub(crate) fn change_conversation(program: &str, talk: &Talk) -> conversations_contract::Address {
     let resource = forge_contract::change_conversation(program, &talk.repo, talk.n);
     conversations_contract::Address::of(resource)

@@ -247,11 +247,7 @@ fn about(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
             div().child(forge.principal_name(&info.repo.owner)),
         ))
         .child(fact(
-            words::PAGE_SIZE,
-            parts::data(bounds.page_size.to_string()),
-        ))
-        .child(fact(
-            words::INLINE_BLOB_BOUND,
+            words::LARGEST_FILE_SHOWN,
             parts::data(words::bytes(bounds.blob_bytes)),
         ))
         .child(access)

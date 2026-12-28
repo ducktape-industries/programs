@@ -10,7 +10,9 @@ use view::{Ended, Paged};
 use crate::api::submitted;
 use crate::drafts::Thing;
 use crate::select::Writer;
-use crate::state::{ChangeForm, Forge, Pending, Progress, Said, Scope, SettingsForm, change_key};
+use crate::state::{
+    ChangeForm, Forge, Pending, Posting, Progress, Said, Scope, SettingsForm, change_key,
+};
 use crate::words;
 use forge_contract::{Op, OpReply, Principal, Revision, Settings, Verdict, valid_repo_name};
 use ownership_contract::{Party, Writers};
@@ -84,6 +86,7 @@ impl Forge {
             label: label.to_owned(),
             progress: Progress::Submitting,
             of,
+            posts: None,
         });
         cx.notify();
         id
@@ -506,7 +509,7 @@ impl Forge {
         let Some(key) = self.review_key() else {
             return;
         };
-        let of = Thing::Reply(key.clone());
+        let of = Thing::Reply(key);
         let scope = of.scope();
         let text = (self.reply()).map(|reply| reply.text().trim().to_owned());
         let text = text.unwrap_or_default();
@@ -520,38 +523,81 @@ impl Forge {
         let at = crate::queries::change_conversation(self.program(), &talk);
         let id = self.issue(scope, Some(of), words::REPLYING, cx);
         let host = cx.host();
-        let sent = text.clone();
-        let post = async move {
-            let message_id = match host.fresh_id("message").await {
-                Ok(message_id) => message_id,
-                Err(refusal) => return (String::new(), Ended::Unsent(refusal)),
-            };
-            let post = conversations_contract::Op::Post {
-                at,
-                message_id: message_id.clone(),
-                blocks: conversations_contract::parse_message(&text),
-                in_timeline: false,
-            };
-            let answer = host
-                .ask::<Submit<::conversations_contract::Contract>>(post)
-                .await;
-            let ended = host.ended(::conversations_contract::PROGRAM, answer);
-            (message_id, ended.await)
-        };
-        cx.hear(post, move |forge, (message_id, ended), cx| {
-            cx.notify();
-            if !forge.settle(id, &ended) {
-                return;
-            }
-            let reply = forge.replies.get_mut(&key);
-            if let Some(reply) = reply.filter(|reply| reply.text().trim() == sent) {
-                reply.reset("");
-            }
-            if forge.touch && forge.review_key().as_ref() == Some(&key) {
-                forge.on_page.posted = Some(message_id);
+        let named = async move { host.fresh_id("message").await };
+        cx.hear(named, move |forge, named, cx| match named {
+            Ok(message_id) => forge.send_reply(id, at, Posting { message_id, text }, cx),
+            Err(refusal) => {
+                forge.reply_ended(id, &Ended::Unsent(refusal));
+                cx.notify();
             }
         })
         .detach();
+    }
+
+    fn send_reply(
+        &mut self,
+        id: u64,
+        at: conversations_contract::Address,
+        posting: Posting,
+        cx: &mut Context<Self>,
+    ) {
+        let post = conversations_contract::Op::Post {
+            at,
+            message_id: posting.message_id.clone(),
+            blocks: conversations_contract::parse_message(&posting.text),
+            in_timeline: false,
+        };
+        if let Some(op) = self.pending.iter_mut().find(|op| op.id == id) {
+            op.posts = Some(posting);
+        }
+        let host = cx.host();
+        let post = async move {
+            let answer = host
+                .ask::<Submit<::conversations_contract::Contract>>(post)
+                .await;
+            host.ended(::conversations_contract::PROGRAM, answer).await
+        };
+        cx.hear(post, move |forge, ended, cx| {
+            forge.reply_ended(id, &ended);
+            cx.notify();
+        })
+        .detach();
+    }
+
+    fn reply_ended(&mut self, id: u64, ended: &Ended) {
+        let sent = self.pending.iter().find(|op| op.id == id).cloned();
+        if !self.settle(id, ended) {
+            return;
+        }
+        let Some(Pending {
+            of: Some(Thing::Reply(key)),
+            posts: Some(posting),
+            ..
+        }) = sent
+        else {
+            return;
+        };
+        let reply = self.replies.get_mut(&key);
+        if let Some(reply) = reply.filter(|reply| reply.text().trim() == posting.text) {
+            reply.reset("");
+        }
+        let stands_here = self.review_key().as_ref() == Some(&key);
+        if self.touch & stands_here {
+            self.on_page.posted = Some(posting.message_id);
+        }
+    }
+
+    pub(crate) fn settle_the_reply_whose_line_is_read(&mut self, cx: &mut Context<Self>) {
+        let lines = self.talk_lines().map_or(&[][..], Paged::rows);
+        let is_read = |posting: &Posting| {
+            let mut lines = lines.iter();
+            lines.any(|line| line.message_id == posting.message_id)
+        };
+        let landed = (self.pending.iter()).find(|op| op.posts.as_ref().is_some_and(is_read));
+        if let Some(id) = landed.map(|op| op.id) {
+            self.reply_ended(id, &Ended::Applied(Vec::new()));
+            cx.notify();
+        }
     }
 
     /// A phone's reply box stands under the conversation, so the reader's own reply comes at its

@@ -77,6 +77,9 @@ impl Forge {
         let Some(talk) = self.talk() else {
             return true;
         };
+        if self.on_page.landing.is_some() {
+            return false;
+        }
         let lines = self.messages.get(&talk);
         let lines = lines.filter(|lines| !lines.is_loading());
         lines.is_some_and(|lines| self.are_named(lines.rows().iter().map(|line| &line.author)))
@@ -100,7 +103,7 @@ impl Forge {
     }
 
     /// Looks at every one, since a name looked for and not read is asked for: they come together.
-    fn are_named<'a>(&self, all: impl Iterator<Item = &'a Principal>) -> bool {
+    pub(crate) fn are_named<'a>(&self, all: impl Iterator<Item = &'a Principal>) -> bool {
         let unnamed = all.filter(|who| !self.is_named(who));
         unnamed.count() == 0
     }

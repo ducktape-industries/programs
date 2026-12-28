@@ -65,6 +65,17 @@ fn a_range_of_a_blob_over_blob_bytes_reads_that_range_alone() {
 }
 
 #[test]
+fn a_binary_file_answers_no_bytes_whatever_range_is_asked() {
+    let (sandbox, id) = seeded(&[0, 1, 2, 3]);
+    let asked = [None, Some(ByteRange { offset: 1, len: 2 })];
+    for range in asked {
+        let answered = answer(&sandbox, id, range);
+        assert_eq!((answered.content, answered.size), (Content::Binary, 4));
+        assert!(answered.bytes.is_empty(), "{range:?}");
+    }
+}
+
+#[test]
 fn a_range_is_text_or_binary_on_its_own_bytes() {
     let mut mixed = "é".repeat(50).into_bytes();
     mixed.extend_from_slice(&[0; 10]);

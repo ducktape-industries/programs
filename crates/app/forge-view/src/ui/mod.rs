@@ -2,6 +2,7 @@
 //! Narrow windows fold the rail and the dock into toggles rather than
 //! squeezing three columns into one. Each place that shows one page after
 //! another keeps the last until the next is read (`stands.rs`).
+pub(crate) mod answers;
 pub(crate) mod branch;
 pub(crate) mod change;
 pub(crate) mod changes;
@@ -550,9 +551,8 @@ fn about(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
         ))
         .child(fact("Hash", words::hash_kind(info.repo.hash), theme))
         .child(fact("Owner", forge.principal_name(&info.repo.owner), theme))
-        .child(fact(words::PAGE_SIZE, bounds.page_size.to_string(), theme))
         .child(fact(
-            words::INLINE_BLOB_BOUND,
+            words::LARGEST_FILE_SHOWN,
             words::bytes(bounds.blob_bytes),
             theme,
         ))

@@ -100,6 +100,13 @@ impl Forge {
         self.writes_repo() && policy_admits
     }
 
+    pub(crate) fn is_left_to_writers(&self) -> bool {
+        let policy = self.repo_item();
+        let is_judged = policy.is_some_and(|repo| self.repo_policy.standing(&repo).is_some());
+        let is_read = is_judged & self.writers().is_some();
+        is_read & self.may_write() & !self.may_change_repo()
+    }
+
     pub(crate) fn may_configure(&self) -> bool {
         let settings = self.settings_item();
         let settings = (settings.as_ref()).and_then(|item| self.settings_policy.standing(item));
