@@ -106,7 +106,7 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
     }
     if view.addresses.ready().is_none() {
         let list = list::to_come("email-reading", look);
-        let head = (!look.alone).then(|| list::head_box(look));
+        let head = (!look.alone).then(|| list::head_to_come(look));
         let list = div()
             .size_full()
             .overflow_hidden()

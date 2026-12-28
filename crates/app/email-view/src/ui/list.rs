@@ -68,7 +68,7 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         .into_any_element()
 }
 
-pub(super) fn head_box(look: &Look) -> Div {
+fn head_box(look: &Look) -> Div {
     div()
         .flex()
         .flex_none()
@@ -79,6 +79,11 @@ pub(super) fn head_box(look: &Look) -> Div {
         .py(design::space::SM)
         .border_b_1()
         .border_color(look.theme.border)
+}
+
+/// The head while the addresses are read, as tall as the line of its title makes it.
+pub(super) fn head_to_come(look: &Look) -> Div {
+    head_box(look).child(div().h(look.ladder.title.line_h()))
 }
 
 fn head(view: &Email, at: &Mailbox, look: &Look, cx: Cx) -> Div {

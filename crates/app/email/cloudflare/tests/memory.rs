@@ -51,7 +51,7 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static GLOBAL: Counting = Counting;
 
-const NETWORK: &str = "pond-1a2b3c4d";
+const NETWORK: &str = "pond";
 const PROGRAM: &str = "ducktape-industries/email";
 const ADDRESS: &str = "support@example.org";
 const SECRET: [u8; KEY] = [3; KEY];
