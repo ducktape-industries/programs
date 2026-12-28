@@ -62,7 +62,7 @@ pub(crate) fn ago(now: u64, at: u64) -> String {
     }
 }
 
-/// What the line under the newest of a thing's notices says, which shows the `more` others.
+/// What the line under the one said of a thing's notices says, which shows the `more` others.
 pub(crate) fn more(more: usize) -> String {
     say!(count_more, more)
 }

@@ -9,8 +9,10 @@ is read or goes (`notify.held`, `src/held.rs`). What is listed, in what order an
 decided here (`src/folds.rs`, `src/ui.rs`, `src/row.rs`), so a network changes it by shipping this
 program and no app. A press goes back to the device: `notify.open`, `notify.read`, `notify.clear`.
 
-The notices of one thing on one day stand in one line, that of the newest, which shows the others
-beneath it as its reader asks; what asks for its reader has a line of its own.
+The notices of one thing on one day stand in one line, that of the newest still unread, or of the newest
+once all are read: a press opens what its reader has not seen, and the next unread one takes its place.
+The line shows the others beneath the newest as its reader asks; what asks for its reader has a line of
+its own.
 
 The app seats the program that the view in the network's `sidebar` role names with `View::NOTICES`, where
 the network lists it (`ducktape-industries/notices` here). It carries a copy of this one for a

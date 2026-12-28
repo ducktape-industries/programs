@@ -73,10 +73,11 @@ impl Held {
         self.list.follow_from_top(drawn, &self.drawn());
     }
 
+    /// The notices the lines go by, from the top.
     fn drawn(&self) -> Vec<u64> {
         self.lines
             .iter()
-            .map(|line| self.rows[line.at].id)
+            .map(|line| self.rows[line.named_by()].id)
             .collect()
     }
 

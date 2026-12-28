@@ -78,17 +78,37 @@ fn a_fold_stays_open_as_another_notice_comes_on_top() {
 }
 
 #[test]
-fn a_line_is_unread_while_anything_it_folds_is() {
+fn a_line_says_and_opens_the_newest_its_reader_has_not_read() {
     let [newest, other, older, oldest] = a_talk();
     let (mut cx, device) = under_the_bell(&[read(newest), other, older.clone(), oldest]);
-    assert_eq!(named(&cx, "notice-4"), Some("Unread. #general"));
+    assert_eq!(bodies(&cx), ["ada: which branch", "kevin: two drawings"]);
+    assert_eq!(named(&cx, "notice-2"), Some("Unread. #general"));
+    assert_eq!(named(&cx, "notice-fold-4"), Some("2 more in #general"));
+    cx.simulate_click("notice-2");
+    cx.run_until_parked();
+    let place = LinkPlace::Here;
+    let opened = [OpenHeld { id: 2, place }];
+    assert_eq!(cx.host().requests::<NotifyOpen>(), opened);
+    device.says(&mut cx, &[read(older)], &[]);
+    assert_eq!(bodies(&cx), ["grace: it is green", "kevin: two drawings"]);
+    assert_eq!(named(&cx, "notice-4"), Some("#general"));
+}
+
+#[test]
+fn an_open_fold_stands_newest_first_whatever_of_it_was_read() {
+    let [newest, other, older, oldest] = a_talk();
+    let (mut cx, _device) = under_the_bell(&[read(newest), other, older, oldest]);
     cx.simulate_click("notice-fold-4");
     cx.run_until_parked();
+    let whole = [
+        "grace: it is green",
+        "ada: which branch",
+        "theo: I can take it",
+        "kevin: two drawings",
+    ];
+    assert_eq!(bodies(&cx), whole);
     assert_eq!(named(&cx, "notice-4"), Some("#general"));
     assert_eq!(named(&cx, "notice-2"), Some("Unread. #general"));
-    cx.simulate_click("notice-fold-4");
-    device.says(&mut cx, &[read(older)], &[]);
-    assert_eq!(named(&cx, "notice-4"), Some("#general"));
 }
 
 #[test]

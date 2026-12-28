@@ -28,7 +28,8 @@ pub(crate) fn presses(view: &Notices, ladder: &Ladder, cx: &mut Context<Notices>
         let open = cx.listener(move |view: &mut Notices, click: &ClickEvent, window, cx| {
             view.open(id, click, window, cx);
         });
-        let presses = Presses::of(id.to_string()).press(open);
+        let key = rows[line.named_by()].id;
+        let presses = Presses::of(key.to_string()).press(open);
         let presses = match line.stands {
             Stands::Over { .. } => {
                 let fold = cx.listener(move |view: &mut Notices, _: &ClickEvent, _, cx| {
@@ -59,6 +60,7 @@ pub(crate) fn row(
     let line = *lines.get(at)?;
     let notice = &rows[line.at];
     let id = notice.id;
+    let key = rows[line.named_by()].id;
     let above = at.checked_sub(1).map(|above| rows[lines[above].at].at);
     let below = lines.get(at + 1).map(|below| below.stands);
     let is_folds_end = !matches!(below, Some(Stands::Beneath { .. }));
@@ -78,8 +80,8 @@ pub(crate) fn row(
         .aria_label(said.clone())
         .aria_description(described(notice, cx));
     let folds = match line.stands {
-        Stands::Over { more, is_open } => {
-            let turns = turns(notice, more, is_open, ladder, theme);
+        Stands::Over { more, is_open, .. } => {
+            let turns = turns(notice, key, (more, is_open), ladder, theme);
             Some(made.press(at, 1, turns, Role::Button))
         }
         Stands::Alone | Stands::Beneath { .. } => None,
@@ -97,7 +99,7 @@ pub(crate) fn row(
         Emptying::Still | Emptying::Emptied => None,
     };
     let row = div()
-        .id(format!("notice-row-{id}"))
+        .id(format!("notice-row-{key}"))
         .w_full()
         .when(!notice.link.is_empty(), |row| {
             row.resource(notice.link.clone())
@@ -217,8 +219,8 @@ fn words_begin(ladder: &Ladder) -> Rems {
 /// What a line that stands over others says of them: how many there are, or that they go again.
 fn turns(
     notice: &HeldNotice,
-    more: usize,
-    is_open: bool,
+    key: u64,
+    (more, is_open): (usize, bool),
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
@@ -228,7 +230,7 @@ fn turns(
         false => (words::more(more), words::more_heard(more, thing)),
     };
     let turns = div()
-        .id(format!("notice-fold-{}", notice.id))
+        .id(format!("notice-fold-{key}"))
         .w_full()
         .flex()
         .items_center()
