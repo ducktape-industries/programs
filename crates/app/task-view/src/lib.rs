@@ -213,14 +213,13 @@ pub struct Said {
 }
 
 impl View for Tasks {
-    const NAME: &'static str = "Tasks";
-    const DESCRIPTION: &'static str =
-        "What waits on you, what is being done now and by whom, and each task as one conversation.";
+    const NAME: &'static str = crate::sentences::tasks.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/list-checks.svg";
     const TINT: Tint = Tint::Green;
     const TAKES: &'static [&'static str] = &["ducktape-industries/task/task"];
-    const CREATES: &'static [&'static str] = &["Task"];
+    const CREATES: &'static [&'static str] = &[crate::sentences::task.english()];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Program,

@@ -28,7 +28,6 @@
     "every_hours": "{hours, plural, one {Every hour} other {Every # hours}}",
     "every_minutes": "{minutes, plural, one {Every minute} other {Every # minutes}}",
     "february_day": "{day} Feb",
-    "feeds": "Feeds",
     "feeds_did_not_read": "Feeds did not read",
     "feeds_in_text": "feeds",
     "first_of_came_that_came": "The first of {came} that came",
@@ -133,5 +132,9 @@
     "stop_following": "Stop following",
     "stop_telling_room": "Stop telling #{room}",
     "what_came_of_it_goes": "What came of it goes with it, for everyone here."
+  },
+  "the_manifest_says": {
+    "feeds": "Feeds",
+    "what_it_is": "The calendars, lists and services outside this network that are followed from here: what is new at each, which rooms hear of it, and a way to follow another by its address."
   }
 }

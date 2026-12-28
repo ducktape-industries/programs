@@ -98,7 +98,6 @@
     "someone": "Someone",
     "speaker": "Speaker",
     "speaking": "Speaking",
-    "speech": "Speech",
     "spent": "Spent",
     "spent_of_budget": "{spent} of {budget}",
     "spent_of_top_up": "Spent of the top-up",
@@ -131,5 +130,10 @@
     "you": "You",
     "you_hung_up": "You hung up"
   },
-  "no_network_may_word": {}
+  "no_network_may_word": {},
+  "the_manifest_says": {
+    "more": "More",
+    "speech": "Speech",
+    "what_it_is": "Talk to an agent by voice: the voice model answers what it can and hands the rest to the agent, whose reply it speaks. Every step shows live, with what the call costs."
+  }
 }

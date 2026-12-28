@@ -4,10 +4,11 @@ use gpui::{KeyDownEvent, Keystroke, SharedString};
 
 use crate::context::AppState;
 use crate::interactivity::EventListener;
+use crate::line::{Line, is_same};
 use crate::wire::KeyClaim;
 use crate::wire::keyboard::KeyState;
 use crate::wire::shortcuts::{
-    Act, Keyed, Signs, Which, is_held_with_another, is_id, is_one_line, is_the_press, read,
+    Act, Keyed, Signs, Which, is_held_with_another, is_id, is_the_press, read,
 };
 use crate::{App, Window, Words};
 
@@ -250,14 +251,9 @@ impl Heard {
     }
 }
 
-/// The manifest's line of shortcuts, written into `out` or, without one, only measured.
-pub(crate) struct Line<'a> {
-    pub(crate) out: Option<&'a mut [u8]>,
-    pub(crate) at: usize,
-}
-
 impl Line<'_> {
-    pub(crate) const fn write(mut self, shortcuts: &[Shortcut]) -> usize {
+    /// The shortcuts of a view, as `wire::manifest::shortcuts` reads them.
+    pub(crate) const fn shortcuts(mut self, shortcuts: &[Shortcut]) -> usize {
         if shortcuts.is_empty() {
             return self.at;
         }
@@ -294,21 +290,7 @@ impl Line<'_> {
         self.quoted(id);
         self.put(b",");
         self.member("name");
-        self.put(b"[");
-        let mut i = 0;
-        while i < shortcut.name.languages() {
-            let (language, name) = shortcut.name.brought(i);
-            if i > 0 {
-                self.put(b",");
-            }
-            self.put(b"[");
-            self.quoted(language);
-            self.put(b",");
-            self.quoted(name);
-            self.put(b"]");
-            i += 1;
-        }
-        self.put(b"]");
+        self.in_each_language(shortcut.name);
         if let Some(part) = shortcut.part {
             self.put(b",");
             self.member("part");
@@ -350,40 +332,6 @@ impl Line<'_> {
         }
         self.put(b"]");
     }
-
-    const fn member(&mut self, name: &str) {
-        self.quoted(name);
-        self.put(b":");
-    }
-
-    const fn quoted(&mut self, text: &str) {
-        assert!(
-            is_one_line(text),
-            "a shortcut's words are said and are one line"
-        );
-        self.put(b"\"");
-        let bytes = text.as_bytes();
-        let mut i = 0;
-        while i < bytes.len() {
-            if matches!(bytes[i], b'"' | b'\\') {
-                self.put(b"\\");
-            }
-            self.put(&[bytes[i]]);
-            i += 1;
-        }
-        self.put(b"\"");
-    }
-
-    const fn put(&mut self, bytes: &[u8]) {
-        if let Some(out) = &mut self.out {
-            let mut i = 0;
-            while i < bytes.len() {
-                out[self.at + i] = bytes[i];
-                i += 1;
-            }
-        }
-        self.at += bytes.len();
-    }
 }
 
 const fn is_said_before(shortcuts: &[Shortcut], at: usize) -> bool {
@@ -400,20 +348,6 @@ const fn is_said_before(shortcuts: &[Shortcut], at: usize) -> bool {
         i += 1;
     }
     false
-}
-
-const fn is_same(one: &[u8], another: &[u8]) -> bool {
-    if one.len() != another.len() {
-        return false;
-    }
-    let mut i = 0;
-    while i < one.len() {
-        if one[i] != another[i] {
-            return false;
-        }
-        i += 1;
-    }
-    true
 }
 
 #[cfg(test)]
@@ -576,17 +510,17 @@ mod tests {
     #[test]
     fn the_manifests_line_reads_back_as_what_was_said() {
         const SAID: &[Shortcut] = Board::SHORTCUTS;
-        let len = Line { out: None, at: 0 }.write(SAID);
+        let len = Line { out: None, at: 0 }.shortcuts(SAID);
         let mut line = vec![0; len];
         let written = Line {
             out: Some(&mut line),
             at: 0,
         };
-        assert_eq!(written.write(SAID), len);
+        assert_eq!(written.shortcuts(SAID), len);
         let line = String::from_utf8(line).unwrap();
         let read = manifest::shortcuts(&format!("{}{line}", "\n".repeat(22)));
         let said: Vec<_> = SAID.iter().map(Shortcut::declared).collect();
         assert_eq!(read, said, "{line}");
-        assert_eq!(Line { out: None, at: 7 }.write(&[]), 7);
+        assert_eq!(Line { out: None, at: 7 }.shortcuts(&[]), 7);
     }
 }

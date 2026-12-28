@@ -9,7 +9,7 @@ use view::prelude::*;
 pub struct ForgeItems;
 
 impl Notifier for ForgeItems {
-    const NAME: &'static str = "Forge";
+    const NAME: &'static str = crate::sentences::forge.english();
     const CAPABILITIES: &'static [Capability] = &[Capability::Notify];
 
     fn new(cx: &mut Context<Self>) -> Self {

@@ -87,6 +87,10 @@
     "Unread. {title}",
     "읽지 않음. {title}"
   ],
+  "what_it_is": [
+    "What the bell and a phone's Notifications tab show: every notice this device holds for the reader on this network, the newest first.",
+    "종 모양 버튼과 휴대폰의 알림 탭에 나오는 목록. 이 네트워크에서 이 기기로 온 알림을 최근 것부터 모두 보여 줍니다."
+  ],
   "where_they_are": [
     "They are under the bell, or in the Notifications tab on a phone.",
     "종 아래에 있고, 폰에서는 알림 탭에 있어요."

@@ -19,7 +19,6 @@
     "connected_domains_did_not_read": "The connected domains did not read",
     "copied": "Copied",
     "copy_text": "Copy text",
-    "email": "Email",
     "goes_out_from_address": "Goes out from {address}",
     "has_files": "has files",
     "hide_what_it_quotes": "Hide what it quotes",
@@ -115,5 +114,9 @@
     "this_address_may_not_be": "This address may not be the one that wrote this. Don't act on it alone.",
     "who_reads_and_answers": "Who reads and answers",
     "whole_thread_goes_for_everyone": "The whole thread goes, for everyone who reads this address, and can't be brought back."
+  },
+  "the_manifest_says": {
+    "email": "Email",
+    "what_it_is": "Mail at the network's own addresses, such as support@example.org, read and answered by the people of each."
   }
 }

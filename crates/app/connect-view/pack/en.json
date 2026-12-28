@@ -23,7 +23,6 @@
     "on_page_below_press_add": "On the page below, press “+ Add”, “Add custom connector” and give it this address.",
     "on_page_below_press_add_custom": "On the page below, press +, “Add custom MCP server” and put this address in “Server URL”.",
     "only_address_that_starts_with": "Only an address that starts with https:// works.",
-    "outside_agents": "Outside agents",
     "paste_it_in_terminal_your": "Paste it in a terminal. Your browser opens, and you finish there.",
     "reading": "Reading",
     "these_run_in_terminal_open": "These run in a terminal. Open this page on your computer to connect them.",
@@ -49,5 +48,10 @@
     "this_also_turns_back_on": "This also turns back on permissions you switched off on this computer, for every app that runs there.",
     "whoever_runs_this_network_has": "Whoever runs this network has to allow this first. Ask them to open this page and press Allow.",
     "yours_is_in_others_who": "Yours is in. The others who run this network have to allow it too."
+  },
+  "the_manifest_says": {
+    "more": "More",
+    "outside_agents": "Outside agents",
+    "what_it_is": "Connects an agent product you already use, such as Claude, ChatGPT, Claude Code or Codex, to this network as an agent account of yours, and disconnects it."
   }
 }

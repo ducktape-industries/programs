@@ -789,8 +789,10 @@ impl Sidebar {
             Offer::New(at) => {
                 let creatable = self.slot.creatables.rows.get(at);
                 let label = creatable.map_or("", |row| row.label.as_str());
+                let said = creatable.and_then(|row| row.said.as_deref());
+                let said = said.unwrap_or(label);
                 let made = label.to_lowercase();
-                let new = say!(new_label, label);
+                let new = say!(new_label, label = said);
                 (format!("new-{made}"), new, "plus")
             }
             Offer::Rename => ("rename".to_owned(), say!(rename).to_owned(), "pencil"),

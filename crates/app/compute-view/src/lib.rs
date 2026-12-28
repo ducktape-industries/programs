@@ -218,12 +218,12 @@ fn standing(state: compute_contract::State) -> Run {
 }
 
 impl View for Compute {
-    const NAME: &'static str = "Compute";
-    const DESCRIPTION: &'static str = "Each node's offer of confined runs, the runs each node runs now and the runs no node claimed yet, with what each runs and who asked.";
+    const NAME: &'static str = crate::sentences::compute.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/cpu.svg";
     const TINT: Tint = Tint::Green;
-    const GROUP: &'static str = "Monitor";
+    const GROUP: &'static str = crate::sentences::monitor.english();
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Clipboard,

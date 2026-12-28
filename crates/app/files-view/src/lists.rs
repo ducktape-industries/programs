@@ -39,7 +39,7 @@ struct Titled {
 }
 
 impl Notifier for FilesLists {
-    const NAME: &'static str = "Files";
+    const NAME: &'static str = crate::sentences::files.english();
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Program,
         Capability::Host,

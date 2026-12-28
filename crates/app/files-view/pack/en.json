@@ -33,7 +33,6 @@
     "everywhere": "Everywhere",
     "file": "File",
     "file_of_this_name_is_here": "A file of this name is here",
-    "files": "Files",
     "files_and_folders": "files and folders",
     "files_cant_show_this_kind": "Files can't show this kind of file. Download it to open it.",
     "files_cant_show_this_kind_of": "Files can't show this kind of file.",
@@ -231,5 +230,9 @@
     "who_can_read": "Who can read",
     "who_can_recover_it": "Who can recover it",
     "who_sees_who_opened_what": "Who sees who opened what"
+  },
+  "the_manifest_says": {
+    "files": "Files",
+    "what_it_is": "The network's files: your home, what is shared, and every snapshot."
   }
 }

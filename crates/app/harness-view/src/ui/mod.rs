@@ -280,7 +280,7 @@ pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -
         .children(crate::policies::sheet(view, ladder, &theme))
         .child(view.told.tells(TOLD, view.tells(), cx))
         .role(Role::Group)
-        .aria_label(Agents::NAME);
+        .aria_label(say!(agents));
     let root = view.keys.ends_at_an_act(root, |view| &mut view.keys, cx);
     agent::over(view, root.into_any_element(), cx, &theme, ladder)
 }

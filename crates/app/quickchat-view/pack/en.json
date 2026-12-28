@@ -16,7 +16,6 @@
     "no_such_quickchat": "No such quickchat",
     "open_agents": "Open Agents",
     "opens_new_quickchat_with_name": "Opens a new quickchat with {name}.",
-    "quickchat": "Quickchat",
     "quickchats": "Quickchats",
     "quickchats_name": "The quickchat’s name",
     "reading": "Reading",
@@ -34,5 +33,9 @@
     "your_question_text_was_not": "Your question “{text}” was not sent: {why}",
     "your_quickchats": "your quickchats"
   },
-  "no_network_may_word": {}
+  "no_network_may_word": {},
+  "the_manifest_says": {
+    "quickchat": "Quickchat",
+    "what_it_is": "A light conversation with an agent, opened at once and named by the agent."
+  }
 }

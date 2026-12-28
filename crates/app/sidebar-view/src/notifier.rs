@@ -182,7 +182,7 @@ struct Worded {
 }
 
 impl Notifier for SidebarNotices {
-    const NAME: &'static str = "Sidebar";
+    const NAME: &'static str = crate::sentences::sidebar.english();
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Program,
         Capability::Host,

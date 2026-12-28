@@ -2670,6 +2670,7 @@ shortcuts
 starts
 notices
 shared_lanes
+says
 
 # refusals: every code a host refuses a method with
 unknown_request

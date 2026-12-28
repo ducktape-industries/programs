@@ -223,6 +223,10 @@
     "conversation {conversation}",
     "대화 {conversation}"
   ],
+  "conversations": [
+    "Conversations",
+    "대화"
+  ],
   "copied_what": [
     "Copied {what}",
     "{what, particle, 을/를} 복사했습니다"
@@ -709,7 +713,7 @@
   ],
   "missing_from_files": [
     "Missing from files",
-    "Files에 없음"
+    "‘파일’에 없음"
   ],
   "model_did_not_answer": [
     "The model did not answer.",
@@ -777,7 +781,7 @@
   ],
   "names_is_still_in_files": [
     "{names} is still in Files: {why}",
-    "{names} 파일이 Files에 남아 있습니다: {why}"
+    "‘파일’ 앱에 남아 있는 항목: {names}. 사유: {why}"
   ],
   "nature": [
     "Nature",
@@ -909,7 +913,7 @@
   ],
   "open_block_height_in_explorer": [
     "Open block {height, number} in Explorer",
-    "Explorer에서 블록 {height} 열기"
+    "‘탐색기’에서 블록 {height} 열기"
   ],
   "open_conversations_link_to_read": [
     "Open a conversation's link to read it here.",
@@ -917,7 +921,7 @@
   ],
   "open_in_files": [
     "Open in Files",
-    "Files에서 열기"
+    "‘파일’에서 열기"
   ],
   "open_in_program": [
     "Open in {program}",
@@ -925,7 +929,7 @@
   ],
   "open_label_in_explorer": [
     "Open {label} in Explorer",
-    "Explorer에서 {label} 열기"
+    "‘탐색기’에서 {label} 열기"
   ],
   "open_message": [
     "Open message",
@@ -1065,7 +1069,7 @@
   ],
   "proposals_file_is_not_in": [
     "The proposal's file is not in files.",
-    "Files에 제안 파일이 없습니다."
+    "‘파일’에 제안 파일이 없습니다."
   ],
   "proposed_by_name": [
     "Proposed by {name}",
@@ -1550,6 +1554,10 @@
   "waiting_for_microphone": [
     "Waiting for the microphone",
     "마이크 사용 대기 중"
+  ],
+  "what_it_is": [
+    "One conversation of a page, a block, a change or a room: its messages, threads and composer.",
+    "페이지, 블록, 변경 사항이나 방의 대화 하나: 메시지와 스레드, 입력창."
   ],
   "what_people_report_on_network": [
     "What people report on {network} shows here, and you are told when it does.",

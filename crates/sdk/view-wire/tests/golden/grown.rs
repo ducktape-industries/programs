@@ -12,10 +12,14 @@ const LATER: u8 = 0x7f;
 
 const BEYOND_BORSH: &[(&str, &[u8])] = &[
     ("CatalogCode", &[0xa0]),
+    ("Creatable", &[0xc0]),
     ("Field", &[0xa0]),
     ("Session", &[0x90]),
     ("SlotRow", &[0xc0]),
     ("SlotRow", &[0x90]),
+    ("SlotRow", &[0xc0]),
+    ("SlotRow", &[0xa0]),
+    ("SpotlightRow", &[0xa0]),
 ];
 
 const ALWAYS_IN_FIRST_KINDS: &str = "Description.1/Field.1/Value";

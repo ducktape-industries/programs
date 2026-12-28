@@ -175,7 +175,6 @@
     "node_reports_its_disk_and": "A node reports its disk and history only to a client connected to it: this pane shows what the connected node hears of this one.",
     "node_stopped_answering_before_it": "The node stopped answering before it said whether the place works.",
     "node_this_app_is_connected": "The node this app is connected to isn't voting right now, so it can't see the validators' votes.",
-    "nodes": "Nodes",
     "nodes_key_is_bytes": "a node's key is {bytes} bytes",
     "none": "none",
     "none_of_your_nodes_can": "None of your nodes can run it. A storage runs on a node you own, one of each kind on a node.",
@@ -393,5 +392,11 @@
     "who_may_use_title_on": "Who may use {title, lower} on {name}",
     "whoever_is_let_in_here": "Whoever is let in here may use every computer of yours, new ones too, and so may the agents they manage. They can also restart the node on any of them. If that computer alone runs the network, the network stops for those few seconds.",
     "your_vote_reaches_quorum_this": "Your vote reaches the quorum: this happens now, and a vote can't be taken back."
+  },
+  "the_manifest_says": {
+    "monitor": "Monitor",
+    "nodes": "Nodes",
+    "this_computer_page": "This computer",
+    "what_it_is": "The network this app talks to: its height and history, every member, with how far each validator's signature is from the tip, the reader's own computers, how one is added and what each may do, this node's storage and traffic, and the validators' vote on one computer: promote, demote or remove it."
   }
 }

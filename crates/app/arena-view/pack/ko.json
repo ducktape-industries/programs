@@ -147,6 +147,10 @@
     "Lose powers on death or a core pickup",
     "쓰러지거나 코어를 잡으면 능력을 잃습니다"
   ],
+  "more": [
+    "More",
+    "기타"
+  ],
   "move_down": [
     "Move down",
     "아래로 가기"
@@ -206,6 +210,10 @@
   "public_court_open": [
     "Public court open",
     "공개 경기장이 열려 있습니다"
+  ],
+  "pulse_arena": [
+    "Pulse Arena",
+    "펄스 아레나"
   ],
   "rail": [
     "Rail",
@@ -302,6 +310,10 @@
   "warp_double_dash_clear_nearby": [
     "Warp   Double dash, clear nearby shots",
     "워프   두 번 돌진, 가까운 탄 제거"
+  ],
+  "what_it_is": [
+    "Shoot the core, dash in and steal it. Race to ten solo or on the public court.",
+    "코어를 쏘고, 파고들어 빼앗으세요. 혼자서나 공개 코트에서 먼저 10점을 내면 이깁니다."
   ],
   "you": [
     "You",

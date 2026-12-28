@@ -59,7 +59,7 @@ pub(super) fn over(
     let nav = match view.visits.landed_on(k.depth) {
         true => {
             let show = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.show_list(cx));
-            design::Nav::landed(k.depth, back(cx), Explorer::NAME, show)
+            design::Nav::landed(k.depth, back(cx), say!(explorer), show)
         }
         false => design::Nav::back(k.depth, back(cx)),
     };

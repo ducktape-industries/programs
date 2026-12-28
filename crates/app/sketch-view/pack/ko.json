@@ -459,6 +459,10 @@
     "Size {name}",
     "크기 {name}"
   ],
+  "sketch": [
+    "Sketch",
+    "스케치"
+  ],
   "sketch_id": [
     "Sketch {id}",
     "스케치 {id}"
@@ -526,6 +530,10 @@
   "waiting_for_selection": [
     "Waiting for selection",
     "선택을 기다리는 중"
+  ],
+  "what_it_is": [
+    "Draw together on one board, ask an agent to edit a selection, or embed it in Pages.",
+    "한 보드에서 함께 그리고, 고른 부분을 에이전트에게 고쳐 달라고 하거나 페이지에 넣으세요."
   ],
   "what_should_change": [
     "What should change?",

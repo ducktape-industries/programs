@@ -2,5 +2,9 @@
   "a_network_may_word": {
     "network_logo": "Network logo"
   },
-  "no_network_may_word": {}
+  "no_network_may_word": {},
+  "the_manifest_says": {
+    "network_profile": "Network profile",
+    "what_it_is": "See this network’s logo. Owners can change or remove it."
+  }
 }

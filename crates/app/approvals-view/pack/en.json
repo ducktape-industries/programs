@@ -112,5 +112,9 @@
     "landed_of_all_declined": "{landed} of {all} declined",
     "request_someone_asks_you_to": "A request someone asks you to approve shows here.",
     "your_vote": "Your vote"
+  },
+  "the_manifest_says": {
+    "approvals": "Approvals",
+    "what_it_is": "The requests that wait for you, to approve or decline one by one or many at once, and the answers you gave."
   }
 }

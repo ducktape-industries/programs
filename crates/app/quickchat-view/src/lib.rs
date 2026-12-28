@@ -137,9 +137,8 @@ pub struct Quickchats {
 }
 
 impl View for Quickchats {
-    const NAME: &'static str = "Quickchat";
-    const DESCRIPTION: &'static str =
-        "A light conversation with an agent, opened at once and named by the agent.";
+    const NAME: &'static str = crate::sentences::quickchat.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/message-circle.svg";
     const TAKES: &'static [&'static str] = &["ducktape-industries/quickchat/quickchat"];
@@ -586,7 +585,7 @@ impl Quickchats {
         let read = self.shown().map(|shown| shown.title().to_owned());
         let title = match self.opened {
             Some(_) => read.unwrap_or_default(),
-            None => Self::NAME.to_owned(),
+            None => say!(quickchat).to_owned(),
         };
         cx.set_title(title);
         let showing = self.opened.map(|id| id.to_string()).unwrap_or_default();

@@ -476,11 +476,12 @@ impl Sidebar {
             Some(_) => 2,
             None => 1,
         };
+        let said = group.map_or(APPS.said(), |group| self.slot.shelf_said(group));
         let across = drawing.across;
         let mut names = div()
             .id(SharedString::from(id))
             .role(Role::Group)
-            .aria_label(group.unwrap_or(&APPS).to_owned())
+            .aria_label(said.to_owned())
             .flex_none()
             .flex()
             .items_start()
@@ -540,7 +541,8 @@ impl Sidebar {
             let id = SharedString::from(format!("new-in-{name}"));
             design::sidebar_mark(id, None, theme).flex_none()
         });
-        let title = design::row_title(name.to_owned(), ladder, theme)
+        let said = self.slot.shelf_said(name);
+        let title = design::row_title(said.to_owned(), ladder, theme)
             .flex_1()
             .min_w_0()
             .text_color(theme.sidebar_foreground)
@@ -566,7 +568,7 @@ impl Sidebar {
             .flex_col()
             .px(sizes.side)
             .py(sizes.group)
-            .aria_label(name.to_owned())
+            .aria_label(said.to_owned())
             .aria_expanded(unfolded)
             .child(title)
             .when(!unfolded, |head| head.aria_description(held).child(caption));

@@ -20,7 +20,9 @@ pub trait Render: 'static + Sized {
 // [`TINT`](View::TINT)), how it is built
 // ([`new`](View::new)) and how it joins the host ([`attach`](View::attach)).
 pub trait View: Render + Serialize + DeserializeOwned + Default {
-    /// The name on the tab and in the catalog, `1..=64` bytes.
+    /// The name on the tab and in the catalog, `1..=64` bytes, in English: `crate::sentences::<name>.english()` where the
+    /// crate has a pack, as are the description, the group and the labels below. The app says them in its reader's
+    /// language by the pack, and a screen of the view's own says `say!(<name>)`.
     const NAME: &'static str;
     /// One line for the catalog, at most 256 bytes.
     const DESCRIPTION: &'static str = "";

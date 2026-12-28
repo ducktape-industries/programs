@@ -675,6 +675,10 @@
     "what asked this is not there any more",
     "질문이 올라온 곳이 이제 없습니다"
   ],
+  "what_it_is": [
+    "What waits on you, what is being done now and by whom, and each task as one conversation.",
+    "내가 맡은 일과 지금 누가 어떤 일을 하는지 확인합니다. 할 일마다 따로 대화를 나눌 수 있습니다."
+  ],
   "what_it_is_for_and": [
     "What it is for, and what is done when it is done",
     "할 일의 목적과 완료 기준"

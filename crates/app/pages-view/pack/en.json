@@ -109,10 +109,8 @@
     "open": "Open",
     "open_name": "Open {name}",
     "or_ask_agent_to_write": "Or ask {agent} to write it",
-    "page": "Page",
     "page_actions": "Page actions",
     "page_was_left_before_names": "The page was left before {names} could go in.",
-    "pages": "Pages",
     "pages_to_link": "Pages to link",
     "pages_under_title": "Pages under {title}",
     "people": "People",
@@ -181,5 +179,10 @@
     "delete_page": "Delete page",
     "delete_this_page_you_can": "Delete this page? You can bring it back later from Deleted pages. The pages under it are not deleted.",
     "slide_to_delete": "Slide to delete"
+  },
+  "the_manifest_says": {
+    "page": "Page",
+    "pages": "Pages",
+    "what_it_is": "The network's pages, edited together block by block, with their history, versions and comments."
   }
 }

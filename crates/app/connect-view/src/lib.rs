@@ -74,12 +74,12 @@ enum Act {
 }
 
 impl View for Outside {
-    const NAME: &'static str = "Outside agents";
-    const DESCRIPTION: &'static str = "Connects an agent product you already use, such as Claude, ChatGPT, Claude Code or Codex, to this network as an agent account of yours, and disconnects it.";
+    const NAME: &'static str = crate::sentences::outside_agents.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/bot.svg";
     const TINT: Tint = Tint::Teal;
-    const GROUP: &'static str = "More";
+    const GROUP: &'static str = crate::sentences::more.english();
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,

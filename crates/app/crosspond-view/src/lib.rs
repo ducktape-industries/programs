@@ -37,12 +37,12 @@ pub struct Links {
 }
 
 impl View for Links {
-    const NAME: &'static str = "Crosspond";
-    const DESCRIPTION: &'static str = "This network's links to other networks: each link's state, the packets it owes, the receipts it keeps, its ports and who holds them.";
+    const NAME: &'static str = crate::sentences::crosspond.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/arrow-right-left.svg";
     const TINT: Tint = Tint::Teal;
-    const GROUP: &'static str = "Monitor";
+    const GROUP: &'static str = crate::sentences::monitor.english();
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,

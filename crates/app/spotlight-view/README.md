@@ -10,11 +10,12 @@ The app and the networks' own finders decide what is found (`spotlight.found`, v
 
 - Nothing typed: the ten rows the person ran last, the latest first, under "Recent", and the rest
   under "All" as their finders listed them. Someone who ran none yet sees them all with no heading.
-- Something typed: an app of the network in front first, then the better fit (`words::Fit`), then
-  what they ran more often, then more lately, then as their finders listed them, the networks' rows
-  and the app's own taking turns, a network's first. The app's own are few and called by what they do
-  or by what else a person may say, so any word of one's name fits as its first and a word of its
-  caption as a word of a name (`Fit::of_the_apps_own`): much a network holds buries no setting.
+- Something typed: an app of the network in front first, then the better fit (`words::Fit`) of its
+  title or of its other name (`SpotlightRow::also`), then what they ran more often, then more lately,
+  then as their finders listed them, the networks' rows and the app's own taking turns, a network's
+  first. The app's own are few and called by what they do or by what else a person may say, so any
+  word of one's name fits as its first and a word of its caption as a word of a name
+  (`Fit::of_the_apps_own`): much a network holds buries no setting.
 - What was found under a heading, such as Messages, follows under that heading, every network's
   together, in the order they were found.
 - Nothing found: that nothing matches is said of a text once every network answered it, and stands

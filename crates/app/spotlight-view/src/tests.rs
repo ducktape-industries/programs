@@ -235,6 +235,19 @@ fn a_page_of_the_apps_own_they_ran_leads_as_any_row_they_ran() {
 }
 
 #[test]
+fn an_app_fits_by_its_english_name_as_well_as_by_the_name_it_is_drawn_with() {
+    let files = SpotlightRow {
+        also: "Files".into(),
+        ..app(1, "파일")
+    };
+    let rows = vec![app(2, "Old files"), files];
+    for typed in ["files", "파일"] {
+        let cx = shown(typed, vec![source(vec![under("", rows.clone())])]);
+        assert_eq!(lines(&cx), ["1", "2"], "{typed}");
+    }
+}
+
+#[test]
 fn a_row_its_finder_gives_is_shown_though_its_name_does_not_fit() {
     let rows = vec![app(1, "Ledger"), app(2, "Rent")];
     let cx = shown("rent", vec![source(vec![under("", rows)])]);

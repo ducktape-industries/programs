@@ -41,7 +41,7 @@
   ],
   "compute": [
     "Compute",
-    "컴퓨트"
+    "컴퓨팅"
   ],
   "connects_to": [
     "Connects to",
@@ -87,13 +87,17 @@
     "{labels} · {running_more} running",
     "{labels} · {running_more}개 실행 중"
   ],
+  "monitor": [
+    "Monitor",
+    "모니터링"
+  ],
   "no_account": [
     "no account",
     "계정 없음"
   ],
   "no_compute_offered": [
     "No compute offered",
-    "제공된 컴퓨트가 없습니다"
+    "제공된 컴퓨팅이 없습니다"
   ],
   "no_label": [
     "no label",
@@ -149,7 +153,7 @@
   ],
   "open_in_files": [
     "Open in Files",
-    "Files에서 열기"
+    "‘파일’에서 열기"
   ],
   "open_run_id": [
     "Open run {id}",
@@ -218,6 +222,10 @@
   "unread_why": [
     "unread: {why}",
     "읽지 못함: {why}"
+  ],
+  "what_it_is": [
+    "Each node's offer of confined runs, the runs each node runs now and the runs no node claimed yet, with what each runs and who asked.",
+    "각 노드가 격리된 환경에서 몇 건의 작업을 실행할 수 있는지 보여 줍니다. 실행 중이거나 아직 맡을 노드가 없는 작업의 내용과 요청자도 확인할 수 있습니다."
   ],
   "what_it_runs": [
     "What it runs",

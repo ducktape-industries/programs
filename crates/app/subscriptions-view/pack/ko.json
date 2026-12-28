@@ -31,6 +31,10 @@
     "Lay them out",
     "펼치기"
   ],
+  "now": [
+    "Now",
+    "활동 현황"
+  ],
   "open_who": [
     "Open {who}",
     "{who} 열기"
@@ -38,6 +42,10 @@
   "reading_what_everyone_does": [
     "Reading what everyone does",
     "모두가 하는 일을 불러오는 중"
+  ],
+  "what_it_is": [
+    "Who on this network works at this moment, on what and with which tool, and the last thing every other person and agent did, where and how long ago.",
+    "지금 누가 어떤 도구로 무슨 일을 하는지 보여 줍니다. 그 밖의 사람과 에이전트는 언제 어디서 마지막으로 무엇을 했는지 보여 줍니다."
   ],
   "what_people_and_agents_do": [
     "What people and agents do here shows up as it happens.",

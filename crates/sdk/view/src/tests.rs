@@ -743,7 +743,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(
         std::str::from_utf8(&bytes).unwrap(),
         format!(
-            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,\nchat/room,\n\n1\ndesk icons/house.svg Desk,\n{}\n\n\nfeed,\n",
+            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,\nchat/room,\n\n1\ndesk icons/house.svg Desk,\n{}\n\n\nfeed,\n\n",
             wire::WIRE_LEVEL,
             r#"[{"act":"bold"},{"id":"pen","name":[["en","Pen"],["ko","펜"]],"keys":["d"],"typing":false}]"#
         )
@@ -841,6 +841,7 @@ const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
         starts: "",
         notices: "",
         shared_lanes: &[],
+        pack: None,
     }
 }
 
@@ -1004,7 +1005,7 @@ fn a_view_of_an_earlier_build_shares_no_lane() {
     let bytes = DESK.bytes::<{ DESK.encoded_len() }>();
     let text = std::str::from_utf8(&bytes).unwrap();
     assert!(wire::manifest::shared_lanes(text).is_empty());
-    let earlier = text.strip_suffix("\n\n").unwrap();
+    let earlier = text.strip_suffix("\n\n\n").unwrap();
     assert!(wire::manifest::shared_lanes(earlier).is_empty());
     assert_eq!(wire::manifest::places(earlier).len(), 2);
 }

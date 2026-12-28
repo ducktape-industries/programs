@@ -32,8 +32,8 @@ pub struct Spotlight {
 }
 
 impl View for Spotlight {
-    const NAME: &'static str = "Spotlight";
-    const DESCRIPTION: &'static str = "How Spotlight orders what it finds: what you ran last first, then the best match, an app of the network in front before the rest.";
+    const NAME: &'static str = crate::sentences::spotlight.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/search.svg";
     const CAPABILITIES: &'static [Capability] = &[Capability::Spotlight];

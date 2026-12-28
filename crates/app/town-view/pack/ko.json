@@ -59,6 +59,10 @@
     "Joining Town…",
     "타운에 들어가는 중…"
   ],
+  "more": [
+    "More",
+    "기타"
+  ],
   "no_effective_resident_policy": [
     "No effective resident policy",
     "주민에게 적용되는 정책이 없습니다"
@@ -127,6 +131,10 @@
     "this network does not hold it yet. Sign in, and Town puts it there.",
     "이 네트워크에는 아직 없습니다. 로그인하면 타운이 넣습니다."
   ],
+  "town": [
+    "Town",
+    "타운"
+  ],
   "town_folder_owner_mismatch": [
     "Town folder owner mismatch",
     "타운 폴더의 소유자가 맞지 않습니다"
@@ -174,5 +182,9 @@
   "walk_up": [
     "Walk up",
     "위로 걷기"
+  ],
+  "what_it_is": [
+    "A shared field to walk in together.",
+    "함께 걸어 다니는 들판."
   ]
 }

@@ -1912,6 +1912,7 @@ fn the_plus_menu_offers_what_the_views_make_and_asks_the_slot_to_make_it() {
     let chat = Creatable {
         program: "chat".into(),
         label: "Chat".into(),
+        said: None,
     };
     let mut cx = TestAppContext::new();
     shared(&cx, &Rc::new(Tree::default()));

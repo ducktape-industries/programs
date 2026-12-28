@@ -208,9 +208,8 @@ impl Session {
     }
 }
 impl View for Sketches {
-    const NAME: &'static str = "Sketch";
-    const DESCRIPTION: &'static str =
-        "Draw together on one board, ask an agent to edit a selection, or embed it in Pages.";
+    const NAME: &'static str = crate::sentences::sketch.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/pencil.svg";
     const SHORTCUTS: &'static [view::Shortcut] = shortcuts::SHORTCUTS;
@@ -551,7 +550,7 @@ impl Sketches {
             let read = self.editor.head.as_ref().map(|head| title(&head.board));
             let title = match board {
                 Some(_) => read.unwrap_or_default(),
-                None => Self::NAME.to_owned(),
+                None => say!(sketch).to_owned(),
             };
             cx.set_title(title);
             cx.set_showing(id);

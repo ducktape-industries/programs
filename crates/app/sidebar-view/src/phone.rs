@@ -34,17 +34,17 @@ pub(crate) const PLACES: &[view::Place] = &[
     view::Place {
         route: "desk",
         icon: "icons/panels-top-left.svg",
-        name: as_is!("Desk"),
+        name: words::DESK.english(),
     },
     view::Place {
         route: "workspace",
         icon: "icons/folders.svg",
-        name: as_is!("Workspace"),
+        name: words::WORKSPACE.english(),
     },
     view::Place {
         route: "resources",
         icon: "icons/layout-grid.svg",
-        name: as_is!("Resources"),
+        name: words::RESOURCES.english(),
     },
 ];
 

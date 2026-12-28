@@ -99,11 +99,10 @@ pub struct Canvas {
 }
 
 impl View for Canvas {
-    const NAME: &'static str = "Canvas";
+    const NAME: &'static str = crate::sentences::canvas.english();
     const ICON: &'static str = "icons/pen-tool.svg";
     const ORDER: Option<u32> = Some(7);
-    const DESCRIPTION: &'static str =
-        "A shared Grida canvas, each room's document kept as a file in files.";
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,

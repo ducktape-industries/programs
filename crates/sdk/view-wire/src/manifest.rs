@@ -13,7 +13,7 @@ pub use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
 /// line added or moved shows there like any other shape. `targets`, `hosts`, `stills` and `acts`
 /// are places nothing is written in or read from any more: views built earlier wrote there.
-pub const LINES: [&str; 26] = [
+pub const LINES: [&str; 27] = [
     "ducktape.view.manifest",
     "name",
     "description",
@@ -40,6 +40,7 @@ pub const LINES: [&str; 26] = [
     "starts",
     "notices",
     "shared_lanes",
+    "says",
 ];
 
 /// Crosses the wire as `blob.manifest`'s answer, so its shape is in
@@ -331,6 +332,51 @@ fn declared(said: Said) -> Option<Declared> {
         mac: said.mac,
         typing: said.typing,
     })
+}
+
+/// What a manifest shows a reader, each text a sentence of the pack its crate keeps for it: `of` is what a network knows
+/// that pack by ([`crate::methods::WordsWanted::of`]).
+#[cfg(feature = "manifest")]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Says {
+    pub of: String,
+    pub texts: Vec<SaidText>,
+}
+
+/// One text by its name in the pack, and its line in each language the view brings, by the language's tag.
+#[cfg(feature = "manifest")]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct SaidText {
+    pub name: String,
+    pub lines: Vec<(String, String)>,
+}
+
+#[cfg(feature = "manifest")]
+impl SaidText {
+    pub fn line(&self, language: &str) -> Option<&str> {
+        let (_, line) = self.lines.iter().find(|(tag, _)| tag == language)?;
+        Some(line)
+    }
+}
+
+#[cfg(feature = "manifest")]
+impl Says {
+    /// The text another line of the manifest writes as `english`.
+    pub fn text(&self, english: &str) -> Option<&SaidText> {
+        self.texts
+            .iter()
+            .find(|text| text.line("en") == Some(english))
+    }
+}
+
+#[cfg(feature = "manifest")]
+pub fn says(text: &str) -> Says {
+    use crate::shortcuts::is_one_line;
+    let line = text.split('\n').nth(26).unwrap_or_default();
+    let mut says: Says = serde_json::from_str(line).unwrap_or_default();
+    let reads = |text: &SaidText| text.lines.iter().all(|(_, line)| is_one_line(line));
+    says.texts.retain(reads);
+    says
 }
 
 pub fn creates(text: &str) -> Vec<String> {
@@ -1085,6 +1131,40 @@ mod tests {
                 "{unreadable:?}"
             );
         }
+    }
+
+    #[cfg(feature = "manifest")]
+    #[test]
+    fn a_manifest_says_its_texts_in_each_language_its_view_brings() {
+        let base = "ducktape.view.manifest\nChat\nRooms, and calls.\n\n320\n123\n\n\nnone\n420\n\n13\nMonitor\n\n780\n2\n\nChat,\n\n\n\ndesk icons/house.svg Desk,\n\n\n\nfeed,";
+        let line = r#"{"of":"chat-view/manifest","texts":[{"name":"chat","lines":[["en","Chat"],["ko","채팅"]]},{"name":"desk","lines":[["en","Desk"],["ko","two\nlines"]]},{"name":"rooms","lines":[["en","Rooms, and calls."]],"later":1}],"later":[]}"#;
+        let text = format!("{base}\n{line}\nlater");
+        let read = says(&text);
+        assert_eq!(read.of, "chat-view/manifest");
+        let chat = read.text("Chat").unwrap();
+        assert_eq!((&*chat.name, chat.line("ko")), ("chat", Some("채팅")));
+        assert_eq!(chat.line("ja"), None);
+        assert_eq!(read.text("Rooms, and calls.").unwrap().line("ko"), None);
+        assert_eq!(
+            read.text("Desk"),
+            None,
+            "a line that is no line leaves its text out"
+        );
+        assert_eq!(
+            read.text("채팅"),
+            None,
+            "a text is found by its English alone"
+        );
+        assert_eq!(shared_lanes(&text), shared_lanes(base));
+        assert_eq!(Manifest::parse(&text), Manifest::parse(base));
+        for unreadable in ["", "{", "[]", r#"{"of":"chat-view/manifest"}"#] {
+            assert_eq!(
+                says(&format!("{base}\n{unreadable}")),
+                Says::default(),
+                "{unreadable:?}"
+            );
+        }
+        assert_eq!(says(base), Says::default());
     }
 
     #[test]

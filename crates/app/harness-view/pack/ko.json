@@ -2683,6 +2683,10 @@
     "What is shown",
     "보여 줄 것"
   ],
+  "what_it_is": [
+    "The agents harness runs, and how each one worked: threads, tool calls and usage.",
+    "에이전트별로 어떤 대화에서 무슨 도구를 썼는지, 사용량은 얼마인지 확인합니다."
+  ],
   "what_it_is_asked_and": [
     "What it is asked and what comes of it shows here.",
     "받은 요청과 그 결과가 여기에 보입니다."

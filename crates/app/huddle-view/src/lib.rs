@@ -264,9 +264,9 @@ pub struct Huddle {
 }
 
 impl View for Huddle {
-    const NAME: &'static str = "Huddle";
-    const GROUP: &'static str = "More";
-    const DESCRIPTION: &'static str = "Check your camera and microphone, then call people.";
+    const NAME: &'static str = crate::sentences::huddle.english();
+    const GROUP: &'static str = crate::sentences::more.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/video.svg";
     const TINT: Tint = Tint::Red;
@@ -328,7 +328,6 @@ impl View for Huddle {
             cx.notify();
         })
         .detach();
-        cx.host().notify::<HostTitle>(say!(huddle).into());
         cx.observe_self(|view, _, cx| cx.set_draws_unseen(view.on_a_call()))
             .detach();
         cx.follow::<HostPlacement>((), |view, placement, cx| match placement {

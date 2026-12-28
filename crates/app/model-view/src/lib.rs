@@ -131,12 +131,11 @@ pub(crate) fn more(account: &model_contract::Registered) -> SharedString {
 }
 
 impl View for Models {
-    const NAME: &'static str = "Models";
-    const DESCRIPTION: &'static str =
-        "The model accounts agents are served with: each one's limits, usage and order.";
+    const NAME: &'static str = crate::sentences::models.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/gauge.svg";
-    const GROUP: &'static str = "Monitor";
+    const GROUP: &'static str = crate::sentences::monitor.english();
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Program,
         Capability::Op,

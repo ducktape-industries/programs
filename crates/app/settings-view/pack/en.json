@@ -1,6 +1,5 @@
 {
   "a_network_may_word": {
-    "account": "Account",
     "account_deleted": "Account deleted",
     "account_name": "Account name",
     "account_number": "account {number}",
@@ -62,7 +61,6 @@
     "invite_made": "Invite made",
     "invite_shown": "invite {shown}",
     "invite_withdrawn": "Invite withdrawn",
-    "invites": "Invites",
     "it_was_made_before_network": "It was made before {network} named a server. Make another one now.",
     "items_moved": "Items moved",
     "key_actions_for_key": "Key actions for {key}",
@@ -76,7 +74,6 @@
     "making": "Making",
     "more_than_one_account_has": "More than one account has that name. Add it by its number.",
     "move_picture_in_circle": "Move the picture in the circle",
-    "my_agents": "My agents",
     "name": "Name",
     "name_account_number_or_program": "Name, account number or program",
     "name_built_in": "{name} (built in)",
@@ -93,7 +90,6 @@
     "no_invite_of_yours_stands": "No invite of yours stands unused.",
     "no_other_invite_of_yours": "No other invite of yours stands unused.",
     "no_report_is_new": "No report is new.",
-    "notifications": "Notifications",
     "on_it_now_items": "On it now: {items}.",
     "once_ducktape_is_on_phone": "Once Ducktape is on the phone, point its camera at this. Ducktape opens and joins this network at once.",
     "open_in_program": "Open in {program}",
@@ -104,7 +100,6 @@
     "phone": "Phone",
     "photo_changed": "Photo changed",
     "photo_removed": "Photo removed",
-    "policies": "Policies",
     "policy_created": "Policy created",
     "policy_removed": "Policy removed",
     "program": "program",
@@ -233,5 +228,13 @@
     "withdraw": "Withdraw",
     "withdrawing": "Withdrawing",
     "works_once_for_one_device": "Works once, for one device. Whoever uses it first comes in, so show it only to the person you invite. Withdraw it if it goes unused."
+  },
+  "the_manifest_says": {
+    "account": "Account",
+    "invites": "Invites",
+    "my_agents": "My agents",
+    "notifications": "Notifications",
+    "policies": "Policies",
+    "what_it_is": "Your account, its keys, whom it blocks, what rings you, the agents it manages, your policies, and invites."
   }
 }

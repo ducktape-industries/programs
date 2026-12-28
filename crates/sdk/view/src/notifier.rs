@@ -56,7 +56,7 @@ use crate::{App, Context, Entity, executor};
 pub trait Notifier: 'static + Sized {
     /// The name its notices are logged under, as a view's tab is named:
     /// the view's own [`View::NAME`](crate::View::NAME), so the person
-    /// reads one name for the program.
+    /// reads one name for the program, in English, since a log is one for everyone.
     const NAME: &'static str;
     /// The `<capability>` halves of the method kinds it asks through, as a
     /// view's [`View::CAPABILITIES`](crate::View::CAPABILITIES). The host

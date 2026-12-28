@@ -33,5 +33,9 @@
     "your_changes_arent_saved_why": "Your changes aren't saved. {why}",
     "your_changes_may_not_be": "Your changes may not be saved: no answer came back."
   },
-  "no_network_may_word": {}
+  "no_network_may_word": {},
+  "the_manifest_says": {
+    "canvas": "Canvas",
+    "what_it_is": "A shared Grida canvas, each room's document kept as a file in files."
+  }
 }

@@ -163,8 +163,8 @@ pub struct Requests {
 }
 
 impl View for Requests {
-    const NAME: &'static str = "Approvals";
-    const DESCRIPTION: &'static str = "The requests that wait for you, to approve or decline one by one or many at once, and the answers you gave.";
+    const NAME: &'static str = crate::sentences::approvals.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/circle-check.svg";
     const CAPABILITIES: &'static [Capability] = &[

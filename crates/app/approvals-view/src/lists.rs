@@ -260,8 +260,7 @@ pub(crate) fn page(
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> Page {
-    let title = Requests::NAME;
-    let page = design::page("approvals-page", title, Nav::Child, ladder, theme);
+    let page = design::page("approvals-page", say!(approvals), Nav::Child, ladder, theme);
     let Some(lists) = view.listed().filter(|lists| lists.is_counted) else {
         return page.child(unsigned(view, ladder, theme));
     };

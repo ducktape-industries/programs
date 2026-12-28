@@ -72,8 +72,8 @@ enum Emptying {
 }
 
 impl View for Notices {
-    const NAME: &'static str = "Notifications";
-    const DESCRIPTION: &'static str = "What the bell and a phone's Notifications tab show: every notice this device holds for the reader on this network, the newest first.";
+    const NAME: &'static str = crate::sentences::notifications.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const ICON: &'static str = "icons/bell.svg";
     const MIN_WINDOW_WIDTH: Rems = design::rem(280.);
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);

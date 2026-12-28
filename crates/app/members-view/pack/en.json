@@ -36,7 +36,6 @@
     "managed_by_in_text": "managed by",
     "managed_by_name": "managed by {name}",
     "manages": "Manages",
-    "members": "Members",
     "members_in_text": "members",
     "more_accounts_match_than_could": "More accounts match than could be read. Type more of the name.",
     "newest_first": "newest first",
@@ -86,5 +85,10 @@
   "no_network_may_word": {
     "its_manager_renames_suspends_or": "Its manager renames, suspends or revokes it, and keeps its keys, in Account → Agents.",
     "its_manager_renames_suspends_or_revokes": "Its manager renames, suspends or revokes it in Agents, and changes its photo in Account → Agents."
+  },
+  "the_manifest_says": {
+    "members": "Members",
+    "more": "More",
+    "what_it_is": "Every account of this network: who it is, what it runs and what it signed lately."
   }
 }

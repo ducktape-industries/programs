@@ -50,8 +50,14 @@ pub(crate) fn render(links: &Links, window: &mut Window, cx: &mut Context<Links>
             let links = crossing::page(links, &ladder, &theme, cx);
             root.flex_col()
                 .child(
-                    design::page("crosspond-links", Links::NAME, Nav::Child, &ladder, &theme)
-                        .child(links),
+                    design::page(
+                        "crosspond-links",
+                        say!(crosspond),
+                        Nav::Child,
+                        &ladder,
+                        &theme,
+                    )
+                    .child(links),
                 )
                 .into_any_element()
         }

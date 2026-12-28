@@ -17,5 +17,9 @@
     "work_with_no_name_yet": "Work with no name yet",
     "works_things_at_once": "{works} things at once"
   },
-  "no_network_may_word": {}
+  "no_network_may_word": {},
+  "the_manifest_says": {
+    "now": "Now",
+    "what_it_is": "Who on this network works at this moment, on what and with which tool, and the last thing every other person and agent did, where and how long ago."
+  }
 }

@@ -541,7 +541,8 @@ impl Sidebar {
         let Some(creatable) = self.slot.creatables.rows.get(at).cloned() else {
             return;
         };
-        let (program, made) = (creatable.program.clone(), creatable.label.to_lowercase());
+        let program = creatable.program.clone();
+        let said = creatable.said.as_ref().unwrap_or(&creatable.label).clone();
         let begun = self.workspace.begins();
         let asked = cx.host().ask::<SlotCreate>(creatable);
         let making = cx.land(asked, move |view, created, cx| {
@@ -551,7 +552,7 @@ impl Sidebar {
                 Ok(Created::Cancelled) => {}
                 Err(refused) => {
                     let why = design::sentence(&refused);
-                    let why = say!(new_made_didnt_open_why, made, why);
+                    let why = say!(new_label_didnt_open_why, label = said, why);
                     view.workspace.refuses(why);
                     cx.notify();
                 }

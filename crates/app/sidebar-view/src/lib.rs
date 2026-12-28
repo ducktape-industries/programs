@@ -2,7 +2,7 @@
 //! What the host, the network or the person does changes only what the sidebar holds; `settle` then
 //! asks for what follows from that and tells the host what moved, before the draw, which only reads.
 
-#[macro_use(as_is, say)]
+#[macro_use(say)]
 extern crate view as _;
 
 mod acts;
@@ -349,8 +349,8 @@ impl Longer {
 }
 
 impl View for Sidebar {
-    const NAME: &'static str = "Sidebar";
-    const DESCRIPTION: &'static str = "What you opened and what was pushed to you.";
+    const NAME: &'static str = crate::sentences::sidebar.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,

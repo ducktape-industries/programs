@@ -60,7 +60,6 @@
     "due_waits_to_land": "due, waits to land",
     "ed25519_key": "ed25519 {key}",
     "epoch": "Epoch",
-    "explorer": "Explorer",
     "from": "From",
     "hash": "Hash",
     "hash_in_text": "hash",
@@ -254,5 +253,10 @@
     "upgrade": "Upgrade",
     "upgrade_name": "Upgrade {name}",
     "validators_get_blocks_to_look": "The validators get {blocks} blocks to look, and can cancel it by vote until it lands."
+  },
+  "the_manifest_says": {
+    "explorer": "Explorer",
+    "monitor": "Monitor",
+    "what_it_is": "The chain as this node keeps it: blocks, transactions, accounts and programs."
   }
 }

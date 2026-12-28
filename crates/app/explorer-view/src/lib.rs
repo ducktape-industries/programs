@@ -40,13 +40,12 @@ pub(crate) const LEAST_LIST: view::Rems = design::rem(320.);
 pub(crate) type Cx<'a, 'b> = &'a mut Context<'b, Explorer>;
 
 impl View for Explorer {
-    const NAME: &'static str = "Explorer";
-    const DESCRIPTION: &'static str =
-        "The chain as this node keeps it: blocks, transactions, accounts and programs.";
+    const NAME: &'static str = crate::sentences::explorer.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/compass.svg";
     const TINT: Tint = Tint::Lime;
-    const GROUP: &'static str = "Monitor";
+    const GROUP: &'static str = crate::sentences::monitor.english();
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,

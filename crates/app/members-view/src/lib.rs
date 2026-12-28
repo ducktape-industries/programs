@@ -370,13 +370,12 @@ fn spoken(names: &Names, number: u64) -> String {
 }
 
 impl View for Members {
-    const NAME: &'static str = "Members";
-    const DESCRIPTION: &'static str =
-        "Every account of this network: who it is, what it runs and what it signed lately.";
+    const NAME: &'static str = crate::sentences::members.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/users.svg";
     const TINT: Tint = Tint::Teal;
-    const GROUP: &'static str = "More";
+    const GROUP: &'static str = crate::sentences::more.english();
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,

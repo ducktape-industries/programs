@@ -145,9 +145,7 @@
     "stays_open_until_this_is": "Stays open until this is settled",
     "steps": "steps",
     "take_off_lock_screen": "Take off the lock screen",
-    "task": "Task",
     "task_shows_here_once_someone": "A task shows here once someone opens one.",
-    "tasks": "Tasks",
     "tasks_of_section": "tasks {section, lower}",
     "the_code_change": "the code change",
     "the_number": "the number",
@@ -187,5 +185,10 @@
   "no_network_may_word": {
     "cancel_task": "Cancel task",
     "cant_be_undone": "Can’t be undone"
+  },
+  "the_manifest_says": {
+    "task": "Task",
+    "tasks": "Tasks",
+    "what_it_is": "What waits on you, what is being done now and by whom, and each task as one conversation."
   }
 }

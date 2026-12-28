@@ -1549,7 +1549,8 @@ answered `op.submit` does the same for every program that stands questions.
 ## The `View` trait
 
 `View` (`src/root.rs`) is everything the host reads about a view, how it is
-built and how it joins the host: `NAME` (the tab and catalog name), `DESCRIPTION` (one
+built and how it joins the host: `NAME` (the tab and catalog name, in English as each text of a manifest is:
+"What the manifest shows", below, has the other languages), `DESCRIPTION` (one
 catalog line, `""` by default), `ICON` (its icon where the app shows it
 small, named as `svg().path(..)` names one the app bundles, the Lucide set
 as `"icons/<lucide name>.svg"`; `""` by default, and then, or for a name the
@@ -1626,8 +1627,8 @@ impl View for Board {
 
 - `Shortcut::BOLD`, `ITALIC`, `CODE` and `FIND` are what every view does alike: one choice holds in all of
   them, and their words and keys are the wire's.
-- Its name is a `Words`: the app says it in its reader's language, also for a view that speaks English
-  alone. Its id is kept for good: the person's choice is filed under it.
+- Its name is a `Words`: the app says it in its reader's language, of those the view brings, also for a
+  view that speaks English alone. Its id is kept for good: the person's choice is filed under it.
 - A key that types (a bare letter, or one with Shift alone) needs `while_not_typing()`, or the build fails;
   `while_typing()` is for what acts on the words being written. Two that are never heard together, as one
   in a picture's viewer and one in a list, say so with `in_part(..)`, and may then have one key.
@@ -1732,7 +1733,7 @@ better, with no edit of a view: the lines we bring stand in the crate's `pack/`,
 **What a crate says is in its `pack/` folder.** `pack/en.json` holds the English of each sentence by its name, under
 whether a network may word it, and a file beside it each other language, today `pack/ko.json`, where a name has two texts:
 the English it was translated from and its line. A letter of another script in `en.json` stops the build, since every
-language is translated from it.
+language is translated from it. What the view's manifest shows stands in a third part, `the_manifest_says` (below).
 
 ```json
 {
@@ -1804,13 +1805,20 @@ warning. Where a name is held rather than said, as in a constant or a shortcut, 
   what is sent to an agent and a language's own name stand the same for every reader, since a translated command does not
   run. An id, a glyph's name, a key and what is compared with data are no sentence either: one that followed the language
   would lose the focus or the link that hangs on it. A log and a panic are for who builds, in English.
-- **What is not the view's own is not translated**: what people wrote, a program's name, a refusal a program worded. The
-  manifest (`NAME`, `DESCRIPTION`, `GROUP`, `CREATES`) is English, since the host reads it once for everyone. What is sent
+- **What the manifest shows is a sentence too**: the view's name, its description, its group, and the labels of what it
+  creates and of its places. They stand under `the_manifest_says` in `pack/en.json`, and the view writes each as
+  `const NAME: &'static str = crate::sentences::chat.english();`. The manifest keeps that English, by which the app and the
+  views ask for a thing and keep it, and says the other languages on its last line (view-wire README, "What a view
+  declares"). The app draws them with no view running and asks the network for them alone, so they are a pack of their own,
+  `chat-view/manifest`, and any network may word them. A view with a pack that writes one of them otherwise does not
+  compile. A screen that shows the view's own name says `say!(chat)`, never `Self::NAME`, which is what a log and a
+  notifier call it by for everyone alike.
+- **What is not the view's own is not translated**: what people wrote, a refusal a program worded. What is sent
   to be kept, and so read by everyone alike (a post, a commit's message, a policy's name), is said in English:
   `sentence::in_english(|| say!(..))`.
 - **A sentence cannot stay out of the pack unseen.** `tools/check-sentences.py` refuses, on every change (`lint`), a string of
-  words in the code of a crate that has a pack, by file and line. It passes over what no reader sees: a test, a panic, a log
-  (`log_..`, `.._logged`) and the manifest.
+  words in the code of a crate that has a pack, by file and line. It passes over what no reader sees: a test, a panic
+  and a log (`log_..`, `.._logged`).
 - **A test reads what a reader does.** `cx.simulate_locale(&["ko-KR"])` before the view opens has it speak Korean, and
   `cx.left_in_english(&[..])` is every text and name the frame still says in Latin letters beside those given. A network that
   puts lines is a handler for `Query<profile_contract::Contract>` (`src/tests/speech.rs`); with none, no line is put.
@@ -2323,11 +2331,13 @@ the person's notices on that network, as `@owner/name`, or empty for none (`mani
 same view; a host before it draws a list of its own); then
 `SHARED_LANES`, the names under its program's own of the halo lanes that other programs' views may follow, each
 followed by a comma, or empty for none (`manifest::shared_lanes`, since level 121: "Lanes"; one line with no comma or
-`/` each, or the build fails); the line list is
-`manifest::LINES`, part of `schema.txt`).
+`/` each, or the build fails); then what the texts above say in each language the view's pack brings, one JSON object or
+empty for a view with no pack (`manifest::says`, since level 123: "What the manifest shows is a sentence too" above;
+`src/says.rs`); the line list is `manifest::LINES`, part of `schema.txt`).
 
 What the view says rides in its code too. Each crate that has a pack writes its sentences, by name with their
-English, as a line of JSON into the section `ducktape.words`, which the packer puts beside the manifests. Whoever
+English, as a line of JSON into the section `ducktape.words`, and what its view's manifest shows as a line of
+its own after it. The packer puts the section beside the manifests. Whoever
 translates what a network runs reads it there (`programs`' `Carried`), and puts lines with `profile`'s `Say`.
 
 `export_view!(View, dress)` exports a view that several crates draw differently: `dress` is a

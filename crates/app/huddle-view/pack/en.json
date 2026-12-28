@@ -64,7 +64,6 @@
     "hear_your_own_microphone_as": "Hear your own microphone as you speak.",
     "hears_you": "Hears you",
     "hold_and_draw_on_name": "Hold and draw on {name}'s screen",
-    "huddle": "Huddle",
     "huddles": "Huddles",
     "huddles_in_text": "huddles",
     "in_this_huddle": "In this huddle",
@@ -220,5 +219,10 @@
     "stop": "Stop",
     "turn_away": "Turn away",
     "turn_away_name": "Turn away {name}"
+  },
+  "the_manifest_says": {
+    "huddle": "Huddle",
+    "more": "More",
+    "what_it_is": "Check your camera and microphone, then call people."
   }
 }

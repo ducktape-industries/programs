@@ -438,10 +438,9 @@ fn runs_a_tool(card: &read::Card) -> bool {
 }
 
 impl View for Agents {
-    const NAME: &'static str = "Agents";
+    const NAME: &'static str = crate::sentences::agents.english();
     const ORDER: Option<u32> = Some(2);
-    const DESCRIPTION: &'static str =
-        "The agents harness runs, and how each one worked: threads, tool calls and usage.";
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/bot.svg";
     const TINT: Tint = Tint::Violet;
@@ -914,7 +913,7 @@ impl Agents {
             Screen::Work => say!(work).to_owned(),
             Screen::Stats => say!(stats).to_owned(),
             Screen::Subject | Screen::Thread(_) => say!(conversation).to_owned(),
-            _ => Self::NAME.to_owned(),
+            _ => say!(agents).to_owned(),
         }
     }
 

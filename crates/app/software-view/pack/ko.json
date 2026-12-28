@@ -507,6 +507,10 @@
     "Made by",
     "만든 이"
   ],
+  "monitor": [
+    "Monitor",
+    "모니터링"
+  ],
   "n1_row_matches": [
     "1 row matches",
     "1개 찾음"
@@ -1294,6 +1298,10 @@
   "what_it_brings": [
     "What it brings",
     "가져오는 변화"
+  ],
+  "what_it_is": [
+    "What this network runs, the node and its apps, beside the newest version of each: starting the vote that updates them, adding an app, taking a change back before it lands, and undoing the last one.",
+    "노드와 앱의 현재 버전을 최신 버전과 비교하고 업데이트나 앱 추가를 위한 투표를 시작합니다. 적용 전인 변경은 취소할 수 있고, 되돌릴 수 있는 마지막 변경은 투표로 되돌립니다."
   ],
   "what_other_networks_sent_could": [
     "What other networks sent could not be read",

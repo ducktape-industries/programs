@@ -31,6 +31,10 @@
     "closed with its link",
     "연결과 함께 닫힘"
   ],
+  "crosspond": [
+    "Crosspond",
+    "Crosspond"
+  ],
   "crosspond_did_not_read_message": [
     "Crosspond did not read: {message}",
     "Crosspond를 읽을 수 없습니다: {message}"
@@ -110,6 +114,10 @@
   "links_heading": [
     "Links",
     "연결"
+  ],
+  "monitor": [
+    "Monitor",
+    "모니터링"
   ],
   "more_links": [
     "More links",
@@ -370,6 +378,10 @@
   "what_did_not_read_message": [
     "{what} did not read: {message}",
     "{what, particle, 을/를} 읽을 수 없습니다: {message}"
+  ],
+  "what_it_is": [
+    "This network's links to other networks: each link's state, the packets it owes, the receipts it keeps, its ports and who holds them.",
+    "다른 네트워크와의 연결 상태, 보낼 패킷과 처리 기록, 포트별 보유자를 확인합니다."
   ],
   "what_last_attempt_answered": [
     "What the last attempt answered.",

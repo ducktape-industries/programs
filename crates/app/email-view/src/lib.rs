@@ -100,8 +100,8 @@ pub struct Email {
 }
 
 impl View for Email {
-    const NAME: &'static str = "Email";
-    const DESCRIPTION: &'static str = "Mail at the network's own addresses, such as support@example.org, read and answered by the people of each.";
+    const NAME: &'static str = crate::sentences::email.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/mail.svg";
     const CAPABILITIES: &'static [Capability] = &[

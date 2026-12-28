@@ -20,7 +20,7 @@ pub struct ChatNotices {
 }
 
 impl Notifier for ChatNotices {
-    const NAME: &'static str = "Chat";
+    const NAME: &'static str = crate::sentences::chat.english();
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Program,
         Capability::Host,

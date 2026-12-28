@@ -68,10 +68,9 @@ pub(crate) use select::Stage;
 pub use state::Forge;
 
 impl View for Forge {
-    const NAME: &'static str = "Forge";
+    const NAME: &'static str = crate::sentences::forge.english();
     const ORDER: Option<u32> = Some(6);
-    const DESCRIPTION: &'static str =
-        "Repositories, code, commits and the changes waiting on your judgment.";
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/hammer.svg";
     const TINT: Tint = Tint::Orange;

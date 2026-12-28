@@ -12,5 +12,9 @@
     "sending": "Sending…",
     "some_of_it_could_not": "Some of it could not be searched."
   },
-  "no_network_may_word": {}
+  "no_network_may_word": {},
+  "the_manifest_says": {
+    "spotlight": "Spotlight",
+    "what_it_is": "How Spotlight orders what it finds: what you ran last first, then the best match, an app of the network in front before the rest."
+  }
 }

@@ -57,11 +57,11 @@
   ],
   "from_owner": [
     "From {owner}",
-    "{owner}의 비밀"
+    "{owner}의 비밀 정보"
   ],
   "from_owner_label": [
     "From {owner}. {label}",
-    "{owner}의 비밀. {label}"
+    "{owner}의 비밀 정보. {label}"
   ],
   "get_it_on_this_device": [
     "Get it on this device",
@@ -85,7 +85,7 @@
   ],
   "its_asker_closed_it_or": [
     "Its asker closed it, or the secret was removed.",
-    "물은 사람이 닫았거나 비밀이 지워졌습니다."
+    "물은 사람이 닫았거나 비밀 정보가 지워졌습니다."
   ],
   "its_value_and_who_can": [
     "Its value and who can open it show here.",
@@ -105,19 +105,19 @@
   ],
   "make_one_then_put_its": [
     "Make one, then put its value in. The vault keeps it until you ask for it on a device.",
-    "비밀을 만들고 값을 넣으세요. 기기에서 달라고 할 때까지 보관소가 지킵니다."
+    "비밀 정보를 만들고 값을 넣으세요. 기기에서 달라고 할 때까지 보관소가 지킵니다."
   ],
   "make_secret": [
     "Make secret",
-    "비밀 만들기"
+    "비밀 정보 만들기"
   ],
   "more_secrets": [
     "More secrets",
-    "비밀 더 보기"
+    "비밀 정보 더 보기"
   ],
   "more_secrets_did_not_read": [
     "More secrets did not read",
-    "나머지 비밀을 읽을 수 없습니다"
+    "나머지 비밀 정보를 읽을 수 없습니다"
   ],
   "name_is_asked_for_on": [
     "{name} is asked for on a device",
@@ -133,7 +133,7 @@
   ],
   "new_secret": [
     "New secret",
-    "새 비밀"
+    "새 비밀 정보"
   ],
   "no_node_runs_vault_yet": [
     "No node runs the vault yet, so there is nowhere to put a value.",
@@ -141,7 +141,7 @@
   ],
   "no_secrets_yet": [
     "No secrets yet",
-    "아직 비밀 없음"
+    "아직 비밀 정보 없음"
   ],
   "no_value_in_vault": [
     "No value in the vault",
@@ -197,7 +197,7 @@
   ],
   "pick_secret": [
     "Pick a secret",
-    "비밀 고르기"
+    "비밀 정보 고르기"
   ],
   "put_a_value": [
     "Put a value",
@@ -221,7 +221,7 @@
   ],
   "reading_more_secrets": [
     "Reading more secrets",
-    "비밀 더 불러오는 중"
+    "비밀 정보 더 불러오는 중"
   ],
   "search_people_and_agents": [
     "Search people and agents",
@@ -229,11 +229,11 @@
   ],
   "secret_belongs_to_account_that": [
     "A secret belongs to the account that makes it.",
-    "비밀은 만든 계정의 것입니다."
+    "비밀 정보는 만든 계정의 것입니다."
   ],
   "secrets": [
     "Secrets",
-    "비밀"
+    "비밀 정보"
   ],
   "see_who": [
     "See who",
@@ -249,7 +249,7 @@
   ],
   "sign_in_to_keep_secrets": [
     "Sign in to keep secrets",
-    "비밀을 보관하려면 로그인하세요"
+    "비밀 정보를 보관하려면 로그인하세요"
   ],
   "take_off": [
     "Take off",
@@ -269,7 +269,7 @@
   ],
   "this_secret_did_not_read": [
     "This secret did not read",
-    "이 비밀을 읽을 수 없습니다"
+    "이 비밀 정보를 읽을 수 없습니다"
   ],
   "value_is_not_text": [
     "the value is not text",
@@ -311,6 +311,10 @@
     "Waiting for your approval on another device",
     "다른 기기에서 내 승인을 기다리는 중"
   ],
+  "what_it_is": [
+    "Your secrets and those shared with you: put a value in the vault, pick who else can open it, get it on a device of yours, and answer who asks.",
+    "비밀번호나 API 키를 금고에 보관하고, 누가 열어 볼 수 있는지 정하거나 접근 요청에 답합니다. 다른 사람이 내게 공유한 정보도 내 기기에서 열어 볼 수 있습니다."
+  ],
   "what_it_is_in_few": [
     "What it is, in a few words",
     "무엇인지 짧게"
@@ -333,7 +337,7 @@
   ],
   "whether_you_can_open_this": [
     "Whether you can open this secret did not read",
-    "이 비밀을 열 수 있는지 읽을 수 없습니다"
+    "이 비밀 정보를 열 수 있는지 읽을 수 없습니다"
   ],
   "who_asked_for_it_and": [
     "{who} asked for it and gets it once you put a value in",
@@ -373,18 +377,18 @@
   ],
   "you_already_have_secret_named": [
     "You already have a secret named {name}.",
-    "이름이 {name}인 비밀이 이미 있습니다."
+    "이름이 {name}인 비밀 정보가 이미 있습니다."
   ],
   "you_have_no_secret_of": [
     "You have no secret of this name",
-    "이 이름의 비밀이 없습니다"
+    "이 이름의 비밀 정보가 없습니다"
   ],
   "your_secrets": [
     "Your secrets",
-    "내 비밀"
+    "내 비밀 정보"
   ],
   "your_secrets_did_not_read": [
     "Your secrets did not read",
-    "내 비밀을 읽을 수 없습니다"
+    "내 비밀 정보를 읽을 수 없습니다"
   ]
 }

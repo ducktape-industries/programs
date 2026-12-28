@@ -519,6 +519,10 @@
     "What is followed here says who asked for it.",
     "팔로우한 사람이 함께 표시됩니다."
   ],
+  "what_it_is": [
+    "The calendars, lists and services outside this network that are followed from here: what is new at each, which rooms hear of it, and a way to follow another by its address.",
+    "외부 캘린더, 목록, 서비스의 새 소식과 각 소식을 받는 방을 확인합니다. 주소를 입력해 새로 팔로우할 수 있습니다."
+  ],
   "who": [
     "Who",
     "사람"

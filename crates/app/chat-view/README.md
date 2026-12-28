@@ -37,9 +37,10 @@ and a channel form why it was refused (`Unmade`). What is handed on as words is 
 (`settle_spoken`): a widget's file is read anew, and a room's frame asks again for the rooms it may name and the marks
 under its messages. A refusal is said in the words it came in, since most are a program's own.
 
-Three texts are one in every language, since something else reads them: what the manifest names (`NAME`, `CREATES`), the
-name a direct room is made under on chain (`names::handle`), and the text kept on the device in place of a message that
-did not open (`words::SEALED_UNOPENED`), which `conversations-sealed` knows again by its words.
+Two texts are one in every language, since something else reads them: the name a direct room is made under on chain
+(`names::handle`), and the text kept on the device in place of a message that did not open (`words::SEALED_UNOPENED`),
+which `conversations-sealed` knows again by its words. An ask for a new chat says the manifest's own label (`CREATES`),
+which is English whoever reads.
 
 ## Panes and screens
 - Chat draws nothing until the host has said what frames it (`Chat::framing_heard`), an item after

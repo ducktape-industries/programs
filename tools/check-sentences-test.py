@@ -6,7 +6,7 @@ import sys
 import tempfile
 
 CHECK = pathlib.Path(__file__).with_name("check-sentences.py").resolve()
-VIEW = "impl View for Rooms {\n    const NAME: &'static str = \"Rooms here\";\n}\n"
+VIEW = "impl View for Rooms {\n    const NAME: &'static str = crate::sentences::rooms_here.english();\n}\n"
 PACK = {"app/rooms-view/pack/en.json": "{}", "app/rooms-view/pack/ko.json": "{}"}
 
 
@@ -47,11 +47,13 @@ is_named("a sentence that is written into", 'fn drawn() {\n    format!(/*HERE*/"
 is_named("what a number counts", 'fn drawn() {\n    design::plural(n, /*HERE*/"room", &many)\n}\n')
 is_named("a sentence in another file", BARE, "app/rooms-view/src/ui/list.rs")
 is_named("a word in another language", 'fn drawn() -> &str {\n    /*HERE*/"저장"\n}\n')
-is_named("a constant named as one of a manifest's is", 'const NAME: &str = /*HERE*/"Name";\n')
+is_named("a view's name", "impl View for Halls {\n    const NAME: &'static str = /*HERE*/\"Halls\";\n}\n")
+is_named("a notifier's name", "impl Notifier for Halls {\n    const NAME: &'static str = /*HERE*/\"Halls\";\n}\n")
 is_named("a sentence after a test", '#[cfg(test)]\nmod tests {\n    const A: &str = "Any words";\n}\n' + BARE)
 
 passes("a sentence by its name", 'fn drawn() {\n    say!(rooms, n)\n}\n')
 passes("a name", 'const CLAUDE: Words = Words::as_is("Claude Code");\n')
+passes("what a view takes and opens", "impl View for Halls {\n    const ICON: &'static str = \"icons/house.svg\";\n    const TAKES: &'static [&'static str] = &[\"rooms/room\"];\n}\n")
 passes("ids and paths", 'const A: [&str; 3] = ["rooms-list", "icons/search.svg", "https://duck.example/a"];\n')
 passes("a line drawn", 'const A: &str = "M0 58C10 48 24 44 40 38";\n')
 passes("bytes", 'const A: &[u8] = b"rooms sealed 1";\n')

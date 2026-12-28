@@ -145,7 +145,7 @@
   ],
   "edit_in_pages": [
     "Edit in Pages",
-    "Pages에서 수정"
+    "‘페이지’에서 수정"
   ],
   "edit_text": [
     "Edit text",
@@ -177,11 +177,11 @@
   ],
   "files_cant_show_this_kind": [
     "Files can't show this kind of file. Download it to open it.",
-    "Files에서 볼 수 없는 종류의 파일입니다. 내려받아서 여세요."
+    "여기서 볼 수 없는 종류의 파일입니다. 내려받아서 여세요."
   ],
   "files_cant_show_this_kind_of": [
     "Files can't show this kind of file.",
-    "Files에서 볼 수 없는 종류의 파일입니다."
+    "여기서 볼 수 없는 종류의 파일입니다."
   ],
   "files_in_text": [
     "files",
@@ -850,6 +850,10 @@
   "what_is_sealed_stays_in": [
     "What is sealed stays in its folder: give a path below it",
     "봉인된 것은 그 폴더 안에만 둘 수 있습니다. 그 아래 경로를 입력하세요"
+  ],
+  "what_it_is": [
+    "The network's files: your home, what is shared, and every snapshot.",
+    "네트워크의 파일: 내 홈과 공유 파일, 모든 스냅샷."
   ],
   "where_to_look": [
     "Where to look",

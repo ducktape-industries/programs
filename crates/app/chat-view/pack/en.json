@@ -22,7 +22,6 @@
     "channel_name": "Channel name",
     "channel_unarchived": "Channel unarchived",
     "channels": "Channels",
-    "chat": "Chat",
     "chat_settings": "Chat settings",
     "choose_network_from_sidebar_to": "Choose a network from the sidebar to reconnect.",
     "choose_reply_from_room": "Choose a reply from the room.",
@@ -275,5 +274,9 @@
     "this_is_agent_and_conversation": "This is an agent, and a conversation with an agent isn't sealed, so your message wasn't sent. Send it again to send it unsealed.",
     "who_may_post": "Who may post",
     "why_press_to_stop_it": "{why} Press to stop it."
+  },
+  "the_manifest_says": {
+    "chat": "Chat",
+    "what_it_is": "Channels, direct messages, threads, search and the live call of this workspace."
   }
 }

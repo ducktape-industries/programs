@@ -51,10 +51,9 @@ pub(crate) struct Kit {
 }
 
 impl View for Files {
-    const NAME: &'static str = "Files";
+    const NAME: &'static str = crate::sentences::files.english();
     const ORDER: Option<u32> = Some(5);
-    const DESCRIPTION: &'static str =
-        "The network's files: your home, what is shared, and every snapshot.";
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/folder.svg";
     const TINT: Tint = Tint::Amber;

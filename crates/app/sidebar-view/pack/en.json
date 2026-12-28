@@ -19,7 +19,6 @@
     "change_its_group": "Change its group",
     "clear": "Clear",
     "describe": "Describe",
-    "desk": "Desk",
     "desk_is_still_being_read": "Desk is still being read.",
     "direct_messages": "Direct Messages",
     "dismiss_this_note_about_desk": "Dismiss this note about Desk",
@@ -53,7 +52,7 @@
     "new_folder": "New folder",
     "new_group": "New group",
     "new_label": "New {label, lower}",
-    "new_made_didnt_open_why": "New {made} didn’t open: {why}",
+    "new_label_didnt_open_why": "New {label, lower} didn’t open: {why}",
     "new_personal_workspace": "New Personal Workspace",
     "no_agent_by_that_name": "No agent by that name",
     "no_device_of_yours_could": "No device of yours could open the old one, so what only it held is gone.",
@@ -78,13 +77,11 @@
     "removed_title_from_desk": "Removed {title} from Desk",
     "rename": "Rename",
     "resize_desk": "Resize Desk",
-    "resources": "Resources",
     "searching": "Searching",
     "see_all": "See all",
     "see_chat": "See chat",
     "settings": "Settings",
     "show_what_changed": "Show what changed",
-    "sidebar": "Sidebar",
     "sidebar_mode": "Sidebar mode",
     "some_of_it_could_not": "Some of it could not be searched.",
     "star": "Star",
@@ -126,7 +123,6 @@
     "what_you_open_in_app": "What you open in an app and what you are told of stays here.",
     "what_you_said_before": "What you said before",
     "why_you_wrote_words": "{why} You wrote: “{words}”.",
-    "workspace": "Workspace",
     "you_answered_it": "You answered “{it}”",
     "your_desk_didnt_sync": "Your Desk didn't sync",
     "your_desk_is_on_your": "Your Desk is on your other devices",
@@ -143,5 +139,12 @@
     "pick_who_tidies": "Pick who tidies",
     "remove": "Remove",
     "who_tidies": "Who tidies?"
+  },
+  "the_manifest_says": {
+    "desk": "Desk",
+    "resources": "Resources",
+    "sidebar": "Sidebar",
+    "what_it_is": "What you opened and what was pushed to you.",
+    "workspace": "Workspace"
   }
 }

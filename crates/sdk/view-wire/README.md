@@ -568,6 +568,10 @@ the field, so its text is an ask of its own, under a number no other ever has: i
 while the session waits, and one `slot.found` with that number answers it, once every program has
 answered. The app draws the rows beside its own and beside those `slot.findable` holds.
 
+A row found by a name it isn't drawn with, such as an app's English name for a person who reads
+Korean, carries that name in `SpotlightRow::also` from level 123, so a view ranks it by the name the
+person typed.
+
 ### The person's notices
 
 The device holds the notices: its banners, its badge and its waking come from them, the words of a sealed
@@ -1325,6 +1329,24 @@ bare one, or one with Shift alone) is only for the latter. An `id` is lowercase 
 no key is both, unless they are heard at different times or in different parts. An entry that does not
 read is left out alone, of two with one `id` the first is read, and a host before level 112 reads the
 line past.
+
+At wire level 123 a manifest says what it shows a reader in every language its view brings: its last line, `says`, is
+one JSON object (`manifest::says`), written where the view has a pack.
+
+`{"of":"chat-view/manifest","texts":[{"name":"chat","lines":[["en","Chat"],["ko","채팅"]]}]}`
+
+Each text is a sentence, by its name in the pack `of` and its line in each language, English among them. A host finds
+the reader's text by the English that another line of the manifest writes (`Says::text`): the view's name, its
+description, its group, and the labels of what it makes and of its places. A language the view does not bring may still
+be the network's to say, so a host asks for `of` with the packs of its own words (`host.words_wanted`) and says the line
+that was put for `of`, `name` and that English.
+
+The other lines stay English and stay what a thing is known by. So a host before this level, which reads the line past,
+shows English, as does one whose reader's language nobody has a line in. What the host tells the sidebar's view is in
+the reader's language too, and told again when that changes. A `SlotRow`'s `label` and a `SlotPlace`'s `name` are, each
+with its English in `also` where that is another, so a person finds a thing by either name. A row's `group` and a
+`Creatable`'s `label` stay English, since folds are kept and things are asked for by them, with the reader's beside them
+(`group_said`, one for the whole group, and `said`), none where it is the English one.
 
 ## The tree a host holds
 

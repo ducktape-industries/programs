@@ -1558,7 +1558,33 @@ fn every_method() -> Vec<Sampled> {
                         route: "invites".into(),
                         icon: "icons/user-plus.svg".into(),
                         name: "Invites".into(),
+                        also: String::new(),
                     }],
+                    group_said: None,
+                    also: String::new(),
+                }],
+            },
+        ),
+        exchange::<WatchSlotRail>(
+            (),
+            SlotRail {
+                rows: vec![SlotRow {
+                    program: "chat".into(),
+                    label: "채팅".into(),
+                    group: Some("Monitor".into()),
+                    badge: 3,
+                    face: Some(SlotFace {
+                        icon: "icons/messages-square.svg".into(),
+                        tint: Tint::Blue,
+                    }),
+                    places: vec![methods::SlotPlace {
+                        route: "invites".into(),
+                        icon: "icons/user-plus.svg".into(),
+                        name: "초대".into(),
+                        also: "Invites".into(),
+                    }],
+                    group_said: Some("모니터링".into()),
+                    also: "Chat".into(),
                 }],
             },
         ),
@@ -1857,10 +1883,12 @@ fn every_method() -> Vec<Sampled> {
                     Creatable {
                         program: "chat".into(),
                         label: "Chat".into(),
+                        said: Some("채팅".into()),
                     },
                     Creatable {
                         program: "pages".into(),
                         label: "Page".into(),
+                        said: None,
                     },
                 ],
             },
@@ -1869,6 +1897,7 @@ fn every_method() -> Vec<Sampled> {
             Creatable {
                 program: "chat".into(),
                 label: "Chat".into(),
+                said: None,
             },
             Created::Made("general".into()),
         ),
@@ -1876,6 +1905,7 @@ fn every_method() -> Vec<Sampled> {
             Creatable {
                 program: "pages".into(),
                 label: "Page".into(),
+                said: None,
             },
             Created::Cancelled,
         ),
@@ -2075,6 +2105,7 @@ fn every_method() -> Vec<Sampled> {
                             app: true,
                             used: 3,
                             last_used: Some(1),
+                            also: "Agenda".into(),
                         }],
                     }],
                     earlier: true,
@@ -2097,6 +2128,7 @@ fn every_method() -> Vec<Sampled> {
                             app: false,
                             used: 0,
                             last_used: None,
+                            also: String::new(),
                         }]),
                     },
                     methods::SpotlightAskable {

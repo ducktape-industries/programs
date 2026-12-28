@@ -1,6 +1,7 @@
 //! Finding anything by its name under a finger: a page over the place it was opened on, with every
 //! app until something is typed. Then come an app, a place in one, a page of the app's own and what
 //! any program holds that is called so, the best fit first, and under them what says it, by program.
+//! An app and a place are called by their English name too, whatever language they are drawn in.
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
@@ -217,13 +218,17 @@ impl Sidebar {
     fn called(&self, find: &Find) -> Vec<Row> {
         let typed = words::fold(&find.sought());
         let fits = |row: &Row| Fit::of(&typed, &row.title, "");
+        let either_name = |(also, row): (&str, Row)| {
+            let fit = fits(&row).max(Fit::of(&typed, also, ""));
+            Some((fit?, row))
+        };
         let apps = (self.slot.offered())
-            .map(|row| self.app_found(row))
-            .filter_map(|row| Some((fits(&row)?, row)));
+            .map(|row| (&*row.also, self.app_found(row)))
+            .filter_map(either_name);
         let others = |row: &&SlotRow| row.program != sidebar_contract::PROGRAM;
         let places = (self.slot.rail.rows.iter().filter(others))
             .flat_map(|row| self.places_found(row))
-            .filter_map(|row| Some((fits(&row)?, row)));
+            .filter_map(either_name);
         let pages = (find.pages.iter()).filter_map(|page| {
             let fit = Fit::of_the_apps_own(&typed, &page.name, &page.beside);
             let fit = fit.filter(|fit| *fit > Fit::Caption)?;
@@ -272,10 +277,11 @@ impl Sidebar {
         }
     }
 
-    fn places_found<'a>(&'a self, row: &'a SlotRow) -> impl Iterator<Item = Row> + 'a {
+    /// Each place a link opens, beside its English name.
+    fn places_found<'a>(&'a self, row: &'a SlotRow) -> impl Iterator<Item = (&'a str, Row)> + 'a {
         row.places.iter().filter_map(|place| {
             let link = self.listed_link(&row.program, &place.route)?;
-            Some(Row {
+            let found = Row {
                 title: place.name.clone(),
                 of: row.label.clone(),
                 beside: String::new(),
@@ -284,7 +290,8 @@ impl Sidebar {
                     tint: Tint::None,
                 },
                 opens: Opens::Link(link),
-            })
+            };
+            Some((&*place.also, found))
         })
     }
 

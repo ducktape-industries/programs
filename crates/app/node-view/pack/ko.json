@@ -595,6 +595,10 @@
     "{seconds, plural, one {# minute} other {# minutes}}",
     "{seconds}분"
   ],
+  "monitor": [
+    "Monitor",
+    "모니터링"
+  ],
   "more_apps": [
     "{others, plural, one {# more app} other {# more apps}}",
     "다른 앱 {others}개"
@@ -729,7 +733,7 @@
   ],
   "no_members": [
     "No members",
-    "구성원 없음"
+    "멤버 없음"
   ],
   "no_retained_facts_in_this": [
     "No retained facts in this window. Nothing is measured as zero.",
@@ -1021,7 +1025,7 @@
   ],
   "reading_members": [
     "Reading the members",
-    "구성원 불러오는 중"
+    "멤버 불러오는 중"
   ],
   "reading_node_status": [
     "Reading node status",
@@ -1263,6 +1267,10 @@
     "This computer joined {network} and named you as its owner. Any computer can call itself what it likes, so compare the key: make it yours only if the terminal of your computer shows this one. Nothing runs on it until then.",
     "이 컴퓨터가 {network}에 들어와 나를 소유자로 적었습니다. 어떤 컴퓨터든 원하는 이름을 쓸 수 있으니 키를 비교하세요. 내 컴퓨터의 터미널에 이 키가 보일 때만 내 것으로 만드세요. 그 전에는 아무것도 돌지 않습니다."
   ],
+  "this_computer_page": [
+    "This computer",
+    "이 컴퓨터"
+  ],
   "this_computer_votes_for_network": [
     "This computer votes for the network, but its key is on no account, so a vote that needs it reaches nobody. Whoever has an account here and can run a command on it can take its votes on.",
     "이 컴퓨터는 네트워크에서 투표하지만 키가 어느 계정에도 없어, 표가 필요한 투표가 아무에게도 닿지 않습니다. 여기에 계정이 있고 그 컴퓨터에서 명령을 실행할 수 있는 사람이 표를 맡을 수 있습니다."
@@ -1285,7 +1293,7 @@
   ],
   "this_key_is_no_longer": [
     "This key is no longer a member of the network.",
-    "이 키는 이제 네트워크의 구성원이 아닙니다."
+    "이 키는 이제 네트워크의 멤버가 아닙니다."
   ],
   "this_network": [
     "this network",
@@ -1494,6 +1502,10 @@
   "what_it_has_stays_there": [
     "What it has stays there as it is.",
     "그 안에 있는 것은 그대로 남습니다."
+  ],
+  "what_it_is": [
+    "The network this app talks to: its height and history, every member, with how far each validator's signature is from the tip, the reader's own computers, how one is added and what each may do, this node's storage and traffic, and the validators' vote on one computer: promote, demote or remove it.",
+    "이 앱이 연결된 네트워크: 높이와 기록, 모든 멤버와 검증인마다 서명이 최신 블록에서 얼마나 뒤처졌는지, 내 컴퓨터와 추가하는 방법, 컴퓨터마다 할 수 있는 일, 이 노드의 저장 공간과 트래픽, 그리고 컴퓨터 하나를 승격, 강등하거나 제거하는 검증인 투표."
   ],
   "what_it_may_do": [
     "What it may do",

@@ -65,7 +65,7 @@
   ],
   "choose_member": [
     "Choose a member",
-    "구성원을 고르세요"
+    "멤버를 고르세요"
   ],
   "clear_status": [
     "Clear status",
@@ -113,7 +113,7 @@
   ],
   "filter_members": [
     "Filter members",
-    "구성원 거르기"
+    "멤버 거르기"
   ],
   "found_or_more_accounts_match": [
     "{found} or more accounts match",
@@ -153,11 +153,15 @@
   ],
   "members": [
     "Members",
-    "구성원"
+    "멤버"
   ],
   "members_in_text": [
     "members",
-    "구성원"
+    "멤버"
+  ],
+  "more": [
+    "More",
+    "기타"
   ],
   "more_accounts_match_than_could": [
     "More accounts match than could be read. Type more of the name.",
@@ -277,7 +281,7 @@
   ],
   "reading_roster": [
     "Reading the roster",
-    "구성원 불러오는 중"
+    "멤버 불러오는 중"
   ],
   "reading_status": [
     "Reading status",
@@ -293,7 +297,7 @@
   ],
   "resize_member_list": [
     "Resize the member list",
-    "구성원 목록 크기 바꾸기"
+    "멤버 목록 크기 바꾸기"
   ],
   "retired": [
     "Retired",
@@ -330,6 +334,10 @@
   "validator": [
     "Validator",
     "검증인"
+  ],
+  "what_it_is": [
+    "Every account of this network: who it is, what it runs and what it signed lately.",
+    "이 네트워크의 모든 계정: 누구인지, 무엇을 돌리는지, 최근에 무엇에 서명했는지."
   ],
   "you": [
     "you",

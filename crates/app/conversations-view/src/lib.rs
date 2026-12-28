@@ -93,8 +93,8 @@ pub use state::*;
 use view::prelude::*;
 
 impl View for Conversation {
-    const NAME: &'static str = "Conversations";
-    const DESCRIPTION: &'static str = "One conversation of a page, a block, a change or a room: its messages, threads and composer.";
+    const NAME: &'static str = crate::sentences::conversations.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/messages-square.svg";
     const TINT: Tint = Tint::Blue;

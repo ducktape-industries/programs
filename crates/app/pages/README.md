@@ -84,10 +84,9 @@ and threads are never pruned.
 
 The view speaks its reader's language (`crates/sdk/view/README.md`, "The language a view speaks").
 The `/` menu finds a block by its name in either language, so what a hand learned in one goes on working in the other.
-Three texts are one in every language, since others read them: what the manifest names (`NAME`, `CREATES`), the words
-a link to a page with no title stands in (`pages_contract::called`), whichever menu put it there, and what the
-notifier says, which is never told a language. What the view asks an agent to write goes out as the reader's own comment, in their language
-(`offer.rs`).
+Two texts are one in every language, since others read them: the words a link to a page with no title stands in
+(`pages_contract::called`), whichever menu put it there, and what the notifier says, which is never told a language. What the view asks an agent to write goes
+out as the reader's own comment, in their language (`offer.rs`).
 
 ## Keys and a screen reader
 

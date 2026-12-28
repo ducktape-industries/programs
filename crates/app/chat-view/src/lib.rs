@@ -68,14 +68,13 @@ pub use state::*;
 use view::prelude::*;
 
 impl View for Chat {
-    const NAME: &'static str = "Chat";
+    const NAME: &'static str = crate::sentences::chat.english();
     const ORDER: Option<u32> = Some(1);
-    const DESCRIPTION: &'static str =
-        "Channels, direct messages, threads, search and the live call of this workspace.";
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/messages-square.svg";
     const TINT: Tint = Tint::Blue;
-    const CREATES: &'static [&'static str] = &["Chat"];
+    const CREATES: &'static [&'static str] = &[crate::sentences::chat.english()];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,

@@ -34,8 +34,8 @@ struct Agent {
 }
 
 impl View for Agents {
-    const NAME: &'static str = "Agents";
-    const DESCRIPTION: &'static str = "The agents your account manages.";
+    const NAME: &'static str = crate::sentences::agents.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const CAPABILITIES: &'static [Capability] =
         &[Capability::Host, Capability::Program, Capability::Op];
@@ -209,7 +209,7 @@ impl Render for Agents {
             )
             .children(again)
             .child(agents);
-        design::page("example", Self::NAME, design::Nav::Child, ladder, &theme).child(body)
+        design::page("example", say!(agents), design::Nav::Child, ladder, &theme).child(body)
     }
 }
 

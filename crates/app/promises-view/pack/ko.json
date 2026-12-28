@@ -357,7 +357,7 @@
   ],
   "tasks_does_not_run_here": [
     "Tasks does not run on this network, so nobody is told of it.",
-    "이 네트워크에서는 작업 앱이 실행되지 않아, 아무에게도 알리지 않습니다."
+    "이 네트워크에서는 ‘할 일’ 앱이 실행되지 않아 약속이 지켜지지 않았다는 알림이 아무에게도 가지 않습니다."
   ],
   "tell_it_what_should_stay_true": [
     "Tell it what should stay true and to propose it here. Quickchat, which asks from this page, does not run on this network.",
@@ -374,6 +374,10 @@
   "under_a_minute": [
     "under a minute",
     "1분 미만"
+  ],
+  "what_it_is": [
+    "What this network agreed to keep: whether each holds now, who is on it where one broke, and a way to propose another in a sentence.",
+    "이 네트워크가 지키기로 한 약속과 그중 지켜지지 않은 약속을 누가 맡았는지 확인합니다. 새 약속을 한 문장으로 제안할 수 있습니다."
   ],
   "what_should_stay_true": [
     "What should stay true?",

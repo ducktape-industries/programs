@@ -115,6 +115,10 @@
     "{title}, Rename this quickchat",
     "{title}, 이 퀵챗 이름 바꾸기"
   ],
+  "what_it_is": [
+    "A light conversation with an agent, opened at once and named by the agent.",
+    "에이전트와 바로 시작하는 가벼운 대화. 제목은 에이전트가 붙입니다."
+  ],
   "with_name": [
     "with {name}",
     "상대: {name}"

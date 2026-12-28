@@ -161,7 +161,13 @@ impl Render for Pulse {
         if !ladder.touch {
             return arena.into_any_element();
         }
-        let page = design::page("arena-page", Self::NAME, design::Nav::Child, &ladder, &t);
+        let page = design::page(
+            "arena-page",
+            say!(pulse_arena),
+            design::Nav::Child,
+            &ladder,
+            &t,
+        );
         page.when(self.joined(), |page| {
             page.trailing(self.leave_button(&ladder, &t, cx))
         })
@@ -249,7 +255,7 @@ impl Pulse {
                 .aria_level(1)
                 .text_size(text::SECTION)
                 .font_weight(t.strong)
-                .child(Self::NAME)
+                .child(say!(pulse_arena))
         });
         let mut bar = div().flex().items_center().gap(space::SM).children(named);
         let joined = self.joined();

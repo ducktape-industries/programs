@@ -379,6 +379,10 @@
     "Min width",
     "최소 너비"
   ],
+  "monitor": [
+    "Monitor",
+    "모니터링"
+  ],
   "n0_bytes": [
     "0 bytes",
     "0바이트"
@@ -1002,6 +1006,10 @@
   "what_it_adds": [
     "What it adds",
     "추가할 내용"
+  ],
+  "what_it_is": [
+    "The chain as this node keeps it: blocks, transactions, accounts and programs.",
+    "이 노드에 저장된 체인: 블록, 트랜잭션, 계정과 프로그램."
   ],
   "wire": [
     "Wire",

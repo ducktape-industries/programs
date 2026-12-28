@@ -78,7 +78,6 @@
     "needed_of_validators_validators_agree": "{needed, number} of the {validators, number} validators agree",
     "needs_node": "Needs a node",
     "network_network": "network {network}",
-    "network_settings": "Network settings",
     "new_computer_limit": "New computer limit",
     "new_computers": "New computers",
     "new_time_between_blocks_in": "New time between blocks, in seconds",
@@ -105,7 +104,6 @@
     "on": "On",
     "open_nodes": "Open Nodes",
     "open_software": "Open Software",
-    "operations": "Operations",
     "other_changes": "{more, plural, one {# other change} other {# other changes}}",
     "part_of_this_network_that": "The part of this network that counts its votes is from before this could be changed. Update Operations in Software first.",
     "passed": "Passed",
@@ -211,5 +209,11 @@
     "who_stops_being_validator": "{who} stops being a validator",
     "whoever_can_reach_this_network": "Whoever can reach this network reads what is not sealed, and anyone can make an account here.",
     "whoever_can_reach_this_network_then": "Whoever can reach this network then reads what is not sealed, and anyone can make an account."
+  },
+  "the_manifest_says": {
+    "monitor": "Monitor",
+    "network_settings": "Network settings",
+    "operations": "Operations",
+    "what_it_is": "The votes that are open on this network, what each would change and who agreed, and the settings that have one value for the whole of it."
   }
 }

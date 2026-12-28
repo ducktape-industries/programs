@@ -181,7 +181,7 @@
   ],
   "counts_calls_made_in_voice": [
     "Counts calls made in voice only, at $0.05 a minute of audio.",
-    "‘음성’에서 건 통화만 셉니다. 소리 1분에 $0.05입니다."
+    "‘음성 대화’에서 건 통화만 셉니다. 소리 1분에 $0.05입니다."
   ],
   "debug": [
     "Debug",
@@ -247,6 +247,10 @@
     "Microphone",
     "마이크"
   ],
+  "more": [
+    "More",
+    "기타"
+  ],
   "mute": [
     "Mute",
     "음소거"
@@ -257,7 +261,7 @@
   ],
   "name_isnt_agent_voice_calls": [
     "{name} isn't an agent: Voice calls agents only.",
-    "{name, particle, 은/는} 에이전트가 아닙니다. ‘음성’에서는 에이전트만 부를 수 있습니다."
+    "‘음성 대화’에서는 에이전트에게만 전화를 걸 수 있습니다. 선택한 계정({name})은 에이전트가 아닙니다."
   ],
   "name_talk_by_voice": [
     "{name}, talk by voice",
@@ -285,7 +289,7 @@
   ],
   "only_this_rooms_members_post": [
     "only this room's members post here, and its owner hasn't seated the agent",
-    "이 방에는 구성원만 쓸 수 있는데, 소유자가 이 에이전트를 넣지 않았습니다"
+    "이 방에는 멤버만 쓸 수 있는데, 소유자가 이 에이전트를 넣지 않았습니다"
   ],
   "open_in_thread": [
     "Open in thread",
@@ -393,7 +397,7 @@
   ],
   "speech": [
     "Speech",
-    "음성"
+    "음성 대화"
   ],
   "spent": [
     "Spent",
@@ -494,6 +498,10 @@
   "waiting": [
     "waiting",
     "기다리는 중"
+  ],
+  "what_it_is": [
+    "Talk to an agent by voice: the voice model answers what it can and hands the rest to the agent, whose reply it speaks. Every step shows live, with what the call costs.",
+    "에이전트와 음성으로 대화합니다. 음성 모델이 바로 답하기 어려운 질문은 에이전트에게 보내고 답을 읽어 줍니다. 진행 상황과 통화 비용은 실시간으로 확인할 수 있습니다."
   ],
   "where_call_plays": [
     "where the call plays",

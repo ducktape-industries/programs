@@ -482,7 +482,7 @@ fn away_from_the_computer_connect_stands_on_a_typed_address_still_connects() {
         let terminal = match touch {
             true => "터미널에서 쓰는 제품이라, 컴퓨터에서 이 화면을 열어 연결하세요.",
             false => {
-                "이 네트워크에 들어와 있는 내 컴퓨터의 앱에서 이 화면을 열어 연결하세요. 어느 컴퓨터인지는 Nodes에서 볼 수 있습니다."
+                "이 네트워크에 들어와 있는 내 컴퓨터의 앱에서 이 화면을 열어 연결하세요. ‘노드’에서 해당 컴퓨터를 확인할 수 있습니다."
             }
         };
         assert!(cx.has_text(terminal), "{:?}", cx.texts());
@@ -526,7 +526,7 @@ fn where_connect_stands_on_no_computer_a_phone_is_sent_to_one() {
         ..Scene::at(FAR)
     };
     let cx = opened(scene, true, "ko-KR");
-    assert!(cx.has_text("이 네트워크에 들어와 있는 내 컴퓨터의 앱에서 이 화면을 열어 연결하세요. 어느 컴퓨터인지는 Nodes에서 볼 수 있습니다."));
+    assert!(cx.has_text("이 네트워크에 들어와 있는 내 컴퓨터의 앱에서 이 화면을 열어 연결하세요. ‘노드’에서 해당 컴퓨터를 확인할 수 있습니다."));
     assert!(cx.find("connect-claude").is_none(), "{:?}", cx.texts());
 }
 
@@ -672,7 +672,7 @@ fn what_the_vote_has_yet_to_allow_is_asked_of_who_votes_and_the_products_follow(
     assert!(cx.find("connect-allow").is_none());
 
     let (mut cx, networks) = opened_beside(unvoted(true, 1), false, "ko-KR");
-    let anyone = "허용하면 이 네트워크의 누구나 자기 컴퓨터로 바깥 제품을 연결할 수 있습니다.";
+    let anyone = "허용하면 이 네트워크의 누구나 자기 컴퓨터로 외부 제품을 연결할 수 있습니다.";
     assert!(cx.has_text(anyone), "{:?}", cx.texts());
     cx.simulate_click("connect-allow");
     cx.run_until_parked();
@@ -730,7 +730,7 @@ fn where_nothing_connects_one_line_says_why() {
     };
     says(
         nothing(elsewhere),
-        "이 네트워크에 들어와 있는 내 컴퓨터의 앱에서 이 화면을 열어 연결하세요. 어느 컴퓨터인지는 Nodes에서 볼 수 있습니다.",
+        "이 네트워크에 들어와 있는 내 컴퓨터의 앱에서 이 화면을 열어 연결하세요. ‘노드’에서 해당 컴퓨터를 확인할 수 있습니다.",
     );
     let narrowed = Scene {
         placed: false,

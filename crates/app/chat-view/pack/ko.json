@@ -313,7 +313,7 @@
   ],
   "guidance_for_agents_or_files": [
     "Guidance for agents, or a files path",
-    "에이전트 지침 또는 Files의 파일 경로"
+    "에이전트 지침 또는 ‘파일’에 저장한 파일의 경로"
   ],
   "hide_reason": [
     "Hide reason",
@@ -998,6 +998,10 @@
   "what_cleared": [
     "{what} cleared",
     "{what, particle, 을/를} 비웠습니다"
+  ],
+  "what_it_is": [
+    "Channels, direct messages, threads, search and the live call of this workspace.",
+    "이 작업 공간의 채널, 다이렉트 메시지, 스레드, 검색과 진행 중인 통화."
   ],
   "what_name_hears": [
     "What {name} hears",

@@ -687,6 +687,10 @@
     "Weekly review",
     "주간 회고"
   ],
+  "what_it_is": [
+    "The network's pages, edited together block by block, with their history, versions and comments.",
+    "함께 블록 단위로 편집하는 네트워크의 페이지. 기록과 버전, 댓글도 함께 있습니다."
+  ],
   "what_this_version_is_name": [
     "What this version is, @name to tell someone",
     "버전 설명 입력 · @이름으로 멘션"

@@ -82,5 +82,10 @@
     "your_cores_and_kos": "You: {cores} cores × {points} + {kos} KOs",
     "yours_held": "Yours: {held}"
   },
-  "no_network_may_word": {}
+  "no_network_may_word": {},
+  "the_manifest_says": {
+    "more": "More",
+    "pulse_arena": "Pulse Arena",
+    "what_it_is": "Shoot the core, dash in and steal it. Race to ten solo or on the public court."
+  }
 }

@@ -117,9 +117,8 @@ pub struct Secrets {
 }
 
 impl View for Secrets {
-    const NAME: &'static str = "Secrets";
-    const DESCRIPTION: &'static str = "Your secrets and those shared with you: put a value in the vault, pick who else can open \
-         it, get it on a device of yours, and answer who asks.";
+    const NAME: &'static str = crate::sentences::secrets.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/lock.svg";
     const CAPABILITIES: &'static [Capability] = &[

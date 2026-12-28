@@ -14,7 +14,6 @@
     "no_new_notifications": "No new notifications",
     "not_listed_here": "Your notifications aren’t listed here",
     "notification_settings": "Notification settings",
-    "notifications": "Notifications",
     "now": "now",
     "read_notifications_cleared": "Read notifications cleared",
     "reconnecting": "reconnecting",
@@ -26,5 +25,9 @@
     "yesterday": "Yesterday",
     "yesterday_in_text": "yesterday"
   },
-  "no_network_may_word": {}
+  "no_network_may_word": {},
+  "the_manifest_says": {
+    "notifications": "Notifications",
+    "what_it_is": "What the bell and a phone's Notifications tab show: every notice this device holds for the reader on this network, the newest first."
+  }
 }

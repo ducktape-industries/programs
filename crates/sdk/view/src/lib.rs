@@ -144,10 +144,12 @@ pub mod labels;
 pub mod live;
 pub mod nobody;
 pub use wire::locale;
+mod line;
 pub mod picture;
 pub mod pictures;
 pub mod preview;
 pub mod ranges;
+mod says;
 pub mod schema;
 pub mod scroll;
 mod shortcuts;
@@ -230,6 +232,9 @@ pub struct Manifested {
     pub starts: &'static str,
     pub notices: &'static str,
     pub shared_lanes: &'static [&'static str],
+    /// The view's pack, whose `manifest` says each text above that a reader is shown. A notifier has none here: its name
+    /// stands on what everyone reads alike.
+    pub pack: Option<&'static sentence::Pack>,
 }
 
 /// A place inside a view the app offers by itself: the route the shell hands as `host.route` when it
@@ -278,6 +283,7 @@ impl Manifested {
             starts: V::STARTS,
             notices: V::NOTICES,
             shared_lanes: V::SHARED_LANES,
+            pack: V::PACK,
         }
     }
 
@@ -303,6 +309,7 @@ impl Manifested {
             starts: "",
             notices: "",
             shared_lanes: &[],
+            pack: None,
         }
     }
 
@@ -402,15 +409,16 @@ impl Manifested {
             i += 1;
         }
         len += 1;
-        let line = shortcuts::Line { out: None, at: len };
-        len = line.write(self.shortcuts) + 1 + self.starts.len() + 1 + self.notices.len() + 1;
+        let line = line::Line { out: None, at: len };
+        len = line.shortcuts(self.shortcuts) + 1 + self.starts.len() + 1 + self.notices.len() + 1;
         let mut i = 0;
         while i < self.shared_lanes.len() {
             len += self.shared_lanes[i].len() + 1;
             i += 1;
         }
         len += 1;
-        len
+        let line = line::Line { out: None, at: len };
+        line.says(self) + 1
     }
 
     pub const fn bytes<const N: usize>(&self) -> [u8; N] {
@@ -545,11 +553,11 @@ impl Manifested {
             i += 1;
         }
         at = put(&mut out, at, b"\n");
-        let line = shortcuts::Line {
+        let line = line::Line {
             out: Some(&mut out),
             at,
         };
-        at = line.write(self.shortcuts);
+        at = line.shortcuts(self.shortcuts);
         at = put(&mut out, at, b"\n");
         assert!(
             self.starts.is_empty() || wire::manifest::is_start(self.starts),
@@ -574,6 +582,12 @@ impl Manifested {
             i += 1;
         }
         at = put(&mut out, at, b"\n");
+        let line = line::Line {
+            out: Some(&mut out),
+            at,
+        };
+        at = line.says(self);
+        at = put(&mut out, at, b"\n");
         assert!(at == N);
         out
     }
@@ -584,7 +598,7 @@ pub const fn manifest_len<V: View>() -> usize {
     Manifested::of_view::<V>().encoded_len()
 }
 
-const _: () = assert!(wire::manifest::LINES.len() == 26);
+const _: () = assert!(wire::manifest::LINES.len() == 27);
 
 pub const fn manifest_bytes<V: View, const N: usize>() -> [u8; N] {
     Manifested::of_view::<V>().bytes()

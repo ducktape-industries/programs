@@ -146,7 +146,7 @@ fn titled(view: &Explorer, cx: Cx, k: &Look) -> design::Page {
     let reader = me.map_or_else(Wearer::unknown, |me| view.accounts.faces().of(me));
     let page = design::page(
         "explorer-root",
-        Explorer::NAME,
+        say!(explorer),
         design::Nav::root(reader),
         &k.ladder,
         &k.theme,

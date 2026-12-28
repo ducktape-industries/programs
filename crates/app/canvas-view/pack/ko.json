@@ -3,6 +3,10 @@
     "{at} of {frames} · {name}",
     "{at}/{frames} · {name}"
   ],
+  "canvas": [
+    "Canvas",
+    "캔버스"
+  ],
   "canvas_path": [
     "Canvas: {path}",
     "캔버스: {path}"
@@ -114,6 +118,10 @@
   "this_frame_is_no_longer": [
     "This frame is no longer in {room}",
     "이 프레임은 이제 {room}에 없습니다"
+  ],
+  "what_it_is": [
+    "A shared Grida canvas, each room's document kept as a file in files.",
+    "함께 그리는 Grida 캔버스. 방마다 문서를 파일로 저장합니다."
   ],
   "whole_canvas": [
     "The whole canvas",

@@ -61,9 +61,9 @@ pub struct Town {
     runtime: Runtime,
 }
 impl View for Town {
-    const NAME: &'static str = "Town";
-    const GROUP: &'static str = "More";
-    const DESCRIPTION: &'static str = "A shared field to walk in together.";
+    const NAME: &'static str = crate::sentences::town.english();
+    const GROUP: &'static str = crate::sentences::more.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/map.svg";
     const TINT: Tint = Tint::Lime;
@@ -367,7 +367,7 @@ impl Render for Town {
         let theme = *cx.global::<Theme>();
         design::page(
             "town",
-            Self::NAME,
+            say!(town),
             design::Nav::Child,
             &design::TOUCH,
             &theme,

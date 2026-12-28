@@ -155,10 +155,9 @@ pub struct Promises {
 }
 
 impl View for Promises {
-    const NAME: &'static str = "Promises";
+    const NAME: &'static str = crate::sentences::promises.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
-    const DESCRIPTION: &'static str = "What this network agreed to keep: whether each holds now, who is on it where one broke, and a \
-         way to propose another in a sentence.";
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const ICON: &'static str = "icons/handshake.svg";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,

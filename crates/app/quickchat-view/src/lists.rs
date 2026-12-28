@@ -21,7 +21,7 @@ pub struct QuickchatLists {
 }
 
 impl Notifier for QuickchatLists {
-    const NAME: &'static str = "Quickchat";
+    const NAME: &'static str = crate::sentences::quickchat.english();
     const CAPABILITIES: &'static [Capability] =
         &[Capability::Program, Capability::Host, Capability::Notify];
 

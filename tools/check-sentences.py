@@ -26,8 +26,6 @@ UNREAD = {
     "debug_struct", "debug_tuple",
 }
 COUNTED = "plural"
-ITS_MANIFEST = ("View", "Notifier")
-MANIFEST = {"NAME", "DESCRIPTION", "GROUP", "CREATES", "TAKES", "OPENS", "PLACES", "ICON"}
 
 
 def tokens(source):
@@ -111,7 +109,7 @@ def is_matched_on(held, at):
 def bare(source):
     """Each string of words in `source`, by its line."""
     held = list(tokens(source))
-    at, found, counted_to, manifest_to = 0, [], 0, 0
+    at, found, counted_to = 0, [], 0
     while at < len(held):
         kind, token, line = held[at]
         after = held[at + 1][1] if at + 1 < len(held) else ""
@@ -125,13 +123,9 @@ def bare(source):
                 while held[at][1] == "#":
                     at = closes(held, at + 1)
                 at = item_ends(held, at)
-        elif token == "const" and after in MANIFEST and at < manifest_to:
-            at = item_ends(held, at)
         elif kind == "mark" and token in "([{" and is_unread(called(held, at)):
             at = closes(held, at)
         else:
-            if (token, after) in ((name, "for") for name in ITS_MANIFEST):
-                manifest_to = item_ends(held, at)
             if token == "(" and called(held, at).rpartition("::")[2] == COUNTED:
                 counted_to = closes(held, at)
             if kind == "string" and (is_words(token) or at < counted_to) and not is_matched_on(held, at):

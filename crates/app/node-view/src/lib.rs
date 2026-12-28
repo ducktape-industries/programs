@@ -129,12 +129,12 @@ pub(crate) enum Unheard {
 }
 
 impl View for Nodes {
-    const NAME: &'static str = "Nodes";
-    const DESCRIPTION: &'static str = "The network this app talks to: its height and history, every member, with how far each validator's signature is from the tip, the reader's own computers, how one is added and what each may do, this node's storage and traffic, and the validators' vote on one computer: promote, demote or remove it.";
+    const NAME: &'static str = crate::sentences::nodes.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/server.svg";
     const TINT: Tint = Tint::Blue;
-    const GROUP: &'static str = "Monitor";
+    const GROUP: &'static str = crate::sentences::monitor.english();
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,
@@ -150,7 +150,7 @@ impl View for Nodes {
     const PLACES: &'static [view::Place] = &[view::Place {
         route: THIS_COMPUTER,
         icon: "icons/server.svg",
-        name: "This computer",
+        name: crate::sentences::this_computer_page.english(),
     }];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 

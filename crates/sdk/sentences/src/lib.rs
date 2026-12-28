@@ -11,21 +11,28 @@ use serde::Deserialize;
 
 const ENGLISH: &str = "en";
 
+/// What the pack of a view's manifest is known by, after its crate's own name.
+const MANIFEST: &str = "/manifest";
+
 /// What `pack/en.json` holds. No network words what a person allows, signs, votes for, shows or gives away, nor what tells
 /// them who may: whoever worded that button could have a person press it for another. A sentence stands under one of the
-/// two, so none is added without a word on which it is.
+/// two, so none is added without a word on which it is. What a view's manifest shows, its name among them, stands apart:
+/// the app draws it and asks a network for it alone, and any network may word it.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct English {
     a_network_may_word: BTreeMap<String, String>,
     no_network_may_word: BTreeMap<String, String>,
+    #[serde(default)]
+    the_manifest_says: BTreeMap<String, String>,
 }
 
-/// A crate's pack: each sentence's English by name, those of them a network may word, and each line in each other language
-/// by the language's tag.
+/// A crate's pack: each sentence's English by name, those of them a network may word, those its view's manifest shows, and
+/// each line in each other language by the language's tag.
 struct Pack {
     english: BTreeMap<String, String>,
     open: BTreeSet<String>,
+    manifest: BTreeSet<String>,
     others: Vec<(String, BTreeMap<String, String>)>,
 }
 
@@ -33,7 +40,7 @@ struct Pack {
 struct Built {
     /// The names its code says its sentences by, which `sentences!` includes.
     module: String,
-    /// The line of JSON its wasm carries, for whoever translates what a network runs (sdk/pack).
+    /// The lines of JSON its wasm carries, for whoever translates what a network runs (sdk/pack).
     words: String,
 }
 
@@ -66,12 +73,22 @@ impl Pack {
         let English {
             a_network_may_word: mut english,
             no_network_may_word: closed,
+            the_manifest_says: shown,
         } = read(&folder.join("en.json"))?;
+        let manifest: BTreeSet<String> = shown.keys().cloned().collect();
+        let mut wrong = wrong_in_a_manifest(&shown);
+        let drawn_too = shown.keys().filter(|name| english.contains_key(*name));
+        wrong.extend(drawn_too.map(|name| {
+            format!(
+                "en.json, {name}: the manifest says it, and code says that one by the same name"
+            )
+        }));
+        english.extend(shown);
         let open: BTreeSet<String> = english.keys().cloned().collect();
         let both = closed.keys().filter(|name| open.contains(*name));
-        let mut wrong: Vec<String> = both
-            .map(|name| format!("en.json, {name}: a network may word it, and may not"))
-            .collect();
+        wrong.extend(
+            both.map(|name| format!("en.json, {name}: a network may word it, and may not")),
+        );
         english.extend(closed);
         let misread = (english.iter()).filter_map(|(name, line)| {
             wrong_in(name, line)
@@ -92,6 +109,7 @@ impl Pack {
             true => Ok(Self {
                 english,
                 open,
+                manifest,
                 others,
             }),
             false => Err(wrong.join("\n")),
@@ -103,44 +121,86 @@ impl Pack {
         std::iter::once(ENGLISH).chain(others)
     }
 
+    /// The sentence `name` in every language, as its code holds it.
+    fn line(&self, name: &str) -> String {
+        let others = self.others.iter().map(|(_, lines)| lines[name].as_str());
+        let lines: Vec<&str> = std::iter::once(self.english[name].as_str())
+            .chain(others)
+            .collect();
+        let is_open = self.open.contains(name);
+        let pack = match self.manifest.contains(name) {
+            true => "MANIFEST",
+            false => "PACK",
+        };
+        format!(
+            "kit::Line {{ pack: &{pack}, name: {name:?}, lines: &{lines:?}, is_open: {is_open} }}"
+        )
+    }
+
     fn build(&self, of: &str) -> Result<Built, String> {
-        let mut module = String::new();
-        let _ = writeln!(
-            module,
-            "pub const PACK: kit::Pack = kit::Pack {{ of: {of:?}, languages: &["
-        );
+        let mut module = String::from("const LANGUAGES: &[(&str, kit::Written<'static>)] = &[\n");
         for tag in self.tags() {
             let written = known::written(tag).expect("a known language's rules");
             let _ = writeln!(module, "({tag:?}, kit::{written:?}),");
         }
-        module.push_str("] };\n");
-        for (name, english) in &self.english {
-            let others = self.others.iter().map(|(_, lines)| lines[name].as_str());
-            let lines: Vec<&str> = std::iter::once(english.as_str()).chain(others).collect();
-            let is_open = self.open.contains(name);
-            let line = format!(
-                "kit::Line {{ pack: &PACK, name: {name:?}, lines: &{lines:?}, is_open: {is_open} }}"
+        module.push_str("];\n");
+        let of_the_manifest = format!("{of}{MANIFEST}");
+        if !self.manifest.is_empty() {
+            let _ = writeln!(
+                module,
+                "const MANIFEST: kit::Pack = kit::Pack {{ of: {of_the_manifest:?}, languages: LANGUAGES, manifest: &[] }};"
             );
-            let takes = Pattern::read(english)?;
-            say(&mut module, name, english, &line, &takes.takes());
         }
+        let shown: Vec<String> = self.manifest.iter().map(|name| self.line(name)).collect();
+        let _ = writeln!(
+            module,
+            "pub const PACK: kit::Pack = kit::Pack {{ of: {of:?}, languages: LANGUAGES, manifest: &[{}] }};",
+            shown.join(", ")
+        );
+        for (name, english) in &self.english {
+            let takes = Pattern::read(english)?;
+            say(&mut module, name, english, &self.line(name), &takes.takes());
+        }
+        let mut words = self.words(of, |name| !self.manifest.contains(name));
+        if !self.manifest.is_empty() {
+            words += &self.words(&of_the_manifest, |name| self.manifest.contains(name));
+        }
+        Ok(Built { module, words })
+    }
+
+    /// One pack's line of JSON: `of`, with the sentences that are `its`.
+    fn words(&self, of: &str, its: impl Fn(&str) -> bool) -> String {
         let tags: Vec<&str> = self.tags().collect();
-        let closed: BTreeSet<&String> = self
-            .english
-            .keys()
-            .filter(|name| !self.open.contains(*name))
-            .collect();
+        let sentences: BTreeMap<_, _> = self.english.iter().filter(|(name, _)| its(name)).collect();
+        let closed = sentences.keys().filter(|name| !self.open.contains(**name));
         let words = serde_json::json!({
             "of": of,
             "languages": tags,
-            "sentences": self.english,
-            "closed": closed,
+            "closed": closed.collect::<Vec<_>>(),
+            "sentences": sentences,
         });
-        Ok(Built {
-            module,
-            words: format!("{words}\n"),
-        })
+        format!("{words}\n")
     }
+}
+
+/// The app finds what a manifest says in another language by its English, and has no values for it.
+fn wrong_in_a_manifest(shown: &BTreeMap<String, String>) -> Vec<String> {
+    let mut wrong = Vec::new();
+    let mut said = BTreeMap::new();
+    for (name, english) in shown {
+        if let Some(before) = said.insert(english, name) {
+            wrong.push(format!(
+                "en.json, {name}: the manifest says {english:?} as {before} too, and a text is found by its English"
+            ));
+        }
+        let takes_none = |pattern: Pattern| pattern.takes().is_empty();
+        if !Pattern::read(english).is_ok_and(takes_none) {
+            wrong.push(format!(
+                "en.json, {name}: a manifest gives no value for {english:?}"
+            ));
+        }
+    }
+    wrong
 }
 
 fn is_a_name(name: &str) -> bool {
@@ -317,6 +377,65 @@ mod tests {
             "no_network_may_word": {"save": "Save"}
         }"#;
         assert!(wrong(&[("en", twice)]).contains("save: a network may word it, and may not"));
+    }
+
+    #[test]
+    fn what_a_manifest_shows_is_a_pack_of_its_own() {
+        let english = r#"{
+            "a_network_may_word": { "search": "Search" },
+            "no_network_may_word": { "send": "Send" },
+            "the_manifest_says": { "chat": "Chat", "rooms": "Rooms and calls." }
+        }"#;
+        let korean = r#"{
+            "search": ["Search", "찾기"],
+            "send": ["Send", "보내기"],
+            "chat": ["Chat", "채팅"],
+            "rooms": ["Rooms and calls.", "방과 통화."]
+        }"#;
+        let Built { module, words } = built(&[("en", english), ("ko", korean)]).unwrap();
+        let chat = r#"kit::Line { pack: &MANIFEST, name: "chat", lines: &["Chat", "채팅"], is_open: true }"#;
+        let holds = [
+            r#"const MANIFEST: kit::Pack = kit::Pack { of: "a-view/manifest", languages: LANGUAGES, manifest: &[] };"#,
+            &format!(r#"of: "a-view", languages: LANGUAGES, manifest: &[{chat}, "#),
+            &format!("pub const chat: kit::Words = kit::Words::of({chat});"),
+        ];
+        assert!(holds.iter().all(|holds| module.contains(holds)), "{module}");
+        let packs: Vec<serde_json::Value> = (words.lines())
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(
+            packs,
+            [
+                serde_json::json!({
+                    "of": "a-view",
+                    "languages": ["en", "ko"],
+                    "sentences": { "search": "Search", "send": "Send" },
+                    "closed": ["send"],
+                }),
+                serde_json::json!({
+                    "of": "a-view/manifest",
+                    "languages": ["en", "ko"],
+                    "sentences": { "chat": "Chat", "rooms": "Rooms and calls." },
+                    "closed": [],
+                }),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_manifest_says_each_text_once_and_without_a_value() {
+        let english = r#"{
+            "a_network_may_word": { "chat": "Chat" },
+            "no_network_may_word": {},
+            "the_manifest_says": { "chat": "Chat", "room": "Chat", "left": "{by} left" }
+        }"#;
+        let wrong = wrong(&[("en", english)]);
+        let said = [
+            "chat: the manifest says it, and code says that one by the same name",
+            r#"room: the manifest says "Chat" as chat too"#,
+            r#"left: a manifest gives no value for "{by} left""#,
+        ];
+        assert!(said.iter().all(|said| wrong.contains(said)), "{wrong}");
     }
 
     #[test]

@@ -13,7 +13,7 @@ pub struct Headless {
 }
 
 impl Notifier for Headless {
-    const NAME: &'static str = "Network profile";
+    const NAME: &'static str = crate::sentences::network_profile.english();
     const CAPABILITIES: &'static [Capability] = &[Capability::Host, Capability::Program];
 
     fn new(cx: &mut Context<Self>) -> Self {

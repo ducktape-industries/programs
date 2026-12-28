@@ -62,7 +62,6 @@
     "pick_promise": "Pick a promise",
     "promise": "Promise",
     "promise_did_not_read": "This promise did not read: {why}.",
-    "promises": "Promises",
     "promises_did_not_read": "Promises did not read: {why}.",
     "proposed_by": "Proposed by {who}",
     "proposed_until": "Proposed until {ended}",
@@ -105,5 +104,9 @@
     "stop_keeping_it": "Stop keeping it",
     "stop_takes": "It leaves the list and opens no more work, for everyone here. What it counted stays.",
     "take_it": "Take it"
+  },
+  "the_manifest_says": {
+    "promises": "Promises",
+    "what_it_is": "What this network agreed to keep: whether each holds now, who is on it where one broke, and a way to propose another in a sentence."
   }
 }

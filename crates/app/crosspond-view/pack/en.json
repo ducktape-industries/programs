@@ -95,5 +95,10 @@
     "what_did_not_read_message": "{what} did not read: {message}",
     "what_last_attempt_answered": "What the last attempt answered."
   },
-  "no_network_may_word": {}
+  "no_network_may_word": {},
+  "the_manifest_says": {
+    "crosspond": "Crosspond",
+    "monitor": "Monitor",
+    "what_it_is": "This network's links to other networks: each link's state, the packets it owes, the receipts it keeps, its ports and who holds them."
+  }
 }

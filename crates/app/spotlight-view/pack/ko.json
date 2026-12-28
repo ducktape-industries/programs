@@ -42,5 +42,13 @@
   "some_of_it_could_not": [
     "Some of it could not be searched.",
     "검색하지 못한 곳이 있습니다."
+  ],
+  "spotlight": [
+    "Spotlight",
+    "Spotlight"
+  ],
+  "what_it_is": [
+    "How Spotlight orders what it finds: what you ran last first, then the best match, an app of the network in front before the rest.",
+    "Spotlight가 찾은 것을 보여 주는 순서: 최근에 실행한 것, 가장 잘 맞는 것, 그다음은 지금 보고 있는 네트워크의 앱부터."
   ]
 }

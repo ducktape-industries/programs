@@ -52,7 +52,7 @@ pub(crate) fn render(
     let root = div()
         .id(id("forge"))
         .role(Role::Group)
-        .aria_label(<Forge as View>::NAME);
+        .aria_label(say!(forge));
     let root = forge
         .turned
         .ends_at_an_act(root, |forge| &mut forge.turned, cx)

@@ -142,5 +142,9 @@
   "no_network_may_word": {
     "anyone_on_this_network_can": "Anyone on this network can see and edit these boards.",
     "delete": "Delete"
+  },
+  "the_manifest_says": {
+    "sketch": "Sketch",
+    "what_it_is": "Draw together on one board, ask an agent to edit a selection, or embed it in Pages."
   }
 }

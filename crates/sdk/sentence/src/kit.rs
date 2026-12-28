@@ -12,6 +12,9 @@ pub use language::{Given, Pattern, Rules, Value, Written, fits};
 pub struct Pack {
     pub of: &'static str,
     pub languages: &'static [(&'static str, Written<'static>)],
+    /// What the manifest of the crate's view shows a reader. The app draws these with no view running, so they are a pack
+    /// of their own, `of` this one's with `/manifest` after it, which the app asks a network for alone.
+    pub manifest: &'static [Line],
 }
 
 /// A sentence by its name in its crate's pack, and its line in each of the pack's languages.
@@ -303,7 +306,7 @@ impl<T: Number + ?Sized> Number for &T {
 
 /// The crate's pack as its build script read it (`sentences::build`): every name its code says its sentences by, for
 /// [`say!`]. A crate that draws takes `view`'s own instead. The names and their English ride in its wasm's
-/// `ducktape.words` section, a line of JSON for each crate, where whoever translates what a network runs reads them.
+/// `ducktape.words` section, a line of JSON for each pack, where whoever translates what a network runs reads them.
 #[macro_export]
 macro_rules! sentences {
     () => {
@@ -383,6 +386,7 @@ mod tests {
     const OURS: Pack = Pack {
         of: "ours",
         languages: &[("en", ENGLISH), ("ko", KOREAN)],
+        manifest: &[],
     };
     const SAVE: Line = Line {
         pack: &OURS,

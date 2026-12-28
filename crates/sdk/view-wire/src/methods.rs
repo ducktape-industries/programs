@@ -3105,7 +3105,8 @@ pub struct Creatables {
     pub rows: Vec<Creatable>,
 }
 
-/// One thing a program's view makes, by the label its manifest names it with.
+/// One thing a program's view makes, by the label its manifest names it with, which alone tells it
+/// apart, and that label in the reader's language, where the manifest says it there.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -3113,6 +3114,9 @@ pub struct Creatables {
 pub struct Creatable {
     pub program: String,
     pub label: String,
+    #[serde(default)]
+    #[borsh(skip)]
+    pub said: Option<String>,
 }
 
 /// A run of text to measure: its text, which may hold line breaks, a font family as a text node's `font_family` names it, and its size and weight in the view's style units.
@@ -3660,7 +3664,9 @@ pub struct SpotlightSection {
     pub rows: Vec<SpotlightRow>,
 }
 /// One row: the words the host draws it with, and what it is to the person. What a press of it does
-/// is the host's alone.
+/// is the host's alone. `also` is another name the host finds it by and draws nowhere (an app's
+/// English one, for a person who reads another language), empty for none and from an app before
+/// level 123.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -3681,6 +3687,9 @@ pub struct SpotlightRow {
     pub used: u32,
     /// Its place among the rows they ran, the latest at 0; none for one they never ran.
     pub last_used: Option<u32>,
+    #[serde(default)]
+    #[borsh(skip)]
+    pub also: String,
 }
 /// Whom the person can ask in the app's search window, and where what they asked stands
 /// (`spotlight.ask`). What they type to an agent is never told here: the host keeps it, names above the
@@ -3746,7 +3755,10 @@ pub enum SpotlightAsked {
 pub struct SlotRail {
     pub rows: Vec<SlotRow>,
 }
-/// One program on the rail: its label, group, unread badge, face and the places inside it.
+/// One program on the rail: its unread badge, its face, the places inside it, its label in the reader's language with its
+/// English name beside it where that is another (`also`), and the group its manifest names, by that one name in every
+/// language, with the group as the reader reads it (`group_said`), the same on every row of it, where one of their
+/// manifests says it so.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -3763,14 +3775,22 @@ pub struct SlotRow {
     #[serde(default)]
     #[borsh(skip)]
     pub places: Vec<SlotPlace>,
+    #[serde(default)]
+    #[borsh(skip)]
+    pub group_said: Option<String>,
+    #[serde(default)]
+    #[borsh(skip)]
+    pub also: String,
 }
 /// A place inside a program's view, as its manifest names it: the route a link opens it by, below the
-/// program's own, its icon and its name.
+/// program's own, its icon, its name in the reader's language, and its English one where that is another.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SlotPlace {
     pub route: String,
     pub icon: String,
     pub name: String,
+    #[serde(default)]
+    pub also: String,
 }
 /// What a program's tile is drawn with, as its view's manifest last said on this network: an icon
 /// the app bundles, empty where it names none, and a tint.

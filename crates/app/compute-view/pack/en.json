@@ -10,7 +10,6 @@
     "close_run_id": "Close run {id}",
     "command": "Command",
     "command_in_text": "command",
-    "compute": "Compute",
     "connects_to": "Connects to",
     "ended": "Ended",
     "ended_in_text": "ended",
@@ -59,5 +58,10 @@
     "who_asked": "Who asked",
     "word_asked_by_who_run": "{word}, asked by {who}, {run}, {since}"
   },
-  "no_network_may_word": {}
+  "no_network_may_word": {},
+  "the_manifest_says": {
+    "compute": "Compute",
+    "monitor": "Monitor",
+    "what_it_is": "Each node's offer of confined runs, the runs each node runs now and the runs no node claimed yet, with what each runs and who asked."
+  }
 }

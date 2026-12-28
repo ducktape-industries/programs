@@ -25,10 +25,17 @@ const KOREAN: Written<'static> = Written {
 pub(crate) const OURS: Pack = Pack {
     of: "letters-view",
     languages: &[("en", ENGLISH), ("ko", KOREAN)],
+    manifest: &[],
+};
+/// What the manifest of a view of [`OURS`] shows.
+pub(crate) const IN_THE_MANIFEST: Pack = Pack {
+    of: "letters-view/manifest",
+    ..OURS
 };
 const KIT: Pack = Pack {
     of: "kit",
     languages: &[("en", ENGLISH), ("ko", KOREAN)],
+    manifest: &[],
 };
 pub(crate) const SEND: Line = line(&OURS, "send", &["Send", "보내기"], true);
 const SIGN: Line = line(&OURS, "sign", &["Sign", "서명"], false);
@@ -43,7 +50,7 @@ const LEFT: Line = line(
 );
 const CLOSE: Line = line(&KIT, "close", &["Close", "닫기"], true);
 
-const fn line(
+pub(crate) const fn line(
     pack: &'static Pack,
     name: &'static str,
     lines: &'static [&'static str],

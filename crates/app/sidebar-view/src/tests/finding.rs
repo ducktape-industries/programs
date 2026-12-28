@@ -142,6 +142,7 @@ fn looking_at(held: Held) -> TestAppContext {
         route: "invites".into(),
         icon: "icons/user-plus.svg".into(),
         name: "Invites".into(),
+        also: String::new(),
     }];
     let guild = [("guild/notes", "Notes"), ("guild/rooms", "Rooms")];
     rail.rows.extend(guild.map(|(program, label)| SlotRow {
@@ -279,6 +280,36 @@ fn the_apps_own_pages_and_a_place_in_an_app_are_found_with_the_rest() {
     tap(&mut cx, "sidebar-find");
     types(&mut cx, "invite");
     assert_eq!(rows_in(&cx, "found-names"), [row("forge", "invites")]);
+}
+
+#[test]
+fn an_app_and_a_place_in_it_are_found_by_the_name_drawn_and_by_the_english_one() {
+    let mut cx = looking();
+    let forge = SlotRow {
+        program: "forge".into(),
+        label: "저장소".into(),
+        also: "Forge".into(),
+        places: vec![SlotPlace {
+            route: "invites".into(),
+            icon: "icons/user-plus.svg".into(),
+            name: "초대".into(),
+            also: "Invites".into(),
+        }],
+        ..SlotRow::default()
+    };
+    let rail = SlotRail { rows: vec![forge] };
+    cx.host().stream::<WatchSlotRail>().send(rail);
+    cx.run_until_parked();
+    let (app, place) = ("found-app-forge".to_owned(), row("forge", "invites"));
+    for (text, found) in [
+        ("저장", &app),
+        ("forge", &app),
+        ("초대", &place),
+        ("invite", &place),
+    ] {
+        types(&mut cx, text);
+        assert_eq!(rows_in(&cx, "found-names"), [found.as_str()], "{text}");
+    }
 }
 
 #[test]

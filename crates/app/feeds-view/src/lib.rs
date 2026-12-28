@@ -135,9 +135,8 @@ pub struct Feeds {
 }
 
 impl View for Feeds {
-    const NAME: &'static str = "Feeds";
-    const DESCRIPTION: &'static str = "The calendars, lists and services outside this network that are followed from here: what is new \
-         at each, which rooms hear of it, and a way to follow another by its address.";
+    const NAME: &'static str = crate::sentences::feeds.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/rss.svg";
     const CAPABILITIES: &'static [Capability] = &[

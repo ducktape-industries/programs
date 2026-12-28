@@ -63,6 +63,14 @@ impl Slot {
         shelves
     }
 
+    pub(crate) fn shelf_said<'a>(&'a self, name: &'a str) -> &'a str {
+        let mut held = self
+            .offered()
+            .filter(|row| row.group.as_deref() == Some(name));
+        let said = held.next().and_then(|row| row.group_said.as_deref());
+        said.unwrap_or(name)
+    }
+
     pub(crate) fn by_level(&self, program: &str) -> Option<bool> {
         match (
             self.folder_listed.contains(program),

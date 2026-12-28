@@ -2,5 +2,13 @@
   "network_logo": [
     "Network logo",
     "네트워크 로고"
+  ],
+  "network_profile": [
+    "Network profile",
+    "네트워크 프로필"
+  ],
+  "what_it_is": [
+    "See this network’s logo. Owners can change or remove it.",
+    "이 네트워크의 로고를 봅니다. 소유자는 로고를 바꾸거나 지울 수 있습니다."
   ]
 }

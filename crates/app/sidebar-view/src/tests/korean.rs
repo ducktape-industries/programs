@@ -2,8 +2,9 @@
 //! beside what people and programs named, and it is English again once its reader is.
 use super::finding::{looking, types};
 use super::groups::three_put_together_and_two_opened_after;
-use super::phone::{phone, turned_to};
+use super::phone::{phone, tap, turned_to};
 use super::*;
+use view::methods::{Creatable, Creatables, SlotCreate, WatchSlotCreatables};
 
 const GIVEN: [&str; 12] = [
     "Linked networks",
@@ -80,6 +81,73 @@ fn each_place_of_the_phone_is_korean_with_nothing_on_desk_too() {
         turned_to(&mut cx, place.route);
         is_korean(&cx);
     }
+}
+
+fn told_in_korean(cx: &mut TestAppContext) {
+    let in_monitor = |program: &str, label: &str| SlotRow {
+        program: program.into(),
+        label: label.into(),
+        group: Some("Monitor".into()),
+        group_said: Some("모니터링".into()),
+        ..SlotRow::default()
+    };
+    cx.host().stream::<WatchSlotRail>().send(SlotRail {
+        rows: vec![
+            in_monitor("explorer", "탐색기"),
+            in_monitor("compute", "컴퓨팅"),
+        ],
+    });
+    cx.host().stream::<WatchSlotCreatables>().send(Creatables {
+        rows: vec![Creatable {
+            program: "chat".into(),
+            label: "Chat".into(),
+            said: Some("채팅".into()),
+        }],
+    });
+    read_in(cx, "ko-KR");
+}
+
+#[test]
+fn what_a_view_makes_is_offered_in_korean_and_asked_for_by_its_english() {
+    let Workspace { mut cx, .. } = three_put_together_and_two_opened_after();
+    told_in_korean(&mut cx);
+    cx.host()
+        .refuse::<SlotCreate>("unavailable", "그런 화면이 없습니다.");
+    cx.simulate_click("sidebar-new");
+    cx.run_until_parked();
+    cx.simulate_bounds("sidebar-menu-anchor", (160., 0.), (24., 24.));
+    cx.run_until_parked();
+    assert!(cx.has_text("새 채팅"), "{:?}", cx.texts());
+    is_korean(&cx);
+    cx.simulate_click("sidebar-menu/new-chat");
+    cx.run_until_parked();
+    let asked = cx.host().requests::<SlotCreate>();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].label, "Chat");
+    let refused = |text: &String| text.starts_with("새 채팅 열기 실패");
+    assert!(cx.texts().iter().any(refused), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_group_is_read_in_korean_and_folds_by_its_english() {
+    let Workspace { mut cx, .. } = three_put_together_and_two_opened_after();
+    told_in_korean(&mut cx);
+    cx.simulate_click("mode-resources");
+    cx.run_until_parked();
+    cx.simulate_click("shelf-Monitor");
+    cx.run_until_parked();
+    for said in ["모니터링", "탐색기", "컴퓨팅"] {
+        assert!(cx.has_text(said), "{said}: {:?}", cx.texts());
+    }
+    is_korean(&cx);
+
+    let Workspace { mut cx, .. } = phone();
+    told_in_korean(&mut cx);
+    turned_to(&mut cx, "resources");
+    assert!(cx.has_text("모니터링"), "{:?}", cx.texts());
+    tap(&mut cx, "shelf-Monitor");
+    assert!(cx.has_text("컴퓨팅"), "{:?}", cx.texts());
+    is_korean(&cx);
 }
 
 #[test]

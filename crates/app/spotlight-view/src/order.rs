@@ -104,6 +104,7 @@ fn best_first(typed: &str, listed: &[Named<'_>]) -> Vec<u64> {
                 true => Fit::of_the_apps_own(&folded, &row.title, &row.meta),
                 false => Fit::of(&folded, &row.title, &row.meta),
             };
+            let fit = fit.max(Fit::of(&folded, &row.also, ""));
             let rank = (
                 Reverse(row.app & named.in_front),
                 Reverse(fit),

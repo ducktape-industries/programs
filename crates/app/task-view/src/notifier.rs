@@ -27,7 +27,7 @@ pub struct TaskTitles {
 }
 
 impl Notifier for TaskTitles {
-    const NAME: &'static str = "Tasks";
+    const NAME: &'static str = crate::sentences::tasks.english();
     const CAPABILITIES: &'static [Capability] =
         &[Capability::Program, Capability::Host, Capability::Notify];
 

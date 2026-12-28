@@ -23,8 +23,8 @@ use view::accounts::Accounts;
 use view::prelude::*;
 
 impl View for Settings {
-    const NAME: &'static str = "Account";
-    const DESCRIPTION: &'static str = "Your account, its keys, whom it blocks, what rings you, the agents it manages, your policies, and invites.";
+    const NAME: &'static str = crate::sentences::account.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/circle-user.svg";
     const TINT: Tint = Tint::Pink;

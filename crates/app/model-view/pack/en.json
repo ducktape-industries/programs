@@ -49,7 +49,6 @@
     "model_answered_no_sign_ins": "Model answered no sign-in's number.",
     "model_offers_no_way_to": "Model offers no way to add an account.",
     "model_stops_asking_this_account": "Model stops asking this account.",
-    "models": "Models",
     "more_actions_told": "More actions, {told}",
     "move_down": "Move down",
     "move_up": "Move up",
@@ -126,5 +125,10 @@
     "remove_told": "Remove {told}?",
     "show_email": "Show email",
     "show_email_told": "Show email, {told}"
+  },
+  "the_manifest_says": {
+    "models": "Models",
+    "monitor": "Monitor",
+    "what_it_is": "The model accounts agents are served with: each one's limits, usage and order."
   }
 }

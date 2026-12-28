@@ -144,12 +144,12 @@ pub struct Software {
 }
 
 impl View for Software {
-    const NAME: &'static str = "Software";
-    const DESCRIPTION: &'static str = "What this network runs, the node and its apps, beside the newest version of each: starting the vote that updates them, adding an app, taking a change back before it lands, and undoing the last one.";
+    const NAME: &'static str = crate::sentences::software.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/package.svg";
     const TINT: Tint = Tint::Green;
-    const GROUP: &'static str = "Monitor";
+    const GROUP: &'static str = crate::sentences::monitor.english();
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,

@@ -646,7 +646,8 @@ shows as one line at the top:
 
   Under them stand the other apps by name, in as many columns as the width holds whole names in, read down, then
   each group the rail names (a view's `GROUP`), as one line that says what it holds and unfolds in place, kept on
-  this device (`shape/node/`). A group whose every app is on top is not shown. Icons are grey: colour stands only
+  this device (`shape/node/`). A group is drawn as the reader reads it (`group_said`) and known by its one English
+  name. A group whose every app is on top is not shown. Icons are grey: colour stands only
   where it says something. How much is new in an app stands beside its name, and a folded group that holds
   such an app wears a dot.
 
@@ -801,9 +802,10 @@ app's dock.
   finds anything by its name. Until something is typed it holds every app, whatever group it is in and
   whatever stands on top. Then one list has the apps, the places inside them (`View::PLACES`), the app's
   own pages (`host.pages`) and what the network's programs hold, found as the notifier finds it for a
-  computer's Search, the best fit first, a page of the app's own fitting by any word of its name or of what
-  else it is called (`Fit::of_the_apps_own`); what says the text follows by program. Back or opening what was
-  found leaves it.
+  computer's Search, the best fit first, an app and a place fitting by their English name too whatever
+  language they are drawn in (`SlotRow.also`), and a page of the app's own by any word of its name or of
+  what else it is called (`Fit::of_the_apps_own`); what says the text follows by program. Back or opening
+  what was found leaves it.
 - A place pulled down from its start by a finger opens that same page (`phone/pull.rs`). The page goes after
   the finger and the field comes out over the place's name; once it stands whole the phone taps, the field is
   lit, and letting go opens it as the field of that page. Short of that the place goes back. A program's list

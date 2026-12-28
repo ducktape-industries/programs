@@ -114,7 +114,7 @@ impl Render for Now {
             .text_color(theme.foreground);
         match ladder.touch {
             true => {
-                let page = design::page("now-page", Self::NAME, Nav::Child, &ladder, &theme);
+                let page = design::page("now-page", say!(now), Nav::Child, &ladder, &theme);
                 screen.child(page.child(body))
             }
             false => screen.flex().flex_col().child(body),

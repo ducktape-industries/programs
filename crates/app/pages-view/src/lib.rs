@@ -290,13 +290,13 @@ impl Default for Pages {
 }
 
 impl View for Pages {
-    const NAME: &'static str = "Pages";
+    const NAME: &'static str = crate::sentences::pages.english();
     const ORDER: Option<u32> = Some(4);
-    const DESCRIPTION: &'static str = "The network's pages, edited together block by block, with their history, versions and comments.";
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/file-text.svg";
     const TINT: Tint = Tint::Amber;
-    const CREATES: &'static [&'static str] = &["Page"];
+    const CREATES: &'static [&'static str] = &[crate::sentences::page.english()];
     const SHORTCUTS: &'static [view::Shortcut] = keys::SHORTCUTS;
     const TAKES: &'static [&'static str] = &["ducktape-industries/pages/page"];
     const CAPABILITIES: &'static [Capability] = &[

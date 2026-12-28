@@ -105,7 +105,7 @@
   ],
   "files_on_this_network_is": [
     "Files on this network is missing or too old to share it with your other devices. Get the newest one in Software.",
-    "이 네트워크에 Files가 없거나 버전이 낮아 다른 기기와 동기화할 수 없습니다. Software에서 최신 버전을 받으세요."
+    "이 네트워크에 ‘파일’이 없거나 버전이 낮아 다른 기기와 동기화할 수 없습니다. ‘소프트웨어’에서 최신 버전을 받으세요."
   ],
   "find_agent": [
     "Find an agent",
@@ -129,7 +129,7 @@
   ],
   "fold_now": [
     "Fold Now",
-    "지금 하는 일 접기"
+    "활동 현황 접기"
   ],
   "folder": [
     "Folder",
@@ -231,9 +231,9 @@
     "New {label, lower}",
     "새 {label}"
   ],
-  "new_made_didnt_open_why": [
-    "New {made} didn’t open: {why}",
-    "새 {made} 열기 실패: {why}"
+  "new_label_didnt_open_why": [
+    "New {label, lower} didn’t open: {why}",
+    "새 {label} 열기 실패: {why}"
   ],
   "new_personal_workspace": [
     "New Personal Workspace",
@@ -269,7 +269,7 @@
   ],
   "now": [
     "Now",
-    "지금"
+    "활동 현황"
   ],
   "only_you_can_read_what": [
     "Only you can read what is here",
@@ -313,7 +313,7 @@
   ],
   "reading_now": [
     "Reading Now…",
-    "지금 하는 일을 불러오는 중…"
+    "활동 현황을 불러오는 중…"
   ],
   "reason_why": [
     "The reason: {why}",
@@ -345,7 +345,7 @@
   ],
   "resources": [
     "Resources",
-    "리소스"
+    "앱"
   ],
   "searching": [
     "Searching",
@@ -514,6 +514,10 @@
   "what_is_new_shows_here": [
     "What is new shows here until you read it.",
     "새 항목은 읽을 때까지 여기에 표시됩니다."
+  ],
+  "what_it_is": [
+    "What you opened and what was pushed to you.",
+    "열어 봤거나 알림을 받은 항목을 모아 보여 줍니다."
   ],
   "what_this_network_says_of": [
     "What this network says of where reports go names no conversation on it.",

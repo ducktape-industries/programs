@@ -118,16 +118,16 @@ pub struct Operations {
 }
 
 impl View for Operations {
-    const NAME: &'static str = "Operations";
-    const DESCRIPTION: &'static str = "The votes that are open on this network, what each would change and who agreed, and the settings that have one value for the whole of it.";
+    const NAME: &'static str = crate::sentences::operations.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/vote.svg";
     const TINT: Tint = Tint::Blue;
-    const GROUP: &'static str = "Monitor";
+    const GROUP: &'static str = crate::sentences::monitor.english();
     const PLACES: &'static [view::Place] = &[view::Place {
         route: SETTINGS_ROUTE,
         icon: "icons/settings.svg",
-        name: "Network settings",
+        name: crate::sentences::network_settings.english(),
     }];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,

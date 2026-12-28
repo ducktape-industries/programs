@@ -8,5 +8,9 @@
     "no_agents_yet": "No agents yet",
     "reading": "Reading"
   },
-  "no_network_may_word": {}
+  "no_network_may_word": {},
+  "the_manifest_says": {
+    "agents": "Agents",
+    "what_it_is": "The agents your account manages."
+  }
 }

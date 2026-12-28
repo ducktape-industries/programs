@@ -236,7 +236,7 @@ impl Render for Sketches {
                 .into_any_element();
         }
         let board = self.editor.head.as_ref().map(|head| title(&head.board));
-        let name = board.unwrap_or_else(|| Self::NAME.to_owned());
+        let name = board.unwrap_or_else(|| say!(sketch).to_owned());
         let back = cx.listener(|v: &mut Sketches, _: &ClickEvent, _, cx| v.leave_board(cx));
         let rename = self.editable().then(|| {
             let start = cx.listener(|v: &mut Sketches, pressed: &ClickEvent, w, cx| {
@@ -272,7 +272,10 @@ impl Sketches {
             pick: ink(&t, Color::Blue),
             is_drawing: self.editor.hand.gesture.is_some(),
         };
-        let root = div().id("sketch").role(Role::Group).aria_label(Self::NAME);
+        let root = div()
+            .id("sketch")
+            .role(Role::Group)
+            .aria_label(say!(sketch));
         let root = self
             .keys_owed
             .ends_at_an_act(root, |v| &mut v.keys_owed, cx)

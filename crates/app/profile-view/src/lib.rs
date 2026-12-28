@@ -24,8 +24,8 @@ pub struct Editor {
 }
 
 impl View for Editor {
-    const NAME: &'static str = "Network profile";
-    const DESCRIPTION: &'static str = "See this network’s logo. Owners can change or remove it.";
+    const NAME: &'static str = crate::sentences::network_profile.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const DOORLESS: bool = true;
     const CAPABILITIES: &'static [Capability] = &[

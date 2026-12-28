@@ -28,7 +28,7 @@ pub struct PagesLists {
 }
 
 impl Notifier for PagesLists {
-    const NAME: &'static str = "Pages";
+    const NAME: &'static str = crate::sentences::pages.english();
     const CAPABILITIES: &'static [Capability] =
         &[Capability::Program, Capability::Host, Capability::Notify];
 

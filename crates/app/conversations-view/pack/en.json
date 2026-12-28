@@ -411,5 +411,9 @@
     "stop": "Stop",
     "stop_and_keep_it": "Stop and keep it",
     "you_run_network_so_this": "You run {network}, so this takes {name}’s message down for everyone. Its place in the room stays."
+  },
+  "the_manifest_says": {
+    "conversations": "Conversations",
+    "what_it_is": "One conversation of a page, a block, a change or a room: its messages, threads and composer."
   }
 }

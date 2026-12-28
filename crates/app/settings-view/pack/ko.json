@@ -847,6 +847,10 @@
     "What each new item of yours links to. A row left on Inherit takes the wider one's.",
     "내 새 항목마다 연결되는 정책입니다. ‘물려받기’로 둔 줄은 더 넓은 범위의 것을 따릅니다."
   ],
+  "what_it_is": [
+    "Your account, its keys, whom it blocks, what rings you, the agents it manages, your policies, and invites.",
+    "내 계정과 키, 차단한 계정, 소리로 받을 알림, 내가 관리하는 에이전트, 정책과 초대."
+  ],
   "what_rings_your_phone_and": [
     "What rings your phone and raises a banner on your computers. The rest waits for you in the app.",
     "휴대폰을 울리고 컴퓨터에 배너를 띄울 것을 고릅니다. 나머지는 앱에서 기다립니다."

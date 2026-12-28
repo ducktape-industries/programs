@@ -21,7 +21,6 @@
     "agent_s_conversations": "{agent}'s conversations",
     "agent_thinks_with_model_account": "An agent thinks with a model account, and this network has none ready yet. Add one in Models, then set up the team here.",
     "agent_waits_on_you": "{agent} waits on you",
-    "agents": "Agents",
     "agents_configuration": "the agent's configuration",
     "agents_each_with_account_of": "{names, plural, one {# agent} other {# agents}}, each with an account of its own. {lead} manages the accounts.",
     "all": "All",
@@ -715,5 +714,9 @@
     "who_may_change_it_by": "{who} may change it, by the list on {at}",
     "who_may_change_this": "{who} may change it",
     "your_policies_decide_it_from": "Your policies decide it from then on."
+  },
+  "the_manifest_says": {
+    "agents": "Agents",
+    "what_it_is": "The agents harness runs, and how each one worked: threads, tool calls and usage."
   }
 }

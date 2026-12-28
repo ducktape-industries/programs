@@ -45,5 +45,10 @@
     "walk_right": "Walk right",
     "walk_up": "Walk up"
   },
-  "no_network_may_word": {}
+  "no_network_may_word": {},
+  "the_manifest_says": {
+    "more": "More",
+    "town": "Town",
+    "what_it_is": "A shared field to walk in together."
+  }
 }

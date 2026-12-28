@@ -41,7 +41,6 @@
     "reading_more_secrets": "Reading more secrets",
     "search_people_and_agents": "Search people and agents",
     "secret_belongs_to_account_that": "A secret belongs to the account that makes it.",
-    "secrets": "Secrets",
     "shared_with_you": "Shared with you",
     "sign_in_to_keep_secrets": "Sign in to keep secrets",
     "this_ask_is_answered_or": "This ask is answered or gone",
@@ -99,5 +98,9 @@
     "who_can_open_it": "Who can open it",
     "who_can_open_it_only": "From now on {who} can open it only if {policy} lets them. If {who} opened it before, {who} may still have the value. To end that, change it where it is used, then put the new value here.",
     "who_cant_open_it": "From now on {who} can't open it. If {who} opened it before, {who} may still have the value. To end that, change it where it is used, then put the new value here."
+  },
+  "the_manifest_says": {
+    "secrets": "Secrets",
+    "what_it_is": "Your secrets and those shared with you: put a value in the vault, pick who else can open it, get it on a device of yours, and answer who asks."
   }
 }

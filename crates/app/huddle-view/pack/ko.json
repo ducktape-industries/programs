@@ -427,6 +427,10 @@
     "· mirrored",
     "· 좌우 반전"
   ],
+  "more": [
+    "More",
+    "기타"
+  ],
   "muted": [
     "Muted",
     "음소거됨"
@@ -814,6 +818,10 @@
   "wear_headphones_through_speakers_your": [
     "Wear headphones: through speakers your voice loops back into the microphone and howls.",
     "헤드폰을 쓰세요. 스피커로 들으면 내 목소리가 다시 마이크로 들어가 울립니다."
+  ],
+  "what_it_is": [
+    "Check your camera and microphone, then call people.",
+    "카메라와 마이크를 확인하고 사람들에게 전화를 거세요."
   ],
   "you": [
     "You",

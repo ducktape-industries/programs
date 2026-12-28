@@ -177,7 +177,6 @@
     "forbids_force_pushes": "This repository forbids force pushes.",
     "forbids_force_pushes_and_ref_deletions": "This repository forbids force pushes and ref deletions.",
     "forbids_ref_deletions": "This repository forbids ref deletions.",
-    "forge": "Forge",
     "forge_answered_another_listing": "forge answered another listing",
     "forge_answered_no_page": "forge answered no page",
     "forge_answered_tree_read_with": "forge answered a tree read with something else",
@@ -495,5 +494,9 @@
     "start_checks": "Start checks",
     "turn_on": "Turn on",
     "who_can_change_settings": "Who can change settings"
+  },
+  "the_manifest_says": {
+    "forge": "Forge",
+    "what_it_is": "Repositories, code, commits and the changes waiting on your judgment."
   }
 }

@@ -211,6 +211,10 @@
     "Models",
     "모델"
   ],
+  "monitor": [
+    "Monitor",
+    "모니터링"
+  ],
   "more_actions_told": [
     "More actions, {told}",
     "{told} 메뉴"
@@ -490,6 +494,10 @@
   "waiting_for_node_that_holds": [
     "Waiting for the node that holds this account to answer.",
     "이 계정을 맡은 노드의 답을 기다리는 중입니다."
+  ],
+  "what_it_is": [
+    "The model accounts agents are served with: each one's limits, usage and order.",
+    "에이전트가 쓰는 모델 계정: 계정마다 한도와 사용량, 순서."
   ],
   "your_node": [
     "Your node",

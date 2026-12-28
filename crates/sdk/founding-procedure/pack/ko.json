@@ -217,7 +217,7 @@
   ],
   "opens_without_agents": [
     "The network opens with its rooms and no agents. Add an AI in Models, then set up your team in Agents, whenever you like.",
-    "에이전트 없이 방과 문서만 열립니다. AI는 Models에서, 팀은 Agents에서 언제든 더합니다."
+    "에이전트 없이 방과 문서만 열립니다. AI는 ‘모델’에서, 팀은 ‘에이전트’에서 언제든 더합니다."
   ],
   "pack_names_no_team": [
     "The pack's onboarding names no team.",

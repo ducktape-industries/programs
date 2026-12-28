@@ -14,7 +14,7 @@ use subscriptions_contract::NOW;
 use view::Paged;
 use view::accounts::Accounts;
 use view::host::Page;
-use view::methods::{BlobManifest, ChainHeads, HostSession, HostShowing, HostTitle, Session};
+use view::methods::{BlobManifest, ChainHeads, HostSession, HostShowing, Session};
 use view::pictures::blob_get_id;
 use view::prelude::*;
 use working_view::AtWork;
@@ -71,8 +71,8 @@ pub struct Now {
 }
 
 impl View for Now {
-    const NAME: &'static str = "Now";
-    const DESCRIPTION: &'static str = "Who on this network works at this moment, on what and with which tool, and the last thing every other person and agent did, where and how long ago.";
+    const NAME: &'static str = crate::sentences::now.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/activity.svg";
     const TINT: Tint = Tint::Lime;
@@ -93,7 +93,7 @@ impl View for Now {
         cx.observe(&at_work, |view, _, cx| view.work_moved(cx))
             .detach();
         self.at_work = Some(at_work);
-        cx.host().notify::<HostTitle>(Self::NAME.to_owned());
+        cx.observe_self(|_, _, cx| cx.set_title(say!(now))).detach();
         cx.host().notify::<HostShowing>(NOW.to_owned());
         self.reads(cx);
         cx.follow::<HostSession>((), |view, session, cx| match session {

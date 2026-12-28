@@ -403,6 +403,10 @@
     "What came is not written as a mail.",
     "온 것이 메일 형식이 아닙니다."
   ],
+  "what_it_is": [
+    "Mail at the network's own addresses, such as support@example.org, read and answered by the people of each.",
+    "support@example.org처럼 이 네트워크에서 쓰는 이메일 주소마다 담당자가 메일을 읽고 답합니다."
+  ],
   "what_people_write_to_address": [
     "What people write to {address} comes here.",
     "{address, particle, 으로/로} 보낸 메일이 여기로 옵니다."

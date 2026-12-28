@@ -299,6 +299,10 @@
     "Memory in one run, in MB",
     "실행 한 번의 메모리(MB)"
   ],
+  "monitor": [
+    "Monitor",
+    "모니터링"
+  ],
   "most_computers_this_network_takes": [
     "The most computers this network takes in, validators among them. A computer that asks to join beyond that is turned away.",
     "검증인을 포함해 이 네트워크가 받아들이는 최대 컴퓨터 수입니다. 그보다 많아지면 새로 들어오려는 컴퓨터를 돌려보냅니다."
@@ -738,6 +742,10 @@
   "what_it_changes": [
     "What it changes",
     "바뀌는 것"
+  ],
+  "what_it_is": [
+    "The votes that are open on this network, what each would change and who agreed, and the settings that have one value for the whole of it.",
+    "진행 중인 투표에서 어떤 변경을 제안했고 누가 찬성했는지 확인합니다. 네트워크 전체에 공통으로 적용되는 설정도 볼 수 있습니다."
   ],
   "what_it_was_for": [
     "What it was for",

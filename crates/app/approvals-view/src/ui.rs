@@ -129,7 +129,7 @@ fn back(view: &Requests, docked: bool, cx: &Context<Requests>) -> Nav {
         view.show_lists(cx);
         view.gives_the_list_the_keys(window);
     });
-    Nav::landed(1, step, Requests::NAME, show)
+    Nav::landed(1, step, say!(approvals), show)
 }
 
 fn nothing_picked(view: &Requests, nav: Nav, ladder: &Ladder, theme: &Theme) -> Page {

@@ -181,10 +181,9 @@ impl Play {
 }
 
 impl View for Pulse {
-    const NAME: &'static str = "Pulse Arena";
-    const GROUP: &'static str = "More";
-    const DESCRIPTION: &'static str =
-        "Shoot the core, dash in and steal it. Race to ten solo or on the public court.";
+    const NAME: &'static str = crate::sentences::pulse_arena.english();
+    const GROUP: &'static str = crate::sentences::more.english();
+    const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
     const PACK: Option<&'static view::sentence::Pack> = Some(&crate::sentences::PACK);
     const ICON: &'static str = "icons/crosshair.svg";
     const TINT: Tint = Tint::Lime;

@@ -200,7 +200,6 @@
     "sent_does": "Sent: {does}",
     "settings": "Settings",
     "show": "Show",
-    "software": "Software",
     "starts_at": "starts {at}",
     "starts_starts": "Starts {starts}",
     "summary_added_new": "{summary}, added new",
@@ -349,5 +348,10 @@
     "whoever_approves_reads_this_left": "Whoever approves reads this. Left empty, each release speaks for itself.",
     "whoever_approves_vote_allows_this": "Part of an app runs on a node, one of the computers that hold this network. Whoever approves the vote allows this there too:",
     "why_it_cannot_be_undone": "Why it cannot be undone"
+  },
+  "the_manifest_says": {
+    "monitor": "Monitor",
+    "software": "Software",
+    "what_it_is": "What this network runs, the node and its apps, beside the newest version of each: starting the vote that updates them, adding an app, taking a change back before it lands, and undoing the last one."
   }
 }

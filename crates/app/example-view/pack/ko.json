@@ -3,6 +3,10 @@
     "Agent name",
     "에이전트 이름"
   ],
+  "agents": [
+    "Agents",
+    "에이전트"
+  ],
   "create": [
     "Create",
     "만들기"
@@ -26,5 +30,9 @@
   "reading": [
     "Reading",
     "불러오는 중"
+  ],
+  "what_it_is": [
+    "The agents your account manages.",
+    "내 계정이 관리하는 에이전트."
   ]
 }
