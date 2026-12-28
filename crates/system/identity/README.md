@@ -437,25 +437,44 @@ one whose picture came later): it renews an account issued here by the same rule
 copy's `Card.updated_at` stays the time it changed here. The copy is read-only: `SetName`,
 `SetProfile` and `SetAvatar` refuse a foreign account.
 
-`Crossing { number }` answers what an account is with its card: a person, an agent, a machine or a
+`Crossing { number }` answers what an account is with its card: a person, an agent, a computer or a
 resource with its standing, or a program's own account; for one of this network's own accounts it is the card
 crosspond gives linked networks, and for a foreign account the last card its network said, null
 before one came. `Being { number }` and `HomeCard { number }` answer the same in the shapes readers
-built before `Nature` know, where a machine reads as an agent, a resource as a program's own account
+built before `Nature` know, where a computer and a resource read as a program's own account
 and a nature this build has no name for as null; `HomeCard` is null for another network's account.
 
-## Accounts of listed nodes
+## Accounts of computers
+
+A computer signs with a key of its own, and an account that key alone acts as is that computer's: no
+person signs as it, no program runs it, and nobody gives it work or talks with it. Its `Category` is
+`Computer`, so a list of agents, a choice of who does something and whoever looks for a name leave it
+out, and screens about computers and about accounts show it as one.
+
+Identity says which accounts those are (`src/computers.rs`), and whoever makes one says nothing of it.
+Each account halo's own account manages is one. So is a program account with no script whose every
+key is a computer's of this network, as the validators role (`Membership`) or the halo role (`Node`)
+lists it: the account a founding makes for its first validator, or that a person makes to cast a
+validator's votes as its manager. It is judged again as a key joins or leaves it, as its script is
+set, and as halo tells that a node with a key on it is listed. One key that is no computer's makes it
+an agent again, since whoever holds that key acts as it. With no key and no script it stays what it
+was, and so it does while its computer is off the lists, so a computer that is taken out or changes
+its key is offered to nobody as an agent. A network whose accounts are older than the word tells them
+as it is upgraded, a page a run.
+
+A program built before the word reads the category as one it has no name for (`Category::Other`), so
+what asks for an `Agent` finds none in it either.
+
+### Accounts of listed nodes
 
 A node halo lists writes as an account of its own. When the node's owner claims it, halo, acting
 as itself, sends `NodeAccount { key, active: true }`: a key that never held an account (generation
 0) and is an Ed25519 key, the scheme node keys sign with, gets a program account that halo's own
-account manages, of the `Agent` category with no script, named `machine-` and the key's first 8 hex
+account manages, of the `Computer` category with no script, named `machine-` and the key's first 8 hex
 digits, holding the key labelled `halo node`. When the node leaves the list,
 halo sends `active: false` and the account stops acting, its key kept; a later `active: true` lets
-it act again. `Crossing` says such an account is a node's, since halo's account manages it, to linked
-networks and to whoever asks; every other reply says `Agent`, the one word their readers in use
-know. Only the program bound to the halo role, acting as itself, sends it. It changes
-nothing for a key on an account halo does not manage. A node that came by a computer's invite gets the
+it act again. Only the program bound to the halo role, acting as itself, sends it. For a key on an
+account halo does not manage it changes nothing but what that account is told as. A node that came by a computer's invite gets the
 same account from `NodeInvited` ("Invites"), named as the computer calls itself. It refuses to give an account, saying why,
 to a key that is no Ed25519 key or a key that held an account before, so a removed
 key or a revoked account stays gone; and the same state twice changes nothing, so a node account
@@ -513,12 +532,12 @@ network is found by what screens call it, its network's name and then its own (`
 crosspond's contract `called`), so by either. `LinksFound { text, page }`
 (the contract `store::found`) answers the same accounts, called so and without the programs' own, here
 or on a linked network, as links with what each one is beside it. Nobody speaks to a program's own
-account or to a resource's, so those are found only where `programs` asks for them. A program that
+account, a resource's or a computer's, so those are found only where `programs` asks for them. A program that
 must know whom a typed name means asks `Resolve` with a `Name`: the one account of this network that
 goes by it, or null where several do. The program accounts whose script calls a program are
 `RunBy { program, page }`, under any id the program had; a resource's account has no script and is not
-among them. A list of a network's people, of its agents, of its programs' accounts and their
-resources', or of the linked networks' users seen here pages through `Among { sort, page }`, and
+among them. A list of a network's people, of its agents, of its computers' accounts, of its programs'
+accounts and their resources', or of the linked networks' users seen here pages through `Among { sort, page }`, and
 `Count { sort }` says how many it holds. None of these reads an account it does not answer, so
 nothing walks `List` or `Profiles` to show a name, to count or to look one up: those two are for
 the reader that must have every account, such as a program that seats everyone, and for a list of

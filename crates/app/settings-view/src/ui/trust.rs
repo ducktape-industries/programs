@@ -231,23 +231,28 @@ pub(crate) fn over(
         let label = words::type_to_confirm(&account.name);
         let typed = Input::new("settings/delete/name", &deleting.typed, label.clone())
             .disabled(deleting.busy());
-        let ends = words::what_a_delete_takes(account.ends_with_it().len());
-        Dialog::new(
+        let ends = words::what_a_delete_takes(account.standing_agents().count());
+        let dialog = Dialog::new(
             "settings/delete/dialog",
             words::delete_whom(&account.name),
             ladder,
             theme,
         )
-        .says(ends, ladder, theme)
-        .says(say!(your_name_and_what_you), ladder, theme)
-        .holds(design::field(typed, ladder, theme).label(label))
-        .refused(
-            deleting.problem.as_ref(),
-            "settings/delete/refused",
-            ladder,
-            theme,
-        )
-        .verbs(keep, end)
+        .says(ends, ladder, theme);
+        let dialog = match account.computers.len() {
+            0 => dialog,
+            computers => dialog.says(say!(delete_takes_computers, computers), ladder, theme),
+        };
+        dialog
+            .says(say!(your_name_and_what_you), ladder, theme)
+            .holds(design::field(typed, ladder, theme).label(label))
+            .refused(
+                deleting.problem.as_ref(),
+                "settings/delete/refused",
+                ladder,
+                theme,
+            )
+            .verbs(keep, end)
     });
     let dismiss = cx.listener(|v: &mut Settings, _: &(), _, cx| v.keep_account(cx));
     trust_view::dialog_over(

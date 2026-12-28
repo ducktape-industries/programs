@@ -23,9 +23,6 @@ pub(crate) fn somebody_signs(
     }
     for signer in signers {
         ctx.require_account(*signer)?;
-        if let Some(nobody) = ctx.why_nobody_signs(*signer)? {
-            return Err(invalid(nobody));
-        }
         if let Some(seat) = computers_seat(ctx, *signer)? {
             let computer = named(ctx, &[*signer])?;
             let whom = match seat.voter {
@@ -36,6 +33,9 @@ pub(crate) fn somebody_signs(
                 "{computer} is a validator's computer and no person signs as it, so nobody would see \
                  this: {whom}. An op that only the validators' vote may send is asked as target vote"
             )));
+        }
+        if let Some(nobody) = ctx.why_nobody_signs(*signer)? {
+            return Err(invalid(nobody));
         }
     }
     Ok(())

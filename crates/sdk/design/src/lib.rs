@@ -806,16 +806,19 @@ mod tests {
             Some("Program · chat")
         );
         assert_eq!(badge(&Kind::User, named), None);
-        let of_a_resource = Kind::Program {
-            manager: 7,
-            category: Category::Resource,
-            standing: Standing::Active,
-            script: None,
-        };
-        assert_eq!(
-            badge(&of_a_resource, named).as_deref(),
-            Some("Resource · managed by #7")
-        );
+        for (category, says) in [
+            (Category::Resource, "Resource · managed by #7"),
+            (Category::Computer, "Computer · managed by #7"),
+        ] {
+            let no_agent = Kind::Program {
+                manager: 7,
+                category,
+                standing: Standing::Active,
+                script: None,
+            };
+            assert_eq!(badge(&no_agent, named).as_deref(), Some(says));
+            assert_eq!(runner_badge(&no_agent, named).as_deref(), Some(says));
+        }
         assert_eq!(note(&active), None);
         assert_eq!(note(&agent(Standing::Suspended)), Some("suspended"));
         assert_eq!(note(&agent(Standing::Revoked)), Some("revoked"));

@@ -292,7 +292,8 @@ impl Network {
 
     /// Agent `name`, made by `manager` through identity's `CreateAgent` on
     /// its first mention, holding a key of its own through `AddKey`: its
-    /// consent signed by that key, as a node's or a bot's is.
+    /// consent signed by that key, as a node's or a bot's is. Identity asks
+    /// halo whether the key is a computer's, so halo is seated first.
     pub fn agent(&self, manager: AccountNumber, name: &str) -> Result<AccountNumber, Error> {
         if let Some(number) = self.0.borrow().names.get(name) {
             return Ok(*number);

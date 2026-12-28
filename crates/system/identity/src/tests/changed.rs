@@ -179,3 +179,17 @@ fn a_crosspond_that_refuses_or_none_at_all_undoes_no_change() {
     let refused = Outcome::Rejected(invalid("crosspond refused it"));
     Identity::reply(&store.exec(root()), &id, &refused).unwrap();
 }
+
+#[test]
+fn an_account_that_comes_to_be_a_computers_is_brought_as_one() {
+    const SEAT: [u8; 32] = [0x41; 32];
+    let store = memory();
+    super::computers::has_computers(&store, &[SEAT], &[]);
+    alice(&store);
+    let made = Op::CreateAgent {
+        name: "validator".into(),
+    };
+    let seat = by(&store, ALICE, made);
+    by(&store, ALICE, agent_key(seat, &SEAT, 0));
+    assert_eq!(brought(&store), [seat]);
+}

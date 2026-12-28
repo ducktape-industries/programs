@@ -20,6 +20,7 @@
     "clear_status": "Clear status",
     "close": "Close",
     "close_filter": "Close filter",
+    "computer": "Computer",
     "count_of_devices": "{count, plural, one {# device} other {# devices}}",
     "custom_status": "Custom status",
     "device_index": "Device {index}",

@@ -3,6 +3,7 @@
     "account_number": "account {number}",
     "agent": "Agent",
     "agent_runs": "Agent · {runs}",
+    "computer": "Computer",
     "external": "external",
     "group_number": "group #{number}",
     "linked_network_link_link": "Linked network · link {link}",

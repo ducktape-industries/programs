@@ -41,6 +41,7 @@ fn kind(ctx: &QueryCtx, names: &Names, kind: &Kind) -> Value {
             let what = match category {
                 Category::Agent => "an agent",
                 Category::Resource => "of a resource,",
+                Category::Computer => "of a computer,",
                 Category::Other(_) => "of a kind this build does not know",
             };
             let standing = match standing {

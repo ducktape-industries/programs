@@ -8,7 +8,7 @@ use view::{Paged, Task};
 
 use crate::Settings;
 use crate::actions::ended;
-use crate::queries::{Account, Seat};
+use crate::queries::{Account, Agent, Seat};
 
 const BLOCKED: u64 = 20;
 
@@ -40,10 +40,12 @@ impl Account {
     }
 
     pub(crate) fn ends_with_it(&self) -> Vec<AccountNumber> {
-        (self.agents.iter())
-            .filter(|agent| agent.standing() != Standing::Revoked)
-            .map(|agent| agent.number)
-            .collect()
+        let agents = self.standing_agents().map(|agent| agent.number);
+        agents.chain(self.computers.iter().copied()).collect()
+    }
+
+    pub(crate) fn standing_agents(&self) -> impl Iterator<Item = &Agent> {
+        (self.agents.iter()).filter(|agent| agent.standing() != Standing::Revoked)
     }
 }
 

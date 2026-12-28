@@ -314,8 +314,8 @@ list of the ops a linked network may land here.
 other networks and repeats left out, as many as fit beside the packet in one relay frame
 (`cards_room`). Over a link whose letters don't carry a row under its own key, which the format it
 writes in says (`Letters::carries_rows`), the row is `cards/<link><seq>` (`cards_key`) instead, each
-card as an identity `HomeCard`, where a machine reads as an agent, the way those networks were always
-told. So the cards are there whenever
+card as an identity `HomeCard`, where a computer and a resource read as a program's own account, in
+the three kinds those networks know. So the cards are there whenever
 the other end turns out to read them, however late its relay learns that. `Query::Cards { to, seq }`
 answers either as home cards; the row goes with the packet's ack or a `Close`. The relay writes a
 packet with the row of its cards beside it, both proven under the same root, and leaves the cards

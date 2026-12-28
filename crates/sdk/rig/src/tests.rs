@@ -44,6 +44,7 @@ fn a_network_is_founded_with_the_boot_set_and_a_signed_in_person() {
 #[test]
 fn an_agent_holds_a_key_its_consent_put_there() {
     let net = Network::new();
+    net.seat::<halo::Halo>(halo::PROGRAM);
     let me = net.me();
     let vps = net.agent(me, "validator vps").unwrap();
     assert_eq!(

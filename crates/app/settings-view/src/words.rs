@@ -199,6 +199,10 @@ pub(crate) fn what(kind: &Kind) -> String {
             ..
         } => say!(resource).into(),
         Kind::Program {
+            category: Category::Computer,
+            ..
+        } => say!(computer).into(),
+        Kind::Program {
             category: Category::Other(_),
             ..
         } => say!(account).into(),

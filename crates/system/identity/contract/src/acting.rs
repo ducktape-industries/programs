@@ -47,6 +47,10 @@ pub fn nobody_signs_for(number: AccountNumber, kind: &Kind) -> Option<String> {
         } => {
             "it is a resource's, and only the program that keeps the resource acts as it".to_owned()
         }
+        Kind::Program {
+            category: Category::Computer,
+            ..
+        } => "it is a computer's, and only that computer acts as it".to_owned(),
         Kind::System(program) => format!("it is the program {program}'s own"),
         Kind::Foreign { .. } => "it is an account of another network".to_owned(),
     };

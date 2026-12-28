@@ -335,6 +335,37 @@ fn a_link_to_an_account_shows_that_member() {
 }
 
 #[test]
+fn a_computers_account_is_in_no_list_and_its_own_page_calls_it_a_computer() {
+    let validator = account(
+        35,
+        "validator",
+        identity::Control::Program {
+            script: None,
+            manager: 7,
+            category: identity::Category::Computer,
+            life: identity::Life::Active { keys: Vec::new() },
+        },
+    );
+    let (mut cx, _) = ready();
+    let known = knows([everyone(), vec![validator]].concat());
+    cx.host().handle::<Query<Identity>>(known);
+    cx.host().stand::<Identity>().moved();
+    cx.run_until_parked();
+    assert!(cx.find("members-row-9").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("members-row-35").is_none(), "{:?}", cx.texts());
+    cx.simulate_click("members-row-7");
+    cx.run_until_parked();
+    assert!(cx.find("members-manages-9").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("members-manages-35").is_none(), "{:?}", cx.texts());
+    cx.host()
+        .stream::<view::methods::HostRoute>()
+        .send("35".into());
+    cx.run_until_parked();
+    let said = "Computer · managed by";
+    assert!(cx.has_text(said), "{:?}", cx.texts());
+}
+
+#[test]
 fn choosing_a_person_shows_their_devices_the_agents_they_manage_and_their_activity() {
     let (mut cx, _) = ready();
     cx.simulate_click("members-row-7");

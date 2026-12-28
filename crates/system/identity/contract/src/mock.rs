@@ -69,7 +69,7 @@ fn acts(kind: &Kind, program_of: impl FnOnce(AccountNumber) -> Option<ProgramId>
         } => Acts::Program {
             calls: match category {
                 Category::Resource => program_of(*manager),
-                Category::Agent | Category::Other(_) => {
+                Category::Agent | Category::Computer | Category::Other(_) => {
                     script.as_ref().map(|script| script.calls.clone())
                 }
             },
@@ -139,6 +139,11 @@ fn crossing_of(
             standing,
             ..
         } => Nature::Resource { standing },
+        Kind::Program {
+            category: Category::Computer,
+            standing,
+            ..
+        } => Nature::Node { standing },
         Kind::Program { standing, .. } => Nature::Agent { standing },
         Kind::Foreign { .. } => *moderated.natures.get(&number)?,
     };
@@ -216,10 +221,8 @@ pub fn found(accounts: &[Face], query: &Query) -> Option<Reply> {
         Query::Named {
             starts, programs, ..
         } => {
-            let chosen = |face: &&Face| {
-                let program = Sort::of(&face.kind) == Sort::Program;
-                !face.revoked && (*programs || !program)
-            };
+            let chosen =
+                |face: &&Face| !face.revoked && (*programs || Sort::of(&face.kind).is_somebody());
             let chosen = accounts.iter().filter(chosen).cloned();
             let found = name::found(chosen, starts, |face| face.name.clone());
             Some(in_one_page(found.into_iter()))

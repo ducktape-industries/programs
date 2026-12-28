@@ -178,7 +178,7 @@ const LISTS: [&[u8]; 6] = [
     b"accounts-named",
 ];
 
-fn among(store: &MockHost, sort: Sort) -> Vec<u64> {
+pub(super) fn among(store: &MockHost, sort: Sort) -> Vec<u64> {
     let page = PageRequest::first(20);
     let Reply::Found(page) = query(store, Query::Among { sort, page }) else {
         panic!("Among answers a page of faces");
@@ -334,7 +334,7 @@ fn a_page_of_who_may_be_called_is_filled_past_the_programs_own_accounts() {
     }
 }
 
-fn links(store: &MockHost, text: &str) -> Vec<(String, String, String)> {
+pub(super) fn links(store: &MockHost, text: &str) -> Vec<(String, String, String)> {
     let mut links = Vec::new();
     let mut after = None;
     loop {

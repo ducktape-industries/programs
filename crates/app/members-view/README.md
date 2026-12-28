@@ -9,7 +9,8 @@ while a search has found nobody of the sort the chip shows, it reads its next pa
 itself, until it finds one or no account is left; from then on Show more reads the rest. A
 search that its program cuts short before that says more accounts are left, never that
 nobody matches. Only the account shown is read whole (`Get`), and a revoked one is in none
-of the lists.
+of the lists. Nor is a computer's, which Nodes and Explorer show: a search finds it beside the
+programs, and its page calls it a computer.
 
 The accounts listed stay while a search is read, and on a desk the page beside them stays
 while the next one chosen is: each is a `cx.until_read`. A page has what it opens with once

@@ -9,7 +9,7 @@
 #[macro_use(say)]
 extern crate view as _;
 
-use identity_contract::{Contract as Identity, Kind};
+use identity_contract::{Contract as Identity, Kind, Sort};
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
@@ -110,6 +110,7 @@ async fn managed_accounts_all_pages(host: Host, by: Option<u64>) -> Result<Vec<A
         .into_iter()
         .filter(|account| !account.revoked())
         .map(agent)
+        .filter(|agent| Sort::of(&agent.kind) == Sort::Agent)
         .collect())
 }
 

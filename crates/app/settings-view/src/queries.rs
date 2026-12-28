@@ -3,7 +3,7 @@
 //! what the programs said; they are worded only when drawn.
 use futures::future::try_join_all;
 use identity_contract::view::Removal;
-use identity_contract::{Kind, Ownership, Party, Reference, Script, Standing};
+use identity_contract::{Kind, Ownership, Party, Reference, Script, Sort, Standing};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use view::host::malformed;
@@ -39,6 +39,9 @@ pub struct Account {
     pub kind: Kind,
     pub keys: Vec<Key>,
     pub agents: Vec<Agent>,
+    /// the computers' accounts it manages, which are no agents of its
+    #[serde(default)]
+    pub computers: Vec<u64>,
     #[serde(with = "view::borsh_bytes")]
     pub avatar: Option<abi::BlobId>,
 }
@@ -141,7 +144,7 @@ pub(crate) async fn account(
         }));
     };
     let account = host.query(identity_contract::ask::Get { number });
-    let (account, agents) = futures::try_join!(account, agents(&host, number))?;
+    let (account, (agents, computers)) = futures::try_join!(account, managed(&host, number))?;
     let Some(account) = account else {
         return Ok(None);
     };
@@ -173,6 +176,7 @@ pub(crate) async fn account(
         avatar: account.card.avatar,
         keys,
         agents,
+        computers,
     })))
 }
 
@@ -196,15 +200,20 @@ async fn held_by(
     }))
 }
 
-/// Every agent `manager` manages.
-async fn agents(host: &Host, manager: u64) -> Result<Vec<Agent>, Error> {
-    let listed = host
+/// Every agent `manager` manages, and the accounts of the computers they manage.
+async fn managed(host: &Host, manager: u64) -> Result<(Vec<Agent>, Vec<u64>), Error> {
+    let managed = host
         .query_all(|page| identity_contract::ask::Managed { by: manager, page })
         .await?;
+    let standing = managed.into_iter().filter(|account| !account.revoked());
+    let is_a_computer =
+        |account: &identity_contract::Account| Sort::of(&account.kind()) == Sort::Computer;
+    let (computers, listed): (Vec<_>, Vec<_>) = standing.partition(is_a_computer);
+    let computers = computers.iter().map(|computer| computer.number).collect();
     let mut answers = whom_they_answer(host, listed.iter().map(|agent| agent.number)).await?;
     let mut names = view::renamed::Names::default();
     let mut agents = Vec::new();
-    for agent in listed.into_iter().filter(|agent| !agent.revoked()) {
+    for agent in listed {
         let kind @ Kind::Program { .. } = agent.kind() else {
             return Err(malformed(say!(
                 identity_lists_account_number_as,
@@ -230,7 +239,7 @@ async fn agents(host: &Host, manager: u64) -> Result<Vec<Agent>, Error> {
             on_harness,
         });
     }
-    Ok(agents)
+    Ok((agents, computers))
 }
 
 async fn whom_they_answer(

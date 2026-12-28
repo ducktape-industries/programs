@@ -6,7 +6,7 @@ use super::*;
 use crate::{ComputerInvite, JOIN};
 
 const HALO: &str = "halo";
-const NODE: [u8; 32] = [0x35; 32];
+pub(super) const NODE: [u8; 32] = [0x35; 32];
 const OTHER_NODE: [u8; 32] = [0x36; 32];
 const REMOVED: [u8; 32] = [0x37; 32];
 const READER: [u8; 32] = [0x38; 32];
@@ -29,6 +29,10 @@ fn told(store: &MockHost, halo: &Env, key: &[u8], active: bool) -> Option<u64> {
     };
     Identity::execute(&store.exec(halo.clone()), op).unwrap();
     abi::decode(&store.take_output()).unwrap()
+}
+
+pub(super) fn told_by_halo(store: &MockHost, key: &[u8], active: bool) -> Option<u64> {
+    told(store, &as_halo(store), key, active)
 }
 
 fn refused_an_account(store: &MockHost, halo: &Env, key: &[u8]) -> ::program::Error {
@@ -55,7 +59,7 @@ fn halo_gives_a_node_key_that_never_held_an_account_one_it_manages() {
     };
     let managed = Control::Program {
         manager,
-        category: Category::Agent,
+        category: Category::Computer,
         life: Life::Active { keys: vec![held] },
         script: None,
     };

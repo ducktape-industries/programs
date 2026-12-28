@@ -399,7 +399,7 @@ pub async fn named(
 /// Where a view keeps how many accounts there are.
 pub type CountsOf<V> = fn(&mut V) -> &mut Counts;
 
-/// How many people, agents and programs this network holds.
+/// How many accounts of each sort this network holds.
 #[derive(Default)]
 pub struct Counts {
     held: [Option<u64>; Sort::ALL.len()],

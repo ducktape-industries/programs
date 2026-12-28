@@ -11,6 +11,10 @@
     "Agent · {runs}",
     "에이전트 · {runs}"
   ],
+  "computer": [
+    "Computer",
+    "컴퓨터"
+  ],
   "external": [
     "external",
     "외부"

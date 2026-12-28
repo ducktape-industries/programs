@@ -34,4 +34,5 @@ view = { path = "../view" }
 view-wire = { path = "../view-wire" }
 
 [dev-dependencies]
+halo = { path = "../../system/halo" }
 serde = { workspace = true }

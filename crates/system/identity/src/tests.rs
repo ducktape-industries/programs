@@ -6,6 +6,7 @@ mod asking;
 mod blocks;
 mod changed;
 mod closed;
+mod computers;
 mod devices;
 mod finding;
 mod foreign;
@@ -91,6 +92,7 @@ fn memory() -> MockHost {
     host.borrow_mut().verifier = Some(Box::new(|_, key, namespace, message, signature| {
         signature == proof(namespace, message) && !key.is_empty()
     }));
+    computers::has_computers(&host, &[], &[]);
     host
 }
 

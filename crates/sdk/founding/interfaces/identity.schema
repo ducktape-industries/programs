@@ -462,6 +462,11 @@
               "Category__Resource"
             ],
             [
+              2,
+              "Computer",
+              "Category__Computer"
+            ],
+            [
               255,
               "Other",
               "Category__Other"
@@ -472,6 +477,14 @@
     ],
     [
       "Category__Agent",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Category__Computer",
       {
         "struct": {
           "fields": "empty"
@@ -6710,6 +6723,11 @@
               3,
               "Linked",
               "Sort__Linked"
+            ],
+            [
+              4,
+              "Computer",
+              "Sort__Computer"
             ]
           ]
         }
@@ -6717,6 +6735,14 @@
     ],
     [
       "Sort__Agent",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Sort__Computer",
       {
         "struct": {
           "fields": "empty"
@@ -7689,6 +7715,10 @@
               ],
               [
                 "log of removed keys let go",
+                "()"
+              ],
+              [
+                "computers told from agents",
                 "()"
               ]
             ]

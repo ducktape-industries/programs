@@ -62,7 +62,7 @@ two things they can sign: this one op, or an `AmendItem` that lets the writer in
 then on. Where the policy is one the item's owner made, it says too that `Amend` of it does so for
 every item it governs. An op on a policy, an item or a group that is another's ends with whom to ask
 the same way. An account number is not always someone who can sign: identity says what the account
-is, and where it is a program's own, a resource's or another network's, the refusal says that nobody
+is, and where it is a program's own, a resource's, a computer's or another network's, the refusal says that nobody
 signs for it (identity-contract's `nobody_signs_for`). `src/refusals.rs` words them all; whom to ask
 is worded once, by the contract's `signer::asked_to_sign`, for this program and for any other that
 refuses an op as someone else's to send: hand it the `Party` that may.

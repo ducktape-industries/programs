@@ -6,6 +6,7 @@ use valset::{Motion, Op};
 
 fn main() {
     rig::run(halo_contract::PROGRAM, |net| {
+        net.seat::<halo::Halo>(halo::PROGRAM);
         let me = net.me();
         net.claims_the_validator(me)?;
         net.submit(me, valset::PROGRAM, &Op::Vote(Motion::Door { open: true }))?;

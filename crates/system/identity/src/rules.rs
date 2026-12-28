@@ -351,7 +351,7 @@ fn fresh_named_card(ctx: &ExecCtx, name: String) -> Result<Card, Error> {
     })
 }
 
-fn save(ctx: &ExecCtx, account: Account) -> Result<(), Error> {
+pub(crate) fn save(ctx: &ExecCtx, account: Account) -> Result<(), Error> {
     let before = card_told(ctx, account.number)?;
     save_told_before(ctx, account, before)
 }
@@ -364,7 +364,7 @@ pub(crate) fn card_told(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<
 }
 
 fn card_of(ctx: &QueryCtx, account: &Account) -> Result<Option<Crossing>, Error> {
-    let Some(card) = account.crossing(halo_account(ctx)?) else {
+    let Some(card) = account.crossing() else {
         return Ok(None);
     };
     let keys = match account.kind() {
@@ -704,11 +704,10 @@ pub(crate) fn home_card(
     ctx: &QueryCtx,
     number: AccountNumber,
 ) -> Result<Option<crate::HomeCard>, Error> {
-    let halo = halo_account(ctx)?;
-    Ok(shown(ctx, number)?.and_then(|account| account.crossing(halo)?.home_card()))
+    Ok(shown(ctx, number)?.and_then(|account| account.crossing()?.home_card()))
 }
 
-fn halo_account(ctx: &QueryCtx) -> Result<Option<AccountNumber>, Error> {
+pub(crate) fn halo_account(ctx: &QueryCtx) -> Result<Option<AccountNumber>, Error> {
     match ctx.env().role(abi::role::HALO) {
         Ok(program) => OF_PROGRAM.get(ctx, program),
         Err(_) => Ok(None),
@@ -856,7 +855,7 @@ fn first_node_account(
         added_at: ctx.env().time,
     };
     let card = fresh_named_card(ctx, name)?;
-    keep_managed(ctx, number, card, halo, Category::Agent, vec![held])?;
+    keep_managed(ctx, number, card, halo, Category::Computer, vec![held])?;
     Ok(Some(number))
 }
 
@@ -872,6 +871,9 @@ fn node_account_standing(
     };
     let managed_by_halo = *manager == halo;
     if !managed_by_halo {
+        if active {
+            crate::computers::settled(ctx, account)?;
+        }
         return Ok(None);
     }
     match (life.clone(), active) {
@@ -1217,6 +1219,7 @@ pub(crate) fn add_key(
         added_at: env.time,
     });
     keys.sort_by(|a, b| a.key.cmp(&b.key));
+    crate::computers::settle(ctx, &mut account)?;
     save(ctx, account)
 }
 
@@ -1473,6 +1476,7 @@ pub(crate) fn remove_key(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) ->
     forget_removal_agreements(ctx, number, |removed, agreeing| {
         removed == key.as_slice() || agreeing == key.as_slice()
     })?;
+    crate::computers::settle(ctx, &mut account)?;
     save(ctx, account)
 }
 
@@ -1887,6 +1891,7 @@ pub(crate) fn set_script(
         )));
     }
     *current = script;
+    crate::computers::settle(ctx, &mut account)?;
     save(ctx, account)
 }
 

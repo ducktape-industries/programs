@@ -802,6 +802,11 @@
               "Category__Resource"
             ],
             [
+              2,
+              "Computer",
+              "Category__Computer"
+            ],
+            [
               255,
               "Other",
               "Category__Other"
@@ -812,6 +817,14 @@
     ],
     [
       "Category__Agent",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Category__Computer",
       {
         "struct": {
           "fields": "empty"

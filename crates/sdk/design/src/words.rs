@@ -21,6 +21,11 @@ pub fn badge(kind: &Kind, name_of: impl FnOnce(AccountNumber) -> Option<String>)
             ..
         } => Some(managed(say!(resource), name_of(*manager))),
         Kind::Program {
+            manager,
+            category: Category::Computer,
+            ..
+        } => Some(managed(say!(computer), name_of(*manager))),
+        Kind::Program {
             category: Category::Other(_),
             ..
         } => None,

@@ -262,8 +262,9 @@ by invite has its key on none, so nobody is asked, and a vote that needs it stan
 to everyone and gives a reader with an account the steps to take its votes on (`taking.rs`), whoever they
 are: what proves that the computer is theirs is what its own key signs there.
 
-1. Take on its votes makes an agent account the reader manages, named after the computer (identity
-   `CreateAgent`). One they made for it before is taken up again, so a page left halfway goes on.
+1. Take on its votes makes a program account the reader manages, named after the computer (identity
+   `CreateAgent`), which identity tells as a computer's once the key is on it. One they made for it
+   before is taken up again, so a page left halfway goes on.
 2. The page shows the command to run on that computer (`ducktape wallet consent --node-key --account N`)
    and a field for what it prints: the node's consent to come onto that account. Text around it and broken
    lines are read past. What another computer signed, or for another account, is told on the field and

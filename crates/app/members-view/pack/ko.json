@@ -79,6 +79,10 @@
     "Close filter",
     "필터 닫기"
   ],
+  "computer": [
+    "Computer",
+    "컴퓨터"
+  ],
   "count_of_devices": [
     "{count, plural, one {# device} other {# devices}}",
     "기기 {count}대"

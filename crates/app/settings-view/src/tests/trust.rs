@@ -147,6 +147,53 @@ fn an_account_is_deleted_with_its_agents_once_its_name_is_typed() {
 }
 
 #[test]
+fn a_computer_someone_manages_is_no_agent_of_theirs_and_ends_with_their_account() {
+    let mut cx = fixture("ready", false);
+    let validator = account(
+        35,
+        "validator",
+        identity::Control::Program {
+            script: None,
+            manager: 7,
+            category: identity::Category::Computer,
+            life: identity::Life::Active { keys: Vec::new() },
+        },
+    );
+    cx.host().handle::<Query<Identity>>(move |q| {
+        Ok(match q {
+            identity::Query::Get { number } => {
+                identity::Reply::Account(Some(maya(number, "Laptop key")))
+            }
+            identity::Query::Managed { .. } => {
+                identity::Reply::Accounts(page(vec![scout(), validator.clone()]))
+            }
+            q => known(&[(12, identity::Ownership::Owner)], q),
+        })
+    });
+    cx.host()
+        .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().stand::<Identity>().moved();
+    cx.run_until_parked();
+    cx.simulate_click("settings/delete/begin");
+    cx.run_until_parked();
+    let takes =
+        "The account of the computer you manage ends too, and with it the vote it may give you.";
+    assert!(cx.has_text(takes), "{:?}", cx.texts());
+    cx.simulate_input("settings/delete/name", "Maya");
+    cx.simulate_click("settings/delete/confirm");
+    cx.run_until_parked();
+    let sent = cx.host().requests::<Submit<Identity>>();
+    let [identity::Op::RevokeMany { accounts }] = sent.as_slice() else {
+        panic!("one op ends them all: {sent:?}");
+    };
+    assert_eq!(accounts, &[scout().number, 35, 7]);
+    cx.simulate_click("settings/nav/agents");
+    cx.run_until_parked();
+    assert!(cx.has_text("Scout"), "{:?}", cx.texts());
+    assert!(!cx.has_text("validator"), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_refused_deletion_says_why_and_can_be_let_go() {
     let mut cx = governed(vec![9], Vec::new(), true);
     cx.host()

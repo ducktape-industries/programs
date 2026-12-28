@@ -65,7 +65,7 @@ impl Kind {
             }),
             Self::System(_)
             | Self::Program {
-                category: Category::Resource,
+                category: Category::Resource | Category::Computer,
                 ..
             } => Some(Being::Program),
             Self::Program { .. } | Self::Foreign { .. } => None,
@@ -86,6 +86,8 @@ abi::words! {
         Agent = 0,
         /// It is a resource's: the program that keeps the resource acts as it.
         Resource = 1,
+        /// It is a computer's of this network, which acts as it with its own key.
+        Computer = 2,
     }
 }
 
@@ -134,7 +136,7 @@ pub enum Nature {
     Agent { standing: Standing },
     /// A program's own account.
     Program,
-    /// A node's account, with its standing.
+    /// A computer's account, with its standing.
     Node { standing: Standing },
     /// The account of a resource a program keeps, with its standing.
     Resource { standing: Standing },
@@ -187,8 +189,8 @@ impl From<Nature> for Being {
     fn from(nature: Nature) -> Being {
         match nature {
             Nature::Person => Being::Person,
-            Nature::Agent { standing } | Nature::Node { standing } => Being::Agent { standing },
-            Nature::Program | Nature::Resource { .. } => Being::Program,
+            Nature::Agent { standing } => Being::Agent { standing },
+            Nature::Program | Nature::Node { .. } | Nature::Resource { .. } => Being::Program,
         }
     }
 }
@@ -208,14 +210,22 @@ impl From<Being> for Nature {
 pub enum Sort {
     Person,
     Agent,
-    /// A program's own account, and a program account that is no agent.
+    /// A program's own account, and a program account that is neither an agent nor a computer's.
     Program,
     /// A linked network's user.
     Linked,
+    /// A computer's account.
+    Computer,
 }
 
 impl Sort {
-    pub const ALL: [Sort; 4] = [Sort::Person, Sort::Agent, Sort::Program, Sort::Linked];
+    pub const ALL: [Sort; 5] = [
+        Sort::Person,
+        Sort::Agent,
+        Sort::Program,
+        Sort::Linked,
+        Sort::Computer,
+    ];
 
     pub fn of(kind: &Kind) -> Sort {
         match kind {
@@ -224,14 +234,26 @@ impl Sort {
                 category: Category::Agent,
                 ..
             } => Sort::Agent,
+            Kind::Program {
+                category: Category::Computer,
+                ..
+            } => Sort::Computer,
             Kind::Program { .. } | Kind::System(_) => Sort::Program,
             Kind::Foreign { .. } => Sort::Linked,
         }
     }
+
+    /// Whether whoever looks for somebody by name may mean one of these.
+    pub fn is_somebody(self) -> bool {
+        match self {
+            Sort::Person | Sort::Agent | Sort::Linked => true,
+            Sort::Program | Sort::Computer => false,
+        }
+    }
 }
 
-/// [`Nature`] as readers built before it know it: these three kinds, with a machine told as an
-/// agent.
+/// [`Nature`] as readers built before it know it: these three kinds, with a computer and a resource
+/// told as programs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Being {
     /// A person holding their own keys.
@@ -659,37 +681,24 @@ impl Account {
         self.kind().being()
     }
 
-    pub fn nature(&self, halo: Option<AccountNumber>) -> Option<Nature> {
-        match &self.control {
-            Control::User { .. } => Some(Nature::Person),
-            Control::Program {
-                category: Category::Resource,
-                life,
-                ..
-            } => {
-                let standing = life.standing();
-                Some(Nature::Resource { standing })
-            }
-            Control::Program { manager, life, .. } if halo == Some(*manager) => {
-                let standing = life.standing();
-                Some(Nature::Node { standing })
-            }
-            Control::Program {
-                category: Category::Agent,
-                life,
-                ..
-            } => {
-                let standing = life.standing();
-                Some(Nature::Agent { standing })
-            }
-            Control::Program { .. } => None,
-            Control::System { .. } => Some(Nature::Program),
-            Control::Foreign { .. } => None,
+    pub fn nature(&self) -> Option<Nature> {
+        let (category, life) = match &self.control {
+            Control::User { .. } => return Some(Nature::Person),
+            Control::System { .. } => return Some(Nature::Program),
+            Control::Foreign { .. } => return None,
+            Control::Program { category, life, .. } => (category, life),
+        };
+        let standing = life.standing();
+        match category {
+            Category::Agent => Some(Nature::Agent { standing }),
+            Category::Resource => Some(Nature::Resource { standing }),
+            Category::Computer => Some(Nature::Node { standing }),
+            Category::Other(_) => None,
         }
     }
 
-    pub fn crossing(&self, halo: Option<AccountNumber>) -> Option<Crossing> {
-        let nature = self.nature(halo)?;
+    pub fn crossing(&self) -> Option<Crossing> {
+        let nature = self.nature()?;
         Some(Crossing {
             name: self.card.name.clone(),
             avatar: self.card.avatar,
@@ -761,7 +770,7 @@ pub enum Op {
     /// A user's account, holding the signing key.
     #[tool_op(ends = at_once, description = "Create a user's account for the signing key, which must hold no account yet; it becomes the account's first key. Refused on a network that answers its own accounts and computers alone (the validators role's QueryPolicy says Closed), where an account takes an invite: CreateInvited. Returns the new account's number.", returns = AccountNumber, example = examples::create)]
     Create { name: String, scheme: Scheme } = 1,
-    #[tool_op(ends = at_once, description = "Create a program account of the Agent category that you manage, with no key and no script yet: it answers nobody until SetScript names the program that runs it and the settings file that program reads. The guide of the program that runs agents has every step, up to the check that it runs (harness: network_schema with guide). Any account that acts may. Returns its number.", returns = AccountNumber, example = examples::create_agent)]
+    #[tool_op(ends = at_once, description = "Create a program account of the Agent category that you manage, with no key and no script yet: it answers nobody until SetScript names the program that runs it and the settings file that program reads. One that no program runs and whose every key is a computer's of this network, as the validators role or the halo role lists it, is told as that computer (Computer) for as long as that is so, and is offered nowhere as an agent. The guide of the program that runs agents has every step, up to the check that it runs (harness: network_schema with guide). Any account that acts may. Returns its number.", returns = AccountNumber, example = examples::create_agent)]
     CreateAgent { name: String },
     #[tool_op(ends = at_once, description = "Add the signing key to consent.account: a key already on it signs the consent (Admission under ducktape:identity:consent). Or a program account's manager signs and the new key consents to itself. Never a system account's or a revoked one's. For an account that manages itself or whose manager is revoked, a key already on it consents as for any account; otherwise only the validators' vote, as its manager. A key that is on the account already and sends this again changes nothing.", example = examples::add_key)]
     AddKey {
@@ -877,7 +886,7 @@ pub enum Op {
         epoch: u64,
         sealed: Vec<u8>,
     },
-    #[tool_op(ends = at_once, description = "The program bound to the halo role, acting as itself, alone, for a node it lists by key. active gives an Ed25519 key that never held an account a program account halo manages (Agent, no script, named machine- and the key's first 8 hex digits, the key labelled halo node), and lets the account halo manages for the key act again; not active stops it acting, its key kept. active refuses, saying why, a key that is no Ed25519 key, a key that held an account before and one whose account is revoked. A key on an account halo does not manage changes nothing, and so does the same state twice. Returns the account halo manages for the key, or null.", returns = Option<AccountNumber>, example = examples::node_account)]
+    #[tool_op(ends = at_once, description = "The program bound to the halo role, acting as itself, alone, for a node it lists by key. active gives an Ed25519 key that never held an account a program account halo manages (Computer, no script, named machine- and the key's first 8 hex digits, the key labelled halo node), and lets the account halo manages for the key act again; not active stops it acting, its key kept. active refuses, saying why, a key that is no Ed25519 key, a key that held an account before and one whose account is revoked. A key on an account halo does not manage changes nothing but what that account is told as (Computer, where only computers' keys act as it), and the same state twice changes nothing. Returns the account halo manages for the key, or null.", returns = Option<AccountNumber>, example = examples::node_account)]
     NodeAccount { key: Vec<u8>, active: bool },
     #[tool_op(ends = at_once, description = "Make an invite. The person who invites makes it, on their own device: in the app they press their own name, or on a phone the Settings tab, and choose Invite someone…, where Make invite makes a link and its QR code, which they send to whom they invite, and who opens it comes in. An agent tells them that and sends no op, since whoever holds the invite's secret can come in with it. key is the 32-byte Ed25519 public key of that secret, which the inviting device made and hands over with the node's access info. It stands under your account until CreateInvited or AddKeyInvited uses it up or you withdraw it; while it stands, a node's halo takes a device that proves that secret over the node's key and its own (node_seal::reach). Any account that acts may.", example = examples::invite)]
     Invite { key: Vec<u8> },
@@ -1116,7 +1125,7 @@ pub enum Query {
     #[tool_query(description = "Labels of identity links, sorted and deduplicated, a page at a time: an account link [account] reads as the account's name; null for an account that does not exist or a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::Being(Option<Being>))]
-    #[tool_query(description = "What an account is, in the three kinds it was first told in (Crossing tells a node's account apart, which reads as an agent here): a person, an agent with its standing, or a program's own account; for an account of a linked network, what its network's last card said, null before one came; null for no account.", example = examples::being)]
+    #[tool_query(description = "What an account is, in the three kinds it was first told in (Crossing tells a computer's account and a resource's apart, which read as a program's here): a person, an agent with its standing, or a program's own account; for an account of a linked network, what its network's last card said, null before one came; null for no account.", example = examples::being)]
     Being { number: AccountNumber },
     #[ask(Reply::HomeCard(Option<HomeCard>))]
     #[tool_query(description = "The card this network gives linked networks for one of its own accounts: its name, picture, when it changed and what it is; null for no account and for another network's.", example = examples::home_card)]
@@ -1218,7 +1227,7 @@ pub enum Query {
     #[tool_query(description = "The account a key was first on, for good: it stays that account's after the key leaves it, and whichever account the key joins later. Null for a key no account held, and for one that changed accounts before identity recorded this. What a permission given to a key belongs to.", example = examples::first_account_of)]
     FirstAccountOf { key: Vec<u8> },
     #[ask(Reply::Crossing(Option<Open<Crossing>>))]
-    #[tool_query(description = "What a network tells linked networks of an account, whichever network it belongs to: its name, picture, when it changed there and what it is (a person, an agent or a node's machine with its standing, or a program's own account), kept as that network's identity wrote it, so a kind added later than this network's code is carried and read as unknown; null for no account and for another network's before its first card.", example = examples::crossing)]
+    #[tool_query(description = "What a network tells linked networks of an account, whichever network it belongs to: its name, picture, when it changed there and what it is (a person, an agent, a computer or a resource with its standing, or a program's own account), kept as that network's identity wrote it, so a kind added later than this network's code is carried and read as unknown; null for no account and for another network's before its first card.", example = examples::crossing)]
     Crossing { number: AccountNumber },
     #[ask(Reply::Asking(Option<Open<Asking>>))]
     #[tool_query(description = "The request to join an account that stands at place: its number, the key that asks, the key's scheme, its device's hello, and how many answers it took of those it takes; null where none stands. A device whose request is at its place no more was let in, took it back, asked again or lost the place to a later request.", example = examples::asking)]
@@ -1256,10 +1265,10 @@ pub enum Query {
     #[tool_query(description = "For each account, in the order given, whether it acts, is suspended or is revoked, a user's as well as a program account's; null for no account.", example = examples::standings)]
     Standings { accounts: Vec<AccountNumber> },
     #[ask(Reply::Faces(Vec<Option<Open<Face>>>))]
-    #[tool_query(description = "What a screen shows of each account asked for, in the order asked, null where there is none: its number, name, picture, kind, whether it is revoked, what it is (a person, an agent, a program's own account; a linked network's account as that network's last card says it), for a program account that narrowed it, whom it answers, and the pictures it shows for what it is at, one for each look it was given (SetLook). A person or an agent that set no picture is shown with the one the network lends it (StandIns). No keys: Get has the whole record, which says whether the picture is its own.", example = examples::faces)]
+    #[tool_query(description = "What a screen shows of each account asked for, in the order asked, null where there is none: its number, name, picture, kind, whether it is revoked, what it is (a person, an agent, a program's own account, as which a computer's and a resource's read too: kind tells them apart; a linked network's account as that network's last card says it), for a program account that narrowed it, whom it answers, and the pictures it shows for what it is at, one for each look it was given (SetLook). A person or an agent that set no picture is shown with the one the network lends it (StandIns). No keys: Get has the whole record, which says whether the picture is its own.", example = examples::faces)]
     Faces { accounts: Vec<AccountNumber> },
     #[ask(Reply::Found(PageRows<Open<Face>>))]
-    #[tool_query(description = "The accounts whose name starts with starts, or has a word that does, whatever its case, by that word a page at a time, each as Faces shows it; every account by its name where starts is empty. In a script written without spaces a letter inside a word starts one too: 철수 finds 김철수. A linked network's accounts are among them, each called by its network's name and its own, harbor/mina, and found by either; programs' own accounts and their resources' only where programs is true, a revoked account never.", example = examples::named)]
+    #[tool_query(description = "The accounts whose name starts with starts, or has a word that does, whatever its case, by that word a page at a time, each as Faces shows it; every account by its name where starts is empty. In a script written without spaces a letter inside a word starts one too: 철수 finds 김철수. A linked network's accounts are among them, each called by its network's name and its own, harbor/mina, and found by either; the accounts of programs, their resources and computers only where programs is true, a revoked account never.", example = examples::named)]
     Named {
         starts: String,
         programs: bool,
@@ -1272,7 +1281,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Found(PageRows<Open<Face>>))]
-    #[tool_query(description = "This network's people, its agents or its programs' accounts and their resources', in number order a page at a time, each as Faces shows it. Neither a revoked account nor a linked network's user is among them.", example = examples::among)]
+    #[tool_query(description = "This network's people, its agents, its computers' accounts, or its programs' accounts and their resources', in number order a page at a time, each as Faces shows it. Neither a revoked account nor a linked network's user is among them.", example = examples::among)]
     Among { sort: Sort, page: PageRequest },
     #[ask(Reply::Count(u64))]
     #[tool_query(description = "How many accounts Among pages through for a sort.", example = examples::count)]
@@ -1291,7 +1300,7 @@ pub enum Query {
     #[tool_query(description = "The faces the network lends its people and agents that set no picture (SetStandIns), in order, a page at a time.", example = examples::stand_ins)]
     StandIns { page: PageRequest },
     #[ask(Reply::LinksFound(::store::found::Found))]
-    #[tool_query(description = "The people and agents that text finds, this network's and those of the networks linked to it, for whoever looks for something without saying which program keeps it: each whose name has a word that starts so, or in a script written without spaces holds it, as its link, its name and whether it is a person or an agent. One of a linked network is called by its network and its own name, harbor/mina, is found by either, and says that it is on a linked network instead. A program's own account is not among them. A page may hold fewer than its limit, or none, and still have next.", example = examples::links_found)]
+    #[tool_query(description = "The people and agents that text finds, this network's and those of the networks linked to it, for whoever looks for something without saying which program keeps it: each whose name has a word that starts so, or in a script written without spaces holds it, as its link, its name and whether it is a person or an agent. One of a linked network is called by its network and its own name, harbor/mina, is found by either, and says that it is on a linked network instead. The account of a program or a computer is not among them. A page may hold fewer than its limit, or none, and still have next.", example = examples::links_found)]
     LinksFound(::store::found::LinksFound),
     #[ask(Reply::ActsFor(bool))]
     #[tool_query(description = "Whether an account acts for any of any_of now: it is one of them, or one of them manages it, however many managers up, as a person does each agent of theirs and each agent those make. Each account from the one asked about up to that one has to act itself: an agent under one that is paused, suspended or revoked acts for nobody above that one, though its own ops may still go through. False for an account nobody holds.", example = examples::acts_for)]
@@ -1444,7 +1453,8 @@ impl CallsAccount for program::QueryCtx {
 pub trait AsksAccount {
     fn why_nobody_signs(&self, number: AccountNumber) -> Result<Option<String>, program::Error>;
 
-    /// Whether a program acts as it, so what it does for somebody it does as itself.
+    /// Whether a program acts as it, so what it does for somebody it does as itself: a computer's
+    /// account is no agent.
     fn is_an_agent(&self, number: AccountNumber) -> Result<bool, program::Error>;
 
     fn ask_account_to_sign(
@@ -1462,7 +1472,10 @@ impl AsksAccount for program::QueryCtx {
 
     fn is_an_agent(&self, number: AccountNumber) -> Result<bool, program::Error> {
         let kind = profile_of(self, number)?.map(|held| held.kind);
-        Ok(matches!(kind, Some(Kind::Program { .. })))
+        Ok(match kind {
+            Some(Kind::Program { category, .. }) => category != Category::Computer,
+            Some(Kind::User | Kind::System(_) | Kind::Foreign { .. }) | None => false,
+        })
     }
 
     fn ask_account_to_sign(

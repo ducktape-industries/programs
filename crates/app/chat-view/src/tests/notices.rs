@@ -277,6 +277,15 @@ fn eddys_agents(cx: &TestAppContext) {
         agent(8, "reviewer", chat::Standing::Active),
         agent(11, "scout", chat::Standing::Active),
         agent(12, "retired", chat::Standing::Revoked),
+        chat::Profile {
+            kind: chat::Kind::Program {
+                script: None,
+                manager: 7,
+                category: chat::Category::Computer,
+                standing: chat::Standing::Active,
+            },
+            ..person(13, "validator")
+        },
     ];
     knowing(cx, roster.into_iter().map(account));
     answer_both(&cx.host(), move |query| {
@@ -325,6 +334,7 @@ fn the_details_choose_what_the_readers_agents_hear() {
         cx.find("chat-details-agent-12").is_none(),
         "a revoked agent"
     );
+    assert!(cx.find("chat-details-agent-13").is_none(), "a computer");
     let pick = |whose: &str| format!("chat-details-{whose}-pick");
     let said = |cx: &TestAppContext, whose: &str| cx.interactivity(&pick(whose)).aria.label.clone();
     assert_eq!(

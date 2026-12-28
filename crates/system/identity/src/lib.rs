@@ -14,6 +14,7 @@ mod announced;
 mod asking;
 mod blocks;
 mod card;
+mod computers;
 mod devices;
 mod finding;
 mod groups;

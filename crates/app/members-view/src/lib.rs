@@ -196,7 +196,7 @@ impl Told for Face {
         match Sort::of(&self.kind) {
             Sort::Person => Group::People,
             Sort::Agent => Group::Agents,
-            Sort::Program => Group::Programs,
+            Sort::Program | Sort::Computer => Group::Programs,
             Sort::Linked => match self.being {
                 Some(Being::Agent { .. }) => Group::Agents,
                 Some(Being::Program) => Group::Programs,
@@ -228,13 +228,17 @@ impl Told for Face {
     }
 
     /// What the account is, in words: `User` for a person, `Agent` for an
-    /// agent, `Program` for a program named after its program (it says so
-    /// once), else `Program · chat`.
+    /// agent, `Computer` for a computer's, `Program` for a program named after
+    /// its program (it says so once), else `Program · chat`.
     fn kind_word(&self) -> String {
         match &self.kind {
             identity_contract::Kind::User | identity_contract::Kind::Foreign { .. } => {
                 self.group().word().into()
             }
+            identity_contract::Kind::Program {
+                category: identity_contract::Category::Computer,
+                ..
+            } => say!(computer).into(),
             kind @ identity_contract::Kind::Program { .. } => match design::runs(kind) {
                 Some(runs) => format!("{} · {runs}", say!(agent)),
                 None => self.group().word().into(),

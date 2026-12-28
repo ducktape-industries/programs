@@ -255,24 +255,26 @@ fn whom_a_program_asks_its_own_choice_is_its_to_say_with_a_link_or_without() {
 
 #[test]
 fn a_validators_computer_is_asked_nothing_and_who_manages_it_is_named() {
-    let chain = network();
-    chain.hold(key(COMPUTER), COMPUTER);
-    chain.profile(Profile {
-        number: COMPUTER,
-        name: "validator".into(),
-        kind: Kind::Program {
-            manager: ORTHORY,
-            category: Category::Agent,
-            standing: Standing::Active,
-            script: None,
-        },
-    });
-    let said = refused(&chain, op_of("probe", withdraw()), COMPUTER);
-    let named = "validator (account 35) is a validator's computer and no person signs as it";
-    assert!(said.starts_with(named), "{said}");
-    let instead = "ask account 15 instead, who manages it";
-    assert!(said.contains(instead), "{said}");
-    asked_of(&chain, op_of("probe", withdraw()), ORTHORY).unwrap();
+    for category in [Category::Computer, Category::Agent] {
+        let chain = network();
+        chain.hold(key(COMPUTER), COMPUTER);
+        chain.profile(Profile {
+            number: COMPUTER,
+            name: "validator".into(),
+            kind: Kind::Program {
+                manager: ORTHORY,
+                category,
+                standing: Standing::Active,
+                script: None,
+            },
+        });
+        let said = refused(&chain, op_of("probe", withdraw()), COMPUTER);
+        let named = "validator (account 35) is a validator's computer and no person signs as it";
+        assert!(said.starts_with(named), "{said}");
+        let instead = "ask account 15 instead, who manages it";
+        assert!(said.contains(instead), "{said}");
+        asked_of(&chain, op_of("probe", withdraw()), ORTHORY).unwrap();
+    }
 }
 
 #[test]

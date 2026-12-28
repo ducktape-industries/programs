@@ -72,6 +72,8 @@ impl conformance::identity::Fixture for Identity {
     fn host(&self) -> MockHost {
         let host = MockHost::default();
         host.borrow_mut().verifier = Some(Box::new(|_, _, _, _, _| true));
+        host.sibling::<valset::Valset>("valset", &MockHost::default());
+        host.sibling::<halo::Halo>("halo", &MockHost::default());
         host
     }
 

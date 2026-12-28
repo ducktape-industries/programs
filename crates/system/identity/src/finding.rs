@@ -174,7 +174,7 @@ fn found(
             let called = called(ctx, &face.kind, &face.name)?;
             let name = name::key(&called);
             let first = name::words(&name).find(|rest| rest.starts_with(&starts));
-            let chosen = programs | (Sort::of(&face.kind) != Sort::Program);
+            let chosen = programs | Sort::of(&face.kind).is_somebody();
             if chosen & (first == Some(rest.as_str())) {
                 shown.push((face, called));
             }
@@ -206,6 +206,7 @@ pub(crate) fn links(
             Sort::Person => "Person",
             Sort::Linked => "On a linked network",
             Sort::Program => "Program",
+            Sort::Computer => "Computer",
         };
         Some(FoundLink {
             address: ducklink::path(program, &[&face.number.to_string()])?,

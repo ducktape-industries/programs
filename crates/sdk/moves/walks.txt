@@ -124,6 +124,7 @@ identity: pictures held
 identity: index of programs named let go
 identity: walk of that index let go
 identity: log of removed keys let go
+identity: computers told from agents
 model: calls asked before their attempts were numbered
 model: accounts into the pool
 model: switches

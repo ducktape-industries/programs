@@ -18,7 +18,8 @@ account: Invites links there (`duck://<chain>/halo/add`).
 Account also shows whom the reader blocks (identity's `Blocked`), and to an account that runs the
 network (identity's `Operators`) how many reports nobody settled (conversations' `NewReports`)
 with the way to them. A person deletes their own account there: one `RevokeMany` names the agents
-they manage that still stand, then the person, and the dialog takes it only once their name is typed.
+they manage that still stand, the computers' accounts they manage, whose votes they cast, then the
+person. The dialog says how many of each and takes it only once their name is typed.
 
 Notifications is what rings the account beside what calls it, one of three steps: nothing more, the
 answers in threads it is in too, or every message of the rooms it listens to and every `@here` as
@@ -28,9 +29,10 @@ device, and one sent any other way is seen here. A step picked stands while its 
 gives way to what is kept where that is refused. Where an account asked for reasons that make no
 step, none is picked.
 
-My agents opens the agent picked beside the list, or under its own row where the window has no room
-for both (`has_room_beside`), so a press always shows what it opened. One just made is not in the list
-yet, and until it is its own steps stay in place of another agent.
+My agents lists no computer's account (identity's `Sort`), since Nodes shows those. It opens the agent
+picked beside the list, or under its own row where the window has no room for both
+(`has_room_beside`), so a press always shows what it opened. One just made is not in the list yet, and
+until it is its own steps stay in place of another agent.
 
 Of the presses on whom an agent answers, the one that was made turns and the others wait
 (`Answering::asked`). A choice on its way stands as picked, and one that landed is what the agent has from

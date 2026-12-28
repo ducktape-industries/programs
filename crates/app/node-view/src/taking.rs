@@ -1,5 +1,5 @@
 //! Taking on the votes of a validator whose key is on no account, so that nobody is asked for them
-//! (valset's README, "Letting a computer in"): an agent account the reader manages, the consent that
+//! (valset's README, "Letting a computer in"): an account the reader manages for it, the consent that
 //! computer's own key signs there, and its key on the account.
 use abi::hex;
 use identity_contract::{Account, Consent, Contract as Identity, Kind, Op, Standing};

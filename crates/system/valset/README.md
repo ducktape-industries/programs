@@ -394,7 +394,7 @@ A person asked for a vote reads there that two of three agreed already, on a pag
 knows nothing of votes.
 
 `valset_contract::voters` is the one place that says which accounts cast these votes, read from
-`Validators` and identity: the manager of a validator's active agent, and a user who holds the node key
+`Validators` and identity: the manager of a validator's active computer account, and a user who holds the node key
 themselves. approvals asks it who may sign a request for a vote.
 
 `Door` answers whether any computer may enroll.

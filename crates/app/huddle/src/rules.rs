@@ -118,10 +118,10 @@ fn why_nobody_answers(account: u64, held: Option<Open<identity_contract::Face>>)
         return Some(format!("there is no account {account}"));
     };
     let face = held.read()?;
-    let is_a_programs_own = face.being == Some(identity_contract::Being::Program);
-    is_a_programs_own.then(|| {
+    let is_nobody = face.being == Some(identity_contract::Being::Program);
+    is_nobody.then(|| {
         let named = identity_contract::name_and_number(&face.name, account);
-        format!("{named} is a program's own account, where nobody answers a call")
+        format!("{named} is no person's and no agent's account, so nobody answers a call there")
     })
 }
 

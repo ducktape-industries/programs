@@ -88,6 +88,7 @@ pub(crate) async fn managed(host: Host, by: u64) -> Result<Vec<u64>, Error> {
         matches!(
             account.kind(),
             identity_contract::Kind::Program {
+                category: identity_contract::Category::Agent,
                 standing: identity_contract::Standing::Active,
                 ..
             }

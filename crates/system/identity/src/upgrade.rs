@@ -4,6 +4,7 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
+use crate::computers::settled_page;
 use crate::finding::{AMONG, BY_NAME, LISTED, NAMED, RUN_BY, list_page, name_page};
 use crate::rules::pictures_held;
 
@@ -33,6 +34,9 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, &REMOVED, after, 200))
     })
     .out_of(&REMOVED),
+    Move::new("computers told from agents", |ctx, after| {
+        settled_page(ctx, after, 50)
+    }),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

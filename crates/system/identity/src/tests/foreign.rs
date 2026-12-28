@@ -479,7 +479,7 @@ pub(super) fn crossed(store: &MockHost, card: &Open<Crossing>, pictured: bool) -
 }
 
 #[test]
-fn a_node_reads_as_a_machine_to_whoever_asks_its_crossing_and_as_an_agent_to_an_older_reader() {
+fn a_computer_reads_as_one_to_whoever_asks_its_crossing_and_as_no_agent_to_an_older_reader() {
     let store = memory();
     let halo = account_of(&store, "halo");
     let as_halo = env(
@@ -498,7 +498,9 @@ fn a_node_reads_as_a_machine_to_whoever_asks_its_crossing_and_as_an_agent_to_an_
     let card = crossing_of(&store, machine).and_then(|card| card.read());
     let nature = card.and_then(|card| card.nature.read());
     assert_eq!(nature, Some(Nature::Node { standing }));
-    assert_eq!(being_of(&store, machine), Some(Being::Agent { standing }));
+    assert_eq!(being_of(&store, machine), Some(Being::Program));
+    let home = home_card_of(&store, machine).map(|home| home.being);
+    assert_eq!(home, Some(Being::Program));
 }
 
 #[test]
