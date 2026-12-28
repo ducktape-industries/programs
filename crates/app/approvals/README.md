@@ -251,8 +251,9 @@ that:
   reader, as `Waiting` lists them, marked due; nothing for any other path or when none waits.
 - `Panels { account, rows }`: what of it stands on a phone's home screen (attribution's "At a glance",
   `panels.rs`), asked by the notifications role alone: how many requests wait on the account and the
-  newest of them, each with who asked and since when, opening itself. It carries no press, since a signer
-  reads the op first, and is not there while none waits.
+  newest of them, each with who asked and since when, opening itself. It carries no press that approves,
+  since a signer reads the op first, and one that declines (`clears`, a `Decline`), but for a choice,
+  whose no is another program's op. It is not there while none waits.
 - `Asks { account, rows }`: the same requests among what waits on the account in every program
   (attribution's "What waits on you"), each with the whole of why it is asked: its first line as the title
   and the rest under it. approvals registers this and its panel (`RegisterAsks`, `RegisterPanels`) as

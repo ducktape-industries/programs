@@ -3,7 +3,7 @@
 //! task its row, stages, brief, links, participants, sessions, steps, who spoke and who asked. With
 //! what waits on the reader comes the answer recommended to it, and the pictures its question carries.
 use std::cmp::Reverse;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use conversations_contract::frame::RowsAsk;
@@ -68,6 +68,8 @@ impl From<::task_contract::Wait> for Wait {
             link: wait.link,
             awaited: wait.awaited,
             since: wait.at.time,
+            asked: wait.at.height,
+            holds: false,
             unwoken: wait.state == ::task_contract::WaitState::Unwoken,
         }
     }
@@ -97,15 +99,28 @@ async fn every_wait(host: &Host, tasks: &[TaskRow]) -> Result<Vec<(u32, Wait)>, 
         tasks: waiting.clone(),
         page,
     });
-    let read = every.await?.into_iter();
-    Ok(read.map(|(task, wait)| (task, wait.into())).collect())
+    let holds = host.query_all(|page| ::task_contract::ask::Holds {
+        tasks: waiting.clone(),
+        page,
+    });
+    let (every, holds) = futures::future::try_join(every, holds).await?;
+    let holds = holds
+        .into_iter()
+        .filter_map(|(task, held)| Some((task, held.read()?.link)));
+    let holds: HashSet<(u32, String)> = holds.collect();
+    let read = every.into_iter().map(|(task, wait)| {
+        let holds = holds.contains(&(task, wait.link.clone()));
+        let wait = Wait {
+            holds,
+            ..wait.into()
+        };
+        (task, wait)
+    });
+    Ok(read.collect())
 }
 
 fn the_wait_each_shows(waits: Vec<(u32, Wait)>, reader: Option<u64>) -> HashMap<u32, Wait> {
-    let rank = |wait: &Wait| {
-        let is_theirs = reader.is_some() && wait.awaited == reader;
-        (!wait.unwoken, is_theirs)
-    };
+    let rank = |wait: &Wait| (!wait.unwoken, wait.asks(reader));
     let mut shown: HashMap<u32, Wait> = HashMap::new();
     for (task, wait) in waits {
         let leads = (shown.get(&task)).is_none_or(|held| rank(&wait) > rank(held));
@@ -592,6 +607,7 @@ mod tests {
             awaited,
             since,
             unwoken,
+            ..Wait::default()
         }
     }
 
@@ -608,5 +624,15 @@ mod tests {
         let first_is_over = vec![wait(Some(18), 1, true), wait(None, 2, false)];
         assert_eq!(shown(first_is_over, Some(18)), 2);
         assert_eq!(shown(vec![wait(None, 1, true)], None), 1);
+        let holds = Wait {
+            holds: true,
+            ..wait(Some(18), 1, false)
+        };
+        let asks = wait(Some(18), 2, false);
+        assert_eq!(
+            shown(vec![holds, asks], Some(18)),
+            2,
+            "one that only holds asks them nothing"
+        );
     }
 }

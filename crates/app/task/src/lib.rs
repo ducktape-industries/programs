@@ -114,6 +114,19 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Make task {task} wait on one more link"),
             vec![field("link", Value::text(link.clone()))],
         ),
+        Op::Hold { task, link, until } => (
+            format!("Keep task {task} still until account {until} speaks"),
+            vec![field("link", Value::text(link.clone()))],
+        ),
+        Op::Clear {
+            task,
+            link,
+            account,
+            ..
+        } => (
+            format!("Clear what task {task} asks off account {account}'s list, unanswered"),
+            vec![field("link", Value::text(link.clone()))],
+        ),
         Op::Recommend {
             task,
             recommended: Some(recommended),

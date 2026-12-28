@@ -9,7 +9,7 @@ use working_view::AtWork;
 use crate::hands::{self, AtIt};
 use crate::measures::OpenedLook;
 use crate::panes::Details;
-use crate::waits::{NOTHING_SAID, untold};
+use crate::waits::{NOTHING_SAID, held, untold};
 use crate::{Head, Tasks, Wait, Word, stages, steer, words};
 
 const CELL: Rems = rem(150.);
@@ -103,8 +103,14 @@ fn at_a_wait(view: &Tasks, task: &Head, wait: &Wait) -> Vec<AtIt> {
 }
 
 fn waited_for(view: &Tasks, task: &Head) -> String {
+    let stand = || task.waits.iter().filter(|wait| !wait.unwoken);
+    let ends = || stand().filter(|wait| !wait.holds);
+    let only_held = stand().find_map(Wait::held_until);
+    if let Some(until) = only_held.filter(|_| ends().next().is_none()) {
+        return held(until, view.account(), |account| view.who(Some(account)));
+    }
     let mut names: Vec<String> = Vec::new();
-    for wait in task.waits.iter().filter(|wait| !wait.unwoken) {
+    for wait in ends() {
         let at_it = at_a_wait(view, task, wait);
         let who = wait
             .awaited

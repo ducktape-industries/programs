@@ -8,7 +8,9 @@ mod words;
 pub use abi::AccountNumber;
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use panels::{Panel, PanelAbout, PanelMark, PanelRoom, PanelRow, PanelsAsk, PanelsFor};
+pub use panels::{
+    Panel, PanelAbout, PanelClear, PanelMark, PanelRoom, PanelRow, PanelsAsk, PanelsFor, Unanswered,
+};
 use program::Error;
 pub use program::{Cause, Env, ProgramId};
 pub use store::drawn::{

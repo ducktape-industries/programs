@@ -1,15 +1,17 @@
 //! Every table task keeps: tasks by number, each one's links, steps, NOWs, brief, stages and people,
 //! the indexes its listings page over, how many each status holds, the messages linked, the open ones
-//! listening at each subscribed address, waits and the answers recommended to them, what keeps one
-//! open, each account's tasks as its panels read them, the words a search finds them by, and what the
-//! programs its rows name became.
+//! listening at each subscribed address, waits, the answers recommended to them and the questions an
+//! account cleared, what keeps one open, each account's tasks as its panels read them, the words a
+//! search finds them by, and what the programs its rows name became.
+use abi::open::Later;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use hierarchy_contract::keeping::Keepers;
 use store::{Item, Map, Renamed, Set};
 
 use crate::said::Place;
 use crate::{
     AccountNumber, BriefRow, KeptOpen, Recommendation, Stages, Stamp, Status, Step, TaskId,
-    TaskRow, Wait,
+    TaskRow, Wait, WaitState,
 };
 
 pub const TASKS: Map<TaskId, TaskRow> = Map::new("t/");
@@ -29,13 +31,14 @@ pub const THREADS_LINKED: Map<(String, u64, TaskId), String> = Map::new("kt/");
 pub const NEWEST_BY_STATUS: Set<(u8, TaskId)> = Set::new("bn/");
 pub const COUNTS: Map<u8, u64> = Map::new("bc/");
 pub const LISTENED: Set<(String, TaskId, String)> = Set::new("kl/");
-pub const WAITS: Map<TaskId, Wait> = Map::new("w/");
-pub const MORE_WAITS: Map<(TaskId, u64), Wait> = Map::new("wm/");
+pub const WAITS: Map<TaskId, WaitRow> = Map::new("w/");
+pub const MORE_WAITS: Map<(TaskId, u64), WaitRow> = Map::new("wm/");
 pub const AWAITED: Set<(AccountNumber, TaskId)> = Set::new("wa/");
 pub const TELLING: Map<u64, (TaskId, bool)> = Map::new("wt/");
 pub const TOLD_OF: Map<u64, Vec<String>> = Map::new("we/");
 pub const SHELVES: Set<(AccountNumber, u8, u64, TaskId)> = Set::new("sh/");
 pub const RECOMMENDED: Map<(TaskId, String), Recommendation> = Map::new("wr/");
+pub const CLEARED: Set<(TaskId, String, AccountNumber)> = Set::new("wc/");
 pub const KEPT_OPEN: Map<TaskId, KeptOpen> = Map::new("ko/");
 pub const STAGES: Map<TaskId, Stages> = Map::new("sg/");
 pub const FINISHED: Set<(AccountNumber, u64, TaskId)> = Set::new("f/");
@@ -52,6 +55,40 @@ pub(crate) const KEEPERS: Keepers = Keepers {
     kept: Map::new("keeper/"),
     learned: Item::new("keepers-learned"),
 };
+
+/// A wait as task keeps it. One that holds keeps the task still until its account speaks, and asks them nothing.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct WaitRow {
+    pub link: String,
+    pub awaited: Option<AccountNumber>,
+    pub state: WaitState,
+    pub at: Stamp,
+    pub holds: Later<bool>,
+}
+
+impl WaitRow {
+    /// Whose answer it still waits for.
+    pub(crate) fn asks(&self) -> Option<AccountNumber> {
+        let is_open = self.state == WaitState::Waiting;
+        self.awaited.filter(|_| is_open && !self.holds.0)
+    }
+
+    pub(crate) fn answered(self) -> Wait {
+        let Self {
+            link,
+            awaited,
+            state,
+            at,
+            holds: _,
+        } = self;
+        Wait {
+            link,
+            awaited,
+            state,
+            at,
+        }
+    }
+}
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     TASKS.table(),
@@ -77,6 +114,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     TELLING.table(),
     TOLD_OF.table(),
     RECOMMENDED.table(),
+    CLEARED.table(),
     KEPT_OPEN.table(),
     SHELVES.table(),
     STAGES.table(),

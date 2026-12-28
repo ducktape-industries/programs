@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 
 use abi::open::Later;
-use attribution::{Attribution, PanelMark, PanelPress, PanelRow};
+use attribution::{Attribution, PanelClear, PanelMark, PanelPress, PanelRow, Unanswered};
 use view::host::Error;
 use view::methods::{
     Call, ChainHeads, Head, HostSession, HostVisible, NamedSubmit, Session, Submitted,
@@ -40,8 +40,22 @@ fn asks(program: &str, n: u64, says: Option<&str>) -> (String, PanelRow) {
             says: says.into(),
             op: vec![n as u8, says.len() as u8],
         })),
+        clears: Later(Some(PanelClear {
+            leaves_it: match program {
+                APPROVALS => Unanswered::Declined,
+                _ => Unanswered::Cleared,
+            },
+            op: vec![0, n as u8],
+        })),
     };
     (program.to_owned(), row)
+}
+
+fn cleared(program: &str, n: u64) -> Call {
+    Call {
+        target: program.into(),
+        body: vec![0, n as u8],
+    }
 }
 
 fn a_task(n: u64) -> (String, PanelRow) {
@@ -223,6 +237,102 @@ fn one_press_answers_in_the_words_on_it_and_the_next_is_told() {
     waits.point(false);
     assert!(!waits.stands(&row(TASK, 2)));
     assert_eq!(waits.told(), [3]);
+}
+
+#[test]
+fn one_press_lets_one_go_unanswered_and_tells_no_other_where_it_stood() {
+    let mut under_a_finger = Waits::under_a_finger(vec![a_task(1), a_task(2), a_task(3)]);
+    turned_to(&mut under_a_finger.cx, "desk");
+    let at_a_pointer = Waits::of(vec![a_task(1), a_task(2), a_task(3)]);
+    for (mut waits, is_pointed) in [(at_a_pointer, true), (under_a_finger, false)] {
+        waits.press("waits-head");
+        waits.press(&head(TASK, 2));
+        if is_pointed {
+            waits.point(true);
+        }
+        waits
+            .cx
+            .host()
+            .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
+        assert!(waits.cx.has_text("Clear"));
+        waits.press("wait-clear");
+        assert_eq!(waits.sent(), [cleared(TASK, 2)]);
+        assert!(
+            !waits.stands(&row(TASK, 2)),
+            "gone under the hand that did it"
+        );
+        assert!(waits.cx.has_text("2 things wait on you"));
+        assert_eq!(waits.told(), [0; 0], "a second press answers nothing");
+
+        if is_pointed {
+            waits.point(false);
+        }
+        waits.becomes(vec![a_task(1), a_task(2)]);
+        assert!(!waits.stands(&row(TASK, 2)), "read from before it landed");
+        assert!(waits.cx.has_text("1 thing waits on you"));
+        waits.becomes(vec![a_task(1)]);
+
+        let (program, anew) = a_task(2);
+        let at = Later(Some(ASKED_AT + 1));
+        waits.becomes(vec![a_task(1), (program, PanelRow { at, ..anew })]);
+        assert!(waits.cx.has_text("2 things wait on you"), "asked anew");
+    }
+}
+
+#[test]
+fn the_last_one_let_go_takes_the_line_with_it() {
+    let mut waits = Waits::of(vec![a_task(1)]);
+    waits.press("waits-head");
+    waits.point(true);
+    waits
+        .cx
+        .host()
+        .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
+    waits.press("wait-clear");
+    assert!(!waits.stands("waits-head"));
+}
+
+#[test]
+fn what_is_refused_unanswered_says_so_and_what_goes_only_by_its_answer_has_no_such_press() {
+    let (program, row) = asks(APPROVALS, 4, None);
+    let clears = Later(None);
+    let only_answered = (program, PanelRow { clears, ..row });
+    let mut waits = Waits::of(vec![asks(APPROVALS, 3, None), only_answered]);
+    waits
+        .cx
+        .host()
+        .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
+    waits.press("waits-head");
+    assert!(waits.cx.has_text("Decline"));
+    waits.press("wait-clear");
+    assert_eq!(waits.sent(), [cleared(APPROVALS, 3)]);
+    waits.press(&head(APPROVALS, 4));
+    assert_eq!(waits.told(), [4]);
+    assert!(!waits.stands("wait-clear"));
+}
+
+#[test]
+fn while_one_press_on_it_is_out_no_other_is_taken_and_one_refused_says_why() {
+    let mut waits = Waits::of(vec![a_task(1), a_task(2)]);
+    waits.press("waits-head");
+    waits.cx.host().never::<NamedSubmit>();
+    waits.press("wait-clear");
+    for press in ["wait-clear", "wait-answer"] {
+        let taken = waits.cx.interactivity(press).on_click.is_some();
+        assert!(!taken, "{press}");
+    }
+    waits.press(&head(TASK, 2));
+    waits.cx.host().handle::<NamedSubmit>(|_| {
+        Ok(Submitted::Refused {
+            frame: [0; 32],
+            until: 9,
+            refusal: Error::new("stale", "it was asked anew"),
+        })
+    });
+    waits.press("wait-clear");
+    assert_eq!(waits.sent(), [cleared(TASK, 1), cleared(TASK, 2)]);
+    assert!(waits.stands("wait-refused"));
+    assert_eq!(waits.told(), [2]);
 }
 
 #[test]

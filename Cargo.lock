@@ -11941,6 +11941,7 @@ dependencies = [
  "borsh",
  "conversations-contract",
  "describe",
+ "ducklink",
  "notifications-contract",
  "program",
  "store",

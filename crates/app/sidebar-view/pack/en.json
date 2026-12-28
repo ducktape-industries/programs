@@ -132,6 +132,8 @@
     "your_desk_stays_on_this": "Your Desk stays on this device"
   },
   "no_network_may_word": {
+    "clear_unanswered": "Clear",
+    "decline": "Decline",
     "delete": "Delete",
     "delete_keep_its_rows": "Delete, keep its rows",
     "keep_it_in_personal_workspace": "Keep it in Personal Workspace",

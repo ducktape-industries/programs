@@ -8,6 +8,7 @@ license.workspace = true
 abi = { workspace = true }
 borsh = { workspace = true }
 conversations-contract = { path = "../../conversations/contract" }
+ducklink = { workspace = true }
 # the panels task makes for a phone's home screen
 notifications-contract = { path = "../../attribution/contract" }
 subscriptions-contract = { path = "../../subscriptions/contract" }

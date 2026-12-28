@@ -1,6 +1,6 @@
 //! What waits on an account's answer, as its phone shows it.
 use super::*;
-use notifications_contract::{Panel, PanelAbout, PanelMark, PanelRow, PanelsFor};
+use notifications_contract::{Panel, PanelAbout, PanelMark, PanelRow, PanelsFor, Unanswered};
 
 fn panels(chain: &MockChain, rows: u8) -> Vec<Panel> {
     let of = PanelsFor {
@@ -72,7 +72,26 @@ fn a_request_waits_on_its_signer_with_the_whole_of_why_until_it_is_answered() {
     let link = ducklink::path(PROGRAM, &[&n.to_string()]);
     assert_eq!(request.link, link);
     assert_eq!(request.press.0, None, "a signer reads the op first");
+    let declines = request.clears.0.as_ref().map(|clears| clears.op.clone());
+    assert_eq!(declines, Some(abi::encode(&Op::Decline { n })));
     assert_eq!(waiting_on(&chain, EDDY), []);
     answer(&chain, ORTHORY, Op::Ran { n }).unwrap();
     assert_eq!(waiting_on(&chain, ORTHORY), []);
+}
+
+#[test]
+fn one_press_declines_a_request_and_a_choice_whose_no_is_another_programs_has_none() {
+    let chain = chain();
+    let n = ask(&chain, probe(), vec![ORTHORY]);
+    let request = waiting_on(&chain, ORTHORY).remove(0);
+    let clears = request.clears.0.expect("a press that declines it");
+    assert_eq!(clears.leaves_it, Unanswered::Declined);
+    let op: Op = abi::decode(&clears.op).unwrap();
+    answer(&chain, ORTHORY, op).unwrap();
+    assert_eq!(waiting_on(&chain, ORTHORY), []);
+    assert_eq!(answered(&chain, n).len(), 1);
+
+    from_probe(&chain, &asked_choice("7")).unwrap();
+    let choice = waiting_on(&chain, ORTHORY).remove(0);
+    assert_eq!(choice.clears.0, None);
 }

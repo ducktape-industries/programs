@@ -1,12 +1,13 @@
 //! What waits on the reader, of every program that lists it with the notifications role: one line over
 //! Desk that says how much it is and unfolds to it where it stands, one of it told whole over the answer
 //! its asker recommends. It comes and goes only while the sidebar is left alone, and what one press would
-//! answer changes only when the reader asks to see it, so nobody answers what they have not read.
-use std::collections::BTreeMap;
+//! answer changes only when the reader asks to see it, so nobody answers what they have not read. One let
+//! go without an answer is gone at once, and no other is told in its place.
+use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use notifications_contract::ask::Asks;
-use notifications_contract::{PanelPress, PanelRow, PanelsFor, ProgramId};
+use notifications_contract::{PanelClear, PanelPress, PanelRow, PanelsFor, ProgramId, Unanswered};
 use serde::{Deserialize, Serialize};
 use view::accounts::Principal;
 use view::design::{self, Kind, Ladder, space};
@@ -45,11 +46,29 @@ impl Waiting {
     fn press(&self) -> Option<&PanelPress> {
         self.row.press.0.as_ref()
     }
+
+    /// The press that lets it go unanswered, under the word for how that leaves it.
+    fn clears(&self) -> Option<(&PanelClear, Words)> {
+        let clears = self.row.clears.0.as_ref()?;
+        let word = match clears.leaves_it {
+            Unanswered::Cleared => crate::sentences::clear_unanswered,
+            Unanswered::Declined => crate::sentences::decline,
+            Unanswered::Other(_) => return None,
+        };
+        Some((clears, word))
+    }
 }
 
-/// How far the reader's answer to one of them is.
+/// What the reader's press does to one of them.
+#[derive(Clone, PartialEq)]
+enum Pressed {
+    Answers { says: String },
+    Clears,
+}
+
+/// How far the reader's press on one of them is.
 enum Given {
-    Sent { _ends: Task<()> },
+    Sent { pressed: Pressed, _ends: Task<()> },
     Refused(String),
     Answered(String),
 }
@@ -68,6 +87,9 @@ pub(crate) struct Waits {
     tells_none: bool,
     #[serde(skip)]
     given: BTreeMap<String, Given>,
+    /// Those let go unanswered that what was read still held.
+    #[serde(skip)]
+    cleared: BTreeSet<String>,
     #[serde(skip)]
     heads: Option<Task<()>>,
 }
@@ -114,13 +136,16 @@ impl Waits {
         };
         let keeps = self.told().filter(|told| told.press().is_some());
         let drawn: Vec<Waiting> = (read.iter())
+            .filter(|waiting| !self.cleared.contains(&waiting.id()))
             .map(|waiting| match keeps {
                 Some(told) if told.id() == waiting.id() => told.clone(),
                 _ => waiting.clone(),
             })
             .collect();
+        let still_read: BTreeSet<String> = read.iter().map(Waiting::id).collect();
         let draws_others = self.drawn != drawn;
         self.drawn = drawn;
+        self.cleared.retain(|id| still_read.contains(id));
         self.given
             .retain(|id, _| self.drawn.iter().any(|waiting| waiting.id() == *id));
         self.has_moved = false;
@@ -135,6 +160,17 @@ impl Waits {
                 self.given.remove(id);
             }
         }
+    }
+
+    /// Takes one off what is drawn, and tells no other by itself: a second press where this one's stood
+    /// would answer what nobody read.
+    fn let_go(&mut self, id: String) {
+        self.drawn.retain(|waiting| waiting.id() != id);
+        self.given.remove(&id);
+        if self.told.as_ref() == Some(&id) {
+            (self.told, self.tells_none) = (None, true);
+        }
+        self.cleared.insert(id);
     }
 
     /// Tells the one at `at` or the next one after it that still asks, coming round to the first.
@@ -238,18 +274,40 @@ impl Sidebar {
     }
 
     fn answer_wait(&mut self, id: &str, cx: &mut Context<Self>) {
+        let press = |waiting: &Waiting| {
+            let PanelPress { says, op } = waiting.press()?.clone();
+            Some((op, Pressed::Answers { says }))
+        };
+        self.press_wait(id, press, cx);
+    }
+
+    fn clear_wait(&mut self, id: &str, cx: &mut Context<Self>) {
+        let press = |waiting: &Waiting| {
+            let (clears, _) = waiting.clears()?;
+            Some((clears.op.clone(), Pressed::Clears))
+        };
+        self.press_wait(id, press, cx);
+    }
+
+    /// Sends the op one press stands for, once: while any press on it is out, no other is taken.
+    fn press_wait(
+        &mut self,
+        id: &str,
+        press: impl Fn(&Waiting) -> Option<(Vec<u8>, Pressed)>,
+        cx: &mut Context<Self>,
+    ) {
         let is_out = matches!(self.waits.given.get(id), Some(Given::Sent { .. }));
         let takes_one = self.waits.still_asks(id) & !is_out;
         let waiting = self.waits.place(id).map(|at| &self.waits.drawn[at]);
-        let Some((waiting, press)) = waiting
+        let Some((waiting, (op, pressed))) = waiting
             .filter(|_| takes_one)
-            .and_then(|waiting| Some((waiting, waiting.press()?.clone())))
+            .and_then(|waiting| Some((waiting, press(waiting)?)))
         else {
             return;
         };
         let call = Call {
             target: waiting.program.clone(),
-            body: press.op,
+            body: op,
         };
         let host = cx.host();
         let sent = async move {
@@ -257,26 +315,34 @@ impl Sidebar {
             let answer = host.ask::<NamedSubmit>(call).await;
             host.ended(&program, answer).await
         };
-        let (answered, says) = (id.to_owned(), press.says);
+        let (of, does) = (id.to_owned(), pressed.clone());
         let ends = cx.hear(sent, move |view, ended, cx| {
-            view.wait_answered(answered, says, &ended, cx);
+            view.press_ended(of, does, &ended, cx);
         });
-        let sent = Given::Sent { _ends: ends };
+        let sent = Given::Sent {
+            pressed,
+            _ends: ends,
+        };
         self.waits.given.insert(id.to_owned(), sent);
         cx.notify();
     }
 
-    fn wait_answered(&mut self, id: String, says: String, ended: &Ended, cx: &mut Context<Self>) {
-        let was_told = self.waits.told.as_ref() == Some(&id);
-        let at = self.waits.place(&id);
-        let given = match design::ended(ended) {
-            Some(refused) => Given::Refused(refused),
-            None => Given::Answered(says),
-        };
-        let is_answered = matches!(given, Given::Answered(_));
-        self.waits.given.insert(id, given);
-        if let Some(at) = at.filter(|_| is_answered & was_told) {
-            self.waits.tell_from(at);
+    fn press_ended(&mut self, id: String, pressed: Pressed, ended: &Ended, cx: &mut Context<Self>) {
+        let waits = &mut self.waits;
+        match (design::ended(ended), pressed) {
+            (Some(refused), _) => {
+                waits.given.insert(id, Given::Refused(refused));
+            }
+            (None, Pressed::Clears) => waits.let_go(id),
+            (None, Pressed::Answers { says }) => {
+                let told_at = waits
+                    .place(&id)
+                    .filter(|_| waits.told.as_ref() == Some(&id));
+                waits.given.insert(id, Given::Answered(says));
+                if let Some(at) = told_at {
+                    waits.tell_from(at);
+                }
+            }
         }
         cx.notify();
     }
@@ -517,14 +583,16 @@ impl Sidebar {
                 .resource(link);
             design::pressed_row(said, ladder)
         });
-        let (is_out, refused) = match self.waits.given.get(id) {
-            Some(Given::Sent { .. }) => (true, None),
-            Some(Given::Refused(said)) => (false, Some(said.clone())),
-            Some(Given::Answered(_)) | None => (false, None),
+        let (out, refused) = match self.waits.given.get(id) {
+            Some(Given::Sent { pressed, .. }) => (Some(pressed), None),
+            Some(Given::Refused(said)) => (None, Some(said.clone())),
+            Some(Given::Answered(_)) | None => (None, None),
         };
+        let is_answering = matches!(out, Some(Pressed::Answers { .. }));
+        let is_clearing = out == Some(&Pressed::Clears);
         let answer = waiting.press().map(|press| {
             let given = id.to_owned();
-            if self.waits.has_changed(waiting) & !is_out {
+            if self.waits.has_changed(waiting) & out.is_none() {
                 let shows = cx.listener(move |view, _: &ClickEvent, _, cx| {
                     view.show_what_changed(&given, cx);
                 });
@@ -539,7 +607,8 @@ impl Sidebar {
                 .named(say!(answer_it, it = said))
                 .wraps()
                 .kind(Kind::Primary)
-                .busy(is_out)
+                .busy(is_answering)
+                .enabled(!is_clearing)
                 .into_any_element()
         });
         let open = link.map(|link| {
@@ -548,14 +617,31 @@ impl Sidebar {
                 .leads_to(Some(link))
                 .into_any_element()
         });
-        let presses = answer.into_iter().chain(open);
+        let clear = waiting.clears().map(|(_, word)| {
+            let cleared = id.to_owned();
+            let clears = cx.listener(move |view, _: &ClickEvent, _, cx| {
+                view.clear_wait(&cleared, cx);
+            });
+            design::button("wait-clear", word, ladder, theme, clears)
+                .kind(Kind::Quiet)
+                .busy(is_clearing)
+                .enabled(!is_answering)
+                .into_any_element()
+        });
+        let beside = open.into_iter().chain(clear);
         let presses = match ladder.touch {
-            true => div().flex().flex_col().gap(space::SM).children(presses),
-            false => div()
-                .flex()
-                .flex_wrap()
-                .gap(space::XS)
-                .children(presses.map(|press| div().max_w_full().child(press))),
+            true => {
+                let halves = beside.map(|press| div().flex_1().min_w_0().child(press));
+                let halves = div().flex().gap(space::SM).children(halves);
+                let presses = div().flex().flex_col().gap(space::SM);
+                presses.children(answer).child(halves)
+            }
+            false => {
+                let beside = div().flex().gap(space::XS).children(beside);
+                let answer = answer.map(|answer| div().max_w_full().child(answer));
+                let presses = div().flex().flex_wrap().gap(space::XS);
+                presses.children(answer).child(beside)
+            }
         };
         let refused = refused.map(|said| {
             let said = div()

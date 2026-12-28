@@ -9,16 +9,16 @@ use std::collections::BTreeMap;
 use ::program::{Error, ExecCtx, QueryCtx};
 use abi::open::{Later, Open};
 use notifications_contract::{
-    Panel, PanelAbout, PanelMark, PanelPress, PanelRoom, PanelRow, PanelTongue, PanelsAsk,
-    PanelsFor, for_the_seat,
+    Panel, PanelAbout, PanelClear, PanelMark, PanelPress, PanelRoom, PanelRow, PanelTongue,
+    PanelsAsk, PanelsFor, Unanswered, for_the_seat,
 };
 use sentence::say;
 use store::PageRequest;
 use store::progress::ProgressAsk;
 
 use crate::sentences::PACK;
-use crate::state::{AWAITED, SHELVES, TASKS};
-use crate::{AccountNumber, Query, Reply, Status, TaskId, TaskRow, Wait};
+use crate::state::{AWAITED, SHELVES, TASKS, WaitRow};
+use crate::{AccountNumber, Query, Reply, Status, TaskId, TaskRow};
 
 const AGENTS: u8 = 0;
 const OWN: u8 = 1;
@@ -169,7 +169,7 @@ pub(crate) fn asks(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Open<PanelRow>>,
     for (task, wait) in asked.take(of.rows.into()) {
         rows.push(Open::from(PanelRow {
             link: answered_at(&wait),
-            ..asking(ctx, &task, &wait)?
+            ..asking(ctx, &task, (&wait, of.account))?
         }));
     }
     Ok(rows)
@@ -180,12 +180,12 @@ fn asked(
     ctx: &QueryCtx,
     account: AccountNumber,
     awaited: Vec<(AccountNumber, TaskId)>,
-) -> Result<Vec<(TaskRow, Wait)>, Error> {
+) -> Result<Vec<(TaskRow, WaitRow)>, Error> {
     let mut asked = Vec::new();
     for (_, id) in awaited {
         let waits = crate::waits::all(ctx, id)?.into_iter();
         let newest = waits
-            .filter(|wait| crate::waits::asks(wait, account))
+            .filter(|wait| wait.asks() == Some(account))
             .max_by_key(|wait| wait.at.height);
         asked.extend(shown(ctx, id, account)?.zip(newest));
     }
@@ -193,17 +193,32 @@ fn asked(
     Ok(asked)
 }
 
-fn asking(ctx: &QueryCtx, task: &TaskRow, wait: &Wait) -> Result<PanelRow, Error> {
+fn asking(
+    ctx: &QueryCtx,
+    task: &TaskRow,
+    (wait, account): (&WaitRow, AccountNumber),
+) -> Result<PanelRow, Error> {
+    let clear = crate::Op::Clear {
+        task: task.id,
+        link: wait.link.clone(),
+        account,
+        asked: wait.at.height,
+    };
+    let clears = PanelClear {
+        leaves_it: Unanswered::Cleared,
+        op: abi::encode(&clear),
+    };
     Ok(PanelRow {
         who: Some(wait.at.by),
         at: Later(Some(wait.at.time)),
         press: Later(press(ctx, task.id, wait)?),
+        clears: Later(Some(clears)),
         ..row(ctx, task, PanelMark::Due)
     })
 }
 
 /// Where a question is answered: in the task's own conversation, or wherever else it was asked.
-fn answered_at(wait: &Wait) -> Option<String> {
+fn answered_at(wait: &WaitRow) -> Option<String> {
     let link = ducklink::Link::parse(&wait.link).ok()?;
     let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
     ducklink::path(&link.program, &tail)
@@ -212,7 +227,7 @@ fn answered_at(wait: &Wait) -> Option<String> {
 fn own(ctx: &QueryCtx, of: PanelsFor) -> Result<Panel, Error> {
     let awaited = AWAITED.range_of(ctx, &of.account, &FIRST)?;
     let asked = asked(ctx, of.account, awaited.items)?;
-    let asks: BTreeMap<TaskId, Wait> = (asked.iter())
+    let asks: BTreeMap<TaskId, WaitRow> = (asked.iter())
         .map(|(task, wait)| (task.id, wait.clone()))
         .collect();
     let mut due: Vec<TaskRow> = asked.into_iter().map(|(task, _)| task).collect();
@@ -233,7 +248,7 @@ fn own(ctx: &QueryCtx, of: PanelsFor) -> Result<Panel, Error> {
             _ => PanelMark::Done,
         };
         rows.push(Open::from(match asks.get(&task.id) {
-            Some(wait) => asking(ctx, task, wait)?,
+            Some(wait) => asking(ctx, task, (wait, of.account))?,
             None => row(ctx, task, mark),
         }));
     }
@@ -261,7 +276,7 @@ fn counted(seen: usize, more: bool) -> String {
 
 /// The answer recommended, where one press can give it: an answer in parts is ticked first and one nobody can take
 /// back is slid, on the card that asks.
-fn press(ctx: &QueryCtx, task: TaskId, wait: &Wait) -> Result<Option<PanelPress>, Error> {
+fn press(ctx: &QueryCtx, task: TaskId, wait: &WaitRow) -> Result<Option<PanelPress>, Error> {
     let recommended = crate::recommended::answerable_here(ctx, task, &wait.link)?;
     let at_once = recommended.filter(|answer| answer.can_be_undone && answer.parts.is_empty());
     Ok(at_once.map(|recommended| PanelPress {
@@ -314,5 +329,6 @@ pub(crate) fn row(ctx: &QueryCtx, task: &TaskRow, mark: PanelMark) -> PanelRow {
         at: Later(Some(task.updated.time)),
         more: Later(0),
         press: Later(None),
+        clears: Later(None),
     }
 }

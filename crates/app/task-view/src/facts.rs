@@ -8,7 +8,7 @@ use view::{Div, FontWeight, Stateful};
 
 use crate::measures::OpenedLook;
 use crate::read::status_word;
-use crate::waits::{NOTHING_SAID, untold};
+use crate::waits::{NOTHING_SAID, held, untold};
 use crate::words::{when_at, whole};
 use crate::{Head, Tasks, Wait, Word, handover, links, record, sessions, steer, whom};
 
@@ -102,6 +102,10 @@ fn waits_for(view: &Tasks, task: &Head, wait: &Wait) -> (String, bool) {
         _ if wait.unwoken => {
             let owner = task.owner.map(|owner| view.who(Some(owner)));
             (untold(owner), true)
+        }
+        Some(until) if wait.holds => {
+            let who = |account| view.who(Some(account));
+            (held(until, view.account(), who), false)
         }
         Some(account) => {
             let who = view.who(Some(account));

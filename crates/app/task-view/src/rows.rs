@@ -1,7 +1,7 @@
 //! The task's steps as lines of its record, the newest first, each in the words a person would say it
 //! in: the checks of one commit of a linked change in one line, a run of posts in one linked place in
 //! another. What is said in the task's own talk is left to the talk.
-use ::task_contract::{Happened, Step, What};
+use ::task_contract::{Dealt, Happened, Step, What};
 
 use crate::read::status_word;
 use crate::told::{Told, gist};
@@ -84,7 +84,23 @@ pub(crate) fn reviewed(verdict: &str, change: &str) -> String {
     }
 }
 
-fn happened_said(by: &str, happened: &Happened) -> String {
+fn dealt_said(by: &str, dealt: Dealt, who: impl Fn(u64) -> String) -> String {
+    match dealt {
+        Dealt::Held(until) => say!(by_put_it_on_hold_until, by, until = who(until)),
+        Dealt::Cleared(account) => {
+            let of = who(account);
+            match of == by {
+                true => say!(by_cleared_it_without_answer, by),
+                false => say!(by_cleared_it_for_of, by, of),
+            }
+        }
+    }
+}
+
+fn happened_said(by: &str, happened: &Happened, who: impl Fn(u64) -> String) -> String {
+    if let Some(dealt) = Dealt::of(happened) {
+        return dealt_said(by, dealt, who);
+    }
     match happened {
         Happened::Opened { .. } => say!(by_opened_code_change, by),
         Happened::Pushed { .. } => say!(by_pushed_to_code_change, by),
@@ -125,7 +141,7 @@ fn step_said(by: &str, what: &What, who: impl Fn(u64) -> String) -> String {
         What::Brief(_) => say!(by_wrote_brief, by),
         What::Kind { kind, .. } if kind.is_empty() => say!(by_took_name_off_link, by),
         What::Kind { kind, .. } => say!(by_named_link_kind, by, kind),
-        What::Happened { happened, .. } => happened_said(by, happened),
+        What::Happened { happened, .. } => happened_said(by, happened, who),
         What::Awaits {
             awaited: Some(awaited),
             ..
@@ -393,6 +409,27 @@ mod tests {
         assert_eq!(read[0].said.as_deref(), Some("Building the list."));
         assert_eq!(read[0].by, Some(21));
         assert_eq!(read[2].link.as_deref(), Some(SPEC));
+    }
+
+    #[test]
+    fn what_was_done_to_a_wait_is_said_with_whom_it_is_about() {
+        let dealt = |dealt: Dealt| What::Happened {
+            link: Some(SPEC.into()),
+            happened: dealt.happened("@ducktape-industries/task/1111".into()),
+        };
+        let steps = [
+            step(3, 17, dealt(Dealt::Cleared(15))),
+            step(2, 15, dealt(Dealt::Cleared(15))),
+            step(1, 21, dealt(Dealt::Held(15))),
+        ];
+        assert_eq!(
+            did(&steps),
+            [
+                "#17 cleared it off #15’s list without an answer",
+                "#15 cleared it without an answer",
+                "#21 put it on hold until #15 speaks",
+            ]
+        );
     }
 
     #[test]

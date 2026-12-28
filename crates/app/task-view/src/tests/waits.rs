@@ -13,6 +13,7 @@ pub(super) const ASKS_EDDY: u32 = 1720;
 const ALSO_EDDY: u32 = 1638;
 const KEVIN: u64 = 99;
 const ROOM: &str = "duck://example-0a1b2c3d/@ducktape-industries/chat/channel-1";
+const HELD_IN: &str = "duck://example-0a1b2c3d/@ducktape-industries/chat/channel-1/760";
 const OTHER_TASK: &str = "duck://example-0a1b2c3d/@ducktape-industries/task/1624";
 
 fn waiting(answered: bool) -> Vec<TaskRow> {
@@ -88,6 +89,16 @@ fn asking_by(
             Query::Waits { tasks, .. } => {
                 let held = waits().into_iter().filter(|(id, _)| tasks.contains(id));
                 Ok(Reply::Waits(page(held.collect())))
+            }
+            Query::Holds { tasks, .. } => {
+                let held = waits().into_iter();
+                let held = held.filter(|(id, wait)| tasks.contains(id) && wait.link == HELD_IN);
+                let held = held.filter_map(|(id, wait)| {
+                    let until = wait.awaited?;
+                    let ::task::Wait { link, at, .. } = wait;
+                    Some((id, Open::of(&::task::Held { link, until, at })))
+                });
+                Ok(Reply::Holds(page(held.collect())))
             }
             Query::Task { task } => {
                 let found = rows.iter().find(|row| row.id == task);
@@ -300,6 +311,38 @@ fn a_waiting_task_says_beside_who_does_it_what_holds_it_and_a_press_opens_it() {
             assert!(cx.texts().windows(2).any(beside), "{:?}", cx.texts());
             press(&mut cx, "turn-21");
             assert_eq!(cx.host().visited(LinkPlace::Beside), [*link]);
+        }
+    }
+}
+
+#[test]
+fn a_task_on_hold_until_someone_speaks_asks_them_nothing_and_says_so() {
+    let held = || {
+        let wait = ::task::Wait {
+            link: HELD_IN.into(),
+            awaited: Some(EDDY),
+            state: WaitState::Waiting,
+            at: at(21, NOW - 2 * HOUR),
+        };
+        vec![(ASKS_EDDY, wait)]
+    };
+    let readers = [
+        (Some(EDDY), "On hold until you speak"),
+        (Some(15), "On hold until eddy speaks"),
+    ];
+    for touch in [false, true] {
+        for (reader, said) in readers {
+            let cx = asking_by(&[], Arc::default(), held);
+            let mut cx = sees(cx, reader, touch);
+            assert!(cx.find("asks").is_none());
+            has(&cx, &[said]);
+            open_task(&mut cx, ASKS_EDDY);
+            has(&cx, &[said]);
+            assert!(cx.find("task-answer").is_none());
+            press(&mut cx, "turn-21");
+            assert_eq!(cx.host().visited(LinkPlace::Beside), [HELD_IN]);
+            details(&mut cx);
+            lacks(&cx, &["Waits for your answer in a conversation"]);
         }
     }
 }

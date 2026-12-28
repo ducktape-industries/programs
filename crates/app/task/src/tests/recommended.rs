@@ -12,7 +12,7 @@ fn part(name: &str, can_be_undone: bool) -> AnswerPart {
     }
 }
 
-fn answer(words: &str) -> Recommended {
+pub(super) fn answer(words: &str) -> Recommended {
     Recommended {
         answer: words.into(),
         can_be_undone: true,
@@ -20,7 +20,7 @@ fn answer(words: &str) -> Recommended {
     }
 }
 
-fn recommend(
+pub(super) fn recommend(
     host: &MockHost,
     by: u64,
     (id, link): (TaskId, &str),
@@ -52,13 +52,13 @@ fn told(host: &MockHost, tasks: &[TaskId]) -> Vec<(TaskId, Recommendation)> {
     listed.items.into_iter().map(read).collect()
 }
 
-fn words_told(host: &MockHost, id: TaskId) -> Vec<(String, String)> {
+pub(super) fn words_told(host: &MockHost, id: TaskId) -> Vec<(String, String)> {
     let told = told(host, &[id]).into_iter();
     told.map(|(_, told)| (told.link, told.recommended.answer))
         .collect()
 }
 
-fn asking(link: &str) -> (MockHost, TaskId) {
+pub(super) fn asking(link: &str) -> (MockHost, TaskId) {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, MESSAGE);
     await_on(&host, id, link, Some(ORTHORY)).unwrap();
@@ -289,7 +289,7 @@ fn a_panel_offers_the_answer_one_press_can_give_and_no_other() {
     assert_eq!(pressed(answer("Yes"), MESSAGE).1, None);
 }
 
-fn waiting_on(host: &MockHost, account: u64) -> Vec<notifications_contract::PanelRow> {
+pub(super) fn waiting_on(host: &MockHost, account: u64) -> Vec<notifications_contract::PanelRow> {
     let of = notifications_contract::PanelsFor { account, rows: 20 };
     let env = asked_by_the_seat(env());
     let Reply::Asks(rows) = Task::query(&host.query(env), Query::Asks(of)).unwrap() else {

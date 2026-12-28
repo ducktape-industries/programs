@@ -180,6 +180,8 @@ impl<V> Copy for Asked<V> {}
 pub struct Under {
     pub drawn: Vec<AnyElement>,
     pub leads: bool,
+    /// What else is pressed of it, at the end of the line that says where it is answered.
+    pub beside: Option<AnyElement>,
 }
 
 /// What stands at the head: the asks and how old each is, the hand over them, whether they are laid
@@ -368,7 +370,6 @@ fn hand<V: 'static>(shown: Asks<'_>, hears: Asked<V>, look: &Look, cx: &mut Cont
     let waits = design::wraps(div(), ladder)
         .id("asks-place")
         .flex()
-        .self_start()
         .max_w_full()
         .min_w_0()
         .gap(space::XS)
@@ -394,13 +395,20 @@ fn hand<V: 'static>(shown: Asks<'_>, hears: Asked<V>, look: &Look, cx: &mut Cont
         .pb(space::SM)
         .child(cards)
         .child(answer);
+    let waits = div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(space::SM)
+        .child(design::pressed(waits, ladder))
+        .children(shown.under.beside);
     let under_the_words = div()
         .id("asks-under")
         .motion(design::slides())
         .flex()
         .flex_col()
         .child(cards)
-        .child(design::pressed(waits, ladder));
+        .child(waits);
     let under = shown.under.drawn;
     let under =
         (!under.is_empty()).then(|| div().flex().flex_col().gap(APART).pt(APART).children(under));

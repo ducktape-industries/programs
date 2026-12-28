@@ -1,5 +1,6 @@
 //! A question answered on its card: the parts of the recommended answer the reader takes, and the
-//! answer they gave, posted where the question was asked in the very words the card showed them.
+//! answer they gave, posted where the question was asked in the very words the card showed them; or
+//! cleared off their list without one.
 use std::collections::{BTreeMap, HashMap};
 
 use conversations_contract::ask::LinkedAt;
@@ -15,12 +16,12 @@ use crate::read::Question;
 use crate::waits::Yours;
 use ::task_contract::{AnswerPart, Recommended};
 
-/// One question: its task, where it is answered and since when it waits. One asked anew is another.
+/// One question: its task, where it is answered and the height it was asked at. One asked anew is another.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct QuestionId {
     task: u32,
     link: String,
-    since: u64,
+    asked: u64,
 }
 
 impl QuestionId {
@@ -33,17 +34,21 @@ impl QuestionId {
         Some(Self {
             task: question.row.id,
             link: wait.link.clone(),
-            since: wait.since,
+            asked: wait.asked,
         })
     }
 }
 
-/// How far the answer to a question is.
+/// How far the answer to a question is, or the press that clears it.
 #[derive(Default)]
 pub(crate) enum Stands {
     #[default]
     Asked,
     Sent {
+        _ends: Task<()>,
+    },
+    /// Until the list is read without it.
+    Clearing {
         _ends: Task<()>,
     },
     Refused(String),
@@ -177,6 +182,36 @@ impl List {
             given.or_default().ticks.insert(part.to_owned(), taken);
             cx.notify();
         }
+    }
+
+    /// Takes a question off the reader's list, unanswered.
+    pub(crate) fn clear(&mut self, question: &QuestionId, cx: &mut Context<Self>) {
+        let takes_a_press = self.yours.answering.takes_an_answer(question);
+        let Some(account) = self.around.account.filter(|_| takes_a_press) else {
+            return;
+        };
+        let op = ::task_contract::Op::Clear {
+            task: question.task,
+            link: question.link.clone(),
+            account,
+            asked: question.asked,
+        };
+        let host = cx.host();
+        let sent = async move {
+            let answer = host.ask::<Submit<::task_contract::Contract>>(op).await;
+            host.ended(::task_contract::PROGRAM, answer).await
+        };
+        let cleared = question.clone();
+        let ends = cx.hear(sent, move |list: &mut List, ended, cx| {
+            let given = list.yours.answering.given.get_mut(&cleared);
+            if let Some((given, refused)) = given.zip(design::ended(&ended)) {
+                given.stands = Stands::Refused(refused);
+            }
+            cx.notify();
+        });
+        let given = self.yours.answering.given.entry(question.clone());
+        given.or_default().stands = Stands::Clearing { _ends: ends };
+        cx.notify();
     }
 
     /// Posts `lines`, the words the card showed as it was pressed.

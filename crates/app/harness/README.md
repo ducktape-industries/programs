@@ -137,6 +137,9 @@ Every message says when the agent heard it, one of harness's own too: `time=`, i
   there, and have it wait on the other thing's link with task's `Await`; for someone's reply,
   `awaited` says whose. The task gets a conversation of its own, which is told when that is over.
   Until `Await` is sent the task watches nothing, whatever its title or NOW say.
+- **When a person tells you to hold on or to wait**: keep the task still with task's `Hold`, which tells
+  you once they speak there. `Await` with them as `awaited` asks them something instead: the task
+  stands on their list of what waits on them until they answer or clear it.
 - **When someone writes in a room**: conversations' `Listen`, there.
 - **When something changes that nobody finishes**, such as a file or a branch: the same way, with
   `Await` on its link. The wait ends at the first change, so `Await` it again to hear of the next.

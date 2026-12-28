@@ -222,8 +222,12 @@ button under them answers for the reader: where the row carries `press`, that bu
 answers with and sends the op the program put there to that program (`NamedSubmit`), and the next one is told.
 Where the row carries none, only Open stands there, as it does beside every answer; it opens where the question
 is answered, and so does a press on the words themselves. What was refused is said under the button, which can
-be pressed again. An answer its asker changed while it was being read is not swapped under the reader: the button
-asks to show what changed first.
+be pressed again. Beside Open stands the press that lets the question go unanswered, where its row has one
+(`clears`), under the word for how that leaves it, `Clear` or `Decline`. It is gone as that lands, even under a
+hand, and stays gone though a reading from before it still holds it (`Waits::cleared`); no other is told in its
+place until the reader presses one, so a second press there can't answer a question nobody read. While one press
+on a question is out, no other is taken. An answer its asker changed while it was being read is not swapped under
+the reader: the button asks to show what changed first.
 
 They come, go and change place only while the sidebar is left alone, as Now's room does. What the reader
 answered stays until then as one line that says so. While they are unfolded and on screen the view hears the
@@ -746,8 +750,8 @@ The draw only reads, and lowers again only the rows of which something shown mov
   whole or putting a row in it writes.
 - `coming.rs`: whether Desk's rows are on their way, the shapes that stand for them, and what Desk
   stood as last on this device.
-- `waits.rs`: what waits on the reader as it was read and as it stands drawn, which is told, and how far
-  each answer is.
+- `waits.rs`: what waits on the reader as it was read and as it stands drawn, which is told, how far
+  each press is, and which were let go unanswered.
 - `notices.rs`: the page of notices being read, being filed, and how far this device showed them.
 - `workspace.rs`: each level read of the hierarchy, the lines let go and not yet read there, the
   acts out and what was refused. `trails.rs` holds where each item sits.

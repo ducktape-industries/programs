@@ -11,6 +11,7 @@ use subscriptions_contract::{Announcement, Op as Subscribing};
 
 use crate::*;
 
+mod cleared;
 mod ends;
 mod kept_open;
 mod recommended;
@@ -2418,8 +2419,9 @@ fn a_wait_that_ended_and_woke_no_one_waits_on_its_account_no_more() {
         account: ORTHORY,
         page: page(),
     };
-    announce(&host, merged(REVIEWER)).unwrap();
     assert_eq!(ids(ask(&host, awaiting())), [id]);
+    announce(&host, merged(REVIEWER)).unwrap();
+    assert!(ids(ask(&host, awaiting())).is_empty(), "nothing is asked");
     let refused = ::program::invalid("no conversation of agent 21 takes task 1104");
     answer_tell(&host, Outcome::Rejected(refused));
     assert_eq!(wait_state(&host, id), Some(WaitState::Unwoken));
@@ -3587,6 +3589,21 @@ fn a_waiting_tasks_link_stands_as_its_recorded_wait_until_that_ends() {
         on: On::Link(OTHER_TASK.into()),
     };
     assert_eq!(stands(), Some(on_a_task));
+    let hold = Op::Hold {
+        task: id,
+        link: MESSAGE.into(),
+        until: ORTHORY,
+    };
+    let active = Op::SetStatus {
+        task: id,
+        status: Status::Active,
+    };
+    send(&host, TECH, active).unwrap();
+    send(&host, TECH, hold).unwrap();
+    let on_no_answer = Stage::Waiting {
+        on: On::Link(MESSAGE.into()),
+    };
+    assert_eq!(stands(), Some(on_no_answer), "a hold asks nobody");
     await_on(&host, id, CHANGE, None).unwrap();
     host.take_emitted();
     announce(&host, merged(REVIEWER)).unwrap();

@@ -2,7 +2,7 @@
 //! write wakes the task's owner unless the owner made it, and finishing a task closes its
 //! conversation.
 use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt, invalid, not_found, wrong_state};
-use abi::open::Open;
+use abi::open::{Later, Open};
 use store::ends::{Said, WaitEnd};
 use store::standings::{On, Stage, Standing};
 
@@ -11,18 +11,18 @@ use crate::discussed::{bind_for, close_bound, follow, retell, take_back, tell, w
 use crate::filed::{Made, made_in, register_opened};
 use crate::heard::{
     announce_asked, announce_progress, announce_status, ends, hear_link, hear_links,
-    is_asked_of_another, is_its_own_talk, unhear_link,
+    is_asked_of_another, is_its_own_talk, own_address, unhear_link,
 };
 use crate::said::{Message, message};
 use crate::stages::ended;
 use crate::state::{
     BRIEFS, COUNTS, FINISHED, FINISHED_BY_TIME, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST,
-    NEWEST_BY_STATUS, NEXT, PARTICIPANTS, STEPS, TASKS, WAITS,
+    NEWEST_BY_STATUS, NEXT, PARTICIPANTS, STEPS, TASKS, WAITS, WaitRow,
 };
-use crate::waits::{unmark, unmark_on, waits_on, waits_so_already};
+use crate::waits::{Joins, asked_of, may_ask, unmark, unmark_on, waits_on, waits_so_already};
 use crate::{
-    AccountNumber, BriefRow, Candidate, PageRequest, PageResponse, Stamp, Status, Step, TaskId,
-    TaskRow, Wait, WaitState, What,
+    AccountNumber, BriefRow, Candidate, Dealt, PageRequest, PageResponse, Stamp, Status, Step,
+    TaskId, TaskRow, WaitState, What,
 };
 
 const STATUSES: [Status; 5] = [
@@ -527,12 +527,32 @@ pub(crate) fn will_end(
     }))
 }
 
+/// Awaits what comes at a link, and answers whoever sent it that a person is asked something by it.
 pub(crate) fn await_on(
     ctx: &ExecCtx,
     id: TaskId,
     to: String,
     awaited: Option<AccountNumber>,
-    beside: bool,
+    joins: Joins,
+) -> Result<(), Error> {
+    if let Some(account) = awaited {
+        may_ask(ctx, id, &address(ctx, to.clone())?, account)?;
+    }
+    wait(ctx, id, to, awaited, joins)?;
+    let says = match awaited {
+        Some(account) => asked_of(ctx, id, account)?,
+        None => None,
+    };
+    ctx.set_return_data(abi::encode(&says));
+    Ok(())
+}
+
+pub(crate) fn wait(
+    ctx: &ExecCtx,
+    id: TaskId,
+    to: String,
+    awaited: Option<AccountNumber>,
+    joins: Joins,
 ) -> Result<(), Error> {
     let linked = address(ctx, to)?;
     let task = stored(ctx, id)?;
@@ -552,7 +572,7 @@ pub(crate) fn await_on(
         true => {}
         false => will_end(ctx, &linked, awaited)?,
     }
-    if waits_so_already(ctx, id, (&linked, awaited), beside)? {
+    if waits_so_already(ctx, id, (&linked, awaited), joins)? {
         return Ok(());
     }
     if !is_its_own_talk {
@@ -561,16 +581,24 @@ pub(crate) fn await_on(
     let at = stamp(ctx)?;
     set_status_at(ctx, id, Status::Waiting, at)?;
     let mut task = stored(ctx, id)?;
-    let wait = Wait {
+    let holds = joins == Joins::Holding;
+    let wait = WaitRow {
         link: linked.clone(),
         awaited,
         state: WaitState::Waiting,
         at,
+        holds: Later(holds),
     };
-    waits_on(ctx, id, wait, beside)?;
-    let what = What::Awaits {
-        link: linked,
-        awaited,
+    waits_on(ctx, id, wait, joins)?;
+    let what = match awaited.filter(|_| holds) {
+        Some(until) => What::Happened {
+            link: Some(linked),
+            happened: Dealt::Held(until).happened(own_address(ctx, id).unwrap_or_default()),
+        },
+        None => What::Awaits {
+            link: linked,
+            awaited,
+        },
     };
     step(ctx, &mut task, at, what.clone());
     kept(ctx, &task, at, &what)?;
@@ -920,7 +948,7 @@ fn waiting(ctx: &QueryCtx, task: &TaskRow) -> Result<(Stage, u64), Error> {
     let Some(wait) = WAITS.get(ctx, &task.id)? else {
         return Ok((under_way(ctx, task.owner)?, task.updated.time));
     };
-    let stage = match (wait.state, wait.awaited) {
+    let stage = match (wait.state, wait.asks()) {
         (WaitState::Unwoken, _) => Stage::UnderWay,
         (_, Some(account)) => Stage::Waiting {
             on: On::Account(account),

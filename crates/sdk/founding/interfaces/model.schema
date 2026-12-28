@@ -1287,6 +1287,16 @@
       }
     ],
     [
+      "Later<Option<PanelClear>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<PanelClear>"
+          ]
+        }
+      }
+    ],
+    [
       "Later<Option<PanelPress>>",
       {
         "tuple": {
@@ -3674,6 +3684,26 @@
       }
     ],
     [
+      "Option<PanelClear>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "PanelClear"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<PanelColor>",
       {
         "enum": {
@@ -4408,6 +4438,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelClear",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "leaves_it",
+                "Unanswered"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -5198,6 +5247,10 @@
               [
                 "press",
                 "Later<Option<PanelPress>>"
+              ],
+              [
+                "clears",
+                "Later<Option<PanelClear>>"
               ]
             ]
           }
@@ -7883,6 +7936,55 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Unanswered",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Cleared",
+              "Unanswered__Cleared"
+            ],
+            [
+              1,
+              "Declined",
+              "Unanswered__Declined"
+            ],
+            [
+              255,
+              "Other",
+              "Unanswered__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Unanswered__Cleared",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Unanswered__Declined",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Unanswered__Other",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

@@ -177,9 +177,11 @@ within one. A row may carry the line said of it now, the time it stands so since
 much is left and when it is full again), how many more things of the same person's stand as it does,
 and a press: what a button says, whole, and the op it sends. That op goes to the program that made
 the panel and to no other, signed by the account's own device, as a typed answer to a notice does, so
-a program gives none for what nobody can take back or needs more than one press. `progress` names how
-that program is asked how far along what a row links is (link_progress), for a device that keeps to
-one thing.
+a program gives none for what nobody can take back or needs more than one press. `clears` is a second one,
+for a row that waits on its reader's answer: the op that lets it go without one, and how that leaves it
+(`Unanswered`), `Cleared` off their list or `Declined`, which a device says in its reader's language so a
+no is never read as less. `progress` names how that program is asked how far along what a row links is
+(link_progress), for a device that keeps to one thing.
 
 A device draws a panel's rows in a way of its own, in its reader's language and for every size it
 has. A program that wants another look gives the panel one itself (`drawn`, the store crate's `drawn`):
@@ -214,8 +216,8 @@ stands apart from `Panels` because a reader follows it all day: it moves only wh
 ends to wait on the account, and carries nothing else.
 
 A row holds the question whole: `text` its title, `line` its words uncut, `who` asks, `at` since when,
-and `press` where one press can answer it. What an account ought to do some day, such as a task it
-owns, waits on it in no such list.
+`press` where one press can answer it, and `clears` where one press lets it go unanswered. What an
+account ought to do some day, such as a task it owns, waits on it in no such list.
 
 ## Who may call and who is answered
 

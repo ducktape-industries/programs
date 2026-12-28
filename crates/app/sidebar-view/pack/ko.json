@@ -75,6 +75,14 @@
     "Clear",
     "비우기"
   ],
+  "clear_unanswered": [
+    "Clear",
+    "목록에서 빼기"
+  ],
+  "decline": [
+    "Decline",
+    "거절"
+  ],
   "delete": [
     "Delete",
     "지우기"

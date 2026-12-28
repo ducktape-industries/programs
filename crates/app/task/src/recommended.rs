@@ -6,11 +6,9 @@ use abi::open::Open;
 
 use crate::heard::{hears_an_answer, is_its_own_talk};
 use crate::rules::{address, stamp, stored};
-use crate::state::RECOMMENDED;
+use crate::state::{RECOMMENDED, WaitRow};
 use crate::waits::all;
-use crate::{
-    AnswerPart, PageRequest, PageResponse, Recommendation, Recommended, TaskId, Wait, WaitState,
-};
+use crate::{AnswerPart, PageRequest, PageResponse, Recommendation, Recommended, TaskId};
 
 fn worded(words: String, what: &str) -> Result<String, Error> {
     let words = words.trim().to_owned();
@@ -39,10 +37,7 @@ fn whole(recommended: Recommended) -> Result<Recommended, Error> {
 }
 
 fn asks_someone(ctx: &QueryCtx, id: TaskId, link: &str) -> Result<(), Error> {
-    let asks = |wait: &Wait| {
-        let is_open = wait.state == WaitState::Waiting;
-        is_open && wait.awaited.is_some() && wait.link == link
-    };
+    let asks = |wait: &WaitRow| wait.asks().is_some() && wait.link == link;
     if !all(ctx, id)?.iter().any(asks) {
         return Err(wrong_state(format!(
             "task {id} waits at {link} for nobody's answer: Await it there first, with awaited the account you ask"
@@ -145,7 +140,7 @@ pub(crate) fn answer(
     let waits = all(ctx, id)?.into_iter();
     let asked = waits
         .filter(|wait| wait.link == link)
-        .find(|wait| crate::waits::asks(wait, account));
+        .find(|wait| wait.asks() == Some(account));
     let Some(asked) = asked else {
         return Err(wrong_state(format!(
             "task {id} waits at {link} for no answer of account {account}: it was answered already, or asks someone else"
@@ -179,9 +174,9 @@ pub(crate) fn answer(
 }
 
 /// A wait made anew asks another question, so what was recommended for the one before goes with it.
-pub(crate) fn forget_over(ctx: &ExecCtx, id: TaskId, before: &[Wait], now: &[Wait]) {
-    let asked = |wait: &Wait| (wait.link.clone(), wait.awaited, wait.at);
-    let over = |was: &&Wait| !now.iter().any(|wait| asked(wait) == asked(was));
+pub(crate) fn forget_over(ctx: &ExecCtx, id: TaskId, before: &[WaitRow], now: &[WaitRow]) {
+    let asked = |wait: &WaitRow| (wait.link.clone(), wait.awaited, wait.at, wait.holds.0);
+    let over = |was: &&WaitRow| !now.iter().any(|wait| asked(wait) == asked(was));
     for wait in before.iter().filter(over) {
         RECOMMENDED.remove(ctx, &(id, wait.link.clone()));
     }
@@ -197,8 +192,8 @@ pub(crate) fn recommendations(
         .slice(tasks)?;
     let mut told = Vec::new();
     for id in asked.items {
-        let open = |wait: &Wait| wait.state == WaitState::Waiting;
-        for wait in all(ctx, id)?.into_iter().filter(open) {
+        let asks = |wait: &WaitRow| wait.asks().is_some();
+        for wait in all(ctx, id)?.into_iter().filter(asks) {
             let recommendation = RECOMMENDED.get(ctx, &(id, wait.link))?;
             told.extend(recommendation.map(|told| (id, Open::from(told))));
         }

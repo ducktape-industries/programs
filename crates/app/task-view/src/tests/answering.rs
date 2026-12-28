@@ -11,6 +11,7 @@ use super::waits::{ASKS_EDDY, EDDY, seat};
 use super::*;
 
 type Posts = Submit<conversations::Conversations>;
+type Ops = Submit<::task::Task>;
 type Talk = Asked<conversations::Conversations>;
 
 const YES: &str = "Yes, put them in";
@@ -112,14 +113,16 @@ fn lines(cx: &TestAppContext) -> Vec<Vec<String>> {
     posted(cx).into_iter().map(|(.., lines)| lines).collect()
 }
 
+fn refused(code: &'static str, why: &'static str) -> Submitted {
+    Submitted::Refused {
+        frame: [0; 32],
+        until: 9,
+        refusal: Error::new(code, why),
+    }
+}
+
 fn refuses(cx: &TestAppContext, code: &'static str, why: &'static str) {
-    cx.host().handle::<Posts>(move |_| {
-        Ok(Submitted::Refused {
-            frame: [0; 32],
-            until: 9,
-            refusal: Error::new(code, why),
-        })
-    });
+    cx.host().handle::<Posts>(move |_| Ok(refused(code, why)));
 }
 
 fn is_ticked(cx: &TestAppContext, part: usize) -> bool {
@@ -279,7 +282,7 @@ fn a_refused_answer_says_why_and_sent_again_can_not_stand_there_twice() {
     let mut cx = sees(plain(YES), true);
     refuses(&cx, "invalid", "this conversation is sealed");
     press(&mut cx, "asks-recommended");
-    let refused = cx.interactivity("asks-recommended-refused");
+    let refused = cx.interactivity("asks-press-refused");
     assert_eq!(refused.role, Some(Role::Alert));
     assert!(cx.texts().iter().any(|text| text.contains("sealed")));
     refuses(&cx, error::code::ALREADY_EXISTS, "that message exists");
@@ -287,6 +290,61 @@ fn a_refused_answer_says_why_and_sent_again_can_not_stand_there_twice() {
     has(&cx, &["You answered this already"]);
     let named: Vec<String> = posted(&cx).into_iter().map(|(_, named, _)| named).collect();
     assert_eq!(named, ["tasks-0707070707070707"; 2]);
+}
+
+#[test]
+fn one_press_clears_a_question_unanswered_and_it_goes_as_it_is_read_again() {
+    let cases = [
+        (Some(plain(YES)), false),
+        (Some(plain(YES)), true),
+        (None, false),
+        (None, true),
+    ];
+    for (recommended, touch) in cases {
+        let mut cx = seen(hosting(recommended), touch);
+        cx.host().handle::<Ops>(|_| Ok(applied(Vec::new())));
+        press(&mut cx, "asks-clear");
+        let clear = ::task::Op::Clear {
+            task: ASKS_EDDY,
+            link: ASKED_IN.into(),
+            account: EDDY,
+            asked: at(21, NOW - 2 * HOUR).height,
+        };
+        assert_eq!(cx.host().requests::<Ops>(), [clear]);
+        assert!(posted(&cx).is_empty(), "clearing answers nothing");
+        assert!(is_busy(&cx, "asks-clear"));
+        cx.host()
+            .handle::<Asked<::task::Task>>(|query| match query {
+                Query::Waits { .. } => Ok(Reply::Waits(page(Vec::new()))),
+                query => answer(query, false),
+            });
+        a_block_moved_it(&mut cx);
+        assert!(cx.find("asks").is_none());
+    }
+}
+
+#[test]
+fn an_answer_and_a_clear_are_never_out_together_and_one_refused_leaves_both() {
+    let mut cx = sees(plain(YES), false);
+    cx.host().never::<Posts>();
+    press(&mut cx, "asks-recommended");
+    assert!(takes_no_press(&cx, "asks-clear"));
+
+    let mut cx = sees(plain(YES), false);
+    cx.host().never::<Ops>();
+    press(&mut cx, "asks-clear");
+    assert!(takes_no_press(&cx, "asks-recommended"));
+
+    let mut cx = sees(plain(YES), false);
+    cx.host()
+        .handle::<Ops>(|_| Ok(refused("stale", "it was asked anew")));
+    press(&mut cx, "asks-clear");
+    let why = cx.interactivity("asks-press-refused");
+    assert_eq!(why.role, Some(Role::Alert));
+    assert!(!takes_no_press(&cx, "asks-clear"));
+    press(&mut cx, "asks-recommended");
+    assert_eq!(lines(&cx), [[YES]]);
+    assert!(cx.find("asks-clear").is_none(), "it is answered");
 }
 
 #[test]

@@ -1,14 +1,15 @@
 //! What stands under the question told on a card: the pictures it was asked with, the parts of the
 //! answer recommended to it and that answer in one press, slid where nobody can take it back. All of
 //! it comes at once, when the pictures are read, and what its asker changes since waits for a press,
-//! so nobody answers with words they never saw.
+//! so nobody answers with words they never saw. Beside where it is answered stands the press that
+//! clears it off the list instead.
 use view::design::{Kind, Ladder, Says, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 use working_view::asks::{Pressed, Under};
 use working_view::lists::Look;
 
-use crate::answering::{Offer, Stands};
+use crate::answering::{Offer, QuestionId, Stands};
 use crate::list::List;
 use crate::read::Pictured;
 
@@ -24,9 +25,15 @@ pub(crate) fn under(view: &List, look: &Look, cx: &mut Context<List>) -> Under {
     };
     let offer = Offer::of(&view.yours, question);
     let leads = offer.is_some();
+    let id = QuestionId::of(question);
+    let beside = id.as_ref().and_then(|id| clear(view, id, look, cx));
+    let refused = id.as_ref().and_then(|id| refused(view, id, look));
     let Some(asked_with) = asked_with(view, at, look, cx) else {
-        let drawn = Vec::new();
-        return Under { drawn, leads };
+        return Under {
+            drawn: refused.into_iter().collect(),
+            leads,
+            beside,
+        };
     };
     let parts = offer
         .as_ref()
@@ -34,9 +41,48 @@ pub(crate) fn under(view: &List, look: &Look, cx: &mut Context<List>) -> Under {
     let answer = offer.as_ref().map(|offer| answer(view, offer, look, cx));
     let drawn = asked_with.into_iter().chain(parts).chain(answer);
     Under {
-        drawn: drawn.collect(),
+        drawn: drawn.chain(refused).collect(),
         leads,
+        beside,
     }
+}
+
+/// None once it is answered.
+fn clear(
+    view: &List,
+    question: &QuestionId,
+    look: &Look,
+    cx: &mut Context<List>,
+) -> Option<AnyElement> {
+    let Look { ladder, theme, .. } = look;
+    let (is_clearing, is_answering) = match view.yours.answering.stands(question) {
+        Stands::Answered(_) => return None,
+        Stands::Clearing { .. } => (true, false),
+        Stands::Sent { .. } => (false, true),
+        Stands::Asked | Stands::Refused(_) => (false, false),
+    };
+    let cleared = question.clone();
+    let clears = cx.listener(move |view: &mut List, _: &ClickEvent, _, cx| {
+        view.clear(&cleared, cx);
+    });
+    let button = design::button("asks-clear", say!(clear), ladder, theme, clears)
+        .kind(Kind::Quiet)
+        .busy(is_clearing)
+        .enabled(!is_answering);
+    Some(div().flex_none().child(button).into_any_element())
+}
+
+/// Why the last press on it, to answer or to clear, came to nothing.
+fn refused(view: &List, question: &QuestionId, look: &Look) -> Option<AnyElement> {
+    let Stands::Refused(said) = view.yours.answering.stands(question) else {
+        return None;
+    };
+    let line = div()
+        .id("asks-press-refused")
+        .text_type(look.sizes.now)
+        .text_color(look.theme.danger)
+        .child(said.clone());
+    Some(design::alerted(line).into_any_element())
 }
 
 /// None while they are read.
@@ -135,7 +181,7 @@ fn parts(
     cx: &mut Context<List>,
 ) -> Option<AnyElement> {
     let stands = view.yours.answering.stands(offer.question);
-    let is_given = matches!(stands, Stands::Sent { .. } | Stands::Answered(_));
+    let is_given = !matches!(stands, Stands::Asked | Stands::Refused(_));
     let lines: Vec<_> = (0..offer.parts.len())
         .map(|n| part(n, offer, is_given, look, cx))
         .collect();
@@ -202,39 +248,24 @@ fn part(
 }
 
 fn answer(view: &List, offer: &Offer<'_>, look: &Look, cx: &mut Context<List>) -> AnyElement {
-    let Look {
-        sizes,
-        ladder,
-        theme,
-    } = look;
-    let stands = view.yours.answering.stands(offer.question);
-    let (is_sent, refused) = match stands {
+    let (is_sent, is_clearing) = match view.yours.answering.stands(offer.question) {
         Stands::Answered(said) => return answered(said.as_deref(), look).into_any_element(),
-        Stands::Sent { .. } => (true, None),
-        Stands::Refused(said) => (false, Some(said.clone())),
-        Stands::Asked => (false, None),
+        Stands::Sent { .. } => (true, false),
+        Stands::Clearing { .. } => (false, true),
+        Stands::Refused(_) | Stands::Asked => (false, false),
     };
     let is_for_good = offer.says_something() && !offer.can_be_undone();
     let gives = match (offer.has_changed && !is_sent, is_for_good) {
         (true, _) => vec![changed(look, cx)],
         (false, true) => slid(view, offer, is_sent, look, cx),
-        (false, false) => vec![pressed(offer, is_sent, look, cx)],
+        (false, false) => vec![pressed(offer, (is_sent, is_clearing), look, cx)],
     };
-    let refused = refused.map(|said| {
-        let line = div()
-            .id("asks-recommended-refused")
-            .text_type(sizes.now)
-            .text_color(theme.danger)
-            .child(said);
-        design::alerted(line)
-    });
     div()
         .flex()
         .flex_col()
         .gap(space::SM)
-        .when(!ladder.touch, |answer| answer.max_w(WIDEST_ANSWER))
+        .when(!look.ladder.touch, |answer| answer.max_w(WIDEST_ANSWER))
         .children(gives)
-        .children(refused)
         .into_any_element()
 }
 
@@ -243,7 +274,12 @@ fn gives(offer: &Offer<'_>) -> impl Fn(&mut List, &mut Context<List>) + use<> {
     move |view: &mut List, cx: &mut Context<List>| view.answer(&question, lines.clone(), cx)
 }
 
-fn pressed(offer: &Offer<'_>, is_sent: bool, look: &Look, cx: &mut Context<List>) -> AnyElement {
+fn pressed(
+    offer: &Offer<'_>,
+    (is_sent, is_clearing): (bool, bool),
+    look: &Look,
+    cx: &mut Context<List>,
+) -> AnyElement {
     let Look { ladder, theme, .. } = look;
     let gives = gives(offer);
     let click = cx.listener(move |view: &mut List, _: &ClickEvent, _, cx| gives(view, cx));
@@ -253,7 +289,7 @@ fn pressed(offer: &Offer<'_>, is_sent: bool, look: &Look, cx: &mut Context<List>
         .wraps()
         .kind(Kind::Primary)
         .busy(is_sent)
-        .enabled(offer.says_something());
+        .enabled(offer.says_something() && !is_clearing);
     in_its_place(button, ladder)
 }
 

@@ -79,6 +79,7 @@ fn asks(text: &str, at: u64) -> Open<PanelRow> {
         at: Later(Some(at)),
         more: Later(0),
         press: Later(None),
+        clears: Later(None),
     })
 }
 

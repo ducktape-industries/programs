@@ -98,6 +98,7 @@ impl Seen {
             at: Later(self.fills()),
             more: Later(0),
             press: Later(None),
+            clears: Later(None),
         })
     }
 

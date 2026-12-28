@@ -118,6 +118,17 @@
       }
     ],
     [
+      "(u32, Open<Held>)",
+      {
+        "tuple": {
+          "elements": [
+            "u32",
+            "Open<Held>"
+          ]
+        }
+      }
+    ],
+    [
       "(u32, Open<KeptOpen>)",
       {
         "tuple": {
@@ -820,6 +831,29 @@
       }
     ],
     [
+      "Held",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "String"
+              ],
+              [
+                "until",
+                "u64"
+              ],
+              [
+                "at",
+                "Stamp"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "KeptOpen",
       {
         "struct": {
@@ -863,6 +897,16 @@
         "tuple": {
           "elements": [
             "Option<PanelAbout>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<PanelClear>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<PanelClear>"
           ]
         }
       }
@@ -933,6 +977,16 @@
         "tuple": {
           "elements": [
             "Vec<PanelTongue>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<bool>",
+      {
+        "tuple": {
+          "elements": [
+            "bool"
           ]
         }
       }
@@ -1539,6 +1593,16 @@
               33,
               "KeepOpen",
               "Op__KeepOpen"
+            ],
+            [
+              34,
+              "Hold",
+              "Op__Hold"
+            ],
+            [
+              35,
+              "Clear",
+              "Op__Clear"
             ]
           ]
         }
@@ -1657,6 +1721,33 @@
       }
     ],
     [
+      "Op__Clear",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "link",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "asked",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Hand",
       {
         "struct": {
@@ -1672,6 +1763,29 @@
               ],
               [
                 "conversation",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Hold",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "link",
+                "String"
+              ],
+              [
+                "until",
                 "u64"
               ]
             ]
@@ -2140,6 +2254,19 @@
       }
     ],
     [
+      "Open<Held>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<KeptOpen>",
       {
         "sequence": {
@@ -2517,6 +2644,26 @@
               1,
               "Some",
               "PanelAbout"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<PanelClear>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "PanelClear"
             ]
           ]
         }
@@ -3026,6 +3173,29 @@
       }
     ],
     [
+      "PageResponse<(u32, Open<Held>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(u32, Open<Held>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<(u32, Open<KeptOpen>)>",
       {
         "struct": {
@@ -3469,6 +3639,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelClear",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "leaves_it",
+                "Unanswered"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4259,6 +4448,10 @@
               [
                 "press",
                 "Later<Option<PanelPress>>"
+              ],
+              [
+                "clears",
+                "Later<Option<PanelClear>>"
               ]
             ]
           }
@@ -4925,6 +5118,11 @@
               42,
               "KeptOpen",
               "Query__KeptOpen"
+            ],
+            [
+              43,
+              "Holds",
+              "Query__Holds"
             ]
           ]
         }
@@ -5100,6 +5298,25 @@
               [
                 "id",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Holds",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tasks",
+                "Vec<u32>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -5887,6 +6104,11 @@
               33,
               "KeptOpen",
               "Reply__KeptOpen"
+            ],
+            [
+              34,
+              "Holds",
+              "Reply__Holds"
             ]
           ]
         }
@@ -6007,6 +6229,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Hearing>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Holds",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(u32, Open<Held>)>"
             ]
           }
         }
@@ -6300,6 +6534,14 @@
               [
                 "OpenUnder",
                 "u32"
+              ],
+              [
+                "Await",
+                "Option<String>"
+              ],
+              [
+                "AwaitAlso",
+                "Option<String>"
               ]
             ]
           }
@@ -6707,11 +6949,11 @@
               ],
               [
                 "w/",
-                "Wait"
+                "WaitRow"
               ],
               [
                 "wm/",
-                "Wait"
+                "WaitRow"
               ],
               [
                 "wa/",
@@ -6728,6 +6970,10 @@
               [
                 "wr/",
                 "Recommendation"
+              ],
+              [
+                "wc/",
+                "()"
               ],
               [
                 "ko/",
@@ -6924,6 +7170,55 @@
       }
     ],
     [
+      "Unanswered",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Cleared",
+              "Unanswered__Cleared"
+            ],
+            [
+              1,
+              "Declined",
+              "Unanswered__Declined"
+            ],
+            [
+              255,
+              "Other",
+              "Unanswered__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Unanswered__Cleared",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Unanswered__Declined",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Unanswered__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Vec<(Status, u64)>",
       {
         "sequence": {
@@ -7019,6 +7314,19 @@
       {
         "sequence": {
           "elements": "(Vec<String>, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u32, Open<Held>)>",
+      {
+        "sequence": {
+          "elements": "(u32, Open<Held>)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7458,6 +7766,37 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WaitRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "String"
+              ],
+              [
+                "awaited",
+                "Option<u64>"
+              ],
+              [
+                "state",
+                "WaitState"
+              ],
+              [
+                "at",
+                "Stamp"
+              ],
+              [
+                "holds",
+                "Later<bool>"
+              ]
+            ]
+          }
         }
       }
     ],

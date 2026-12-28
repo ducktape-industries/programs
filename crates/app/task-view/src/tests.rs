@@ -180,6 +180,7 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
         Query::AwaitedBy { .. } => Ok(Reply::Tasks(page(Vec::new()))),
         Query::Recommendations { .. } => Ok(Reply::Recommendations(page(Vec::new()))),
         Query::KeptOpen { .. } => Ok(Reply::KeptOpen(page(Vec::new()))),
+        Query::Holds { .. } => Ok(Reply::Holds(page(Vec::new()))),
         Query::Numbered { tasks, .. } => {
             let rows = listed().into_iter().filter(|row| tasks.contains(&row.id));
             Ok(Reply::Tasks(page(rows.collect())))

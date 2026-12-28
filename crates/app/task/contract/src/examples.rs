@@ -146,6 +146,30 @@ pub(crate) fn keep_open() -> Op {
     }
 }
 
+pub(crate) fn hold() -> Op {
+    Op::Hold {
+        task: 1638,
+        link: "duck://example-0a1b2c3d/@ducktape-industries/chat/engineering/760".into(),
+        until: 15,
+    }
+}
+
+pub(crate) fn clear() -> Op {
+    Op::Clear {
+        task: 1638,
+        link: "duck://example-0a1b2c3d/@ducktape-industries/task/1638/4".into(),
+        account: 15,
+        asked: 6_145_992,
+    }
+}
+
+pub(crate) fn holds() -> Query {
+    Query::Holds {
+        tasks: vec![1638],
+        page: first_page(),
+    }
+}
+
 pub(crate) fn kept_open() -> Query {
     Query::KeptOpen {
         tasks: vec![1638],

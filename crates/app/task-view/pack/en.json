@@ -20,6 +20,8 @@
     "brief": "Brief",
     "by_began_to_wait": "{by} began to wait",
     "by_began_to_wait_for": "{by} began to wait for {awaited}’s answer",
+    "by_cleared_it_for_of": "{by} cleared it off {of}’s list without an answer",
+    "by_cleared_it_without_answer": "{by} cleared it without an answer",
     "by_closed_code_change": "{by} closed the code change",
     "by_could_not_tell_who": "{by} could not tell who does it",
     "by_did": "{by} {did}",
@@ -32,6 +34,7 @@
     "by_opened_code_change": "{by} opened a code change",
     "by_opened_task": "{by} opened the task",
     "by_pushed_to_code_change": "{by} pushed to the code change",
+    "by_put_it_on_hold_until": "{by} put it on hold until {until} speaks",
     "by_ran_context_ended": "{by} ran {context}: {ended}",
     "by_renamed_it": "{by} renamed it",
     "by_said_where_it_stands": "{by} said where it stands",
@@ -108,6 +111,8 @@
     "number": "Number",
     "number_title_or_words": "Number, title or words",
     "on_called": "on {called}",
+    "on_hold_until_who_speaks": "On hold until {who} speaks",
+    "on_hold_until_you_speak": "On hold until you speak",
     "open_again": "Open again",
     "opened": "Opened",
     "opened_by": "Opened by",
@@ -184,7 +189,8 @@
   },
   "no_network_may_word": {
     "cancel_task": "Cancel task",
-    "cant_be_undone": "Can’t be undone"
+    "cant_be_undone": "Can’t be undone",
+    "clear": "Clear"
   },
   "the_manifest_says": {
     "task": "Task",

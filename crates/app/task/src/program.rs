@@ -13,9 +13,10 @@ use crate::rules::{
     Opening, assign, await_on, candidates, counts, finished, finished_between, hand, involved,
     kinded_links, kinded_links_of, link, link_stamps, newest_in_status, newest_steps, note,
     numbered, open, participants, participants_of, retitle, river, set_link_kind, set_now,
-    set_status, steps, task, unlink,
+    set_status, steps, task, unlink, wait,
 };
 use crate::stages::{reach_named_stage, reach_stage, set_stages, way, write_stages};
+use crate::waits::Joins;
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Task;
@@ -138,6 +139,7 @@ impl Program for Task {
             Query::KeptOpen { tasks, page } => {
                 Reply::KeptOpen(crate::kept_open::kept_open(ctx, &tasks, &page)?)
             }
+            Query::Holds { tasks, page } => Reply::Holds(crate::waits::holds(ctx, &tasks, &page)?),
             Query::AwaitedBy { account, page } => {
                 Reply::Tasks(crate::waits::awaited_by(ctx, account, &page)?)
             }
@@ -239,12 +241,19 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             task,
             link,
             awaited,
-        } => await_on(ctx, task, link, awaited, false),
+        } => await_on(ctx, task, link, awaited, Joins::InPlaceOfAll),
         Op::AwaitAlso {
             task,
             link,
             awaited,
-        } => await_on(ctx, task, link, awaited, true),
+        } => await_on(ctx, task, link, awaited, Joins::Beside),
+        Op::Hold { task, link, until } => wait(ctx, task, link, Some(until), Joins::Holding),
+        Op::Clear {
+            task,
+            link,
+            account,
+            asked,
+        } => crate::waits::clear(ctx, task, link, account, asked),
         Op::Recommend {
             task,
             link,

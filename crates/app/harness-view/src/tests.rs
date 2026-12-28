@@ -851,6 +851,7 @@ fn due_panel(due: Vec<u64>) -> (String, abi::open::Open<notifications_contract::
             at: Later::default(),
             more: Later::default(),
             press: Later::default(),
+            clears: Later::default(),
         })
     };
     let panel = Panel {

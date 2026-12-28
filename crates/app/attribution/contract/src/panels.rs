@@ -73,6 +73,25 @@ pub struct Panel {
     pub drawn: Later<Vec<Open<PanelDrawn>>>,
 }
 
+abi::words! {
+    /// How what waits on an account is left once it is let go without an answer, which a device says in
+    /// its reader's language.
+    pub enum Unanswered {
+        /// Off their list, with nothing said to it: whoever asked goes on without them.
+        Cleared = 0,
+        /// Refused: a no, which its asker is told.
+        Declined = 1,
+    }
+}
+
+/// The press that takes a row off its reader's list without the answer it asks for.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PanelClear {
+    pub leaves_it: Unanswered,
+    /// An op of the program whose row it is, sent as a press's is.
+    pub op: Vec<u8>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct PanelRow {
     pub who: Option<AccountNumber>,
@@ -87,6 +106,8 @@ pub struct PanelRow {
     pub more: Later<u32>,
     /// None for what nobody can take back or takes more than one press: that is done where it is opened.
     pub press: Later<Option<PanelPress>>,
+    /// Of what waits on its reader's answer, and none where it goes only by being answered.
+    pub clears: Later<Option<PanelClear>>,
 }
 
 impl PanelsAsk {

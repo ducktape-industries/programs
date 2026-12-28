@@ -1,17 +1,18 @@
 //! The requests an account has not answered, as the notifications role asks them: for a phone's home
 //! screen as a panel, and among what waits on the account, each with the whole of why it is asked. Each
-//! opens itself and none is answered there: a signer reads the op first.
+//! opens itself and none is approved there: a signer reads the op first. To decline takes no reading, so
+//! one press does that, but for a choice, whose no is another program's op.
 use ::program::{Error, ExecCtx, QueryCtx};
 use abi::open::{Later, Open};
 use notifications_contract::{
-    Panel, PanelAbout, PanelMark, PanelRoom, PanelRow, PanelTongue, PanelsAsk, PanelsFor,
-    for_the_seat,
+    Panel, PanelAbout, PanelClear, PanelMark, PanelRoom, PanelRow, PanelTongue, PanelsAsk,
+    PanelsFor, Unanswered, for_the_seat,
 };
 use sentence::say;
 
 use crate::sentences::PACK;
 use crate::state::{APPROVALS, MOVED, WAITING};
-use crate::{AccountNumber, Query, Reply, headline, lines};
+use crate::{AccountNumber, Op, Query, Reply, Target, headline, lines};
 
 pub(crate) fn register(ctx: &ExecCtx) {
     let Some(seat) = notifications_contract::seated(ctx.env()) else {
@@ -79,6 +80,13 @@ fn rows(
             continue;
         };
         let why: Vec<&str> = lines(&asked.why).skip(1).collect();
+        let declines = match asked.target {
+            Target::Op { .. } | Target::Ops(_) | Target::Vote { .. } => Some(PanelClear {
+                leaves_it: Unanswered::Declined,
+                op: abi::encode(&Op::Decline { n: *n }),
+            }),
+            Target::Choice { .. } => None,
+        };
         rows.push(PanelRow {
             who: Some(asked.asker),
             text: headline(&asked.why).to_owned(),
@@ -88,6 +96,7 @@ fn rows(
             at: Later(MOVED.get(ctx, n)?),
             more: Later(0),
             press: Later(None),
+            clears: Later(declines),
         });
     }
     Ok(rows)

@@ -79,6 +79,14 @@
     "{by} began to wait for {awaited}’s answer",
     "{by, particle, 이/가} {awaited}의 답을 기다리기 시작했습니다"
   ],
+  "by_cleared_it_for_of": [
+    "{by} cleared it off {of}’s list without an answer",
+    "{by, particle, 이/가} 답 없이 {of}의 목록에서 뺐습니다"
+  ],
+  "by_cleared_it_without_answer": [
+    "{by} cleared it without an answer",
+    "{by, particle, 이/가} 답하지 않고 목록에서 뺐습니다"
+  ],
   "by_closed_code_change": [
     "{by} closed the code change",
     "{by, particle, 이/가} 코드 변경안을 닫았습니다"
@@ -126,6 +134,10 @@
   "by_pushed_to_code_change": [
     "{by} pushed to the code change",
     "{by, particle, 이/가} 코드 변경안에 푸시했습니다"
+  ],
+  "by_put_it_on_hold_until": [
+    "{by} put it on hold until {until} speaks",
+    "{by, particle, 이/가} {until, particle, 이/가} 말할 때까지 보류했습니다"
   ],
   "by_ran_context_ended": [
     "{by} ran {context}: {ended}",
@@ -218,6 +230,10 @@
   "checks_started": [
     "{checks} started",
     "{checks} 시작"
+  ],
+  "clear": [
+    "Clear",
+    "목록에서 빼기"
   ],
   "close_details": [
     "Close the details",
@@ -438,6 +454,14 @@
   "on_called": [
     "on {called}",
     "{called}에서"
+  ],
+  "on_hold_until_who_speaks": [
+    "On hold until {who} speaks",
+    "{who, particle, 이/가} 말할 때까지 보류"
+  ],
+  "on_hold_until_you_speak": [
+    "On hold until you speak",
+    "내가 말할 때까지 보류"
   ],
   "open_again": [
     "Open again",

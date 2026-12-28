@@ -1,5 +1,6 @@
 //! The `task` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
+mod dealt;
 mod discussed;
 mod examples;
 mod recommended;
@@ -7,6 +8,7 @@ mod recommended;
 pub use ::program::AccountNumber;
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use dealt::Dealt;
 pub use discussed::{TASK, resource, task_talked_in};
 pub use recommended::{AnswerPart, Recommendation, Recommended};
 pub use store::progress::StageMark;
@@ -89,7 +91,8 @@ pub enum Happened {
     Said { seq: u64, thread: Option<u64> },
     /// A linked change was reviewed: the review's id on that change, and its verdict.
     Review { id: u64, verdict: String },
-    /// What a linked address's own program announced there: its word, line, flags and own event.
+    /// What a linked address's own program announced there: its word, line, flags and own event; or, at
+    /// the task's own address, what an op did to one of its waits (`Dealt`).
     Announced {
         address: String,
         kind: String,
@@ -121,6 +124,14 @@ pub struct TaskRow {
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct KeptOpen {
     pub until: String,
+    pub at: Stamp,
+}
+
+/// The account whose next word at a link a task keeps still for, asking it nothing, and who said so when.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Held {
+    pub link: String,
+    pub until: AccountNumber,
     pub at: Stamp,
 }
 
@@ -274,7 +285,7 @@ pub enum Op {
     } = 19,
     #[tool_op(ends = at_once, description = "From the program filling the hierarchy role alone: a task, by the rest of its address, went into or came out of a Personal Workspace, so task tells conversations again who reads it.", example = crate::examples::kept)]
     Kept { rest: String } = 21,
-    #[tool_op(ends = at_once, description = "Make a task wait on one of its links, linking it first: a duck:// address of this network, and awaited, when given, the account whose own act there (a reply in a linked thread or page, a review) ends the wait. The task becomes waiting, on this in place of all it waited on; await_also adds one beside those. The wait ends when the link's own program announces that what one waits for there came (a change merged or closed, a check or run ended, every check of a commit ended, a task finished, a branch or file moved), whoever did it, or when awaited acts there. A review, or a change that leaves its merge line, is told to the owner of a task that links the change and ends no wait: name the reviewer as awaited to wait for the review itself. To ask a person something and have them answer inside the task, write the question in the task's own conversation, say it in NOW, which is what their list of tasks shows them, and wait on that message's link with them as awaited: their next post anywhere in that conversation ends the wait. Then recommend says what you would have them answer, so one press on the card their list of tasks shows them answers it. Such a link stays out of the task's links, and without awaited it is refused. Once its wait ends the task is active again by itself, unless it still waits on something else: at once where its owner is a person or it has none, and where its owner is an agent once harness has taken what tells it (harness Tell); when harness takes nothing the wait stays, marked unwoken, for a person to see. Moving the task out of waiting, or unlinking the link, drops the wait there. A finished task and an address of another network are refused, and so is a wait nothing would end, saying why: what one waits for there came already (the refusal says what came, so go on from it), only an account's act ends a wait there and awaited names nobody (a chat message, a page), or the link's program announces nothing at that address (its link_ends query says at which it does: forge at <repo>/change/<n>, at <repo>/commit/<commit> for all its checks and at <repo>/commit/<commit>/check/<context> for one, forge-ci at check/<n>, compute at run/<n>). Each change is a step. Any account.", example = crate::examples::await_on)]
+    #[tool_op(ends = at_once, description = "Make a task wait on one of its links, linking it first: a duck:// address of this network, and awaited, when given, the account whose own act there (a reply in a linked thread or page, a review) ends the wait. Awaiting a person asks them something: the task stands on their list of what waits on them until they answer. Where they only told you to hold on, to wait or to leave it for now, nothing is asked of them: send hold in its place. The task becomes waiting, on this in place of all it waited on; await_also adds one beside those. The wait ends when the link's own program announces that what one waits for there came (a change merged or closed, a check or run ended, every check of a commit ended, a task finished, a branch or file moved), whoever did it, or when awaited acts there. A review, or a change that leaves its merge line, is told to the owner of a task that links the change and ends no wait: name the reviewer as awaited to wait for the review itself. To ask a person something and have them answer inside the task, write the question in the task's own conversation, say it in NOW, which is what their list of tasks shows them, and wait on that message's link with them as awaited: their next post anywhere in that conversation ends the wait. Then recommend says what you would have them answer, so one press on the card their list of tasks shows them answers it. Such a link stays out of the task's links, and without awaited it is refused. A question they cleared off their list (clear) is not asked again: naming them at that link is refused from then on, and a new question goes in a message of its own. Once its wait ends the task is active again by itself, unless it still waits on something else: at once where its owner is a person or it has none, and where its owner is an agent once harness has taken what tells it (harness Tell); when harness takes nothing the wait stays, marked unwoken, for a person to see. Moving the task out of waiting, or unlinking the link, drops the wait there. A finished task and an address of another network are refused, and so is a wait nothing would end, saying why: what one waits for there came already (the refusal says what came, so go on from it), only an account's act ends a wait there and awaited names nobody (a chat message, a page), or the link's program announces nothing at that address (its link_ends query says at which it does: forge at <repo>/change/<n>, at <repo>/commit/<commit> for all its checks and at <repo>/commit/<commit>/check/<context> for one, forge-ci at check/<n>, compute at run/<n>). Each change is a step. Returns, where awaited is a person, that they are asked now and how to hold instead, and null otherwise. Any account.", returns = Option<String>, example = crate::examples::await_on)]
     Await {
         task: TaskId,
         link: String,
@@ -317,7 +328,7 @@ pub enum Op {
         at: u32,
         name: Option<String>,
     },
-    #[tool_op(ends = at_once, description = "Make a task wait on one more of its links beside those it waits on, as await does: each wait ends by itself, its owner told each time what is left, and the task is active again once the last is over. On a link it waits on already, this takes that wait's place. The first of them is the one a task's row shows. Any account.", example = crate::examples::await_also)]
+    #[tool_op(ends = at_once, description = "Make a task wait on one more of its links beside those it waits on, as await does: each wait ends by itself, its owner told each time what is left, and the task is active again once the last is over. On a link it waits on already, this takes that wait's place. The first of them is the one a task's row shows. Returns what await does. Any account.", returns = Option<String>, example = crate::examples::await_also)]
     AwaitAlso {
         task: TaskId,
         link: String,
@@ -339,6 +350,19 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "Keep a task open until what a link names is over, whoever holds it and whatever they say: from then on SetStatus done or cancelled is refused, saying why, while the link's own program answers that its end is still to come (its link_ends query: a change not merged or closed yet, a run not ended, a broken promise not back). It is asked anew each time somebody finishes the task, so a link whose program is gone or refuses to answer keeps nothing. until is the whole duck:// link, and null lifts it: the account that set it and whoever asked for the task do either at any time, and anyone once it keeps nothing any more, such as when that account was revoked. A link that ends by an account's act alone, is over already or names nothing here is refused. It links nothing and is no step; the owner may still wait there with await. Writes nothing when it is unchanged.", example = crate::examples::keep_open)]
     KeepOpen { task: TaskId, until: Option<String> },
+    #[tool_op(ends = at_once, description = "Keep a task still until a person speaks: send it when they told you to hold on, to wait or to leave it for now. It asks them nothing, so it stands on no list of what waits on them; to ask them something, post the question and await them at that message. until is that person and link where they said it, a duck:// address of this network, or a message of the task's own conversation: the task becomes waiting, and their next act at that place ends the hold, the owner being told as at the end of any wait. It stands beside whatever else the task waits on, and at a link the task waits on already it takes that wait's place, a question there leaving their list. Setting the task active goes on before they speak. Refused where await is, but for a question they cleared. A step; where it holds there for them already it writes nothing. Any account.", example = crate::examples::hold)]
+    Hold {
+        task: TaskId,
+        link: String,
+        until: AccountNumber,
+    },
+    #[tool_op(ends = at_once, description = "Take a question off an account's list of what waits on them, unanswered: what Clear beside it sends for them, and what you send when they ask you to clear it. It is no answer and no yes. The wait is over; the task's owner is told once, to go on with what can be undone, to leave undone what nobody can take back, costs money or sends words out, and not to ask that again, and the task is active unless it waits on something else. It does not come back: from then on await naming that account at that link is refused, so a new question goes in a message of its own. link and asked are the wait's link and at.height as Waits answers them: where it was asked anew since, this is refused stale, so nobody clears what they did not read. Refused where the task asks that account nothing there; cleared already, it writes nothing. A step. Any account.", example = crate::examples::clear)]
+    Clear {
+        task: TaskId,
+        link: String,
+        account: AccountNumber,
+        asked: u64,
+    },
 }
 
 #[derive(
@@ -437,13 +461,13 @@ pub enum Query {
     #[tool_query(description = "For conversations: the task a task link's tail names, [n], or [n, seq] for the message seq of its conversation.", example = crate::examples::linked)]
     Link { tail: Vec<String> },
     #[ask(Reply::Waits(PageResponse<(TaskId, Wait)>))]
-    #[tool_query(description = "The waits of the tasks given, in their order, a page of tasks at a time, each task's together with the one a reader is shown first: the link each waits on, the account whose own act there ends it, where it stands (waiting, telling the owner, or unwoken) and who marked it when; a task that waits on nothing is left out.", example = crate::examples::waits)]
+    #[tool_query(description = "The waits of the tasks given, in their order, a page of tasks at a time, each task's together with the one a reader is shown first: the link each waits on, the account whose own act there ends it (asked something there, or, where Holds answers the same link, only held for), where it stands (waiting, telling the owner, or unwoken) and who marked it when; a task that waits on nothing is left out.", example = crate::examples::waits)]
     Waits {
         tasks: Vec<TaskId>,
         page: PageRequest,
     },
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
-    #[tool_query(description = "The tasks waiting on an account's own act, by number, a page at a time.", example = crate::examples::awaited_by)]
+    #[tool_query(description = "The tasks that ask an account something it has yet to answer, by number, a page at a time: those whose wait names it as awaited. One only kept still until it speaks is not among them (Holds).", example = crate::examples::awaited_by)]
     AwaitedBy {
         account: AccountNumber,
         page: PageRequest,
@@ -513,11 +537,17 @@ pub enum Query {
     #[tool_query(description = "The tasks that text finds, for whoever looks for something without saying which program keeps it: each whose number and title hold every word of it, the last maybe only begun, finished ones too, as its link, its number and title and its status, newest first among those of one word. Search reads what a task's NOW says as well. A page may hold fewer than its limit, or none, and still have next.", example = crate::examples::links_found)]
     LinksFound(::store::found::LinksFound),
     #[ask(Reply::Asks(Vec<Open<notifications_contract::PanelRow>>))]
-    #[tool_query(description = "For the notifications role alone, which hands it to the account it is for among what waits on it in every program (its Asks): the questions tasks wait on the account to answer, the newest first, each with its task's title, the NOW that asks it, who asks and since when, where it is answered, and the recommended answer where one press can give it. AwaitedBy lists the same tasks for anyone.", example = crate::examples::asks)]
+    #[tool_query(description = "For the notifications role alone, which hands it to the account it is for among what waits on it in every program (its Asks): the questions tasks wait on the account to answer, the newest first, each with its task's title, the NOW that asks it, who asks and since when, where it is answered, the recommended answer where one press can give it, and the press that clears it unanswered. AwaitedBy lists the same tasks for anyone.", example = crate::examples::asks)]
     Asks(notifications_contract::PanelsFor),
     #[ask(Reply::KeptOpen(PageResponse<(TaskId, Open<KeptOpen>)>))]
     #[tool_query(description = "What keeps the tasks given open, in their order, a page of tasks at a time: the link that has to be over before one is finished, and who said so when. A task somebody may finish now is left out.", example = crate::examples::kept_open)]
     KeptOpen {
+        tasks: Vec<TaskId>,
+        page: PageRequest,
+    },
+    #[ask(Reply::Holds(PageResponse<(TaskId, Open<Held>)>))]
+    #[tool_query(description = "Which of the tasks given are kept still until someone speaks, in their order, a page of tasks at a time: the link, the account and who said so when. Each is among the task's waits too (Waits), and asks that account nothing. A task that holds for nobody is left out.", example = crate::examples::holds)]
+    Holds {
         tasks: Vec<TaskId>,
         page: PageRequest,
     },
@@ -558,6 +588,7 @@ pub enum Reply {
     LinksFound(::store::found::Found),
     Asks(Vec<Open<notifications_contract::PanelRow>>),
     KeptOpen(PageResponse<(TaskId, Open<KeptOpen>)>),
+    Holds(PageResponse<(TaskId, Open<Held>)>),
 }
 
 #[test]
@@ -599,6 +630,8 @@ fn op_variants_only_append() {
             "Recommend",
             "Answer",
             "KeepOpen",
+            "Hold",
+            "Clear",
         ]
     );
 }
@@ -651,6 +684,7 @@ fn query_and_reply_variants_only_append() {
             "LinksFound",
             "Asks",
             "KeptOpen",
+            "Holds",
         ]
     );
     assert_eq!(
@@ -690,6 +724,7 @@ fn query_and_reply_variants_only_append() {
             "LinksFound",
             "Asks",
             "KeptOpen",
+            "Holds",
         ]
     );
 }

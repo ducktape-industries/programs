@@ -151,14 +151,27 @@ pub struct Row {
     pub wait: Option<Wait>,
 }
 
-/// What a waiting task waits on: a link, the account whose own answer there ends it, since when,
-/// and whether it ended with no one able to tell its owner.
+/// What a waiting task waits on: a link, the account whose own answer there ends it, since when and
+/// marked at which height, whether it asks that account nothing and only holds the task until they
+/// speak, and whether it ended with no one able to tell its owner.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Wait {
     pub link: String,
     pub awaited: Option<u64>,
     pub since: u64,
+    pub asked: u64,
+    pub holds: bool,
     pub unwoken: bool,
+}
+
+impl Wait {
+    pub(crate) fn asks(&self, account: Option<u64>) -> bool {
+        self.awaited.is_some() && self.awaited == account && !self.holds
+    }
+
+    pub(crate) fn held_until(&self) -> Option<u64> {
+        self.awaited.filter(|_| self.holds)
+    }
 }
 
 /// A status as the view names it.
@@ -541,8 +554,7 @@ impl Tasks {
     }
 
     pub(crate) fn is_mine(&self, wait: &Wait) -> bool {
-        let is_theirs = wait.awaited.is_some() && wait.awaited == self.account;
-        is_theirs && !wait.unwoken
+        wait.asks(self.account) && !wait.unwoken
     }
 
     pub(crate) fn face(&self, account: u64) -> view::faces::Wearer {

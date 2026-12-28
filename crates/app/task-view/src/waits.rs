@@ -93,6 +93,14 @@ pub(crate) fn waits_for(wait: &Wait, who: impl Fn(u64) -> String, place: &Place)
     }
 }
 
+/// Of a task kept still until `until` speaks, as `reader` is told it.
+pub(crate) fn held(until: u64, reader: Option<u64>, who: impl Fn(u64) -> String) -> String {
+    match reader == Some(until) {
+        true => say!(on_hold_until_you_speak).to_owned(),
+        false => say!(on_hold_until_who_speaks, who = who(until)),
+    }
+}
+
 pub(crate) fn untold(owner: Option<String>) -> String {
     match owner {
         Some(owner) => say!(what_it_waited_for_is, owner),
@@ -107,8 +115,11 @@ pub(crate) fn says(view: &List, row: &Row) -> Says {
             Says::Stopped(untold(row.owner.map(|owner| view.who(Some(owner)))))
         }
         (Word::Waiting, Some(wait)) => {
-            let place = Place::of(&wait.link, &view.labels);
-            Says::Waits(waits_for(wait, |account| view.who(Some(account)), &place))
+            let who = |account| view.who(Some(account));
+            Says::Waits(match wait.held_until() {
+                Some(until) => held(until, view.around.account, who),
+                None => waits_for(wait, who, &Place::of(&wait.link, &view.labels)),
+            })
         }
         _ => view.says_now(row),
     }
