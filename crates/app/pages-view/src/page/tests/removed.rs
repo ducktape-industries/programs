@@ -184,6 +184,29 @@ fn a_deletion_put_away_or_gone_on_from_is_said_no_more() {
 }
 
 #[test]
+fn a_deletion_said_goes_by_itself_and_the_page_still_waits_in_deleted_pages() {
+    for touch in [true, false] {
+        let (mut cx, pages, _) = at_the_list(touch);
+        goes_to(&mut cx, &pages, PLANS);
+        deletes_the_open_page(&mut cx, &pages);
+        assert!(is_drawn(&cx, "pages-undo-delete"), "{:?}", cx.texts());
+        cx.simulate_seconds(15);
+        assert!(!is_drawn(&cx, "pages-became"), "{:?}", cx.texts());
+        presses(&mut cx, "pages-deleted");
+        presses(&mut cx, &format!("pages-bring-back-{PLANS}"));
+        moved(&mut cx);
+        assert!(cx.has_text(&words::page_is_back("Harbor plans")));
+        cx.simulate_seconds(15);
+        assert!(!is_drawn(&cx, "pages-became"), "{:?}", cx.texts());
+        assert!(
+            is_drawn(&cx, &format!("pages-tree-{PLANS}")),
+            "{:?}",
+            cx.texts()
+        );
+    }
+}
+
+#[test]
 fn an_undo_the_program_refuses_says_why_and_can_be_pressed_again() {
     let (mut cx, pages, shelf) = at_the_list(false);
     goes_to(&mut cx, &pages, PLANS);

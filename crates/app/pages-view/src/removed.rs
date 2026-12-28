@@ -1,5 +1,5 @@
 //! The pages the reader deleted and may bring back: what became of the one she deleted or brought back
-//! last, said until she opens a page or puts it away, and the list of them all.
+//! last, said until she read it, opens a page or puts it away, and the list of them all.
 use std::collections::BTreeMap;
 
 use pages_contract::{PROGRAM, PageId, PageRequest, RemovedPage};

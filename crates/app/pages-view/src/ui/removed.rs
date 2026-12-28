@@ -10,11 +10,12 @@ use crate::{Cx, Kit, Pages, words};
 
 pub(crate) fn line(view: &Pages, cx: Cx, k: &Kit) -> Option<Div> {
     let told = view.removed.told.as_ref()?;
+    let words = told.said();
     let said = div()
         .flex()
         .items_center()
         .gap(space::SM)
-        .child(div().flex_1().min_w_0().child(told.said()))
+        .child(div().flex_1().min_w_0().child(words.clone()))
         .child(div().flex_none().child(what_next(view, told, cx, k)));
     let line = div()
         .px(space::BLOCK)
@@ -22,10 +23,12 @@ pub(crate) fn line(view: &Pages, cx: Cx, k: &Kit) -> Option<Div> {
         .border_b_1()
         .border_color(k.theme.border)
         .bg(k.theme.surface);
-    let dismiss = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.dismiss_told(cx));
+    let goes = cx.listener(|view: &mut Pages, _: &(), _, cx| view.dismiss_told(cx));
     let (ladder, theme) = (&k.ladder, &k.theme);
     let id = "pages-became";
-    Some(design::stays_line(id, said, line, ladder, theme, dismiss))
+    Some(design::goes_line(
+        id, words, said, line, ladder, theme, goes,
+    ))
 }
 
 fn what_next(view: &Pages, told: &Told, cx: Cx, k: &Kit) -> AnyElement {

@@ -718,13 +718,13 @@ being deleted or frozen shows it is on its way, also when its reader comes back 
 page** waits. A page made after its maker went elsewhere is not opened over what she reads.
 
 A page deleted leaves the screen, and a line over the list says so with **Undo delete**, which brings
-it back and opens it (`crates/app/pages-view/src/removed.rs`). The line stands until its reader opens
-a page or puts it away. **Deleted pages**, folded, comes after Shared and Mine and under what a search
-found, and only where there is one to bring back. A page brought back from there opens when that is
-asked, since several may be wanted. Where a page was open as it went, or a link opened Pages at it
-while it was gone, it stands again by itself once it is back; one asked for from the list only says
-there that it is gone. What was typed in a page as it went goes out once, looked for first as any edit
-whose end was not heard.
+it back and opens it (`crates/app/pages-view/src/removed.rs`). The line goes by itself once there was
+time to read it, and at once where its reader opens a page or puts it away: the page still waits in
+**Deleted pages**, folded, after Shared and Mine and under what a search found, and only where there is
+one to bring back. A page brought back from there opens when that is asked, since several may be
+wanted. Where a page was open as it went, or a link opened Pages at it while it was gone, it stands
+again by itself once it is back; one asked for from the list only says there that it is gone. What was
+typed in a page as it went goes out once, looked for first as any edit whose end was not heard.
 
 A page asked for is read while the one on the screen stays whole. As it opens, all that was of the
 one before goes with it (`crates/app/pages-view/src/open_page.rs`): what was found, selected or
