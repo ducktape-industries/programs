@@ -1,5 +1,5 @@
-//! Workspace: the network's one hierarchy as the sidebar shows it, then the reader's direct rooms. What
-//! sits at its top starts unfolded and all else folded, until the reader folds or unfolds it on this
+//! Workspace: the network's one hierarchy as the sidebar shows it, then the reader's direct rooms. The
+//! folders at its top start unfolded and all else folded, until the reader folds or unfolds it on this
 //! device; each level unfolded is read live, as is each program's Ungrouped that Resources shows.
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -326,16 +326,14 @@ impl Sidebar {
         let let_go_here = (self.workspace.moved.iter()).filter(|moved| moved.into == *holder);
         for row in (rows.page.items.iter()).chain(let_go_here.map(|moved| &moved.row)) {
             let inner = as_holder(row);
-            let is_open = self.is_open_in(holder, &inner) & self.may_hold(level, row);
-            let was_opened = self.opened.contains(&inner);
-            if was_opened | is_open | self.stands_by_what_it_holds(level, row) {
+            if self.is_open_in(holder, &inner) | self.stands_by_what_it_holds(level, row) {
                 self.wanted_under(&inner, wanted);
             }
         }
     }
 
     fn is_open_in(&self, level: &Holder, child: &Holder) -> bool {
-        let starts_open = *level == Holder::Top;
+        let starts_open = matches!((level, child), (Holder::Top, Holder::Folder(_)));
         self.opened.contains(child) | (starts_open & !self.closed.contains(child))
     }
 
@@ -343,13 +341,6 @@ impl Sidebar {
         let drawn_under = self.drawn_under();
         let level = drawn_under.get(child);
         level.is_some_and(|level| self.is_open_in(level, child))
-    }
-
-    fn may_hold(&self, level: &Held, row: &Row) -> bool {
-        match row {
-            Row::Entry(address) => self.holds(level, address),
-            Row::Folder(_) => true,
-        }
     }
 
     fn stands_by_what_it_holds(&self, level: &Held, row: &Row) -> bool {

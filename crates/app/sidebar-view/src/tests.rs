@@ -2596,7 +2596,7 @@ fn chat_rooms(rooms: &[&str]) -> view::methods::FolderListing {
 }
 
 #[test]
-fn workspace_draws_what_sits_at_its_top_unfolded_and_reads_no_programs_list() {
+fn workspace_draws_the_folders_at_its_top_unfolded_and_reads_no_programs_list() {
     use view::methods::{WatchSlotFolderListed, WatchSlotListed};
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
@@ -3117,13 +3117,13 @@ fn an_entry_folds_only_when_something_is_filed_under_it() {
         cx.find("filed-chat/notes-folds").is_none(),
         "a resource nothing is filed under has none"
     );
+    assert!(cx.find(&format!("filed-{sub}")).is_none());
+    cx.simulate_click(&format!("filed-{page}-folds"));
+    cx.run_until_parked();
     assert!(
         cx.find(&format!("filed-{sub}")).is_some(),
         "its sub-page shows one step in"
     );
-    cx.simulate_click(&format!("filed-{page}-folds"));
-    cx.run_until_parked();
-    assert!(cx.find(&format!("filed-{sub}")).is_none());
 }
 
 #[test]
@@ -3680,6 +3680,8 @@ fn an_entry_is_never_let_go_under_itself() {
     cx.open::<Sidebar>();
     cx.run_until_parked();
     let (page, sub) = (format!("filed-{page}"), format!("filed-{sub}"));
+    cx.simulate_click(&format!("{page}-folds"));
+    cx.run_until_parked();
     assert!(cx.find(&sub).is_some());
     cx.simulate_bounds(&format!("bounds-{page}"), (0., 40.), (200., 40.));
     cx.simulate_bounds(&format!("bounds-{sub}"), (0., 80.), (200., 40.));
@@ -4275,7 +4277,7 @@ fn the_folds_left_open_come_back_when_the_sidebar_is_built_again() {
 }
 
 #[test]
-fn what_the_reader_folds_at_the_top_stays_folded_when_the_sidebar_is_built_again() {
+fn a_folder_at_the_top_starts_unfolded_and_a_page_folded_and_each_stands_as_it_was_left() {
     let page = "@ducktape-industries/pages/7";
     let under_page = Parent::Entry(page.to_owned());
     let tree = Rc::new(Tree::default());
@@ -4291,17 +4293,18 @@ fn what_the_reader_folds_at_the_top_stays_folded_when_the_sidebar_is_built_again
     workspace_host(&cx, &tree);
     cx.open::<Sidebar>();
     cx.run_until_parked();
-    for left in [false, true] {
-        assert_eq!(shown(&cx), [!left; 2]);
+    for stood in [[true, false], [false, true]] {
+        let left = stood.map(|is_shown| !is_shown);
+        assert_eq!(shown(&cx), stood);
         for press in &presses {
             cx.simulate_click(press);
             cx.run_until_parked();
         }
-        assert_eq!(shown(&cx), [left; 2]);
+        assert_eq!(shown(&cx), left);
         cx = on_the_same_device(&cx, &tree);
         cx.open::<Sidebar>();
         cx.run_until_parked();
-        assert_eq!(shown(&cx), [left; 2], "as it was left");
+        assert_eq!(shown(&cx), left, "as it was left");
     }
 }
 

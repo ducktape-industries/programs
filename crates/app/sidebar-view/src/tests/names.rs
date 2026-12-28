@@ -438,7 +438,7 @@ fn a_sidebar_that_starts_again_draws_each_row_at_once_as_its_program_told_it_las
 }
 
 #[test]
-fn a_name_kept_for_what_is_under_a_row_outlasts_a_start_not_yet_told_what_the_row_holds() {
+fn a_name_kept_for_what_is_under_an_archived_row_outlasts_a_start_not_yet_told_what_it_holds() {
     let under = Parent::Entry("chat/qa".to_owned());
     let tree = Rc::new(Tree::default());
     tree.put(Parent::Top, filed("chat/qa", Parent::Top));
@@ -447,12 +447,12 @@ fn a_name_kept_for_what_is_under_a_row_outlasts_a_start_not_yet_told_what_the_ro
     workspace_host(&cx, &tree);
     let mut first = Started::on(cx, false);
     first.hears_chats_notifier();
-    first.tells(&[("qa", "#qa"), ("closed", "#closed")], &[]);
+    first.tells(&[("qa", "#qa"), ("closed", "#closed")], &["qa"]);
     let both = [
         ("chat/closed", "#closed".to_owned()),
         ("chat/qa", "#qa".to_owned()),
     ];
-    assert_eq!(first.rooms_called(), both);
+    assert_eq!(first.rooms_called(), both[1..]);
 
     let cx = on_the_same_device(&first.cx, &tree);
     let answering = tree.clone();
@@ -461,9 +461,11 @@ fn a_name_kept_for_what_is_under_a_row_outlasts_a_start_not_yet_told_what_the_ro
         asked => Some(Ok(answering.answer(asked))),
     });
     let mut again = Started::on(cx, false);
-    assert_eq!(again.rooms_called(), both[1..]);
+    assert!(again.rooms_called().is_empty());
     shared(&again.cx, &tree);
     again.cx.host().answer_held::<Asked<Hierarchy>>();
+    again.cx.run_until_parked();
+    again.cx.simulate_click("filed-chat/qa-folds");
     again.cx.run_until_parked();
     assert_eq!(again.rooms_called(), both, "before any notifier is heard");
 }

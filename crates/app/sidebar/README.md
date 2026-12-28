@@ -595,10 +595,10 @@ shows as one line at the top:
   `Holds`, so a chevron shows only there) unfolds the same way. Each level shown is one standing
   `Level` read for as many lines as the column fits, that many more each time it is scrolled near
   where it goes on, and a row two shown levels both hold is drawn only under the one hierarchy
-  read at the later block. What sits at the top starts unfolded and all else folded, until the user
+  read at the later block. The folders at the top, a Personal Workspace among them, start unfolded, and all
+  else, a page or a room at the top too, starts folded, until the user
   folds or unfolds it: their last word on each folder or entry is kept in the store, per device, network
-  and account, and holds wherever it is moved. What an entry at the top holds is read once `Holds` says that
-  it holds something. Once shown, its levels stay read while Resources
+  and account, and holds wherever it is moved. Once shown, its levels stay read while Resources
   is, so it stands as it was left when the reader comes back. Direct Messages follows: the reader's own
   direct rooms, one standing `Personal` read for the seated account, newest first, shown at once and never filed in the shared tree.
   Its head shows for every seated account, with no room under it as with many, and a read that
