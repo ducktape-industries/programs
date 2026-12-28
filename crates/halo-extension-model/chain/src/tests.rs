@@ -21,6 +21,7 @@ mod lapses;
 mod panels;
 mod registration;
 mod signing_in;
+mod standstill;
 mod taking_over;
 mod two_writers;
 
@@ -80,7 +81,11 @@ fn chain() -> MockChain {
 }
 
 fn chain_with(params: Vec<u8>) -> MockChain {
-    let mut chain = MockChain::founded(MockHost::roles());
+    founded_on(MockHost::roles(), params)
+}
+
+fn founded_on(roles: abi::Roles, params: Vec<u8>) -> MockChain {
+    let mut chain = MockChain::founded(roles);
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
@@ -1850,6 +1855,8 @@ fn query_and_reply_variants_only_append() {
         "SignIns",
         "Login",
         "Panels",
+        "Standstill",
+        "Words",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);

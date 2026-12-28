@@ -68,6 +68,8 @@ pub(super) struct Works {
     /// Whether the network runs what says the words of a linked message.
     pub(super) previews: Rc<std::cell::Cell<bool>>,
     pub(super) harness_refuses: Rc<std::cell::Cell<bool>>,
+    /// Why no AI account answers what is asked, while none does.
+    pub(super) still: Rc<RefCell<Option<model_contract::Standstill>>>,
 }
 
 pub(super) fn task(n: u64) -> String {
@@ -196,6 +198,16 @@ impl Works {
         let marks = self.marks.clone();
         let works = self.works.clone();
         let refuses = self.harness_refuses.clone();
+        let still = self.still.clone();
+        cx.host()
+            .handle::<Ask<model_contract::Contract>>(move |asked| match asked {
+                model_contract::Query::Standstill { .. } => {
+                    let still = still.borrow().as_ref().map(Open::of);
+                    Ok(model_contract::Reply::Standstill(still))
+                }
+                asked => panic!("unexpected model question: {asked:?}"),
+            });
+        let still = self.still.clone();
         cx.host()
             .handle::<Ask<harness::Harness>>(move |asked| match asked {
                 harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
@@ -209,6 +221,17 @@ impl Works {
                     }))
                 }
                 harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
+                harness::Query::WaitsOnProvider { conversations } => {
+                    let still = still.borrow();
+                    let waits = conversations.into_iter().filter_map(|conversation| {
+                        let provider = still.as_ref()?.provider.clone();
+                        Some(Open::of(&harness::ProviderWait {
+                            conversation,
+                            provider,
+                        }))
+                    });
+                    Ok(harness::Reply::WaitsOnProvider(waits.collect()))
+                }
                 harness::Query::TurnsNow { .. } => {
                     let turns = turns.borrow().iter().map(Open::of).collect();
                     Ok(harness::Reply::TurnsNow(turns))

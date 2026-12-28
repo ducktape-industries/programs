@@ -229,6 +229,9 @@ fn an_answer_being_written_murmurs_as_it_grows_for_a_reader_who_feels_it() {
                     }],
                     next: None,
                 })),
+                harness::Query::WaitsOnProvider { .. } => {
+                    Ok(harness::Reply::WaitsOnProvider(Vec::new()))
+                }
                 harness::Query::TurnsNow { .. } => Ok(harness::Reply::TurnsNow(Vec::new())),
                 harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
                 harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),

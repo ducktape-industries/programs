@@ -2,9 +2,11 @@
 //! the whole conversation, each mark beside the message it answers or at the end of its pane,
 //! saying what its turn is doing, and felt as it writes by a reader who asked to feel it. A step an
 //! agent takes draws the marks that say it, and nothing around them.
+use crate::linked::Together;
 use crate::message::ChatMessage;
 use crate::{Control, Conversation, Pane};
 use harness_contract::{ActivityState, Mark, PageRequest, PageResponse, PartialDelta};
+use model_contract::Standstill;
 use std::collections::{BTreeMap, BTreeSet};
 use view::design::Ladder;
 use view::prelude::*;
@@ -100,7 +102,7 @@ impl Working {
             .map(|mark| mark.conversation)
             .collect();
         let of: fn(&mut Self) -> &mut Turns = |work| &mut work.turns;
-        working_view::follow(self, of, Self::doings, working, cx);
+        working_view::follow(self, of, Self::shows, working, cx);
     }
 
     fn follow_given(&mut self, cx: &mut Context<Self>) {
@@ -127,11 +129,33 @@ impl Working {
     }
 
     fn doing(&self, mark: &Mark) -> Doing {
-        Doing::of(&mark.state, self.turns.of(mark.conversation))
+        self.turns.doing(mark.conversation, &mark.state)
     }
 
-    fn doings(&self) -> Vec<Doing> {
-        self.marks().iter().map(|mark| self.doing(mark)).collect()
+    fn shows(&self) -> Vec<(Doing, Option<Standstill>)> {
+        let shown = self.marks().iter().map(|mark| {
+            let still = self.turns.standstill(mark.conversation);
+            (self.doing(mark), still.cloned())
+        });
+        shown.collect()
+    }
+
+    /// Why no AI account answers what is asked in one pane, each provider told once: in the first of the
+    /// `open` threads that waits for it, else in the room.
+    fn standstills(&self, pane: Option<u64>, open: &[u64]) -> Vec<Standstill> {
+        let mut told: BTreeMap<&str, (Option<u64>, &Standstill)> = BTreeMap::new();
+        for mark in self.marks() {
+            let still = self.turns.standstill(mark.conversation);
+            let still = still.filter(|_| self.doing(mark) == Doing::Unanswered);
+            let Some(still) = still else {
+                continue;
+            };
+            let thread = mark.place.root().filter(|root| open.contains(root));
+            let (within, _) = told.entry(&still.provider).or_insert((thread, still));
+            *within = within.or(thread);
+        }
+        let here = told.into_values().filter(|(within, _)| *within == pane);
+        here.map(|(_, still)| still.clone()).collect()
     }
 
     fn those(&self, which: impl Fn(&Mark) -> bool) -> Vec<AtWork> {
@@ -147,16 +171,12 @@ impl Working {
     pub(crate) fn at_work(&self, agent: u64) -> Option<bool> {
         let work = self.marks.ready()?;
         let own = work.marks.iter().filter(|mark| mark.agent == agent);
-        let under_way: Vec<bool> = own.map(is_under_way).collect();
+        let under_way: Vec<bool> = own.map(|mark| self.doing(mark).under_way()).collect();
         match under_way.is_empty() {
             true => (!work.more).then_some(false),
             false => under_way.contains(&true).then_some(true),
         }
     }
-}
-
-fn is_under_way(mark: &Mark) -> bool {
-    Doing::of(&mark.state, None).under_way()
 }
 
 impl Conversation {
@@ -314,12 +334,17 @@ pub(crate) fn who_is_beside(
     })
 }
 
-/// Whether an agent is at work on a message, or in its thread.
-pub(crate) fn answers(chat: &Conversation, message: &ChatMessage) -> bool {
+/// How the agents asked by a message or in its thread stand, in one word: at work where one is, else
+/// waiting where no AI account answers.
+pub(crate) fn stands_under(chat: &Conversation, message: &ChatMessage) -> Option<Together> {
     let seq = message.seq;
     chat.work().tells(move |work| {
-        let mut marks = work.marks().iter();
-        marks.any(|mark| is_under_way(mark) && stands_beside(mark, seq))
+        let marks = work.marks().iter().filter(|mark| stands_beside(mark, seq));
+        let doings: Vec<Doing> = marks.map(|mark| work.doing(mark)).collect();
+        match doings.iter().any(Doing::under_way) {
+            true => Some(Together::at_work()),
+            false => doings.contains(&Doing::Unanswered).then(Together::held),
+        }
     })
 }
 
@@ -373,6 +398,21 @@ pub(crate) fn marks(
     }))
 }
 
+/// Why no AI account answers what is asked in the pane. A thread that stands in a pane of its own, or as a
+/// topic beside the list, says it of its own work; one folded open under its message has the room's line
+/// in sight.
+pub(crate) fn standstills(chat: &Conversation, pane: Pane) -> Vec<Standstill> {
+    if chat.inline_post().is_some() {
+        return Vec::new();
+    }
+    let panes = chat.panes().into_iter();
+    let beside = panes.filter(|pane| !chat.hangs(*pane));
+    let open = beside.filter_map(Pane::root).chain(chat.topic_beside());
+    let open: Vec<u64> = open.collect();
+    let root = pane.root();
+    chat.work().tells(move |work| work.standstills(root, &open))
+}
+
 fn drawn(chat: &Conversation, pane: Pane) -> impl Fn(u64) -> bool + use<> {
     let messages = chat.messages(pane);
     move |seq| (messages.iter()).any(|message| message.seq == seq && !message.deleted)
@@ -387,7 +427,7 @@ pub(crate) fn answering_the_reader(chat: &Conversation, pane: Pane) -> BTreeMap<
     };
     let (root, drawn) = (pane.root(), drawn(chat, pane));
     let under_way = chat.work().tells(move |work| {
-        let under_way = work.marks().iter().filter(|mark| is_under_way(mark));
+        let under_way = (work.marks().iter()).filter(|mark| work.doing(mark).under_way());
         let spotted = under_way.filter_map(|mark| {
             let spot = working_view::spot(mark, root, &drawn)?;
             Some((working_view::mark_key(mark), mark.agent, spot))
@@ -453,8 +493,12 @@ pub(crate) fn is_under_way_in(chat: &Conversation, pane: Pane) -> bool {
 pub(crate) fn under_way(chat: &Conversation, pane: Pane) -> (Vec<(String, AtWork)>, bool) {
     let root = pane.root();
     let is_here = move |mark: &Mark| working_view::spot(mark, root, |_| true).is_some();
-    let stands_still =
-        |one: &AtWork| matches!(one.doing, Doing::Waiting | Doing::Held | Doing::Stopped);
+    let stands_still = |one: &AtWork| {
+        matches!(
+            one.doing,
+            Doing::Unanswered | Doing::Waiting | Doing::Held | Doing::Stopped
+        )
+    };
     let mut under_way = chat.work().tells(move |work| work.those(is_here));
     under_way.sort_by_key(stands_still);
     let named = under_way

@@ -192,7 +192,11 @@ pub(crate) fn at_work(
     let (theme, ladder) = look;
     let id = format!("chat-work-{}", shown.key);
     let agent = chat_contract::Principal::Account(shown.agent);
-    let under_way = !matches!(shown.doing, Doing::Waiting | Doing::Stopped);
+    let stands_still = matches!(
+        shown.doing,
+        Doing::Unanswered | Doing::Waiting | Doing::Stopped
+    );
+    let under_way = !stands_still;
     let face = {
         let size = match cx.touch() {
             true => ladder.avatar,
@@ -220,6 +224,7 @@ pub(crate) fn at_work(
         design::badge(id, label, ladder, theme.agent, theme.agent_soft)
     });
     let (said, ink) = match shown.doing {
+        Doing::Unanswered => (design::capital(&shown.doing.words()), theme.muted),
         Doing::Waiting => (waiting(chat, shown.conversation), theme.muted),
         Doing::Stopped => (words::STOPPED.to_owned(), theme.danger),
         _ => (words::working_since(now.since), theme.agent),

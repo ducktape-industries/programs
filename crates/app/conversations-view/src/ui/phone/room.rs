@@ -44,6 +44,7 @@ pub(super) fn screen(
         let (post, hint) = (Target::to(room, None), chat.composer_hint(room));
         composer::band(chat, Pane::Timeline, post, &hint, cx, theme, ladder)
     });
+    let unanswered = crate::ui::standstill::lines(chat, Pane::Timeline, cx, theme, ladder);
     let under_way = crate::ui::strip::strip(chat, Pane::Timeline, cx, theme, ladder);
     let place = div()
         .id("chat-room-place")
@@ -54,6 +55,7 @@ pub(super) fn screen(
     let place = takes_files(chat, place, Pane::Timeline, cx)
         .children(parts::above(chat, cx, theme, ladder))
         .child(timeline::list(Pane::Timeline, cx, theme, ladder))
+        .children(unanswered)
         .children(under_way)
         .children(band)
         .children(lit(chat, Pane::Timeline, theme))

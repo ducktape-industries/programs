@@ -367,7 +367,7 @@ fn an_opus_limit_does_not_close_an_account_or_erase_an_account_limit() {
     assert_eq!(status(), Availability::Limited { until: Some(50) });
 }
 
-fn status_row(chain: &MockChain) -> AccountStatus {
+pub(super) fn status_row(chain: &MockChain) -> AccountStatus {
     let query = Query::Status {
         page: PageRequest::first(1),
     };

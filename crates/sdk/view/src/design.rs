@@ -138,7 +138,7 @@ pub use faces::{NAME_TAG_H, face, initialed, name_tag};
 pub(crate) use format::set_utc_offset;
 pub use format::{
     ago, ago_in_words, clock, date, day, day_and_month, first_day_of_its_year, grouped, initial,
-    local, plural,
+    local, moment, plural,
 };
 use frame_to_come::CardsFrame;
 pub use further::{Further, show_earlier, show_more};

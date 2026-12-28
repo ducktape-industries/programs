@@ -896,8 +896,8 @@ draws and what a press on it does are the list's.
   newest answer is read as a quote is (`quotes`), so one the reader may not read, or a deleted one, leaves
   the count in words.
 - At its top right stands how what links the topic stands, in one word (`linked::Together`): `Working`
-  while an agent answers in it or is at work on a thing it links, else the word of the unfinished thing
-  that moved last, else the last one's that ended.
+  while an agent answers in it or is at work on a thing it links, `Waiting` while no AI account answers what
+  is asked in it, else the word of the unfinished thing that moved last, else the last one's that ended.
 - `New` stands where the count does, or at the top right of a topic nobody answered, while a notice is
   unread in its thread or the topic itself came since the reader's place in the room. The one that is open
   is read beside the list, so it never says it.
@@ -927,8 +927,9 @@ draws and what a press on it does are the list's.
   and its list alone of how many (`holding`), so one that comes changes no message but the last.
 - **What comes while the person is elsewhere is told once a pane** (`told`, from each pane's `Drawn`): a
   message that came, by who wrote it and its first line, since a long one cannot be cut short; the
-  reader's own, sent or not; an agent that begins, where it answers the reader or stands at the end. What
-  the room tells is `told_of_the_room`, once over all its panes.
+  reader's own, sent or not; an agent that begins, where it answers the reader or stands at the end, and
+  one no AI account answers begins once one does. What the room tells is `told_of_the_room`, once over all
+  its panes, and why no AI account answers here is among it.
 - **What a draft tells is drawn with the composer** (`told_of_the_draft`), so a key typed draws the
   composer alone. The field names the list its arrows walk (`mention_view::list`), so the person picked
   after an `@` is heard as they move. What a step or a zoom in the gallery tells is the `Gallery`'s own
@@ -972,6 +973,16 @@ agent's conversation, by its number, in a pane beside it. The view reads harness
 the whole conversation as one standing question (`working.rs`), and the turns of the
 conversations it holds (`TurnsNow`) as another; where a mark stands, what it
 says and how it is drawn is `working-view`'s, shared with chat-view.
+
+While no AI account answers what is asked here, the mark says that it waits for one, and a line over the field says
+why and holds the one press that ends it (`standstill.rs`, `ui/standstill.rs`), from working-view's `standstill`.
+It names the reader's own account first, for nobody else can put it back in use; then the limit that ends by itself,
+with a time only where the provider gave one; then whose account it is; then that the network has none. The press
+opens Models beside the conversation, at that account's sign-in or key or at the form that adds one, so the answer is
+seen as it comes. The line stands once a provider however many questions wait: in the thread that fills its pane or
+stands beside a list of topics, else in the room, whose line is in sight of a thread open below its message, and
+never in a card of one message.
+It is no message, so it keeps its room rather than lie over one, and it goes as an account answers.
 
 In a frame given `story`, work on the timeline itself is drawn as its story in place of that mark
 (`story.rs`, `ui/story.rs`); a message still held, work in a thread and a harness that tells no steps

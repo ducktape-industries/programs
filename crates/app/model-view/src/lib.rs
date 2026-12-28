@@ -1,9 +1,10 @@
 //! Models: the model accounts the network's nodes serve agents with, as model's Status tells
 //! them: each one's standing, the usage its provider told and what happened since, and its place
-//! in its provider's order. `accounts` reads them, `form` writes them, `login` asks which login one
-//! is, `ui` draws.
+//! in its provider's order. `accounts` reads them, `form` writes them, `linked` opens the form a link
+//! names, `login` asks which login one is, `ui` draws.
 mod accounts;
 mod form;
+mod linked;
 mod login;
 #[cfg(test)]
 mod tests;
@@ -14,7 +15,7 @@ mod words;
 use serde::{Deserialize, Serialize};
 use view::Entity;
 use view::accounts::Accounts;
-use view::methods::Session;
+use view::methods::{HostRoute, Session};
 use view::prelude::*;
 
 use accounts::{Press, Served};
@@ -105,6 +106,8 @@ pub struct Models {
     keeping: Option<Task<()>>,
     #[serde(skip)]
     owners: Accounts,
+    #[serde(skip)]
+    linked: Option<linked::Linked>,
 }
 
 pub(crate) fn registered(told: &Told) -> model_contract::Registered {
@@ -149,6 +152,11 @@ impl View for Models {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
+        cx.follow::<HostRoute>((), |view, route, cx| match route {
+            Ok(route) => view.led_to(&route, cx),
+            Err(refusal) => cx.log_refused("the route", &refusal),
+        })
+        .detach();
         self.read_accounts(cx);
     }
 }
@@ -173,6 +181,7 @@ impl Models {
         self.logins.clear();
         self.read_kept(cx);
         self.read_accounts(cx);
+        self.open_linked(cx);
         cx.notify();
     }
 
@@ -213,6 +222,12 @@ impl Models {
 
     pub(crate) fn is_mine(&self, told: &Told) -> bool {
         self.me == Some(told.account.owner)
+    }
+
+    /// The reader alone puts this account back in use, by signing in again or with a new key.
+    pub(crate) fn puts_back(&self, told: &Told) -> bool {
+        let takes_a_login = told.account.kind != model_contract::Kind::None;
+        takes_a_login && words::is_out_of_use(told) && self.is_mine(told)
     }
 
     /// The accounts this one may be moved past, up and down.

@@ -91,6 +91,9 @@ fn at_work(cx: &TestAppContext, works: Vec<(u64, conversations::Resource)>) {
                     next: None,
                 }))
             }
+            harness::Query::WaitsOnProvider { .. } => {
+                Ok(harness::Reply::WaitsOnProvider(Vec::new()))
+            }
             harness::Query::TurnsNow { conversations } => {
                 let turns = conversations.iter().map(|at| harness::TurnNow {
                     conversation: *at,

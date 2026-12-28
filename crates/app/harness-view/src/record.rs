@@ -13,7 +13,6 @@ use working_view::{Doing, Hold, Turns};
 
 use crate::hours::{Hours, Rewound, hour_of, marks};
 use crate::places::Opening;
-use crate::read::doing_in;
 use crate::run::{Bearing, Depth, Run};
 use crate::said::{Lines, lines};
 use crate::slot::Slot;
@@ -921,7 +920,7 @@ impl State {
     }
 
     pub(crate) fn doing(&self, conversation: u64) -> Doing {
-        doing_in(self.turns.of(conversation))
+        self.turns.doing_at_work(conversation)
     }
 
     pub(crate) fn runs_a_tool(&self, conversation: u64) -> bool {

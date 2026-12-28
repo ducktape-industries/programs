@@ -7,9 +7,9 @@ use std::rc::Rc;
 
 use abi::open::Open;
 use harness_contract::{
-    ActivityState, AgentNow, AgentSetup, Asking, BlobId, Body, Configured, FinalError, Frame,
-    ListedSetup, Partial, Place, ProviderModel, SessionRow, SessionStatus, SessionsOf, Spoken,
-    Tally, ThreadRow, ToolOf, TurnNow, UnderWay, UnderWayOf, WithheldFrame, WorkNow,
+    AgentNow, AgentSetup, Asking, BlobId, Body, Configured, FinalError, Frame, ListedSetup,
+    Partial, Place, ProviderModel, SessionRow, SessionStatus, SessionsOf, Spoken, Tally, ThreadRow,
+    ToolOf, TurnNow, UnderWay, UnderWayOf, WithheldFrame, WorkNow,
 };
 use identity_contract::{Ownership, PageRequest};
 use model_wire::adapt;
@@ -284,14 +284,6 @@ pub(crate) async fn everyone_at_work(host: Host) -> Result<Vec<WorkNow>, Error> 
     Ok(rows.await?.iter().filter_map(Open::read).collect())
 }
 
-pub(crate) fn doing_in(turn: Option<&TurnNow>) -> Doing {
-    let state = match turn {
-        Some(_) => ActivityState::Tools,
-        None => ActivityState::Preparing,
-    };
-    Doing::of(&state, turn)
-}
-
 pub(crate) async fn turns(
     host: Host,
     rooms: Rooms,
@@ -305,7 +297,7 @@ pub(crate) async fn turns(
     let does = works.iter().map(|one| {
         let mut turns = turns.iter();
         let turn = turns.find(|turn| turn.conversation == one.conversation);
-        (one.conversation, doing_in(turn))
+        (one.conversation, Doing::at_work(turn))
     });
     Ok(does.collect())
 }

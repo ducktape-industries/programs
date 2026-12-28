@@ -1,7 +1,7 @@
 //! Summary streams retain only their terminal answer. A summary the model refuses leaves what it
 //! would have covered out of the context (`unsummarized`), or passes over an idle compaction; one no
 //! answer came for lets the turn behind it go on uncompacted, else is asked again as a turn is.
-use ::program::{Error, ExecCtx};
+use ::program::{Error, ExecCtx, QueryCtx};
 use abi::role::halo::http;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::Map;
@@ -34,6 +34,11 @@ struct SummaryAnswer {
 
 pub(crate) fn clear(ctx: &ExecCtx, thread: u64) {
     STREAMS.remove(ctx, &thread);
+}
+
+pub(crate) fn began(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
+    let stream = STREAMS.get(ctx, &thread)?;
+    Ok(stream.is_some_and(|stream| stream.next_seq > 0))
 }
 
 pub(crate) fn streamed(ctx: &ExecCtx, thread: u64, event: &Event) -> Result<(), Error> {

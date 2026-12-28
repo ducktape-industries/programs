@@ -4,9 +4,9 @@ use super::availability::{checking, login, registration, report, window};
 use super::*;
 
 const WHY: &str = "the model answered 401: OAuth access token has been revoked.";
-const FIRST: u64 = 100_000;
-const RENEWED_AT: u64 = 40_000;
-const LATER: u64 = 200_000;
+pub(super) const FIRST: u64 = 100_000;
+pub(super) const RENEWED_AT: u64 = 40_000;
+pub(super) const LATER: u64 = 200_000;
 
 fn state(chain: &MockChain) -> State {
     let logins = held(chain).into_iter();
@@ -18,7 +18,7 @@ fn lapsed() -> State {
     State::Lapsed(WHY.to_owned())
 }
 
-fn holds(chain: &MockChain, ends: u64, renews_at: u64) {
+pub(super) fn holds(chain: &MockChain, ends: u64, renews_at: u64) {
     let said = Op::Holds {
         account: registration(chain),
         ends,
@@ -27,14 +27,17 @@ fn holds(chain: &MockChain, ends: u64, renews_at: u64) {
     node_says(chain, NODE, &said).unwrap();
 }
 
-fn refuses(chain: &MockChain, call: u64, ends: u64) {
+pub(super) fn refuses(chain: &MockChain, call: u64, ends: u64) {
     let why = WHY.to_owned();
     let refusal = on_attempt(chain, call, Report::RefusedAccess { why, ends });
     node_says(chain, NODE, &refusal).unwrap();
 }
 
-fn asked_of_a_login(calls: u64) -> MockChain {
-    let chain = chain();
+pub(super) fn asked_of_a_login(calls: u64) -> MockChain {
+    asked_of_a_login_on(chain(), calls)
+}
+
+pub(super) fn asked_of_a_login_on(chain: MockChain, calls: u64) -> MockChain {
     login(&chain);
     report(&chain, NODE, "login", vec![window("five_hour", 10, 50)]);
     holds(&chain, FIRST, RENEWED_AT);
@@ -58,7 +61,7 @@ fn glance(chain: &MockChain) -> Option<String> {
     Some(glance.words)
 }
 
-fn renewal_begins(chain: &MockChain) {
+pub(super) fn renewal_begins(chain: &MockChain) {
     chain.at(10, RENEWED_AT);
     chain.at(11, RENEWED_AT);
 }

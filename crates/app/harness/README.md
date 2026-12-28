@@ -1005,8 +1005,8 @@ setup reads and answers nothing that a turn writes, so one question holds them a
 answer, where a whole card would be sent at every turn.
 The setup `Agent`, `Card`, `Setups`, `AgentCard` and `ThreadCard` answer names the snapshot its
 configuration file has stood unchanged since (files' `LastChange`), the base a save of
-it names, so a commit elsewhere in files moves none of them. Why a call found none it may use is its conversation's
-`FinalErrors`.
+it names, so a commit elsewhere in files moves none of them. Why a call found none it may use is model's `Standstill`,
+of which conversations wait for one now (`WaitsOnProvider`), and is kept in its conversation's `FinalErrors`.
 `Askable { account, page }` answers the agents an account may ask, number and name, in account
 order a page at a time: each active agent whose script calls harness, that identity says
 hears the account (`Hears`, the rule harness delivers by) and that the account doesn't block, since
@@ -2155,6 +2155,14 @@ asked for or is named anew; `TurnsNow` for the conversations it names says what 
 works follows these two, and asks no agent one by one. `WorkOf { conversations, page }` answers the same rows for the
 conversations it names, in the order named and at work or not, for a reader that shows only those of one place
 (`Marks`): it moves by them alone, and not as every other agent of the network begins or ends.
+
+`WaitsOnProvider { conversations }` answers which of those it names wait for an account of their provider, each with
+that provider: the ask failed and is asked again with nothing back yet, or model holds it and has named it to no
+node, which model is asked, never supposed. One whose reply has begun, or that asks its model nothing, is left out.
+Why no account of the provider answers, and who ends that, is model's `Standstill`, so whoever shows an agent at
+work reads the two together and tells the person what they wait for. The question itself goes on by itself: model
+gives the ask it holds to an account as that account can take it, and one that failed is asked again within a minute
+(A model call that fails, above).
 
 An agent whose settings file sets `keep_at_work` hears when it has room for more work
 (`src/at_work.rs`). As one of its conversations comes to rest (`Rested`, above) and fewer than that

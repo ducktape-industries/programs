@@ -32,11 +32,22 @@ pub(super) fn current(ctx: &QueryCtx, account: &Registered) -> Result<Option<Kep
     ACCOUNTS.get(ctx, &key)
 }
 
-fn out(ctx: &ExecCtx, key: &Key, mut kept: Kept, state: State, lapse: Lapse) {
+fn out(ctx: &ExecCtx, key: &Key, mut kept: Kept, state: State, lapse: Lapse) -> Result<(), Error> {
     kept.state = state;
     ACCOUNTS.put(ctx, key, &kept);
     LAPSES.put(ctx, key, &lapse);
     UNREACHED.remove(ctx, key);
+    tell_its_owner(ctx, key)
+}
+
+/// Its owner is told once nothing but them brings the account back.
+pub(super) fn tell_its_owner(ctx: &ExecCtx, key: &Key) -> Result<(), Error> {
+    let kept = ACCOUNTS.get(ctx, key)?;
+    let out = kept.filter(|kept| matches!(kept.state, State::Lapsed(_) | State::Failed(_)));
+    match out {
+        Some(kept) if !awaits_its_renewal(ctx, key)? => told::out_of_use(ctx, key, kept.owner),
+        _ => Ok(()),
+    }
 }
 
 fn until_added_again(ctx: &ExecCtx, account: &Registered, state: State) -> Result<(), Error> {
@@ -46,8 +57,7 @@ fn until_added_again(ctx: &ExecCtx, account: &Registered, state: State) -> Resul
     let key = account.key();
     CHECKS.remove(ctx, &(kept.node.clone(), key.clone()));
     RENEWALS.remove(ctx, &key);
-    out(ctx, &key, kept, state, Lapse::Account);
-    Ok(())
+    out(ctx, &key, kept, state, Lapse::Account)
 }
 
 pub(super) fn account_refused(ctx: &ExecCtx, account: &Registered, why: &str) -> Result<(), Error> {
@@ -84,7 +94,7 @@ pub(super) fn access_refused(
         _ => ends,
     };
     let state = State::Lapsed(why.to_owned());
-    out(ctx, &key, kept, state, Lapse::Access(refused));
+    out(ctx, &key, kept, state, Lapse::Access(refused))?;
     Ok(match awaits_its_renewal(ctx, &key)? {
         true => Refusal::IsPast,
         false => Refusal::Stands,
@@ -107,6 +117,7 @@ pub(super) fn access_held(
         return Ok(());
     }
     LAPSES.remove(ctx, key);
+    told::ended(ctx, key)?;
     kept.state = State::Ready;
     ACCOUNTS.put(ctx, key, &kept);
     readings::request(ctx, key, &kept)

@@ -83,6 +83,11 @@ impl Conversation {
         pane == Pane::Timeline && self.topics.given.is_some()
     }
 
+    /// The topic that stands beside the list, in a pane its embedder keeps.
+    pub(crate) fn topic_beside(&self) -> Option<u64> {
+        self.topics.given.and_then(|topics| topics.open)
+    }
+
     /// What a pane's rows rest on, and what the one under the pointer lights up in.
     pub(crate) fn grounds(&self, pane: Pane, theme: &Theme) -> (Hsla, Hsla) {
         match self.draws_topics(pane) {
@@ -192,7 +197,7 @@ impl Conversation {
         let mut listed = Topic {
             face: self.faces().by(&message.from),
             words: self.words_in_a_row(message),
-            is_open: self.topics.given.and_then(|topics| topics.open) == Some(root),
+            is_open: self.topic_beside() == Some(root),
             is_new: false,
             stands: None,
             newest,
@@ -201,10 +206,8 @@ impl Conversation {
             return Some(listed);
         }
         listed.is_new = !listed.is_open && self.is_new_to_the_reader(message);
-        listed.stands = match crate::working::answers(self, message) {
-            true => Some(Together::at_work()),
-            false => self.stands_together(message),
-        };
+        let asked = crate::working::stands_under(self, message);
+        listed.stands = asked.or_else(|| self.stands_together(message));
         Some(listed)
     }
 

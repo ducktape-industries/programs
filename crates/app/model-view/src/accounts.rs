@@ -657,11 +657,12 @@ impl Models {
     }
 
     pub(crate) fn read_model_nodes(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
+        cx.reread_then(
             self,
             |view| &mut view.served.model_nodes,
             |_, reading| model_nodes(reading.host()),
             Self::read_model_nodes,
+            Self::open_linked,
         );
         self.read_here(cx);
     }
@@ -676,11 +677,12 @@ impl Models {
     }
 
     pub(crate) fn read_held(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
+        cx.reread_then(
             self,
             |view| &mut view.served.held,
             |view, cx| held(cx.host(), view.me),
             Self::read_held,
+            Self::open_linked,
         );
     }
 

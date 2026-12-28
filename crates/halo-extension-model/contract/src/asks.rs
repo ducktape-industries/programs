@@ -147,3 +147,34 @@ pub(crate) fn panels() -> Query {
         rows: 8,
     })
 }
+
+pub(crate) fn standstill() -> Query {
+    Query::Standstill {
+        provider: "anthropic".into(),
+    }
+}
+
+pub(crate) fn words() -> Query {
+    use notifications_contract::{Actor, Change, Kind, Object, Reason, Reported, Source};
+    let object = Object::new(
+        crate::OUT_OF_USE,
+        "09000000616e7468726f706963040000006d61696e",
+    );
+    Query::Words {
+        change: Box::new(Reported(Change {
+            seq: 41,
+            source: Source {
+                program: crate::PROGRAM.into(),
+                object: object.expect("named"),
+            },
+            revision: 1,
+            recipient: 1012,
+            reason: Reason::Defined(crate::OUT_OF_USE.into()),
+            kind: Kind::Added,
+            detail: Vec::new(),
+            actor: Actor::Program(crate::PROGRAM.into()),
+            cause: ::program::Cause::Direct,
+            height: 1200,
+        })),
+    }
+}

@@ -19,8 +19,10 @@ pub(crate) fn body(
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let pane = Pane::Thread(root);
+    let unanswered = crate::ui::standstill::lines(chat, pane, cx, theme, ladder);
     if chat.inline {
-        return vec![timeline::list(pane, cx, theme, ladder)];
+        let list = timeline::list(pane, cx, theme, ladder);
+        return [list].into_iter().chain(unanswered).collect();
     }
     let target = Target::to(room, Some(root));
     let band = composer::band(
@@ -39,6 +41,7 @@ pub(crate) fn body(
     let list = timeline::list(pane, cx, theme, ladder);
     [list]
         .into_iter()
+        .chain(unanswered)
         .chain(foot)
         .chain([band.into_any_element()])
         .collect()

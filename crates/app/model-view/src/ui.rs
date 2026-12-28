@@ -220,14 +220,13 @@ fn sign_in_again(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let held = &told.account;
-    let is_mine_to_mend = words::is_out_of_use(told) && view.is_mine(told);
     let slug = key(&registered(told));
     let word = match held.kind {
         model_contract::Kind::Grant => "Sign in again",
         model_contract::Kind::Key => "Enter a new key",
         model_contract::Kind::None => return None,
     };
-    is_mine_to_mend.then(|| {
+    view.puts_back(told).then(|| {
         let account = held.clone();
         let again = cx.listener(move |view: &mut Models, _: &ClickEvent, _, cx| {
             view.sign_in_again(account.clone(), cx);

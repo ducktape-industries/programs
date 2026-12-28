@@ -109,7 +109,7 @@ this page is summed up by a model: every word on it was said by somebody, or is 
 kind of step.
 
 How it stands is `record::How`. It works while harness says it is at work (`AtWork`), and what it does
-then is its turn's to say (`TurnsNow`). "Stopped" is said in red only of what stays
+then is its turn's to say (`TurnsNow`), or that it waits for an AI account where none answers it. "Stopped" is said in red only of what stays
 so until somebody asks its model again; one harness asks again by itself says that instead. It waits for
 whom its thing's program names, else for the newest work its calls started that goes on, and work that is
 over waits for nothing. A question an agent asked only in words is recorded nowhere, so it reads as the

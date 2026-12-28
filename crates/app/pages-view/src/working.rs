@@ -40,7 +40,7 @@ impl Pages {
 
     fn doings(&self) -> Vec<Doing> {
         (self.open_page.working.ready().into_iter().flatten())
-            .map(|work| Doing::of(&work.state, self.open_page.turns.of(work.conversation)))
+            .map(|work| self.open_page.turns.doing(work.conversation, &work.state))
             .collect()
     }
 

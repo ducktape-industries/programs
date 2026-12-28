@@ -1,0 +1,68 @@
+//! Models opened by a link: the form that adds an account of the provider it names, or the one that puts
+//! the account it names back in use, for whoever added that account.
+use super::*;
+
+const ADD: &str = "Add a model account";
+const AGAIN: &str = "Sign in again: Eddy's Max";
+
+fn led_to(cx: &mut TestAppContext, route: &str) {
+    cx.host().stream::<HostRoute>().send(route.to_owned());
+    cx.run_until_parked();
+}
+
+fn signed_out() -> AccountStatus {
+    let revoked = State::Lapsed("revoked".into());
+    held("claude-18-1", Some("Eddy's Max"), revoked)
+}
+
+#[test]
+fn a_link_to_a_provider_opens_the_form_that_adds_an_account_of_it() {
+    for touch in [false, true] {
+        let (mut cx, _) = seated(Vec::new());
+        cx.simulate_touch(touch);
+        led_to(&mut cx, "google");
+        assert!(shows(&cx, ADD), "{:?}", cx.texts());
+        assert!(shows(&cx, "Google"), "{:?}", cx.texts());
+        assert!(cx.find("account-key").is_some(), "its one way is a key");
+    }
+}
+
+#[test]
+fn a_link_to_an_account_of_the_readers_own_opens_the_form_that_puts_it_back_in_use() {
+    for touch in [false, true] {
+        let (mut cx, _) = seated(vec![signed_out()]);
+        cx.simulate_touch(touch);
+        led_to(&mut cx, "anthropic/claude-18-1");
+        assert!(shows(&cx, AGAIN), "{:?}", cx.texts());
+        tap(&mut cx, "account-cancel");
+        assert!(!shows(&cx, AGAIN), "it is opened once");
+        cx.host().stand::<model::Model>().moved();
+        cx.run_until_parked();
+        assert!(!shows(&cx, AGAIN), "and by nothing that moves later");
+        led_to(&mut cx, "anthropic/claude-18-1");
+        assert!(shows(&cx, AGAIN), "until the link is pressed again");
+    }
+}
+
+#[test]
+fn a_link_waits_until_the_accounts_and_their_reader_are_known() {
+    let mut cx = opened(vec![signed_out()]).0;
+    led_to(&mut cx, "anthropic/claude-18-1");
+    assert!(!shows(&cx, AGAIN), "nobody is known to read it");
+    seat(&mut cx);
+    assert!(shows(&cx, AGAIN), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_link_to_an_account_that_needs_nothing_of_the_reader_opens_no_form() {
+    let ready = held("claude-18-1", Some("Eddy's Max"), State::Ready);
+    let mut somebodys = signed_out();
+    somebodys.account.owner = 16;
+    let mut left = signed_out();
+    left.account.name = "claude-18-2".into();
+    for account in [ready, somebodys, left] {
+        let (mut cx, _) = seated(vec![account]);
+        led_to(&mut cx, "anthropic/claude-18-1");
+        assert!(cx.find("account-cancel").is_none(), "{:?}", cx.texts());
+    }
+}

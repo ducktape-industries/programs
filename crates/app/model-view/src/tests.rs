@@ -15,6 +15,7 @@ use view::testing::TestAppContext;
 
 use super::*;
 
+mod linked;
 mod two_writers;
 
 const EDDY: u64 = 18;
@@ -207,6 +208,21 @@ fn in_the_owners_group(cx: &TestAppContext, member: bool) {
 }
 
 fn seated(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
+    let (mut cx, sent) = opened(accounts);
+    seat(&mut cx);
+    (cx, sent)
+}
+
+fn seat(cx: &mut TestAppContext) {
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(EDDY),
+        signer: "ab".repeat(32),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+}
+
+fn opened(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
     let mut cx = TestAppContext::new();
     let sent = Sent::default();
     let ops = sent.clone();
@@ -257,11 +273,6 @@ fn seated(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
     in_the_owners_group(&cx, false);
     cx.host().handle::<ChainDoor>(|_| Ok(None));
     cx.open::<Models>();
-    cx.host().stream::<HostSession>().send(Session {
-        account: Some(EDDY),
-        signer: "ab".repeat(32),
-        ..Session::default()
-    });
     cx.run_until_parked();
     (cx, sent)
 }
@@ -633,7 +644,7 @@ fn a_limited_account_says_when_its_limit_ends_once() {
     limited.restricted_until = Some(NOON + HOUR);
     limited.refusal_until = Some(NOON + HOUR);
     let (cx, _) = seated(vec![limited]);
-    let at = words::when(NOON + HOUR, NOON);
+    let at = design::moment(NOON + HOUR, NOON);
     let shown = cx.texts();
     let times = shown.iter().filter(|said| said.contains(&at)).count();
     assert_eq!(times, 1, "{shown:?}");

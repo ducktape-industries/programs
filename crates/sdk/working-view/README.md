@@ -14,7 +14,10 @@ What an agent is doing in a conversation, and beside which message: what every c
   (`shows`: each mark's `Doing`, or a linked card's `doing`), and only a turn that moves that draws
   the view: a tool that began and ended inside one block moves the count of a
   mark that still says `thinking…`, which is kept for when it shows. A refused
-  question leaves the words that stand.
+  question leaves the words that stand. Beside it stands a second question: which of those conversations wait
+  for an AI account, and why none answers (harness's `WaitsOnProvider`, then model's `Standstill` of each
+  provider, `standstill`). `Turns::doing` says so in place of `thinking…` and `retrying…` alone. A harness or a
+  model from before that refuses it, and the marks read as they did.
 - `AtWork` (`src/at_work.rs`): an entity that knows who works now and on what, network-wide, from
   harness's `AtWork` as one question that stands. `busy` is each agent once with all it works on, none where
   harness says nothing, as on a network that runs no harness. Agents and their works stand in the order they
@@ -63,7 +66,7 @@ What an agent is doing in a conversation, and beside which message: what every c
   amount over it has its name under it at all times; the view shows what came of the one told.
 - `Doing`: one word for each harness state: `thinking…` while the agent asks its model; the tool
   it called last in words with how many tools the turn has called (`searching code · tool 9`)
-  while it runs tools, and that tool's kind, as harness's `TurnsNow` says them; `writing…`, `waiting…`, `retrying…`, `stopped`, and `received, waiting its turn` while a
+  while it runs tools, and that tool's kind, as harness's `TurnsNow` says them; `writing…`, `waiting…`, `retrying…`, `waiting for an AI account…` while its provider has none that answers, `stopped`, and `received, waiting its turn` while a
   conversation busy elsewhere holds a message said here. The words are the
   tool's own, so this crate names no tool. `act` says them without how many tools the turn has
   called, for a line that has no room for a count, and `drawn_as` is the

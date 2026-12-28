@@ -419,6 +419,9 @@ fn sessions_of_1111(cx: &TestAppContext) {
                     next: None,
                 }))
             }
+            harness::Query::WaitsOnProvider { .. } => {
+                Ok(harness::Reply::WaitsOnProvider(Vec::new()))
+            }
             harness::Query::TurnsNow { conversations } => Ok(harness::Reply::TurnsNow(
                 (conversations.contains(&41))
                     .then(|| harness::TurnNow {

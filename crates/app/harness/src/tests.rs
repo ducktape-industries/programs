@@ -73,6 +73,7 @@ mod prepared;
 mod prices;
 mod promises;
 mod prompts;
+mod provider_waits;
 mod public_activity;
 mod reactions;
 mod read_custody;

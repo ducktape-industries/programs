@@ -5,7 +5,7 @@ use super::reports::{operating, reported, settled};
 use super::*;
 use conversations::Posting;
 
-const GIVEN: [&str; 11] = [
+const GIVEN: [&str; 13] = [
     "hello",
     "hi there",
     "a third",
@@ -17,6 +17,8 @@ const GIVEN: [&str; 11] = [
     "on it",
     "testnet",
     "Enter",
+    "Anthropic",
+    "AI",
 ];
 
 pub(super) fn read_in(cx: &mut TestAppContext, language: &str) {

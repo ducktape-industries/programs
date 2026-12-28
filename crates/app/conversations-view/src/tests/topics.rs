@@ -5,6 +5,7 @@ use super::korean::{is_korean, read_in};
 use super::linear::reply;
 use super::linked::{Works, done, says, standing, task, tasks_wrote, waits_on};
 use super::shared_replies::a_page_showing_the_shared_reply;
+use super::standstill::{LINE, still, waiting};
 use super::*;
 use conversations::frame::{Given, ThreadOpen, ThreadOpened, Topics};
 use view::CursorStyle;
@@ -291,6 +292,20 @@ fn a_topic_says_how_what_links_its_thread_stands_and_what_waits_before_what_is_o
     tasks_wrote(&mut cx);
     assert!(holds(&cx, "Done"), "{:?}", says(&cx, CARD));
     assert!(!holds(&cx, "Waiting"));
+}
+
+#[test]
+fn a_topic_no_ai_account_answers_waits_and_the_list_says_why_until_it_stands_beside() {
+    let works = waiting(&[2], still(None, Vec::new()));
+    let Listed { mut cx, .. } = at_first(Talk::new(), &works, None, Some(3));
+    assert!(holds(&cx, "Waiting"), "{:?}", says(&cx, CARD));
+    assert!(cx.find(LINE).is_some(), "{:?}", cx.texts());
+    beside(&mut cx, Some(2));
+    assert!(cx.find(LINE).is_none(), "the thread beside says it");
+    works.still.replace(None);
+    cx.host().stand::<harness::Harness>().moved();
+    cx.run_until_parked();
+    assert!(holds(&cx, "Working"), "{:?}", says(&cx, CARD));
 }
 
 #[test]

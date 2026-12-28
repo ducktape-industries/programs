@@ -1323,6 +1323,7 @@ fn seated_in(
                 let end = kept::call_end(&net, thread, &call);
                 harness::Reply::CallEnd(kept::when_noted(&net, thread, end))
             }
+            harness::Query::WaitsOnProvider { .. } => harness::Reply::WaitsOnProvider(Vec::new()),
             harness::Query::TurnsNow { conversations } => {
                 let turns = net.turns.iter();
                 let asked = turns.filter(|turn| conversations.contains(&turn.conversation));

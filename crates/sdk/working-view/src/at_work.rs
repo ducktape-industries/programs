@@ -124,15 +124,7 @@ impl AtWork {
     }
 
     pub fn doing(&self, conversation: u64) -> Doing {
-        match self.turns.of(conversation) {
-            Some(turn) => Doing::Tool {
-                words: turn.latest.clone(),
-                nth: turn.tools,
-                kind: turn.kind,
-                icon: turn.icon.0.clone(),
-            },
-            None => Doing::Thinking,
-        }
+        self.turns.doing_at_work(conversation)
     }
 
     pub(crate) fn order(&self) -> Order {

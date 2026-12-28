@@ -73,6 +73,7 @@ mod send;
 mod shared_replies;
 mod staged_pictures;
 mod stands;
+mod standstill;
 mod statuses;
 mod story;
 mod threads;

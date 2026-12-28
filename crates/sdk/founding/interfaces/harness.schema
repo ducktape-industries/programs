@@ -7832,6 +7832,19 @@
       }
     ],
     [
+      "Open<ProviderWait>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<StepsBy>",
       {
         "sequence": {
@@ -11948,6 +11961,25 @@
       }
     ],
     [
+      "ProviderWait",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "provider",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -12477,6 +12509,11 @@
               134,
               "UsageStretches",
               "Query__UsageStretches"
+            ],
+            [
+              135,
+              "WaitsOnProvider",
+              "Query__WaitsOnProvider"
             ]
           ]
         }
@@ -14328,6 +14365,21 @@
       }
     ],
     [
+      "Query__WaitsOnProvider",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversations",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Wakes",
       {
         "struct": {
@@ -15170,6 +15222,11 @@
               115,
               "UsageStretches",
               "Reply__UsageStretches"
+            ],
+            [
+              116,
+              "WaitsOnProvider",
+              "Reply__WaitsOnProvider"
             ]
           ]
         }
@@ -16190,6 +16247,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<ThreadHour>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__WaitsOnProvider",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<ProviderWait>>"
             ]
           }
         }
@@ -22229,6 +22298,19 @@
       {
         "sequence": {
           "elements": "Open<Moment>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<ProviderWait>>",
+      {
+        "sequence": {
+          "elements": "Open<ProviderWait>",
           "length_range": {
             "end": 4294967295,
             "start": 0

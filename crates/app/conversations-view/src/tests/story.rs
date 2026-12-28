@@ -185,6 +185,7 @@ impl Works {
                 items: self.state.clone().map(mark).into_iter().collect(),
                 ..empty()
             }),
+            Query::WaitsOnProvider { .. } => Reply::WaitsOnProvider(Vec::new()),
             Query::TurnsNow { .. } => Reply::TurnsNow(
                 (self.doing.iter())
                     .map(|(doing, kind)| {

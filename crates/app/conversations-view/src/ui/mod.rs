@@ -31,6 +31,7 @@ pub(crate) mod reply_mark;
 pub(crate) mod reports;
 pub mod room;
 pub(crate) mod snippet;
+pub(crate) mod standstill;
 pub(crate) mod story;
 pub(crate) mod strip;
 pub(crate) mod timeline;

@@ -190,13 +190,14 @@ fn foot(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let unanswered = super::standstill::lines(chat, Pane::Timeline, cx, theme, ladder);
     let under_way = super::strip::strip(chat, Pane::Timeline, cx, theme, ladder);
     if chat.inline {
-        let under_way = under_way.unwrap_or_else(|| div().into_any_element());
-        return super::full::in_column(chat, under_way);
+        let foot = div().children(unanswered).children(under_way);
+        return super::full::in_column(chat, foot.into_any_element());
     }
     let compose = compose(chat, room, under_way.is_some(), cx, theme, ladder);
-    let foot = div().id("chat-room-foot");
+    let foot = div().id("chat-room-foot").children(unanswered);
     let foot = match under_way {
         Some(under_way) => {
             let foot = foot.bg(chat.grounds(Pane::Timeline, theme).0);

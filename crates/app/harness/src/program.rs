@@ -300,6 +300,9 @@ impl Harness {
             Query::Settings { agent } => {
                 Ok(Reply::Settings(crate::agents::settings_of(ctx, agent)?))
             }
+            Query::WaitsOnProvider { conversations } => Ok(Reply::WaitsOnProvider(
+                crate::provider_waits::waits(ctx, &conversations)?,
+            )),
             Query::AskedWith {
                 thread,
                 seq,

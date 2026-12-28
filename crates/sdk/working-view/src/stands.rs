@@ -1,6 +1,6 @@
 //! How the thing a duck:// link names stands, composed once for every view that draws it: over in
 //! its program's word, else the agent at work there, else what holds it, else that nothing says so.
-use harness_contract::{ActivityState, Asking, BoundConversation, WaitFor};
+use harness_contract::{Asking, BoundConversation, WaitFor};
 use store::standings::{On, Stage, Standing, Tone};
 use view::design::Ladder;
 use view::faces::Wearer;
@@ -286,12 +286,7 @@ fn by_its_program(standing: &Standing) -> Stood {
 
 /// What the agent of a conversation at work is doing, as a line says it: the tool with no count.
 pub fn doing(row: &BoundConversation, turns: &Turns) -> Doing {
-    let turn = turns.of(row.conversation);
-    let state = match turn {
-        Some(_) => ActivityState::Tools,
-        None => ActivityState::Preparing,
-    };
-    Doing::of(&state, turn)
+    turns.doing_at_work(row.conversation)
 }
 
 /// How a line's thing stands, beside who works there or what holds it: the word a line never cuts,

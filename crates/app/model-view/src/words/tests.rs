@@ -79,7 +79,7 @@ fn usage_nobody_read_is_said_as_unread_and_draws_no_bar() {
     held.last_check = Some((NOON, Reading::Unread("its provider answered 500".into())));
     assert_eq!(
         unread(&held),
-        format!("The read at {} failed.", when(NOON, NOON))
+        format!("The read at {} failed.", design::moment(NOON, NOON))
     );
     held.account.kind = Kind::Key;
     assert_eq!(
@@ -127,7 +127,7 @@ fn every_item_its_provider_reported_is_a_bar_named_as_the_provider_named_it() {
 fn a_reading_says_when_it_was_read_and_whether_the_account_was_used_since() {
     let mut held = status(State::Ready);
     held.observations.periods = vec![seen("primary_window", 0, 3), seen("secondary_window", 0, 3)];
-    let at = when(NOON - HOUR, NOON);
+    let at = design::moment(NOON - HOUR, NOON);
     assert_eq!(read_at(&held), Some(format!("As of {at}")));
     held.observations.last_use = Some(5);
     assert_eq!(read_at(&held), Some(format!("As of {at} · used since")));
@@ -144,7 +144,7 @@ fn an_account_whose_last_call_was_not_sent_says_when_and_why_unless_it_is_limite
     };
     let unsent = standing(&held, None, Some(&last));
     assert_eq!((unsent.word, unsent.tone), ("Not reached", Tone::Warning));
-    let at = when(NOON - HOUR, NOON);
+    let at = design::moment(NOON - HOUR, NOON);
     let note = format!("A call at {at} was not sent: the sign-in server did not answer");
     assert_eq!(unsent.note, Some(note));
     held.restricted_until = Some(NOON + HOUR);
@@ -161,7 +161,7 @@ fn a_standing_is_one_short_word_and_a_limits_end_is_said_once() {
     held.refusal_until = Some(NOON + HOUR);
     let limited = standing(&held, None, None);
     assert_eq!((limited.word, limited.tone), ("Limited", Tone::Warning));
-    let until = format!("Until {}", when(NOON + HOUR, NOON));
+    let until = format!("Until {}", design::moment(NOON + HOUR, NOON));
     assert_eq!(limited.note, Some(until.clone()));
     let hit = Limit {
         item: Some("seven_day".into()),

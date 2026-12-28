@@ -16,6 +16,15 @@ fn worded(languages: &[String]) -> impl Fn(Said) -> String + Copy + use<> {
     }
 }
 
+/// What a person calls a provider, and its own word where none is offered under it.
+pub(crate) fn provider_name(provider: &str) -> &str {
+    match sign_in::offering(provider) {
+        Some(offering) => offering.name,
+        None if provider == handed::PROVIDER => handed::PROVIDER_NAME,
+        None => provider,
+    }
+}
+
 fn answering(languages: &[String]) -> Vec<Offered> {
     let worded = worded(languages);
     let ways = OFFERINGS.iter().flat_map(|offering| {

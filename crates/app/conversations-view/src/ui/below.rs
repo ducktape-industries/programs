@@ -348,7 +348,10 @@ fn body(
         let replies = replies.rows(design::Lead::Face, design::placeholder::ROWS);
         body.push(replies.build().into_any_element());
     }
+    let unanswered = super::standstill::lines(chat, pane, cx, theme, ladder);
+    let unanswered = unanswered.map(|lines| full::in_column(chat, lines));
     if chat.inline {
+        body.extend(unanswered);
         return body;
     }
     let target = Target::to(room, Some(thread_state.root));
@@ -385,6 +388,7 @@ fn body(
     let under = full::beside_the_bar(chat, pane, ladder)
         .flex_none()
         .scrolls(chat.list_of(pane))
+        .children(unanswered)
         .children(foot)
         .child(field);
     body.push(under.into_any_element());

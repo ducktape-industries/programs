@@ -74,6 +74,13 @@ pub struct TurnNow {
     pub icon: Later<Option<String>>,
 }
 
+/// One conversation whose model ask no account of its provider answers yet, as `WaitsOnProvider` answers it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ProviderWait {
+    pub conversation: u64,
+    pub provider: String,
+}
+
 /// What one conversation works on, as `AtWork` and `WorkOf` answer it: whose it is, the place it is bound to, the
 /// topic its agent set and the message that last asked it for something.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -7,17 +7,20 @@ mod examples;
 pub mod handed;
 pub mod login;
 pub mod sign_in;
+mod standstill;
 mod status;
 pub mod usage;
 
 use ::program::ProgramId;
 use abi::BlobId;
+use abi::open::Open;
 pub use abi::role::halo::http::{Head, Response};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use evidence::*;
 pub use halo_queue::{
     Answer, CUT, Call, Delivery, End, Event, NODE_LOST, OpenCall, Queued, REJOINED, Row, WITHDRAWN,
 };
+pub use standstill::{LimitReached, OutOfUse, Standstill};
 pub use status::AccountStatus;
 pub use store::{PageRequest, PageResponse};
 
@@ -25,6 +28,8 @@ pub const PROGRAM: &str = "ducktape-industries/model";
 
 pub const LIMITED: &str = "model_limited";
 pub const REFUSED: &str = "model_refused";
+/// The kind of object, and the reason, its adder is told of an account by while it is out of use.
+pub const OUT_OF_USE: &str = "account-out-of-use";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Kind {
     None,
@@ -421,6 +426,14 @@ pub enum Query {
     #[ask(Reply::Panels(Vec<abi::open::Open<notifications_contract::Panel>>))]
     #[tool_query(description = "For the notifications role alone, which hands it to whoever may read the account it is for: how much is left of the network's accounts, as a phone's home screen shows it. Those that answer calls now come first, in the order calls take them, then the limited ones by when each is full again, then those that must be signed in again; the count is how many answer now, of how many. What is left is the window an account runs out of first. No panel where the network has no account.", example = crate::asks::panels)]
     Panels(notifications_contract::PanelsFor),
+    #[ask(Reply::Standstill(Option<Open<crate::Standstill>>))]
+    #[tool_query(description = "Why no account of a provider answers a call now, for whoever waits on one, and null while one can or soon may (it is being checked, or its sign-in renewed). limited is there where some account works and each that does has reached its limit: until is when the first may be asked again, in Unix milliseconds, and null where its provider didn't say. out is the accounts out of use until somebody acts, each with who added it (owner), its label, its kind and why: a grant that lapsed is signed out, a key that lapsed was refused, and one that failed runs on no node. With neither, the network has no account of that provider. Who added an account ends it with OpenSignIn for a grant and AddKey for a key, naming the account as again; anybody may add another by the same two ops (the guide's ## Adding an account). A call that waits goes on by itself once an account can take it. Which conversations wait is harness's WaitsOnProvider.", example = crate::asks::standstill)]
+    Standstill { provider: String },
+    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as model reported it (to who added an account, while that account is out of use: which, why, and what ends it); null once it is in use again.", example = crate::asks::words)]
+    Words {
+        change: Box<notifications_contract::Reported>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -451,6 +464,8 @@ pub enum Reply {
     SignIns(Vec<crate::sign_in::SignIn>),
     Login(Option<crate::login::Login>),
     Panels(Vec<abi::open::Open<notifications_contract::Panel>>),
+    Standstill(Option<Open<crate::Standstill>>),
+    Words(Option<Box<notifications_contract::Words>>),
 }
 
 pub struct Contract;

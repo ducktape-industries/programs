@@ -22,7 +22,7 @@ pub(super) fn told(cx: &TestAppContext) -> Vec<String> {
     said
 }
 
-fn line(cx: &TestAppContext, node: &str) -> String {
+pub(super) fn line(cx: &TestAppContext, node: &str) -> String {
     let label = cx.interactivity(node).aria.label.as_ref();
     label.expect("a message has a name").to_string()
 }

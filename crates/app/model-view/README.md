@@ -56,6 +56,10 @@ button under the row. In large letters, where they have no room beside each othe
   `terms` line shows it under the provider, before and after the sign-in page is opened. An account that
   is handed work is held only by a node that lets model run a command (its placement's `Shell` grant), so
   the form offers those nodes alone, and says so where there is none.
+- **A link** opens the form somebody needs next (`linked`): `<provider>`, the form that adds an account of
+  it; `<provider>/<name>`, for whoever added that account, the sign-in or key that puts it back in use. An
+  account that needs neither of its reader opens no form, and its row says how it stands. model's notice of an
+  account out of use and the line a conversation shows while no account answers open these.
 - On the rows they added a person sees **Rename** (`Label`), **Show email** on a subscription
   sign-in whose email this device does not hold yet (never on one that is handed work, whose node is
   told no email), and on one out of use **Sign in again**, or
@@ -125,6 +129,7 @@ or the form changed. Each read stands at the node, so a block that moves none of
   the way and node chosen, the sign-in it follows and the op each press comes to.
 - `form.rs`: the one form open (add, rename or remove), each write sent and where its end is said.
 - `login.rs`: the ask for a login's name.
+- `linked.rs`: what a link to Models names, and the form it opens.
 - `words.rs`: every word a row says, from one `AccountStatus`.
 - `unseen.rs`: what is told to a person who does not see the page.
 - `ui.rs`: both layouts.

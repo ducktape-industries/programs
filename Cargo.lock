@@ -2460,6 +2460,7 @@ dependencies = [
  "files-sealed",
  "futures",
  "gif",
+ "halo-extension-model-contract",
  "harness",
  "harness-contract",
  "hurdle-view",
@@ -7331,6 +7332,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
+ "attribution",
  "awaits",
  "awaits-contract",
  "blob",
@@ -13730,6 +13732,7 @@ dependencies = [
  "forge",
  "forge-contract",
  "futures",
+ "halo-extension-model-contract",
  "harness",
  "harness-contract",
  "newest-view",

@@ -548,6 +548,12 @@ pub(crate) fn turns_now() -> Query {
     }
 }
 
+pub(crate) fn waits_on_provider() -> Query {
+    Query::WaitsOnProvider {
+        conversations: vec![11],
+    }
+}
+
 pub(crate) fn drafts() -> Query {
     Query::Drafts {
         held: vec![crate::DraftHeld {

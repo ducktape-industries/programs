@@ -115,6 +115,23 @@ age file to `to`, an X25519 key of the asker's, which its holder alone opens. `d
 prints one and `ducktape open` opens what is sealed to it. Sealed bytes stay in the chain's history, so
 an answer is as private as that key stays.
 
+## When no account answers
+
+`Standstill { provider }` says why no account of a provider takes a call now, and what ends it: the limit each one
+that works has reached, with when the first may be asked again where its provider said so, and each account out of
+use with who added it, since that account alone signs it in again or gives it a new key (Adding an account,
+above). With neither, the network has no account of that provider. It answers null while one may still answer, one
+being checked or renewed counting as such. It reads the pool a call is routed by (`destinations`), so what a person
+is told and where a call goes never differ. How one account stands is decided in one place (`stands`) for the pool,
+`Accounts` and `Status`: one whose node runs model no more has failed, whatever its row says. Harness's
+`WaitsOnProvider` says which conversations wait for one.
+
+Whoever added an account is told as it goes out of use after it worked (`told.rs`, at the network's notifications
+role): once, until it works again, is added again or is removed, which takes the notice back. One whose access is
+being renewed is told of only if the renewal brings none. One that fails as it is added is not told, since its adder
+is there. The notice opens Models at that account. The report goes in a run of its own, so a network that runs no
+such role, or a report it refuses, changes nothing of the account.
+
 ## How a call ends
 
 `Add`, `AddMany`, `Register` and `AddKey` answer as the account is kept, and end once its node checked it:

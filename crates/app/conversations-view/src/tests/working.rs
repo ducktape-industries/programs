@@ -13,7 +13,7 @@ fn work(conversation: u64, root: Option<u64>, state: ActivityState) -> harness::
     }
 }
 
-fn beside(message: &str, work: &harness::Mark) -> String {
+pub(super) fn beside(message: &str, work: &harness::Mark) -> String {
     format!(
         "chat-message-{message}-mark-{}",
         working_view::mark_key(work)
@@ -40,6 +40,9 @@ fn answering_with(
                     items: works.clone(),
                     next: None,
                 })),
+                harness::Query::WaitsOnProvider { .. } => {
+                    Ok(harness::Reply::WaitsOnProvider(Vec::new()))
+                }
                 harness::Query::TurnsNow { conversations } => Ok(harness::Reply::TurnsNow(
                     (turns.iter())
                         .filter(|turn| conversations.contains(&turn.conversation))
@@ -192,6 +195,9 @@ fn an_agents_newest_face_sleeps_until_it_is_called_and_again_once_its_work_is_ov
                             next: None,
                         }))
                     }
+                    harness::Query::WaitsOnProvider { .. } => {
+                        Ok(harness::Reply::WaitsOnProvider(Vec::new()))
+                    }
                     harness::Query::TurnsNow { .. } => Ok(harness::Reply::TurnsNow(Vec::new())),
                     harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
                     harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
@@ -282,6 +288,9 @@ fn a_turn_moving_lowers_only_its_mark_and_the_new_line_pushes_the_last_one_out()
                     items: works.clone(),
                     next: None,
                 })),
+                harness::Query::WaitsOnProvider { .. } => {
+                    Ok(harness::Reply::WaitsOnProvider(Vec::new()))
+                }
                 harness::Query::TurnsNow { .. } => {
                     let turns = answered.borrow().iter().map(Open::of).collect();
                     Ok(harness::Reply::TurnsNow(turns))
@@ -321,6 +330,9 @@ fn a_tool_the_mark_does_not_say_draws_nothing_and_stands_once_it_does() {
                     items: vec![work(41, Some(2), stands.borrow().clone())],
                     next: None,
                 })),
+                harness::Query::WaitsOnProvider { .. } => {
+                    Ok(harness::Reply::WaitsOnProvider(Vec::new()))
+                }
                 harness::Query::TurnsNow { .. } => {
                     let turns = answered.borrow().iter().map(Open::of).collect();
                     Ok(harness::Reply::TurnsNow(turns))

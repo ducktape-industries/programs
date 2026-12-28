@@ -1,11 +1,11 @@
 //! Who works now, drawn by a view over a fake node: what each piece of work is called and opens, what
 //! it does, and what stays as turns go on.
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use abi::open::Open;
 use conversations_contract::{Address, MsgRow, PageResponse, Principal, Resource};
-use harness_contract::{AskedIn, Contract, PageRows, WorkNow};
+use harness_contract::{AskedIn, Contract, PageRows, ProviderWait, WorkNow};
 use program::preview::{Preview, PreviewBody};
 use serde::{Deserialize, Serialize};
 use view::methods::{Capability, Query};
@@ -69,6 +69,8 @@ impl Render for Reader {
 struct Net {
     works: Rc<RefCell<Vec<WorkNow>>>,
     turns: Rc<RefCell<Vec<TurnNow>>>,
+    waits: Rc<RefCell<Vec<ProviderWait>>>,
+    is_older: Rc<Cell<bool>>,
 }
 
 fn a_node(net: &Net) -> TestAppContext {
@@ -87,12 +89,40 @@ fn a_node(net: &Net) -> TestAppContext {
                 let asked = asked.filter(|turn| conversations.contains(&turn.conversation));
                 harness_contract::Reply::TurnsNow(asked.map(Open::of).collect())
             }
+            harness_contract::Query::WaitsOnProvider { .. } if told.is_older.get() => {
+                let unread = "this harness has no such query";
+                return Err(view::host::Error::new("unsupported", unread));
+            }
+            harness_contract::Query::WaitsOnProvider { conversations } => {
+                let waits = told.waits.borrow();
+                let asked = waits.iter();
+                let asked = asked.filter(|wait| conversations.contains(&wait.conversation));
+                harness_contract::Reply::WaitsOnProvider(asked.map(Open::of).collect())
+            }
             other => panic!("who works asked harness {other:?}"),
         })
     });
     cx.host()
+        .handle::<Query<model_contract::Contract>>(|asked| match asked {
+            model_contract::Query::Standstill { provider } => {
+                let is_out = provider == "anthropic";
+                let still = is_out.then(|| Open::of(&nobody_answers(&provider)));
+                Ok(model_contract::Reply::Standstill(still))
+            }
+            other => panic!("who works asked model {other:?}"),
+        });
+    cx.host()
         .handle::<Query<conversations_contract::Contract>>(|asked| Ok(the_rooms(asked)));
     cx
+}
+
+fn nobody_answers(provider: &str) -> model_contract::Standstill {
+    model_contract::Standstill {
+        provider: provider.to_owned(),
+        provider_name: "Anthropic".into(),
+        limited: None,
+        out: Vec::new(),
+    }
 }
 
 fn the_rooms(asked: conversations_contract::Query) -> conversations_contract::Reply {
@@ -354,4 +384,43 @@ fn a_network_whose_harness_does_not_say_who_works_has_nobody_to_show() {
     cx.open::<Reader>();
     cx.run_until_parked();
     assert_eq!(cx.texts(), ["unsaid"]);
+}
+
+#[test]
+fn work_whose_provider_no_account_answers_says_what_it_waits_for_until_one_does() {
+    let net = Net::default();
+    let on_nothing = |conversation| work_on(conversation, TECH, None, None);
+    let waits_on = |conversation, provider: &str| ProviderWait {
+        conversation,
+        provider: provider.into(),
+    };
+    *net.works.borrow_mut() = vec![on_nothing(9), on_nothing(8), on_nothing(7)];
+    *net.waits.borrow_mut() = vec![waits_on(9, "anthropic"), waits_on(8, "openai")];
+    let mut cx = a_node(&net);
+    cx.open::<Reader>();
+    cx.run_until_parked();
+    let says = |ninth: &str| {
+        [("thinking", 7), ("thinking", 8), (ninth, 9)]
+            .map(|(doing, at)| format!("21: untitled | {doing} | harness/21/~{at}"))
+    };
+    assert_eq!(cx.texts(), says("waiting for an AI account"));
+    net.waits.borrow_mut().clear();
+    cx.host().stand::<Contract>().moved();
+    cx.run_until_parked();
+    assert_eq!(cx.texts(), says("thinking"));
+}
+
+#[test]
+fn a_harness_that_does_not_say_who_waits_for_an_account_leaves_the_words_it_had() {
+    let net = Net::default();
+    net.is_older.set(true);
+    *net.works.borrow_mut() = vec![work_on(9, TECH, Some(at_a_task("12")), None)];
+    *net.turns.borrow_mut() = vec![runs(9, "running a build")];
+    let mut cx = a_node(&net);
+    cx.open::<Reader>();
+    cx.run_until_parked();
+    assert_eq!(
+        cx.texts(),
+        ["21: Ship the film | running a build | task/12"]
+    );
 }

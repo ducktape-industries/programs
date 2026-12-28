@@ -41,6 +41,7 @@ pub(super) async fn said(ctx: &Ctx, account: Registered, ends: u64, at: u64) -> 
         ctx.schedule_at(at, program, &Op::Renew { account, at })
             .await?;
     }
+    lapses::tell_its_owner(ctx, &key)?;
     match had_lapsed {
         true => unroutable(ctx, &key.0).await,
         false => Ok(()),

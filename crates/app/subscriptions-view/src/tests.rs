@@ -74,6 +74,9 @@ impl Net {
                         next: None,
                     })
                 }
+                harness_contract::Query::WaitsOnProvider { .. } => {
+                    harness_contract::Reply::WaitsOnProvider(Vec::new())
+                }
                 harness_contract::Query::TurnsNow { conversations } => {
                     let turns = net.turns.borrow();
                     let asked = turns.iter();

@@ -9,6 +9,8 @@ publish = false
 abi = { workspace = true }
 view = { path = "../view" }
 harness-contract = { path = "../../app/harness/contract" }
+# why no account of an agent's provider answers it
+model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
 # reads the links a post gives and tells a message's from any other
 conversations-contract = { path = "../../app/conversations/contract" }
 # names the change a harness wait waits on

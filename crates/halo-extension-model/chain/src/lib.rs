@@ -9,9 +9,11 @@ mod panels;
 mod readings;
 mod renewals;
 mod sign_ins;
+mod standstill;
 mod status;
 #[cfg(test)]
 mod tests;
+mod told;
 mod upgrade;
 mod ways;
 
@@ -23,6 +25,7 @@ use ::program::{
     Awaiting, Cause, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, already_exists,
     decoded, invalid, not_found, unauthorized, wrong_state,
 };
+use abi::open::Open;
 use abi::role::halo::{Capability as Grant, MAX_PAGE, Placement};
 pub use attempts::{ASSIGNMENTS, Assignment, AttemptState};
 use attempts::{UNREACHED, UNSENT};
@@ -228,6 +231,8 @@ const OWN: &[Table] = &[
     LAST_SIGN_IN.table(),
     LOGINS.table(),
     TO_NAME.table(),
+    told::TOLD.table(),
+    told::REPORTS.table(),
 ];
 
 impl Program for Model {
@@ -332,6 +337,11 @@ impl Program for Model {
     SignIns(ctx, request) => sign_ins::of(ctx, request.opener),
     Login(ctx, request) => LOGINS.get(ctx, &(request.provider, request.name)),
     Panels(ctx, ask::Panels(of)) => panels::panels(ctx, of),
+    Standstill(ctx, request) => {
+        let standstill = standstill::of(ctx, &request.provider)?;
+        Ok(standstill.as_ref().map(Open::of))
+    },
+    Words(ctx, request) => told::words(ctx, &request.change.0).map(|words| words.map(Box::new)),
 }
 
 impl Awaiting for Model {
@@ -618,6 +628,7 @@ fn register(
                 let before = registered(&key, number(ctx, &key)?);
                 unchecked(ctx, &before, "added again")?;
                 logins::let_go(ctx, &key, &kept.node, "added again")?;
+                told::ended(ctx, &key)?;
                 CHECKS.remove(ctx, &(kept.node.clone(), key.clone()));
                 ON_NODE.remove(ctx, &(kept.node.clone(), key.clone()));
                 WAITING.remove(ctx, &(kept.node, key.clone()));
@@ -748,6 +759,7 @@ fn let_go(ctx: &ExecCtx, key: Key, kept: Kept) -> Result<(), Error> {
     let before = registered(&key, number(ctx, &key)?);
     unchecked(ctx, &before, "removed")?;
     logins::let_go(ctx, &key, &kept.node, "removed")?;
+    told::ended(ctx, &key)?;
     ACCOUNTS.remove(ctx, &key);
     RENEWALS.remove(ctx, &key);
     LAPSES.remove(ctx, &key);
@@ -877,6 +889,10 @@ fn became(ctx: &ExecCtx, account: Registered, state: State) -> Result<(), Error>
         _ => awaits_contract::WorkEnd::done(format!("{provider} account {name} is ready")),
     };
     CHECKED_FOR.over(ctx, &account, outcome)?;
+    let went_out = kept.state == State::Ready && state != State::Ready;
+    if went_out {
+        told::out_of_use(ctx, &key, kept.owner)?;
+    }
     kept.state = state;
     ACCOUNTS.put(ctx, &key, &kept);
     if kept.state != State::Ready {
@@ -1003,6 +1019,7 @@ struct Destinations {
     checking: bool,
     needs_usage: bool,
     unavailable: Option<String>,
+    out: Vec<(Key, Kept)>,
     registered: bool,
 }
 
@@ -1076,6 +1093,14 @@ impl Destinations {
         }
     }
 
+    fn leave_out(&mut self, key: Key, kept: Kept) {
+        if let State::Failed(why) | State::Lapsed(why) = &kept.state {
+            self.unavailable.get_or_insert_with(|| why.clone());
+        }
+        self.pass_over(&key);
+        self.out.push((key, kept));
+    }
+
     fn include(&mut self, destination: Destination, limit: Option<u64>) {
         let Some(until) = limit else {
             self.unlimited.push(destination);
@@ -1133,26 +1158,12 @@ fn destinations(
                 runs
             }
         };
-        if !runs {
-            pool.unavailable
-                .get_or_insert_with(|| format!("The node holding {} no longer runs model", key.1));
-            pool.pass_over(&key);
-            continue;
-        }
-        let awaits_its_renewal = lapses::awaits_its_renewal(ctx, &key)?;
-        match kept.state {
-            State::Lapsed(_) if awaits_its_renewal => {
+        let state = stands(ctx, &key, &kept, runs)?;
+        match state {
+            State::Failed(_) | State::Lapsed(_) => pool.leave_out(key, Kept { state, ..kept }),
+            State::Waiting => {
                 pool.waiting = true;
-                pool.checking = true;
-            }
-            State::Failed(why) | State::Lapsed(why) => {
-                pool.unavailable.get_or_insert(why);
-                pool.pass_over(&key);
-            }
-            State::Waiting => pool.waiting = true,
-            State::Ready if !VERIFIED.has(ctx, &key) => {
-                pool.waiting = true;
-                pool.checking = true;
+                pool.checking |= kept.state != State::Waiting;
             }
             State::Ready => {
                 let window = Window::of(ctx, &key)?;
@@ -1630,26 +1641,45 @@ async fn unsent(ctx: &Ctx, id: u64, ask: Ask, why: String) -> Result<(), Error> 
     unroutable(ctx, &provider).await
 }
 
-fn held(ctx: &QueryCtx, key: Key, mut kept: Kept) -> Result<Held, Error> {
-    let unchecked = kept.state == State::Ready && !VERIFIED.has(ctx, &key);
-    let waits = unchecked || lapses::awaits_its_renewal(ctx, &key)?;
-    if waits {
-        kept.state = State::Waiting;
+/// How an account stands now, for whoever routes a call by it and whoever reads it: as its row says, unless
+/// its node runs model no more, or its node is still to check it, or its login is being renewed.
+fn stands(ctx: &QueryCtx, key: &Key, kept: &Kept, runs_model: bool) -> Result<State, Error> {
+    if !runs_model {
+        let name = &key.1;
+        let why = format!("The node holding {name} no longer runs model");
+        return Ok(State::Failed(why));
     }
+    let may_come_back = match &kept.state {
+        State::Ready => !VERIFIED.has(ctx, key),
+        State::Lapsed(_) => lapses::awaits_its_renewal(ctx, key)?,
+        State::Waiting | State::Failed(_) => false,
+    };
+    Ok(match may_come_back {
+        true => State::Waiting,
+        false => kept.state.clone(),
+    })
+}
+
+fn held(ctx: &QueryCtx, key: Key, mut kept: Kept) -> Result<Held, Error> {
+    let runs_model = halo_queue::placed_on(ctx, &kept.node)?.is_some();
+    kept.state = stands(ctx, &key, &kept, runs_model)?;
     let limited = Window::of(ctx, &key)?.limit(ctx, &key)?;
-    let (provider, name) = key;
     Ok(Held {
-        account: Account {
-            provider,
-            name,
-            node: kept.node,
-            base: kept.base,
-            kind: kept.kind,
-            owner: kept.owner,
-            state: kept.state,
-        },
+        account: account_of(key, kept),
         limited,
     })
+}
+
+fn account_of((provider, name): Key, kept: Kept) -> Account {
+    Account {
+        provider,
+        name,
+        node: kept.node,
+        base: kept.base,
+        kind: kept.kind,
+        owner: kept.owner,
+        state: kept.state,
+    }
 }
 
 fn accounts(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Held>, Error> {

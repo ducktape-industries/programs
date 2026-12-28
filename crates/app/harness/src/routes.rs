@@ -74,11 +74,6 @@ pub(crate) enum Picked {
 }
 
 pub(crate) fn pick(ctx: &ExecCtx, thread: &ThreadRow, reach: &Reach) -> Result<Picked, Error> {
-    let held = match served(ctx, &reach.provider)? {
-        Served::Asked => None,
-        Served::Held(why) => Some(why),
-        Served::Unserved => return Ok(Picked::Unserved(reach.provider.clone())),
-    };
     let preferred = PREFERRED.get(ctx, &thread.id)?;
     let on_this = preferred.filter(|(provider, _)| *provider == reach.provider);
     let pick = Pick {
@@ -89,9 +84,10 @@ pub(crate) fn pick(ctx: &ExecCtx, thread: &ThreadRow, reach: &Reach) -> Result<P
         organization: None,
     };
     PICKS.put(ctx, &thread.id, &pick);
-    Ok(match held {
-        Some(why) => Picked::Held(pick, why),
-        None => Picked::Chosen(pick),
+    Ok(match served(ctx, &reach.provider)? {
+        Served::Asked => Picked::Chosen(pick),
+        Served::Held(why) => Picked::Held(pick, why),
+        Served::Unserved => Picked::Unserved(pick.service),
     })
 }
 

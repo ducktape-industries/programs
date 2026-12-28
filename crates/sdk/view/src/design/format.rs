@@ -150,6 +150,14 @@ pub fn clock(millis: u64) -> String {
     )
 }
 
+/// A time in milliseconds as the reader's clock time, with its day where that is not `now`'s.
+pub fn moment(millis: u64, now: u64) -> String {
+    match day(millis) == day(now) {
+        true => clock(millis),
+        false => format!("{} {}", day(millis), clock(millis)),
+    }
+}
+
 /// `1 block`, `1,200 blocks`.
 pub fn plural(count: u64, one: &str, many: &str) -> String {
     format!("{} {}", grouped(count), if count == 1 { one } else { many })

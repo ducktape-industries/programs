@@ -95,6 +95,9 @@ fn at_1111_with_a_tool_in_hand(cx: &TestAppContext, does: Rc<Cell<&'static str>>
                 items: vec![Open::of(&at_1111())],
                 next: None,
             })),
+            harness::Query::WaitsOnProvider { .. } => {
+                Ok(harness::Reply::WaitsOnProvider(Vec::new()))
+            }
             harness::Query::TurnsNow { .. } => {
                 let turn = harness::TurnNow {
                     conversation: 41,

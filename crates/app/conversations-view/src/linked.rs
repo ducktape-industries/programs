@@ -105,10 +105,17 @@ impl Together {
         }
     }
 
+    pub(crate) fn held() -> Self {
+        Together {
+            word: words::WAITING.to_owned(),
+            is: Standing::Held,
+        }
+    }
+
     fn of(stood: Stood) -> Self {
         let (word, is) = match stood.stands {
             Stands::Working { .. } => return Self::at_work(),
-            Stands::Held(_) => (words::WAITING.to_owned(), Standing::Held),
+            Stands::Held(_) => return Self::held(),
             Stands::Stopped => (words::STOPPED.to_owned(), Standing::AtRest),
             Stands::Said { word, .. } => (word, Standing::AtRest),
         };

@@ -39,7 +39,7 @@ fn unfolds(talk: &Talk, seq: u64) -> (TestAppContext, Entity<Conversation>) {
     unfolds_on(talk, seq, |_| {})
 }
 
-fn unfolds_on(
+pub(super) fn unfolds_on(
     talk: &Talk,
     seq: u64,
     prepare: impl FnOnce(&mut TestAppContext),

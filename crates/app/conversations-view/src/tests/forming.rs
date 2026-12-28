@@ -68,6 +68,9 @@ impl Writer {
                         harness::Reply::Drafts(drafts)
                     }
                     harness::Query::TurnsNow { .. } => harness::Reply::TurnsNow(Vec::new()),
+                    harness::Query::WaitsOnProvider { .. } => {
+                        harness::Reply::WaitsOnProvider(Vec::new())
+                    }
                     harness::Query::PostDetails { .. } => harness::Reply::PostDetails(empty()),
                     _ => panic!("unexpected harness question"),
                 })

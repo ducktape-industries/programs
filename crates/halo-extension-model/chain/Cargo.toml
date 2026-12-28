@@ -22,7 +22,7 @@ model-wire = { path = "../../lib/model-wire" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 ownership-contract = { path = "../../system/ownership/contract" }
-# what a phone's home screen shows of the accounts
+# what a phone's home screen shows of the accounts, and who added one while it is out of use
 notifications-contract = { path = "../../app/attribution/contract" }
 program = { path = "../../sdk/program" }
 programs-contract = { path = "../../system/programs/contract" }
@@ -33,6 +33,8 @@ store = { path = "../../sdk/store" }
 ownership = { path = "../../system/ownership" }
 blob = { workspace = true }
 access = { path = "../../system/access" }
+# the program the tests seat at the notifications role
+attribution = { path = "../../app/attribution" }
 awaits = { path = "../../system/awaits" }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }

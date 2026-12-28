@@ -56,7 +56,7 @@ pub use post_facts::{PostDetails, PostFacts, PostTurn};
 pub use price::{Cost, ModelPrice, Price};
 pub use public_activity::{
     Activity, ActivityState, ActivityTool, Draft, DraftHeld, KeptAtWork, Mark, PostedWork,
-    ToldOfRoom, ToolKind, ToolOf, TurnNow, WorkNow,
+    ProviderWait, ToldOfRoom, ToolKind, ToolOf, TurnNow, WorkNow,
 };
 pub use reading::{quoted, unescaped, unescaped as result_text};
 pub use replies::{PartialDelta, Piece, PieceAt, grown_partial, text, text_mut};
@@ -2041,6 +2041,9 @@ pub enum Query {
         step: u64,
         page: PageRequest,
     },
+    #[ask(Reply::WaitsOnProvider(Vec<Open<ProviderWait>>))]
+    #[tool_query(description = "Which of the conversations asked wait for an account of their provider, in conversation order, each with the provider: its model ask failed and is asked again with nothing back yet, or model holds it and has named it to no node. One whose reply has begun, or that asks nothing, is left out. Model's Standstill says why no account of that provider answers and what ends it, and answers null while one still may; the ask goes on by itself once one can, so nobody asks the agent again. Anyone may.", example = examples::waits_on_provider)]
+    WaitsOnProvider { conversations: Vec<u64> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2137,6 +2140,7 @@ pub enum Reply {
     WorkOf(PageRows<Open<WorkNow>>),
     AskedWith(Option<Open<AskedWith>>),
     UsageStretches(PageRows<UsageHour>),
+    WaitsOnProvider(Vec<Open<ProviderWait>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2445,6 +2449,7 @@ fn query_variants_only_append() {
             "WorkOf",
             "AskedWith",
             "UsageStretches",
+            "WaitsOnProvider",
         ]
     );
 }

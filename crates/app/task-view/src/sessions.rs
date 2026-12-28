@@ -2,7 +2,7 @@
 //! or linked to it by its harness link (StandingOf), a page at a time, how it stands, and what a
 //! working one's turn is doing (TurnsNow). They move at every step of a turn, so they are drawn apart
 //! from the rest of the task.
-use harness_contract::{ActivityState, Asking, BoundConversation, TurnNow, moved_at};
+use harness_contract::{Asking, BoundConversation, moved_at};
 use view::design::{Further, rem, space};
 use view::methods::Head as Tip;
 use view::prelude::*;
@@ -83,7 +83,7 @@ impl Sessions {
     fn doings(&self) -> Vec<Doing> {
         let working = self.working();
         working
-            .map(|conversation| doing(self.turns.of(conversation)))
+            .map(|conversation| self.turns.doing_at_work(conversation))
             .collect()
     }
 
@@ -128,14 +128,6 @@ fn is_working(row: &BoundConversation) -> bool {
     row.asking != Asking::Idle
 }
 
-fn doing(turn: Option<&TurnNow>) -> Doing {
-    let state = match turn {
-        Some(_) => ActivityState::Tools,
-        None => ActivityState::Preparing,
-    };
-    Doing::of(&state, turn)
-}
-
 enum Standing {
     Working(String),
     Waiting(String),
@@ -145,12 +137,12 @@ enum Standing {
 impl Standing {
     fn of(
         row: &BoundConversation,
-        turn: Option<&TurnNow>,
+        turns: &Turns,
         account: &mut dyn FnMut(u64) -> String,
         waits: &Waits,
     ) -> Standing {
         if is_working(row) {
-            return Standing::Working(doing(turn).words());
+            return Standing::Working(turns.doing_at_work(row.conversation).words());
         }
         match &row.waiting {
             Some(wait) => {
@@ -271,9 +263,8 @@ fn line(
         ladder,
         theme,
     } = look;
-    let turn = sessions.turns.of(row.conversation);
     let mut account = |account| view.who(Some(account));
-    let standing = Standing::of(row, turn, &mut account, &sessions.waits);
+    let standing = Standing::of(row, &sessions.turns, &mut account, &sessions.waits);
     let name = view.who(Some(row.agent));
     let model = row.kept.as_ref().map(|kept| kept.model.clone());
     let facts = [

@@ -129,13 +129,6 @@ pub(crate) fn added_by(told: &Told, me: Option<u64>, names: &Names) -> String {
     }
 }
 
-pub(crate) fn when(at: u64, now: u64) -> String {
-    match design::day(at) == design::day(now) {
-        true => design::clock(at),
-        false => format!("{} {}", design::day(at), design::clock(at)),
-    }
-}
-
 fn said(word: &'static str, tone: Tone, note: Option<String>) -> Standing {
     Standing { word, tone, note }
 }
@@ -164,13 +157,13 @@ fn turned_away(status: &AccountStatus) -> Option<String> {
         u64::MAX => "Its provider turned a call away.".to_owned(),
         until => format!(
             "Its provider asked to wait until {}.",
-            when(until, status.as_of)
+            design::moment(until, status.as_of)
         ),
     })
 }
 
 fn unsent(status: &AccountStatus, unreached: &Unreached) -> String {
-    let at = when(unreached.at, status.as_of);
+    let at = design::moment(unreached.at, status.as_of);
     format!("A call at {at} was not sent: {}", unreached.why)
 }
 
@@ -197,7 +190,10 @@ fn standing(
             said("Limited", Tone::Warning, reached)
         }
         (State::Ready, Some(until)) => {
-            let note = joined(reached, format!("Until {}", when(until, status.as_of)));
+            let note = joined(
+                reached,
+                format!("Until {}", design::moment(until, status.as_of)),
+            );
             said("Limited", Tone::Warning, Some(note))
         }
         (State::Ready, None) => match unreached {
@@ -241,8 +237,8 @@ fn percent(used: u64) -> String {
 fn resets(reset: u64, now: u64) -> String {
     match reset {
         0 => "Reset time not told".to_owned(),
-        at if at <= now => format!("Reset {}, not read since", when(at, now)),
-        at => format!("Resets {}", when(at, now)),
+        at if at <= now => format!("Reset {}, not read since", design::moment(at, now)),
+        at => format!("Resets {}", design::moment(at, now)),
     }
 }
 
@@ -262,7 +258,7 @@ fn bars(status: &AccountStatus) -> Vec<Bar> {
 fn read_at(status: &AccountStatus) -> Option<String> {
     let periods = status.observations.periods.iter();
     let seen = periods.max_by_key(|seen| seen.at)?;
-    let at = when(seen.at, status.as_of);
+    let at = design::moment(seen.at, status.as_of);
     Some(match status.observations.since(seen.revision) {
         SinceReading::NoChange => format!("As of {at}"),
         SinceReading::Used | SinceReading::UsedAndUncertain => format!("As of {at} · used since"),
@@ -306,10 +302,13 @@ fn unread(status: &AccountStatus) -> String {
         (_, State::Lapsed(_), ..) => "Sign in again to read it.".to_owned(),
         (_, _, true, _) => "Reading it now.".to_owned(),
         (_, _, false, Some((at, Reading::Unread(_)))) => {
-            format!("The read at {} failed.", when(*at, now))
+            format!("The read at {} failed.", design::moment(*at, now))
         }
         (_, _, false, Some((at, Reading::Windows(_)))) => {
-            format!("Its provider gave no usage at {}.", when(*at, now))
+            format!(
+                "Its provider gave no usage at {}.",
+                design::moment(*at, now)
+            )
         }
         (_, _, false, None) => "Not read yet.".to_owned(),
     }

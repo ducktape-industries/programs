@@ -63,6 +63,7 @@ mod private_work;
 mod program;
 mod promises;
 mod prompts;
+mod provider_waits;
 mod providers;
 mod public_activity;
 mod queries;

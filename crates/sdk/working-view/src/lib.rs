@@ -17,6 +17,8 @@ pub mod story;
 pub use stands::{Hold, Line, Names, Stands, Stood, doing, line, line_at_rest};
 mod there;
 pub use there::{There, there};
+mod unanswered;
+pub use unanswered::Unanswered;
 mod waits;
 pub use waits::{SaysWaits, Waits, follow_waits};
 
@@ -33,6 +35,7 @@ use std::collections::BTreeSet;
 
 use abi::open::Open;
 use harness_contract::{ActivityState, Mark, ToolKind, TurnNow};
+use model_contract::Standstill;
 use view::design::{Ladder, Moved, Moves};
 use view::prelude::*;
 use view::{Div, ElementId, Stateful};
@@ -42,6 +45,8 @@ use view::{Div, ElementId, Stateful};
 pub enum Doing {
     /// Asking its model.
     Thinking,
+    /// Asking its model, whose provider no AI account takes a call of now.
+    Unanswered,
     /// Running a tool: the one it called last in words, by kind and by the icon it says for itself, and how many tools the turn has called.
     Tool {
         words: String,
@@ -79,9 +84,19 @@ impl Doing {
         }
     }
 
+    /// What a turn at work does where no mark says its state.
+    pub fn at_work(turn: Option<&TurnNow>) -> Doing {
+        let state = match turn {
+            Some(_) => ActivityState::Tools,
+            None => ActivityState::Preparing,
+        };
+        Doing::of(&state, turn)
+    }
+
     pub fn words(&self) -> String {
         match self {
             Doing::Thinking => says!("thinking", "생각하는 중").into(),
+            Doing::Unanswered => says!("waiting for an AI account", "AI 계정을 기다리는 중").into(),
             Doing::Tool { nth: 0, .. } => self.act(),
             Doing::Tool { nth, .. } => says!(
                 format!("{} · tool {nth}", self.act()),
@@ -107,7 +122,7 @@ impl Doing {
     }
 
     pub fn under_way(&self) -> bool {
-        !matches!(self, Doing::Stopped)
+        !matches!(self, Doing::Stopped | Doing::Unanswered)
     }
 
     pub fn kind(&self) -> Option<ToolKind> {
@@ -128,7 +143,7 @@ impl Doing {
 
     pub fn drawn_as(&self) -> &str {
         let by_kind = match self {
-            Doing::Thinking => "brain",
+            Doing::Thinking | Doing::Unanswered => "brain",
             _ => kind_drawn_as(self.kind()),
         };
         self.icon().unwrap_or(by_kind)
@@ -143,12 +158,13 @@ pub fn kind_drawn_as(kind: Option<ToolKind>) -> &'static str {
     }
 }
 
-/// How far the turn of each conversation a pane's Marks hold has got: one question for them
-/// all, kept current.
+/// How far the turn of each conversation a pane's Marks hold has got, and which of them no AI
+/// account answers: each one question for them all, kept current.
 #[derive(Default)]
 pub struct Turns {
     asked: Vec<u64>,
     answered: Reread<Vec<TurnNow>>,
+    unanswered: Reread<Vec<Unanswered>>,
     said: Moves<String, String>,
 }
 
@@ -159,6 +175,31 @@ impl Turns {
             .iter()
             .find(|turn| turn.conversation == conversation)
     }
+
+    /// Why no AI account answers what this conversation asks, where none does.
+    pub fn standstill(&self, conversation: u64) -> Option<&Standstill> {
+        let mut unanswered = self.unanswered.ready()?.iter();
+        let one = unanswered.find(|one| one.conversation == conversation)?;
+        Some(&one.standstill)
+    }
+
+    /// What the agent whose mark says this state is doing.
+    pub fn doing(&self, conversation: u64, state: &ActivityState) -> Doing {
+        let asks_its_model = matches!(state, ActivityState::Preparing | ActivityState::Retrying);
+        match asks_its_model && self.standstill(conversation).is_some() {
+            true => Doing::Unanswered,
+            false => Doing::of(state, self.of(conversation)),
+        }
+    }
+
+    /// What an agent known only to be at work is doing: the tool its turn called last, else asking
+    /// its model.
+    pub fn doing_at_work(&self, conversation: u64) -> Doing {
+        if self.standstill(conversation).is_some() {
+            return Doing::Unanswered;
+        }
+        Doing::at_work(self.of(conversation))
+    }
 }
 
 impl std::fmt::Debug for Turns {
@@ -166,6 +207,7 @@ impl std::fmt::Debug for Turns {
         f.debug_struct("Turns")
             .field("asked", &self.asked)
             .field("answered", &self.answered)
+            .field("unanswered", &self.unanswered)
             .finish()
     }
 }
@@ -192,6 +234,7 @@ pub fn follow<V: 'static, S: PartialEq + 'static>(
     }
     turns.asked = asked;
     read(view, at, shows, cx);
+    read_unanswered(view, at, shows, cx);
 }
 
 fn read<V: 'static, S: PartialEq + 'static>(
@@ -211,6 +254,21 @@ fn read<V: 'static, S: PartialEq + 'static>(
             async move { Ok(turns.await?.iter().filter_map(Open::read).collect()) }
         },
         move |view, cx| read(view, at, shows, cx),
+    );
+}
+
+fn read_unanswered<V: 'static, S: PartialEq + 'static>(
+    view: &mut V,
+    at: fn(&mut V) -> &mut Turns,
+    shows: fn(&V) -> S,
+    cx: &mut Context<V>,
+) {
+    cx.reread_showing(
+        view,
+        move |view| &mut at(view).unanswered,
+        shows,
+        move |view, reading| unanswered::unanswered(reading.host(), at(view).asked.clone()),
+        move |view, cx| read_unanswered(view, at, shows, cx),
     );
 }
 
@@ -263,7 +321,7 @@ pub struct Shown {
 
 impl Shown {
     pub fn of(work: &Mark, turns: &Turns, name: String, cx: &App) -> Shown {
-        let doing = Doing::of(&work.state, turns.of(work.conversation));
+        let doing = turns.doing(work.conversation, &work.state);
         Self::saying(work, doing, name, &turns.said, cx)
     }
 

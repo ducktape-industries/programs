@@ -39,6 +39,8 @@ sha2.workspace = true
 emojis = "0.9"
 identity-contract = { path = "../../system/identity/contract" }
 harness-contract = { path = "../harness/contract" }
+# why no AI account answers what an agent asks, and the account a press opens
+model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
 # an agent's writing/thinking mark beside the message it answers, every conversation view's
 working-view = { path = "../../sdk/working-view" }
 # a found word's ranges in a message, as every view's find marks them

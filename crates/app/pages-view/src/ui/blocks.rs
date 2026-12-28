@@ -4279,6 +4279,9 @@ mod row_tests {
     fn turns_now(cx: &mut TestAppContext, pages: &Entity<Pages>, kind: harness::ToolKind) {
         cx.host()
             .handle::<view::methods::Query<harness::Harness>>(move |query| match query {
+                harness::Query::WaitsOnProvider { .. } => {
+                    Ok(harness::Reply::WaitsOnProvider(Vec::new()))
+                }
                 harness::Query::TurnsNow { conversations } => {
                     let turn = |conversation| {
                         abi::open::Open::of(&harness::TurnNow {

@@ -32,13 +32,14 @@ struct Answering {
     said: String,
 }
 
-/// What the room has told: a refusal, names that could not be read, and a video or a voice that did
-/// not play.
+/// What the room has told: a refusal, names that could not be read, a video or a voice that did not
+/// play, and why no AI account answers here.
 #[derive(Default)]
 pub(crate) struct RoomTelling {
     refused: Told,
     names: Told,
     unplayed: Told,
+    unanswered: Told,
 }
 
 /// What a draft's field has told: a refusal, a message kept back, its files, how a voice is said.
@@ -260,6 +261,15 @@ pub(crate) fn names_unread(chat: &Conversation) -> Option<String> {
     Some(words::unreadable_names(&design::sentence(refusal)))
 }
 
+fn unanswered(chat: &Conversation, cx: &App) -> Option<String> {
+    let panes = chat.panes().into_iter();
+    let alone = chat.alone();
+    let drawn = panes.filter(|pane| alone.is_none() || pane.root() == alone);
+    let told = drawn.flat_map(|pane| crate::standstill::told(chat, pane, cx));
+    let said: Vec<String> = told.map(|told| told.said).collect();
+    (!said.is_empty()).then(|| said.join(" "))
+}
+
 pub(crate) fn told_of_the_room(chat: &Conversation, cx: &App) -> Vec<Stateful<Div>> {
     let Some(room) = &chat.room else {
         return Vec::new();
@@ -278,6 +288,11 @@ pub(crate) fn told_of_the_room(chat: &Conversation, cx: &App) -> Vec<Stateful<Di
             &telling.names,
             "names",
             names_unread(chat).map(Said::polite),
+        ),
+        tells(
+            &telling.unanswered,
+            "unanswered",
+            unanswered(chat, cx).map(Said::polite),
         ),
     ];
     let is_behind_a_gallery = matches!(chat.enlarged, Some(Enlarged::Gallery(_)));
