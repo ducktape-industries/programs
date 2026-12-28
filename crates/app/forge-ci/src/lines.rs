@@ -77,7 +77,7 @@ pub(crate) fn squashes_waiting_on(ctx: &QueryCtx, head: &RunRow) -> Result<Vec<R
 
 pub(crate) fn a_merge_waits(ctx: &QueryCtx, run: &RunRow) -> Result<bool, Error> {
     let is_a_squash = matches!(run.event, Event::Merge { .. });
-    Ok(is_a_squash || !squashes_waiting_on(ctx, run)?.is_empty())
+    Ok(is_a_squash || run.approved.0 || !squashes_waiting_on(ctx, run)?.is_empty())
 }
 
 pub(crate) fn next_goes(ctx: &ExecCtx, moved: &RunRow) -> Result<(), Error> {

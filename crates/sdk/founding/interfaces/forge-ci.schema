@@ -2661,6 +2661,10 @@
               [
                 "awaited",
                 "Later<bool>"
+              ],
+              [
+                "approved",
+                "Later<bool>"
               ]
             ]
           }

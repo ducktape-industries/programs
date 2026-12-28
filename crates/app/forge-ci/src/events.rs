@@ -5,7 +5,7 @@
 use ::program::{Cause, Ctx, Error, ExecCtx, QueryCtx, unauthorized, wrong_state};
 use awaits_contract::{Ending, Ends as _};
 use forge_ci_contract::{Event, Op};
-use forge_contract::Watched;
+use forge_contract::{Verdict, Watched};
 use scheduler_contract::{RunRefused, Schedule as _, When};
 
 use crate::runs::Started;
@@ -19,7 +19,12 @@ fn acts_on(ctx: &QueryCtx, event: &Watched) -> Result<bool, Error> {
     match event {
         Watched::Left { repo, .. }
         | Watched::Closed { repo, .. }
-        | Watched::Merged { repo, .. } => {
+        | Watched::Merged { repo, .. }
+        | Watched::Reviewed {
+            repo,
+            verdict: Verdict::Approve,
+            ..
+        } => {
             let turned_on = ENROLLED.has(ctx, repo);
             Ok(turned_on || runs::ever_ran_in(ctx, repo)?)
         }
@@ -188,7 +193,7 @@ pub(crate) fn make(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
         (false, _) => Vec::new(),
         (true, Some(started)) => start(ctx, started, event)?,
         (true, None) => {
-            end(ctx, event)?;
+            follow(ctx, event)?;
             Vec::new()
         }
     };
@@ -196,7 +201,8 @@ pub(crate) fn make(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
     Ok(())
 }
 
-fn end(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
+/// What an event that starts nothing does to the runs that go.
+fn follow(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
     match event {
         Watched::Left {
             repo, n, reason, ..
@@ -204,6 +210,12 @@ fn end(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
             let why = format!("superseded: change {n} left its merge line: {reason}");
             lines::end(ctx, repo, &Event::Merge { n: *n }, &why)
         }
+        Watched::Reviewed {
+            repo,
+            n,
+            verdict: Verdict::Approve,
+            ..
+        } => runs::approved(ctx, repo, *n),
         Watched::Closed { repo, n, .. } => {
             change_ended(ctx, repo, *n, &format!("superseded: change {n} closed"))
         }

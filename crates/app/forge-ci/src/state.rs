@@ -57,7 +57,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
 
 /// One workflow file run for one event, read when it started, but for the commits of its inputs
 /// where it waited: those as its turn came. Once started itself, one that `goes_on` keeps its line
-/// beside a newer run. `awaited`: its file says someone waits on what a push of it makes.
+/// beside a newer run. `awaited`: its file says someone waits on what a push of it makes. `approved`: the
+/// change at whose head it runs was approved meanwhile, so its merge waits for what this says.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) struct RunRow {
     pub(crate) id: u64,
@@ -75,6 +76,7 @@ pub(crate) struct RunRow {
     pub(crate) cache: Option<Cached>,
     pub(crate) jobs: Vec<Job>,
     pub(crate) awaited: Later<bool>,
+    pub(crate) approved: Later<bool>,
 }
 
 /// A call that asked for checks: what they are of, in words and as an address, and how many of the

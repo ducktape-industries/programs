@@ -340,7 +340,7 @@ pub(crate) fn with_its_inputs_read_now(ctx: &ExecCtx, run: RunRow) -> Result<Run
     Ok(run)
 }
 
-fn jobs_with_inputs_read_now(ctx: &QueryCtx, run: &RunRow) -> Result<Vec<Job>, String> {
+fn file_of(ctx: &QueryCtx, run: &RunRow) -> Result<Workflow, String> {
     let file = &run.workflow;
     let started = Started {
         target: run.target.clone(),
@@ -348,7 +348,36 @@ fn jobs_with_inputs_read_now(ctx: &QueryCtx, run: &RunRow) -> Result<Vec<Job>, S
     };
     let files = forge::workflows(ctx, &started).map_err(|refused| refused.message)?;
     let held = files.into_iter().find(|held| &held.name == file);
-    let parsed = parse(&held.ok_or_else(|| not_there(file))?.text?)?;
+    parse(&held.ok_or_else(|| not_there(file))?.text?)
+}
+
+/// Whoever approved a change has it merged next, and its merge waits for what the files that stand
+/// for its squash say at its head: what they still have to say there goes first from now on.
+pub(crate) fn approved(ctx: &ExecCtx, repo: &str, n: u64) -> Result<(), Error> {
+    let wanted = wanted(ctx, repo)?;
+    for run in lines::standing(ctx, repo, &Event::Updated { n })? {
+        let Some(required) = wanted.get(&run.workflow) else {
+            continue;
+        };
+        let stands = file_of(ctx, &run).is_ok_and(|parsed| parsed.stands);
+        if !stands || lines::a_merge_waits(ctx, &run)? {
+            continue;
+        }
+        let run = RunRow {
+            approved: Later(true),
+            ..run
+        };
+        RUNS.put(ctx, &run.id, &run);
+        let of_the_merge = |job: &&Job| required.contains(&job.id);
+        let jobs: Vec<Job> = run.jobs.iter().filter(of_the_merge).cloned().collect();
+        checks::offer_again(ctx, &run, &jobs)?;
+    }
+    Ok(())
+}
+
+fn jobs_with_inputs_read_now(ctx: &QueryCtx, run: &RunRow) -> Result<Vec<Job>, String> {
+    let file = &run.workflow;
+    let parsed = file_of(ctx, run)?;
     let read_now = |job: &Job| -> Result<Job, String> {
         let planned = parsed.jobs.iter().find(|planned| planned.id == job.id);
         let planned = planned.ok_or_else(|| format!("{file} has no job {}", job.id))?;
@@ -503,6 +532,7 @@ fn stored(
         cache,
         jobs,
         awaited: Later(parsed.is_some_and(|parsed| parsed.awaited)),
+        approved: Later(false),
     };
     RUNS.put(ctx, &run.id, &run);
     RUNS_OF_EVENT.insert(ctx, &(run.repo.clone(), abi::encode(&run.event), run.id));

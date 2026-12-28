@@ -606,6 +606,21 @@ impl World {
         self.forge(&merge_of(head)).unwrap();
     }
 
+    pub fn review(&self, head: Oid, verdict: forge::Verdict) {
+        let review = forge::Op::ReviewSubmit {
+            repo: REPO.into(),
+            n: 1,
+            review: forge::ReviewDraft {
+                commit_oid: head.to_hex(),
+                base_oid: None,
+                verdict,
+                body: String::new(),
+                comments: Vec::new(),
+            },
+        };
+        self.by(WRITER.0, forge::PROGRAM, &review).unwrap();
+    }
+
     pub fn ready_to_merge(&mut self, workflow: &str, required: &[&str], of: u64) -> Oid {
         let base = self.commit(&[], &[]);
         self.push(None, base, "main");

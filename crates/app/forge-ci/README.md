@@ -304,7 +304,9 @@ its inputs at the same commits. What that run says is the squash's: its checks e
 as the head's did, with the log of the head's, and leave no outputs. Where the head's still go, the
 squash's stand `Waiting` until all of them passed or one failed, and those of the head's no runner has
 come to are offered again as the line's own (`first`), so a change asked to merge as soon as it is approved
-is linted once and does not stand behind the lints of changes nobody merges yet. One that failed ends the
+is linted once and does not stand behind the lints of changes nobody merges yet. They go first from the
+approval on, before the line comes to test the change: an `Approve` of a change (`Reviewed`) offers
+again what the required jobs of such a file still have to say at its head. One that failed ends the
 squash's at once, those that have no word of their own `Skipped`, so the line goes on without the change.
 The squash's jobs run like any other where the head's never said: no such run, none failed and one was
 stopped or ended `Errored`, or steps that `main` changed since. A file without `stands`, such as a test suite that two changes break only together,
@@ -369,7 +371,7 @@ holds:
 | `outputs` | where what it leaves in `OUT` goes: files under `keep`'s `out`, named in no report, or a blob each, of this kind, named in its report |
 | `cache` | the line of build state it starts from, and whether a pass writes it |
 | `ahead` | whether someone waits on it: a merge line, whoever is to merge the change it checks, whoever asked for its run by a dispatch or a trigger, or, for a push, those its file says do (`awaited`). It goes before any other push's check, which nothing waits on; a rerun is its run's again |
-| `first` | whether a merge line waits on it, and with it every change behind: a squash's check, or one at a change's head whose word its squash waits for. It goes before the other checks that are `ahead` |
+| `first` | whether a merge line waits on it, and with it every change behind: a squash's check, or one at a change's head whose word its squash waits for, from the change's approval on. It goes before the other checks that are `ahead` |
 
 An offer, like each row forge-ci answers, stands in an `Open`, so it can gain a field at its end and
 a runner built before still takes it. A runner passes such a field over, so what it must not pass

@@ -448,6 +448,60 @@ fn a_squash_waits_for_what_its_head_still_runs_and_that_goes_first() {
 }
 
 #[test]
+fn what_an_approved_changes_head_still_has_to_say_goes_first_before_its_line_tests_it() {
+    let mut world = World::new();
+    let (_, topic) = opened_with(&mut world, STANDS);
+    let head = topic.to_hex();
+    let [build, lint] = ["build", "lint"].map(|job| world.check(&head, job).id);
+    world.require("ci.toml#build");
+    world.require("ci.toml#lint");
+    world.claim(build);
+
+    world.review(topic, forge::Verdict::RequestChanges);
+    assert_eq!(first_for_mac(&world), [(lint, false)]);
+
+    world.review(topic, forge::Verdict::Approve);
+    assert_eq!(world.check(&head, "build").id, build, "it runs already");
+    let again = world.check(&head, "lint");
+    assert_eq!((again.attempt, again.state), (2, State::Queued));
+    assert_eq!(world.check_by_id(lint).state, State::Superseded);
+    assert_eq!(first_for_mac(&world), [(again.id, true)]);
+
+    world.review(topic, forge::Verdict::Approve);
+    world.ask_merge(topic);
+    let staged = world.staged().expect("the change is staged");
+    assert_eq!(world.check(&staged, "lint").state, State::Waiting);
+    assert_eq!(
+        world.check(&head, "lint").id,
+        again.id,
+        "it goes first already"
+    );
+
+    world.mac(&passed(build)).unwrap();
+    world.pass(again.id);
+    assert_eq!(world.head("main"), Some(staged));
+}
+
+#[test]
+fn an_approval_moves_no_check_its_merge_does_not_wait_for() {
+    let runs_again_in_the_line = STANDS.replace("stands = true", "stands = false");
+    for (workflow, required) in [
+        (STANDS, "other.toml#lint"),
+        (&runs_again_in_the_line, "ci.toml#lint"),
+    ] {
+        let mut world = World::new();
+        let (_, topic) = opened_with(&mut world, workflow);
+        world.require(required);
+        let before = first_for_mac(&world);
+        assert_eq!(before.len(), 2);
+
+        world.review(topic, forge::Verdict::Approve);
+
+        assert_eq!(first_for_mac(&world), before, "{required}");
+    }
+}
+
+#[test]
 fn a_change_whose_head_fails_as_its_squash_waits_leaves_its_line() {
     let mut world = World::new();
     let (base, topic) = opened_with(&mut world, STANDS);
