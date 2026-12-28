@@ -8,11 +8,11 @@ use std::rc::Rc;
 
 use abi::BlobId;
 use abi::bulk::{Bulk, Step};
-use abi::open::Open;
+use abi::open::{Later, Open};
 use approvals::{
-    Answer, Answered, AnsweredRequest, Approval, LinkAction, LinkOp, LinkStatus, Moved,
-    OpenRequest, PageRequest, PageResponse, ProgramOp, Query, Reply, State, Suggestion, Target,
-    Tone,
+    Answer, Answered, AnsweredRequest, Approval, Called, LinkAction, LinkOp, LinkStatus, Moved,
+    OpenRequest, PageRequest, PageResponse, PassedOn, ProgramOp, Query, Reply, State, Suggestion,
+    Target, Tone,
 };
 use view::methods::{
     BlobSection, BulkStep, Bulked, Call, ChainFacts, ClipboardWrite, Description, Facts, FactsPage,
@@ -31,6 +31,7 @@ mod lists;
 mod many;
 mod narrow;
 mod origin;
+mod passed_on;
 mod reader;
 mod signed;
 mod titled;
@@ -54,6 +55,8 @@ struct Book {
     requests: Rc<RefCell<Vec<Approval>>>,
     origins: Rc<RefCell<BTreeMap<u64, String>>>,
     refuses: Refusals,
+    called: Rc<RefCell<BTreeMap<u64, Vec<Called>>>>,
+    passed: Rc<RefCell<BTreeMap<u64, Vec<PassedOn>>>>,
     // the program whose choices are asked runs no more, and only declining one is left
     is_stopped: Rc<Cell<bool>>,
 }
@@ -188,7 +191,8 @@ fn numbered(path: &[String]) -> u64 {
 
 fn waits_for(request: &Approval, signer: u64) -> bool {
     let open = request.state == State::Open;
-    open && request.signers.contains(&signer)
+    let has_answered = request.answers.iter().any(|answer| answer.by == signer);
+    open && request.signers.contains(&signer) && !has_answered
 }
 
 impl Book {
@@ -225,6 +229,19 @@ impl Book {
         self.moves(n, |request| answered(request, by, 40 + n, with));
     }
 
+    fn pass_on(&self, n: u64, to: Vec<u64>) {
+        let pass = PassedOn {
+            by: ORTHORY,
+            height: 40 + n,
+            to: to.clone(),
+        };
+        self.passed.borrow_mut().entry(n).or_default().push(pass);
+        self.moves(n, |request| Approval {
+            signers: to,
+            ..request
+        });
+    }
+
     fn take_back(&self, n: u64) {
         self.moves(n, |request| Approval {
             state: State::Withdrawn,
@@ -243,6 +260,15 @@ impl Book {
         match abi::decode(op).expect("an op of approvals") {
             approvals::Op::Ran { n } => {
                 self.close(n, Answered::Ran);
+                Some(n)
+            }
+            approvals::Op::RanAs { n, called } => {
+                self.called.borrow_mut().entry(n).or_insert(called);
+                self.close(n, Answered::Ran);
+                Some(n)
+            }
+            approvals::Op::PassOn { n, to } => {
+                self.pass_on(n, to);
                 Some(n)
             }
             approvals::Op::Decline { n } => {
@@ -308,6 +334,8 @@ impl Book {
                             height,
                             time: time_of(height),
                         }),
+                        called: Later(self.called.borrow().get(&n).cloned().unwrap_or_default()),
+                        passed_on: Later(self.passed.borrow().get(&n).cloned().unwrap_or_default()),
                     };
                     Some(Open::from(row))
                 });
@@ -345,7 +373,8 @@ impl Book {
             approvals::PROGRAM,
             "a frame ends with its record"
         );
-        let approvals::Op::Ran { n } = abi::decode(&last.body).expect("an op of approvals") else {
+        let record = abi::decode(&last.body).expect("an op of approvals");
+        let (approvals::Op::Ran { n } | approvals::Op::RanAs { n, .. }) = record else {
             panic!("a frame ends with Ran");
         };
         if let Some((step, refusal)) = self.refuses.borrow().get(&n).cloned() {
@@ -586,7 +615,10 @@ fn a_request_waits_for_whom_it_asks_and_not_for_its_asker() {
     cx.host().stream::<HostRoute>().send("3".to_owned());
     cx.run_until_parked();
     let texts = cx.texts();
-    assert!(cx.has_text("Asked by tech"), "{texts:?}");
+    assert!(
+        cx.has_text("Asked by tech · waits for orthory"),
+        "{texts:?}"
+    );
     assert!(cx.has_text("Withdraw"), "{texts:?}");
     assert!(!shows(&cx, "approval-verb-1"), "{texts:?}");
 }

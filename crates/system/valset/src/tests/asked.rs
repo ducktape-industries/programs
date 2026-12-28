@@ -267,6 +267,66 @@ fn each_person_gets_one_request_and_their_approval_is_their_own_vote() {
     assert_eq!(asked(&chain), []);
 }
 
+fn came_from(chain: &MockChain, request: &Approval) -> Option<String> {
+    let origins = approvals::Query::LinkOrigins(store::labels::LinkPreviews {
+        paths: vec![vec![request.n.to_string()]],
+        page: PageRequest::first(1),
+    });
+    match chain.query(approvals::PROGRAM, &origins).unwrap() {
+        approvals::Reply::LinkOrigins(mut page) => page.items.remove(0).1,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_request_links_its_vote_on_this_network_by_its_name_and_genesis() {
+    let chain = network();
+    asks(&chain, &opens());
+    let env = chain.env(crate::PROGRAM);
+    let vote = named(&chain.host(crate::PROGRAM).query(env), &opens());
+    let link = format!("duck://net-01010101/valset/vote/{}", abi::hex(&vote));
+    assert_eq!(came_from(&chain, &request(&chain, ADA)), Some(link));
+}
+
+#[test]
+fn nobody_is_asked_for_a_computer_halo_manages_and_the_others_still_are() {
+    let chain = network();
+    let halo = 903;
+    chain.register("halo", halo);
+    chain.profile(managed(17, halo));
+    chain.hold(key(NOBODYS), 17);
+    asks(&chain, &opens());
+    assert_eq!(asked(&chain)[0].waits_on, [ADA, BOB]);
+    let waits = [ADA, BOB, halo].map(|who| requests(&chain, who).len());
+    assert_eq!(waits, [1, 1, 0]);
+}
+
+#[test]
+fn a_request_names_what_the_vote_is_for_in_one_sentence() {
+    let chain = network();
+    let read_by = |policy| Motion::Queries { policy };
+    for (motion, called) in [
+        (
+            read_by(QueryPolicy::Open),
+            "letting anyone read this network",
+        ),
+        (
+            read_by(QueryPolicy::Signed),
+            "letting anyone with a key read this network",
+        ),
+        (
+            Motion::Demote { key: key(NOBODYS) },
+            "taking node-4 out of the validators",
+        ),
+    ] {
+        asks(&chain, &motion);
+        let why = request(&chain, ADA).why;
+        let headline = format!("account 10 asks for your vote for {called}");
+        assert!(why.starts_with(&headline), "{why}");
+        both_approve(&chain);
+    }
+}
+
 #[test]
 fn a_vote_cast_elsewhere_settles_its_request_and_one_that_passes_takes_the_rest_back() {
     let chain = network();

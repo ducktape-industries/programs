@@ -51,7 +51,8 @@ fn a_declined_request_has_no_signature() {
     let mut cx = opened(&builds(), 3);
     press(&mut cx, "approval-verb-1");
     assert!(!shows(&cx, SIGNATURE) && !shows(&cx, "approval-answer"));
-    assert!(cx.has_text("Asked by tech · declined by orthory"));
+    assert!(cx.has_text("Declined by orthory"), "{:?}", cx.texts());
+    assert!(cx.has_text("Asked by tech"), "its badge says by whom");
 }
 
 #[test]

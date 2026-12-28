@@ -7,6 +7,7 @@ use ::program::{
 };
 use ::store::glance::{Glance, GlanceMark};
 use ::store::standings::{On, Stage, Standing};
+use abi::open::Later;
 use awaits_contract::{BringTo, Ending, Ends as _, WorkEnd};
 use identity_contract::{CallsAccount as _, Reading, ReadingAccount as _};
 use notifications_contract::{
@@ -14,11 +15,14 @@ use notifications_contract::{
 };
 
 use crate::reads::{each_casts_a_vote, ops_read, somebody_signs};
-use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, FROM, MOVED, NAMES, NEXT, VOTES, WAITING};
+use crate::state::{
+    ANSWERED, APPROVALS, ASKED, CALLED, CHOICES, FROM, MOVED, NAMES, NEXT, PASSED, VOTES, WAITING,
+};
 use crate::{
-    APPROVE, AccountNumber, Answer, Answered, AnsweredRequest, Approval, DECLINE, LinkAction,
-    LinkOp, LinkStatus, Moved, OBJECT, Op, OpenRequest, PageRequest, PageResponse, Preview,
-    ProgramId, ProgramOp, State, Suggestion, Target, Tone, VoteCame, as_one, headline,
+    APPROVE, AccountNumber, Answer, Answered, AnsweredRequest, Approval, Called, DECLINE,
+    LinkAction, LinkOp, LinkStatus, Moved, OBJECT, Op, OpenRequest, PageRequest, PageResponse,
+    PassedOn, Preview, ProgramId, ProgramOp, State, Suggestion, Target, Tone, VoteCame, as_one,
+    headline,
 };
 
 pub(crate) fn ask(
@@ -55,7 +59,7 @@ pub(crate) fn ask_from(
     }
     ops_read(ctx, &target)?;
     each_casts_a_vote(ctx, &target, &signers)?;
-    somebody_signs(ctx, &signers)?;
+    somebody_signs(ctx, &target, &signers)?;
     let n = open(ctx, target, why, signers)?;
     FROM.put(ctx, &n, &from);
     Ok(())
@@ -138,9 +142,70 @@ fn end(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber) -> Result<(), E
     keep(ctx, approval, actor, told)
 }
 
-pub(crate) fn ran(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
+pub(crate) fn ran(ctx: &ExecCtx, n: u64, called: Vec<Called>) -> Result<(), Error> {
     let (mut approval, signer) = open_to_answer(ctx, n, &Answered::Ran)?;
+    let came_before_the_op = approval.state == State::Open && !CALLED.has(ctx, &n);
+    if came_before_the_op && !called.is_empty() {
+        CALLED.put(ctx, &n, &called);
+    }
     answer(ctx, &mut approval, signer, Answered::Ran)
+}
+
+pub(crate) fn pass_on(ctx: &ExecCtx, n: u64, mut to: Vec<AccountNumber>) -> Result<(), Error> {
+    let (mut approval, signer) = open_to_answer(ctx, n, &Answered::Declined)?;
+    if !approval.target.may_be_passed_on() {
+        return Err(invalid(format!(
+            "request {n} asks each of its signers for an answer of their own, which nobody gives for another: decline it"
+        )));
+    }
+    to.sort_unstable();
+    to.dedup();
+    if to.is_empty() {
+        return Err(invalid("a request is passed on to at least one account"));
+    }
+    if to.contains(&signer) {
+        return Err(invalid(format!(
+            "account {signer} passes request {n} on to someone else"
+        )));
+    }
+    let mut passed = passes(ctx, n)?;
+    if let Some(before) = passed.iter().find(|pass| to.contains(&pass.by)) {
+        return Err(wrong_state(format!(
+            "{}, and is not asked twice",
+            passed_it_on(n, before)
+        )));
+    }
+    somebody_signs(ctx, &approval.target, &to)?;
+    approval.signers.retain(|asked| *asked != signer);
+    approval.signers.extend(&to);
+    approval.signers.sort_unstable();
+    approval.signers.dedup();
+    WAITING.remove(ctx, &(signer, n));
+    for asked in &to {
+        WAITING.insert(ctx, &(*asked, n));
+    }
+    let height = ctx.env().height;
+    passed.push(PassedOn {
+        by: signer,
+        height,
+        to,
+    });
+    PASSED.put(ctx, &n, &passed);
+    keep(ctx, &approval, signer, Told::Itself)
+}
+
+fn passes(ctx: &QueryCtx, n: u64) -> Result<Vec<PassedOn>, Error> {
+    Ok(PASSED.get(ctx, &n)?.unwrap_or_default())
+}
+
+fn passed_it_on(n: u64, pass: &PassedOn) -> String {
+    let to: Vec<String> = pass.to.iter().map(ToString::to_string).collect();
+    format!(
+        "account {} passed request {n} on to {} at block {}",
+        pass.by,
+        to.join(" and "),
+        pass.height
+    )
 }
 
 pub(crate) fn decline(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
@@ -181,7 +246,7 @@ pub(crate) fn settle(
         return Ok(());
     };
     if !may_answer(&approval, by) {
-        return Err(takes_no_answer_of(&approval, by));
+        return Err(takes_no_answer_of(ctx, &approval, by)?);
     }
     let answered = match approved {
         true => Answered::Approved,
@@ -409,9 +474,11 @@ fn suggestion(ctx: &QueryCtx, n: u64) -> Result<Option<Suggestion>, Error> {
     let Some(approval) = approval(ctx, n)? else {
         return Ok(None);
     };
+    let passed_on = passes(ctx, n)?;
+    let last_pass = passed_on.last().map(|pass| pass.height);
     let last_answer = approval.answers.last().map(|answer| answer.height);
     let moved_at = match approval.state {
-        State::Open | State::Closed => Some(last_answer.unwrap_or(approval.height)),
+        State::Open | State::Closed => Some(last_answer.or(last_pass).unwrap_or(approval.height)),
         State::Withdrawn | State::Decided { .. } => None,
     };
     let moved = moved_at.zip(MOVED.get(ctx, &n)?);
@@ -420,6 +487,8 @@ fn suggestion(ctx: &QueryCtx, n: u64) -> Result<Option<Suggestion>, Error> {
         target: approval.target,
         from: FROM.get(ctx, &n)?,
         moved: moved.map(|(height, time)| Moved { height, time }),
+        called: Later(CALLED.get(ctx, &n)?.unwrap_or_default()),
+        passed_on: Later(passed_on),
     }))
 }
 
@@ -654,17 +723,24 @@ fn over(approval: &Approval) -> Error {
     wrong_state(format!("request {} is over: {how}", approval.n))
 }
 
-fn takes_no_answer_of(approval: &Approval, account: AccountNumber) -> Error {
+fn takes_no_answer_of(
+    ctx: &QueryCtx,
+    approval: &Approval,
+    account: AccountNumber,
+) -> Result<Error, Error> {
     let n = approval.n;
     let own = approval.answers.iter().find(|answer| answer.by == account);
-    match own {
-        Some(own) => wrong_state(format!(
+    let passed = passes(ctx, n)?;
+    let passed = passed.iter().find(|pass| pass.by == account);
+    Ok(match (own, passed) {
+        (Some(own), _) => wrong_state(format!(
             "account {account} answered request {n} at block {}: {}",
             own.height,
             outcome_word(&own.answered)
         )),
-        None => unauthorized(format!("account {account} is no signer of request {n}")),
-    }
+        (None, Some(pass)) => wrong_state(passed_it_on(n, pass)),
+        (None, None) => unauthorized(format!("account {account} is no signer of request {n}")),
+    })
 }
 
 fn open_to_answer(
@@ -678,7 +754,7 @@ fn open_to_answer(
         return Err(over(&approval));
     }
     if !may_answer(&approval, signer) {
-        return Err(takes_no_answer_of(&approval, signer));
+        return Err(takes_no_answer_of(ctx, &approval, signer)?);
     }
     if let Some(program) = settled_by(ctx, &approval.target, answered) {
         return Err(invalid(format!(
@@ -873,7 +949,7 @@ fn keep(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber, told: Told) ->
     if told == Told::ItsCall {
         now.retain(|related| related.reason != Reason::Result);
     }
-    let latest = revision(approval);
+    let latest = revision(ctx, approval)?;
     let mut reports = Vec::new();
     if told_another_outcome(before.as_ref(), approval) {
         let mut without = now.clone();
@@ -896,13 +972,14 @@ fn told_another_outcome(before: Option<&Approval>, now: &Approval) -> bool {
     }
 }
 
-fn revision(approval: &Approval) -> u64 {
+fn revision(ctx: &QueryCtx, approval: &Approval) -> Result<u64, Error> {
     let ended_without_an_answer = match approval.state {
         State::Withdrawn | State::Decided { .. } => 1,
         State::Open | State::Closed => 0,
     };
-    let changes = 1 + approval.answers.len() + ended_without_an_answer;
-    2 * changes as u64
+    let answers = approval.answers.len() + passes(ctx, approval.n)?.len();
+    let changes = 1 + answers + ended_without_an_answer;
+    Ok(2 * changes as u64)
 }
 
 fn relations(ctx: &QueryCtx, approval: &Approval) -> Vec<Relation> {

@@ -12,7 +12,10 @@ use identity_contract::mock::Profiles as _;
 use identity_contract::{Category, Kind, Profile, Standing};
 use valset_contract::Motion;
 
-use super::{ASKER, COMPUTER, ORTHORY, PROBE, PROGRAM, TASK, chain, key, signed, waiting_for};
+use super::{
+    ASKER, COMPUTER, ORTHORY, PROBE, PROGRAM, TASK, chain, choice, from_probe, key, signed,
+    waiting_for,
+};
 use crate::{AccountNumber, Approvals, Op, ProgramOp, Target};
 
 const MUTE: &str = "mute";
@@ -227,6 +230,27 @@ fn a_signer_nobody_signs_for_is_refused() {
         "{said}"
     );
     assert_eq!(refused(&chain, asked(), 4096), "there is no account 4096");
+}
+
+#[test]
+fn whom_a_program_asks_its_own_choice_is_its_to_say_with_a_link_or_without() {
+    let chain = network();
+    let (target, why, signers) = (choice("7"), "a phone asks".to_owned(), vec![PROBE]);
+    let plain = Op::Ask {
+        target,
+        why: why.clone(),
+        signers: signers.clone(),
+    };
+    let linked = Op::AskFrom {
+        target: choice("8"),
+        why,
+        signers,
+        from: TASK.into(),
+    };
+    for asked in [plain, linked] {
+        from_probe(&chain, &asked).unwrap();
+    }
+    assert_eq!(waiting_for(&chain, PROBE).len(), 2);
 }
 
 #[test]

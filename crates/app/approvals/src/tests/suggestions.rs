@@ -1,13 +1,14 @@
 //! What a list draws of many requests, asked in one question: what each suggests, the link it came
-//! from and the block it last moved in.
+//! from, what its first signer read the things it names as and the block it last moved in.
 use ::program::MockChain;
+use abi::open::Later;
 
 use super::{
     ASKER, EDDY, ORTHORY, PROGRAM, TASK, answer, ask, asked_choice, chain, choice, from_probe,
     probe,
 };
 use crate::state::MOVED;
-use crate::{Moved, Op, PageRequest, Query, Reply, Suggestion, Target};
+use crate::{Called, Moved, Op, PageRequest, Query, Reply, Suggestion, Target};
 
 type Page = (Vec<Suggestion>, Option<Vec<u8>>);
 
@@ -23,9 +24,20 @@ fn numbered(chain: &MockChain, requests: &[u64], page: PageRequest) -> Page {
     }
 }
 
-fn moved(chain: &MockChain, n: u64) -> Option<Moved> {
+pub(super) fn suggested(chain: &MockChain, n: u64) -> Suggestion {
     let (mut rows, _) = numbered(chain, &[n], PageRequest::default());
-    rows.remove(0).moved
+    rows.remove(0)
+}
+
+fn moved(chain: &MockChain, n: u64) -> Option<Moved> {
+    suggested(chain, n).moved
+}
+
+fn a_vote() -> Target {
+    Target::Vote {
+        role: "egress".into(),
+        op: vec![7],
+    }
 }
 
 fn at(height: u64) -> Option<Moved> {
@@ -46,12 +58,16 @@ fn many_requests_are_answered_as_asked_a_page_at_a_time_without_one_there_is_non
         target: choice("7"),
         from: None,
         moved: at(5),
+        called: Later::default(),
+        passed_on: Later::default(),
     };
     let of_op = Suggestion {
         n: first,
         target: probe(),
         from: Some(TASK.into()),
         moved: at(5),
+        called: Later::default(),
+        passed_on: Later::default(),
     };
     let (rows, next) = numbered(&chain, &asked, PageRequest::default());
     assert_eq!((rows, next), (vec![of_choice.clone(), of_op.clone()], None));
@@ -64,12 +80,8 @@ fn many_requests_are_answered_as_asked_a_page_at_a_time_without_one_there_is_non
 #[test]
 fn a_request_moved_in_its_last_answers_block_and_one_taken_back_names_none() {
     let chain = chain();
-    let vote = Target::Vote {
-        role: "egress".into(),
-        op: vec![7],
-    };
     chain.at(5, 5_000);
-    let n = ask(&chain, vote, vec![ORTHORY, EDDY]);
+    let n = ask(&chain, a_vote(), vec![ORTHORY, EDDY]);
     chain.at(7, 7_000);
     answer(&chain, ORTHORY, Op::Ran { n }).unwrap();
     assert_eq!(moved(&chain, n), at(7), "still open");
@@ -88,4 +100,30 @@ fn a_request_from_before_its_time_was_kept_says_none() {
         .state
         .retain(|key, _| !MOVED.owns(key));
     assert_eq!(moved(&chain, n), None);
+}
+
+fn a_room_called(name: &str) -> Vec<Called> {
+    vec![Called {
+        program: "ducktape-industries/chat".into(),
+        path: vec!["minutes".into()],
+        name: name.into(),
+    }]
+}
+
+#[test]
+fn what_the_first_to_sign_read_the_things_it_names_as_is_kept_over_what_a_later_one_did() {
+    let chain = chain();
+    let n = ask(&chain, a_vote(), vec![ORTHORY, EDDY]);
+    assert_eq!(suggested(&chain, n).called, Later::default());
+    let ran = |name| Op::RanAs {
+        n,
+        called: a_room_called(name),
+    };
+    answer(&chain, ORTHORY, ran("#minutes")).unwrap();
+    answer(&chain, EDDY, ran("#notes")).unwrap();
+    let kept = suggested(&chain, n).called;
+    assert_eq!(kept, Later(a_room_called("#minutes")));
+    let unnamed = ask(&chain, probe(), vec![ORTHORY]);
+    answer(&chain, ORTHORY, Op::Ran { n: unnamed }).unwrap();
+    assert_eq!(suggested(&chain, unnamed).called, Later::default());
 }

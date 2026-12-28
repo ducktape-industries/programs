@@ -8,12 +8,13 @@ use ::program::{
 };
 use approvals_contract::{Op as Approvals, Target};
 use awaits_contract::{Ending, Ends as _, Unhindered, WorkEnd};
-use identity_contract::CallsAccount as _;
+use identity_contract::{AsksAccount as _, CallsAccount as _};
 use scheduler_contract::run_apart;
 use store::{Map, PageRequest, Set};
 use valset_contract::request_key;
 
 use crate::notices::{carried_out, managed, proposed, tell_apart};
+use crate::protocol::START;
 use crate::rules::{self, MOVED, VOTES, named, quorum, validators};
 use crate::schedule;
 use crate::stands::{Stands, stands, stands_whole};
@@ -205,7 +206,7 @@ fn ask_who_is_left(
         let why = words(ctx, motion, &asked)?;
         let approvals = ctx.env().role(abi::role::APPROVALS)?.clone();
         for who in unasked {
-            let request = request(ctx, id, motion, &why, who);
+            let request = request(ctx, id, motion, &why, who)?;
             ctx.emit(approvals.clone(), &request, Reply::None);
         }
     }
@@ -220,12 +221,23 @@ fn still_to_vote(
     declined: &[AccountNumber],
 ) -> Result<Vec<AccountNumber>, Error> {
     let voters = VOTES.get(ctx, &abi::encode(motion))?.unwrap_or_default();
-    let mut left = managed(ctx)?.still_to_vote(&voters);
-    left.retain(|who| !declined.contains(who));
+    let mut left = Vec::new();
+    for who in managed(ctx)?.still_to_vote(&voters) {
+        let somebody_signs = ctx.why_nobody_signs(who)?.is_none();
+        if somebody_signs && !declined.contains(&who) {
+            left.push(who);
+        }
+    }
     Ok(left)
 }
 
-fn request(ctx: &QueryCtx, id: &[u8], motion: &Motion, why: &str, who: AccountNumber) -> Approvals {
+fn request(
+    ctx: &QueryCtx,
+    id: &[u8],
+    motion: &Motion,
+    why: &str,
+    who: AccountNumber,
+) -> Result<Approvals, Error> {
     let since = ctx.env().height.saturating_sub(1);
     let motion = motion.clone();
     let target = Target::Choice {
@@ -236,7 +248,7 @@ fn request(ctx: &QueryCtx, id: &[u8], motion: &Motion, why: &str, who: AccountNu
     };
     let why = why.to_owned();
     let signers = vec![who];
-    match link_to(ctx, id) {
+    Ok(match link_to(ctx, id)? {
         Some(from) => Approvals::AskFrom {
             target,
             why,
@@ -248,14 +260,21 @@ fn request(ctx: &QueryCtx, id: &[u8], motion: &Motion, why: &str, who: AccountNu
             why,
             signers,
         },
-    }
+    })
 }
 
-/// The link of a vote, none where the network's id is of no form a link can name.
-fn link_to(ctx: &QueryCtx, id: &[u8]) -> Option<String> {
+/// The link of a vote, which names its network by its name and its genesis: none where the network keeps
+/// no record of its founding.
+fn link_to(ctx: &QueryCtx, id: &[u8]) -> Result<Option<String>, Error> {
     let env = ctx.env();
-    let network = String::from_utf8_lossy(&env.chain_id);
-    ducklink::mint(&network, &env.program, &[OBJECT, &abi::hex(id)])
+    let Some(start) = START.get(ctx)? else {
+        return Ok(None);
+    };
+    let name = String::from_utf8_lossy(&env.chain_id);
+    let chain = ducklink::ChainId::of(&name, &start.founding().genesis);
+    let tail = vec![OBJECT.to_owned(), abi::hex(id)];
+    let link = chain.and_then(|chain| ducklink::Link::new(chain, &env.program, tail).ok());
+    Ok(link.map(|link| link.to_string()))
 }
 
 fn withdrawal(id: &[u8], who: AccountNumber) -> Approvals {

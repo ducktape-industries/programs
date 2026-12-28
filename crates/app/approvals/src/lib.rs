@@ -48,6 +48,20 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Decline { n } => (format!("Decline request {n}"), Vec::new()),
         Op::Withdraw { n } => (format!("Withdraw request {n}"), Vec::new()),
         Op::Ran { n } => (format!("Record that you ran request {n}"), Vec::new()),
+        Op::RanAs { n, called } => {
+            let names = called.iter().map(|thing| Value::text(&thing.name));
+            (
+                format!("Record that you ran request {n}"),
+                vec![field("called", Value::List(names.collect()))],
+            )
+        }
+        Op::PassOn { n, to } => {
+            let to = to.iter().copied().map(Value::Account).collect();
+            (
+                format!("Pass request {n} on"),
+                vec![field("to", Value::List(to))],
+            )
+        }
         Op::CarryOn => (
             "Move approvals' older rows on by a page".to_owned(),
             Vec::new(),

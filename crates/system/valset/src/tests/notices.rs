@@ -294,7 +294,7 @@ fn a_vote_on_a_validator_names_its_computer() {
     let said = words(&store, &first[0]).unwrap();
     assert_eq!(
         said.title,
-        "account 10 proposes that node-4 stops being a validator"
+        "account 10 proposes taking node-4 out of the validators"
     );
 }
 

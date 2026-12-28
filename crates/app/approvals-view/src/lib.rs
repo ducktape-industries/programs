@@ -262,6 +262,9 @@ impl Requests {
     fn open_card(&mut self, cx: &mut Context<Self>) {
         self.copied.rest();
         self.opens = CardOpens::default();
+        if let Some(left) = self.card.take() {
+            self.answering.leaves(left.get().n);
+        }
         let (reader, held) = (self.reader, self.held.clone());
         let request = self.screen.request();
         let lists = self.lists.as_ref();
@@ -462,11 +465,17 @@ impl Requests {
                 let why = words::stopped(names, stop, &shown.asked.asks);
                 Some(Said::alert(why))
             }
-            (None, None) => shown.answers.last().map(|reply| {
-                let by = names.spoken(&Principal::Account(reply.by));
-                let said = words::answered_by(&reply.answered, &by);
-                Said::polite(design::capital(&said)).numbered(shown.answers.len() as u64)
-            }),
+            (None, None) => {
+                let spoken = |by: u64| names.spoken(&Principal::Account(by));
+                let answered = shown.answers.last();
+                let answered =
+                    answered.map(|reply| words::answered_by(&reply.answered, &spoken(reply.by)));
+                let passed = shown.passed_on.last();
+                let passed = passed.map(|by| words::passed_on_by(&spoken(*by)));
+                let came = (shown.answers.len() + shown.passed_on.len()) as u64;
+                let said = answered.or(passed);
+                said.map(|said| Said::polite(design::capital(&said)).numbered(came))
+            }
         };
         (format!("approvals-told-{n}"), said)
     }

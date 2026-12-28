@@ -8,6 +8,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::alike::Group;
+use crate::answering::Press;
 use crate::card::Card;
 use crate::describe::{Asks, Fact, Said};
 use crate::read::{Asked, Reply, Shown};
@@ -337,13 +338,11 @@ fn alone(
         .font_weight(FontWeight::MEDIUM)
         .child(headline(&shown.asked.why).to_owned());
     let badge = (shown.status.as_ref()).map(|status| {
-        design::status(
-            "approval-badge",
-            status.word.clone(),
-            tone(status.tone),
-            theme,
-        )
-        .text_type(ladder.caption)
+        let declined = shown.declined();
+        let declined =
+            declined.map(|reply| words::answered_by(&reply.answered, &called(names, reply.by)));
+        let said = declined.map_or_else(|| status.word.clone(), |said| design::capital(&said));
+        design::status("approval-badge", said, tone(status.tone), theme).text_type(ladder.caption)
     });
     let wearer = view.accounts.faces().of(shown.asked.asker);
     let standing = div()
@@ -486,11 +485,21 @@ fn copy_link(
 }
 
 fn standing(names: &Names, shown: &Shown, reader: Option<u64>) -> String {
-    let signed = shown.signed(reader);
-    let answers = answered_beside(names, shown, |reply| Some(reply) != signed);
-    let waits = shown.waits.then(|| words::WAITS_FOR_YOU.to_owned());
+    let said_elsewhere = [shown.signed(reader), shown.declined()];
+    let answers = answered_beside(names, shown, |reply| !said_elsewhere.contains(&Some(reply)));
+    let passes = shown.passed_on.iter();
+    let passes = passes.map(|by| format!(" · {}", words::passed_on_by(&called(names, *by))));
+    let passes: String = passes.collect();
+    let waits = match (shown.waits, shown.waits_on.as_slice()) {
+        (true, _) => Some(words::WAITS_FOR_YOU.to_owned()),
+        (false, []) => None,
+        (false, on) => {
+            let on: Vec<String> = on.iter().map(|account| called(names, *account)).collect();
+            Some(words::waits_for(&on))
+        }
+    };
     let waits = waits.map(|said| format!(" · {said}")).unwrap_or_default();
-    format!("{answers}{waits}")
+    format!("{passes}{answers}{waits}")
 }
 
 fn answered_beside(names: &Names, shown: &Shown, told: impl Fn(&Reply) -> bool) -> String {
@@ -529,7 +538,6 @@ fn answer(
             };
             signature::signature(signed, ladder, theme).into_any_element()
         }
-        (None, None) if shown.waits => div().into_any_element(),
         (None, None) => return None,
     };
     let place = div()
@@ -692,14 +700,15 @@ fn facts(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
-    let fact = |id: String, label: &str, value: AnyElement, is_pressed: bool| {
+    let fact = |id: String, label: &str, value: AnyElement, is_to_copy: bool| {
         div()
             .id(id)
             .max_w_full()
             .flex()
-            .map(|fact| match is_pressed && ladder.touch {
+            .map(|fact| match is_to_copy && ladder.touch {
                 true => fact.flex_col(),
-                false => design::wraps(fact.gap(space::XS), ladder),
+                false => design::wraps(fact.gap(space::XS), ladder)
+                    .when(ladder.touch, Styled::items_center),
             })
             .child(
                 div()
@@ -721,7 +730,7 @@ fn facts(
                 let id = format!("approval-op-field-{at}");
                 let place = format!("{place}-{at}");
                 let drawn = value(within, place, own, ladder, theme);
-                fact(id, &own.label, drawn, own.is_pressed())
+                fact(id, &own.label, drawn, own.is_to_copy())
             });
             let rest = told.in_full.iter();
             own.chain(rest.map(|rest| in_full(words::IN_FULL, rest)))
@@ -737,6 +746,7 @@ fn facts(
         .flex_wrap()
         .gap_x(space::MD)
         .gap_y(space::XXS)
+        .when(ladder.touch, Styled::items_center)
         .children(shown)
 }
 
@@ -944,14 +954,37 @@ fn verbs(
         return None;
     }
     let acting = view.answering.acting_on(shown.asked.n);
-    let stands = view.answering.stop_of(shown.asked.n);
-    let stands = stands.map(|stop| stop.stands);
+    let stop = view.answering.stop_of(shown.asked.n);
+    let stands = stop.map(|stop| stop.stands);
+    let button = |press: Press, id: String, label: String, kind: design::Kind| {
+        let send =
+            cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.act(press, cx));
+        let is_going = acting == Some(press);
+        design::button(id, label, ladder, theme, send)
+            .kind(kind)
+            .busy(is_going)
+            .enabled(is_going || !view.answering.is_sending())
+            .into_any_element()
+    };
     let offered = shown.actions.iter().enumerate().filter(|(_, action)| {
-        let ran = stands == Some(Stands::Unrecorded);
-        !ran || action.label == approvals_contract::APPROVE
+        let approves = action.label == approvals_contract::APPROVE;
+        match stands {
+            Some(Stands::Unrecorded) => approves,
+            Some(Stands::NeedsAnother) => !approves,
+            _ => true,
+        }
     });
-    let buttons = offered.map(|(at, action)| {
-        let press = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.act(at, cx));
+    let needs = stop.into_iter().flat_map(|stop| &stop.needs);
+    let needs: Vec<String> = needs
+        .map(|account| called(view.names(), *account))
+        .collect();
+    let mut buttons = Vec::new();
+    if !needs.is_empty() {
+        let id = "approval-pass-on".to_owned();
+        let label = words::ask(&needs);
+        buttons.push(button(Press::PassOn, id, label, design::Kind::Primary));
+    }
+    for (at, action) in offered {
         let kind = match at {
             0 => design::Kind::Primary,
             _ => design::Kind::Outline,
@@ -960,14 +993,10 @@ fn verbs(
             true => words::approve_after(stands).to_owned(),
             false => action.label.clone(),
         };
-        let is_going = acting == Some(at);
-        design::button(format!("approval-verb-{at}"), label, ladder, theme, press)
-            .kind(kind)
-            .busy(is_going)
-            .enabled(is_going || !view.answering.is_sending())
-            .into_any_element()
-    });
-    Some(verb_row(buttons.collect(), ladder))
+        let id = format!("approval-verb-{at}");
+        buttons.push(button(Press::Offered(at), id, label, kind));
+    }
+    Some(verb_row(buttons, ladder))
 }
 
 pub(crate) fn verb_row(buttons: Vec<AnyElement>, ladder: &Ladder) -> Div {

@@ -24,6 +24,8 @@ and these hold for every screen that signs:
   and a press opens it beside the request: two rooms may go by one name, and only the room itself
   tells which it is. A title that ends in the op's own words for it, its id say, leaves them to that
   field. Where its program does not answer, the description's own words for it stand.
+- Once signed, such a thing and an account are called what the first to sign read, which approvals
+  keeps with the request (`RanAs`): a rename that was approved still shows the name that was renamed.
 - An op nothing reads stands as its program, why it does not read, and its bytes.
 - There is no select-all. A selection is made of rows the reader ticked, a group being one row.
 - Labels are drawn apart from values, so a value cannot pass for another field.
@@ -57,7 +59,8 @@ Back, Done and Clear give the keys to the list the person came from, on the row 
 
 A row of either list carries no op, so the view reads what each request suggests and the link it came
 from once (approvals' `Numbered`) and keeps both, since neither ever changes. What the things an op
-names are called can change, so that is asked with each read of a list or a card and never kept. It
+names are called can change, so that is asked with each read of a list or a card and never kept, save
+what a signer read them as: that comes with a request once it is signed, and is read once then. It
 asks for all the requests it does not hold yet at once, a page of them to a question, and the time a
 request last moved comes with them, so the block a row names is asked of the chain only where it is
 another.
@@ -72,8 +75,8 @@ own lists, and each read is made again as an answer it asked for changes. With o
 there is nothing to tick, and in History nothing ever is: the empty pane beside the list
 (`src/ui.rs`) speaks of ticks only where its rows take them.
 
-History holds only what the reader answered. A request another signer closed, or its asker
-withdrew, before the reader answered is in neither list.
+History holds only what the reader answered. A request another signer closed, or its asker withdrew,
+before the reader answered is in neither list, nor is one the reader passed on.
 
 ### A request beside its lists
 
@@ -128,7 +131,9 @@ them.
 
 Each request is answered in a frame of its own, oldest first, so one refused leaves the others
 standing. The refused one stays in Waiting, where its row says that it was refused, and offers Try
-again and Decline where it was told. Why is said there alone, on its card and wherever it is written
+again and Decline where it was told. One refused because its op needs someone else's signature says so
+instead, apart from the others, and offers what its card does ("What a verb sends"). Why is said there
+alone, on its card and wherever it is written
 out to be answered again: a row is a summary, and the same reason twice on one screen reads as two.
 A request that no longer waits by its turn is not sent. That one, and one answered elsewhere while
 its own answer was on the way, is no refusal: it stands apart with who answered it and how, that its
@@ -147,20 +152,22 @@ and each then stands under its own Approve.
 ## The card
 
 A card picked from a list is drawn at once from what its row holds: the request, what it asks and
-where it came from, and in History the reader's own answer. How it stands and the verbs come with the
-card's own read, into the place that is kept for them (`approval-answer`), and nothing is told or
-sent before that read is in. A card another account then reads forgets its row, since one account
-never sees what another was offered.
+where it came from, Approve and Decline where it waits for the reader, and in History the reader's own
+answer and, unless it was a vote, how that ended it. So the card's own read moves nothing on it. One of
+those two pressed before that read is in asks approvals what it sends (`LinkActions`) and sends that.
+Nothing is told before the read is in. A card another account then reads forgets its row, since one
+account never sees what another was offered.
 
 The first line of the request's why with Copy link beside it, the lines under it, who asked and how
-it stands (approvals' `LinkStatus` as a badge once answered), what it came from, the op in its
+it stands (approvals' `LinkStatus` as a badge once answered, which names who declined where someone
+did; while it is open, whom it waits for, and who passed it on to them), what it came from, the op in its
 program's words (the host's `program.describe`, else the op's variant and arguments by the program's
 interface; for a vote, the op of the program the role names), and the verbs approvals' `LinkActions`
 offers the reader. It says that it waits for the reader only where Decline is among those: whoever is
 asked may decline, though nothing is left to approve, and its asker can only withdraw it. A request
 of several ops writes out every one of them, with runs of alike ones gathered.
 
-What a request came from (`LinkOrigins`, or `Numbered` where a list read it first) is the kit's link card (`design::link_card`): what its
+What a request came from (`Numbered`) is the kit's link card (`design::link_card`): what its
 program calls the thing, which one press opens in a pane, and a chevron that unfolds the thing in
 place, so a signer reads the message or task before they approve without leaving the request. Under its
 name stands how it stands where its program says that in words (`LinkStandings`), so a request for a vote
@@ -229,6 +236,9 @@ comes from its start to its end.
 - Approve of several ops is one `LinkOp`, the kernel's bulk of them all and `Ran { n }`. It is never
   sent apart: all of them land or none does. A network that runs no bulk yet can take none of them,
   and the card says so.
+- Where the ops name a thing or an account the card calls by a name, `Ran { n }` goes as `RanAs`, with
+  those names as this card showed them. An op that ran while its record did not land keeps them for
+  Record it, since the op may have changed them.
 - Decline and Withdraw are one approvals op each. On a choice a program asked, Approve and Decline
   each send that program's own op alone, and the program settles the request in the frame it
   applies.
@@ -239,11 +249,16 @@ offered again. One the app cannot follow is told as not known yet: among many it
 and its own card keeps its verbs.
 
 A refused send leaves the request as it was, and the card says why, naming the op at fault when
-there were several. Before it says so the view reads the request again (`Approval`): one that is
+there were several. A refusal that ends in whose signature the op needs (`program::Ending`, the one
+sentence of a refusal that is a contract) is not tried again, as it would end the same: in Approve's
+place stands Ask, with the names of those accounts, which passes the request on to them (`PassOn`), and
+Decline beside it. Where the request cannot be passed on, a vote, or nobody is named, Decline stands
+alone. Approve is offered again once the reader opened something else and came back, since they may have
+been let in meanwhile. Before it says so the view reads the request again (`Approval`): one that is
 over by then, answered by another signer or by the reader on another device, taken back or passed,
 is told as it stands, by the card alone or in the batch it was sent with, and never as a refusal. An
-op that ran without its record is told either way. Decisions are made by a refusal's code, and by
-the program an `unknown_program` names, never by a sentence.
+op that ran without its record is told either way. Every other decision is made by a refusal's code, and
+by the program an `unknown_program` names, never by a sentence.
 
 ## Who holds what
 
@@ -272,7 +287,8 @@ A draw reads these and sends nothing. The first to show the lists notes that it 
 the lists and the window's history, `src/tests/linked.rs` a request opened by its link beside its
 lists and alone, `src/tests/many.rs` the gathering and what each press sends,
 `src/tests/grown.rs` the lists of a reader with hundreds of requests: what is asked and what is drawn,
-`src/tests/items.rs` what a room an op names is called and the press that opens it,
+`src/tests/items.rs` what a room an op names is called, before it is signed and after, and the press
+that opens it, `src/tests/passed_on.rs` a request whose op needs someone else's signature,
 `src/tests/titled.rs` the card under one that wrote its title, `src/tests/origin.rs` what a request
 came from and the press that opens it, `src/tests/reader.rs` a card whose reader changes,
 `src/tests/two_writers.rs` a request answered elsewhere under the press, `src/tests/signed.rs` the

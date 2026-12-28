@@ -81,7 +81,16 @@ fn a_request_that_leaves_moves_no_row_that_stays_and_asks_nothing_of_them_again(
     cx.run_until_parked();
     let shown = [1, 44, 45, 50].map(|n| shows(&cx, &format!("approval-waiting-{n}")));
     assert_eq!(shown, [false, true, false, true]);
-    assert_eq!(questions(&cx, of_many), asked);
+    assert_eq!(questions(&cx, of_many), asked + 1);
+    let last = cx
+        .host()
+        .requests::<Asks<approvals::Approvals>>()
+        .into_iter();
+    let last = last.rev().find_map(|asked| match asked {
+        Query::Numbered { requests, .. } => Some(requests),
+        _ => None,
+    });
+    assert_eq!(last, Some(vec![45]), "what its signer read it as");
 }
 
 #[test]

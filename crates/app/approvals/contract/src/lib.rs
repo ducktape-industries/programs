@@ -3,7 +3,7 @@
 pub mod examples;
 
 use ::abi::bulk;
-use ::abi::open::Open;
+use ::abi::open::{Later, Open};
 pub use ::program::preview::{LinkAction, LinkOp, LinkStatus, Preview, Tone};
 pub use ::program::{AccountNumber, ProgramId};
 use awaits_contract::AwaitedCall;
@@ -72,6 +72,15 @@ impl Target {
             }
         }
     }
+
+    /// Whether a signer may hand the request to someone else: each casts their own vote, and who
+    /// answers a choice is its program's to say.
+    pub fn may_be_passed_on(&self) -> bool {
+        match self {
+            Target::Op { .. } | Target::Ops(_) => true,
+            Target::Vote { .. } | Target::Choice { .. } => false,
+        }
+    }
 }
 
 /// Several ops as the one op of the kernel's `$bulk` that runs them in order, kept all or none.
@@ -128,6 +137,23 @@ pub enum Answered {
     Approved,
 }
 
+/// A signer's request handed to those whose signature its op needs, who are asked in their place.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PassedOn {
+    pub by: AccountNumber,
+    pub height: u64,
+    pub to: Vec<AccountNumber>,
+}
+
+/// What a thing an op names was called as a signer read it, by the program that keeps the thing and
+/// the thing's path in it, as its duck:// link has them.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Called {
+    pub program: ProgramId,
+    pub path: Vec<String>,
+    pub name: String,
+}
+
 /// One signer's answer to a request.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Answer {
@@ -166,6 +192,10 @@ pub struct Suggestion {
     pub target: Target,
     pub from: Option<String>,
     pub moved: Option<Moved>,
+    /// What the first signer to say so read the things its ops name as.
+    pub called: Later<Vec<Called>>,
+    /// Who was asked first and handed it on, in that order.
+    pub passed_on: Later<Vec<PassedOn>>,
 }
 
 /// The block a request last moved in, and that block's time in ms.
@@ -224,7 +254,7 @@ pub enum Op {
         description = "The next page of what approvals' rows from earlier builds need. An upgrade starts it and approvals books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn,
-    #[tool_op(ends = later, description = "Use it whenever an op needs someone else's signature, instead of asking them to send it by hand. Suggest one op, or several as one, for signers to run themselves: target is {op: {program, payload}} for an op of a program, {ops: [{program, payload}, ..]} for several ops of any programs that a signer approves once, run in order and kept all or none (each is an op a signer sends and that finishes in its own block: one that waits on another program's answer, such as an egress request or a compute run, makes the whole refused when it is sent, so ask it alone), or {vote: {role, op}} for an op of the program that fills role (programs Roles names it) through the validators' vote, each signer casting their own: its signers are the people who manage the validators' node accounts, never the node accounts themselves, and one who casts no vote is refused, naming who does. What the validators decide of their own (a member, the door, the web app, a limit) is no role's op: ask it as an op of valset, whose Vote it is. payload, and a vote's op, is the op itself: through harness's network_call write it there as JSON, as you would send it, and harness packs it into the bytes its program reads; elsewhere give those bytes in hex, which ducktape encode writes on the command line. One that does not read as an op of that program is refused, saying what did not read. why is all a signer knows of your work, so write it for someone who has seen none of it, in their language, in plain words with no ids and no markdown, since it is shown as it stands: its first line, the request's headline everywhere, says what changes once they approve; the lines under it say why it is needed, what happens if they don't approve, and whether it can be undone and how. from is the duck:// link of the message, task or page this came from, the person's own message where someone asked for it: it stands on the request and one press opens it. Any account; refused for a from that is no duck:// link to something in a program, for an op of approvals itself, for ops naming none, for a role no program fills or a program that does not run, for no signers, for a signer nobody signs for, or for a vote's signer who casts none. Returns the request's number. Ends when the request is over, and says how: what the signers did, how the vote it was for came out, or that it was withdrawn. A signer's yes sends the op, as the signer: nobody sends it again.", returns = u64, example = crate::examples::ask_from)]
+    #[tool_op(ends = later, description = "Use it whenever an op needs someone else's signature, instead of asking them to send it by hand. Suggest one op, or several as one, for signers to run themselves: target is {op: {program, payload}} for an op of a program, {ops: [{program, payload}, ..]} for several ops of any programs that a signer approves once, run in order and kept all or none (each is an op a signer sends and that finishes in its own block: one that waits on another program's answer, such as an egress request or a compute run, makes the whole refused when it is sent, so ask it alone), or {vote: {role, op}} for an op of the program that fills role (programs Roles names it) through the validators' vote, each signer casting their own: its signers are the people who manage the validators' node accounts, never the node accounts themselves, and one who casts no vote is refused, naming who does. What the validators decide of their own (a member, the door, the web app, a limit) is no role's op: ask it as an op of valset, whose Vote it is. payload, and a vote's op, is the op itself: through harness's network_call write it there as JSON, as you would send it, and harness packs it into the bytes its program reads; elsewhere give those bytes in hex, which ducktape encode writes on the command line. One that does not read as an op of that program is refused, saying what did not read. why is all a signer knows of your work, so write it for someone who has seen none of it, in their language, in plain words with no ids and no markdown, since it is shown as it stands: its first line, the request's headline everywhere, says what changes once they approve; the lines under it say why it is needed, what happens if they don't approve, and whether it can be undone and how. from is the duck:// link of the message, task or page this came from, the person's own message where someone asked for it: it stands on the request and one press opens it. Any account; refused for a from that is no duck:// link to something in a program, for an op of approvals itself, for ops naming none, for a role no program fills or a program that does not run, for no signers, for a signer nobody signs for, or for a vote's signer who casts none. signers are those the op needs: send it yourself first and ask whom its refusal names, since a request to anyone else ends in the same refusal when they approve. Returns the request's number. Ends when the request is over, and says how: what the signers did, how the vote it was for came out, or that it was withdrawn. A signer's yes sends the op, as the signer: nobody sends it again.", returns = u64, example = crate::examples::ask_from)]
     AskFrom {
         target: Target,
         why: String,
@@ -237,6 +267,10 @@ pub enum Op {
         op: Vec<u8>,
         came: VoteCame,
     },
+    #[tool_op(ends = at_once, description = "Hand request n on to those whose signature its op needs, once yours was refused for want of it: the refusal names them. They are asked in your place, by the same request with its op and why, which stays open and waits for you no more. Only a signer who has not answered, while it is open. Refused for a vote, which each signer casts themselves, and for a choice, whose program says who answers; for naming nobody, yourself, someone who handed it on before you, or an account nobody signs for.", example = crate::examples::pass_on)]
+    PassOn { n: u64, to: Vec<AccountNumber> },
+    #[tool_op(ends = at_once, description = "As ran, and keeps what each thing the op names was called as you read it: an op may rename the very thing it names, and whoever reads the request later would meet the new name alone. called holds, for each, its program, its path as its duck:// link has it (an account's is identity and its number), and its name. The first signer's are kept, and none that comes after the op applied.", example = crate::examples::ran_as)]
+    RanAs { n: u64, called: Vec<Called> },
 }
 
 /// What came of a vote that is not decided by its op's answer.
@@ -315,7 +349,7 @@ pub enum Query {
     #[tool_query(description = "What the requests links name (each path [n]) came from, a page at a time: the duck:// link of the message, task or page each was asked from; null for a path that names no request, or one asked with no from, as a program's own choice and every request before approvals kept it. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_origins)]
     LinkOrigins(::store::labels::LinkPreviews),
     #[ask(Reply::Suggestions(PageRows<Open<Suggestion>>))]
-    #[tool_query(description = "What each request of the numbers given suggests, in their order, a page at a time: its op or ops, the duck:// link it came from (null for one asked with none), and the block it last moved in with that block's time in ms (null for one taken back or decided, whose block no answer says, and one that has not moved since approvals keeps that time). A number with no request is left out. What a reader asks once for the requests waiting_for and history list, whose ops never change.", example = crate::examples::numbered)]
+    #[tool_query(description = "What each request of the numbers given suggests, in their order, a page at a time: its op or ops, the duck:// link it came from (null for one asked with none), what its first signer read the things those ops name as (called, empty where none said), who was asked and handed it on to someone else (passed_on), and the block it last moved in with that block's time in ms (null for one taken back or decided, whose block no answer says, and one that has not moved since approvals keeps that time). A number with no request is left out. What a reader asks once for the requests waiting_for and history list, whose ops never change.", example = crate::examples::numbered)]
     Numbered {
         requests: Vec<u64>,
         page: PageRequest,

@@ -2,7 +2,8 @@
 //! or none, so a request is never left waiting for an op that already ran. Where the two must go
 //! apart, an op that ran without its record is told as that, and only the record is sent again.
 use abi::bulk::Bulk;
-use approvals_contract::{Answered, LinkAction, LinkOp, State};
+use approvals_contract::{Answered, Approval, Called, LinkAction, LinkOp, Op, PageRequest, State};
+use program::{Ending, Unsigned};
 use view::bulk;
 use view::host::{Ended, did_not_go};
 use view::methods::{BulkStep, Bulked, Call, NamedSubmit, Submitted, refusal};
@@ -14,6 +15,7 @@ use crate::words;
 pub(crate) enum Verb {
     Approve,
     Decline,
+    PassOn,
 }
 
 impl Verb {
@@ -21,13 +23,25 @@ impl Verb {
         match self {
             Verb::Approve => approvals_contract::APPROVE,
             Verb::Decline => approvals_contract::DECLINE,
+            Verb::PassOn => words::PASS_ON,
         }
     }
+}
+
+/// A request as its reader answers it: what they read the things its ops name as, and how their last
+/// answer to it stopped.
+#[derive(Clone, Debug)]
+pub(crate) struct Signing {
+    pub(crate) reader: u64,
+    pub(crate) n: u64,
+    pub(crate) called: Vec<Called>,
+    pub(crate) held: Option<Stop>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Stands {
     Refused,
+    NeedsAnother,
     NeedsPress,
     Unrecorded,
     Unknown,
@@ -40,6 +54,10 @@ pub(crate) struct Stop {
     pub(crate) why: String,
     pub(crate) in_turn: bool,
     pub(crate) did_not_go: bool,
+    /// Whose signature the op needs in place of the reader's, of those who may be asked for it.
+    pub(crate) needs: Vec<u64>,
+    /// What the things its ops name were called before an op of them ran.
+    ran_as: Vec<Called>,
 }
 
 /// How a request ended before the reader's answer reached it.
@@ -67,17 +85,51 @@ impl Stop {
             why: why.into(),
             in_turn: false,
             did_not_go: stands != Stands::Unknown,
+            needs: Vec::new(),
+            ran_as: Vec::new(),
         }
     }
 
     pub(crate) fn refused(refused: &Error) -> Stop {
-        match refused.code == refusal::NEEDS_GESTURE {
-            true => Stop::at(Stands::NeedsPress, words::NEEDS_PRESS),
-            false => Stop {
-                did_not_go: did_not_go(refused),
-                ..Stop::at(Stands::Refused, design::sentence(refused))
-            },
+        if refused.code == refusal::NEEDS_GESTURE {
+            return Stop::at(Stands::NeedsPress, words::NEEDS_PRESS);
         }
+        let asks = Ending::of(&refused.message);
+        let stands = match asks {
+            Some(_) => Stands::NeedsAnother,
+            None => Stands::Refused,
+        };
+        let same_op = asks.filter(|asks| asks.what == Unsigned::Itself);
+        Stop {
+            did_not_go: did_not_go(refused),
+            needs: same_op.map(|asks| asks.signers()).unwrap_or_default(),
+            ..Stop::at(stands, design::sentence(refused))
+        }
+    }
+
+    fn is_refused(&self) -> bool {
+        matches!(self.stands, Stands::Refused | Stands::NeedsAnother)
+    }
+
+    /// Leaves of those its op needs the ones the request can still be passed on to: none who handed it on
+    /// themselves.
+    async fn asks_only_who_may_be(self, host: &Host, request: &Approval) -> Stop {
+        if self.needs.is_empty() {
+            return self;
+        }
+        let asked = approvals_contract::ask::Numbered {
+            requests: vec![request.n],
+            page: PageRequest::first(1),
+        };
+        let page = host.query(asked).await.ok();
+        let rows = page.into_iter().flat_map(|page| page.items);
+        let passes = rows
+            .filter_map(|row| row.read())
+            .flat_map(|row| row.passed_on.0);
+        let passed: Vec<u64> = passes.map(|pass| pass.by).collect();
+        let mut needs = self.needs;
+        needs.retain(|account| request.target.may_be_passed_on() && !passed.contains(account));
+        Stop { needs, ..self }
     }
 
     fn has_run(&self) -> bool {
@@ -89,69 +141,168 @@ impl Stop {
     }
 }
 
-pub(crate) async fn answer(
-    host: &Host,
-    reader: u64,
-    n: u64,
-    verb: Verb,
-    held: Option<&Stop>,
-) -> Sent {
-    let ran = held.is_some_and(Stop::has_run);
-    let stays = |stop: Stop| match ran {
-        true => stop.unrecorded(),
-        false => stop,
-    };
-    if matches!((ran, verb), (true, Verb::Decline)) {
-        return Err(Stop::at(Stands::Unrecorded, words::ALREADY_RAN));
+pub(crate) async fn answer(host: &Host, signing: &Signing, verb: Verb) -> Sent {
+    match verb {
+        Verb::PassOn => pass_on(host, signing).await,
+        Verb::Decline if signing.has_run() => {
+            Err(signing.stays_as_read(Stop::at(Stands::Unrecorded, words::ALREADY_RAN)))
+        }
+        Verb::Approve | Verb::Decline => offered(host, signing, verb.label()).await,
     }
-    let path = vec![n.to_string()];
+}
+
+/// Sends what the request offers under this label now.
+async fn offered(host: &Host, signing: &Signing, label: &str) -> Sent {
+    let (reader, path) = (signing.reader, vec![signing.n.to_string()]);
     let offered = host.query(approvals_contract::ask::LinkActions { path, reader });
     let offered = offered.await;
-    let unread = |refused| stays(Stop::at(Stands::Refused, design::sentence(&refused)));
+    let unread = |refused| signing.stays(Stop::at(Stands::Refused, design::sentence(&refused)));
     let offered = offered.map_err(unread)?;
-    let action = offered.iter().find(|action| action.label == verb.label());
-    let Some(action) = action else {
-        let gone = stays(Stop::at(Stands::Refused, words::WAITS_NO_MORE));
-        return unless_over(host, reader, n, gone).await;
+    let Some(action) = offered.iter().find(|action| action.label == label) else {
+        let gone = signing.stays(Stop::at(Stands::Refused, words::WAITS_NO_MORE));
+        return unless_over(host, signing, gone).await;
     };
-    act(host, Some(reader), n, action, held).await
+    sends(host, signing, action).await
+}
+
+/// The request to those its op needs. Refused itself, it leaves the reader where they stood, with why.
+async fn pass_on(host: &Host, signing: &Signing) -> Sent {
+    let needs = signing.held.as_ref().map(|held| held.needs.clone());
+    let to = needs.unwrap_or_default();
+    let op = Op::PassOn {
+        n: signing.n,
+        to: to.clone(),
+    };
+    let passes_on = LinkAction {
+        label: words::PASS_ON.to_owned(),
+        sends: vec![LinkOp {
+            program: approvals_contract::PROGRAM.to_owned(),
+            op: abi::encode(&op),
+        }],
+    };
+    let Err(stop) = send(host, &passes_on, None).await else {
+        return Ok(Came::InTime);
+    };
+    let stop = match stop.stands {
+        Stands::Refused => Stop {
+            stands: Stands::NeedsAnother,
+            needs: to,
+            ..stop
+        },
+        _ => stop,
+    };
+    unless_over(host, signing, stop).await
+}
+
+/// Sends one of the request's actions. One drawn before the request was read holds nothing to send
+/// yet.
+pub(crate) async fn act(host: &Host, signing: &Signing, action: &LinkAction) -> Sent {
+    match action.sends.is_empty() {
+        true => offered(host, signing, &action.label).await,
+        false => sends(host, signing, action).await,
+    }
 }
 
 /// Sends the action, by itself or in turn where the network takes no bulk; the view says how it ended
 /// to the hand, once for all it sent.
-pub(crate) async fn act(
-    host: &Host,
-    reader: Option<u64>,
-    n: u64,
-    action: &LinkAction,
-    held: Option<&Stop>,
-) -> Sent {
-    match (send(host, action, held).await, reader) {
-        (Ok(()), _) => Ok(Came::InTime),
-        (Err(stop), Some(reader)) => unless_over(host, reader, n, stop).await,
-        (Err(stop), None) => Err(stop),
+async fn sends(host: &Host, signing: &Signing, action: &LinkAction) -> Sent {
+    let action = signing.signs(action);
+    match send(host, &action, signing.held.as_ref()).await {
+        Ok(()) => Ok(Came::InTime),
+        Err(stop) => unless_over(host, signing, signing.stays_as_read(stop)).await,
     }
 }
 
-async fn unless_over(host: &Host, reader: u64, n: u64, stop: Stop) -> Sent {
-    if stop.stands != Stands::Refused {
+impl Signing {
+    fn has_run(&self) -> bool {
+        self.held.as_ref().is_some_and(Stop::has_run)
+    }
+
+    fn stays(&self, stop: Stop) -> Stop {
+        match self.has_run() {
+            true => self.stays_as_read(stop.unrecorded()),
+            false => stop,
+        }
+    }
+
+    fn stays_as_read(&self, stop: Stop) -> Stop {
+        let ran_as = match stop.has_run() {
+            true => self.names(),
+            false => Vec::new(),
+        };
+        Stop { ran_as, ..stop }
+    }
+
+    /// Once the op ran, what it names may go by another name.
+    fn names(&self) -> Vec<Called> {
+        let ran = self.held.as_ref().filter(|held| held.has_run());
+        ran.map_or(&self.called, |held| &held.ran_as).clone()
+    }
+
+    /// The action with the record of it as this reader read it.
+    fn signs(&self, action: &LinkAction) -> LinkAction {
+        let called = self.names();
+        if called.is_empty() {
+            return action.clone();
+        }
+        let ran = abi::encode(&Op::Ran { n: self.n });
+        let ran_as = abi::encode(&Op::RanAs { n: self.n, called });
+        let signs = |program: &str, op: Vec<u8>| {
+            let is_the_record = program == approvals_contract::PROGRAM && op == ran;
+            match is_the_record {
+                true => ran_as.clone(),
+                false => op,
+            }
+        };
+        let sends = action.sends.iter().map(|send| {
+            let bulk = (send.program == abi::bulk::PROGRAM)
+                .then(|| abi::decode::<Bulk>(&send.op).ok())
+                .flatten();
+            let op = match bulk {
+                Some(mut bulk) => {
+                    for step in &mut bulk.steps {
+                        step.payload = signs(&step.target, std::mem::take(&mut step.payload));
+                    }
+                    abi::encode(&bulk)
+                }
+                None => signs(&send.program, send.op.clone()),
+            };
+            LinkOp {
+                program: send.program.clone(),
+                op,
+            }
+        });
+        LinkAction {
+            label: action.label.clone(),
+            sends: sends.collect(),
+        }
+    }
+}
+
+async fn unless_over(host: &Host, signing: &Signing, stop: Stop) -> Sent {
+    if !stop.is_refused() {
         return Err(stop);
     }
-    match over(host, reader, n).await {
+    let asked = approvals_contract::ask::Approval { n: signing.n };
+    let Ok(Some(request)) = host.query(asked).await else {
+        return Err(stop);
+    };
+    match over(&request, signing.reader) {
         Some(over) => Ok(Came::TooLate(over)),
-        None => Err(stop),
+        None => Err(stop.asks_only_who_may_be(host, &request).await),
     }
 }
 
-async fn over(host: &Host, reader: u64, n: u64) -> Option<Over> {
-    let asked = approvals_contract::ask::Approval { n };
-    let approval = host.query(asked).await.ok()??;
+fn over(approval: &Approval, reader: u64) -> Option<Over> {
     let own = approval.answers.iter().find(|answer| answer.by == reader);
-    let told = match approval.state {
+    let told = match &approval.state {
         State::Withdrawn => {
             return Some(Over::TakenBack { by: approval.asker });
         }
-        State::Decided { refused } => return Some(Over::Passed { refused }),
+        State::Decided { refused } => {
+            let refused = refused.clone();
+            return Some(Over::Passed { refused });
+        }
         State::Closed => own.or(approval.answers.last()),
         State::Open => own,
     };

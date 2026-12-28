@@ -77,10 +77,6 @@ impl Fact {
             | Value::List(_) => false,
         }
     }
-
-    pub(crate) fn is_pressed(&self) -> bool {
-        self.is_to_copy() || matches!(self.value, Value::Item { .. })
-    }
 }
 
 impl Asks {

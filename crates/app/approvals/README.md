@@ -29,8 +29,8 @@ refused. A signer must be an account somebody signs for, not a program's own, a 
 network's, nor a validator's computer, whose manager the refusal names. Every signer of a vote must
 cast one of the validators' votes (`valset_contract::voters`): the refusal names the accounts that do.
 Whether the program will take the op when it is sent is that program's to say, then. A program whose
-code carries no schema has its bytes kept as they came. `Ask` is not judged so: a program words its
-own choice.
+code carries no schema has its bytes kept as they came. A choice is not judged so, whichever op asks it:
+a program words its own and says who answers it.
 
 `Target::sent` is the one place that says which program a signer sends to and the op's bytes.
 
@@ -50,6 +50,20 @@ two things beside its op:
 takes no `from`, so it takes a program's own choice alone, worded by the program and answered to it,
 and refuses every other target: no other request reaches a signer without saying where it came
 from. Requests kept from before have none.
+
+Whether an account's signature is the one an op takes is known only once the op is sent: nothing tries
+an op beforehand. So `AskFrom`'s description has whoever asks send the op itself first and ask whom its
+refusal names, and a signer whose own Approve is refused for want of someone else's signature hands the
+request on, `PassOn { n, to }`. It stays the same request, with the op, the why and the link it was
+asked with: those named are its signers in the passer's place, and who handed it on to whom is kept
+beside it (`passed/`) and answered by `Numbered`. Nobody who handed it on is asked again, so it goes
+round in no circle.
+
+An op may rename the very thing it names, and a program says what a thing is called now and not what it
+was. So a signer may record their answer with the names they read, `RanAs { n, called }`: each by its
+program and its path in it, as its link has them (an account's is `identity` and its number). The first
+signer's are kept beside the request (`called/`), and `Numbered` answers them. Those that come once a
+vote's op applied are not, since they may be the new ones.
 
 The ops of `Target::Ops` run in order as one op of the kernel's `$bulk`: the first one refused
 undoes the ones before it, so the request is approved whole or not at all, and no part of it can
@@ -109,6 +123,11 @@ land: the request then stays open though the op ran.
 - `Ran { n }`: a signer of `n` who has not answered, while `n` is open or decided; refused on a
   choice. It stays refused for the second of two signers, and for one signer's second device,
   because their op and its `Ran` go as one bulk and that refusal is what undoes the second op.
+- `RanAs { n, called }`: whoever may send `Ran { n }`, as they may.
+- `PassOn { n, to }`: a signer of `n` who has not answered, while `n` is open. Refused `invalid_input` on
+  a vote, which each signer casts themselves, and on a choice, whose program says who answers; for a `to`
+  that names nobody, the sender or an account nobody signs for; and `wrong_state` for one who handed `n`
+  on before.
 - `Decline { n }`: a signer of `n` who has not answered, while `n` is open; refused on a choice
   whose program runs. On a request declined already it writes nothing and answers Ok.
 - `Decided { role, op, refused }`: the program that fills the `validators` role, as a message it
@@ -146,7 +165,7 @@ for a vote, `ran by 15, declined by 18`), and once a vote passed
 says so and whether its op applied or why it was refused. An outcome told before another one, a
 vote's signers all answered and then its op refused, is withdrawn as the later one is told, because
 a relation that stands is told once. Each change names as its actor the account whose op made it (the
-asker for `Ask`, `AskFrom` and `Withdraw`, the signer for `Ran` and `Decline`, the `by` a `Settle`
+asker for `Ask`, `AskFrom` and `Withdraw`, the signer for `Ran`, `Decline` and `PassOn`, the `by` a `Settle`
 names), so the signers hear an ask and the asker hears the outcome from the account that gave it; an
 agent harness runs is woken by both.
 `Words { change }` words each notice for the role: `<asker> asks you to approve` to a signer,
@@ -168,7 +187,9 @@ that:
    `ducktape vote role <role> <file holding the bytes>`. The ops of `ops` run as one from the
    request's link; sent one by one from the command line, a refused one leaves those before it.
 4. `ducktape op ducktape-industries/approvals '{"ran":{"n":<n>}}' --land` records it, or
-   `'{"decline":{"n":<n>}}'` declines it.
+   `'{"decline":{"n":<n>}}'` declines it. Where step 3 was refused because the op needs someone else's
+   signature, `'{"pass_on":{"n":<n>,"to":[<account>]}}'` hands the request to the accounts the refusal
+   names.
 
 ## Queries
 
@@ -177,10 +198,13 @@ that:
   first, from an index kept as answers come in.
 - `WaitingFor { signer, page }`: the same requests as `OpenRequest { n, asker, why, height }`,
   without their ops, so a list of them weighs the same whatever anyone asks in one.
-- `Numbered { requests, page }`: of the requests named, each one's op or ops, the link it came from
-  and the block it last moved in with that block's time, as `Suggestion { n, target, from, moved }`: what
-  a list draws beside `OpenRequest` and `AnsweredRequest`. A reader asks it once for the requests it has
-  not read yet, many to a question, since none of it but `moved` ever changes. `moved` is null for a
+- `Numbered { requests, page }`: of the requests named, each one's op or ops, the link it came from,
+  what the first signer to say so read the things its ops name as, who was asked and handed it on, and
+  the block it last moved in with that block's time, as
+  `Suggestion { n, target, from, moved, called, passed_on }`: what a list draws beside `OpenRequest` and
+  `AnsweredRequest`. A list asks it once for the requests it has not read yet, many to a question, since
+  the op and the link never change, and once more for one that was signed since, which has its `called`
+  then. `called` is empty where no signer said, and `moved` is null for a
   request taken back or decided, whose own block no answer says, and for one that has not moved since
   approvals began keeping that time. A number with no request is left out.
 - `Asked { by, page }`: a page of the requests an account asked, oldest first.
@@ -217,7 +241,7 @@ that:
 - `LinkStandings`: the contract by which a program says how what its links name stands
   (`store::standings`), which a link's card and a thread's foot show. An open request waits on the
   signers still to answer, as `On::Account` for one and `On::Accounts` for several; an ended one is
-  over in `LinkStatus`'s word. Its `since` is the time it was asked, last answered or withdrawn,
+  over in `LinkStatus`'s word. Its `since` is the time it was asked, last passed on, answered or withdrawn,
   whichever came last, kept beside the request from the first op that moved it after approvals began keeping it. A request that has
   not moved since stands as nothing. With `LinkActions` it is what lets a conversation open the
   request's card by itself for a signer (`crates/app/conversations-view`).
@@ -238,5 +262,5 @@ declines several at once. It draws a request wherever its link opens: in a pane 
 or, where a narrow pane or a phone has no room for both, under a title row with Back and the way to
 the lists; unfolded in a page's embed, or embedded in a chat message and chat's link preview, it is
 the card alone. Its lists read what each request asks with `Numbered`, a page of requests at a time;
-a card reads `Approval`, `LinkOrigins`, `LinkStatus` and `LinkActions`, with the reader's own account, and sends each verb's ops through the host, so the
+a card reads `Approval`, `Numbered`, `LinkStatus` and `LinkActions`, with the reader's own account, and sends each verb's ops through the host, so the
 reader's own app signs them.

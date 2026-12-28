@@ -38,8 +38,9 @@ fn a_press_that_finds_it_answered_shows_who_answered_and_no_failure() {
     }
     let cx = answered_under_the_press(EDDY, Answered::Declined);
     assert!(!shows(&cx, "approval-stopped"), "{:?}", cx.texts());
-    let who = "Asked by tech · declined by eddy";
-    assert!(cx.has_text(who), "{:?}", cx.texts());
+    for said in ["Declined by eddy", "Asked by tech"] {
+        assert!(cx.has_text(said), "{said}: {:?}", cx.texts());
+    }
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! A working value of each approvals op and query, as `#[tool_op]` and `#[tool_query]` name
 //! them: what an agent edits rather than build one from the schema.
-use crate::{Op, PageRequest, Query, Target};
+use crate::{Called, Op, PageRequest, Query, Target};
 
 pub(crate) fn ask() -> Op {
     Op::Ask {
@@ -45,6 +45,22 @@ pub(crate) fn withdraw() -> Op {
 
 pub(crate) fn ran() -> Op {
     Op::Ran { n: 1 }
+}
+
+pub(crate) fn pass_on() -> Op {
+    Op::PassOn { n: 1, to: vec![18] }
+}
+
+pub(crate) fn ran_as() -> Op {
+    let called = Called {
+        program: "ducktape-industries/chat".into(),
+        path: vec!["minutes".into()],
+        name: "#minutes".into(),
+    };
+    Op::RanAs {
+        n: 1,
+        called: vec![called],
+    }
 }
 
 pub(crate) fn settle() -> Op {

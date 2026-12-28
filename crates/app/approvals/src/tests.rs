@@ -13,6 +13,7 @@ mod ends;
 mod history;
 mod origins;
 mod panels;
+mod passed_on;
 mod reads;
 mod several;
 mod standings;
@@ -507,6 +508,8 @@ fn op_variants_only_append() {
             "CarryOn",
             "AskFrom",
             "Voted",
+            "PassOn",
+            "RanAs",
         ]
     );
 }

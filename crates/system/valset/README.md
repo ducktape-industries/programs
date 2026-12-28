@@ -88,7 +88,7 @@ promotion too:
 4. Where votes are open already, valset `TellAsked` with no `after`, which asks them for each.
 
 A computer claimed in halo first has its key on an account that halo manages and nobody signs as. No step
-here moves it, so its votes are cast by `ducktape vote` on that computer.
+here moves it, so nobody is asked for its votes either, and `ducktape vote` on that computer casts them.
 
 Without an invite, a vote opens the door (`Motion::Door`), the new computer runs the same command
 without `--invite`, and a second vote closes it. While it is open any computer that reaches the network
@@ -186,13 +186,16 @@ its vote.
   good. The code an op of a `Role` brings is in force only once its program took the op, in a run after the
   vote's frame, so it is held until every op of the motion was answered (`carried`). It finds a program's code in an op for the programs role by that role's contract.
 - A request names the vote it is for by its link (`from`, `vote/<the hex of the motion's sha256>`), so
-  whoever shows the request can ask valset how many agreed ("Links to a vote").
+  whoever shows the request can ask valset how many agreed ("Links to a vote"). The link names the network
+  by its name and the genesis valset keeps of its founding (`START`), since an op's env carries the name alone.
+- What the vote is for is one phrase (`notices::proposed`) that stands after "asks for your vote for", after
+  "proposes" and alone as the link's label, so it names a thing or a doing and never begins with "that".
 - A motion asked for sends no notice of its own ("Who is told that a vote waits"): its request is the notice.
 
 `Asked` lists what is asked for, whom each waits on and who declined, each row `Open`, as `Waiting`'s are, so
 a reader built before a kind of motion reads past it. `Ask` is refused where nothing fills the approvals
 role, for a motion `Vote` would refuse, and where nobody is left to ask: a validator whose node key sits on
-no managed account votes with that key (`ducktape vote`). A motion that vouches for the voter's own node
+no managed account, or on one whose manager nobody signs for, votes with that key (`ducktape vote`). A motion that vouches for the voter's own node
 (`UpgradeVouched`) is a poor thing to ask for, since whoever answers has not looked at that node.
 
 ## Several at once

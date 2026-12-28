@@ -7,7 +7,7 @@ use view::prelude::*;
 use crate::batch::{Batch, Stood};
 use crate::lists::Waited;
 use crate::read::Asked;
-use crate::send::{self, Came, Sent, Stands, Stop, Verb};
+use crate::send::{self, Came, Sent, Signing, Stands, Stop, Verb};
 use crate::{Lists, Requests, Screen, words};
 
 pub(crate) enum Gathered {
@@ -21,8 +21,16 @@ impl Default for Gathered {
     }
 }
 
+/// A button of the open card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Press {
+    /// What the request offers its reader, by its place.
+    Offered(usize),
+    PassOn,
+}
+
 struct Out {
-    verb: Option<(u64, usize)>,
+    press: Option<(u64, Press)>,
     _sent: Task<()>,
 }
 
@@ -38,9 +46,18 @@ impl Answering {
         self.out.is_some()
     }
 
-    pub(crate) fn acting_on(&self, n: u64) -> Option<usize> {
-        let (acted, at) = self.out.as_ref()?.verb?;
-        (acted == n).then_some(at)
+    pub(crate) fn acting_on(&self, n: u64) -> Option<Press> {
+        let (acted, press) = self.out.as_ref()?.press?;
+        (acted == n).then_some(press)
+    }
+
+    /// Whoever needed another's signature may have been let in since, so the card opened anew offers
+    /// its Approve again.
+    pub(crate) fn leaves(&mut self, n: u64) {
+        let needs_another = |stop: &Stop| stop.stands == Stands::NeedsAnother;
+        if self.stop_of(n).is_some_and(needs_another) {
+            self.stopped.remove(&n);
+        }
     }
 
     pub(crate) fn stop_of(&self, n: u64) -> Option<&Stop> {
@@ -176,29 +193,43 @@ impl Requests {
         cx.notify();
     }
 
-    pub(crate) fn act(&mut self, at: usize, cx: &mut Context<Self>) {
+    pub(crate) fn act(&mut self, press: Press, cx: &mut Context<Self>) {
         if self.answering.is_sending() {
             return;
         }
-        let Some(card) = self.card.as_ref().map(Entity::get) else {
+        let card = self.card.as_ref().map(Entity::get);
+        let shown = card.as_ref().and_then(|card| card.drawn());
+        let (Some(reader), Some(shown)) = (self.reader, shown) else {
             return;
         };
-        let action = card.shown().and_then(|shown| shown.actions.get(at));
-        let Some(action) = action.cloned() else {
-            return;
+        let action = match press {
+            Press::Offered(at) => match shown.actions.get(at) {
+                Some(action) => Some(action.clone()),
+                None => return,
+            },
+            Press::PassOn => None,
         };
-        let n = card.n;
-        let held = self.answering.stopped.remove(&n);
-        let approves = action.label == approvals_contract::APPROVE;
-        let (host, reader) = (cx.host(), self.reader);
+        let n = shown.asked.n;
+        let signing = Signing {
+            reader,
+            n,
+            called: shown.asked.asks.things(self.names()),
+            held: self.answering.stop_of(n).cloned(),
+        };
+        let approves =
+            (action.as_ref()).is_some_and(|action| action.label == approvals_contract::APPROVE);
+        let host = cx.host();
         let sent = async move {
-            Ok::<_, Error>(send::act(&host, reader, n, &action, held.as_ref()).await)
+            Ok::<_, Error>(match &action {
+                Some(action) => send::act(&host, &signing, action).await,
+                None => send::answer(&host, &signing, Verb::PassOn).await,
+            })
         };
         let sent = cx.land(sent, move |view, sent, cx| {
             view.acted(n, approves, sent, cx)
         });
         self.answering.out = Some(Out {
-            verb: Some((n, at)),
+            press: Some((n, press)),
             _sent: sent,
         });
         cx.notify();
@@ -212,6 +243,7 @@ impl Requests {
             Err(stop) if stop.did_not_go => cx.haptic(Haptic::Failed),
             _ => {}
         }
+        self.answering.stopped.remove(&n);
         let stop = sent.err();
         self.answering.stopped.extend(stop.map(|stop| (n, stop)));
         cx.notify();
@@ -256,11 +288,11 @@ impl Requests {
         let host = cx.host();
         let sent = cx.spawn(async move |this, cx| {
             for at in turns {
-                let turn = this.update(cx, |view, cx| view.turn(at, cx));
-                let Ok(Some((n, verb, held))) = turn else {
+                let turn = this.update(cx, |view, cx| view.turn(at, reader, cx));
+                let Ok(Some((signing, verb))) = turn else {
                     return;
                 };
-                let sent = send::answer(&host, reader, n, verb, held.as_ref()).await;
+                let sent = send::answer(&host, &signing, verb).await;
                 if this
                     .update(cx, |view, cx| view.stood(at, sent, cx))
                     .is_err()
@@ -271,19 +303,27 @@ impl Requests {
             let _ = this.update(cx, |view, cx| view.all_sent(cx));
         });
         self.answering.out = Some(Out {
-            verb: None,
+            press: None,
             _sent: sent,
         });
         cx.notify();
     }
 
-    fn turn(&mut self, at: usize, cx: &mut Context<Self>) -> Option<(u64, Verb, Option<Stop>)> {
+    fn turn(&mut self, at: usize, reader: u64, cx: &mut Context<Self>) -> Option<(Signing, Verb)> {
+        let names = self.accounts.names();
         let each = self.answering.batch_mut()?.each.get_mut(at)?;
         each.stood = Stood::Sending;
         let (n, verb, last) = (each.asked.n, each.verb, each.stop.clone());
+        let called = each.asked.asks.things(names);
         let held = self.answering.stopped.remove(&n);
         cx.notify();
-        Some((n, verb, last.or(held)))
+        let signing = Signing {
+            reader,
+            n,
+            called,
+            held: last.or(held),
+        };
+        Some((signing, verb))
     }
 
     fn stood(&mut self, at: usize, sent: Sent, cx: &mut Context<Self>) {

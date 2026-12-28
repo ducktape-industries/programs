@@ -1,10 +1,10 @@
 //! Everything approvals keeps: requests by number, the next number, each signer's open requests,
 //! each asker's requests, each program's open choice by key under the first id that program had, each open vote request under its
-//! target's sha256, when (ms) each request was asked or last answered since that is kept (MOVED), the link each request came from (FROM),
-//! and each account's answers newest first, keyed (account, u64::MAX - height, u64::MAX - n).
+//! target's sha256, when (ms) each request was asked, last passed on or answered since that is kept (MOVED), the link each request came from (FROM),
+//! what the first signer to say so read the things its ops name as (CALLED), who handed a request on to whom (PASSED), and each account's answers newest first, keyed (account, u64::MAX - height, u64::MAX - n).
 use store::{Item, Map, Renamed, Set};
 
-use crate::{AccountNumber, Approval, ProgramId};
+use crate::{AccountNumber, Approval, Called, PassedOn, ProgramId};
 
 pub const APPROVALS: Map<u64, Approval> = Map::new("approval/");
 pub const NEXT: Item<u64> = Item::new("next");
@@ -13,6 +13,8 @@ pub const ASKED: Set<(AccountNumber, u64)> = Set::new("asked/");
 pub const ANSWERED: Set<(AccountNumber, u64, u64)> = Set::new("answered/");
 pub const MOVED: Map<u64, u64> = Map::new("moved/");
 pub const FROM: Map<u64, String> = Map::new("from/");
+pub const CALLED: Map<u64, Vec<Called>> = Map::new("called/");
+pub const PASSED: Map<u64, Vec<PassedOn>> = Map::new("passed/");
 pub const CHOICES: Map<(ProgramId, String), u64> = Map::new("choice/");
 pub const VOTES: Set<(Vec<u8>, u64)> = Set::new("vote/");
 pub const NAMES: Renamed = Renamed::new("program-name/");

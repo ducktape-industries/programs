@@ -37,6 +37,7 @@ pub const REVIEW: &str = "Review";
 pub const DONE: &str = "Done";
 pub const TRY_AGAIN: &str = "Try again";
 pub const RECORD: &str = "Record it";
+pub const PASS_ON: &str = "Pass on";
 pub const ALREADY_RAN: &str = "Its op already ran, so it cannot be declined.";
 pub const NEEDS_PRESS: &str = "The app asks you about this one itself. Press Approve again.";
 pub const ONE_PRESS_EACH: &str = "The app asks you about each of these itself, one press at a time";
@@ -46,10 +47,13 @@ pub const EACH_ON_ITS_OWN: &str =
 pub const REQUESTS: &str = "Requests";
 pub const UNLIKE: &str = "Unlike the others";
 pub const STILL_WAITING: &str = "Refused, and still waiting for you";
+pub const NEEDS_ANOTHERS: &str = "Needs someone else’s approval, and still waiting for you";
 pub const NOT_KNOWN_YET: &str = "Sent, and not known yet whether it applied";
 pub const OVER: &str = "Over before your answer came, so yours changed nothing";
 pub const APPROVED: &str = "approved";
 pub const DECLINED: &str = "declined";
+pub const PASSED_ON: &str = "passed on";
+pub const NEEDS_ANOTHER: &str = "needs someone else";
 pub const REFUSED: &str = "refused";
 pub const OVER_ALREADY: &str = "over already";
 pub const NOT_KNOWN: &str = "not known yet";
@@ -164,6 +168,7 @@ pub fn sending(verb: Verb, count: usize) -> String {
     match verb {
         Verb::Approve => format!("Approving {count}"),
         Verb::Decline => format!("Declining {count}"),
+        Verb::PassOn => format!("Passing {count} on"),
     }
 }
 
@@ -171,6 +176,7 @@ pub fn progress(landed: usize, of: usize, verb: Verb) -> String {
     let done = match verb {
         Verb::Approve => APPROVED,
         Verb::Decline => DECLINED,
+        Verb::PassOn => PASSED_ON,
     };
     format!("{landed} of {of} {done}")
 }
@@ -235,6 +241,7 @@ pub fn ran_unrecorded(why: &str) -> String {
 pub fn stands(stands: Stands) -> (&'static str, Tone) {
     match stands {
         Stands::Refused => (REFUSED, Tone::Danger),
+        Stands::NeedsAnother => (NEEDS_ANOTHER, Tone::Warning),
         Stands::NeedsPress => (NEED_PRESS, Tone::Quiet),
         Stands::Unrecorded => (UNRECORDED, Tone::Warning),
         Stands::Unknown => (NOT_KNOWN, Tone::Warning),
@@ -245,12 +252,28 @@ pub fn approve_after(stands: Option<Stands>) -> &'static str {
     match stands {
         Some(Stands::Refused) => TRY_AGAIN,
         Some(Stands::Unrecorded) => RECORD,
-        Some(Stands::NeedsPress | Stands::Unknown) | None => approvals_contract::APPROVE,
+        Some(Stands::NeedsAnother | Stands::NeedsPress | Stands::Unknown) | None => {
+            approvals_contract::APPROVE
+        }
     }
 }
 
+/// The button that hands a request to whoever its op needs.
+pub fn ask(whom: &[String]) -> String {
+    format!("Ask {}", whom.join(", "))
+}
+
+pub fn passed_on_by(whom: &str) -> String {
+    format!("{PASSED_ON} by {whom}")
+}
+
+pub fn waits_for(whom: &[String]) -> String {
+    format!("waits for {}", whom.join(", "))
+}
+
 pub fn stopped(names: &Names, stop: &Stop, asks: &Asks) -> String {
-    let (Asks::Several { ops, .. }, Stands::Refused) = (asks, stop.stands) else {
+    let (Asks::Several { ops, .. }, Stands::Refused | Stands::NeedsAnother) = (asks, stop.stands)
+    else {
         return stop.why.clone();
     };
     let count = ops.len();

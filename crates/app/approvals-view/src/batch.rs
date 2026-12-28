@@ -113,7 +113,9 @@ impl Batch {
             false => words::tally(&[
                 (self.landed(Verb::Approve), words::APPROVED),
                 (self.landed(Verb::Decline), words::DECLINED),
+                (self.landed(Verb::PassOn), words::PASSED_ON),
                 (self.over(), words::OVER_ALREADY),
+                (self.stopped(Stands::NeedsAnother), words::NEEDS_ANOTHER),
                 (self.stopped(Stands::Refused), words::REFUSED),
                 (self.stopped(Stands::NeedsPress), words::NEED_PRESS),
                 (self.stopped(Stands::Unrecorded), words::UNRECORDED),

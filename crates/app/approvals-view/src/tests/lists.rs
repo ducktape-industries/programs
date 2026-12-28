@@ -124,7 +124,7 @@ fn a_row_opens_its_request_and_back_returns_to_the_list_it_came_from() {
 }
 
 #[test]
-fn a_picked_request_is_drawn_at_once_from_its_row_and_offers_verbs_once_it_is_read() {
+fn a_picked_request_is_drawn_at_once_from_its_row_and_a_press_goes_once_it_is_read() {
     let book = book();
     let mut cx = alone(&book);
     cx.host().never::<Asks<approvals::Approvals>>();
@@ -133,13 +133,38 @@ fn a_picked_request_is_drawn_at_once_from_its_row_and_offers_verbs_once_it_is_re
     assert!(!shows(&cx, "approvals-reading"), "{texts:?}");
     assert!(cx.has_text("Archive the old build room"), "{texts:?}");
     assert!(cx.has_text("builds"), "{texts:?}");
-    assert!(shows(&cx, "approval-answer"), "its verbs have their place");
-    assert!(!shows(&cx, "approval-verb-0"), "{texts:?}");
+    let verbs = ["approval-verb-0", "approval-verb-1"].map(|verb| shows(&cx, verb));
+    assert_eq!(verbs, [true, true], "{texts:?}");
+    press(&mut cx, "approval-verb-0");
+    assert!(cx.host().requests::<OpBulk>().is_empty());
     cx.host()
         .handle::<Asks<approvals::Approvals>>(move |query| book.answer(query));
     cx.host().answer_held::<Asks<approvals::Approvals>>();
     cx.run_until_parked();
-    assert!(shows(&cx, "approval-verb-0"), "{:?}", cx.texts());
+    assert_eq!(cx.host().requests::<OpBulk>().len(), 1);
+    assert!(shows(&cx, "approval-signature"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_picked_decline_is_drawn_as_it_ended_from_the_start() {
+    let limit = asked(1, "Raise the upload limit", one(rename("uploads", "large")));
+    let book = Book::of(vec![answered(limit, ORTHORY, 950, Answered::Declined)]);
+    let mut cx = alone(&book);
+    press(&mut cx, "approval-tab-history");
+    cx.host().never::<Asks<approvals::Approvals>>();
+    press(&mut cx, "approval-answered-1-at-950");
+    let drawn = |cx: &TestAppContext| {
+        let texts = cx.texts().into_iter();
+        let said = texts.filter(|text| text.to_lowercase().contains("declined"));
+        (shows(cx, "approval-badge"), said.collect::<Vec<_>>())
+    };
+    let once = (true, vec!["Declined by orthory".to_owned()]);
+    assert_eq!(drawn(&cx), once);
+    cx.host()
+        .handle::<Asks<approvals::Approvals>>(move |query| book.answer(query));
+    cx.host().answer_held::<Asks<approvals::Approvals>>();
+    cx.run_until_parked();
+    assert_eq!(drawn(&cx), once);
 }
 
 #[test]

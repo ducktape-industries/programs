@@ -1,6 +1,7 @@
 //! What a request asks is judged as it is asked, by whoever can still mend it: each op reads as an op
 //! of the program it goes to, by the schema that program's code carries (a code with none has its bytes
-//! kept), a person or an agent signs for each signer, and each signer of a vote has one to cast.
+//! kept), a person or an agent signs for each signer, and each signer of a vote has one to cast. A choice
+//! is a program's own, so whom it asks is that program's to say.
 use ::program::{AccountNumber, Error, QueryCtx, invalid, schema, section};
 use abi::role;
 use borsh_json::{Fault, Interface};
@@ -12,7 +13,14 @@ use valset_contract::voters::{computers_seat, voters};
 
 use crate::{ProgramId, Target};
 
-pub(crate) fn somebody_signs(ctx: &QueryCtx, signers: &[AccountNumber]) -> Result<(), Error> {
+pub(crate) fn somebody_signs(
+    ctx: &QueryCtx,
+    target: &Target,
+    signers: &[AccountNumber],
+) -> Result<(), Error> {
+    if matches!(target, Target::Choice { .. }) {
+        return Ok(());
+    }
     for signer in signers {
         ctx.require_account(*signer)?;
         if let Some(nobody) = ctx.why_nobody_signs(*signer)? {

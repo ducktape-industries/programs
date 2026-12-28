@@ -76,11 +76,11 @@ pub(crate) fn chosen(
         let id = format!("approval-refusal-{}", asked.n);
         ui::stopped(view, id, asked, ladder, theme)
     };
-    let verbs = [Verb::Approve, Verb::Decline].map(|verb| {
-        let (id, kind) = match verb {
-            Verb::Approve => ("approval-approve-all", design::Kind::Primary),
-            Verb::Decline => ("approval-decline-all", design::Kind::Outline),
-        };
+    let verbs = [
+        (Verb::Approve, "approval-approve-all", design::Kind::Primary),
+        (Verb::Decline, "approval-decline-all", design::Kind::Outline),
+    ];
+    let verbs = verbs.map(|(verb, id, kind)| {
         let press = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| {
             view.answer_ticked(verb, cx)
         });
@@ -426,10 +426,11 @@ fn step_of(each: &Each) -> Option<Step> {
     match each.stood {
         Stood::Sending => Some(Step::Going),
         Stood::Next => Some(Step::Waits),
-        Stood::Landed => Some(match each.verb {
-            Verb::Approve => Step::Done,
-            Verb::Decline => Step::TurnedDown,
-        }),
+        Stood::Landed => match each.verb {
+            Verb::Approve => Some(Step::Done),
+            Verb::Decline => Some(Step::TurnedDown),
+            Verb::PassOn => None,
+        },
         Stood::Over(_) | Stood::Stopped => None,
     }
 }
@@ -452,6 +453,15 @@ fn mark(each: &Each, steps: &Steps, ladder: &Ladder, theme: &Theme) -> AnyElemen
         Some(Stands::Unrecorded) => ("unrecorded", words::UNRECORDED, "circle", theme.warning),
         Some(Stands::Unknown) => ("unknown", words::NOT_KNOWN, "circle", theme.warning),
         Some(Stands::Refused) => ("refused", words::REFUSED, "circle-x", theme.danger),
+        Some(Stands::NeedsAnother) => (
+            "needs-another",
+            words::NEEDS_ANOTHER,
+            "circle",
+            theme.warning,
+        ),
+        None if each.stood == Stood::Landed => {
+            ("passed-on", words::PASSED_ON, "arrow-right", theme.muted)
+        }
         None => ("over", words::OVER_ALREADY, "circle", theme.muted),
     };
     div()
@@ -463,7 +473,12 @@ fn mark(each: &Each, steps: &Steps, ladder: &Ladder, theme: &Theme) -> AnyElemen
         .into_any_element()
 }
 
-const SECTIONS: [(Stands, &str, &str); 4] = [
+const SECTIONS: [(Stands, &str, &str); 5] = [
+    (
+        Stands::NeedsAnother,
+        "approval-needs-another",
+        words::NEEDS_ANOTHERS,
+    ),
     (Stands::Refused, "approval-refused", words::STILL_WAITING),
     (
         Stands::NeedsPress,
@@ -506,9 +521,10 @@ fn stood_after(
         laid = laid.child(ui::quiet("approval-over", words::OVER, ladder, theme));
     }
     laid = laid.children(over);
-    for (verb, word) in [
-        (Verb::Approve, words::APPROVED),
-        (Verb::Decline, words::DECLINED),
+    for (verb, id, word) in [
+        (Verb::Approve, "approval-approved", words::APPROVED),
+        (Verb::Decline, "approval-declined", words::DECLINED),
+        (Verb::PassOn, "approval-passed-on", words::PASSED_ON),
     ] {
         let landed = |(_, each): &(usize, &Each)| {
             let ours = each.verb == verb;
@@ -519,7 +535,7 @@ fn stood_after(
             continue;
         }
         let head = words::landed(word, landed.len());
-        laid = laid.child(ui::head(format!("approval-{word}"), head, ladder, theme));
+        laid = laid.child(ui::head(id, head, ladder, theme));
         let places: Vec<usize> = landed.iter().map(|(at, _)| *at).collect();
         for group in &batch.groups {
             let ours: Vec<usize> = (group.members.iter().copied())
@@ -623,19 +639,25 @@ fn stopped_one(
         let why = words::stopped(names, stop, &asked.asks);
         ui::refusal(format!("approval-refusal-{n}"), why, ladder, theme)
     });
+    let needs = each.stop.iter().flat_map(|stop| &stop.needs);
+    let needs: Vec<String> = needs.map(|account| ui::called(names, *account)).collect();
     let offered = match stands {
         Some(Stands::Unrecorded) => vec![Verb::Approve],
+        Some(Stands::NeedsAnother) if needs.is_empty() => vec![Verb::Decline],
+        Some(Stands::NeedsAnother) => vec![Verb::PassOn, Verb::Decline],
         _ => vec![Verb::Approve, Verb::Decline],
     };
     let verbs = offered.into_iter().map(|verb| {
         let word = match (verb == each.verb, verb) {
-            (true, Verb::Approve) => words::approve_after(stands),
-            (true, Verb::Decline) => words::TRY_AGAIN,
-            (false, verb) => verb.label(),
+            (_, Verb::PassOn) => words::ask(&needs),
+            (true, Verb::Approve) => words::approve_after(stands).to_owned(),
+            (true, Verb::Decline) => words::TRY_AGAIN.to_owned(),
+            (false, verb) => verb.label().to_owned(),
         };
         let id = match verb {
             Verb::Approve => format!("approval-approve-{n}"),
             Verb::Decline => format!("approval-decline-{n}"),
+            Verb::PassOn => format!("approval-pass-on-{n}"),
         };
         let press = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| {
             view.answer_again(at, verb, cx)

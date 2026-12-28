@@ -222,7 +222,7 @@ pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Erro
             let instead = "It stays in the network as an ordinary computer.";
             let computer = computer(ctx, key)?;
             (
-                format!("that {computer} stops being a validator"),
+                format!("taking {computer} out of the validators"),
                 Some(instead.to_owned()),
             )
         }
@@ -234,7 +234,7 @@ pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Erro
         Motion::Door { open: false } => called("letting computers join by invite only"),
         Motion::Role { role, .. } => (format!("a change the {role} program makes"), None),
         Motion::Queries { policy } => called(match policy {
-            QueryPolicy::Signed => "that only readers with a key are answered",
+            QueryPolicy::Signed => "letting anyone with a key read this network",
             QueryPolicy::Open => "letting anyone read this network",
             QueryPolicy::Closed => "letting only the people here read this network",
         }),

@@ -6,7 +6,7 @@ use view::prelude::Role;
 use view::testing::TestAppContext;
 
 use super::many::{three, wide};
-use super::{Book, archive, asked, builds, one, opened, press, rename, shows};
+use super::{Book, archive, asked, builds, one, opened, passed_on, press, rename, shows};
 
 fn holds_the_keys(cx: &TestAppContext) -> Option<&str> {
     cx.focused()?.key()
@@ -172,6 +172,13 @@ fn an_answer_is_told_from_the_press_to_how_it_ended() {
     let mut cx = opened(&builds(), 3);
     press(&mut cx, "approval-verb-1");
     assert_eq!(told(&cx, PLACE), politely("Declined by orthory"));
+
+    let book = builds();
+    book.refuse(3, 0, "unauthorized", passed_on::NEEDS_CHIEF);
+    let mut cx = opened(&book, 3);
+    press(&mut cx, "approval-verb-0");
+    press(&mut cx, passed_on::PASS_ON);
+    assert_eq!(told(&cx, PLACE), politely("Passed on by orthory"));
 
     let book = builds();
     book.refuse(3, 0, "unauthorized", "step 0: only the room's owner");

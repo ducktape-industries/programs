@@ -6,10 +6,12 @@ use abi::open::Open;
 
 use crate::rules::{
     actions, approval, ask, ask_from, asked, came_from, choice, decided, decline, glance, history,
-    label, preview, ran, settle, stands, status, suggestions, voted, waiting, waiting_for,
+    label, pass_on, preview, ran, settle, stands, status, suggestions, voted, waiting, waiting_for,
     withdraw, withdraw_choice, words,
 };
-use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, FROM, MOVED, NAMES, NEXT, VOTES, WAITING};
+use crate::state::{
+    ANSWERED, APPROVALS, ASKED, CALLED, CHOICES, FROM, MOVED, NAMES, NEXT, PASSED, VOTES, WAITING,
+};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Approvals;
@@ -45,6 +47,8 @@ impl Program for Approvals {
         MOVED.table(),
         VOTES.table(),
         FROM.table(),
+        CALLED.table(),
+        PASSED.table(),
     ];
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
@@ -89,7 +93,9 @@ impl Program for Approvals {
             } => ask_from(ctx, target, why, signers, from),
             Op::Decline { n } => decline(ctx, n),
             Op::Withdraw { n } => withdraw(ctx, n),
-            Op::Ran { n } => ran(ctx, n),
+            Op::Ran { n } => ran(ctx, n, Vec::new()),
+            Op::RanAs { n, called } => ran(ctx, n, called),
+            Op::PassOn { n, to } => pass_on(ctx, n, to),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
             Op::Settle { key, by, approved } => settle(ctx, key, by, approved),
             Op::WithdrawChoice { key } => withdraw_choice(ctx, key),

@@ -303,6 +303,29 @@
       }
     ],
     [
+      "Called",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "path",
+                "Vec<String>"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Glance",
       {
         "struct": {
@@ -425,6 +448,16 @@
       }
     ],
     [
+      "Later<Vec<Called>>",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<Called>"
+          ]
+        }
+      }
+    ],
+    [
       "Later<Vec<Open<PanelDrawn>>>",
       {
         "tuple": {
@@ -440,6 +473,16 @@
         "tuple": {
           "elements": [
             "Vec<PanelTongue>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Vec<PassedOn>>",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<PassedOn>"
           ]
         }
       }
@@ -1412,6 +1455,16 @@
               11,
               "Voted",
               "Op__Voted"
+            ],
+            [
+              12,
+              "PassOn",
+              "Op__PassOn"
+            ],
+            [
+              13,
+              "RanAs",
+              "Op__RanAs"
             ]
           ]
         }
@@ -1514,6 +1567,25 @@
       }
     ],
     [
+      "Op__PassOn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "to",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Ran",
       {
         "struct": {
@@ -1522,6 +1594,25 @@
               [
                 "n",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RanAs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "called",
+                "Vec<Called>"
               ]
             ]
           }
@@ -3480,6 +3571,29 @@
       }
     ],
     [
+      "PassedOn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "to",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Preview",
       {
         "struct": {
@@ -4533,6 +4647,14 @@
               [
                 "moved",
                 "Option<Moved>"
+              ],
+              [
+                "called",
+                "Later<Vec<Called>>"
+              ],
+              [
+                "passed_on",
+                "Later<Vec<PassedOn>>"
               ]
             ]
           }
@@ -4604,6 +4726,14 @@
               [
                 "from/",
                 "String"
+              ],
+              [
+                "called/",
+                "Vec<Called>"
+              ],
+              [
+                "passed/",
+                "Vec<PassedOn>"
               ]
             ]
           }
@@ -4871,6 +5001,19 @@
       }
     ],
     [
+      "Vec<Called>",
+      {
+        "sequence": {
+          "elements": "Called",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<LinkAction>",
       {
         "sequence": {
@@ -4979,6 +5122,19 @@
       {
         "sequence": {
           "elements": "PanelTongue",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<PassedOn>",
+      {
+        "sequence": {
+          "elements": "PassedOn",
           "length_range": {
             "end": 4294967295,
             "start": 0

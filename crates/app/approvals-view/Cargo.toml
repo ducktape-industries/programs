@@ -16,8 +16,11 @@ view = { path = "../../sdk/view" }
 approvals-contract = { path = "../approvals/contract" }
 # the code the kernel refuses an op with that cannot be one step of several
 error = { path = "../../sdk/error" }
+identity-contract = { path = "../../system/identity/contract" }
+# whom a refusal for want of a signature asks for it
+program = { path = "../../sdk/program" }
 programs-contract = { path = "../../system/programs/contract" }
-# the paths `LinkOrigins` is asked by, a page at a time
+# how many requests one question names
 store = { path = "../../sdk/store" }
 abi.workspace = true
 ducklink.workspace = true
@@ -33,8 +36,6 @@ programs = { path = "../../system/programs" }
 chat = { path = "../chat" }
 # a vote a test request came from
 valset = { path = "../../system/valset" }
-# the interface a test's op is read by, as a deployed program carries it
-program = { path = "../../sdk/program" }
 
 [package.metadata.ducktape]
 ships = true
