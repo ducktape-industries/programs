@@ -358,7 +358,9 @@ impl<N: Net> Person<N> {
         }
         let words = mls_view::recovery::Words::of(words);
         let mut opened = words.open(self.hand.shelf.chain(), self.account, &seals);
-        let opened = opened.remove(chat_contract::PROGRAM).unwrap_or_default();
+        let program = chat_contract::PROGRAM.into();
+        let kept_as = self.hand.query(ask::KeptAs { program }).await?;
+        let opened = opened.remove(&kept_as).unwrap_or_default();
         if opened.is_empty() {
             return Err(Stop::WordsOpenNothing);
         }

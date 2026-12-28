@@ -1255,7 +1255,7 @@ the words' own key signs (identity's `PublishRecoveryKey`).
   them.
 - As the words are typed on a new device, its client adds the device's key to the account by the words'
   consent where it isn't on it yet, reads the rows left for the words' key (`RecoverySeals`) and opens
-  them. It keeps neither the words nor their secret.
+  them, a program's under the id `KeptAs` answers. It keeps neither the words nor their secret.
 - The new device takes an opened archive key as one of a group it held: its press starts the next
   generation, which carries the newest over, and it shares the others with the account's later devices as
   any device that held them does. The lost devices still count as live until the person removes them,
@@ -1348,6 +1348,13 @@ join another, whose uploads and device groups are counted from their own start, 
 apart. No two processes may use one such state at once: an MLS state used twice seals two
 messages with one key. `keep_account`, `room_plan` and `post` in `crates/sdk/conversations-sealed` are
 these steps in code.
+
+A program may have run under another id before. Its conversations stay under the first one, which
+`KeptAs { program }` answers, and so does all that belongs to its sealed rooms. Name it by that id in whatever
+you ask or send identity of a device group, its shared secrets and its recovery keys, and wherever the forms
+below say `<program>`. identity knows the group under that id alone: asked by the one the program runs under
+now it answers that the account has none, and a client that then founds one parts the account from its other
+devices. Only the device's entry (step 1) goes by the id the program runs under now. conversations takes either.
 
 1. **Be a device.** Make an X25519 and an Ed25519 key pair, keep both, and publish the public halves as
    the signing key's entry for the program (identity `PublishDeviceEntry`). A signing key has one entry a

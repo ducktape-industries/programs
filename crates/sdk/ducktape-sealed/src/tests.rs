@@ -23,6 +23,7 @@ use crate::shelf::Shelf;
 use crate::stop::Stop;
 
 const NETWORK: &str = "net";
+const CHAT_BEFORE: &str = "chat";
 const NOW: u64 = 1_800_000_000_000;
 const LAPTOP: &[u8] = &[0xa1; 32];
 const PHONE: &[u8] = &[0xa2; 32];
@@ -171,8 +172,12 @@ impl Program for Roster {
     }
 
     fn query(ctx: &QueryCtx, query: programs::Query) -> Result<programs::Reply, Error> {
-        let programs::Query::Program(program) = query else {
+        let programs::Query::Program(asked) = query else {
             return Err(program::invalid("the roster stand-in answers Program"));
+        };
+        let program = match asked == CHAT_BEFORE {
+            true => chat::PROGRAM.into(),
+            false => asked,
         };
         let params = match program == files::PROGRAM {
             true => abi::encode(&roots()),
@@ -206,6 +211,10 @@ fn roots() -> Vec<Root> {
 }
 
 fn network() -> Rc<MockChain> {
+    network_where(false)
+}
+
+fn network_where(chat_was_renamed: bool) -> Rc<MockChain> {
     let roles = MockHost::roles_with(chat::ROLE, chat::PROGRAM);
     let mut chain = MockChain::founded(roles);
     chain.seat::<Roster>(programs::PROGRAM);
@@ -224,6 +233,9 @@ fn network() -> Rc<MockChain> {
     }
     chain.init(identity::PROGRAM, &()).unwrap();
     chain.at(2, NOW);
+    if chat_was_renamed {
+        chain.rename(CHAT_BEFORE, chat::PROGRAM).unwrap();
+    }
     for (key, name) in [(LAPTOP, "Ada"), (DESK, "Bo")] {
         let create = identity::Op::Create {
             name: name.into(),

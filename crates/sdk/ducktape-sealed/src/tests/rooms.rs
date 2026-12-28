@@ -12,7 +12,10 @@ fn words<const N: usize>(said: [&str; N]) -> Vec<Said> {
 }
 
 fn talking() -> (Rc<MockChain>, Computer, Computer) {
-    let chain = network();
+    talking_on(network())
+}
+
+fn talking_on(chain: Rc<MockChain>) -> (Rc<MockChain>, Computer, Computer) {
     let ada = Computer::new(&chain, LAPTOP);
     let bo = Computer::new(&chain, DESK);
     let early = ada.post("2", "Are you there?");
@@ -211,7 +214,16 @@ fn a_members_only_room_is_encrypted_and_its_people_talk_in_it() {
 
 #[test]
 fn recovery_words_open_everything_where_no_device_is_left_to_let_a_new_one_in() {
-    let (chain, ada, bo) = talking();
+    recovers_on(network());
+}
+
+#[test]
+fn recovery_words_open_everything_where_chat_ran_under_another_name_before() {
+    recovers_on(network_where(true));
+}
+
+fn recovers_on(chain: Rc<MockChain>) {
+    let (chain, ada, bo) = talking_on(chain);
     let seed = keystore::userkey::seed_of_mnemonic(WORDS).unwrap();
     let paper = keystore::kind::Kind::MlDsa65.signer(&seed).public_key();
     joins(&chain, (ADA, LAPTOP), &paper, Scheme::MlDsa65);
