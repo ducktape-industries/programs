@@ -73,7 +73,8 @@ pub const PROTECTED: Set<(String, Vec<u8>)> = Set::new("b/");
 // Each program whose watch is kept from before subscriptions, and the prefix it hears events under.
 pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("w/");
 // Each commit that headed a change, its squash in a merge line or its merge: by repository, commit
-// and change, so a check on it is announced as related to the change.
+// and change, so a check on it is announced as related to the change, and another change that lands
+// with it while this one is open is not said to have landed it.
 pub const HEADED: Set<(String, String, u64)> = Set::new("headed/");
 // How many notices forge posted in its changes' conversations, which names each one's id.
 pub const NOTICES: Item<u64> = Item::new("notices");
@@ -167,7 +168,7 @@ pub enum HeldLink {
     Tag(BlobId),
 }
 
-/// What forge made a commit from: the source of a squash or of a rebase.
+/// What forge made a commit from: the source of a squash or of a rebase. `rebased` goes as the commit lands.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub struct MadeFrom {
     pub rebased: Option<Vec<u8>>,

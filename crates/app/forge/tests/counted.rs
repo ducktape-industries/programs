@@ -777,7 +777,8 @@ impl Net {
         let ctx = self.ctx();
         let went: Vec<Oid> = self.held.difference(&held).copied().collect();
         let came: Vec<Oid> = held.difference(&self.held).copied().collect();
-        // Anew, for a rebased commit that went and is pushed again names its parents and tree alone.
+        // Anew, for a rebased commit that went and is pushed again names its parents and tree alone, and
+        // so does one that landed.
         for id in &came {
             let object = object_of(&ctx, id);
             self.keeps(object.kind, &object.body);
@@ -785,6 +786,8 @@ impl Net {
         for (id, made) in MADE_FROM.all(&ctx).unwrap() {
             let id = oid(&id);
             assert!(held.contains(&id), "a row of {id} is left");
+            let object = object_of(&ctx, &id);
+            self.keeps(object.kind, &object.body);
             let rebased = made.rebased.iter().map(|rebased| oid(rebased));
             self.names.get_mut(&id).unwrap().extend(rebased);
         }

@@ -1,14 +1,64 @@
-//! History as a merge reads it: git's own, a rebased commit's way back to what it was rebased from, and
-//! a squash's way back to the commits it was made from, where one of the sides read stands on those.
-//! What only squashes name may be let go of, so it counts for nothing, gone or not yet.
+//! History as a merge reads it: git's own, a rebased commit's way back to what it was rebased from until
+//! it lands, and a squash's way back to the commits it was made from, where one of the sides read stands
+//! on those. What only squashes name may be let go of, so it counts for nothing, gone or not yet. A squash
+//! is made from the commits of the changes it lands, never from those of another change that is still open.
 
 use std::collections::BTreeSet;
 
+use ::program::{Error, QueryCtx};
 use gitcore::walk::{ReadOnce, commits};
 use gitcore::{Link, Object, Objects, Oid};
 
+use crate::ChangeState;
+use crate::announced::changes_headed_by;
 use crate::objects::ObjectStore;
+use crate::ops::refusal_of;
 use crate::spine::{Reads, Shortened};
+use crate::state::load_change;
+
+/// The changes that land with a source: the one named, and each that stood at its head.
+pub(crate) struct Landing<'a> {
+    ctx: &'a QueryCtx,
+    repo: &'a str,
+    changes: BTreeSet<u64>,
+}
+
+/// Whose head a commit was.
+enum Headed {
+    OneThatLands,
+    AnotherOpenOne,
+    NoneOfThese,
+}
+
+impl<'a> Landing<'a> {
+    pub(crate) fn of(
+        ctx: &'a QueryCtx,
+        repo: &'a str,
+        source: &Oid,
+        change: Option<u64>,
+    ) -> Result<Landing<'a>, Error> {
+        let at_its_head = changes_headed_by(ctx, repo, &source.to_hex())?;
+        Ok(Landing {
+            ctx,
+            repo,
+            changes: at_its_head.into_iter().chain(change).collect(),
+        })
+    }
+
+    fn headed(&self, commit: &Oid) -> Result<Headed, Error> {
+        let mut headed = Headed::NoneOfThese;
+        for n in changes_headed_by(self.ctx, self.repo, &commit.to_hex())? {
+            if self.changes.contains(&n) {
+                headed = Headed::OneThatLands;
+                continue;
+            }
+            if load_change(self.ctx, self.repo, n)?.state == ChangeState::Open {
+                return Ok(Headed::AnotherOpenOne);
+            }
+        }
+        Ok(headed)
+    }
+}
 
 pub(crate) struct ThroughSquashes<'a> {
     store: ObjectStore<'a>,
@@ -41,17 +91,34 @@ impl<'a> ThroughSquashes<'a> {
 
     pub(crate) fn brought(
         &self,
+        landing: &Landing,
         source: Oid,
         onto: Oid,
         walk: usize,
-    ) -> gitcore::Result<Vec<Vec<u8>>> {
+    ) -> Result<Vec<Vec<u8>>, Error> {
         let mut brought = BTreeSet::new();
-        for id in commits(self, &[source], &[onto], walk)? {
+        let mut left_to_others = BTreeSet::new();
+        let mut under_what_lands = BTreeSet::from([source]);
+        let each_before_its_parents = commits(self, &[source], &[onto], walk);
+        for id in each_before_its_parents.map_err(refusal_of)? {
+            let lands = match landing.headed(&id)? {
+                Headed::OneThatLands => true,
+                Headed::AnotherOpenOne => false,
+                Headed::NoneOfThese => under_what_lands.contains(&id),
+            };
+            if !lands {
+                left_to_others.insert(id.as_bytes().to_vec());
+                continue;
+            }
             brought.insert(id.as_bytes().to_vec());
-            if let Some(made) = self.store.made_from(&id)? {
+            if let Some(Link::Commit(commit)) = self.link(&id).map_err(refusal_of)? {
+                under_what_lands.extend(commit.parents);
+            }
+            if let Some(made) = self.store.made_from(&id).map_err(refusal_of)? {
                 brought.extend(made.commits.iter().cloned());
             }
         }
+        brought.retain(|id| !left_to_others.contains(id));
         Ok(brought.into_iter().collect())
     }
 }

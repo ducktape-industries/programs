@@ -111,10 +111,19 @@ fn change(repo: &str, n: u64) -> Vec<String> {
     crate::change_path(repo, n)
 }
 
-fn headed_changes(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<Vec<Vec<String>>, Error> {
+pub(crate) fn changes_headed_by(
+    ctx: &QueryCtx,
+    repo: &str,
+    commit: &str,
+) -> Result<Vec<u64>, Error> {
     let key = (repo.to_owned(), commit.to_owned());
     let rows = HEADED.scan(ctx, HEADED.prefix_of(&key))?;
-    Ok(rows.into_iter().map(|(_, _, n)| change(repo, n)).collect())
+    Ok(rows.into_iter().map(|(_, _, n)| n).collect())
+}
+
+fn headed_changes(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<Vec<Vec<String>>, Error> {
+    let headed = changes_headed_by(ctx, repo, commit)?.into_iter();
+    Ok(headed.map(|n| change(repo, n)).collect())
 }
 
 fn verdict_word(verdict: &Verdict) -> &'static str {

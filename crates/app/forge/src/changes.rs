@@ -15,7 +15,7 @@ use gitcore::walk::{ReadOnce, Verdict as Reached, is_ancestor};
 use gitcore::{Commit, Hash, Kind, Link, Object, Objects, Oid, Signature};
 
 use crate::held::oid_from;
-use crate::made_from::ThroughSquashes;
+use crate::made_from::{Landing, ThroughSquashes};
 use crate::objects::{ObjectStore, ObjectWriter, object_not_held, stored};
 use crate::ops::{cap, reach, refusal_of, require_named};
 use crate::spine::{Reads, Shortened};
@@ -633,7 +633,7 @@ pub(crate) fn squash(
         source: expected_from,
         target: expected_into,
     };
-    let id = build_squash(ctx, hash, of)?;
+    let id = build_squash(ctx, repo, hash, of)?;
     if let Some(change) = change {
         let heads = MergedHeads {
             source: expected_from.to_hex(),
@@ -724,10 +724,9 @@ impl<'a> Joining<'a> {
         })
     }
 
-    fn brought(&self) -> Result<Vec<Vec<u8>>, Error> {
-        (self.objects)
-            .brought(self.source, self.onto, self.reach.walk)
-            .map_err(refusal_of)
+    fn brought(&self, landing: &Landing) -> Result<Vec<Vec<u8>>, Error> {
+        self.objects
+            .brought(landing, self.source, self.onto, self.reach.walk)
     }
 }
 
@@ -739,7 +738,7 @@ pub(crate) fn squash_merge(
     Joining::of(ctx, source, target)?.squashed(change)
 }
 
-fn build_squash(ctx: &ExecCtx, hash: Hash, of: SquashOf) -> Result<Oid, Error> {
+fn build_squash(ctx: &ExecCtx, repo: &str, hash: Hash, of: SquashOf) -> Result<Oid, Error> {
     let message = squash_message(of.message, of.change)?;
     let joining = Joining::of(ctx, of.source, of.target)?;
     let merge = joining.squashed(of.change)?;
@@ -756,9 +755,10 @@ fn build_squash(ctx: &ExecCtx, hash: Hash, of: SquashOf) -> Result<Oid, Error> {
         extra: Vec::new(),
         message,
     };
+    let landing = Landing::of(ctx, repo, &of.source, of.change.map(|change| change.n))?;
     let made_from = MadeFrom {
         rebased: None,
-        commits: joining.brought()?,
+        commits: joining.brought(&landing)?,
     };
     write_made(ctx, hash, merge, commit, made_from)
 }
@@ -779,7 +779,7 @@ pub(crate) fn squash_for_line(
         source: parse_oid(hash, &waiting.source)?,
         target,
     };
-    build_squash(ctx, hash, of)
+    build_squash(ctx, repo, hash, of)
 }
 
 fn write_made(
@@ -885,9 +885,10 @@ pub(crate) fn rebase(
         extra: Vec::new(),
         message: rebase_title_and_body(&change),
     };
+    let landing = Landing::of(ctx, repo, &head, Some(request.n))?;
     let made_from = MadeFrom {
         rebased: Some(head.as_bytes().to_vec()),
-        commits: joining.brought()?,
+        commits: joining.brought(&landing)?,
     };
     let id = write_made(ctx, hash, merge, commit, made_from)?;
     match &change.from {

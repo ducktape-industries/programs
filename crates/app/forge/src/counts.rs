@@ -3,7 +3,8 @@
 //! objects it counts in itself. At none it goes, and each object it counted in loses one. No git object names
 //! itself, however long the way round, so what nothing reaches comes to none. What lands moves to `OBJECTS`,
 //! with all beneath it, and is never let go of. What forge lacks has a row while something names it, and takes
-//! the count over when it comes.
+//! the count over when it comes. A rebased commit names the head it was rebased from until it lands: from then on
+//! it stands on its target alone, as a squash does.
 //!
 //! An act counts a root at once, and leaves the rest to forge's own runs in two queues: what the objects it
 //! brought name (`TO_COUNT`), and what lost a name or landed (`TO_SETTLE`). A run settles only once every name
@@ -19,8 +20,8 @@ use crate::Op;
 use crate::held::{linked, names_of_held, oid_from};
 use crate::objects::{ObjectStore, blob_id_of, oid_of, stored};
 use crate::state::{
-    COUNTED, HeldLink, LINKS, MADE_FROM, NAMED, Named, OBJECTS, Queue, Stager, TO_COUNT, TO_SETTLE,
-    ToCount, ToSettle, UNREACHED, WAITING, Waiting, place_of,
+    COUNTED, HeldLink, LINKS, MADE_FROM, MadeFrom, NAMED, Named, OBJECTS, Queue, Stager, TO_COUNT,
+    TO_SETTLE, ToCount, ToSettle, UNREACHED, WAITING, Waiting, place_of,
 };
 
 // `crates/sdk/moves/README.md`, rule 5.
@@ -206,13 +207,41 @@ pub(crate) fn unnamed(ctx: &ExecCtx, oids: impl IntoIterator<Item = Oid>) -> Res
 
 /// It stays for good, with all beneath it. The name it gets here is never taken away.
 pub(crate) fn landed(ctx: &ExecCtx, oid: &Oid) -> Result<(), Error> {
+    let no_longer_named = stands_on_its_target_alone(ctx, oid)?;
     let stays_already = !named(ctx, oid)?;
     if stays_already {
         return Ok(());
     }
     let mut queues = Queues::of(ctx)?;
+    queues.add_to_settle(false, no_longer_named.as_slice());
     queues.add_to_settle(true, &[blob_id_of(oid)]);
     queues.kept()
+}
+
+/// Lets a rebased commit's old head go from its row. The head, where the commit counted in it until now.
+fn stands_on_its_target_alone(ctx: &ExecCtx, oid: &Oid) -> Result<Option<BlobId>, Error> {
+    let key = key_of(oid);
+    let Some(made) = MADE_FROM.get(ctx, &key)? else {
+        return Ok(None);
+    };
+    let Some(rebased) = made.rebased.as_deref().and_then(oid_from) else {
+        return Ok(None);
+    };
+    let squashed = MadeFrom {
+        rebased: None,
+        ..made
+    };
+    MADE_FROM.put(ctx, &key, &squashed);
+    let Some(mut named) = NAMED.get(ctx, &key)? else {
+        return Ok(None);
+    };
+    let rebased = blob_id_of(&rebased);
+    let counted_in = named.names.as_mut().and_then(|names| {
+        let at = names.iter().position(|name| *name == rebased)?;
+        Some(names.remove(at))
+    });
+    NAMED.put(ctx, &key, &named);
+    Ok(counted_in)
 }
 
 /// What something that stays names: it stays too, with all beneath it. The name each gets here is never taken away.
@@ -370,6 +399,8 @@ impl Run<'_> {
 
     fn lands(&mut self, oid: &Oid) -> Result<Vec<BlobId>, Error> {
         self.writes(2);
+        let no_longer_named = stands_on_its_target_alone(self.ctx, oid)?;
+        self.queues.add_to_settle(false, no_longer_named.as_slice());
         let named = NAMED.get(self.ctx, &key_of(oid))?;
         self.reads(&named);
         let Some(names) = named.and_then(|named| named.names) else {

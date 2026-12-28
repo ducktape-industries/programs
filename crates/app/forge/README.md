@@ -613,15 +613,24 @@ A squash has one parent, the target's head, so git's own history does not say th
 commits it was made from. A change that stands on another's branch would then conflict with what that one
 landed, or bring back what the target deleted of it. So forge writes down, for each commit it builds
 (`SquashMerge`, the merge line, `Rebase`), what it was made from (`MADE_FROM`): `commits`, each commit the
-source held and the target lacked, with what those were made from in turn, and for a rebase `rebased`, the
-head it was rebased from. A merge reads them as more parents of the commit (`src/made_from.rs`). That goes
-for `SquashMerge`, the merge line, `Rebase`, a `forge_commit` with `merge`, `Folder`'s merge and what a
-review covers. Everything else reads git's history as git has it: a fetch, a log, `Compare`, and whether a
-branch landed. A squash made before forge kept rows has none; its tree says what landed, as below.
+source held and the target lacked, with what those were made from in turn and without what belongs to
+another change still open, and for a rebase `rebased`, the head it was rebased from. A merge reads them as
+more parents of the commit (`src/made_from.rs`). That goes for `SquashMerge`, the merge line, `Rebase`, a
+`forge_commit` with `merge`, `Folder`'s merge and what a review covers. Everything else reads git's history
+as git has it: a fetch, a log, `Compare`, and whether a branch landed. A squash made before forge kept rows
+has none; its tree says what landed, as below.
 
 - **Changes may stand on each other.** Open the upper one from the lower one's branch. Once the lower one
   landed, the upper one merges only its own edits, wherever the target was by then, and also when either
   of them took the target in or was rebased since.
+- **A change that has not landed lands whole.** Another branch may take it in, by its head or by the squash
+  its merge line staged, drop its lines again and land first. That squash is then not made from any commit
+  that headed another change still open (`HEADED`), nor from what the source reaches only through one, so the
+  change that waits merges from where the two parted, with every line it has. Lines that the other branch kept
+  are taken once, and lines that it changed conflict. The changes that land are the one named and each that
+  stood at the source's head: what one of them stood at is its own, also below another change's head, unless
+  the other stood there too. A commit that no change stood at, as one taken in before its change opened, and
+  one whose change was closed count as the branch's own, as they do in git.
 - **What the target undid stays undone.** Once a change landed, the target has decided on each of its
   lines, so a change that stands on it does not bring back what the target deleted or reverted since,
   and the same change merged again is refused as already held. To land it again, undo the undoing, as in git.
@@ -632,10 +641,12 @@ branch landed. A squash made before forge kept rows has none; its tree says what
   on two, counts for nothing, also while forge still holds it, so no merge comes out otherwise once
   it is gone. The base is then an older commit: what both sides changed alike is taken once, and later
   edits to those lines conflict, as they do in git.
-- **A rebased commit keeps the head it was rebased from**, since the change that was rebased stands on it
-  still. forge reads `rebased` as it reads a parent. Where that head is gone alone, the rebased commit is
-  read as git has it. One that landed by `Merge` is in its target's history, and stays with what
-  it was rebased from.
+- **A rebased commit keeps the head it was rebased from until it lands**, since the change that was rebased
+  stands on it still. forge reads `rebased` as it reads a parent. Where that head is gone alone, the rebased
+  commit is read as git has it. One that lands itself, as where a `Merge` forwards its target to it, stands on
+  its target alone from then on, as a squash does: `rebased` goes from its row (`src/counts.rs`), so nothing
+  keeps the old head for it, and `commits` says what it was made from. The tip that lands does so at once,
+  one beneath it as the run that lands it comes ("What forge holds").
 - A row goes with its commit. One pushed again after forge let go of it has none.
 
 `SquashMerge` makes the result itself, with the same CAS, endpoint and change
@@ -828,8 +839,8 @@ forge keeps an object as long as something names it. It never searches for what 
 object lands, its row in `NAMED` says how often it is named and which objects it counts in itself. Each of
 these counts once:
 
-- an object forge holds that names it: a commit names its tree, its parents and the head it was rebased
-  from, a tree its entries, a tag its object;
+- an object forge holds that names it: a commit names its tree, its parents and, until it lands, the head it
+  was rebased from, a tree its entries, a tag its object;
 - a ref that stands at it;
 - an open change that stands at it by its id, or has a review written at it (`NAMED_BY_CHANGES`);
 - a merge line that tests it (`MERGE_TESTED`);
@@ -1019,7 +1030,8 @@ at `<repo>/change/<n>`, a ref's at `<repo>/ref/<the ref name's segments>`, a che
 as `related` every change whose head, merge or staged commit its commit was (`HEADED`, written
 as a change opens, moves, merges or stages from this code on; a change open before it gains
 its checks at its next push), so a change's subscribers hear its checks while each check is
-announced once. A pending check is not announced. `settles` says something one waits on ended
+announced once. The same rows say whose a commit is when another branch lands with it ("What a squash was
+made from"). A pending check is not announced. `settles` says something one waits on ended
 there: of a change that is its merge or its close, never a review or its leaving the merge line,
 after which it is still to be merged, so work that needs the change is not told it may go on.
 `asks` says that the change's people should look, and `closed` that nothing one waits on

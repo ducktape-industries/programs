@@ -1,6 +1,6 @@
 //! Histories drawn from a fixed sequence, read by their places and read whole: both say the same of
 //! every two or three commits, whatever was merged, rebased, squashed, let go of, came back or came
-//! without its parents.
+//! without its parents, and whichever of them another open change stood at.
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,15 +9,19 @@ use gitcore::{Hash, Link, Objects, Oid};
 use program::{ExecCtx, MockHost};
 
 use super::{Reads, Shortened};
-use crate::Bounds;
 use crate::apart::{Apart, apart};
 use crate::held::oid_from;
-use crate::made_from::ThroughSquashes;
+use crate::made_from::{Landing, ThroughSquashes};
 use crate::objects::{ObjectStore, blob_id_of, oid_of};
 use crate::placing::{has_more, let_go, page, queue};
-use crate::state::{BOUNDS, HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, PLACED_TO, SPINES};
+use crate::state::{
+    BOUNDS, CHANGES, HEADED, HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, PLACED_TO, SPINES,
+};
+use crate::{Bounds, Change, ChangeState, Principal, ReviewCounts, Revision};
 
 const WALK: usize = 1_000;
+const REPO: &str = "project";
+const OPEN_CHANGES: u64 = 3;
 
 struct Draw(u64);
 
@@ -100,6 +104,36 @@ fn bounds(log_walk: usize) -> Bounds {
     }
 }
 
+fn open_change(n: u64) -> Change {
+    Change {
+        n,
+        from: Revision::Ref(b"refs/heads/topic".to_vec()),
+        into: b"refs/heads/main".to_vec(),
+        title: "Topic".into(),
+        body: String::new(),
+        author: Principal::Account(1),
+        state: ChangeState::Open,
+        reviewers: Vec::new(),
+        created_height: 1,
+        updated_height: 1,
+        created_time: 1,
+        updated_time: 1,
+        review_count: 0,
+        comment_count: 0,
+        verdicts: ReviewCounts::default(),
+        merge_oid: None,
+        closed_by: None,
+        merged_by: None,
+        merged_heads: None,
+    }
+}
+
+fn brought(host: &MockHost, history: &ThroughSquashes<'_>, one: Oid, other: Oid) -> Vec<Vec<u8>> {
+    let ctx = ctx(host);
+    let landing = Landing::of(&ctx, REPO, &one, None).unwrap();
+    history.brought(&landing, one, other, WALK).unwrap()
+}
+
 impl Drawn {
     fn of(shape: Shape, seed: usize) -> Drawn {
         let mut drawn = Drawn {
@@ -111,6 +145,11 @@ impl Drawn {
             draw: Draw(seed as u64),
         };
         BOUNDS.put(&ctx(&drawn.placed), &bounds(WALK));
+        for host in [&drawn.placed, &drawn.whole] {
+            for n in 0..OPEN_CHANGES {
+                CHANGES.put(&ctx(host), &(REPO.to_owned(), n), &open_change(n));
+            }
+        }
         while drawn.commits.len() < shape.commits {
             drawn.commit(shape);
         }
@@ -148,7 +187,7 @@ impl Drawn {
             let ctx = ctx(&self.whole);
             let history =
                 ThroughSquashes::between(ObjectStore::new(&ctx), &[one], &[other], WALK).unwrap();
-            history.brought(one, other, WALK).unwrap()
+            brought(&self.whole, &history, one, other)
         };
         if commits.is_empty() {
             return;
@@ -179,10 +218,15 @@ impl Drawn {
             parents: parents.iter().map(blob_id_of).collect(),
             time: at as i64 / 2,
         };
+        let heads_a_change = at % 5 == 2;
+        let headed = (REPO.to_owned(), id(at).to_hex(), at as u64 % OPEN_CHANGES);
         for host in [&self.placed, &self.whole] {
             let ctx = ctx(host);
             OBJECTS.insert(&ctx, &key(&id(at)));
             LINKS.put(&ctx, &key(&id(at)), &row);
+            if heads_a_change {
+                HEADED.insert(&ctx, &headed);
+            }
             if let Some(made) = &made {
                 MADE_FROM.put(&ctx, &key(&id(at)), made);
             }
@@ -392,7 +436,7 @@ fn told(host: &MockHost, [one, other, third]: [Oid; 3]) -> Told {
     let merge = ThroughSquashes::between(store.clone(), &[one], &[other], WALK).unwrap();
     let held_by_both = merge_bases(&merge, &[one], &other, WALK).unwrap();
     let under_those = older_ones_their_merge_starts_from(&merge, &held_by_both);
-    let brought = merge.brought(one, other, WALK).unwrap();
+    let brought = brought(host, &merge, one, other);
     let three = ThroughSquashes::between(store, &[one, other], &[third], WALK).unwrap();
     let met = merge_bases(&three, &[one], &other, WALK).unwrap();
     let landed =
