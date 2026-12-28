@@ -1,5 +1,7 @@
 //! A working value of each connect op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
+use awaits_contract::{AwaitedCall, CallBrought, CallCame, WorkEnd};
+
 use crate::{Agent, Asking, Client, Issuing, Op, PageRequest, Query};
 
 const REDIRECT: &str = "https://claude.ai/api/mcp/auth_callback";
@@ -10,6 +12,7 @@ const CLIENT: &str =
     "dcr.BgAAAENsYXVkZQEAAAAnAAAAaHR0cHM6Ly9jbGF1ZGUuYWkvYXBpL21jcC9hdXRoX2NhbGxiYWNr";
 const USER: u64 = 18;
 const AGENT: u64 = 240;
+const CALL: u64 = 81;
 
 fn hash(byte: u8) -> Vec<u8> {
     vec![byte; 32]
@@ -60,13 +63,37 @@ pub fn refresh() -> Op {
     }
 }
 
-pub fn act() -> Op {
-    Op::Act {
+pub fn send() -> Op {
+    Op::Send {
         token: hash(2),
         resource: RESOURCE.into(),
         target: "ducktape-industries/chat".into(),
         payload: Vec::new(),
+        call: CALL,
     }
+}
+
+pub fn handed() -> Op {
+    Op::Handed {
+        token: hash(2),
+        call: CALL,
+    }
+}
+
+pub fn brought() -> Op {
+    Op::Brought {
+        brought: CallBrought {
+            call: AwaitedCall {
+                program: "ducktape-industries/forge".into(),
+                ticket: CALL,
+            },
+            came: CallCame::End(WorkEnd::done("merged")),
+        },
+    }
+}
+
+pub fn beside() -> Op {
+    Op::Beside
 }
 
 pub fn disconnect() -> Op {
@@ -104,6 +131,20 @@ pub fn token() -> Query {
 pub fn connected() -> Query {
     Query::Connected {
         by: USER,
+        page: PageRequest::first(20),
+    }
+}
+
+pub fn called() -> Query {
+    Query::Called {
+        token: hash(2),
+        call: CALL,
+    }
+}
+
+pub fn calls() -> Query {
+    Query::Calls {
+        token: hash(2),
         page: PageRequest::first(20),
     }
 }

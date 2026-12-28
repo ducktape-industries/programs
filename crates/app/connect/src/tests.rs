@@ -1,6 +1,6 @@
 //! connect on a MockChain with identity, access and awaits, a fake halo that places connect on one
-//! node, a fake approvals that numbers each ask and marks each one settled, and a probe that records
-//! who acted on it.
+//! node, a fake approvals that numbers each ask and marks each one settled, a probe that records who
+//! acted on it, and a desk that answers when it likes (`calls`).
 use ::program::{
     Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code, invalid,
 };
@@ -12,6 +12,7 @@ use store::Item;
 
 use crate::*;
 
+mod calls;
 mod two_writers;
 
 const NODE: [u8; 32] = [7; 32];
@@ -21,6 +22,7 @@ const EDDY: &[u8] = b"eddy-key";
 const ORTHORY: &[u8] = b"orthory-key";
 const OWNERS: [([u8; 32], &[u8]); 2] = [(NODE, EDDY), (OTHER_DOOR, ORTHORY)];
 const PROBE: &str = "probe";
+const DESK: &str = "desk";
 const REDIRECT: &str = "https://claude.ai/api/mcp/auth_callback";
 const RESOURCE: &str = "https://pond.example.org/v1/lane/ducktape-industries/connect/mcp/http/mcp";
 const CHALLENGE: &str = "DcCmVyM9vkjrwLt2pmcVWdlPtRh-zqDTyVJ8CIy_kBA";
@@ -161,6 +163,7 @@ fn chain() -> MockChain {
     chain.seat::<FakeHalo>(halo_contract::PROGRAM);
     chain.seat::<FakeApprovals>(approvals::PROGRAM);
     chain.seat::<Probe>(PROBE);
+    calls::desk(&mut chain);
     chain.seat_awaiting::<Connect>(PROGRAM);
     let register = abi::kernel::identity::Ask::RegisterProgram {
         program: PROGRAM.into(),
@@ -285,12 +288,13 @@ fn issue(chain: &MockChain, issuing: Issuing) -> Result<Vec<u8>, Error> {
     done(chain, &NODE, &Op::Issue(issuing))
 }
 
-fn act(chain: &MockChain, by: &[u8], token: u8) -> Result<Vec<u8>, Error> {
-    let op = Op::Act {
+fn send(chain: &MockChain, by: &[u8], token: u8) -> Result<Vec<u8>, Error> {
+    let op = Op::Send {
         token: hash(token),
         resource: RESOURCE.into(),
         target: PROBE.into(),
         payload: abi::encode(&()),
+        call: 1,
     };
     done(chain, by, &op)
 }
@@ -330,7 +334,7 @@ fn connected(chain: &MockChain) -> (AccountNumber, AccountNumber) {
 }
 
 fn rows(chain: &MockChain) -> usize {
-    let kept: [&[u8]; 6] = [b"c/", b"r/", b"b/", b"t/", b"i/", b"u/"];
+    let kept: [&[u8]; 8] = [b"c/", b"r/", b"b/", b"t/", b"i/", b"u/", b"s/", b"o/"];
     let ours = |key: &&Vec<u8>| kept.iter().any(|table| key.starts_with(table));
     let state = chain.host(PROGRAM).borrow();
     state.state.keys().filter(ours).count()
@@ -347,7 +351,7 @@ fn refused<T>(outcome: Result<T, Error>) -> String {
 fn an_approved_connection_acts_as_its_own_agent_account() {
     let chain = chain();
     let (eddy, agent) = connected(&chain);
-    assert_eq!(act(&chain, &NODE, 2).unwrap(), b"probed");
+    assert_eq!(send(&chain, &NODE, 2).unwrap(), b"probed");
     let senders: Vec<AccountNumber> = chain.query(PROBE, &()).unwrap();
     assert_eq!(senders, vec![agent]);
     let asked = identity_contract::Query::Get { number: agent };
@@ -449,8 +453,8 @@ fn only_a_node_that_places_connect_asks_or_acts() {
     let op = Op::Request(asking(account_of(&chain, EDDY), duet(), 1));
     assert_eq!(refused(done(&chain, &STRANGER, &op)), code::UNAUTHORIZED);
     connected(&chain);
-    assert_eq!(refused(act(&chain, &STRANGER, 2)), code::UNAUTHORIZED);
-    assert_eq!(refused(act(&chain, EDDY, 2)), code::UNAUTHORIZED);
+    assert_eq!(refused(send(&chain, &STRANGER, 2)), code::UNAUTHORIZED);
+    assert_eq!(refused(send(&chain, EDDY, 2)), code::UNAUTHORIZED);
 }
 
 #[test]
@@ -509,7 +513,7 @@ fn a_page_sent_twice_answers_the_request_it_made_until_that_is_approved() {
     assert_eq!(refused(resent()), code::WRONG_STATE);
     issue(&chain, issuing(id, 1, 2, 3)).unwrap();
     assert!(resent().unwrap() > id);
-    assert_eq!(act(&chain, &NODE, 2).unwrap(), b"probed");
+    assert_eq!(send(&chain, &NODE, 2).unwrap(), b"probed");
     let senders: Vec<AccountNumber> = chain.query(PROBE, &()).unwrap();
     assert_eq!(senders, vec![agent]);
 }
@@ -711,7 +715,7 @@ fn disconnect_voids_every_token_and_unused_code_and_reconnecting_reuses_the_acco
         code::UNAUTHORIZED
     );
     done(&chain, EDDY, &disconnect).unwrap();
-    assert_eq!(refused(act(&chain, &NODE, 2)), code::UNAUTHORIZED);
+    assert_eq!(refused(send(&chain, &NODE, 2)), code::UNAUTHORIZED);
     assert_eq!(token_at(&chain, &NODE, 2), None);
     let late = verified_by(issuing(unissued, 6, 4, 5), SECOND);
     assert_eq!(refused(issue(&chain, late)), code::NOT_FOUND);
@@ -719,7 +723,7 @@ fn disconnect_voids_every_token_and_unused_code_and_reconnecting_reuses_the_acco
     assert_eq!(approve(&chain, EDDY, reconnect).unwrap(), agent);
     let fresh = verified_by(issuing(reconnect, 6, 7, 8), THIRD);
     issue(&chain, fresh).unwrap();
-    assert_eq!(act(&chain, &NODE, 7).unwrap(), b"probed");
+    assert_eq!(send(&chain, &NODE, 7).unwrap(), b"probed");
 }
 
 #[test]
@@ -787,11 +791,12 @@ fn disconnect_takes_away_a_reader_key_the_product_added_itself() {
         key: own_key.to_vec(),
         label: None,
     };
-    let op = Op::Act {
+    let op = Op::Send {
         token: hash(2),
         resource: RESOURCE.into(),
         target: identity_contract::PROGRAM.into(),
         payload: abi::encode(&add),
+        call: 1,
     };
     done(&chain, &NODE, &op).unwrap();
     assert_eq!(reads_as(&chain, &own_key), Some(agent));
@@ -821,7 +826,7 @@ fn a_token_stops_once_its_nodes_owner_no_longer_manages_the_account() {
     let chain = chain();
     let (_, agent) = connected(&chain);
     hand(&chain, agent, account_of(&chain, ORTHORY));
-    assert_eq!(refused(act(&chain, &NODE, 2)), code::UNAUTHORIZED);
+    assert_eq!(refused(send(&chain, &NODE, 2)), code::UNAUTHORIZED);
     assert_eq!(
         refused(reader(&chain, &NODE, 2, &[5; 32])),
         code::UNAUTHORIZED
@@ -848,10 +853,10 @@ fn refresh_swaps_the_pair_and_revoke_drops_both() {
         code::UNAUTHORIZED
     );
     done(&chain, &NODE, &refresh(3, CLIENT)).unwrap();
-    assert_eq!(refused(act(&chain, &NODE, 2)), code::UNAUTHORIZED);
-    assert_eq!(act(&chain, &NODE, 4).unwrap(), b"probed");
+    assert_eq!(refused(send(&chain, &NODE, 2)), code::UNAUTHORIZED);
+    assert_eq!(send(&chain, &NODE, 4).unwrap(), b"probed");
     done(&chain, &NODE, &Op::Revoke { token: hash(5) }).unwrap();
-    assert_eq!(refused(act(&chain, &NODE, 4)), code::UNAUTHORIZED);
+    assert_eq!(refused(send(&chain, &NODE, 4)), code::UNAUTHORIZED);
     assert_eq!(
         refused(done(&chain, &NODE, &refresh(5, CLIENT))),
         code::UNAUTHORIZED
@@ -870,7 +875,7 @@ fn only_the_node_that_took_a_request_uses_its_code_and_tokens() {
         refused(done(&chain, &OTHER_DOOR, &stolen)),
         code::UNAUTHORIZED
     );
-    assert_eq!(refused(act(&chain, &OTHER_DOOR, 2)), code::UNAUTHORIZED);
+    assert_eq!(refused(send(&chain, &OTHER_DOOR, 2)), code::UNAUTHORIZED);
     let refresh = Op::Refresh {
         refresh: hash(3),
         client: CLIENT.into(),
@@ -886,35 +891,52 @@ fn only_the_node_that_took_a_request_uses_its_code_and_tokens() {
         refused(done(&chain, &OTHER_DOOR, &revoke)),
         code::UNAUTHORIZED
     );
-    assert_eq!(act(&chain, &NODE, 2).unwrap(), b"probed");
+    assert_eq!(send(&chain, &NODE, 2).unwrap(), b"probed");
     issue(&chain, verified_by(issuing(unissued, 6, 4, 5), SECOND)).unwrap();
 }
 
 #[test]
 fn a_tag_once_used_is_never_another_op() {
+    #[allow(deprecated)]
+    let act = Op::Act {
+        token: hash(2),
+        resource: RESOURCE.into(),
+        target: PROBE.into(),
+        payload: Vec::new(),
+    };
     let ops = [
         crate::examples::request(),
         crate::examples::approve(),
         crate::examples::issue(),
         crate::examples::refresh(),
-        crate::examples::act(),
         crate::examples::disconnect(),
         crate::examples::revoke(),
         crate::examples::reader(),
         crate::examples::open_lanes(),
         crate::examples::decline(),
+        crate::examples::send(),
+        crate::examples::handed(),
+        crate::examples::brought(),
+        crate::examples::beside(),
+        act,
     ];
     let tags: Vec<u8> = ops.iter().map(|op| abi::encode(op)[0]).collect();
-    assert_eq!(tags, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    assert_eq!(tags, [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 5]);
     let queries = [
         crate::examples::client(),
         crate::examples::request_of(),
         crate::examples::token(),
         crate::examples::connected(),
+        crate::examples::called(),
+        crate::examples::calls(),
     ];
     let tags: Vec<u8> = queries.iter().map(|query| abi::encode(query)[0]).collect();
-    assert_eq!(tags, [0, 1, 2, 3]);
+    assert_eq!(tags, [0, 1, 2, 3, 4, 5]);
     let nothing = PageRows {
+        items: Vec::new(),
+        next: None,
+    };
+    let no_calls = PageRows {
         items: Vec::new(),
         next: None,
     };
@@ -923,7 +945,9 @@ fn a_tag_once_used_is_never_another_op() {
         Reply::Request(None),
         Reply::Token(None),
         Reply::Connected(nothing),
+        Reply::Called(None),
+        Reply::Calls(no_calls),
     ];
     let tags: Vec<u8> = replies.iter().map(|reply| abi::encode(reply)[0]).collect();
-    assert_eq!(tags, [0, 1, 2, 3]);
+    assert_eq!(tags, [0, 1, 2, 3, 4, 5]);
 }

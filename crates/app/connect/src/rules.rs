@@ -10,13 +10,14 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use identity_contract::{Account, Control, Life, Script};
 
+use crate::calls;
 use crate::state::{ASKED, CLIENTS, GENERATION, ISSUED, NEXT_REQUEST, REQUESTS, TOKENS, UNTRADED};
 use crate::{
     Agent, Asking, Client, ClientRow, Connection, Issuing, Op, PageRequest, PageRows, Product,
     RequestRow, RequestState, TokenRow, host_of, redirects, runs_named,
 };
 
-fn own(ctx: &QueryCtx) -> String {
+pub(crate) fn own(ctx: &QueryCtx) -> String {
     ctx.env().program.to_string()
 }
 
@@ -225,13 +226,14 @@ fn connection(
     }))
 }
 
-fn used(ctx: &QueryCtx, token: &[u8], resource: &str) -> Result<TokenRow, Error> {
+pub(crate) fn of_this_node(ctx: &QueryCtx, token: &[u8]) -> Result<TokenRow, Error> {
     let node = placed(ctx)?;
-    let Some(row) = live(ctx, token, &node)? else {
-        return Err(unauthorized(
-            "this node holds no live access token with this hash",
-        ));
-    };
+    live(ctx, token, &node)?
+        .ok_or_else(|| unauthorized("this node holds no live access token with this hash"))
+}
+
+pub(crate) fn used(ctx: &QueryCtx, token: &[u8], resource: &str) -> Result<TokenRow, Error> {
+    let row = of_this_node(ctx, token)?;
     if row.resource != resource {
         return Err(unauthorized("the token was issued for another resource"));
     }
@@ -287,11 +289,17 @@ fn untraded(ctx: &ExecCtx, id: u64, row: &RequestRow) {
     }
 }
 
-fn dropped(ctx: &ExecCtx, account: AccountNumber, pair: [Vec<u8>; 2]) {
-    for hash in pair {
+fn dropped(
+    ctx: &ExecCtx,
+    account: AccountNumber,
+    tokens: impl IntoIterator<Item = Vec<u8>>,
+) -> Result<(), Error> {
+    for hash in tokens {
+        calls::dropped(ctx, &hash)?;
         TOKENS.remove(ctx, &hash);
         ISSUED.remove(ctx, &(account, hash));
     }
+    Ok(())
 }
 
 pub(crate) fn registered(ctx: &QueryCtx, id: &str) -> Result<Option<ClientRow>, Error> {
@@ -649,7 +657,8 @@ pub(crate) fn renew(
         .ok_or_else(|| {
             stale("this connection is from before connect kept its product: connect it again")
         })?;
-    dropped(ctx, row.account, [row.partner, refresh]);
+    calls::taken_along(ctx, &row.partner, &access)?;
+    dropped(ctx, row.account, [row.partner, refresh])?;
     let pair = Pair {
         account: row.account,
         client: row.client,
@@ -717,10 +726,8 @@ pub(crate) async fn disconnect(ctx: Ctx, number: AccountNumber) -> Result<(), Er
     }
     let next = GENERATION.get(&ctx, &number)?.unwrap_or(0) + 1;
     GENERATION.put(&ctx, &number, &next);
-    for ((_, hash), _) in ISSUED.scan(&ctx, ISSUED.prefix_of(&number))? {
-        TOKENS.remove(&ctx, &hash);
-        ISSUED.remove(&ctx, &(number, hash));
-    }
+    let issued = ISSUED.scan(&ctx, ISSUED.prefix_of(&number))?;
+    dropped(&ctx, number, issued.into_iter().map(|((_, hash), _)| hash))?;
     for (_, id) in UNTRADED.scan(&ctx, UNTRADED.prefix_of(&number))? {
         if let Some(row) = REQUESTS.get(&ctx, &id)? {
             untraded(&ctx, id, &row);
@@ -749,7 +756,7 @@ pub(crate) fn revoke(ctx: &ExecCtx, token: Vec<u8>) -> Result<(), Error> {
     let node = placed(ctx)?;
     if let Some(row) = TOKENS.get(ctx, &token)? {
         at_door(&row.door, &node)?;
-        dropped(ctx, row.account, [row.partner, token]);
+        dropped(ctx, row.account, [row.partner, token])?;
     }
     Ok(())
 }

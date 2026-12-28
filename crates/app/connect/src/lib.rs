@@ -1,6 +1,7 @@
-//! The `connect` program: an outside agent product that speaks remote MCP and OAuth acts as an
-//! agent account its user approved once. The chain keeps waiting requests and live token hashes
-//! (`rules.rs`); the node that places it serves the door (`halo-extension-connect`).
+//! The `connect` program: an outside agent product that speaks remote MCP and OAuth acts as an agent
+//! account its user approved once. The chain keeps requests and token hashes (`rules.rs`) and what the
+//! ops sent through it came to (`calls.rs`); its node serves the door (`halo-extension-connect`).
+mod calls;
 mod program;
 mod retired;
 mod rules;
@@ -54,6 +55,7 @@ fn portless(uri: &str) -> Option<(&str, &str)> {
     (port.is_empty() || numbered).then_some((host, path))
 }
 
+#[allow(deprecated)]
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let (title, fields) = match op {
@@ -76,6 +78,9 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Refresh { .. } => ("Refresh a connection's tokens".to_owned(), Vec::new()),
         Op::Act {
             target, payload, ..
+        }
+        | Op::Send {
+            target, payload, ..
         } => (
             format!("Act on {target} for a connected agent"),
             vec![
@@ -93,6 +98,24 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::OpenLanes => ("Open connect's door lane".to_owned(), Vec::new()),
+        Op::Handed { call, .. } => (
+            format!("Drop what a connected agent has read of call {call}"),
+            vec![field("call", Value::count(*call))],
+        ),
+        Op::Brought { brought } => (
+            format!(
+                "Hear what came of a connected agent's call to {}",
+                brought.call.program
+            ),
+            vec![
+                field("program", Value::Program(brought.call.program.clone())),
+                field("call", Value::count(brought.call.ticket)),
+            ],
+        ),
+        Op::Beside => (
+            "Tell connect whether its call was answered".to_owned(),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }

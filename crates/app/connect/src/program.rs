@@ -6,9 +6,10 @@ use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx};
 use abi::role::halo::Capability;
 use halo_contract::Class;
 
+use crate::calls::{brought, called, calls, handed, send};
 use crate::rules::{
     act, approve, connected, decline, disconnect, issue, live, reader, registered, renew, request,
-    revoke,
+    revoke, used,
 };
 use crate::state::{REQUESTS, TABLES};
 use crate::{LANE, Op, PROGRAM, Query, Reply, TokenView};
@@ -74,6 +75,8 @@ impl Program for Connect {
                 Ok(Reply::Token(live(ctx, &hash, &asker)?.map(TokenView::of)))
             }
             Query::Connected { by, page } => Ok(Reply::Connected(connected(ctx, by, page)?)),
+            Query::Called { token, call } => Ok(Reply::Called(called(ctx, token, call)?)),
+            Query::Calls { token, page } => Ok(Reply::Calls(calls(ctx, token, &page)?)),
         }
     }
 }
@@ -92,6 +95,7 @@ impl Awaiting for Connect {
                 access,
                 new_refresh,
             } => renew(&ctx, refresh, client, access, new_refresh),
+            #[allow(deprecated)]
             Op::Act {
                 token,
                 resource,
@@ -106,6 +110,19 @@ impl Awaiting for Connect {
                 key,
             } => reader(ctx, token, resource, key).await,
             Op::OpenLanes => open_lanes(&ctx),
+            Op::Send {
+                token,
+                resource,
+                target,
+                payload,
+                call,
+            } => {
+                let account = used(&ctx, &token, &resource)?.account;
+                send(ctx, (token, call), account, target, payload).await
+            }
+            Op::Handed { token, call } => handed(&ctx, token, call),
+            Op::Brought { brought: came } => brought(&ctx, came),
+            Op::Beside => Ok(()),
         }
     }
 }

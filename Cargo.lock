@@ -2184,6 +2184,7 @@ dependencies = [
  "approvals",
  "approvals-contract",
  "awaits",
+ "awaits-contract",
  "base64 0.22.1",
  "borsh",
  "connect-contract",
@@ -2192,6 +2193,7 @@ dependencies = [
  "identity",
  "identity-contract",
  "program",
+ "scheduler",
  "store",
 ]
 
@@ -2200,6 +2202,7 @@ name = "connect-contract"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "awaits-contract",
  "base64 0.22.1",
  "borsh",
  "program",
@@ -4965,11 +4968,13 @@ name = "halo-extension-connect-halo"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "awaits-contract",
  "borsh",
  "borsh-json",
  "connect",
  "design",
  "halo-contract",
+ "halo-extension-workspace-contract",
  "halo-http",
  "identity-contract",
  "program",

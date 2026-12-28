@@ -2,14 +2,15 @@
 //! ops landed as its node, randomness, keys, a client's metadata document.
 use abi::role::halo::http::{Head, Method, Response};
 use abi::role::halo::{
-    LAND, PLACEMENT, Placement, QUERY, QUERY_AS, QueryAs, QueryAsk, SECRETS, SecretAsk,
+    LAND, PLACEMENT, Placement, QUERY, QUERY_AS, QUERY_AT, QueryAs, QueryAsk, QueryAt, SECRETS,
+    SUBMIT, SecretAsk,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 use identity_contract::PageRequest;
 use program::kernel::error_from;
 use program::{Ctx, Error, unexpected_reply};
 
-fn decoded<T: BorshDeserialize>(bytes: &[u8]) -> Result<T, Error> {
+pub(crate) fn decoded<T: BorshDeserialize>(bytes: &[u8]) -> Result<T, Error> {
     abi::decode(bytes).map_err(error_from)
 }
 
@@ -55,15 +56,41 @@ pub(crate) async fn connect(ctx: &Ctx, query: &connect::Query) -> Result<connect
     read(ctx, &own(ctx), query).await
 }
 
+pub(crate) async fn connect_from(
+    ctx: &Ctx,
+    height: u64,
+    query: &connect::Query,
+) -> Result<connect::Reply, Error> {
+    let ask = QueryAt {
+        height,
+        program: own(ctx),
+        query: abi::encode(query),
+    };
+    decoded(&ctx.call_raw(QUERY_AT, abi::encode(&ask)).await?)
+}
+
 pub(crate) async fn land(ctx: &Ctx, op: &connect::Op) -> Result<Vec<u8>, Error> {
     let asked = (own(ctx), abi::encode(op));
     ctx.call_raw(LAND, abi::encode(&asked)).await
+}
+
+pub(crate) async fn submit(ctx: &Ctx, op: &connect::Op) -> Result<(), Error> {
+    let asked = (own(ctx), abi::encode(op));
+    ctx.call_raw(SUBMIT, abi::encode(&asked)).await.map(drop)
 }
 
 pub(crate) async fn random(ctx: &Ctx) -> Result<String, Error> {
     let ask = SecretAsk::Random { len: 32 };
     let bytes: Vec<u8> = decoded(&ctx.call_raw(SECRETS, abi::encode(&ask)).await?)?;
     Ok(abi::hex(&bytes))
+}
+
+pub(crate) async fn number_any_json_reader_holds(ctx: &Ctx) -> Result<u64, Error> {
+    let ask = SecretAsk::Random { len: 4 };
+    let bytes: Vec<u8> = decoded(&ctx.call_raw(SECRETS, abi::encode(&ask)).await?)?;
+    Ok(bytes
+        .iter()
+        .fold(0, |number, byte| number << 8 | u64::from(*byte)))
 }
 
 pub(crate) async fn page_secret(ctx: &Ctx) -> Result<Vec<u8>, Error> {

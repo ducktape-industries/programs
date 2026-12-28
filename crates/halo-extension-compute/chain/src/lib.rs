@@ -1200,11 +1200,15 @@ async fn keep(
     outputs::hold(ctx, &run.keep, held_by_its_folder)?;
     checks::report(ctx, &row.requester, &run, &ended, &kept.outputs)?;
     SAID_ENDED.put(ctx, &id, &(ended.outcome, ended.line.clone()));
+    let answer = match told_nothing(&row.delivery) {
+        true => told_whole(&ended),
+        false => stream::end(),
+    };
     let data = Told::Ended(ended).event();
     let at = events.max(halo_queue::stream_next(ctx, id)?);
     let said = Event { id, seq: at, data };
     halo_queue::events_saying(ctx, vec![said], expire, last_word).await?;
-    let end = End::Complete(stream::end());
+    let end = End::Complete(answer);
     halo_queue::end_saying(ctx, id, at + 1, end, last_word).await
 }
 
@@ -1226,7 +1230,7 @@ fn refused(ctx: &ExecCtx, event: &Event) -> Result<(), Error> {
     checks::report(ctx, &asked.program, &asked.run, &ended, &[])
 }
 
-fn last_word(ctx: &ExecCtx, id: u64, answer: &Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
+fn last_word(ctx: &ExecCtx, id: u64, answer: &mut Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
     let untold = wrong_state("its node said nothing of how it ended");
     let why = answer.as_ref().err().unwrap_or(&untold);
     let asked = asked_by(ctx, id);
@@ -1237,7 +1241,7 @@ fn last_word(ctx: &ExecCtx, id: u64, answer: &Result<Vec<u8>, Error>) -> Option<
     closes(ctx, asked, ended, answer)
 }
 
-fn cancelled_word(ctx: &ExecCtx, id: u64, answer: &Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
+fn cancelled_word(ctx: &ExecCtx, id: u64, answer: &mut Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
     let asked = asked_by(ctx, id);
     if let Some(asked) = &asked {
         checks::let_go(ctx, id, asked.run.account).ok()?;
@@ -1255,15 +1259,25 @@ fn closes(
     ctx: &ExecCtx,
     asked: Option<Asking>,
     ended: Ended,
-    answer: &Result<Vec<u8>, Error>,
+    answer: &mut Result<Vec<u8>, Error>,
 ) -> Option<Vec<u8>> {
     let id = ended.run;
+    let untold = asked.as_ref().is_some_and(|asked| asked.untold);
     let account = asked.map(|asked| asked.run.account);
     let said = SAID_ENDED.get(ctx, &id).ok()?;
     SAID_ENDED.remove(ctx, &id);
     let (outcome, line) = said
         .filter(|_| answer.is_ok())
         .unwrap_or_else(|| (ended.outcome, ended.line.clone()));
+    let says_nothing = *answer == Ok(stream::end());
+    if untold & says_nothing {
+        let line = line.clone();
+        *answer = Ok(told_whole(&Ended {
+            outcome,
+            line,
+            ..ended.clone()
+        }));
+    }
     announce_end(ctx, id, account, outcome, line);
     answer.is_err().then(|| Told::Ended(ended).event())
 }
@@ -1273,15 +1287,33 @@ struct Asking {
     program: ProgramId,
     run: Run,
     node: Option<Vec<u8>>,
+    untold: bool,
+}
+
+fn told_nothing(delivery: &Delivery) -> bool {
+    matches!(delivery, Delivery::Events { deliver } if deliver.is_empty())
+}
+
+fn told_whole(ended: &Ended) -> Vec<u8> {
+    abi::encode(&Response {
+        status: 200,
+        headers: vec![("content-type".to_owned(), "application/json".to_owned())],
+        body: serde_json::to_vec(ended).unwrap_or_default(),
+    })
 }
 
 fn asked_by(ctx: &QueryCtx, id: u64) -> Option<Asking> {
-    let (program, ask, node) = match state(ctx, id).ok()?? {
-        State::Queued(queued) => (queued.requester, queued.ask, None),
-        State::Handed { call, .. } => (call.requester, call.ask, Some(call.node)),
+    let (program, ask, delivery, node) = match state(ctx, id).ok()?? {
+        State::Queued(queued) => (queued.requester, queued.ask, queued.delivery, None),
+        State::Handed { call, .. } => (call.requester, call.ask, call.delivery, Some(call.node)),
     };
     let run = run_of(&ask).ok()?;
-    Some(Asking { program, run, node })
+    Some(Asking {
+        program,
+        run,
+        node,
+        untold: told_nothing(&delivery),
+    })
 }
 
 fn node_of(asked: &Option<Asking>) -> Option<&[u8]> {

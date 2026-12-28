@@ -1486,7 +1486,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     let (node, response) =
                         workspace_answered(output).map_err(|error| labelled(&label, error))?;
                     if let Some(path) = keep {
-                        let body = match picture_answered(&response) {
+                        let body = match workspace::is_picture(&response) {
                             true => Body::named(ctx, &walk, response),
                             false => Body::whole(ctx, &walk, response),
                         };
@@ -1545,7 +1545,7 @@ fn answered(output: &[u8]) -> Result<http::Response, Error> {
     })
 }
 
-pub(super) fn workspace_answered(output: &[u8]) -> Result<(Vec<u8>, http::Response), Error> {
+fn workspace_answered(output: &[u8]) -> Result<(Vec<u8>, http::Response), Error> {
     let workspace::Answered { node, output } = abi::decode(output).map_err(|fault| {
         let why = format!(
             "the answer is no node and its HTTP response: {}",
@@ -1563,14 +1563,6 @@ fn media(response: &http::Response) -> String {
         .to_ascii_lowercase()
 }
 
-pub(super) fn screenshot_answered(response: &http::Response) -> bool {
-    (200..300).contains(&response.status) && media(response) == workspace::SCREENSHOT
-}
-
-pub(super) fn picture_answered(response: &http::Response) -> bool {
-    (200..300).contains(&response.status) && media(response) == workspace::PICTURE
-}
-
 fn picture(response: &http::Response) -> Result<workspace::Picture, Error> {
     serde_json::from_slice(&response.body).map_err(|fault| {
         let why = format!("the answer names no picture: {fault}");
@@ -1585,10 +1577,10 @@ fn answered_by_a_machine(
     node: Vec<u8>,
     response: http::Response,
 ) -> Result<Served, Error> {
-    if screenshot_answered(&response) {
+    if workspace::is_screenshot(&response) {
         return screenshot(&response, node);
     }
-    if picture_answered(&response) {
+    if workspace::is_picture(&response) {
         return picture(&response).map(Served::Picture);
     }
     served(about, response)

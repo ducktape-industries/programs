@@ -250,7 +250,9 @@ made and for any other path.
 ## Who may call each op
 
 - `run`: a program's call, never a key's own frame: compute delivers the run's events to its
-  caller and answers the call when the run ends, so a signed `run` is refused `wrong_state`. The
+  caller and answers the call when the run ends, so a signed `run` is refused `wrong_state`. A caller
+  that gives an empty `deliver` hears no event, and the answer says how the run ended: an HTTP
+  response whose JSON body is what `ended` would have told. The
   run is the account the calling program acts for, or the program's own account. An account
   runs through a program that calls compute for it: harness runs an agent's tool step that names
   `compute` (harness's guide, "### Running on a compute machine").

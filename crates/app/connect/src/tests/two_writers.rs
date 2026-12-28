@@ -30,7 +30,7 @@ fn a_decline_after_an_approval_says_it_is_connected() {
     let named = late.message.contains(&format!("agent account {agent}"));
     assert!(named, "{}", late.message);
     issue(&chain, issuing(id, 1, 2, 3)).unwrap();
-    assert_eq!(act(&chain, &NODE, 2).unwrap(), b"probed");
+    assert_eq!(send(&chain, &NODE, 2).unwrap(), b"probed");
 }
 
 #[test]

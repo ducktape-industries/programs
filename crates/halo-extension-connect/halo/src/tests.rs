@@ -1,6 +1,6 @@
 //! The door's own decisions: forms and links read and written, the address a
-//! request names, the account a name means, the confirm code, and an answer framed as halo's door
-//! reads it.
+//! request names, the account a name means, the confirm code, an answer framed as halo's door reads
+//! it, and what a product hears of the ops it sends (`answers`).
 use abi::role::halo::http::Opened;
 use abi::role::halo::{
     Arrived, Class, Event, HTTP_NEXT, HTTP_OPEN, HttpAnswer, HttpAsked, LAND, LANE as STREAM, Lane,
@@ -18,6 +18,8 @@ use crate::oauth::{
 use crate::pages::{Naming, Waiting, language, naming, stopped, waiting};
 use crate::wire::{Answer, Asked, decoded, encoded, escaped};
 use halo_http::framed;
+
+mod answers;
 
 #[test]
 fn a_form_reads_back_what_was_encoded() {

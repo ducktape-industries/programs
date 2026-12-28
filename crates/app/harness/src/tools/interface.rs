@@ -538,34 +538,11 @@ pub(crate) fn reading(program: &str, interface: Interface, payload: &[u8]) -> Re
     })
 }
 
-// A tool call on a computer answers its node beside the HTTP response of the machine there, as
-// bytes. It reads as a tool file's step reads it, so one call of a computer needs no file.
 pub(crate) fn machine_said(program: &str, payload: &[u8], output: &[u8]) -> Option<Value> {
-    use ::workspace::{Op, PROGRAM};
-    if program != PROGRAM {
-        return None;
+    match program {
+        ::workspace::PROGRAM => ::workspace::said(payload, output),
+        _ => None,
     }
-    let op = abi::decode::<Op>(payload).ok()?;
-    if !matches!(op, Op::RouteTo { .. } | Op::RouteAsking { .. }) {
-        return None;
-    }
-    let (node, response) = super::file::workspace_answered(output).ok()?;
-    let mut said = json!({ "ok": true, "node": abi::hex(&node), "status": response.status });
-    if super::file::screenshot_answered(&response) {
-        said["unread"] = json!(
-            "a screenshot, which only a tool file's step shows: harness's guide says how, under ### Calling a workspace"
-        );
-        return Some(said);
-    }
-    if super::file::picture_answered(&response) {
-        said["unread"] = json!(
-            "a picture, which only a tool file's step shows: harness's guide says how, under ### Calling a workspace"
-        );
-        return Some(said);
-    }
-    said["body"] = serde_json::from_slice(&response.body)
-        .unwrap_or_else(|_| json!(String::from_utf8_lossy(&response.body)));
-    Some(said)
 }
 
 pub(crate) fn answered(ctx: &QueryCtx, program: &str, payload: &[u8], output: &[u8]) -> Value {

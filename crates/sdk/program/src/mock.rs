@@ -366,7 +366,15 @@ impl MockHost {
         event: &impl borsh::BorshSerialize,
         mut answer: impl FnMut(&Called) -> Answer,
     ) -> (Result<(), Error>, Vec<Called>) {
-        let env = MockHost::env(A::NAME);
+        self.run_placed_as_time_goes::<A>(event, |call, _| answer(call))
+    }
+
+    pub fn run_placed_as_time_goes<A: Awaiting>(
+        &self,
+        event: &impl borsh::BorshSerialize,
+        mut answer: impl FnMut(&Called, &mut Env) -> Answer,
+    ) -> (Result<(), Error>, Vec<Called>) {
+        let mut env = MockHost::env(A::NAME);
         let mut step = start::<A>(self.exec(env.clone()), &abi::encode(event));
         let mut calls = Vec::new();
         let mut answered = 0;
@@ -378,7 +386,8 @@ impl MockHost {
             };
             let call: &Called = &calls[answered];
             answered += 1;
-            step = resume(parked, env.clone(), call.ticket, answer(call));
+            let answered = answer(call, &mut env);
+            step = resume(parked, env.clone(), call.ticket, answered);
         }
     }
 

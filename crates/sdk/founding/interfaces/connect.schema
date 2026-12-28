@@ -105,6 +105,146 @@
       }
     ],
     [
+      "AwaitedCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "ticket",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallBrought",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "AwaitedCall"
+              ],
+              [
+                "came",
+                "CallCame"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallCame",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Answer",
+              "CallCame__Answer"
+            ],
+            [
+              1,
+              "End",
+              "CallCame__End"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "CallCame__Answer",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Result<Vec<u8>, Refusal>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallCame__End",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "WorkEnd"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallGlance",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "about",
+                "Option<String>"
+              ],
+              [
+                "over",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "stands",
+                "Stands"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Client",
       {
         "enum": {
@@ -298,6 +438,26 @@
               10,
               "Decline",
               "Op__Decline"
+            ],
+            [
+              11,
+              "Send",
+              "Op__Send"
+            ],
+            [
+              12,
+              "Handed",
+              "Op__Handed"
+            ],
+            [
+              13,
+              "Brought",
+              "Op__Brought"
+            ],
+            [
+              14,
+              "Beside",
+              "Op__Beside"
             ]
           ]
         }
@@ -346,6 +506,29 @@
       }
     ],
     [
+      "Op__Beside",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__Brought",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "brought",
+                "CallBrought"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Decline",
       {
         "struct": {
@@ -368,6 +551,25 @@
             "named_fields": [
               [
                 "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Handed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "token",
+                "Vec<u8>"
+              ],
+              [
+                "call",
                 "u64"
               ]
             ]
@@ -473,6 +675,63 @@
       }
     ],
     [
+      "Op__Send",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "token",
+                "Vec<u8>"
+              ],
+              [
+                "resource",
+                "String"
+              ],
+              [
+                "target",
+                "String"
+              ],
+              [
+                "payload",
+                "Vec<u8>"
+              ],
+              [
+                "call",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<CallGlance>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<CallRow>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Connection>",
       {
         "sequence": {
@@ -513,6 +772,26 @@
               1,
               "Some",
               "ClientRow"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<CallRow>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<CallRow>"
             ]
           ]
         }
@@ -599,6 +878,26 @@
       }
     ],
     [
+      "Option<WorkEnd>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "WorkEnd"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<u64>",
       {
         "enum": {
@@ -631,6 +930,25 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<CallGlance>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<CallGlance>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -700,8 +1018,56 @@
               3,
               "Connected",
               "Query__Connected"
+            ],
+            [
+              4,
+              "Called",
+              "Query__Called"
+            ],
+            [
+              5,
+              "Calls",
+              "Query__Calls"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Called",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "token",
+                "Vec<u8>"
+              ],
+              [
+                "call",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Calls",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "token",
+                "Vec<u8>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -770,6 +1136,25 @@
       }
     ],
     [
+      "Refusal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "sentence",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -794,8 +1179,42 @@
               3,
               "Connected",
               "Reply__Connected"
+            ],
+            [
+              4,
+              "Called",
+              "Reply__Called"
+            ],
+            [
+              5,
+              "Calls",
+              "Reply__Calls"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Called",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<CallRow>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Calls",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<CallGlance>>"
+            ]
+          }
         }
       }
     ],
@@ -971,6 +1390,26 @@
       }
     ],
     [
+      "Result<Vec<u8>, Refusal>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "Vec<u8>"
+            ],
+            [
+              0,
+              "Err",
+              "Refusal"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Returns<Op>",
       {
         "struct": {
@@ -983,6 +1422,77 @@
               [
                 "Approve",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stands",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Open",
+              "Stands__Open"
+            ],
+            [
+              1,
+              "GoesOn",
+              "Stands__GoesOn"
+            ],
+            [
+              2,
+              "Over",
+              "Stands__Over"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Stands__GoesOn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "output",
+                "Vec<u8>"
+              ],
+              [
+                "about",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stands__Open",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stands__Over",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "answer",
+                "Result<Vec<u8>, Refusal>"
+              ],
+              [
+                "end",
+                "Option<WorkEnd>"
               ]
             ]
           }
@@ -1076,6 +1586,14 @@
                 "()"
               ],
               [
+                "s/",
+                "CallRow"
+              ],
+              [
+                "o/",
+                "u64"
+              ],
+              [
                 "a/",
                 "u64"
               ],
@@ -1155,6 +1673,19 @@
       }
     ],
     [
+      "Vec<Open<CallGlance>>",
+      {
+        "sequence": {
+          "elements": "Open<CallGlance>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<Connection>>",
       {
         "sequence": {
@@ -1203,6 +1734,82 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "WorkEnd",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "went",
+                "WorkWent"
+              ],
+              [
+                "said",
+                "String"
+              ],
+              [
+                "link",
+                "Option<String>"
+              ],
+              [
+                "data",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WorkWent",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Done",
+              "WorkWent__Done"
+            ],
+            [
+              1,
+              "Failed",
+              "WorkWent__Failed"
+            ],
+            [
+              2,
+              "Withdrawn",
+              "WorkWent__Withdrawn"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "WorkWent__Done",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WorkWent__Failed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WorkWent__Withdrawn",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

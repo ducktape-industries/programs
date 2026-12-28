@@ -1,6 +1,6 @@
-//! One HTTP exchange on the stream of a placed program's lane: the request's body read to its end, and
-//! the answer framed as halo's door reads it (a u32 little-endian length, the borsh HttpAnswer, then
-//! the body).
+//! One HTTP exchange on the stream of a placed program's lane: the body asked, read to its end, and the
+//! answer framed as halo's door reads it (a u32 little-endian length, the borsh HttpAnswer, the body).
+//! halo drops the run as the exchange ends, so what a run still does once it wrote comes before `finish`.
 use abi::role::halo::{HttpAnswer, LANE, LaneAsk, StreamId};
 use program::{Ctx, Error};
 use serde_json::Value;
@@ -98,10 +98,18 @@ pub async fn body(ctx: &Ctx, stream: StreamId) -> Result<Vec<u8>, Error> {
     }
 }
 
-pub async fn answer(ctx: &Ctx, stream: StreamId, answer: Answer) -> Result<(), Error> {
+pub async fn write(ctx: &Ctx, stream: StreamId, answer: Answer) -> Result<(), Error> {
     let bytes = framed(answer);
-    lane(ctx, &LaneAsk::Write { stream, bytes }).await?;
+    lane(ctx, &LaneAsk::Write { stream, bytes }).await.map(drop)
+}
+
+pub async fn finish(ctx: &Ctx, stream: StreamId) -> Result<(), Error> {
     lane(ctx, &LaneAsk::Finish { stream }).await.map(drop)
+}
+
+pub async fn answer(ctx: &Ctx, stream: StreamId, answer: Answer) -> Result<(), Error> {
+    write(ctx, stream, answer).await?;
+    finish(ctx, stream).await
 }
 
 #[test]

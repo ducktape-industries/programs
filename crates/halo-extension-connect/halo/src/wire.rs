@@ -2,7 +2,7 @@
 //! forms and links in it, read and written.
 use abi::role::halo::HttpAsked;
 use halo_http::percent_decoded;
-pub(crate) use halo_http::{Answer, answer, body};
+pub(crate) use halo_http::{Answer, body, finish, write};
 
 pub(crate) struct Asked {
     pub(crate) method: String,

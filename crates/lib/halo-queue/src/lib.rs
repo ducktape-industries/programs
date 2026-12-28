@@ -42,9 +42,10 @@ const NAMED: &str = "named";
 
 pub use egress_contract::{Delivery, Event};
 
-pub type LastWord = fn(&ExecCtx, u64, &Result<Vec<u8>, Error>) -> Option<Vec<u8>>;
+/// What is told as a call closes, beside its answer, which this may still put in the program's words.
+pub type LastWord = fn(&ExecCtx, u64, &mut Result<Vec<u8>, Error>) -> Option<Vec<u8>>;
 
-fn no_last_word(_: &ExecCtx, _: u64, _: &Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
+fn no_last_word(_: &ExecCtx, _: u64, _: &mut Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
     None
 }
 
@@ -941,9 +942,9 @@ fn unqueue(
     refused: Error,
     last_word: LastWord,
 ) -> Result<(), Error> {
-    let answer = Err(refused);
+    let mut answer = Err(refused);
     let queued = &waiting.queued;
-    if let Some(data) = last_word(ctx, id, &answer) {
+    if let Some(data) = last_word(ctx, id, &mut answer) {
         let (requester, delivery) = (&queued.requester, &queued.delivery);
         tell(ctx, id, requester, delivery, data, Reply::Wanted)?;
     }
@@ -1800,12 +1801,12 @@ fn tell(
 fn close(
     ctx: &ExecCtx,
     opened: Open,
-    answer: Result<Vec<u8>, Error>,
+    mut answer: Result<Vec<u8>, Error>,
     last_word: LastWord,
 ) -> Result<(), Error> {
     let call = opened.call();
     let id = call.id;
-    if let Some(data) = last_word(ctx, id, &answer) {
+    if let Some(data) = last_word(ctx, id, &mut answer) {
         let (requester, delivery) = (&call.requester, &call.delivery);
         tell(ctx, id, requester, delivery, data, Reply::Wanted)?;
     }

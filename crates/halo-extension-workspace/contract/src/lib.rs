@@ -11,8 +11,10 @@ pub use halo_queue::{Answer, Delivery, End, Event, Row, stream};
 pub use store::{PageRequest, PageResponse};
 
 mod examples;
+mod said;
 mod told;
 
+pub use said::{is_picture, is_screenshot, said};
 pub use told::{Begun, Edited, Fault, Long, Note, Picture, Ran, Refused, Stopped, Told, Written};
 
 pub const PROGRAM: &str = "ducktape-industries/workspace";

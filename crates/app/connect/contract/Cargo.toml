@@ -6,6 +6,8 @@ license.workspace = true
 
 [dependencies]
 abi = { workspace = true }
+# what a call it sent on came to
+awaits-contract = { path = "../../../system/awaits/contract" }
 # the registration a product's client id carries
 base64 = { workspace = true }
 borsh = { workspace = true }

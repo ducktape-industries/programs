@@ -1658,6 +1658,84 @@ fn a_run_its_node_refused_or_kept_says_no_second_end() {
     answered.unwrap();
 }
 
+fn run_told_nothing(chain: &MockChain, agent: AccountNumber) {
+    let op = Op::Run {
+        body: br#"{"command":["true"]}"#.to_vec(),
+        want: Want { labels: Vec::new() },
+        every: 0,
+        keep: "/shared/x".into(),
+        deliver: Vec::new(),
+        wait: None,
+        unclaimed: None,
+    };
+    ask(chain, agent, op);
+}
+
+fn told_by_its_answer(chain: &MockChain) -> Value {
+    let (answers, heard) = caller(chain);
+    assert!(heard.is_empty(), "{heard:?}");
+    let [answered] = answers.try_into().unwrap();
+    let response: Response = abi::decode(&answered.unwrap()).unwrap();
+    assert_eq!(response.status, 200);
+    serde_json::from_slice(&response.body).unwrap()
+}
+
+#[test]
+fn a_run_whose_asker_is_told_nothing_on_the_way_answers_how_it_ended() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    run_told_nothing(&chain, agent);
+    chain.at(2, 0);
+    from_the_node(&chain, &Op::Events(vec![beat(1, 0)])).unwrap();
+    let kept = Op::KeptFiles {
+        id: 1,
+        events: 1,
+        kept: KeptFiles {
+            outcome: Outcome::Failed,
+            exit_code: Some(101),
+            line: "exit code 101".into(),
+            tail: "error: could not compile `shop`".into(),
+            files: Vec::new(),
+            outputs: Vec::new(),
+        },
+    };
+    from_the_node(&chain, &kept).unwrap();
+    let said = told_by_its_answer(&chain);
+    assert_eq!(
+        (&said["run"], &said["outcome"]),
+        (&json!(1), &json!("failed"))
+    );
+    assert_eq!(said["exit_code"], 101);
+    assert_eq!(said["tail"], "error: could not compile `shop`");
+}
+
+#[test]
+fn a_run_its_node_refused_answers_why_to_an_asker_told_nothing_whichever_comes_first() {
+    let said = json!({ "run": 1, "error": "no such toolchain" }).to_string();
+    let refused = Op::Events(vec![Event {
+        id: 1,
+        seq: 0,
+        data: stream::event("refused", &said),
+    }]);
+    let end = Op::End {
+        id: 1,
+        events: 1,
+        end: End::Complete(stream::end()),
+    };
+    for [first, then] in [[&refused, &end], [&end, &refused]] {
+        let World { chain, agent } = world();
+        offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+        run_told_nothing(&chain, agent);
+        chain.at(2, 0);
+        from_the_node(&chain, first).unwrap();
+        from_the_node(&chain, then).unwrap();
+        let said = told_by_its_answer(&chain);
+        assert_eq!(said["outcome"], "errored");
+        let line = said["line"].as_str().unwrap();
+        assert!(line.contains("no such toolchain"), "{line}");
+    }
+}
+
 #[test]
 fn a_run_queued_past_its_unclaimed_wait_expires_and_a_handed_one_waits_for_its_node() {
     let World { chain, agent } = world();

@@ -1,6 +1,6 @@
 //! MCP over HTTP for a connected agent account: one JSON-RPC message a POST, answered as JSON
-//! (Streamable HTTP without a stream), with borsh-json's network tools; reads run at this node's
-//! head, and every op goes to connect's Act, which acts as the account the bearer token connects.
+//! (Streamable HTTP without a stream), with borsh-json's network tools. Reads run at this node's head;
+//! every op is connect's Send, whose later answer is waited for in `calls.rs`.
 use borsh_json::discover::{self, Ask, Refusal, Side};
 use borsh_json::tools::Described;
 use borsh_json::{Interface, spoken};
@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use crate::calls::{self, Told};
 use crate::hosted::{self, said};
 use crate::oauth::hashed;
 use crate::wire::{Answer, Asked};
@@ -23,10 +24,11 @@ const INVALID_PARAMS: i64 = -32602;
 const REVISIONS: [&str; 3] = ["2024-11-05", "2025-03-26", "2025-06-18"];
 const LATEST: &str = "2025-06-18";
 
-struct Session {
-    token: Vec<u8>,
+pub(crate) struct Session {
+    pub(crate) token: Vec<u8>,
     resource: String,
     account: u64,
+    pub(crate) began: u64,
 }
 
 async fn session(ctx: &Ctx, door: &Asked, resource: String) -> Option<Session> {
@@ -42,6 +44,7 @@ async fn session(ctx: &Ctx, door: &Asked, resource: String) -> Option<Session> {
         token,
         resource,
         account: view.account,
+        began: ctx.env().time,
     })
 }
 
@@ -57,44 +60,52 @@ fn error(id: Value, code: i64, why: String) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": why } })
 }
 
-pub(crate) async fn answered(ctx: &Ctx, door: &Asked) -> Answer {
+/// The answer, and the op that tells connect it was written, where nothing more of the call comes.
+pub(crate) type Served = (Answer, Option<Op>);
+
+pub(crate) async fn answered(ctx: &Ctx, door: &Asked) -> Served {
     let resource = format!("{}/mcp", door.base());
     let Some(session) = session(ctx, door, resource).await else {
-        return unauthorized(door);
+        return (unauthorized(door), None);
     };
     let message: Value = match serde_json::from_slice(&door.body) {
         Ok(message) => message,
         Err(fault) => {
             let why = format!("the message is no JSON: {fault}");
-            return Answer::json(400, &error(Value::Null, PARSE_ERROR, why));
+            let answer = Answer::json(400, &error(Value::Null, PARSE_ERROR, why));
+            return (answer, None);
         }
     };
     let Some(id) = message.get("id").cloned() else {
-        return Answer::empty(202);
+        return (Answer::empty(202), None);
     };
     let Some(method) = message.get("method").and_then(Value::as_str) else {
         let a_response = message.get("result").is_some() || message.get("error").is_some();
-        return match a_response {
+        let answer = match a_response {
             true => Answer::empty(202),
             false => {
                 let why = "a request names its method".to_owned();
                 Answer::json(400, &error(id, INVALID_REQUEST, why))
             }
         };
+        return (answer, None);
     };
     let params = message.get("params").cloned().unwrap_or(Value::Null);
     let answered = match method {
-        "initialize" => Ok(initialize(&session, &params)),
-        "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": tools() })),
+        "initialize" => Ok((initialize(&session, &params), None)),
+        "ping" => Ok((json!({}), None)),
+        "tools/list" => Ok((json!({ "tools": tools() }), None)),
         "tools/call" => call(ctx, &session, params).await,
         other => Err((METHOD_NOT_FOUND, format!("there is no method {other}"))),
     };
-    let reply = match answered {
-        Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
-        Err((code, why)) => error(id, code, why),
+    let (reply, handed) = match answered {
+        Ok((result, handed)) => {
+            let reply = json!({ "jsonrpc": "2.0", "id": id, "result": result });
+            (reply, handed)
+        }
+        Err((code, why)) => (error(id, code, why), None),
     };
-    Answer::json(200, &reply)
+    (Answer::json(200, &reply), handed)
 }
 
 fn initialize(session: &Session, params: &Value) -> Value {
@@ -118,18 +129,23 @@ fn tools() -> Vec<Value> {
     [
         (
             discover::SCHEMA,
-            discover::SCHEMA_DESCRIPTION,
+            discover::SCHEMA_DESCRIPTION.to_owned(),
             discover::schema_input(),
         ),
         (
             discover::QUERY,
-            discover::QUERY_DESCRIPTION,
+            discover::QUERY_DESCRIPTION.to_owned(),
             discover::query_input(),
         ),
         (
             discover::CALL,
-            discover::CALL_DESCRIPTION,
+            calls::call_description(),
             discover::call_input(),
+        ),
+        (
+            calls::ANSWER,
+            calls::ANSWER_DESCRIPTION.to_owned(),
+            calls::answer_input(),
         ),
     ]
     .into_iter()
@@ -150,32 +166,43 @@ struct Called {
     arguments: Value,
 }
 
-async fn call(ctx: &Ctx, session: &Session, params: Value) -> Result<Value, (i64, String)> {
+async fn call(
+    ctx: &Ctx,
+    session: &Session,
+    params: Value,
+) -> Result<(Value, Option<Op>), (i64, String)> {
     let called: Called = serde_json::from_value(params).map_err(|fault| {
         let why = format!("tools/call takes a tool's name and its arguments: {fault}");
         (INVALID_PARAMS, why)
     })?;
-    let ran = match called.name.as_str() {
-        discover::SCHEMA => schema(ctx, called.arguments).await,
-        discover::QUERY => query(ctx, session, called.arguments).await,
-        discover::CALL => send(ctx, session, called.arguments).await,
+    let told = match called.name.as_str() {
+        discover::SCHEMA => Told::now(schema(ctx, called.arguments).await),
+        discover::QUERY => Told::now(query(ctx, session, called.arguments).await),
+        discover::CALL => Told::from(send(ctx, session, called.arguments).await),
+        calls::ANSWER => Told::from(calls::asked(ctx, session, called.arguments).await),
         other => {
             let why = format!(
-                "there is no tool {other}; the tools are {}, {} and {}",
+                "there is no tool {other}; the tools are {}, {}, {} and {}",
                 discover::SCHEMA,
                 discover::QUERY,
-                discover::CALL
+                discover::CALL,
+                calls::ANSWER
             );
             return Err((INVALID_PARAMS, why));
         }
     };
-    Ok(match ran {
+    let handed = told.over.map(|call| Op::Handed {
+        token: session.token.clone(),
+        call,
+    });
+    let result = match told.said {
         Ok(value) => json!({ "content": [{ "type": "text", "text": value.to_string() }] }),
         Err(why) => json!({ "content": [{ "type": "text", "text": why }], "isError": true }),
-    })
+    };
+    Ok((result, handed))
 }
 
-fn args<T: DeserializeOwned>(tool: &str, arguments: Value) -> Result<T, String> {
+pub(crate) fn args<T: DeserializeOwned>(tool: &str, arguments: Value) -> Result<T, String> {
     serde_json::from_value(arguments)
         .map_err(|fault| format!("{tool}'s arguments do not read: {fault}"))
 }
@@ -216,6 +243,10 @@ async fn programs(
 ) -> Result<programs_contract::Reply, String> {
     let programs = (ctx.env().role(abi::role::PROGRAMS).cloned()).map_err(said)?;
     hosted::read(ctx, &programs, asked).await.map_err(said)
+}
+
+pub(crate) async fn interface(ctx: &Ctx, program: &str) -> Result<Interface, String> {
+    one(ctx, program).await?.interface
 }
 
 async fn one(ctx: &Ctx, program: &str) -> Result<Code, String> {
@@ -329,7 +360,7 @@ struct QueryArgs {
 
 async fn query(ctx: &Ctx, session: &Session, arguments: Value) -> Result<Value, String> {
     let asked: QueryArgs = args(discover::QUERY, arguments)?;
-    let interface = one(ctx, &asked.program).await?.interface?;
+    let interface = interface(ctx, &asked.program).await?;
     let request = interface
         .encode_query(&spoken(&asked.query))
         .map_err(|fault| fault.to_string())?;
@@ -352,9 +383,7 @@ async fn reader(ctx: &Ctx, session: &Session) -> Result<String, String> {
         resource: session.resource.clone(),
         key,
     };
-    hosted::land(ctx, &made)
-        .await
-        .map_err(|error| format!("rejected {}: {}", error.code, error.message))?;
+    hosted::land(ctx, &made).await.map_err(calls::rejected)?;
     Ok(name)
 }
 
@@ -364,20 +393,29 @@ struct CallArgs {
     op: Value,
 }
 
-async fn send(ctx: &Ctx, session: &Session, arguments: Value) -> Result<Value, String> {
+async fn send(ctx: &Ctx, session: &Session, arguments: Value) -> Result<Told, String> {
     let asked: CallArgs = args(discover::CALL, arguments)?;
-    let interface = one(ctx, &asked.program).await?.interface?;
+    let interface = interface(ctx, &asked.program).await?;
     let payload = interface
         .encode_op(&spoken(&asked.op))
         .map_err(|fault| fault.to_string())?;
-    let act = Op::Act {
+    let call = hosted::number_any_json_reader_holds(ctx)
+        .await
+        .map_err(said)?;
+    let op = Op::Send {
         token: session.token.clone(),
         resource: session.resource.clone(),
         target: asked.program.clone(),
         payload: payload.clone(),
+        call,
     };
-    let output = hosted::land(ctx, &act)
-        .await
-        .map_err(|error| format!("rejected {}: {}", error.code, error.message))?;
-    Ok(interface.returned(&asked.program, &payload, &output))
+    let output = hosted::land(ctx, &op).await.map_err(calls::rejected)?;
+    let landed_at = ctx.env().height;
+    match calls::kept(ctx, session, call, landed_at).await? {
+        Some(_) => calls::first_answer(ctx, session, call).await,
+        None => {
+            let answer = calls::returned(&interface, &asked.program, &payload, &output);
+            Ok(Told::now(Ok(answer)))
+        }
+    }
 }

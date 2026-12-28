@@ -1,9 +1,10 @@
-//! connect's door: a node that places connect answers each plain HTTP request on lane
-//! ducktape-industries/connect/mcp, OAuth (`oauth.rs`, its two pages in `pages.rs`) and MCP
-//! (`mcp.rs`), on the request's own stream (`wire.rs`), signing only connect's ops.
+//! connect's door: a node that places connect answers each plain HTTP request on connect's lane, OAuth
+//! (`oauth.rs`, its two pages in `pages.rs`) and MCP (`mcp.rs`, what an op answers later in
+//! `calls.rs`), on the request's own stream (`wire.rs`), signing only connect's ops.
 #[macro_use(say)]
 extern crate design as _;
 
+mod calls;
 mod hosted;
 mod mcp;
 mod oauth;
@@ -54,8 +55,14 @@ impl Awaiting for Door {
             } if lane == LANE => {
                 let body = wire::body(&ctx, stream).await?;
                 let door = Asked::of(&asked, body);
-                let answer = served(&ctx, &door).await;
-                wire::answer(&ctx, stream, answer).await
+                let (answer, handed) = served(&ctx, &door).await;
+                wire::write(&ctx, stream, answer).await?;
+                let kept_no_more = match handed {
+                    Some(op) => hosted::submit(&ctx, &op).await,
+                    None => Ok(()),
+                };
+                wire::finish(&ctx, stream).await?;
+                kept_no_more
             }
             Event::Head { .. }
             | Event::Unfinished { .. }
@@ -68,7 +75,7 @@ impl Awaiting for Door {
     }
 }
 
-async fn served(ctx: &Ctx, door: &Asked) -> Answer {
+async fn served(ctx: &Ctx, door: &Asked) -> mcp::Served {
     let served = match (door.method.as_str(), door.path.as_str()) {
         ("GET", RESOURCE | RESOURCE_OF_MCP) => Ok(oauth::resource(door)),
         ("GET", SERVER | OPENID) => Ok(oauth::server(door)),
@@ -80,12 +87,12 @@ async fn served(ctx: &Ctx, door: &Asked) -> Answer {
         ("GET", "/authorize/standing") => oauth::told(ctx, door).await,
         ("POST", "/token") => oauth::token(ctx, door).await,
         ("POST", "/revoke") => oauth::revoke(ctx, door).await,
-        ("POST", "/mcp") => Ok(mcp::answered(ctx, door).await),
+        ("POST", "/mcp") => return mcp::answered(ctx, door).await,
         (_, "/mcp") => Ok(Answer::empty(405).with("allow", "POST")),
         _ => Ok(Answer::json(404, &json!({ "error": "not_found" }))),
     };
     match served {
-        Ok(answer) | Err(answer) => answer,
+        Ok(answer) | Err(answer) => (answer, None),
     }
 }
 
