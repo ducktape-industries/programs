@@ -230,7 +230,8 @@ wasm-modules: wasm-programs wasm-schemas wasm-views
 ## into $(WASM_OUT)/packed, `founding config` writes founding.toml, catalog.toml and every
 ## file they name into $(WASM_OUT)/config, and `found` (crates/sdk/pack) makes the bundle of
 ## the two under $(WASM_OUT)/founding/ and as $(WASM_OUT)/founding.tar.gz. PACKED names
-## folders of programs packed elsewhere, for the ids the catalog says are. Its SHA256SUMS lists every file the bundle
+## folders of programs packed elsewhere, for the ids the catalog says are, and RELEASED one of codes a
+## release channel holds, <id>.wasm, each founded in place of the one built here. Its SHA256SUMS lists every file the bundle
 ## wrote into its fresh directory. The
 ## archive is the same bytes each time the same modules are packed at the
 ## same commit (names sorted, owner 0, each file dated at the commit), so a
@@ -241,7 +242,7 @@ wasm-founding: wasm-modules packers-built
 	@rm -rf $(WASM_OUT)/founding $(WASM_OUT)/founding.tar.gz $(WASM_OUT)/packed $(WASM_OUT)/config
 	@$(call pack,$(WASM_OUT) $(WASM_OUT)/packed)
 	@$(CARGO) run --locked --profile $(WASM_PROFILE) -p founding -- config $(if $(FOUNDING_ANCHORS),--anchors $(FOUNDING_ANCHORS)) $(WASM_OUT) $(WASM_OUT)/config
-	@$(CARGO) run --locked --profile $(WASM_PROFILE) -p pack --bin found -- $(WASM_OUT)/config $(WASM_OUT)/founding $(WASM_OUT)/packed $(PACKED)
+	@$(CARGO) run --locked --profile $(WASM_PROFILE) -p pack --bin found -- $(if $(RELEASED),--released $(RELEASED)) $(WASM_OUT)/config $(WASM_OUT)/founding $(WASM_OUT)/packed $(PACKED)
 	@cd $(WASM_OUT)/founding && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
 	@tar --sort=name --format=gnu --owner=0 --group=0 --numeric-owner --mtime=@$$(git show -s --format=%ct HEAD) \
 	  -cf $(WASM_OUT)/founding.tar -C $(WASM_OUT) founding && gzip -n $(WASM_OUT)/founding.tar

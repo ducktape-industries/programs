@@ -1,17 +1,29 @@
-//! `found CONFIG OUT BUILT [PACKED...]`: writes the founding CONFIG names into OUT, each program and
-//! view it offers taken from BUILT, and each its catalog says is packed elsewhere from the first PACKED
-//! folder that holds it. With no PACKED those are left out; with one, a missing one is refused.
+//! `found [--released RELEASED] CONFIG OUT BUILT [PACKED...]`: writes the founding CONFIG names into OUT,
+//! each program and view it offers taken from RELEASED where that folder holds it by its id, then from
+//! BUILT, or from the first PACKED folder that holds it where its catalog says it is packed elsewhere.
+//! With no PACKED those are left out; with one, a missing one is refused.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
-    let [config, out, built, packed @ ..] = args.as_slice() else {
-        eprintln!("usage: found CONFIG OUT BUILT [PACKED...]");
+    let (released, rest) = match args.as_slice() {
+        [flag, folder, rest @ ..] if flag == Path::new("--released") => {
+            (Some(folder.as_path()), rest)
+        }
+        rest => (None, rest),
+    };
+    let [config, out, built, packed @ ..] = rest else {
+        eprintln!("usage: found [--released RELEASED] CONFIG OUT BUILT [PACKED...]");
         return ExitCode::from(2);
     };
-    match pack::found(config, built, packed, out) {
+    let codes = pack::Codes {
+        built,
+        packed,
+        released,
+    };
+    match pack::found(config, codes, out) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("found: {error}");

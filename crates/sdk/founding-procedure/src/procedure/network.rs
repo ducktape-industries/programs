@@ -9,7 +9,8 @@ use identity_contract::{self as identity, PageRequest};
 use valset_contract::{self as valset, web};
 
 use super::call::{self, Batch};
-use super::{Runs, SECRETS, catalog, owners};
+use super::pack::Recommended;
+use super::{Runs, SECRETS, catalog, owners, updates};
 use crate::port::{Port, Refused};
 
 pub const IDENTITY: &str = identity::PROGRAM;
@@ -111,6 +112,7 @@ pub async fn start(
     founder: u64,
     voter: Option<identity::Op>,
     runs: &Runs,
+    recommended: Option<Recommended>,
 ) -> Result<(), Refused> {
     let mut batch = Batch::default();
     if let Some(key) = voter {
@@ -120,7 +122,7 @@ pub async fn start(
         (runs.model, model_contract::PROGRAM),
         (runs.crosspond, crosspond::PROGRAM),
         (runs.secrets, SECRETS),
-        (runs.catalog.is_some(), egress_contract::PROGRAM),
+        (runs.egress.is_some(), egress_contract::PROGRAM),
     ]
     .into_iter()
     .filter_map(|(runs, program)| runs.then_some(program))
@@ -130,10 +132,13 @@ pub async fn start(
     if runs.crosspond {
         votes.extend(link(port, node, &mut batch).await?);
     }
+    if let Some(recommended) = recommended {
+        votes.extend(updates::from(port, founder, recommended, &mut batch).await?);
+    }
     if runs.ownership {
         votes.extend(owners::name(port, founder, &mut batch).await?);
     }
-    if let Some(code) = runs.catalog {
+    if let Some(code) = runs.egress.filter(|_| runs.team) {
         catalog::connect(port, node, code, &mut batch).await?;
     }
     let outputs = batch.send(port).await?;
@@ -182,15 +187,6 @@ enum Moved {
         made: usize,
         motion: fn(u64) -> valset::Motion,
     },
-}
-
-pub fn cast(step: usize, about: String, motion: valset::Motion) -> Vote {
-    let motion = Moved::Known(motion);
-    Vote {
-        step,
-        about,
-        motion,
-    }
 }
 
 fn answered<T: borsh::BorshDeserialize>(
@@ -267,10 +263,14 @@ pub fn moved<O: borsh::BorshSerialize>(role: &str, op: &O) -> valset::Motion {
     }
 }
 
-fn voted<O: borsh::BorshSerialize>(batch: &mut Batch, role: &str, op: &O, about: String) -> Vote {
-    let motion = moved(role, op);
+pub fn voted(batch: &mut Batch, motion: valset::Motion, about: String) -> Vote {
     let step = batch.add(VALSET, &valset::Op::Vote(motion.clone()));
-    cast(step, about, motion)
+    let motion = Moved::Known(motion);
+    Vote {
+        step,
+        about,
+        motion,
+    }
 }
 
 pub fn voted_naming(
@@ -304,15 +304,15 @@ async fn serve(port: &impl Port, batch: &mut Batch) -> Result<Option<Vote>, Refu
         ));
     };
     let motion = valset::Motion::Web { archive };
-    let step = batch.add(VALSET, &valset::Op::Vote(motion.clone()));
+    let about = port
+        .tongue()
+        .say("serve the pack's web app", "팩의 웹 앱 올리기");
+    let vote = voted(batch, motion, about);
     let taken = blob::contract::Op::Taken {
         blobs: vec![archive],
     };
     batch.add(BLOBS, &taken);
-    let about = port
-        .tongue()
-        .say("serve the pack's web app", "팩의 웹 앱 올리기");
-    Ok(Some(cast(step, about, motion)))
+    Ok(Some(vote))
 }
 
 async fn place(
@@ -372,7 +372,7 @@ async fn place(
             format!("place {program} on this node"),
             format!("이 노드에 {program} 두기"),
         );
-        voted(batch, abi::role::HALO, &place, about)
+        voted(batch, moved(abi::role::HALO, &place), about)
     });
     Ok(votes.collect())
 }
@@ -398,7 +398,11 @@ async fn link(port: &impl Port, node: &[u8], batch: &mut Batch) -> Result<Option
     let about = port
         .tongue()
         .say("configure outgoing links", "바깥 네트워크와 잇기");
-    Ok(Some(voted(batch, abi::role::CROSSPOND, &named, about)))
+    Ok(Some(voted(
+        batch,
+        moved(abi::role::CROSSPOND, &named),
+        about,
+    )))
 }
 
 pub async fn placed(

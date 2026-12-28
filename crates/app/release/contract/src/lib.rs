@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 pub use ::program::{AccountNumber, ProgramId};
 pub use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use crosspond_contract::{Carried, Delivery, LinkId};
+pub use crosspond_contract::{Carried, Delivery, LinkId, NetworkId};
 pub use release_protocol::{Checksum, Code, Issued, Params, Platform, Released, What};
 pub use store::{PageRequest, PageResponse};
 
@@ -209,7 +209,7 @@ pub mod op {
         ::program::Described,
     )]
     #[tool_about(
-        "Use it to take apps and their updates from another network this one is linked with (Follow, with auto for updates that go in by themselves), to see what came (Latest), to take none any more (Unfollow), and to share your own apps with the networks that follow this one (Publish). Release channels between linked networks: a network publishes prebuilt program, view, core and web app releases in named channels, metadata only, and each network that follows a channel takes its releases over crosspond's crosspond/release role and fetches each one's bytes once by crosspond's Request. With auto off, as a follow starts, they wait for a person, who Sets them with their own right. With auto on release Sets a program or view itself (live params kept), by the right the validators' vote gave its account (programs LetUpdate) and which it gives back as no channel is auto any more; a program release whose interface reads the live code's old bytes otherwise is not Set but rung to the channel's account for review, and a core or web app release is handed to that account for its validators' vote. Whoever puts a release's code up, release hears from programs and valset that it landed and moves its arrival."
+        "Use it to take apps and their updates from another network (FollowNetwork, or Follow over a link, with auto for updates that go in by themselves: the guide's ## Turning updates on has the one vote that takes, link and all), to see what came (Latest), to take none any more (UnfollowNetwork), and to share your own apps with the networks that follow this one (Publish). Release channels between linked networks: a network publishes prebuilt program, view, core and web app releases in named channels, metadata only, and each network that follows a channel takes its releases over crosspond's crosspond/release role and fetches each one's bytes once by crosspond's Request. With auto off, as a follow starts, they wait for a person, who Sets them with their own right. With auto on release Sets a program or view itself (live params kept), by the right the validators' vote gave its account (programs LetUpdate) and which it gives back as no channel is auto any more; a program release whose interface reads the live code's old bytes otherwise is not Set but rung to the channel's account for review, and a core or web app release is handed to that account for its validators' vote. Whoever puts a release's code up, release hears from programs and valset that it landed and moves its arrival."
     )]
     #[borsh(use_discriminant = true)]
     #[repr(u8)]
@@ -364,7 +364,25 @@ pub mod op {
             auto: Option<bool>,
             ring: Option<Ring>,
         } = 25,
+        #[tool_op(ends = later, description = "Follow channel (stable where the publisher names no other) of the network whose id is network, with no link to it needed yet: over an open link whose other end is known it does what Follow does, at once, and over the one the channel is followed over already where there are several; else release keeps the wish (Wanted lists it) and follows as crosspond says that such a link is known, with nobody asked again. Who opens the link is crosspond's to say (its Reach, for a network the founding offered). auto and ring as Follow takes them: auto on needs the validators' vote, and a second vote to let release's account update what runs (programs LetUpdate), which goes right after this one in the same request to the validators, link or no link. Said again it takes the newest ring and never turns auto off. Refused where nothing fills the subscriptions role and no link is known, since release would never hear of one. The vote or release's holder.", example = crate::examples::follow_network)]
+        FollowNetwork {
+            network: NetworkId,
+            channel: String,
+            auto: bool,
+            ring: Option<AccountNumber>,
+        } = 26,
+        #[tool_op(ends = at_once, description = "Stop following channel of the network whose id is network, whichever link it is followed over, a closed one too (as Unfollow does for one link), or only wished for (Wanted): no more of it is taken, and release gives back the right to update what runs once no automatic channel is left. The vote or release's holder.", example = crate::examples::unfollow_network)]
+        UnfollowNetwork { network: NetworkId, channel: String } = 27,
     }
+}
+
+/// A channel this network is to follow once it is linked with the network that publishes it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Wanted {
+    pub network: NetworkId,
+    pub channel: String,
+    pub auto: bool,
+    pub ring: Option<AccountNumber>,
 }
 
 /// Whom a followed channel tells of what waits and what stopped.
@@ -452,6 +470,9 @@ pub enum Query {
     #[ask(Reply::Compared(Compared))]
     #[tool_query(description = "Compares a file, by its code id, with a checksum as Checksums answered it, copied from the network that issued it: Same names the network, its validators and the source the file is from, OtherFile says the checksum is of other files, Changed that the text is not what was issued. It proves the file is the one the checksum names, not who wrote the checksum: take that from the network itself, never from whoever gave the file. A file's code id is the sha256 of `<kind> <length>`, a zero byte and its bytes, with kind program for a program or a view.", example = crate::examples::compare)]
     Compare { code: BlobId, checksum: String } = 15,
+    #[ask(Reply::Wanted(PageResponse<Wanted>))]
+    #[tool_query(description = "A page of the channels this network is to follow as soon as it is linked with their network (FollowNetwork), by network id. How that link stands is crosspond's Reaching to say; once it is known the channel is in Follows and no more here.", example = crate::examples::wanted)]
+    Wanted { page: PageRequest } = 16,
 }
 
 /// How a file stands against a checksum copied from the network that issued it.
@@ -497,6 +518,7 @@ pub enum Reply {
     Coming(PageResponse<Coming>),
     Checksums(Vec<Option<String>>),
     Compared(Compared),
+    Wanted(PageResponse<Wanted>),
 }
 
 pub struct Contract;

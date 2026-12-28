@@ -30,6 +30,7 @@ model-wire = { path = "../../lib/model-wire" }
 ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../program" }
 programs-contract = { path = "../../system/programs/contract" }
+release-contract = { path = "../../app/release/contract" }
 starting-team = { path = "../starting-team" }
 store = { path = "../store" }
 valset-contract = { path = "../../system/valset/contract" }

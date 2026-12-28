@@ -5,11 +5,12 @@ use abi::prove::Found;
 use abi::role::halo::{Lock, StreamId};
 use abi::{NetworkId, Refusal, reason};
 use crosspond::placed;
+use crosspond::walk::Sought;
 use crosspond_contract::{LinkId, Op, meeting_key, opened_key, reads_key};
 use program::{Ctx, Error};
 
 use crate::letters::Message;
-use crate::relay::{Sought, due_acks, due_deliveries, due_pictures, prove, relays_of};
+use crate::relay::{due_acks, due_deliveries, due_pictures, prove, relays_of};
 use crate::wire::{Ask, Meeting, Meta, Paired, Read, Stream, Told};
 use crate::{carried, hosted};
 
@@ -352,6 +353,8 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::Halos { .. }
         | Op::Genesis { .. }
         | Op::Link { .. }
+        | Op::Reach { .. }
+        | Op::Seek { .. }
         | Op::Introduce { .. }
         | Op::Connect { .. }
         | Op::DiscoveryFailed { .. }

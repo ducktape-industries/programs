@@ -1,5 +1,6 @@
 //! Operations: the votes that are open on a network, and Network settings, what has one value for the
 //! whole of it and what starts a vote to change one (README).
+use crosspond_contract::Contract as Crosspond;
 use logo_view::Logo;
 use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
@@ -22,7 +23,7 @@ mod words;
 #[cfg(test)]
 mod tests;
 
-use following::{Act, Following, Press};
+use following::{Act, Following, Press, Whom};
 use network::Network;
 use setting::Setting;
 use values::{Entries, Wrong};
@@ -54,7 +55,7 @@ enum Busy {
     Asking(String),
     TakingBack,
     Following {
-        link: u64,
+        whom: Whom,
         act: Act,
     },
 }
@@ -429,8 +430,8 @@ impl Operations {
         let Some(following) = self.following.ready().and_then(Option::as_ref) else {
             return;
         };
-        let link = network.link;
-        let busy = Busy::Following { link, act };
+        let whom = network.whom;
+        let busy = Busy::Following { whom, act };
         match following.press(network, act) {
             Press::Sends(op) => {
                 let (host, told) = (cx.host(), following.releaser.call(&op));
@@ -445,6 +446,16 @@ impl Operations {
                 let work = submits(cx.host(), Op::Ask { motion, note });
                 self.act(busy, work, cx);
             }
+            Press::Seeks(network) => {
+                let host = cx.host();
+                let work = async move {
+                    let seek = crosspond_contract::Op::Seek { network };
+                    let sent = host.ask::<Submit<Crosspond>>(seek).await;
+                    let ended = host.ended(crosspond_contract::PROGRAM, sent).await;
+                    Ok(design::ended(&ended).into_iter().collect())
+                };
+                self.act(busy, work, cx);
+            }
             Press::NotTheirs => {}
         }
     }
@@ -455,10 +466,10 @@ impl Operations {
         match act {
             Busy::Asking(_) => format!("The validators are asked: {about}"),
             Busy::TakingBack => format!("Your vote is taken back: {about}"),
-            Busy::Following { link, act } => {
+            Busy::Following { whom, act } => {
                 let following = self.following.ready().and_then(Option::as_ref);
                 let mut networks = following.into_iter().flat_map(|each| &each.networks);
-                let network = networks.find(|network| network.link == *link);
+                let network = networks.find(|network| network.whom == *whom);
                 let name = network.map(following::Network::title).unwrap_or_default();
                 let does = following::words(*act, &name);
                 let is_asked = following.is_some_and(|following| {

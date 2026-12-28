@@ -391,14 +391,18 @@ fn by_its_owner(chain: &MockChain, op: &halo::Op) {
         .unwrap();
 }
 
-fn by_the_vote(chain: &MockChain, op: &halo::Op) {
-    let voted = valset::Op::Vote(valset::Motion::Role {
-        role: abi::role::HALO.into(),
+fn by_the_vote(chain: &MockChain, role: &str, op: &impl BorshSerialize) {
+    let motion = valset::Motion::Role {
+        role: role.into(),
         op: abi::encode(op),
-    });
+    };
+    let voted = valset::Op::Vote(motion.clone());
     chain
         .submit(Origin::Signed(NODE.to_vec()), valset::PROGRAM, &voted)
         .unwrap();
+    let decided = asked(chain, valset::ask::Decision { motion });
+    let outcome = decided.map(|decided| decided.outcome);
+    assert_eq!(outcome, Some(valset::Outcome::Applied), "{role}");
 }
 
 fn owns_the_node(chain: &MockChain, founder: u64) {
@@ -431,7 +435,7 @@ fn placing(node: [u8; 32], program: &str) -> halo::Op {
 
 fn hosting(chain: &MockChain, program: &str) {
     by_its_owner(chain, &attached(NODE));
-    by_the_vote(chain, &placing(NODE, program));
+    by_the_vote(chain, abi::role::HALO, &placing(NODE, program));
 }
 
 struct Asking<'a>(&'a MockChain);
@@ -466,11 +470,8 @@ fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
     };
     let setting = starting_team::Setting {
         network: "pond",
-        founder,
-        key: FOUNDER,
         model: &model,
         nodes: &[],
-        introduction: None,
     };
     let reader = Asking(&chain);
     let planned = starting_team::plan(&reader, &setting);
@@ -562,13 +563,8 @@ fn owned_by(chain: &MockChain, founder: u64) -> ownership::GroupId {
         )
         .unwrap();
     let group = abi::decode(&made).unwrap();
-    let named = valset::Op::Vote(valset::Motion::Role {
-        role: abi::role::OWNERSHIP.into(),
-        op: abi::encode(&ownership::Op::NameOwners { group }),
-    });
-    chain
-        .submit(Origin::Signed(NODE.to_vec()), valset::PROGRAM, &named)
-        .unwrap();
+    let named = ownership::Op::NameOwners { group };
+    by_the_vote(chain, abi::role::OWNERSHIP, &named);
     group
 }
 
@@ -590,6 +586,61 @@ fn who_owns_the_network_manages_each_program_that_has_owners_and_one_added_later
     start(&mut chain, later, &picked);
     let budget = speech::Op::SetBudget { cents: Some(500) };
     chain.submit(by_founder, speech::PROGRAM, &budget).unwrap();
+}
+
+const RECOMMENDED: &str = r#"
+[[offered]]
+network = "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+name = "example"
+epoch_length = 64
+epoch = 3
+validators = ["0505050505050505050505050505050505050505050505050505050505050505"]
+ports = ["crosspond/release"]
+"#;
+
+#[test]
+fn a_founding_is_let_to_take_the_recommended_networks_updates_before_any_link_to_it() {
+    let offers = offers();
+    let picked: Vec<&Offer> = offers.iter().filter(|offer| offer.founded).collect();
+    let chain = founded_with(&picked, |chain, offer, picked| {
+        if offer.id != crosspond::PROGRAM {
+            return start(chain, offer, picked);
+        }
+        seat(chain, offer.built(), &offer.id);
+        let recommending = founding::anchors::founding(founding::FOUNDING, RECOMMENDED).unwrap();
+        chain.init(&offer.id, &recommending).unwrap();
+    });
+    let founder = account(&chain);
+    owns_the_node(&chain, founder);
+    hosting(&chain, egress::PROGRAM);
+    let network = [10; 32];
+    let program = release::PROGRAM.to_owned();
+    let installer = asked(&chain, identity::ask::OfProgram { program }).unwrap();
+    let reach = crosspond::Op::Reach {
+        network,
+        origin: "https://node.example.org".into(),
+    };
+    by_the_vote(&chain, abi::role::CROSSPOND, &reach);
+    let follow = release::Op::FollowNetwork {
+        network,
+        channel: release::STABLE.into(),
+        auto: true,
+        ring: Some(founder),
+    };
+    by_the_vote(&chain, release::ROLE, &follow);
+    let lets_it = programs::Op::LetUpdate {
+        account: installer,
+        may: true,
+    };
+    by_the_vote(&chain, abi::role::PROGRAMS, &lets_it);
+    let may = programs::ask::MayUpdate { account: installer };
+    assert_eq!(asked(&chain, may), Some(true));
+    let page = release::PageRequest::default();
+    let wanted = asked(&chain, release::ask::Wanted { page }).items;
+    let wanted: Vec<_> = wanted.iter().map(|wanted| wanted.network).collect();
+    assert_eq!(wanted, [network]);
+    let reaching = asked(&chain, crosspond::ask::Reaching { network });
+    assert!(reaching.is_some_and(|reaching| reaching.why.is_none()));
 }
 
 #[test]
@@ -701,7 +752,11 @@ fn a_computer_whose_owner_runs_secrets_there_is_the_vault_only_once_the_network_
         node: ANOTHER.to_vec(),
     };
     let id = asked(&chain, its_slot).unwrap().id;
-    by_the_vote(&chain, &halo::Op::Terms { id, terms: None });
+    by_the_vote(
+        &chain,
+        abi::role::HALO,
+        &halo::Op::Terms { id, terms: None },
+    );
     assert_eq!(vault(), Some(ANOTHER.to_vec()));
 }
 

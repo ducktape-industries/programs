@@ -11,6 +11,7 @@ mod setup;
 mod team;
 #[cfg(test)]
 mod tests;
+mod updates;
 
 use std::future::Future;
 use std::ops::Range;
@@ -22,6 +23,8 @@ use programs_contract::Entry;
 
 use crate::drive::{Driven, Stop};
 use crate::port::{Port, Refused};
+use crate::words::Tongue;
+use pack::Recommended;
 
 const CHAT: &str = chat_contract::PROGRAM;
 const CROSSPOND: &str = crosspond_contract::PROGRAM;
@@ -29,6 +32,7 @@ const EGRESS: &str = egress_contract::PROGRAM;
 const HARNESS: &str = harness_contract::PROGRAM;
 const OWNERSHIP: &str = ownership_contract::PROGRAM;
 const PROGRAMS: &str = "programs";
+const RELEASE: &str = release_contract::PROGRAM;
 const SECRETS: &str = "ducktape-industries/secrets";
 const SUBSCRIPTIONS: &str = "ducktape-industries/subscriptions";
 
@@ -66,7 +70,7 @@ fn stage(title: String, about: String, makes: Vec<String>) -> Step {
 }
 
 impl<'a, P: Port> Stages<'a, P> {
-    fn new(port: &'a P, named: &Named) -> Self {
+    fn new(port: &'a P, named: &Named, recommended: Option<Recommended>) -> Self {
         let tongue = port.tongue();
         let lead = team::lead(tongue);
         let agents = team::names().into_iter().map(str::to_owned);
@@ -74,7 +78,7 @@ impl<'a, P: Port> Stages<'a, P> {
         let steps = vec![
             stage(
                 tongue.say("Making your network", "네트워크를 만들고 있습니다"),
-                String::new(),
+                updating(tongue, recommended),
                 vec![named.network.clone(), named.name.clone()],
             ),
             stage(
@@ -95,6 +99,10 @@ impl<'a, P: Port> Stages<'a, P> {
 
     fn show(&self) {
         self.port.show(self.steps.clone());
+    }
+
+    fn says_whose_updates_come(&mut self, recommended: Option<Recommended>) {
+        self.steps[0].about = updating(self.port.tongue(), recommended);
     }
 
     fn complete(&mut self) {
@@ -164,7 +172,23 @@ impl<'a, P: Port> Stages<'a, P> {
 }
 
 pub async fn found(port: Driven, opened: Opened) -> Result<(), Stop> {
-    founding(&port, opened).await
+    let founds = |program: &&str| pack::FOUNDED.contains(program);
+    let takes_updates = [CROSSPOND, EGRESS, RELEASE].iter().all(founds);
+    founding(&port, opened, pack::RECOMMENDED.filter(|_| takes_updates)).await
+}
+
+fn updating(tongue: Tongue, recommended: Option<Recommended>) -> String {
+    let Some(Recommended { name: from, .. }) = recommended else {
+        return String::new();
+    };
+    tongue.say(
+        format!(
+            "Updates come from {from} and install by themselves. You can turn that off in Network settings."
+        ),
+        format!(
+            "업데이트는 {from}에서 저절로 받아 설치됩니다. 네트워크 설정에서 끌 수 있습니다."
+        ),
+    )
 }
 
 struct Runs {
@@ -174,7 +198,15 @@ struct Runs {
     ownership: bool,
     rooms: bool,
     team: bool,
-    catalog: Option<BlobId>,
+    releases: bool,
+    egress: Option<BlobId>,
+}
+
+impl Runs {
+    /// Not so on a network an earlier pack founded, whose founding this one goes on with.
+    fn takes_updates(&self) -> bool {
+        self.crosspond & self.egress.is_some() & self.releases
+    }
 }
 
 async fn entry(port: &impl Port, program: &str) -> Result<Option<Entry>, Refused> {
@@ -184,11 +216,6 @@ async fn entry(port: &impl Port, program: &str) -> Result<Option<Entry>, Refused
 }
 
 async fn runs(port: &impl Port) -> Result<Runs, Refused> {
-    let team = entry(port, HARNESS).await?.is_some();
-    let catalog = match team {
-        true => entry(port, EGRESS).await?.map(|entry| entry.code),
-        false => None,
-    };
     let rooms = match entry(port, CHAT).await? {
         Some(_) => entry(port, SUBSCRIPTIONS).await?.is_some(),
         None => false,
@@ -199,15 +226,20 @@ async fn runs(port: &impl Port) -> Result<Runs, Refused> {
         secrets: entry(port, SECRETS).await?.is_some(),
         ownership: entry(port, OWNERSHIP).await?.is_some(),
         rooms,
-        team,
-        catalog,
+        team: entry(port, HARNESS).await?.is_some(),
+        releases: entry(port, RELEASE).await?.is_some(),
+        egress: entry(port, EGRESS).await?.map(|entry| entry.code),
     })
 }
 
-pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Stop> {
+pub(crate) async fn founding(
+    port: &impl Port,
+    opened: Opened,
+    recommended: Option<Recommended>,
+) -> Result<(), Stop> {
     let Opened { named, created } = opened;
     let tongue = port.tongue();
-    let mut stages = Stages::new(port, &named);
+    let mut stages = Stages::new(port, &named, recommended);
     let Created {
         key,
         genesis,
@@ -255,7 +287,9 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
         ),
     );
     let runs = stages.run(MADE, checking, runs(port)).await?;
-    let started = network::start(port, &genesis.halo, number, voter, &runs);
+    let recommended = recommended.filter(|_| runs.takes_updates());
+    stages.says_whose_updates_come(recommended);
+    let started = network::start(port, &genesis.halo, number, voter, &runs, recommended);
     let starting = doing(
         tongue.say(
             "Starting what the network runs on",
@@ -321,12 +355,8 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
     };
     let setting = starting_team::Setting {
         network: &named.network,
-        founder: number,
-        key: &key.founder,
         model: &model,
         nodes: &nodes,
-        introduction: pack::INTRODUCTION
-            .map(|(network, origin)| starting_team::Introduced { network, origin }),
     };
     let names = team::names().join(", ");
     let setting_up = doing(
@@ -339,7 +369,7 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
             format!("{names} 에이전트가 아직 만들어지지 않았습니다"),
         ),
     );
-    let set_up = team::set_up(port, &setting);
+    let set_up = team::set_up(port, number, &setting);
     let team = stages.run(0..greeting, setting_up, set_up).await?;
     if folder {
         let made = folder::give(port, &genesis.halo, &team);

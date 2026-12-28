@@ -19,6 +19,33 @@ fn network(touch: bool) -> Net {
     }
 }
 
+fn installs_by_itself(touch: bool) -> Net {
+    let releases = Releases {
+        follows: vec![follow(SEALPOND, true)],
+        has_asked: true,
+        may_update: Some(true),
+        ..Releases::follows_sealpond()
+    };
+    Net {
+        releases: Some(releases),
+        ..network(touch)
+    }
+}
+
+fn is_not_linked_yet(touch: bool) -> Net {
+    let releases = Releases {
+        wanted: vec![wanted(HARBOR, true)],
+        linked: Some(Vec::new()),
+        has_asked: true,
+        may_update: Some(true),
+        ..Releases::default()
+    };
+    Net {
+        releases: Some(releases),
+        ..network(touch)
+    }
+}
+
 fn update() -> Motion {
     let step = |program: &str| Step {
         change: Change::Set(Entry {
@@ -97,6 +124,8 @@ fn shown(state: &str) -> TestAppContext {
         "start" => pressed(network(touch), "block-time"),
         "in-a-vote" => pressed(voting(touch), "block-time"),
         "follows" => pressed(network(touch), "updates-from"),
+        "installs-by-itself" => pressed(installs_by_itself(touch), "updates-from"),
+        "is-not-linked-yet" => pressed(is_not_linked_yet(touch), "updates-from"),
         "reading" => pressed(read_by(QueryPolicy::Signed, touch), "reading"),
         "only-people-here" => pressed(read_by(QueryPolicy::Closed, touch), "reading"),
         "web" => pressed(network(touch), "web-access"),
@@ -115,7 +144,7 @@ const fn screen(name: &'static str, touch: bool, height: u32) -> Screen {
     }
 }
 
-const SCREENS: [Screen; 22] = [
+const SCREENS: [Screen; 26] = [
     screen("vote", false, 780),
     screen("own", false, 780),
     screen("left-out", false, 780),
@@ -123,6 +152,8 @@ const SCREENS: [Screen; 22] = [
     screen("start", false, 780),
     screen("in-a-vote", false, 780),
     screen("follows", false, 780),
+    screen("installs-by-itself", false, 780),
+    screen("is-not-linked-yet", false, 780),
     screen("reading", false, 780),
     screen("only-people-here", false, 780),
     screen("web", false, 780),
@@ -135,6 +166,8 @@ const SCREENS: [Screen; 22] = [
     screen("phone-start", true, 844),
     screen("phone-in-a-vote", true, 844),
     screen("phone-follows", true, 844),
+    screen("phone-installs-by-itself", true, 844),
+    screen("phone-is-not-linked-yet", true, 844),
     screen("phone-reading", true, 844),
     screen("phone-only-people-here", true, 844),
     screen("phone-web", true, 844),

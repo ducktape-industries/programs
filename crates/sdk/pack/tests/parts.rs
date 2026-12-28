@@ -215,7 +215,14 @@ fn a_founding_holds_a_program_built_in_another_repository() {
     )
     .unwrap();
 
-    let found = |packed: &[PathBuf]| pack::found(&config, &none, packed, &out);
+    let found = |packed: &[PathBuf]| {
+        let codes = pack::Codes {
+            built: &none,
+            packed,
+            released: None,
+        };
+        pack::found(&config, codes, &out)
+    };
     let refused = found(&[]).unwrap_err();
     assert!(refused.to_string().contains("bells/bell"), "{refused}");
 
@@ -247,6 +254,45 @@ fn a_founding_holds_a_program_built_in_another_repository() {
 }
 
 #[test]
+fn a_released_code_is_founded_in_place_of_the_one_built_beside_it() {
+    let made = tempfile::tempdir().unwrap();
+    let [built_in, config, here, released, out] =
+        ["built", "config", "here", "released", "out"].map(|name| made.path().join(name));
+    for folder in [&built_in, &config, &here, &released.join("bells")] {
+        fs::create_dir_all(folder).unwrap();
+    }
+    built(&built_in);
+    let bell = Built::read(&built_in, "bell", None, false).unwrap();
+    let at = |commit: &str| {
+        let source = Source {
+            repo: "bells".into(),
+            commit: commit.into(),
+        };
+        bell.pack(Some(&source)).unwrap()
+    };
+    let (new, sent) = (at(COMMIT), at(&"a".repeat(40)));
+    let offer = "[[programs]]\nid = \"bells/bell\"\ntitle = \"Bell\"\nsummary = \"rings\"\n";
+    fs::write(config.join("founding.toml"), "").unwrap();
+    fs::write(config.join("catalog.toml"), offer).unwrap();
+    fs::write(here.join("bell.wasm"), &new).unwrap();
+    let found = || {
+        let codes = pack::Codes {
+            built: &here,
+            packed: &[],
+            released: Some(&released),
+        };
+        pack::found(&config, codes, &out)
+    };
+
+    found().unwrap();
+    assert_eq!(fs::read(out.join("bell.wasm")).unwrap(), new);
+
+    fs::write(released.join("bells/bell.wasm"), &sent).unwrap();
+    found().unwrap();
+    assert_eq!(fs::read(out.join("bell.wasm")).unwrap(), sent);
+}
+
+#[test]
 fn an_offer_packed_elsewhere_is_left_out_with_no_packed_folder_and_refused_with_one_that_lacks_it()
 {
     let made = tempfile::tempdir().unwrap();
@@ -258,11 +304,19 @@ fn an_offer_packed_elsewhere_is_left_out_with_no_packed_folder_and_refused_with_
     let offered = "[[programs]]\nid = \"bells/bell\"\npacked = \"bells\"\ntitle = \"Bell\"\nsummary = \"rings\"\n";
     fs::write(config.join("catalog.toml"), offered).unwrap();
 
-    pack::found(&config, &none, &[], &out).unwrap();
+    let found = |packed: &[PathBuf]| {
+        let codes = pack::Codes {
+            built: &none,
+            packed,
+            released: None,
+        };
+        pack::found(&config, codes, &out)
+    };
+    found(&[]).unwrap();
     let written = fs::read_to_string(out.join("catalog.toml")).unwrap();
     assert!(!written.contains("bells/bell"), "{written}");
 
-    let refused = pack::found(&config, &none, std::slice::from_ref(&none), &out).unwrap_err();
+    let refused = found(std::slice::from_ref(&none)).unwrap_err();
     assert!(refused.to_string().contains("bells/bell"), "{refused}");
 }
 

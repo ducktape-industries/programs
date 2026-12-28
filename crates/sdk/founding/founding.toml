@@ -115,6 +115,10 @@ id = "ducktape-industries/approvals"
 code = "approvals.wasm"
 
 [[programs]]
+id = "ducktape-industries/release"
+code = "release.wasm"
+
+[[programs]]
 id = "ducktape-industries/subscriptions"
 code = "subscriptions.wasm"
 

@@ -114,14 +114,26 @@ a list to choose from, and `Follow` itself goes over any open link. When the lin
 next channel that sends one, even the release it had from the closed one, and `Unfollow` removes the
 row without asking anyone.
 
+`FollowNetwork { network, channel, auto, ring }` names the network by its id, for whoever is to follow
+one that is not linked yet, as a founding is. Over an open link whose other end is known it is `Follow`,
+and where that network is linked more than once, over the link its channel is followed over already.
+Else the wish is kept (`WANTED`, read with `Wanted`) and release subscribes to what crosspond announces:
+as such a link is known (`Linked`) it follows over it, with `auto` and `ring` as they were said, and the
+wish is gone. The vote that turns a channel `auto` says so in the wish, so nobody is asked again, and a
+wish for an `auto` channel counts as one: release asks programs for its right as it is kept, and gives it
+back where `UnfollowNetwork` drops the last. Who opens the link is crosspond's (`Reach`), and so is why
+there is none yet (`Reaching`). `UnfollowNetwork` ends the wish and every follow of the channel, over open
+links to that network and closed ones.
+
 Two people may follow, stop following and answer at once, and a press may arrive twice. `Follow` of a
 channel followed already asks again and rings its newest account, and never turns off what was turned
 on: `Settings` and `SettingsEdit` alone do, the first naming both `auto` and `ring`, the second changing
 one and leaving the other as it stands. `Unfollow` of a channel no longer followed, `Go` of an arrival that has its
 go and is under way or landed, and `Withdraw` of one withdrawn are done already and write nothing.
 
-`auto` says who installs. A follow starts with it off: whoever could publish there could otherwise
-put code on every network that follows it with nobody here looking.
+`auto` says who installs. With it on, whoever can publish there puts code here with nobody looking, so
+the validators' vote alone turns it on, as a founding's votes do, and the vote or release's holder turns
+it off.
 
 - With `auto` off every release is fetched as it arrives and then waits for the validators' vote,
   which release has valset ask for ("One vote for all that came"). release holds no right over any
@@ -131,14 +143,14 @@ put code on every network that follows it with nobody here looking.
   (programs `LetUpdate`): to put new code under what runs already, at least `NOTICE` blocks ahead,
   and nothing else. release asks programs for it as its first channel is turned `auto`, and gives it
   back, and asks no more, as the last is turned off or no longer followed. The vote gives it only
-  while release asks, so it goes after `Settings` or `SettingsEdit` in the same bulk, and one that passes after the
+  while release asks, so it goes after the op that turns the channel on in the same bulk, and one that passes after the
   channel was turned off or unfollowed gives nothing. Without it nothing goes in, so whoever turns a
   channel on hears of it: the refusal of who may not turn one on asks for the vote that does and says
   that a second follows, and as a vote turns one on while release is not yet let, release has valset ask
   whoever votes for the second (valset `Ask`, which valset takes back where that vote comes along). The
   two are never one request of approvals: each voter answers a vote of their own, while a request of
   several ops is closed by the first who answers it.
-  The vote lets release in for the channels it turned on, so only the vote turns one on (`Follow`, `Settings` or `SettingsEdit`), also where an account holds
+  The vote lets release in for the channels it turned on, so only the vote turns one on (`Follow`, `FollowNetwork`, `Settings` or `SettingsEdit`), also where an account holds
   release's name: that account could follow a network of its own by the right given for another. It
   may turn one off, change `ring` and unfollow. For the same reason programs leaves release's own code
   to the vote while release has the right. A channel set `auto` before the vote had to turn it on
@@ -373,6 +385,38 @@ stateDiagram-v2
 - Nobody's vote is cast here: valset refuses to ask where nobody can be asked, and anyone may ask for the
   vote themselves from the page.
 
+## Turning updates on
+
+What a person means by "take updates by themselves" is one vote, whatever is still missing for it: a link
+to the network that publishes, its channel followed with `auto`, and release's right to install. An agent
+reads what stands and has the validators' people asked for the rest, once, with valset `ask`:
+
+```json
+{"ask": {"note": "<what it brings, in the person's own language>", "motion": {"together": [
+  {"role": {"role": "crosspond", "with": [], "op": {"reach": {"network": "<its id>", "origin": "https://<its public node>"}}}},
+  {"role": {"role": "crosspond/release", "with": [], "op": {"follow_network": {"network": "<its id>", "channel": "stable", "auto": true, "ring": 0}}}},
+  {"role": {"role": "programs", "with": [], "op": {"let_update": {"account": 0, "may": true}}}}
+]}}}
+```
+
+- The order is the one above: programs refuses the right while release does not ask for it, which it does
+  as it follows. `ring` is the account told of a release that needs a person, most often who asked;
+  `account` is release's own (identity `of_program`).
+- Which network: the one its founding offered (crosspond `offered`), by the name it has there. Its public
+  node is the `origin` of `reaching`, or on a network an earlier build founded of `introduction`.
+- Leave out what stands: the first part where crosspond `to` names an open link to it, the second where
+  `follows` has the channel with `auto` on, or `wanted` does, the third where programs `may_update` of
+  release's account says true. A link opened by hand may not carry `crosspond/release`: crosspond's
+  `port`, naming that role and every link it already takes beside this one, then takes the first part's place.
+- Nothing more is asked. Where the link does not come up, `reaching` says why, and crosspond `seek`, which
+  anyone sends, tries once more.
+- Code that came by hand or with an older founding is code the publisher may never have released, and its
+  first update then waits for a person's `go`. So the network's programs are brought up to date first.
+- Off again: `settings_edit` with `auto` false over the link in `follows`, or `unfollow_network`, by the
+  same vote. Releases are then asked for in a vote as they come, or do not come at all.
+
+Where no program fills the role `crosspond/release`, a person adds Releases in Software first.
+
 ## How a call ends
 
 `Go` and `GoLatest` answer as the Sets are scheduled, and end once every release they moved landed,
@@ -387,7 +431,7 @@ followed, or refuses, or as the follow is taken back.
   (programs `Owner`); for core and web, the account holding release's own name.
 - `Bundle`: whoever published the channel's newest release, the validators' vote, or the account
   holding release's own name.
-- `Follow`, `Unfollow`, `Settings`, `SettingsEdit`, `Source`: the validators' vote or the holder of
+- `Follow`, `FollowNetwork`, `Unfollow`, `UnfollowNetwork`, `Settings`, `SettingsEdit`, `Source`: the validators' vote or the holder of
   release's name; the vote alone where one of them turns a channel `auto`.
 - `Go { arrival }` (fetch a failed or withdrawn release, then Set it where release may Set
   its name itself, or Set one held for review, or one still to hear what it replaces, as it is),
@@ -396,7 +440,7 @@ followed, or refuses, or as the follow is taken back.
   one (as `Go` takes, but never one in `Review`) and whose go the sender gives, a
   page of subjects at a time, and returns the subject to resume after.
 - `Send`, `SendBundle`, `CatchUp`: anyone; release books each page itself, and a page past the last does nothing.
-- `Announced`: the subscriptions role alone, with what programs or valset announced.
+- `Announced`: the subscriptions role alone, with what programs, valset or crosspond announced.
 - `Judge { arrival }`: release alone, as an arrival's bytes are held or a program it was held for
   moves. `JudgeRefused`: the scheduler alone, as such a run is refused.
 - `AskForVotes`: release alone, once what a channel brings is whole. `NotAsked`: the scheduler alone, as
@@ -416,7 +460,7 @@ followed, or refuses, or as the follow is taken back.
 
 `Published` and `Release` read what this network published, `Subscribers` the links following a
 channel, `Answers` what each made of its releases, `Followable` the links a follow can go over,
-`Follows` the channels followed here, `Coming` what each of them brings next and why nobody could be asked, `Sources` where
+`Follows` the channels followed here, `Wanted` those it will follow once their network is linked, `Coming` what each of them brings next and why nobody could be asked, `Sources` where
 each subject takes its releases
 from, `Arrival` and `Arrivals` what arrived, `Latest { page, asker }` each subject's newest arrival (where the update
 of each program, view, core or web app stands, which a page that shows updates reads) with whether

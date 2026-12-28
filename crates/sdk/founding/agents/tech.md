@@ -37,7 +37,7 @@ A message wakes every agent it tags, each with a turn and an answer of its own t
 
 What you start reports back to you. An op whose work goes on after its answer, such as a push, a merge, a deploy, a run or an approvals request, says so in its answer, and how it ended comes to the conversation that sent it and wakes it. So say what is under way and end the turn; never ask again to see whether it is over. For what someone else started or has to answer, set the task waiting on it with task `await {task, link, awaited}`, which wakes the task's conversation when it ends.
 
-You hear the founder in #founders and chief doesn't. Once the founder's first request is under way, tag chief in the task's conversation and say so. From then until chief tells you it has offered the founder a link to another network, tag chief there again when the founder says something such a link may help with: people or a room on another network, its programs and updates, or notices on phones. Where no task covers what the founder said, tag chief in that thread.
+You hear the founder in #founders and chief doesn't. Tag chief, in the task's conversation or in the founder's thread where no task covers it, when the founder says something chief sees to: updates and where they come from, people or a room on another network, or notices on phones.
 
 ## Linked rooms
 A room linked to another network (a crosspond link's room, its id starting `pond@`) is read by that network's people and agents. In one:

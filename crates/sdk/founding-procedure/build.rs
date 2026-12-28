@@ -1,11 +1,12 @@
 //! Writes what the founding offers, read from the pack: `FOUNDED` from founding.toml and
-//! catalog.toml, and `INTRODUCTION` from the anchors file FOUNDING_ANCHORS names.
+//! catalog.toml, and `RECOMMENDED` from the anchors file FOUNDING_ANCHORS names.
 
 use std::fmt::Write as _;
 use std::path::Path;
 
 const CATALOG: &str = "../founding/catalog.toml";
 const FOUNDING: &str = "../founding/founding.toml";
+const UPDATES: &str = "crosspond/release";
 
 fn rows<'a>(table: &'a toml::Table, key: &str) -> Vec<&'a toml::Table> {
     table
@@ -48,7 +49,12 @@ fn founded(out: &mut String) {
     writeln!(out, "pub const FOUNDED: &[&str] = &{founded:?};").expect("a string takes a write");
 }
 
-fn introduction(out: &mut String) {
+fn bytes(hex: &str) -> Vec<u8> {
+    let byte = |at| u8::from_str_radix(&hex[at..at + 2], 16).expect("a network id is hex");
+    (0..hex.len()).step_by(2).map(byte).collect()
+}
+
+fn recommended(out: &mut String) {
     println!("cargo::rerun-if-env-changed=FOUNDING_ANCHORS");
     let anchors = match std::env::var("FOUNDING_ANCHORS") {
         Ok(file) if !file.is_empty() => table(&file),
@@ -58,21 +64,30 @@ fn introduction(out: &mut String) {
     let mut marked = candidates
         .into_iter()
         .filter(|row| row.contains_key("bootstrap"));
-    let contact = marked.next().map(|offer| {
-        let id = word(offer, "network");
-        let keys: Vec<u8> = (0..id.len())
-            .step_by(2)
-            .map(|i| u8::from_str_radix(&id[i..i + 2], 16).expect("a network id is hex"))
-            .collect();
-        (keys, word(offer, "bootstrap"))
-    });
+    let recommended = match marked.next() {
+        Some(offer) => {
+            let ports = offer.get("ports").and_then(toml::Value::as_array);
+            let mut ports = ports.into_iter().flatten();
+            assert!(
+                ports.any(|port| port.as_str() == Some(UPDATES)),
+                "the network a pack recommends is offered with {UPDATES}, by which its updates come"
+            );
+            format!(
+                "Some(Recommended {{ network: {:?}, name: {:?}, origin: {:?} }})",
+                bytes(word(offer, "network")),
+                word(offer, "name"),
+                word(offer, "bootstrap"),
+            )
+        }
+        None => "None".to_owned(),
+    };
     assert!(
         marked.next().is_none(),
-        "the pack has one founding introduction"
+        "a pack recommends one network to every founder"
     );
     writeln!(
         out,
-        "pub const INTRODUCTION: Option<([u8; 32], &str)> = {contact:?};"
+        "pub const RECOMMENDED: Option<Recommended> = {recommended};"
     )
     .expect("a string takes a write");
 }
@@ -80,7 +95,7 @@ fn introduction(out: &mut String) {
 fn main() {
     let mut out = String::new();
     founded(&mut out);
-    introduction(&mut out);
+    recommended(&mut out);
     let dir = std::env::var("OUT_DIR").expect("cargo sets OUT_DIR");
     std::fs::write(Path::new(&dir).join("pack.rs"), out).expect("OUT_DIR takes pack.rs");
 }

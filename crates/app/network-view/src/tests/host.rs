@@ -38,6 +38,8 @@ pub const RELEASE: u64 = 55;
 const RELEASER: &str = "wasabi/updates";
 pub const SEALPOND: u64 = 3;
 pub const SEALGARDEN: u64 = 4;
+pub const HARBOR: [u8; 32] = [9; 32];
+pub const WHY: &str = "the node at https://harbor.example refused the proof: HTTP 502";
 pub const READER: u64 = 21;
 const PEOPLE: [&str; 5] = ["Eddy", "Kevin", "Mina", "Orthory", "Sam"];
 const TEN_BLOCKS_IN_AT_3_40_PM: u64 = 56_400_000;
@@ -78,6 +80,7 @@ pub struct Net {
 #[derive(Clone, Default)]
 pub struct Releases {
     pub follows: Vec<release::Follow>,
+    pub wanted: Vec<release::Wanted>,
     pub linked: Option<Vec<u64>>,
     pub may_update: Option<bool>,
     pub has_asked: bool,
@@ -360,6 +363,9 @@ impl Releases {
             release::Op::Unfollow { link, .. } => {
                 self.follows.retain(|follow| follow.link != link);
             }
+            release::Op::UnfollowNetwork { network, .. } => {
+                self.wanted.retain(|wanted| wanted.network != network);
+            }
             release::Op::Settings {
                 link, auto, ring, ..
             } => {
@@ -370,9 +376,19 @@ impl Releases {
             }
             other => panic!("unexpected op: {other:?}"),
         }
-        let is_automatic = self.follows.iter().any(|follow| follow.auto);
+        let wanted = self.wanted.iter().any(|wanted| wanted.auto);
+        let is_automatic = wanted || self.follows.iter().any(|follow| follow.auto);
         self.has_asked = is_automatic;
         self.may_update = self.may_update.map(|may| may && is_automatic);
+    }
+}
+
+pub fn wanted(network: [u8; 32], auto: bool) -> release::Wanted {
+    release::Wanted {
+        network,
+        channel: release::STABLE.into(),
+        auto,
+        ring: Some(READER),
     }
 }
 
@@ -615,8 +631,37 @@ fn identity_answers(cx: &TestAppContext, held: Held) {
 
 fn release_answers(cx: &TestAppContext, held: Held) {
     cx.host().handle::<Query<Crosspond>>(|query| {
-        let crosspond::Query::Link { link } = query else {
-            panic!("unexpected query: {query:?}");
+        let link = match query {
+            crosspond::Query::Link { link } => link,
+            crosspond::Query::To { .. } => {
+                let links = Vec::new();
+                return Ok(crosspond::Reply::Linked { links, next: None });
+            }
+            crosspond::Query::Offered { .. } => {
+                let offered = vec![crosspond::Anchor {
+                    network: HARBOR,
+                    name: "harbor".into(),
+                    epoch_length: EPOCH,
+                    epoch: 0,
+                    kind: crosspond::CertificateKind::Ed25519SimplexFinalize,
+                    validators: Vec::new(),
+                    relays: Vec::new(),
+                    ports: vec![release::ROLE.into()],
+                }];
+                return Ok(crosspond::Reply::Offered {
+                    offered,
+                    next: None,
+                });
+            }
+            crosspond::Query::Reaching { network } => {
+                let reaching = (network == HARBOR).then(|| crosspond::Reaching {
+                    origin: "https://harbor.example".into(),
+                    attempt: 1,
+                    why: Some(WHY.into()),
+                });
+                return Ok(crosspond::Reply::Reaching(reaching));
+            }
+            query => panic!("unexpected query: {query:?}"),
         };
         let name = match link {
             SEALPOND => "sealpond",
@@ -644,6 +689,7 @@ fn release_answers(cx: &TestAppContext, held: Held) {
         let query = abi::decode(&asked.body).expect("a release query");
         let answer = match query {
             Ask::Follows { .. } => Reply::Follows(page(release.follows.clone())),
+            Ask::Wanted { .. } => Reply::Wanted(page(release.wanted.clone())),
             Ask::Followable { .. } => {
                 let older = || is_older(release::PROGRAM);
                 Reply::Followable(page(release.linked.clone().ok_or_else(older)?))
@@ -723,6 +769,8 @@ pub fn takes_submits(cx: &TestAppContext, held: &Held) {
         net.borrow_mut().release().takes(op);
         Ok(view::testing::applied(Vec::new()))
     });
+    cx.host()
+        .handle::<Submit<Crosspond>>(|_| Ok(view::testing::applied(Vec::new())));
 }
 
 pub fn open(net: Net) -> TestAppContext {

@@ -9,9 +9,8 @@ use program::awaiting::all;
 use program::{Ctx, Error, invalid};
 
 use crate::relay::Run;
-use crate::{carried, discovery, hosted, relay};
+use crate::{carried, hosted, relay};
 
-pub(crate) const INTRODUCED: u32 = 0;
 pub(crate) const LINKS: u32 = 1;
 pub(crate) const CARRIAGES: u32 = 2;
 pub(crate) const NAMED: u32 = 3;
@@ -25,7 +24,7 @@ fn filling(ctx: &Ctx, role: &str) -> Result<String, Error> {
     Ok(bound.clone())
 }
 
-fn of_the_network(ctx: &Ctx, node: &[u8]) -> Result<[FollowAsk; 6], Error> {
+fn of_the_network(ctx: &Ctx, node: &[u8]) -> Result<[FollowAsk; 5], Error> {
     let crosspond = hosted::crosspond(ctx)?;
     let ask = |id, program: &str, prefixes| FollowAsk {
         id,
@@ -39,7 +38,6 @@ fn of_the_network(ctx: &Ctx, node: &[u8]) -> Result<[FollowAsk; 6], Error> {
     let mut met = halo_contract::rows_of_running(&crosspond);
     met.push(halo_contract::tables::COORDINATORS.key());
     Ok([
-        ask(INTRODUCED, &crosspond, vec![placed::introduction_key()]),
         ask(LINKS, &crosspond, placed::rows_of_links()),
         ask(CARRIAGES, &crosspond, placed::rows_of_carriages(node)),
         ask(NAMED, &crosspond, placed::rows_of_halos()),
@@ -73,7 +71,6 @@ pub(crate) async fn link(ctx: &Ctx, link: LinkId) -> Result<(), Error> {
 
 pub(crate) async fn moved(ctx: &Ctx, id: u32, height: u64) -> Result<(), Error> {
     match id {
-        INTRODUCED => discovery::requested(ctx).await,
         LINKS => relay::links(ctx).await,
         CARRIAGES => carried::carry(ctx).await,
         NAMED => {

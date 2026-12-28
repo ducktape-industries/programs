@@ -414,20 +414,29 @@ Only a failure of the model step's own calls, of the team's folder or of the gre
 `make wasm-founding PACKED=<dir>` adds the offers packed outside this repository (`packed`
 names the repository that builds one; the shipped catalog offers none) from their packed bodies in
 that dir, and refuses one it lacks; without `PACKED` they are left out of the bundle's catalog. The bundle is made by
-`found CONFIG OUT BUILT [PACKED...]` (`crates/sdk/pack`), which reads what each program is from its packed
+`found [--released RELEASED] CONFIG OUT BUILT [PACKED...]` (`crates/sdk/pack`), which reads what each program is from its packed
 code and links none, so a founding may be made whole from programs whose source is elsewhere:
 `CONFIG` is what `founding config` writes, or a folder of your own with the same files. What each
 offer needs in the bundle's catalog (a role it needs written as the offer that fills it) and what
 halo grants each program's node code come from the packed
 code too (`Program::REQUIRES`), so `CONFIG`'s `halo.params` holds halo's lanes alone and is refused
 where it names grants. It refuses code that names no commit it was built from.
+`make wasm-founding RELEASED=<dir>` founds the codes a release channel holds: `<dir>/<id>.wasm` stands in
+place of the one built from this checkout. A pack that recommends a network needs it, because an automatic
+channel replaces only code that channel numbered (`ducktape-industries/release`, Following): founded from
+codes nobody released, a network would hold every update for a person. Whoever releases the pack brings
+the newest of the recommended network's `stable` there, so an op the founding procedure sends has to be
+released on that channel before a pack is made that sends it.
 `make wasm-founding ANCHORS=<file>` names the networks whoever publishes the pack recommends: this
 repository names none, so a pack built without it offers nobody. The file is toml: each
-`[[offered]]` is a network the founded one may link to later, each `[[links]]` one it is linked to
+`[[offered]]` is a network the founded one may link to later by its validators' vote alone, each `[[links]]` one it is linked to
 from its first block, both with `network` (its id), `name`, `epoch_length`, `epoch`, `validators`,
 the `ports` (roles) linked and any `[[….relays]]` (`key`, `at`). The one offer that also names
-`bootstrap`, the origin of a public node there, is the introduction the founding prepares for its
-founder to approve. `programs.params`
+`bootstrap`, the origin of a public node there, is the network the pack recommends: the founder's own
+votes link with it as they found (crosspond `Reach`), follow its `stable` channel and let release install
+what it sends by itself, and the founding tells them so. A pack that founds without crosspond, egress or
+release recommends nobody. Its `ports` hold `crosspond/release`, or the pack
+does not build. `programs.params`
 names the namespaces the founder's key holds from genesis. A network is founded from one built at a commit on forge
 `main`; core's `docs/found-a-network.md` walks a founding through every step.
 A local network founds from the same `make wasm-founding`, at whatever commit its checkout is.

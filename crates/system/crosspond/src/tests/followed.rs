@@ -1,13 +1,11 @@
 use std::collections::BTreeSet;
 
 use super::*;
-use crate::placed::{
-    introduction_key, rows_of_carriages, rows_of_halos, rows_of_link, rows_of_links,
-};
+use crate::placed::{rows_of_carriages, rows_of_halos, rows_of_link, rows_of_links};
 
 const LINK: LinkId = 7;
 
-const WAKE_NO_RELAY: [&str; 51] = [
+const WAKE_NO_RELAY: [&str; 53] = [
     "asked-whole",
     "asked/",
     "beginning",
@@ -24,6 +22,7 @@ const WAKE_NO_RELAY: [&str; 51] = [
     "heard/",
     "holder",
     "home",
+    "introduction",
     "joined-roles/",
     "later/",
     "low/",
@@ -37,6 +36,7 @@ const WAKE_NO_RELAY: [&str; 51] = [
     "people/",
     "ports/",
     "pruned-below/",
+    "reaching/",
     "reads",
     "receipts/",
     "records/",
@@ -65,7 +65,6 @@ const WAKE_NO_RELAY: [&str; 51] = [
 fn each_table_wakes_the_relay_that_reads_it_or_is_named_as_waking_none() {
     let node = [1; 32];
     let followed = [
-        vec![introduction_key()],
         rows_of_halos(),
         rows_of_links(),
         rows_of_carriages(&node),

@@ -2654,7 +2654,6 @@ name = "crosspond"
 version = "0.1.0"
 dependencies = [
  "abi",
- "approvals-contract",
  "awaits",
  "awaits-contract",
  "borsh",
@@ -2665,6 +2664,7 @@ dependencies = [
  "crosspond-rig",
  "describe",
  "ducklink",
+ "egress-contract",
  "halo-contract",
  "identity",
  "identity-contract",
@@ -2679,6 +2679,7 @@ dependencies = [
  "state",
  "state-proof",
  "store",
+ "subscriptions-contract",
  "valset",
  "valset-contract",
 ]
@@ -4207,6 +4208,7 @@ dependencies = [
  "ownership-contract",
  "program",
  "programs-contract",
+ "release-contract",
  "serde_json",
  "starting-team",
  "store",
@@ -10469,7 +10471,6 @@ dependencies = [
  "borsh",
  "chat-contract",
  "conversations-contract",
- "crosspond-contract",
  "ducklink",
  "egress-contract",
  "files",
@@ -10481,7 +10482,6 @@ dependencies = [
  "program",
  "programs-contract",
  "toml 0.9.12+spec-1.1.0",
- "valset-contract",
 ]
 
 [[package]]

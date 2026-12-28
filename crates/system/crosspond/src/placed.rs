@@ -24,10 +24,6 @@ use crate::{
     MAX_PAGE, NetworkId, Opened, Relay, Row, Taken, Version,
 };
 
-pub fn introduction_key() -> Vec<u8> {
-    crate::state::INTRODUCTION.key()
-}
-
 pub fn rows_of_halos() -> Vec<Vec<u8>> {
     vec![NAMED.key(), HALOS.key(), MEETING.key()]
 }
@@ -78,10 +74,6 @@ pub fn rows_of_link(link: LinkId) -> Vec<Vec<u8>> {
         STANDS.key(),
         SPOKE.key(),
     ]
-}
-
-pub fn introduction(ctx: &QueryCtx, program: &str) -> Result<Option<crate::Introduction>, Error> {
-    crate::state::INTRODUCTION.row_of(ctx, program)
 }
 
 pub fn home(ctx: &QueryCtx, program: &str) -> Result<NetworkId, Error> {

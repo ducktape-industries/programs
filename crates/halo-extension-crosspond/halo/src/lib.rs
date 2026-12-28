@@ -2,7 +2,6 @@
 //! that network lacks, as one-way letters it never waits on, keeps what its protocol roles speak and
 //! claims the blobs asked of links, and it takes the letters linked relays write it.
 mod carried;
-mod discovery;
 mod follows;
 mod hosted;
 mod letters;

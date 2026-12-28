@@ -5,6 +5,7 @@
 use abi::prove::Found;
 use abi::{BLOCK_BYTES, Blob, BlobId};
 use crosspond::placed;
+use crosspond::walk::Sought;
 use crosspond_contract::{
     Asking, EveryLink, LinkId, Op, Query, Reply, Rows, Version, is_protocol_role, older, spoken_key,
 };
@@ -12,7 +13,7 @@ use program::{Ctx, Error};
 
 use crate::hosted;
 use crate::owed::{another_run_holds, bringing};
-use crate::relay::{Sought, prove};
+use crate::relay::prove;
 use crate::wire::{Speech, Stream, Told};
 
 pub(crate) async fn speak(ctx: &Ctx) -> Result<(), Error> {

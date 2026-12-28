@@ -153,8 +153,6 @@ pub struct Agents {
     #[serde(skip)]
     is_seated: bool,
     #[serde(skip)]
-    signer: Vec<u8>,
-    #[serde(skip)]
     chain: String,
     #[serde(skip)]
     detail: Told<Detailed>,
@@ -604,7 +602,6 @@ impl Agents {
     }
 
     fn seated(&mut self, session: view::methods::Session, cx: &mut Context<Self>) {
-        self.signer = design::unhex(&session.signer).unwrap_or_default();
         let is_another_reader = self.me != session.account;
         let is_another_network = self.chain != session.chain_id;
         let stays = !is_another_reader && !is_another_network;

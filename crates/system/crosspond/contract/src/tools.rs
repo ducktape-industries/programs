@@ -7,7 +7,7 @@ use awaits_contract::{CallBrought, CallCame, WorkEnd};
 
 use crate::{
     Acked, Beginning, CertificateKind, Door, Header, Holder, LinkId, NetworkId, Op, Query,
-    READS_CARDS, Relay, StandingRow, StateProof, Way,
+    READS_CARDS, Relay, StandingRow, StateProof, Tried, Way,
 };
 
 pub const ENDS: &str = "\
@@ -25,7 +25,7 @@ pub const ENDS: &str = "\
     Stuck at_once\nClosed at_once\nEnd at_once\nTold at_once\nLater at_once\n\
     Settle at_once\nWatch at_once\nBringCard at_once\nBringCards at_once\n\
     Run at_once\nEnded at_once\nJoinFounded at_once\n\
-    Wrote at_once\n";
+    Wrote at_once\nReach later\nSeek at_once\n";
 
 pub struct Ops;
 
@@ -119,6 +119,7 @@ impl Described for Ops {
         returns::<LinkId>("JoinFounded"),
         returns::<LinkId>("Link"),
         returns::<u64>("Request"),
+        returns::<Tried>("Seek"),
     ];
     const ABOUT: &'static str = "How this network works with other ducktape networks: link to one, run an op on a program there, or let accounts there act here. The room where the people of both networks talk is a pond, which chat's open_pond opens over a link. Who decides which networks this one is linked with is Holder's to say and Hold's to change, not a write list: the validators' vote, until Hold names someone who then decides without one. Links this network to other ducktape networks, so an account here can run an op on a program there and an account there can run one here: one row per link, each named by a handle of this network's own (its LinkId) and knowing the other end's handle once confirmed, the packets this network owes each link, the receipts of the packets it took, and a light client of each linked network that checks every packet delivered from it before it runs.";
 
@@ -316,48 +317,33 @@ impl Described for Ops {
                 Op::Link { network: NETWORK },
             ),
             op(
+                "Reach",
+                "Link this network with one its founding offered (Offered lists them) without anybody copying a key or an address: crosspond asks that network's public node at origin, over the public web (egress's service http), who speaks for it now and where they meet, and opens the link as Link does once that is proven under a header the offered network's own validators signed. The node at origin is trusted with nothing. The validators' vote, or the holder it named (Hold); not_found for a network no offer names, already_exists while a link to it is open. It ends once the link is open, or with why the try opened none, which Reaching keeps; Seek tries again.",
+                Op::Reach {
+                    network: NETWORK,
+                    origin: "https://pond.example".into(),
+                },
+            ),
+            op(
+                "Seek",
+                "Try again to open a link Reach was sent for: asks the same public node once more. Anyone, since the vote for the link stands until it is open. Returns the link's handle, or why this try opened none; not_found where no link is being opened to that network.",
+                Op::Seek { network: NETWORK },
+            ),
+            refused(
                 "Introduce",
-                "Prepare the founding's introduction to one offered network. Name its public node origin, the account to ask and the account to sign. This grants nothing, sends nothing and opens no link. The validators' vote.",
-                Op::Introduce {
-                    invitation: crate::Invitation {
-                        network: NETWORK,
-                        origin: "https://pond.example".into(),
-                        asker: 2,
-                        signer: 1,
-                    },
-                },
+                "An earlier build prepared here a link an agent then asked its founder for. The validators' vote opens it with Reach.",
             ),
-            op(
+            refused(
                 "Connect",
-                "Ask for the offered network's proved relay list. Only the introduction's asker, after the signer ran that asker's approvals vote for this program's HTTP grant and the grant holds. Give that request's number. No manual Link follows. It ends once this network is linked with that one, or with why the attempt failed.",
-                Op::Connect { approval: 3 },
+                "An earlier build had the relay fetch the other network's halos here, once its founder had granted it the public web. Reach asks through egress, so the relay needs no such grant.",
             ),
-            op(
+            refused(
                 "DiscoveryFailed",
-                "Finish a failed fetch or rejected proof with its reason. Only a node hosting this program, for the current request. The asker can start a fresh attempt with Connect under the same approval.",
-                Op::DiscoveryFailed {
-                    attempt: crate::Attempt {
-                        approval: 3,
-                        number: 1,
-                    },
-                    why: "no Halos proof".into(),
-                },
+                "An earlier build's relay told here why it could not fetch the other network's halos. Reaching keeps why a try opened no link.",
             ),
-            op(
+            refused(
                 "Discovered",
-                "Finish the requested introduction: prove the entire Halos row under a header signed by the offered network, then open the link with those relays and roles. Only a node hosting this program, for the pending attempt and while the grant holds.",
-                Op::Discovered {
-                    attempt: crate::Attempt {
-                        approval: 3,
-                        number: 1,
-                    },
-                    header: header(),
-                    halos: vec![Relay {
-                        key: vec![1; 32],
-                        at: "halo.example:9100".into(),
-                    }],
-                    proof: proof(),
-                },
+                "An earlier build's relay brought the other network's halos here. Reach fetches and proves them itself.",
             ),
             op(
                 "SendAbout",
@@ -878,7 +864,7 @@ impl Described for Queries {
             ),
             query(
                 "Introduction",
-                "The founding's introduction: who asks whom for access to contact the offered network, and whether offered, requested or failed with a reason. None if not configured or the link was opened.",
+                "The introduction an earlier build's founding prepared, until a link to that network is open; null without one. Its origin is what Reach takes.",
                 Query::Introduction,
             ),
             query(
@@ -1011,6 +997,11 @@ impl Described for Queries {
                 Query::EveryLink {
                     role: "crosspond/profile".into(),
                 },
+            ),
+            query(
+                "Reaching",
+                "How the link Reach was sent for to a network stands until it is open: the public node asked, the number of the newest attempt, which each Reach and each Seek takes anew, and why that one opened none (null while it is under way); null where none is being opened, or it is open (To names it).",
+                Query::Reaching { network: NETWORK },
             ),
         ]
     }

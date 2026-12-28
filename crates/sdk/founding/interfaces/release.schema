@@ -1539,6 +1539,16 @@
               25,
               "SettingsEdit",
               "Op__SettingsEdit"
+            ],
+            [
+              26,
+              "FollowNetwork",
+              "Op__FollowNetwork"
+            ],
+            [
+              27,
+              "UnfollowNetwork",
+              "Op__UnfollowNetwork"
             ]
           ]
         }
@@ -1672,6 +1682,33 @@
               [
                 "link",
                 "u64"
+              ],
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "auto",
+                "bool"
+              ],
+              [
+                "ring",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__FollowNetwork",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
               ],
               [
                 "channel",
@@ -2027,6 +2064,25 @@
               [
                 "link",
                 "u64"
+              ],
+              [
+                "channel",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__UnfollowNetwork",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
               ],
               [
                 "channel",
@@ -2533,6 +2589,29 @@
       }
     ],
     [
+      "PageResponse<Wanted>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Wanted>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<u64>",
       {
         "struct": {
@@ -2828,6 +2907,11 @@
               15,
               "Compare",
               "Query__Compare"
+            ],
+            [
+              16,
+              "Wanted",
+              "Query__Wanted"
             ]
           ]
         }
@@ -3087,6 +3171,21 @@
       }
     ],
     [
+      "Query__Wanted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Words",
       {
         "struct": {
@@ -3240,6 +3339,11 @@
               15,
               "Compared",
               "Reply__Compared"
+            ],
+            [
+              16,
+              "Wanted",
+              "Reply__Wanted"
             ]
           ]
         }
@@ -3420,6 +3524,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Wanted",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Wanted>"
             ]
           }
         }
@@ -3985,6 +4101,14 @@
                 "[String; 3]"
               ],
               [
+                "wanted/",
+                "Wanted"
+              ],
+              [
+                "wanted_auto/",
+                "()"
+              ],
+              [
                 "moves/",
                 "MoveReached"
               ],
@@ -4293,6 +4417,19 @@
       }
     ],
     [
+      "Vec<Wanted>",
+      {
+        "sequence": {
+          "elements": "Wanted",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<u64>",
       {
         "sequence": {
@@ -4339,6 +4476,33 @@
               [
                 "held for each other, judged again",
                 "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Wanted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "auto",
+                "bool"
+              ],
+              [
+                "ring",
+                "Option<u64>"
               ]
             ]
           }

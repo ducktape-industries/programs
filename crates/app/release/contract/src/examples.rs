@@ -57,6 +57,22 @@ pub(crate) fn settings_edit() -> Op {
     }
 }
 
+pub(crate) fn follow_network() -> Op {
+    Op::FollowNetwork {
+        network: [9; 32],
+        channel: "stable".into(),
+        auto: true,
+        ring: Some(21),
+    }
+}
+
+pub(crate) fn unfollow_network() -> Op {
+    Op::UnfollowNetwork {
+        network: [9; 32],
+        channel: "stable".into(),
+    }
+}
+
 pub(crate) fn source() -> Op {
     Op::Source {
         subject: "program:ducktape-industries/chat".into(),
@@ -133,6 +149,12 @@ pub(crate) fn subscribers() -> Query {
 
 pub(crate) fn follows() -> Query {
     Query::Follows {
+        page: PageRequest::default(),
+    }
+}
+
+pub(crate) fn wanted() -> Query {
+    Query::Wanted {
         page: PageRequest::default(),
     }
 }

@@ -70,7 +70,12 @@ fn bundle(built: &Path, out: &Path, source: &pack::Source, anchors: Option<&Path
     let (config, here) = (made.path().join("config"), made.path().join("packed"));
     founding::config(built, anchors, &config).unwrap();
     founding::pack_offered(built, &here, source).unwrap();
-    pack::found(&config, &here, &[], out).unwrap();
+    let codes = pack::Codes {
+        built: &here,
+        packed: &[],
+        released: None,
+    };
+    pack::found(&config, codes, out).unwrap();
 }
 
 fn schema(program: &str) -> Vec<u8> {

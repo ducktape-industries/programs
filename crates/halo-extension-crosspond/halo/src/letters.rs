@@ -4,6 +4,7 @@
 use abi::role::halo::{Coordinators, Lock, StreamId};
 use abi::{BLOCK_BYTES, BlobId};
 use crosspond::placed;
+use crosspond::walk::Sought;
 use crosspond_contract::{
     Carriage, Carrying, Letters as Formats, Link, LinkId, Op, Place, Relay, Row, Rows, StateProof,
     Taken, Version, Way, closed_key, older, reads_key,
@@ -17,8 +18,7 @@ use crate::owed::{
     heard, reported, stands, told_anew, wanted,
 };
 use crate::relay::{
-    Run, Sought, Trusting, Went, catch_up, our_link, pictures, proven, reach, relays_of, rotated,
-    stuck,
+    Run, Trusting, Went, catch_up, our_link, pictures, proven, reach, relays_of, rotated, stuck,
 };
 use crate::served::{UNLANDABLE, landable, names};
 use crate::versions::{RECORDS, VERSIONS};

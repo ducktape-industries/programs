@@ -1738,6 +1738,16 @@
               65,
               "JoinFounded",
               "Op__JoinFounded"
+            ],
+            [
+              66,
+              "Reach",
+              "Op__Reach"
+            ],
+            [
+              67,
+              "Seek",
+              "Op__Seek"
             ]
           ]
         }
@@ -2584,6 +2594,25 @@
       }
     ],
     [
+      "Op__Reach",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "origin",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Received",
       {
         "struct": {
@@ -2800,6 +2829,21 @@
               [
                 "versions",
                 "Vec<[u8; 32]>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Seek",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
               ]
             ]
           }
@@ -3487,6 +3531,26 @@
       }
     ],
     [
+      "Option<Reaching>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Reaching"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Result<Vec<u8>, Refusal>>",
       {
         "enum": {
@@ -4123,6 +4187,11 @@
               42,
               "EveryLink",
               "Query__EveryLink"
+            ],
+            [
+              43,
+              "Reaching",
+              "Query__Reaching"
             ]
           ]
         }
@@ -4569,6 +4638,21 @@
       }
     ],
     [
+      "Query__Reaching",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Receipted",
       {
         "struct": {
@@ -4822,6 +4906,29 @@
       }
     ],
     [
+      "Reaching",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "origin",
+                "String"
+              ],
+              [
+                "attempt",
+                "u64"
+              ],
+              [
+                "why",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Receipt",
       {
         "struct": {
@@ -5048,6 +5155,11 @@
               40,
               "EveryLink",
               "Reply__EveryLink"
+            ],
+            [
+              41,
+              "Reaching",
+              "Reply__Reaching"
             ]
           ]
         }
@@ -5417,6 +5529,18 @@
       }
     ],
     [
+      "Reply__Reaching",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Reaching>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Receipted",
       {
         "struct": {
@@ -5590,6 +5714,10 @@
               [
                 "Request",
                 "u64"
+              ],
+              [
+                "Seek",
+                "Tried"
               ]
             ]
           }
@@ -6261,6 +6389,10 @@
                 "Introduction"
               ],
               [
+                "reaching/",
+                "Reaching"
+              ],
+              [
                 "reads",
                 "u8"
               ],
@@ -6507,6 +6639,53 @@
                 "reported",
                 "Option<u64>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tried",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Linked",
+              "Tried__Linked"
+            ],
+            [
+              1,
+              "Failed",
+              "Tried__Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Tried__Failed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tried__Linked",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
             ]
           }
         }

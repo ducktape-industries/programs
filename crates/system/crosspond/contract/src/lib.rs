@@ -673,6 +673,13 @@ pub enum Op {
         halos: Vec<Relay>,
         halos_proof: StateProof,
     } = 65,
+    Reach {
+        network: NetworkId,
+        origin: String,
+    } = 66,
+    Seek {
+        network: NetworkId,
+    } = 67,
 }
 
 impl Op {
@@ -712,6 +719,35 @@ pub struct Introduction {
     pub invitation: Invitation,
     pub since: u64,
     pub discovery: Discovery,
+}
+
+/// The link the vote asked for to a network the founding offered, until it is open: the public node
+/// asked who speaks for that network, the number of the newest attempt to open it, which each `Reach`
+/// and each `Seek` takes anew, and why that one opened no link, or none while it is under way.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Reaching {
+    pub origin: String,
+    pub attempt: u64,
+    pub why: Option<String>,
+}
+
+/// What a `Seek` came to: the link it opened, or why it opened none.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Tried {
+    Linked(LinkId) = 0,
+    Failed { why: String } = 1,
+}
+
+/// The kind of what crosspond announces at the subscriptions role once a link's other end is known.
+pub const LINKED_KIND: &str = "linked";
+
+/// What that announcement says: the link packets go over from now on, and the network it leads to.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Linked {
+    pub link: LinkId,
+    pub network: NetworkId,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -867,6 +903,8 @@ pub enum Query {
     } = 41,
     #[ask(Reply::EveryLink(Option<EveryLink>))]
     EveryLink { role: String } = 42,
+    #[ask(Reply::Reaching(Option<Reaching>))]
+    Reaching { network: NetworkId } = 43,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -942,6 +980,7 @@ pub enum Reply {
         next: Option<LinkId>,
     } = 39,
     EveryLink(Option<EveryLink>) = 40,
+    Reaching(Option<Reaching>) = 41,
 }
 
 /// A protocol role that `program`, which fills it, takes from every linked network by its own code

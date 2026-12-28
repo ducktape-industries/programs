@@ -227,6 +227,10 @@ fn no_enum_of_any_program_has_two_variants_spelled_the_same() {
 // A network founded later carries every one of them for good, so this list only ever shrinks: a row
 // goes, and its variant with it, the tag kept, once what it names is gone.
 const KEPT_FOR_OLDER: &[(&str, &str, &str)] = &[
+    ("crosspond", "Introduce", LETTERS),
+    ("crosspond", "Connect", LETTERS),
+    ("crosspond", "DiscoveryFailed", LETTERS),
+    ("crosspond", "Discovered", LETTERS),
     ("crosspond", "Serve", LETTERS),
     ("crosspond", "ServeRows", LETTERS),
     ("crosspond", "Said", LETTERS),

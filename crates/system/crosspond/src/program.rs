@@ -72,6 +72,7 @@ impl Program for Crosspond {
         let ctx = upgrade.ctx();
         moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
         crate::rules::open_lanes(ctx)?;
+        crate::rules::reaching::cut_off(ctx)?;
         crate::upgrade::carry_on(ctx)
     }
 
@@ -193,6 +194,9 @@ impl Program for Crosspond {
             Query::Meets { link } => Ok(Reply::Meeting(crate::state::MEETS.get(ctx, &link)?)),
             Query::Letters { link } => Ok(Reply::Letters(crate::state::LETTERS.get(ctx, &link)?)),
             Query::EveryLink { role } => Ok(Reply::EveryLink(every_link(ctx, &role)?)),
+            Query::Reaching { network } => {
+                Ok(Reply::Reaching(crate::state::REACHING.get(ctx, &network)?))
+            }
         }
     }
 }
@@ -305,18 +309,16 @@ impl Awaiting for Crosspond {
             } => confirm(&ctx, link, peer, header, opened),
             Op::Halos { halos: named } => halos(&ctx, named),
             Op::Genesis { time, epoch_length } => take_genesis(&ctx, time, epoch_length),
-            Op::Introduce { invitation } => crate::rules::introduction::prepare(&ctx, invitation),
-            Op::Connect { approval } => crate::rules::introduction::connect(&ctx, approval),
-            Op::DiscoveryFailed { attempt, why } => {
-                crate::rules::introduction::failed(&ctx, attempt, why)
-            }
+            Op::Reach { network, origin } => crate::rules::reaching::reach(&ctx, network, origin),
+            Op::Seek { network } => crate::rules::reaching::seek(&ctx, network).await,
+            Op::Introduce { .. }
+            | Op::Connect { .. }
+            | Op::DiscoveryFailed { .. }
+            | Op::Discovered { .. } => crate::rules::carriage::unkept(
+                "introduction",
+                "the validators' vote links this network with one its founding offered by Reach { network, origin }, which needs no grant for the relay",
+            ),
             Op::Period { link, period } => set_period(&ctx, link, period),
-            Op::Discovered {
-                attempt,
-                header,
-                halos,
-                proof,
-            } => crate::rules::introduction::discovered(&ctx, attempt, header, halos, proof),
             Op::Link { network } => open_offered(&ctx, network),
             Op::Spoken { role } => crate::rules::carriage::spoken(&ctx, role),
             Op::Offer { link, port, blobs } => {

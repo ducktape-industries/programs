@@ -155,6 +155,7 @@ pub(crate) const GENESIS: Item<Genesis> = Item::new("genesis");
 pub(crate) const BEGINNING: Item<crate::Beginning> = Item::new("beginning");
 pub(crate) const OFFERED: Map<NetworkId, Anchor> = Map::new("offered/");
 pub(crate) const INTRODUCTION: Item<crate::Introduction> = Item::new("introduction");
+pub(crate) const REACHING: Map<NetworkId, crate::Reaching> = Map::new("reaching/");
 pub(crate) const READS: Item<u8> = Item::new("reads");
 pub(crate) const PEER_READS: Map<LinkId, u8> = Map::new("peer-reads/");
 pub(crate) const CARDS: Map<(LinkId, u64), crate::Cards> = Map::new("cards/");

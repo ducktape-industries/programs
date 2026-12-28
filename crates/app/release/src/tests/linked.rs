@@ -8,6 +8,7 @@ use programs::{Genesis, Holder, NOTICE, Programs};
 use protocol::Envelope;
 
 use super::*;
+use crate::{PageRequest, Wanted};
 
 const HERE_NETWORK: NetworkId = [0x11; 32];
 const THERE_NETWORK: NetworkId = [0x22; 32];
@@ -508,4 +509,133 @@ fn an_update_a_person_sets_with_their_own_right_lands_as_theirs_and_one_taken_ba
     lands(&chain, sets_it());
     assert_eq!(chat_runs(&chain), first.blob);
     assert_eq!(stands(&chain, 1), State::Landed);
+}
+
+const FAR_NETWORK: NetworkId = [0x33; 32];
+
+fn wants(network: NetworkId, channel: &str) -> Op {
+    Op::FollowNetwork {
+        network,
+        channel: channel.into(),
+        auto: true,
+        ring: Some(RING),
+    }
+}
+
+fn drops(network: NetworkId, channel: &str) -> Op {
+    Op::UnfollowNetwork {
+        network,
+        channel: channel.into(),
+    }
+}
+
+fn wanted(chain: &MockChain) -> Vec<Wanted> {
+    let page = PageRequest::default();
+    match chain.query(PROGRAM, &Query::Wanted { page }).unwrap() {
+        Reply::Wanted(page) => page.items,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn followed_over(chain: &MockChain, link: u64) -> Vec<(String, bool)> {
+    let page = PageRequest::default();
+    let follows = match chain.query(PROGRAM, &Query::Follows { page }).unwrap() {
+        Reply::Follows(page) => page.items,
+        other => panic!("{other:?}"),
+    };
+    let over = follows.into_iter().filter(|follow| follow.link == link);
+    over.map(|follow| (follow.channel, follow.auto)).collect()
+}
+
+fn opens_to_the_far_network(chain: &MockChain, peer: Option<u64>) -> u64 {
+    let open = crosspond_contract::Op::Open {
+        network: FAR_NETWORK,
+        name: "far".into(),
+        epoch_length: 4,
+        epoch: 0,
+        kind: CertificateKind::Ed25519SimplexFinalize,
+        validators: vec![vec![2; 32]],
+        peer,
+    };
+    let opened = vote(chain, CROSSPOND, &open);
+    all_is_heard(chain);
+    abi::decode(&opened).unwrap()
+}
+
+#[test]
+fn a_channel_wanted_of_a_network_is_followed_as_a_link_whose_other_end_is_known_comes() {
+    let chain = founded();
+    vote(&chain, PROGRAM, &wants(FAR_NETWORK, STABLE));
+    let waits = Wanted {
+        network: FAR_NETWORK,
+        channel: STABLE.into(),
+        auto: true,
+        ring: Some(RING),
+    };
+    assert_eq!(wanted(&chain), std::slice::from_ref(&waits));
+    let unanswered = opens_to_the_far_network(&chain, None);
+    assert_eq!(wanted(&chain), [waits]);
+    let known = opens_to_the_far_network(&chain, Some(5));
+    assert_eq!(wanted(&chain), []);
+    assert_eq!(followed_over(&chain, unanswered), []);
+    assert_eq!(followed_over(&chain, known), [(STABLE.to_owned(), true)]);
+}
+
+#[test]
+fn a_channel_of_a_network_linked_already_is_followed_at_once_and_dropped_by_that_network() {
+    let chain = founded();
+    vote(&chain, PROGRAM, &wants(THERE_NETWORK, BETA));
+    assert_eq!(wanted(&chain), []);
+    let both = [BETA, STABLE].map(|channel| (channel.to_owned(), true));
+    assert_eq!(followed_over(&chain, OPENED), both);
+    vote(&chain, PROGRAM, &drops(THERE_NETWORK, STABLE));
+    assert_eq!(followed_over(&chain, OPENED), both[..1]);
+}
+
+#[test]
+fn a_network_linked_twice_is_followed_over_the_link_followed_already_and_dropped_on_every_one() {
+    let chain = founded();
+    let links = [5, 6].map(|peer| opens_to_the_far_network(&chain, Some(peer)));
+    let [first, second] = links;
+    let by_hand = |link| Op::Follow {
+        link,
+        channel: STABLE.into(),
+        auto: false,
+        ring: Some(RING),
+    };
+    vote(&chain, PROGRAM, &by_hand(second));
+    vote(&chain, PROGRAM, &wants(FAR_NETWORK, STABLE));
+    assert_eq!(followed_over(&chain, first), []);
+    assert_eq!(followed_over(&chain, second), [(STABLE.to_owned(), true)]);
+    vote(&chain, PROGRAM, &by_hand(first));
+    let close = crosspond_contract::Op::Close { link: second };
+    vote(&chain, CROSSPOND, &close);
+    vote(&chain, PROGRAM, &wants(FAR_NETWORK, STABLE));
+    assert_eq!(followed_over(&chain, first), [(STABLE.to_owned(), true)]);
+    vote(&chain, PROGRAM, &drops(FAR_NETWORK, STABLE));
+    for link in links {
+        assert_eq!(followed_over(&chain, link), []);
+    }
+}
+
+#[test]
+fn a_wanted_automatic_channel_is_let_update_before_there_is_a_link_and_no_more_once_dropped() {
+    let chain = founded();
+    vote(&chain, PROGRAM, &drops(THERE_NETWORK, STABLE));
+    let lets_it = programs::Op::LetUpdate {
+        account: OWN,
+        may: true,
+    };
+    let validators = || Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    assert!(chain.submit(validators(), "programs", &lets_it).is_err());
+    let by_no_vote = Origin::Signed(RING_KEY.to_vec());
+    let refused = chain.submit(by_no_vote, PROGRAM, &wants(FAR_NETWORK, STABLE));
+    assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+    vote(&chain, PROGRAM, &wants(FAR_NETWORK, STABLE));
+    vote(&chain, "programs", &lets_it);
+    vote(&chain, PROGRAM, &drops(FAR_NETWORK, STABLE));
+    assert_eq!(wanted(&chain), []);
+    let link = opens_to_the_far_network(&chain, Some(5));
+    assert_eq!(followed_over(&chain, link), []);
+    assert!(chain.submit(validators(), "programs", &lets_it).is_err());
 }

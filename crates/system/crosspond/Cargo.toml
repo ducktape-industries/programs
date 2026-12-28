@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-approvals-contract = { path = "../../app/approvals/contract" }
+egress-contract = { path = "../../app/egress/contract" }
 halo-contract = { path = "../halo/contract" }
 light = { workspace = true }
 crosspond-contract = { path = "contract" }
@@ -20,6 +20,7 @@ describe = { path = "../../sdk/describe" }
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 scheduler-contract = { path = "../scheduler/contract" }
+subscriptions-contract = { path = "../../app/subscriptions/contract" }
 state-proof = { workspace = true }
 store = { path = "../../sdk/store" }
 

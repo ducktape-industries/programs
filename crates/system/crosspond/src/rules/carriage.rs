@@ -180,6 +180,7 @@ fn taken_from_every_link(ctx: &ExecCtx, role: &str) -> Result<(), Error> {
 }
 
 pub(super) fn paired(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
+    crate::announced::linked(ctx, link, open_link(ctx, link)?.network);
     for (_, open) in open_to_every_link(ctx)? {
         tell_of_links(ctx, &open, Some(link));
     }

@@ -337,3 +337,33 @@ fn a_holder_who_manages_no_validator_ends_each_alone() {
     assert_eq!(told_release(&cx), [turns_off, unfollows()]);
     assert!(sent(&cx).is_empty());
 }
+
+#[test]
+fn a_network_followed_before_it_is_linked_says_why_it_is_not_and_is_sought_again_or_dropped() {
+    let releases = Releases {
+        follows: Vec::new(),
+        linked: Some(Vec::new()),
+        wanted: vec![wanted(HARBOR, true)],
+        may_update: Some(true),
+        has_asked: true,
+        ..Releases::default()
+    };
+    let (mut cx, held) = shows_on_chain(releases, Net::alone());
+    let why = format!("Not linked yet: {WHY}");
+    reads(&cx, &["harbor", &why, "Automatic"]);
+    let row = format!("{}-stable", abi::hex(&HARBOR));
+    press(&mut cx, &format!("try-again-{row}"));
+    let sought = cx
+        .host()
+        .requests::<view::methods::Submit<crosspond::Crosspond>>();
+    assert_eq!(sought, [crosspond::Op::Seek { network: HARBOR }]);
+    press(&mut cx, &format!("unfollow-{row}"));
+    let ends = release::Op::UnfollowNetwork {
+        network: HARBOR,
+        channel: release::STABLE.into(),
+    };
+    let ends = by_release(&ends).motion();
+    assert_eq!(sent(&cx), [ask(ends.clone())]);
+    approve(&mut cx, &held, &ends, &[0]);
+    assert!(!cx.has_text("harbor"), "{:?}", cx.texts());
+}

@@ -14,6 +14,7 @@ use crate::{Busy, Operations};
 const NO_LONGER_LINKED: &str = "No longer linked, so nothing comes from here";
 const AFTER_AN_UPDATE: &str = "By itself once programs and release are updated in Software";
 const ABOUT: &str = "New versions of this network’s software and apps come from the networks it follows, and wait for a vote in Software. An automatic one installs new versions of apps that fit by itself.";
+const ONCE_LINKED: &str = "Followed as soon as the two networks are linked";
 const IN_A_VOTE: &str = "In a vote";
 const AUTOMATIC_IS_VOTED: &str = "Turning Automatic on starts a vote, since what comes is then installed with nobody here looking.";
 const NONE: &str = "This network can take no updates from another yet.";
@@ -33,7 +34,7 @@ fn is_in_a_vote(shown: Shown, act: Act) -> bool {
     };
     match shown.following.press(shown.network, act) {
         Press::Asks(motion) => is_open(&motion),
-        Press::Sends(_) | Press::NotTheirs => false,
+        Press::Sends(_) | Press::Seeks(_) | Press::NotTheirs => false,
     }
 }
 
@@ -52,6 +53,8 @@ fn notes(shown: Shown) -> Vec<String> {
     let stands = match &followed.stands {
         Stands::LinkClosed => Some(NO_LONGER_LINKED.to_owned()),
         Stands::Refused(why) => Some(format!("It does not send its updates here: {why}")),
+        Stands::Unlinked(None) => Some(ONCE_LINKED.to_owned()),
+        Stands::Unlinked(Some(why)) => Some(format!("Not linked yet: {why}")),
         Stands::Sends => is_too_old(shown.following).then(|| AFTER_AN_UPDATE.to_owned()),
     };
     let turning = in_a_vote(turn(shown)).filter(|_| has_a_switch(followed));
@@ -90,7 +93,7 @@ fn button(
     if following.press(network, act) == Press::NotTheirs {
         return None;
     }
-    let link = network.link;
+    let whom = network.whom;
     let pressed = {
         let network = network.clone();
         cx.listener(move |view: &mut Operations, _: &ClickEvent, _, cx| {
@@ -98,7 +101,8 @@ fn button(
         })
     };
     let busy = &on.view.busy;
-    let id = format!("{}-{}", label.to_lowercase(), network.key());
+    let id = label.to_lowercase().replace(' ', "-");
+    let id = format!("{id}-{}", network.key());
     let button = design::button(
         ElementId::Name(id.into()),
         label,
@@ -108,7 +112,7 @@ fn button(
     )
     .named(format!("{label} {}", network.title()))
     .enabled(busy.is_none() & !is_in_a_vote(shown, act))
-    .busy(*busy == Some(Busy::Following { link, act }));
+    .busy(*busy == Some(Busy::Following { whom, act }));
     Some(button.into_any_element())
 }
 
@@ -155,9 +159,10 @@ fn controls(shown: Shown, cx: &mut Context<Operations>) -> Vec<AnyElement> {
         };
         return vec![follow.unwrap_or_else(not_followed)];
     };
+    let seek = button(shown, Act::Seek, "Try again", cx);
     let unfollow = button(shown, Act::Unfollow, "Unfollow", cx);
     let switch = has_a_switch(followed).then(|| switch(shown, cx));
-    unfollow.into_iter().chain(switch).collect()
+    [seek, unfollow, switch].into_iter().flatten().collect()
 }
 
 fn row(shown: Shown, cx: &mut Context<Operations>) -> Div {

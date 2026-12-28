@@ -5,12 +5,8 @@ use super::*;
 
 const CHIEF: u64 = 20;
 const TEAM: u64 = 7;
-const INTRODUCED: Introduced<'static> = Introduced {
-    network: [9; 32],
-    origin: "https://node.example.org",
-};
 
-fn planned() -> Plan<'static> {
+fn planned() -> Plan {
     let model = Model {
         provider: "anthropic".into(),
         id: "claude-opus-5-5".into(),
@@ -23,21 +19,16 @@ fn planned() -> Plan<'static> {
     }];
     let setting = Setting {
         network: "pond",
-        founder: 4,
-        key: &[1; 32],
         model: &model,
         nodes: &nodes,
-        introduction: None,
     };
     Plan {
-        founder: 4,
         files: files_of(&setting),
         rooms: opened(rooms(), true).unwrap(),
-        introduction: None,
     }
 }
 
-fn steps(plan: &Plan<'_>) -> Vec<Step> {
+fn steps(plan: &Plan) -> Vec<Step> {
     let ids = (0..chunks(&plan.files).len()).map(|nth| BlobId::Sha256([nth as u8; 32]));
     plan.steps(ids.collect()).unwrap()
 }
@@ -107,28 +98,6 @@ fn every_file_of_the_team_is_chiefs_to_write() {
         .collect();
     let guarded = plan.files.iter().map(|(path, _)| files::guard_key(path));
     assert_eq!(linked, guarded.map(|key| (key, TEAM)).collect::<Vec<_>>());
-}
-
-#[test]
-fn chief_asks_for_the_introduction_its_founder_signs() {
-    let alone = run(&steps(&planned()));
-    assert!(ops::<valset::Op>(&alone, valset::PROGRAM).is_empty());
-    let introducing = Plan {
-        introduction: Some(INTRODUCED),
-        ..planned()
-    };
-    let ran = run(&steps(&introducing));
-    let voted: Vec<valset::Op> = ops(&ran, valset::PROGRAM);
-    let [valset::Op::Vote(valset::Motion::Role { op, .. })] = voted.as_slice() else {
-        panic!("one vote on crosspond's op: {voted:?}");
-    };
-    let crosspond::Op::Introduce { invitation } = abi::decode(op).unwrap() else {
-        panic!("the vote introduces");
-    };
-    assert_eq!(
-        (invitation.network, invitation.asker, invitation.signer),
-        (INTRODUCED.network, CHIEF, 4)
-    );
 }
 
 #[test]

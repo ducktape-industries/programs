@@ -3,10 +3,10 @@ pub(crate) mod carriage;
 pub(crate) mod closing;
 pub(crate) mod ends;
 pub(crate) mod given;
-pub(crate) mod introduction;
 pub(crate) mod later;
 pub(crate) mod learning;
 pub(crate) mod proven;
+pub(crate) mod reaching;
 pub(crate) mod standing;
 
 use ::program::Principal;
@@ -182,21 +182,25 @@ pub(crate) fn take_home(ctx: &ExecCtx) -> Result<(), Error> {
 
 pub(crate) fn open_offered(ctx: &ExecCtx, network: NetworkId) -> Result<(), Error> {
     steward(ctx)?;
+    let id = anchored(ctx, unopened_offer(ctx, network)?)?;
+    ctx.set_return_data(abi::encode(&id));
+    Ok(())
+}
+
+fn unopened_offer(ctx: &QueryCtx, network: NetworkId) -> Result<Anchor, Error> {
     let anchor = OFFERED.get(ctx, &network)?.ok_or_else(|| {
         not_found(format!(
             "this network's founding offered no link to {}",
             hex(&network)
         ))
     })?;
-    if let Some(link) = open_to(ctx, network)? {
-        return Err(already_exists(format!(
+    match open_to(ctx, network)? {
+        Some(link) => Err(already_exists(format!(
             "a link to {} is open already, as link {link}",
             hex(&network)
-        )));
+        ))),
+        None => Ok(anchor),
     }
-    let id = anchored(ctx, anchor)?;
-    ctx.set_return_data(abi::encode(&id));
-    Ok(())
 }
 
 pub(crate) fn note_open_links(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
@@ -445,7 +449,7 @@ fn pair(
 }
 
 fn keep(ctx: &ExecCtx, id: LinkId, row: &LinkRow, since: u64) -> Result<(), Error> {
-    introduction::finish(ctx, row.network)?;
+    reaching::reached(ctx, row.network)?;
     LINKED.insert(ctx, &(row.name.clone(), id));
     TO.insert(ctx, &(row.network, id));
     OPEN_TO.insert(ctx, &(row.network, id));

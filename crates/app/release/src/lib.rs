@@ -11,6 +11,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod upgrade;
+mod wanted;
 
 pub use program::Release;
 pub use release_contract::*;
@@ -44,6 +45,26 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Unfollow { link, channel } => (
             format!("Stop following {channel} over link {link}"),
             Vec::new(),
+        ),
+        Op::FollowNetwork {
+            network,
+            channel,
+            auto,
+            ..
+        } => (
+            match auto {
+                true => format!(
+                    "Follow {channel} of a linked network, or of one as soon as it is linked, and install what it sends by itself"
+                ),
+                false => format!(
+                    "Follow {channel} of a linked network, or of one as soon as it is linked"
+                ),
+            },
+            vec![field("network", Value::Hash(network.to_vec()))],
+        ),
+        Op::UnfollowNetwork { network, channel } => (
+            format!("Stop following {channel} of a network"),
+            vec![field("network", Value::Hash(network.to_vec()))],
         ),
         Op::Settings {
             link,

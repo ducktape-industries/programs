@@ -18,9 +18,11 @@ use crosspond_contract as crosspond;
 use halo_contract as halo;
 use identity_contract as identity;
 use ownership_contract as ownership;
+use release_contract as release;
 use valset_contract as valset;
 
 use super::folder::WORKSPACE;
+use super::pack::Recommended;
 use crate::port::Port;
 use crate::words::Tongue;
 use model::sign_in::Stage;
@@ -33,6 +35,7 @@ const FOUNDER: [u8; 32] = [1; 32];
 const NODE: [u8; 32] = [2; 32];
 const HALO: [u8; 32] = [3; 32];
 const FOUNDER_ACCOUNT: u64 = 10;
+const RELEASES: u64 = 40;
 
 fn interface(program: &str) -> Interface {
     let name = program.rsplit('/').next().unwrap_or(program);
@@ -69,7 +72,10 @@ struct Chain {
     groups: Vec<Vec<u64>>,
     owners: Option<u64>,
     halos: Vec<crosspond::Relay>,
-    introduction: Option<crosspond::Introduction>,
+    reached: Vec<([u8; 32], String)>,
+    followed: Vec<release::Op>,
+    installer: Option<u64>,
+    decided: Vec<valset::Motion>,
     welcome: welcome::Welcome,
     notices: Vec<String>,
     terms: Option<halo::Terms>,
@@ -362,6 +368,10 @@ impl Fake {
                 identity::Query::OfKey { .. } => {
                     identity::Reply::Number(chain.voter_keyed.then_some(11))
                 }
+                identity::Query::OfProgram { program } => {
+                    assert_eq!(program, release::PROGRAM);
+                    identity::Reply::Number(Some(RELEASES))
+                }
                 identity::Query::Generation { .. } => identity::Reply::Generation(0),
                 identity::Query::Managed { by, .. } => {
                     let managed = chain.agents.iter().filter(|(_, _, manager)| *manager == by);
@@ -377,7 +387,8 @@ impl Fake {
                     true => vec![NODE.to_vec()],
                     false => Vec::new(),
                 }),
-                valset::Query::Decision { .. } => {
+                valset::Query::Decision { motion } => {
+                    let has_passed = chain.decided.contains(&motion);
                     let outcome = match self.vote_refused {
                         None => valset::Outcome::Applied,
                         Some(why) => valset::Outcome::Refused {
@@ -385,7 +396,8 @@ impl Fake {
                             why: why.into(),
                         },
                     };
-                    valset::Reply::Decision(Some(valset::Decision { height: 1, outcome }))
+                    let decision = valset::Decision { height: 1, outcome };
+                    valset::Reply::Decision(has_passed.then_some(decision))
                 }
                 other => panic!("valset is asked {other:?}"),
             }),
@@ -563,13 +575,6 @@ impl Fake {
             }),
             "crosspond" => abi::encode(&match decoded::<crosspond::Query>(query) {
                 crosspond::Query::Halos => crosspond::Reply::Halos(chain.halos.clone()),
-                crosspond::Query::Introduction => {
-                    crosspond::Reply::Introduction(chain.introduction.clone())
-                }
-                crosspond::Query::To { .. } => crosspond::Reply::Linked {
-                    links: vec![],
-                    next: None,
-                },
                 other => panic!("unexpected crosspond query {other:?}"),
             }),
             egress_contract::PROGRAM => {
@@ -711,15 +716,19 @@ impl Fake {
                 needed: 2,
             }),
             "valset" => {
-                let (role, op) = match decoded(op) {
-                    valset::Op::Vote(valset::Motion::Role { role, op }) => (role, op),
-                    valset::Op::Vote(valset::Motion::Web { archive }) => {
+                let valset::Op::Vote(motion) = decoded(op) else {
+                    panic!("the founding sends valset votes alone");
+                };
+                chain.decided.push(motion.clone());
+                let (role, op) = match motion {
+                    valset::Motion::Role { role, op } => (role, op),
+                    valset::Motion::Web { archive } => {
                         assert!(chain.voter_keyed);
                         let before = None;
                         chain.web = Some(valset::web::Web { archive, before });
                         return abi::encode(&valset::Voted::Enacted);
                     }
-                    other => panic!("valset is sent {other:?}"),
+                    other => panic!("the founding votes {other:?}"),
                 };
                 if self.vote_refused.is_some() {
                     return abi::encode(&valset::Voted::Enacted);
@@ -727,16 +736,28 @@ impl Fake {
                 match role.as_str() {
                     abi::role::CROSSPOND => match decoded::<crosspond::Op>(&op) {
                         crosspond::Op::Halos { halos } => chain.halos = halos,
-                        crosspond::Op::Introduce { invitation } => {
-                            assert!(chain.introduction.is_none());
-                            chain.introduction = Some(crosspond::Introduction {
-                                invitation,
-                                since: 0,
-                                discovery: crosspond::Discovery::Offered,
-                            });
+                        crosspond::Op::Reach { network, origin } => {
+                            let mut placed = chain.placed.iter();
+                            let web = placed.any(|program| program == egress_contract::PROGRAM);
+                            assert!(web, "crosspond reaches out through egress");
+                            chain.reached.push((network, origin));
                         }
                         other => panic!("unexpected crosspond vote {other:?}"),
                     },
+                    release::ROLE => chain.followed.push(decoded(&op)),
+                    abi::role::PROGRAMS => {
+                        let lets_it = decoded(&op);
+                        let programs_contract::Op::LetUpdate { account, may: true } = lets_it
+                        else {
+                            panic!("the vote lets nobody update: {lets_it:?}");
+                        };
+                        let asks = !chain.followed.is_empty();
+                        assert!(
+                            asks,
+                            "programs lets in who asks, and release asks as it follows"
+                        );
+                        assert!(chain.installer.replace(account).is_none());
+                    }
                     abi::role::OWNERSHIP => {
                         let ownership::Op::NameOwners { group } = decoded(&op) else {
                             panic!("the vote sends ownership another op than NameOwners");
@@ -987,7 +1008,16 @@ impl Port for Fake {
 }
 
 fn run(fake: &Fake, start: Opened) -> Result<(), String> {
-    futures::executor::block_on(super::founding(fake, start)).map_err(|stop| match stop {
+    recommending(None, fake, start)
+}
+
+fn recommending(
+    recommended: Option<Recommended>,
+    fake: &Fake,
+    start: Opened,
+) -> Result<(), String> {
+    let founding = super::founding(fake, start, recommended);
+    futures::executor::block_on(founding).map_err(|stop| match stop {
         super::Stop::Failed(why) | super::Stop::Recover(why) => why,
     })
 }
@@ -1101,9 +1131,8 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
         at: String::new(),
     };
     assert_eq!(fake.chain.borrow().halos, [own]);
-    let chain = fake.chain.borrow();
-    assert!(chain.introduction.is_none());
-    drop(chain);
+    assert!(fake.chain.borrow().reached.is_empty());
+    assert!(fake.chain.borrow().followed.is_empty());
     assert!(fake.chain.borrow().attached);
     let agents = fake
         .chain
@@ -1136,62 +1165,71 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     }
 }
 
-const POND_NAMED_IN_THE_PACK: ([u8; 32], &str) = ([10; 32], "https://node.example.org");
-
-fn team_introduced(fake: &Fake) -> Result<super::team::Team, crate::port::Refused> {
-    let to = POND_NAMED_IN_THE_PACK;
-    let model = starting_team::Model {
-        provider: "anthropic".into(),
-        id: "claude-opus-5-5".into(),
-        thinking: None,
-    };
-    let setting = starting_team::Setting {
-        network: "pond",
-        founder: FOUNDER_ACCOUNT,
-        key: &FOUNDER,
-        model: &model,
-        nodes: &[],
-        introduction: Some(starting_team::Introduced {
-            network: to.0,
-            origin: to.1,
-        }),
-    };
-    futures::executor::block_on(super::team::set_up(fake, &setting))
-}
-
-fn linking() -> Fake {
-    let fake = Fake {
-        running: Some(vec![crosspond::PROGRAM, "ducktape-industries/approvals"]),
-        ..Fake::default()
-    };
-    fake.chain.borrow_mut().voter_keyed = true;
-    fake
-}
+const RECOMMENDED: Recommended = Recommended {
+    network: [10; 32],
+    name: "harbor",
+    origin: "https://node.example.org",
+};
 
 #[test]
-fn an_introduction_that_passed_and_was_refused_says_why() {
-    let fake = Fake {
-        vote_refused: Some("it is linked already"),
-        ..linking()
-    };
-    let failed = team_introduced(&fake).unwrap_err();
-    assert!(failed.contains("it is linked already"), "{failed}");
-}
-
-#[test]
-fn a_pack_that_names_a_network_prepares_its_introduction_for_the_founder_to_approve() {
-    let fake = linking();
-    let team = team_introduced(&fake).unwrap();
+fn a_pack_that_recommends_a_network_links_with_it_and_lets_its_updates_install_themselves() {
+    let fake = Fake::default();
+    recommending(Some(RECOMMENDED), &fake, new()).unwrap();
+    let Recommended {
+        network,
+        name,
+        origin,
+    } = RECOMMENDED;
+    let told = fake.shown.borrow()[0].about.clone();
+    assert!(told.contains(name), "the founder is told whose: {told:?}");
     let chain = fake.chain.borrow();
-    let introduction = chain.introduction.as_ref().unwrap();
-    assert_eq!(introduction.discovery, crosspond::Discovery::Offered);
-    let invitation = &introduction.invitation;
-    let to = (invitation.network, invitation.origin.as_str());
-    assert_eq!(to, POND_NAMED_IN_THE_PACK);
-    assert_eq!(
-        (invitation.asker, invitation.signer),
-        (team.members[0].account, FOUNDER_ACCOUNT)
-    );
+    assert_eq!(chain.reached, [(network, origin.to_owned())]);
+    let follow = release::Op::FollowNetwork {
+        network,
+        channel: release::STABLE.to_owned(),
+        auto: true,
+        ring: Some(FOUNDER_ACCOUNT),
+    };
+    assert_eq!(chain.followed, [follow]);
+    assert_eq!(chain.installer, Some(RELEASES));
+}
+
+#[test]
+fn a_founding_that_goes_on_leaves_updates_as_its_founder_left_them() {
+    let fake = Fake::default();
+    recommending(Some(RECOMMENDED), &fake, new()).unwrap();
+    fake.chain.borrow_mut().followed.clear();
+    fake.chain.borrow_mut().installer = None;
+    recommending(Some(RECOMMENDED), &fake, resume(Action::Continue)).unwrap();
+    let chain = fake.chain.borrow();
+    assert!(chain.followed.is_empty() & chain.installer.is_none());
+}
+
+#[test]
+fn a_network_that_runs_less_than_updates_take_is_told_of_none_and_linked_with_nobody() {
+    let takes = [
+        crosspond::PROGRAM,
+        egress_contract::PROGRAM,
+        release::PROGRAM,
+    ];
+    let with = |running: Vec<&'static str>| {
+        let fake = Fake {
+            running: Some(running),
+            ..Fake::default()
+        };
+        recommending(Some(RECOMMENDED), &fake, new()).unwrap();
+        fake
+    };
+    let whole = with(takes.to_vec());
+    assert_eq!(whole.chain.borrow().reached.len(), 1);
+    assert!(!whole.shown.borrow()[0].about.is_empty());
+    for missing in takes {
+        let fake = with(takes.into_iter().filter(|id| *id != missing).collect());
+        let chain = fake.chain.borrow();
+        assert!(chain.reached.is_empty() & chain.followed.is_empty() & chain.installer.is_none());
+        assert_eq!(fake.shown.borrow()[0].about, "", "without {missing}");
+        assert!(chain.catalog.is_none(), "no agent reads the catalog");
+    }
 }
 
 fn new() -> Opened {
@@ -1232,7 +1270,7 @@ fn what_no_answer_separates_is_one_frame() {
         "the vote, the halo programs, the links, the network's owners and the catalog",
         "the model pool's usage",
         "the provider's models",
-        "the team: its agents, files, writers, scripts, managers, rooms and introduction",
+        "the team: its agents, files, writers, scripts, managers and rooms",
         "the agents' workspace on this node",
         "whose calls it takes, under the number the placement got, and the tools in each home",
         "the notice",

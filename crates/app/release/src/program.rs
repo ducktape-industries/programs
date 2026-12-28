@@ -12,8 +12,9 @@ use crate::state::{
     ANSWERS, ARRIVALS, ASKING, AUTO, BUNDLED_TO, BUNDLES, CAUGHT_UP_TO, CHECKSUMS, COMING, FOLLOWS,
     GOING, HEARD, HEARS, HELD_FOR, ISSUED, ISSUED_CHECKSUMS, LANDS, LATEST, NEWEST, NEXT_ARRIVAL,
     NEXT_IN, NOTES, ORIGINS, PENDING, PUBLISHED, SAID_OF, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO,
+    WANTED, WANTED_AUTO,
 };
-use crate::{Compared, Op, PROGRAM, Query, Reply, Ring, bundles, coming};
+use crate::{Compared, Op, PROGRAM, Query, Reply, Ring, Wanted, bundles, coming, wanted};
 
 pub struct Release;
 
@@ -112,6 +113,8 @@ impl Program for Release {
         HEARD.table(),
         LANDS.table(),
         HEARS.table(),
+        WANTED.table(),
+        WANTED_AUTO.table(),
         moves::TABLES[0],
         moves::TABLES[1],
         moves::TABLES[2],
@@ -179,6 +182,21 @@ impl Program for Release {
                 },
             ),
             Op::Unfollow { link, channel } => rules::unfollow(ctx, link, channel),
+            Op::FollowNetwork {
+                network,
+                channel,
+                auto,
+                ring,
+            } => wanted::follow(
+                ctx,
+                Wanted {
+                    network,
+                    channel,
+                    auto,
+                    ring,
+                },
+            ),
+            Op::UnfollowNetwork { network, channel } => wanted::unfollow(ctx, &(network, channel)),
             Op::Settings {
                 link,
                 channel,
@@ -271,6 +289,7 @@ impl Program for Release {
                 Ok(Reply::Words(rules::words(ctx, &change.0)?.map(Box::new)))
             }
             Query::Origins { link, codes } => Ok(Reply::Origins(rules::origins(ctx, link, codes)?)),
+            Query::Wanted { page } => Ok(Reply::Wanted(wanted::page(ctx, &page)?)),
             Query::Followable { page } => Ok(Reply::Followable(rules::followable(ctx, &page)?)),
             Query::Coming { page } => Ok(Reply::Coming(coming::coming(ctx, &page)?)),
             Query::Latest { page, asker } => Ok(Reply::Latest(rules::latest(ctx, &page, asker)?)),

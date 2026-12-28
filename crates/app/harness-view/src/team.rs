@@ -64,19 +64,14 @@ async fn nodes(host: &Host) -> Result<Vec<Node>, Error> {
 
 struct Asked {
     network: String,
-    founder: u64,
-    key: Vec<u8>,
     model: Model,
 }
 
 async fn bundle(host: &Host, asked: Asked) -> Result<Vec<BulkStep>, String> {
     let setting = Setting {
         network: &asked.network,
-        founder: asked.founder,
-        key: &asked.key,
         model: &asked.model,
         nodes: &nodes(host).await.map_err(said)?,
-        introduction: None,
     };
     let plan = starting_team::plan(&Network(host), &setting).await?;
     let blobs = starting_team::chunks(&plan.files)
@@ -178,8 +173,6 @@ impl Agents {
         }
         let asked = Asked {
             network: words::network(&self.chain).to_owned(),
-            founder,
-            key: self.signer.clone(),
             model: Model {
                 provider,
                 id,

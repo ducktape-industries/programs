@@ -83,9 +83,13 @@ async fn seat_newcomers(port: &impl Port, batch: &mut Batch) -> Result<(), Refus
     Ok(())
 }
 
-pub async fn set_up(port: &impl Port, setting: &Setting<'_>) -> Result<Team, Refused> {
+pub async fn set_up(
+    port: &impl Port,
+    founder: u64,
+    setting: &Setting<'_>,
+) -> Result<Team, Refused> {
     let plan = starting_team::plan(&Network(port), setting).await?;
-    if let Some(team) = standing(port, setting.founder).await? {
+    if let Some(team) = standing(port, founder).await? {
         let mut batch = Batch::default();
         batch.extend(rewriting(port, &plan.files, team.policy).await?);
         seat_newcomers(port, &mut batch).await?;
@@ -93,24 +97,11 @@ pub async fn set_up(port: &impl Port, setting: &Setting<'_>) -> Result<Team, Ref
         return Ok(team);
     }
     let chunks = put(port, &plan.files).await?;
-    let steps = plan.steps(chunks).map_err(|why| unmade(port, why))?;
-    let planned = steps.len();
     let mut batch = Batch::default();
-    batch.extend(steps);
+    batch.extend(plan.steps(chunks).map_err(|why| unmade(port, why))?);
     seat_newcomers(port, &mut batch).await?;
-    let outputs = batch.send(port).await?;
-    let vote = plan
-        .introduction_vote(&outputs[..planned])
-        .map_err(|why| unmade(port, why))?;
-    let introduced = vote.map(|(step, motion)| {
-        let about = port.tongue().say(
-            "introduce this network to the one its pack names",
-            "팩이 정한 네트워크에 이 네트워크 소개하기",
-        );
-        network::cast(step, about, motion)
-    });
-    network::passed(port, &outputs, introduced).await?;
-    let made = standing(port, setting.founder).await?;
+    batch.send(port).await?;
+    let made = standing(port, founder).await?;
     made.ok_or_else(|| {
         port.tongue().say(
             "The team was made, but the network does not show it.",

@@ -40,3 +40,5 @@ letter carries: a link whose ends both know only `006` loses nothing by it.
 `009` is `008` with `Op::Run` and `Op::Ended`, which a network's crosspond sends only itself.
 `010` is `009` with `Op::JoinFounded`, which a relay sends on the stream that asks a network to join
 and no letter carries: a link whose ends both know only `009` loses nothing by it.
+`011` is `010` with `Op::Reach` and `Op::Seek`, which a network runs only for itself: a link whose ends
+both know only `010` loses nothing by it.

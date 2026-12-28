@@ -3,6 +3,7 @@
 //! writes the same letter twice in an epoch of this network.
 use abi::{AccountNumber, BlobId};
 use crosspond::placed::{self, Answered};
+use crosspond::walk::Sought;
 use crosspond_contract::{
     Carriage, Link, LinkId, Op, Packet, Place, READS_CARDS, Row, Rows, Stood, Taken, Version,
     carriage_key, halos_key, meeting_key, reads_key, spoken_key, taken_key,
@@ -11,7 +12,7 @@ use program::{Ctx, Error};
 
 use crate::hosted;
 use crate::letters::{Hold, says_a_letter_once, tells_a_standing, trusted, wanting};
-use crate::relay::{Owing, Sought, acks, answered, delivery, proven, unsent};
+use crate::relay::{Owing, acks, answered, delivery, proven, unsent};
 use crate::wire::{Letter, Wants};
 
 #[derive(Default)]

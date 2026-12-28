@@ -1,10 +1,12 @@
 //! Whose updates this network takes: each network release can follow, how it is followed, and what a
 //! press on it sends (README).
+use crosspond_contract::NetworkId;
 use futures::future::try_join_all;
-use release_contract::{Follow, LinkId, Op, STABLE};
+use release_contract::{Follow, LinkId, Op, STABLE, Wanted};
 use releaser::Releaser;
 use schedule_view::{Reader, Way, known};
 use valset_contract::{Motion, Part};
+use view::host::all_pages;
 use view::prelude::*;
 use vote_view::open;
 
@@ -27,9 +29,16 @@ pub struct Installer {
     pub may: bool,
 }
 
+/// The network a row is about: the other end of a link, or one followed as soon as a link to it is up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Whom {
+    Linked(LinkId),
+    Unlinked(NetworkId),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Network {
-    pub link: LinkId,
+    pub whom: Whom,
     pub name: String,
     pub followed: Option<Followed>,
 }
@@ -47,6 +56,8 @@ pub enum Stands {
     Sends,
     LinkClosed,
     Refused(String),
+    /// No link to it is up, and why the last try opened none.
+    Unlinked(Option<String>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +66,7 @@ pub enum Act {
     Unfollow,
     TurnOn,
     TurnOff,
+    Seek,
 }
 
 /// What a press comes to: an op of release's own from whoever holds its name, or a vote to start.
@@ -62,6 +74,8 @@ pub enum Act {
 pub enum Press {
     Sends(Op),
     Asks(Motion),
+    /// crosspond asks the network's public node once more.
+    Seeks(NetworkId),
     NotTheirs,
 }
 
@@ -74,13 +88,26 @@ impl Network {
             Following::Refused { why } => Stands::Refused(why),
         };
         Self {
-            link: follow.link,
+            whom: Whom::Linked(follow.link),
             name,
             followed: Some(Followed {
                 channel: follow.channel,
                 stands,
                 auto: follow.auto,
                 ring: follow.ring,
+            }),
+        }
+    }
+
+    fn wanted(wanted: Wanted, name: String, why: Option<String>) -> Self {
+        Self {
+            whom: Whom::Unlinked(wanted.network),
+            name,
+            followed: Some(Followed {
+                channel: wanted.channel,
+                stands: Stands::Unlinked(why),
+                auto: wanted.auto,
+                ring: wanted.ring,
             }),
         }
     }
@@ -93,9 +120,13 @@ impl Network {
     }
 
     pub fn key(&self) -> String {
+        let whom = match &self.whom {
+            Whom::Linked(link) => link.to_string(),
+            Whom::Unlinked(network) => abi::hex(network),
+        };
         match &self.followed {
-            Some(followed) => format!("{}-{}", self.link, followed.channel),
-            None => self.link.to_string(),
+            Some(followed) => format!("{whom}-{}", followed.channel),
+            None => whom,
         }
     }
 }
@@ -124,7 +155,10 @@ impl Following {
     }
 
     pub fn press(&self, network: &Network, act: Act) -> Press {
-        let link = network.link;
+        let link = match network.whom {
+            Whom::Linked(link) => link,
+            Whom::Unlinked(whose) => return self.press_unlinked(whose, network, act),
+        };
         let Some(followed) = &network.followed else {
             let follow = Op::Follow {
                 link,
@@ -134,7 +168,7 @@ impl Following {
             };
             return match act {
                 Act::Follow => self.by_its_holder(follow),
-                Act::Unfollow | Act::TurnOn | Act::TurnOff => Press::NotTheirs,
+                _ => Press::NotTheirs,
             };
         };
         let channel = followed.channel.clone();
@@ -145,10 +179,25 @@ impl Following {
             ring: followed.ring.or(self.account),
         };
         match act {
-            Act::Follow => Press::NotTheirs,
+            Act::Follow | Act::Seek => Press::NotTheirs,
             Act::Unfollow => self.by_its_holder(Op::Unfollow { link, channel }),
             Act::TurnOff => self.by_its_holder(settings(false)),
             Act::TurnOn => self.by_vote(&settings(true), followed.auto),
+        }
+    }
+
+    fn press_unlinked(&self, whose: NetworkId, network: &Network, act: Act) -> Press {
+        let followed = network.followed.as_ref();
+        match (act, followed) {
+            (Act::Unfollow, Some(followed)) => self.by_its_holder(Op::UnfollowNetwork {
+                network: whose,
+                channel: followed.channel.clone(),
+            }),
+            (Act::Seek, Some(followed)) => match (&followed.stands, self.account) {
+                (Stands::Unlinked(Some(_)), Some(_)) => Press::Seeks(whose),
+                _ => Press::NotTheirs,
+            },
+            _ => Press::NotTheirs,
         }
     }
 
@@ -200,7 +249,9 @@ fn whoever_it_tells(motion: Motion) -> Motion {
     let Some(mut op) = release else {
         return motion;
     };
-    if let Op::Follow { ring, .. } | Op::Settings { ring, .. } = &mut op {
+    if let Op::Follow { ring, .. } | Op::FollowNetwork { ring, .. } | Op::Settings { ring, .. } =
+        &mut op
+    {
         *ring = None;
     }
     by_release(&op).motion()
@@ -219,15 +270,28 @@ pub fn words(act: Act, network: &str) -> String {
         Act::Unfollow => format!("Unfollow {network}"),
         Act::TurnOn => format!("Install updates from {network} automatically"),
         Act::TurnOff => format!("Install updates from {network} by hand"),
+        Act::Seek => format!("Link with {network}"),
     }
 }
 
 /// What an op of release does to whom the network follows, none for one that does nothing to it.
 pub async fn said(host: &Host, op: &[u8]) -> Option<String> {
     let op = abi::decode::<Op>(op).ok()?;
-    let (act, link, channel) = match op {
-        Op::Follow { link, channel, .. } => (Act::Follow, link, channel),
-        Op::Unfollow { link, channel } => (Act::Unfollow, link, channel),
+    let (act, whom, channel) = match op {
+        Op::Follow { link, channel, .. } => (Act::Follow, Whom::Linked(link), channel),
+        Op::Unfollow { link, channel } => (Act::Unfollow, Whom::Linked(link), channel),
+        Op::FollowNetwork {
+            network,
+            channel,
+            auto,
+            ..
+        } => match auto {
+            true => (Act::TurnOn, Whom::Unlinked(network), channel),
+            false => (Act::Follow, Whom::Unlinked(network), channel),
+        },
+        Op::UnfollowNetwork { network, channel } => {
+            (Act::Unfollow, Whom::Unlinked(network), channel)
+        }
         Op::Settings {
             link,
             channel,
@@ -240,19 +304,64 @@ pub async fn said(host: &Host, op: &[u8]) -> Option<String> {
             auto: Some(auto),
             ..
         } => match auto {
-            true => (Act::TurnOn, link, channel),
-            false => (Act::TurnOff, link, channel),
+            true => (Act::TurnOn, Whom::Linked(link), channel),
+            false => (Act::TurnOff, Whom::Linked(link), channel),
         },
         _ => return None,
     };
-    let name = name(host, link).await;
-    let name = name.unwrap_or_else(|_| format!("link {link}"));
+    let name = match whom {
+        Whom::Linked(link) => {
+            let name = name(host, link).await;
+            name.unwrap_or_else(|_| format!("link {link}"))
+        }
+        Whom::Unlinked(network) => {
+            let name = name_of(host, network).await;
+            name.unwrap_or_else(|_| unnamed(network))
+        }
+    };
     Some(words(act, &title(&name, &channel)))
 }
 
 pub async fn name(host: &Host, link: LinkId) -> Result<String, Error> {
     let row = host.query(crosspond_contract::ask::Link { link }).await?;
     Ok(row.map_or_else(|| format!("link {link}"), |row| row.name))
+}
+
+fn unnamed(network: NetworkId) -> String {
+    format!("network {}", &abi::hex(&network)[..8])
+}
+
+/// A network by its link's name, or by the name the founding offered it by while there is none.
+async fn name_of(host: &Host, network: NetworkId) -> Result<String, Error> {
+    let to = crosspond_contract::ask::To {
+        network,
+        after: None,
+        limit: Some(1),
+    };
+    let (links, _) = host.query(to).await?;
+    if let Some(link) = links.first() {
+        return name(host, *link).await;
+    }
+    let offered = all_pages(|after| {
+        let after = after.and_then(|after| after.try_into().ok());
+        let page = host.query(crosspond_contract::ask::Offered { after, limit: None });
+        async move {
+            let (offered, next) = page.await?;
+            Ok((offered, next.map(Vec::from)))
+        }
+    });
+    let mut offered = offered.await?.into_iter();
+    let offer = offered.find(|offer| offer.network == network);
+    Ok(offer.map_or_else(|| unnamed(network), |offer| offer.name))
+}
+
+async fn unlinked(host: &Host, wanted: Wanted) -> Result<Network, Error> {
+    let network = wanted.network;
+    let reaching = host.query(crosspond_contract::ask::Reaching { network });
+    let (name, reaching) = futures::join!(name_of(host, network), reaching);
+    let (name, reaching) = (name?, known(reaching)?.flatten());
+    let why = reaching.and_then(|reaching| reaching.why);
+    Ok(Network::wanted(wanted, name, why))
 }
 
 async fn installer(host: &Host, program: String) -> Result<Option<Installer>, Error> {
@@ -276,8 +385,10 @@ pub async fn read(host: Host, reader: Reader) -> Result<Option<Following>, Error
     };
     let follows = releaser.all(host, |page| release_contract::ask::Follows { page });
     let followable = releaser.all(host, |page| release_contract::ask::Followable { page });
-    let (follows, followable) = futures::join!(follows, followable);
+    let wanted = releaser.all(host, |page| release_contract::ask::Wanted { page });
+    let (follows, followable, wanted) = futures::join!(follows, followable, wanted);
     let (follows, followable) = (follows?, known(followable)?);
+    let wanted = known(wanted)?.unwrap_or_default();
     let is_stable = |link: &LinkId| {
         let mut follows = follows.iter();
         follows.any(|follow| (follow.link, follow.channel.as_str()) == (*link, STABLE))
@@ -286,7 +397,7 @@ pub async fn read(host: Host, reader: Reader) -> Result<Option<Following>, Error
     let not_yet: Vec<LinkId> = followable_now.filter(|link| !is_stable(link)).collect();
     let not_yet = not_yet.into_iter().map(|link| async move {
         Ok::<_, Error>(Network {
-            link,
+            whom: Whom::Linked(link),
             name: name(host, link).await?,
             followed: None,
         })
@@ -295,13 +406,18 @@ pub async fn read(host: Host, reader: Reader) -> Result<Option<Following>, Error
         let name = name(host, follow.link).await?;
         Ok::<_, Error>(Network::new(follow, name))
     });
-    let (mut networks, followed) =
-        futures::try_join!(try_join_all(not_yet), try_join_all(followed))?;
+    let wanted = wanted.into_iter().map(|wanted| unlinked(host, wanted));
+    let (mut networks, followed, wanted) = futures::try_join!(
+        try_join_all(not_yet),
+        try_join_all(followed),
+        try_join_all(wanted)
+    )?;
     networks.extend(followed);
+    networks.extend(wanted);
     if networks.is_empty() {
         return Ok(None);
     }
-    networks.sort_by_cached_key(|network| (network.title(), network.link));
+    networks.sort_by_cached_key(|network| (network.title(), network.whom));
     let installer = async {
         match followable.is_some() {
             true => installer(host, releaser.program.clone()).await,

@@ -9,8 +9,8 @@ use store::{Item, Map, Set};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::{
-    AccountNumber, Answered, Arrival, BlobId, Checksum, Coming, Follow, LinkId, Note, Origin,
-    ProgramId, Published,
+    AccountNumber, Answered, Arrival, BlobId, Checksum, Coming, Follow, LinkId, NetworkId, Note,
+    Origin, ProgramId, Published, Wanted,
 };
 
 /// What a publisher said of all a channel carried up to its n-th release.
@@ -46,6 +46,8 @@ pub const LANDS: Map<(u64, ProgramId), Brought> = Map::new("lands/");
 pub const ASKING: Set<u64> = Set::new("asking/");
 pub const ORIGINS: Map<(LinkId, Vec<u8>), Origin> = Map::new("origins/");
 pub const HEARS: Item<[ProgramId; 3]> = Item::new("hears");
+pub const WANTED: Map<(NetworkId, String), Wanted> = Map::new("wanted/");
+pub const WANTED_AUTO: Set<(NetworkId, String)> = Set::new("wanted_auto/");
 
 pub const NOTES: Map<Vec<u8>, Note> = Map::new("notes/");
 pub const ISSUED: Map<(Vec<u8>, String), u64> = Map::new("issued/");

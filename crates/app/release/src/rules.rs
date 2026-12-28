@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use awaits_contract::{Ending, Ends as _, Unhindered, WorkWent};
 use borsh::BorshDeserialize;
-use crosspond_contract::{Carried, Carrying, Delivery, LinkId};
+use crosspond_contract::{Carried, Carrying, Delivery, LINKED_KIND, Link, LinkId, NetworkId};
 use identity_contract::RequireAccount as _;
 use notifications_contract::{
     Actor, Change as Told, Noted, Object, Reason, Report, Strength, Words, WordsAsk, for_the_seat,
@@ -24,7 +24,7 @@ use programs_contract::{
 use protocol::Peer;
 use release_protocol::{Answer, Arrival as Taken, Code, Issued, Params, Released, What};
 use scheduler_contract::{RunRefused, When, again_next_block, run_apart};
-use store::{PageRequest, PageResponse};
+use store::{KeyCodec, PageRequest, PageResponse, Set};
 use subscriptions_contract::Announcement;
 use valset_contract::protocol::{Activation, Core};
 use valset_contract::{Adopted, Motion, web};
@@ -34,11 +34,12 @@ use crate::composing::Met;
 use crate::state::{
     ANSWERS, ARRIVALS, ASKING, AUTO, Brought, CAUGHT_UP_TO, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR,
     ISSUED, ISSUED_CHECKSUMS, LANDS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, ORIGINS,
-    PENDING, PUBLISHED, Pending, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO, Waiting,
+    PENDING, PUBLISHED, Pending, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO, WANTED, WANTED_AUTO,
+    Waiting,
 };
 use crate::{
     Answered, Arrival, Fetch, Follow, Following, Newest, Note, OBJECT, Op, Origin, Published, Ring,
-    STABLE, Source, State, Took, UPDATES, bundles, coming, composing,
+    STABLE, Source, State, Took, UPDATES, bundles, coming, composing, wanted,
 };
 
 pub(crate) const PAGE: u64 = crosspond_contract::MAX_PAGE as u64;
@@ -78,13 +79,63 @@ fn crosspond(ctx: &QueryCtx) -> Result<ProgramId, Error> {
     Ok(ctx.env().role(abi::role::CROSSPOND)?.clone())
 }
 
-pub(crate) fn open(ctx: &QueryCtx, link: LinkId) -> Result<bool, Error> {
+fn link_row(ctx: &QueryCtx, link: LinkId) -> Result<Option<Link>, Error> {
     use crosspond_contract::{Query, Reply};
     let crosspond = crosspond(ctx)?;
     match ctx.query::<Query, Reply>(&crosspond, &Query::Link { link })? {
-        Reply::Link(row) => Ok(row.is_some_and(|row| !row.closed)),
+        Reply::Link(row) => Ok(row),
         other => Err(unexpected_reply(&crosspond, "Link", &other)),
     }
+}
+
+pub(crate) fn open(ctx: &QueryCtx, link: LinkId) -> Result<bool, Error> {
+    Ok(link_row(ctx, link)?.is_some_and(|row| !row.closed))
+}
+
+/// Every link to `network`, open or closed.
+pub(crate) fn links_to(ctx: &QueryCtx, network: NetworkId) -> Result<Vec<LinkId>, Error> {
+    use crosspond_contract::{Query, Reply};
+    let crosspond = crosspond(ctx)?;
+    let mut to_it = Vec::new();
+    let mut after = None;
+    loop {
+        let to = Query::To {
+            network,
+            after,
+            limit: None,
+        };
+        let (links, next) = match ctx.query::<Query, Reply>(&crosspond, &to)? {
+            Reply::Linked { links, next } => (links, next),
+            other => return Err(unexpected_reply(&crosspond, "To", &other)),
+        };
+        to_it.extend(links);
+        if next.is_none() {
+            return Ok(to_it);
+        }
+        after = next;
+    }
+}
+
+/// The open link to follow `network` over: the one its channel is followed over already, else one
+/// whose other end is known, over which packets go.
+pub(crate) fn link_to_follow_over(
+    ctx: &QueryCtx,
+    network: NetworkId,
+    channel: &str,
+) -> Result<Option<LinkId>, Error> {
+    let mut known = None;
+    for link in links_to(ctx, network)? {
+        let Some(row) = link_row(ctx, link)?.filter(|row| !row.closed) else {
+            continue;
+        };
+        if FOLLOWS.has(ctx, &(link, channel.to_owned())) {
+            return Ok(Some(link));
+        }
+        if row.peer.is_some() {
+            known = known.or(Some(link));
+        }
+    }
+    Ok(known)
 }
 
 fn still_sends(ctx: &QueryCtx, source: &(LinkId, String)) -> Result<bool, Error> {
@@ -571,28 +622,42 @@ pub(crate) struct Subscribing {
 }
 
 pub(crate) fn follow(ctx: &ExecCtx, following: Subscribing) -> Result<(), Error> {
+    let key = (following.link, following.channel.clone());
+    let turns_on = following.auto && !AUTO.has(ctx, &key);
+    may_follow(ctx, &following.channel, following.ring, turns_on)?;
+    Unhindered(ctx).ending(Ending::later(&key, None))?;
+    begin_to_follow(ctx, following)
+}
+
+pub(crate) fn may_follow(
+    ctx: &QueryCtx,
+    channel: &str,
+    ring: Option<AccountNumber>,
+    turns_on: bool,
+) -> Result<(), Error> {
+    channel_name(channel)?;
+    rings_an_account(ctx, ring)?;
+    if turns_on {
+        by_the_vote_alone(ctx)?;
+    }
+    release_holder(ctx, "follows a channel")
+}
+
+pub(crate) fn begin_to_follow(ctx: &ExecCtx, following: Subscribing) -> Result<(), Error> {
     let Subscribing {
         link,
         channel,
         auto,
         ring,
     } = following;
-    channel_name(&channel)?;
-    rings_an_account(ctx, ring)?;
-    let is_on_already = AUTO.has(ctx, &(link, channel.clone()));
-    if auto && !is_on_already {
-        by_the_vote_alone(ctx)?;
-    }
-    release_holder(ctx, "follows a channel")?;
     let follow = Follow {
         link,
         channel: channel.clone(),
-        auto: auto || is_on_already,
+        auto: auto || AUTO.has(ctx, &(link, channel.clone())),
         ring,
         state: Following::Asking,
     };
     keep_follow(ctx, &follow)?;
-    Unhindered(ctx).ending(Ending::later(&(link, channel.clone()), None))?;
     ask(
         ctx,
         link,
@@ -605,17 +670,24 @@ pub(crate) fn follow(ctx: &ExecCtx, following: Subscribing) -> Result<(), Error>
 
 fn keep_follow(ctx: &ExecCtx, follow: &Follow) -> Result<(), Error> {
     let key = (follow.link, follow.channel.clone());
-    keep_automatic(ctx, &key, follow.auto)?;
+    keep_automatic(ctx, &AUTO, &key, follow.auto)?;
     FOLLOWS.put(ctx, &key, follow);
     Ok(())
 }
 
-fn keep_automatic(ctx: &ExecCtx, key: &(LinkId, String), auto: bool) -> Result<(), Error> {
-    let turns_on = auto && !AUTO.has(ctx, key);
+/// Keeps whether a channel of `channels`, the followed ones (`AUTO`) or those still wanted
+/// (`WANTED_AUTO`), is automatic.
+pub(crate) fn keep_automatic<K: KeyCodec>(
+    ctx: &ExecCtx,
+    channels: &Set<K>,
+    key: &K,
+    auto: bool,
+) -> Result<(), Error> {
+    let turns_on = auto && !channels.has(ctx, key);
     let had_one = has_an_automatic_channel(ctx)?;
     match auto {
-        true => AUTO.insert(ctx, key),
-        false => AUTO.remove(ctx, key),
+        true => channels.insert(ctx, key),
+        false => channels.remove(ctx, key),
     }
     let has_one = has_an_automatic_channel(ctx)?;
     if has_one != had_one {
@@ -696,8 +768,9 @@ fn follow_at(ctx: &QueryCtx, key: &(LinkId, String)) -> Result<Option<Follow>, E
 }
 
 fn has_an_automatic_channel(ctx: &QueryCtx) -> Result<bool, Error> {
-    let first = AUTO.scan(ctx, AUTO.prefix_of(&()).limit(1))?;
-    Ok(!first.is_empty())
+    let followed = AUTO.scan(ctx, AUTO.prefix_of(&()).limit(1))?;
+    let wanted = WANTED_AUTO.scan(ctx, WANTED_AUTO.prefix_of(&()).limit(1))?;
+    Ok(!(followed.is_empty() && wanted.is_empty()))
 }
 
 fn ask(ctx: &ExecCtx, link: LinkId, channel: &str, op: release_protocol::Op) -> Result<(), Error> {
@@ -763,7 +836,7 @@ pub(crate) fn unfollow(ctx: &ExecCtx, link: LinkId, channel: String) -> Result<(
     };
     FOLLOWS.remove(ctx, &key);
     follow_ended(ctx, &follow, WorkWent::Withdrawn, "taken back".to_owned())?;
-    keep_automatic(ctx, &key, false)?;
+    keep_automatic(ctx, &AUTO, &key, false)?;
     coming::unfollowed(ctx, &key)?;
     if !open(ctx, link)? {
         return Ok(());
@@ -1426,6 +1499,26 @@ pub(crate) fn hear(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
+fn hear_of(ctx: &ExecCtx, seat: &ProgramId, announces: &ProgramId) -> Result<(), Error> {
+    let address = ducklink::path(announces, &[])
+        .ok_or_else(|| invalid(format!("{announces} has no duck:// address")))?;
+    let subscribe = subscriptions_contract::Op::Subscribe {
+        address,
+        deliver: TAG_OF_ANNOUNCED.to_vec(),
+    };
+    ctx.emit(seat.clone(), &subscribe, Wanted::None);
+    Ok(())
+}
+
+pub(crate) fn hear_of_links(ctx: &ExecCtx) -> Result<(), Error> {
+    let seat = subscriptions_contract::seated(ctx.env()).ok_or_else(|| {
+        wrong_state(
+            "nothing fills the subscriptions role here, so release would never hear that the network is linked: Follow its channel over the link once there is one",
+        )
+    })?;
+    hear_of(ctx, &seat, &crosspond(ctx)?)
+}
+
 pub(crate) fn begin_to_hear(ctx: &ExecCtx, after: Option<String>) -> Result<(), Error> {
     ctx.sent_by(&ctx.env().program)?;
     let Some(hears) = yet_to_hear(ctx)? else {
@@ -1433,13 +1526,11 @@ pub(crate) fn begin_to_hear(ctx: &ExecCtx, after: Option<String>) -> Result<(), 
     };
     let [seat, programs, valset] = &hears;
     for announces in [programs, valset] {
-        let address = ducklink::path(announces, &[])
-            .ok_or_else(|| invalid(format!("{announces} has no duck:// address")))?;
-        let subscribe = subscriptions_contract::Op::Subscribe {
-            address,
-            deliver: TAG_OF_ANNOUNCED.to_vec(),
-        };
-        ctx.emit(seat.clone(), &subscribe, Wanted::None);
+        hear_of(ctx, seat, announces)?;
+    }
+    let waits_for_a_link = !WANTED.scan(ctx, WANTED.prefix_of(&()).limit(1))?.is_empty();
+    if waits_for_a_link {
+        hear_of(ctx, seat, &crosspond(ctx)?)?;
     }
     let (newest, more) = newest_after(ctx, after)?;
     for unheard in newest {
@@ -1471,6 +1562,9 @@ pub(crate) fn announced(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Er
     }
     if fills(abi::role::VALIDATORS) {
         return vote_adopted(ctx, &event_of(activity)?);
+    }
+    if fills(abi::role::CROSSPOND) && activity.kind == LINKED_KIND {
+        return wanted::linked(ctx, event_of(activity)?);
     }
     Ok(())
 }

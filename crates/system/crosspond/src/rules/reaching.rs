@@ -1,0 +1,224 @@
+//! A link opened from the founding's offer with nobody copying a key or an address: the offered
+//! network's public node is asked through egress who speaks for that network and where they meet, and
+//! only what its own validators signed opens the link. An attempt that opened none keeps its reason, and
+//! another begins as somebody asks for one.
+use ::program::kernel::error_from;
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, not_found, wrong_state};
+use abi::HashKind;
+use abi::prove::{Asked, Found, Prove, Proved};
+use awaits_contract::WorkEnd;
+use egress_contract::{Delivery, HTTP, Request, http};
+use scheduler_contract::run_apart;
+
+use super::ends::{Work, ends, starts};
+use super::{keep_anchored, offered_link, proven, standing, steward, unopened_offer};
+use crate::admit::{hex, named};
+use crate::light;
+use crate::state::{INTRODUCTION, LinkRow, REACHING};
+use crate::walk::{Sought, Walked, walk};
+use crate::{
+    Coordinators, LinkId, NetworkId, Op, PROGRAM, Place, Reaching, Relay, Tried, halos_key,
+    meeting_key,
+};
+
+const PART: &str = "part";
+const PROOFS: &str = "proof/";
+
+pub(crate) fn reach(ctx: &ExecCtx, network: NetworkId, origin: String) -> Result<(), Error> {
+    steward(ctx)?;
+    unopened_offer(ctx, network)?;
+    asking(&origin).check().map_err(error_from)?;
+    let newest = REACHING.get(ctx, &network)?.map_or(0, |held| held.attempt);
+    let reaching = Reaching {
+        origin,
+        attempt: newest.saturating_add(1),
+        why: None,
+    };
+    REACHING.put(ctx, &network, &reaching);
+    let link = Work::Connection(network);
+    let newer = "the link was asked for again";
+    ends(ctx, &link, WorkEnd::withdrawn(newer))?;
+    starts(ctx, &link)?;
+    let first = Op::Seek { network };
+    run_apart(ctx, ctx.env().program.clone(), abi::encode(&first));
+    Ok(())
+}
+
+pub(crate) async fn seek(ctx: &Ctx, network: NetworkId) -> Result<(), Error> {
+    let Some(held) = REACHING.get(ctx, &network)? else {
+        return Err(not_found(format!(
+            "no link to {} is being opened: the validators' vote asks for one its founding offered with Reach, and To lists an open one",
+            hex(&network)
+        )));
+    };
+    let reaching = Reaching {
+        attempt: held.attempt.saturating_add(1),
+        why: None,
+        ..held
+    };
+    REACHING.put(ctx, &network, &reaching);
+    let answered = answered(ctx, network, &reaching).await;
+    let newest = REACHING.get(ctx, &network)?.map(|held| held.attempt);
+    if newest != Some(reaching.attempt) {
+        return Err(wrong_state(
+            "the link was opened or asked for again before this try was over",
+        ));
+    }
+    let tried = match answered {
+        Ok(answered) => Tried::Linked(opened(ctx, answered)?),
+        Err(Error { message: why, .. }) => {
+            opened_none(ctx, network, reaching, &why)?;
+            Tried::Failed { why }
+        }
+    };
+    ctx.set_return_data(abi::encode(&tried));
+    Ok(())
+}
+
+fn opened_none(
+    ctx: &ExecCtx,
+    network: NetworkId,
+    reaching: Reaching,
+    why: &str,
+) -> Result<(), Error> {
+    let why = why.to_owned();
+    let failed = WorkEnd::failed(why.clone());
+    let reaching = Reaching {
+        why: Some(why),
+        ..reaching
+    };
+    REACHING.put(ctx, &network, &reaching);
+    ends(ctx, &Work::Connection(network), failed)
+}
+
+/// An attempt waits in a frame, which new code cancels: nobody takes its answer any more.
+pub(crate) fn cut_off(ctx: &ExecCtx) -> Result<(), Error> {
+    ctx.blob_release_lines(PROOFS);
+    for (network, reaching) in REACHING.scan(ctx, REACHING.prefix_of(&()))? {
+        if reaching.why.is_none() {
+            let why = "crosspond took new code before the node it asked had answered";
+            opened_none(ctx, network, reaching, why)?;
+        }
+    }
+    Ok(())
+}
+
+/// What the offered network's validators signed of it, as its public node answered.
+struct Answered {
+    row: LinkRow,
+    relays: Vec<Relay>,
+    ports: Vec<String>,
+    meeting: Option<Coordinators>,
+    since: u64,
+}
+
+async fn answered(ctx: &Ctx, network: NetworkId, reaching: &Reaching) -> Result<Answered, Error> {
+    let bodies = format!("{PROOFS}{}/{}/", hex(&network), reaching.attempt);
+    let page = async |rows| {
+        let told = proved(ctx, &reaching.origin, rows, &bodies).await?;
+        Ok((light::proven_height(&told.header)?, told))
+    };
+    let rows = [halos_key(), meeting_key()].map(Sought::newest).into();
+    let Walked { header, found, .. } = walk(rows, page).await?;
+    checked(ctx, network, &header, found)
+}
+
+fn checked(
+    ctx: &QueryCtx,
+    network: NetworkId,
+    header: &crate::Header,
+    found: Vec<Found>,
+) -> Result<Answered, Error> {
+    let (mut row, _, ports) = offered_link(unopened_offer(ctx, network)?)?;
+    let checked = light::check(ctx, &row, header)?;
+    let mut relays: Vec<Relay> = Vec::new();
+    let mut meeting = None;
+    for ((key, place), found) in [(halos_key(), Place::Halos), (meeting_key(), Place::Meeting)]
+        .into_iter()
+        .zip(found)
+    {
+        let Found::Written { value, proof } = found else {
+            continue;
+        };
+        light::held(&checked.header.root, &key, &value, &proof, &place)?;
+        match place {
+            Place::Halos => relays = named(proven::read(&place, &value)?)?,
+            _ => meeting = Some(proven::read(&place, &value)?),
+        }
+    }
+    if relays.is_empty() {
+        return Err(wrong_state(format!(
+            "{} names no halo that speaks for it, so there is nobody to link with",
+            row.name
+        )));
+    }
+    row.header = Some(checked.header);
+    row.trusted = checked.trusted;
+    Ok(Answered {
+        row,
+        relays,
+        ports,
+        meeting,
+        since: checked.time,
+    })
+}
+
+fn opened(ctx: &ExecCtx, answered: Answered) -> Result<LinkId, Error> {
+    let Answered {
+        row,
+        relays,
+        ports,
+        meeting,
+        since,
+    } = answered;
+    let link = keep_anchored(ctx, row, relays, ports, since)?;
+    if let Some(meeting) = meeting {
+        standing::met(ctx, link, meeting)?;
+    }
+    Ok(link)
+}
+
+fn asking(origin: &str) -> http::Head {
+    http::Head {
+        method: http::Method::Post,
+        target: format!("{}/v1/prove", origin.trim_end_matches('/')),
+        headers: vec![("content-type".into(), "application/octet-stream".into())],
+    }
+}
+
+async fn proved(ctx: &Ctx, origin: &str, rows: Vec<Asked>, bodies: &str) -> Result<Proved, Error> {
+    let egress = ctx.env().role(abi::role::EGRESS)?.clone();
+    let asked = Prove {
+        program: PROGRAM.to_owned(),
+        rows,
+    };
+    let body = ctx.blob_put_on(HashKind::Sha256, PART, abi::encode(&asked), bodies)?;
+    let request = egress_contract::Op::Request {
+        request: Request::Http {
+            service: HTTP.to_owned(),
+            head: asking(origin),
+            body: vec![body],
+        },
+        delivery: Delivery::Whole,
+        wait: None,
+    };
+    let answer = ctx.call::<_, http::Response>(egress, &request).await;
+    ctx.blob_release_lines(bodies);
+    let http::Response { status, body, .. } = answer?;
+    if status != 200 {
+        return Err(wrong_state(format!(
+            "{origin} refused the proof: HTTP {status}"
+        )));
+    }
+    abi::decode(&body).map_err(error_from)
+}
+
+pub(super) fn reached(ctx: &ExecCtx, network: NetworkId) -> Result<(), Error> {
+    REACHING.remove(ctx, &network);
+    let introduced = INTRODUCTION.get(ctx)?;
+    if introduced.is_some_and(|introduced| introduced.invitation.network == network) {
+        ctx.delete(INTRODUCTION.key());
+    }
+    let linked = WorkEnd::done("this network is linked with the one it was to reach");
+    ends(ctx, &Work::Connection(network), linked)
+}

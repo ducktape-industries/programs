@@ -88,7 +88,7 @@ and what a vote would make it:
 | | Work limits | valset `Limits` | `Limits` |
 | | Preparing updates | valset `PreparationMemory` | `PreparationMemory` |
 | | Web access | egress `Servers`, `ServingPage` | egress `Servers`, halo `Optional` |
-| New versions | Updates from | release `Follows`, `Followable` | release's own ops, below |
+| New versions | Updates from | release `Follows`, `Followable`, `Wanted`, crosspond `Reaching` | release's own ops and crosspond `Seek`, below |
 | How it looks | Logo | profile `Entries` | profile's own ops (crates/sdk/logo-view) |
 
 A block a setting changes in is said as the time it comes, which each head corrects once it is a minute off
@@ -136,7 +136,8 @@ computer an agent works on, and the server tools in an agent's own setup.
 Where a program fills release's role and can follow another network, or follows one, this row says who
 is followed and which of them installs by itself (`following.rs`). That program is asked and told by the
 name it runs under (crates/sdk/releaser), called release here. Its pane has a line for each network release could
-follow (release `Followable`) or follows:
+follow (release `Followable`), follows, or will follow once there is a link to it (`Wanted`), as a founded
+network's first one:
 
 - **Follow** takes the channel everybody is meant to follow (release `STABLE`), with automatic off. What
   it sends is then asked for in one vote as it comes (release's README, "What a channel sent together").
@@ -144,7 +145,9 @@ follow (release `Followable`) or follows:
   It reads as on only where release also has the right to do that (programs `MayUpdate`), so a channel
   release calls auto without it reads as off, and turning it on asks for the right.
 - **Unfollow** stands in every state: while a vote waits, while the network's programs is too old for
-  the switch, after the link closed.
+  the switch, before there is a link and after it closed.
+- **Try again** stands where the last try to link opened none, whose reason (crosspond `Reaching`) the line
+  says. It is crosspond `Seek`, which anyone with an account sends: the vote for that link stands.
 
 Whoever holds release's name (schedule-view `holds_name`) does these at once. Anyone else with an account
 starts a vote for the same.

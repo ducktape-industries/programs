@@ -12,13 +12,11 @@ use abi::BlobId;
 use abi::bulk::Step;
 use conversations_contract::message::Status;
 use conversations_contract::{Address, Notice, Resource};
-use crosspond_contract as crosspond;
 use harness_contract::Thinking;
 use harness_contract::config::{Config, Pin, ServerTool};
 use identity_contract as identity;
 use ownership_contract::{self as ownership, Party, Writers};
 use program::Ask;
-use valset_contract as valset;
 
 use steps::Steps;
 
@@ -30,7 +28,6 @@ const CATALOG: &str = "/shared/tools/app_catalog.toml";
 const CATALOG_TOOL: &[u8] = include_bytes!("app_catalog.toml");
 const WHERE: &str = "/shared/network/where.md";
 const STEP: &str = "[[step]]\n";
-const APPROVALS: &str = "ducktape-industries/approvals";
 const ROOM: &str = "room";
 
 pub struct Onboarding {
@@ -64,40 +61,27 @@ pub struct Node {
 
 pub struct Setting<'a> {
     pub network: &'a str,
-    pub founder: u64,
-    pub key: &'a [u8],
     pub model: &'a Model,
     pub nodes: &'a [Node],
-    pub introduction: Option<Introduced<'a>>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Introduced<'a> {
-    pub network: [u8; 32],
-    pub origin: &'a str,
 }
 
 pub trait Reader {
     fn asked<A: Ask + 'static>(&self, ask: A) -> impl Future<Output = Result<A::Reply, String>>;
 }
 
-pub struct Plan<'a> {
-    founder: u64,
+pub struct Plan {
     pub files: Vec<(String, Vec<u8>)>,
     rooms: Vec<Step>,
-    introduction: Option<Introduced<'a>>,
 }
 
-pub async fn plan<'a>(reader: &impl Reader, setting: &Setting<'a>) -> Result<Plan<'a>, String> {
+pub async fn plan(reader: &impl Reader, setting: &Setting<'_>) -> Result<Plan, String> {
     let mut files = files_of(setting);
     if catalog_answers(reader).await? {
         files.push((CATALOG.to_owned(), CATALOG_TOOL.to_vec()));
     }
     Ok(Plan {
-        founder: setting.founder,
         files,
         rooms: opening(reader).await?,
-        introduction: introduction(reader, setting).await?,
     })
 }
 
@@ -162,37 +146,6 @@ fn at_the_top(address: &str) -> hierarchy_contract::Op {
         address: address.to_owned(),
         folders: Vec::new(),
     }
-}
-
-async fn introduction<'a>(
-    reader: &impl Reader,
-    setting: &Setting<'a>,
-) -> Result<Option<Introduced<'a>>, String> {
-    let Some(introduced) = setting.introduction else {
-        return Ok(None);
-    };
-    for program in [crosspond::PROGRAM, APPROVALS] {
-        if !runs(reader, program).await? {
-            return Ok(None);
-        }
-    }
-    let voices = valset::ask::Voices {
-        key: setting.key.to_vec(),
-    };
-    if reader.asked(voices).await?.is_empty() {
-        return Ok(None);
-    }
-    let standing = reader.asked(crosspond::ask::Introduction).await?;
-    if standing.is_some() {
-        return Ok(None);
-    }
-    let to = crosspond::ask::To {
-        network: introduced.network,
-        after: None,
-        limit: Some(1),
-    };
-    let (links, _) = reader.asked(to).await?;
-    Ok(links.is_empty().then_some(introduced))
 }
 
 fn files_of(setting: &Setting<'_>) -> Vec<(String, Vec<u8>)> {
@@ -341,7 +294,7 @@ fn relinked(path: &str, policy: u64) -> ownership::Op {
     }
 }
 
-impl Plan<'_> {
+impl Plan {
     pub fn steps(&self, chunks: Vec<BlobId>) -> Result<Vec<Step>, String> {
         let mut steps = Steps::default();
         let mut accounts = Vec::new();
@@ -384,37 +337,7 @@ impl Plan<'_> {
             })?;
         }
         steps.0.extend(self.rooms.iter().cloned());
-        if let Some(introduced) = self.introduction {
-            steps.add(valset::PROGRAM, &[chief], |of| {
-                valset::Op::Vote(self.introducing(introduced, of[0]))
-            })?;
-        }
         Ok(steps.0)
-    }
-
-    fn introducing(&self, introduced: Introduced<'_>, chief: u64) -> valset::Motion {
-        let invitation = crosspond::Invitation {
-            network: introduced.network,
-            origin: introduced.origin.to_owned(),
-            asker: chief,
-            signer: self.founder,
-        };
-        valset::Motion::Role {
-            role: abi::role::CROSSPOND.to_owned(),
-            op: abi::encode(&crosspond::Op::Introduce { invitation }),
-        }
-    }
-
-    pub fn introduction_vote(
-        &self,
-        outputs: &[Vec<u8>],
-    ) -> Result<Option<(usize, valset::Motion)>, String> {
-        let team = made(outputs)?;
-        let (Some(introduced), Some((_, chief))) = (self.introduction, team.first()) else {
-            return Ok(None);
-        };
-        let its_step = outputs.len() - 1;
-        Ok(Some((its_step, self.introducing(introduced, *chief))))
     }
 }
 

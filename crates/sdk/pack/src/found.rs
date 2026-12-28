@@ -1,8 +1,11 @@
 //! A founding, from files alone: its config (founding.toml, catalog.toml, each params file they name
 //! and whatever else it carries) and the packed code of each program and view it offers: `built` holds
-//! its own repository's, `packed` those its catalog says are packed elsewhere. Each names the commit it
-//! was built from: a program founded without one could be replaced by code of any origin. What a
-//! program needs beside it, what its node code is granted and the roles it fills, its own code states.
+//! its own repository's, `packed` those its catalog says are packed elsewhere, and `released` those a
+//! release channel holds, named by id, each of which stands in place of the other two: a network
+//! founded with them can follow that channel, which replaces only code it numbered. Each names the
+//! commit it was built from: a program founded without one could be replaced by code of any origin.
+//! What a program needs beside it, what its node code is granted and the roles it fills, its own code
+//! states.
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -18,23 +21,37 @@ use crate::{Result, SOURCE_SECTION, section, validate};
 pub const FOUNDING: &str = "founding.toml";
 pub const CATALOG: &str = "catalog.toml";
 
-pub fn found(config: &Path, built: &Path, packed: &[PathBuf], out: &Path) -> Result<()> {
+#[derive(Clone, Copy)]
+pub struct Codes<'a> {
+    pub built: &'a Path,
+    pub packed: &'a [PathBuf],
+    pub released: Option<&'a Path>,
+}
+
+impl Codes<'_> {
+    fn of(&self, offer: &Offer) -> Option<PathBuf> {
+        let file = |path: PathBuf| Some(path).filter(|path| path.is_file());
+        let released = |folder: &Path| file(folder.join(format!("{}.wasm", offer.id)));
+        let held = |folder: &Path| file(folder.join(offer.code()));
+        self.released
+            .and_then(released)
+            .or_else(|| match offer.packed {
+                None => held(self.built),
+                Some(_) => self.packed.iter().find_map(|folder| held(folder)),
+            })
+    }
+}
+
+pub fn found(config: &Path, codes: Codes, out: &Path) -> Result<()> {
     let text = |name: &str| {
         let path = config.join(name);
         fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))
     };
     let (founding, catalog) = (text(FOUNDING)?, text(CATALOG)?);
-    let code = |offer: &Offer| {
-        let held = |folder: &Path| Some(folder.join(offer.code())).filter(|path| path.is_file());
-        match offer.packed {
-            None => held(built),
-            Some(_) => packed.iter().find_map(|folder| held(folder)),
-        }
-    };
     let mut held = BTreeMap::new();
     let mut stated = Vec::new();
     for offer in catalog::offers(&catalog)? {
-        let Some(path) = code(&offer) else {
+        let Some(path) = codes.of(&offer) else {
             continue;
         };
         let at = |why: String| format!("{}: {why}", path.display());
@@ -46,7 +63,7 @@ pub fn found(config: &Path, built: &Path, packed: &[PathBuf], out: &Path) -> Res
         }
         held.insert(offer.id.clone(), (offer.code(), bytes));
     }
-    let every = !packed.is_empty();
+    let every = !codes.packed.is_empty();
     let here = |offer: &Offer| held.contains_key(&offer.id);
     let said = said(&stated);
     let written = catalog::written(&catalog, &founding, every, here, &said)?;
