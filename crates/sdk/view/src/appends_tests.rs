@@ -58,7 +58,6 @@ fn press_route(node: &wire::Node) -> Option<u32> {
 const OLDER: &str = "This app is older than this view. Update the app to see everything.";
 const DISMISS: &str = "Dismiss";
 const CLOSED_FOR: &str = "view-sdk/older-host-closed-for";
-const RANDOM_LEVEL: u32 = 4;
 
 #[derive(Default, Serialize, Deserialize)]
 struct Draws;
@@ -144,7 +143,7 @@ fn a_body_the_host_could_not_read_is_the_apps_age_only_on_a_host_that_reads_othe
 #[test]
 fn the_person_closes_the_line_and_the_same_app_and_view_keep_it_closed() {
     let mut cx = TestAppContext::new();
-    lacking_random_at(&cx, RANDOM_LEVEL - 1);
+    lacking_random_at(&cx, HostRandom::SINCE - 1);
     cx.open::<Keeps>();
     cx.simulate_click("Draw");
     assert!(cx.has_text(OLDER), "{:?}", cx.texts());
@@ -165,14 +164,14 @@ fn the_person_closes_the_line_and_the_same_app_and_view_keep_it_closed() {
 #[test]
 fn a_line_closed_for_one_app_level_shows_again_for_another() {
     let mut closed = TestAppContext::new();
-    lacking_random_at(&closed, RANDOM_LEVEL - 1);
+    lacking_random_at(&closed, HostRandom::SINCE - 1);
     closed.open::<Keeps>();
     closed.simulate_click("Draw");
     closed.simulate_click(DISMISS);
     assert!(!closed.has_text(OLDER), "{:?}", closed.texts());
     let mut cx = TestAppContext::new();
     cx.host().share_store(&closed.host());
-    lacking_random_at(&cx, RANDOM_LEVEL - 2);
+    lacking_random_at(&cx, HostRandom::SINCE - 2);
     cx.open::<Keeps>();
     cx.simulate_click("Draw");
     assert!(cx.has_text(OLDER), "{:?}", cx.texts());
@@ -181,7 +180,7 @@ fn a_line_closed_for_one_app_level_shows_again_for_another() {
 #[test]
 fn a_line_closed_for_another_view_level_shows_again() {
     let mut cx = TestAppContext::new();
-    let host_level = RANDOM_LEVEL - 1;
+    let host_level = HostRandom::SINCE - 1;
     cx.host()
         .keep(CLOSED_FOR, &(Some(host_level), wire::WIRE_LEVEL - 1));
     lacking_random_at(&cx, host_level);
@@ -193,7 +192,7 @@ fn a_line_closed_for_another_view_level_shows_again() {
 #[test]
 fn a_view_that_declares_no_store_keeps_the_line_closed_for_its_run() {
     let mut cx = TestAppContext::new();
-    lacking_random_at(&cx, RANDOM_LEVEL - 1);
+    lacking_random_at(&cx, HostRandom::SINCE - 1);
     cx.open::<Draws>();
     cx.simulate_click("Draw");
     cx.simulate_click(DISMISS);
@@ -211,7 +210,7 @@ fn a_view_that_declares_no_store_keeps_the_line_closed_for_its_run() {
 
 fn hosting_without(lacked: &str) -> Hosted {
     Hosted {
-        level: RANDOM_LEVEL - 1,
+        level: HostRandom::SINCE - 1,
         kinds: methods::ALL
             .iter()
             .filter(|kind| **kind != lacked)
@@ -265,7 +264,7 @@ fn a_kind_the_host_does_not_list_refused_as_unknown_is_told_to_update() {
 
 #[test]
 fn a_kind_no_newer_than_the_host_and_not_listed_is_one_its_device_has_none_of() {
-    for level in [RANDOM_LEVEL, wire::WIRE_LEVEL - 1, wire::WIRE_LEVEL] {
+    for level in [HostRandom::SINCE, wire::WIRE_LEVEL - 1, wire::WIRE_LEVEL] {
         let mut cx = TestAppContext::new();
         lacking_random_at(&cx, level);
         cx.open::<Draws>();

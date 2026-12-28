@@ -42,7 +42,10 @@ new look is a pose, a curve or a field of the when it plays at.
 A method enters with the wire level it came at, right after its kind in `methods!`. An app of a lower
 level is then said to be old where a view asks for the kind, and an app of that level or a later one
 that does not list it never is: its device has none, or the place the view stands in
-([view](../view/README.md), "A host built at another commit"). A variant appended to a request enters
+([view](../view/README.md), "A host built at another commit"). The level stands with its method
+(`Method::SINCE`), and only the goldens read all of them at once: a deploy takes a view to ask every
+kind whose name its code holds, so a view that linked such a list would wait for an app that answers
+the newest kind of all. `tools/check-view-abi.py` refuses one that does. A variant appended to a request enters
 with what `Hosted` says of it (`Hosted::takes_in`), which a view asks before it sends one: a host that
 does not know it refuses the request `malformed_request`, and nothing there says the app is old.
 

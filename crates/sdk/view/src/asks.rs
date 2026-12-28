@@ -16,7 +16,7 @@ use futures::StreamExt;
 use crate::context::AppState;
 use crate::feed::Feed;
 use crate::host::{Error, Host, malformed, unheard};
-use crate::methods::{self, Call, NamedChanges, Pushed};
+use crate::methods::{self, Call, MethodKind, NamedChanges, NamedQuery, PROGRAM_WATCH, Pushed};
 use crate::standing::Whence;
 use crate::{App, Task};
 
@@ -25,8 +25,7 @@ type Answer = Result<Vec<u8>, Error>;
 /// An answer, one copy for the question that has it and for what is shown of it.
 type Said = Rc<Vec<u8>>;
 
-pub(crate) const QUERY: &str = "program.query";
-pub(crate) const WATCH: &str = "program.watch";
+pub(crate) const QUERY: MethodKind = MethodKind::of::<NamedQuery>();
 
 /// Whether two answers to one question say the same. The node says one again when its bytes differ,
 /// and an answer may name the block it was read at.
@@ -784,7 +783,7 @@ async fn stood(
     asked: &Asked,
     blocks: &mut Blocks,
 ) -> Over {
-    let mut answers = host.raw_subscribe(WATCH, asked);
+    let mut answers = host.raw_subscribe(PROGRAM_WATCH, asked);
     while let Some(item) = answers.next().await {
         let over = answers.ended();
         let unstood = |refusal: &_| over && stands_none(refusal);

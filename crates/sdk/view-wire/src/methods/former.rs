@@ -73,6 +73,7 @@ methods! {
 /// An ask turned into the name the other side knows it by.
 pub struct Turned {
     pub kind: &'static str,
+    pub since: u32,
     pub payload: Vec<u8>,
     asked: Vec<u8>,
     answer: fn(&[u8], &[u8]) -> Answer,
@@ -146,6 +147,7 @@ fn turned_now<M: Read>(payload: &[u8]) -> Result<Turned, String> {
     let now = M::now(M::decode_request(payload)?)?;
     Ok(Turned {
         kind: M::Now::KIND,
+        since: M::Now::SINCE,
         payload: M::Now::encode_request(&now),
         asked: payload.to_vec(),
         answer: told::<M>,
@@ -160,6 +162,7 @@ fn turned_before<M: Written>(payload: &[u8]) -> Option<Turned> {
     let before = M::before(M::Now::decode_request(payload).ok()?)?;
     Some(Turned {
         kind: M::KIND,
+        since: M::SINCE,
         payload: M::encode_request(&before),
         asked: payload.to_vec(),
         answer: answered::<M>,

@@ -2422,7 +2422,7 @@ kind, and fall back on `unknown_request`.
 The first time the host refuses a request `unknown_request`, the SDK asks
 `host.methods` once. When the host refuses that too (a host before wire levels),
 or was built before the refused kind came (`Hosted::is_older_than`: it does not
-list the kind, and its level is below `methods::since` of it), a newer app would
+list the kind, and its level is below the method's `SINCE`), a newer app would
 answer what this one does not, and from then on the SDK draws one line above the
 view's root:
 "This app is older than this view. Update the app to see everything.", a

@@ -18,7 +18,11 @@ struct Probe {
 }
 impl Probe {
     fn watch(&mut self, cx: &mut Context<Self>, kind: &'static str) {
-        let mut stream = cx.host().raw_subscribe(kind, &[]);
+        let asked = wire::methods::MethodKind {
+            name: kind,
+            since: 1,
+        };
+        let mut stream = cx.host().raw_subscribe(asked, &[]);
         self.streams.push(cx.spawn(async move |this, cx| {
             while let Some(reply) = stream.next().await {
                 reply.unwrap();

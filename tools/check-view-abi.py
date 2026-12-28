@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Check a built view against `crates/sdk/view-abi`: its import and function
 exports, signatures included, the wasm features it uses and the shapes the app
-refuses; and, for a module carrying its notifier's manifest, the notifier's two
-exports (`crates/sdk/view-wire/src/notifier.rs`).
+refuses; that it doesn't hold the list of all a view can ask, which a deploy would
+take for asking it all; and, for a module carrying its notifier's manifest, the
+notifier's two exports (`crates/sdk/view-wire/src/notifier.rs`).
    check-view-abi.py <artifact>..."""
 import pathlib
 import re
@@ -22,7 +23,10 @@ NOTIFIER_EXPORTS = {
     "notify_tick": ("i32 i32", "i64"),
 }
 NOTIFIER_MANIFEST_SECTION = b"ducktape.notify.manifest"
-VIEW_ABI = pathlib.Path(__file__).resolve().parent.parent / "crates/sdk/view-abi/src/lib.rs"
+SDK = pathlib.Path(__file__).resolve().parent.parent / "crates/sdk"
+VIEW_ABI = SDK / "view-abi/src/lib.rs"
+WIRE_GOLDEN = SDK / "view-wire/tests/golden/schema.txt"
+FORMER_METHODS = SDK / "view-wire/src/methods/former.rs"
 REFUSED_SHAPES = {
     "a start function": r"^\s*\(start ",
     "an imported memory or table": r"^\s*\(import .*\((memory|table) ",
@@ -35,6 +39,14 @@ def accepted_features():
     """The features `view-abi` names, as `wasm-tools validate` takes them."""
     listed = re.search(r"WASM_FEATURES: \[&str; \d+\] = \[(.*?)\];", VIEW_ABI.read_text(), re.S)
     return ",".join(["wasm1", *re.findall(r'"([^"]+)"', listed.group(1))])
+
+
+def wire_kinds():
+    """What `methods::ALL` lists: the golden's first section without the former names."""
+    former = re.findall(r'^\s*\w+, "([^"]+)", \d+,', FORMER_METHODS.read_text(), re.M)
+    methods = WIRE_GOLDEN.read_text().split("\n#", 1)[0].splitlines()[1:]
+    kinds = [line.split(" ", 1)[0] for line in methods if line]
+    return [kind.encode() for kind in kinds if kind not in former]
 
 
 def leb(data, at):
@@ -90,7 +102,9 @@ for argument in sys.argv[1:]:
         failed = True
         continue
     expected_exports = dict(VIEW_EXPORTS)
-    carries_a_notifier = NOTIFIER_MANIFEST_SECTION in custom_sections(path.read_bytes())
+    code = path.read_bytes()
+    carries_a_notifier = NOTIFIER_MANIFEST_SECTION in custom_sections(code)
+    names_every_kind = all(kind in code for kind in wire_kinds())
     if carries_a_notifier:
         expected_exports.update(NOTIFIER_EXPORTS)
     valid = subprocess.run(
@@ -102,12 +116,15 @@ for argument in sys.argv[1:]:
         refused.append(valid.stderr.strip()[:300])
     imports = re.findall(r'\(import "([^"]+)" "([^"]+)"', result.stdout)
     exports = signatures(result.stdout)
-    good = imports == [("ducktape_view", "panicked")] and exports == expected_exports and not refused
+    keeps_the_abi = imports == [("ducktape_view", "panicked")] and exports == expected_exports and not refused
+    good = keeps_the_abi and not names_every_kind
     carried = ", notifier" if carries_a_notifier else ""
     print(f"{path.name}: {'PASS' if good else 'FAIL'}; imports={len(imports)}, function_exports={len(exports)}{carried}")
     if not good:
         for why in refused:
             print(f"  no app runs it: {why}")
+        if names_every_kind:
+            print("  it names every kind of the wire, so a deploy takes it to ask them all")
         print(f"  imports: {imports}")
         for name in sorted(set(exports) | set(expected_exports)):
             if exports.get(name) != expected_exports.get(name):

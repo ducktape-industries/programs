@@ -52,6 +52,7 @@ mod sealed {
 /// program.
 pub trait Method: sealed::Sealed {
     const KIND: &'static str;
+    const SINCE: u32;
     /// The program a node method is addressed to, so a test host can key on
     /// it; `None` for the host's own methods.
     const TARGET: Option<&'static str> = None;
@@ -76,6 +77,22 @@ pub trait Method: sealed::Sealed {
     }
 }
 
+/// What a host is asked by: a method's name, and the wire level it came at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct MethodKind {
+    pub name: &'static str,
+    pub since: u32,
+}
+
+impl MethodKind {
+    pub const fn of<M: Method>() -> Self {
+        Self {
+            name: M::KIND,
+            since: M::SINCE,
+        }
+    }
+}
+
 pub fn encode<T: BorshSerialize>(value: &T) -> Vec<u8> {
     borsh::to_vec(value).expect("borsh encodes an in-memory value")
 }
@@ -85,12 +102,13 @@ pub fn decode<T: BorshDeserialize>(bytes: &[u8]) -> Result<T, String> {
 }
 
 macro_rules! method {
-    ($(#[$doc:meta])* $name:ident, $kind:literal, $request:ty, $reply:ty $(, $refused:path)? $(=> $lasts:path)?) => {
+    ($(#[$doc:meta])* $name:ident, $kind:literal, $since:literal, $request:ty, $reply:ty $(, $refused:path)? $(=> $lasts:path)?) => {
         $(#[$doc])*
         pub struct $name;
         impl sealed::Sealed for $name {}
         impl Method for $name {
             const KIND: &'static str = $kind;
+            const SINCE: u32 = $since;
             type Request = $request;
             type Reply = $reply;
             $(fn refused(answer: &Result<$reply, crate::Error>) -> Option<&crate::Error> {
@@ -130,16 +148,17 @@ pub trait Listed {
 
 macro_rules! methods {
     (
-        also: [$($also:expr => $also_since:literal),* $(,)?];
+        also: [$($also:expr),* $(,)?];
         $($(#[$doc:meta])* $name:ident, $kind:literal, $since:literal, $request:ty, $reply:ty $(, $refused:path)? $(=> $lasts:path)?;)*
     ) => {
-        $(method!($(#[$doc])* $name, $kind, $request, $reply $(, $refused)? $(=> $lasts)?);)*
+        $(method!($(#[$doc])* $name, $kind, $since, $request, $reply $(, $refused)? $(=> $lasts)?);)*
 
         /// Every kind, so a host can assert it answers each one.
-        pub const ALL: &[&str] = &[$($also,)* $($kind),*];
+        pub const ALL: &[&str] = &[$($also.name,)* $($kind),*];
 
-        pub(in crate::methods) const SINCE: &[(&str, u32)] =
-            &[$(($also, $also_since),)* $(($kind, $since)),*];
+        #[cfg(feature = "schema")]
+        pub(in crate::methods) const KINDS: &[$crate::methods::MethodKind] =
+            &[$($also,)* $($crate::methods::MethodKind::of::<$name>()),*];
 
         pub(in crate::methods) fn listed(kind: &str) -> Option<older::Bodies> {
             match kind {
@@ -158,9 +177,10 @@ macro_rules! methods {
 
 pub mod former;
 
+#[cfg(feature = "schema")]
 pub fn since(kind: &str) -> Option<u32> {
-    let mut kinds = SINCE.iter().chain(former::SINCE);
-    kinds.find_map(|(known, since)| (*known == kind).then_some(*since))
+    let mut kinds = KINDS.iter().chain(former::KINDS);
+    kinds.find_map(|known| (known.name == kind).then_some(known.since))
 }
 
 /// Names no host answers, though a view on a network that has not updated may still ask by one. The
@@ -216,7 +236,8 @@ fn decode_call<T: BorshDeserialize>(bytes: &[u8], target: &str) -> Result<T, Str
 pub struct Query<P>(std::marker::PhantomData<P>);
 impl<P: Interface> sealed::Sealed for Query<P> {}
 impl<P: Interface> Method for Query<P> {
-    const KIND: &'static str = "program.query";
+    const KIND: &'static str = NamedQuery::KIND;
+    const SINCE: u32 = NamedQuery::SINCE;
     const TARGET: Option<&'static str> = Some(P::NAME);
     type Request = P::Query;
     type Reply = P::Reply;
@@ -405,7 +426,8 @@ mod bulk_fill_tests {
 
 impl<P: Interface> sealed::Sealed for Submit<P> {}
 impl<P: Interface> Method for Submit<P> {
-    const KIND: &'static str = "op.submit";
+    const KIND: &'static str = NamedSubmit::KIND;
+    const SINCE: u32 = NamedSubmit::SINCE;
     const TARGET: Option<&'static str> = Some(P::NAME);
     type Request = P::Op;
     type Reply = Submitted;
@@ -450,7 +472,8 @@ pub struct Change {
 pub struct Changes<P>(std::marker::PhantomData<P>);
 impl<P: Interface> sealed::Sealed for Changes<P> {}
 impl<P: Interface> Method for Changes<P> {
-    const KIND: &'static str = "program.changes";
+    const KIND: &'static str = NamedChanges::KIND;
+    const SINCE: u32 = NamedChanges::SINCE;
     const TARGET: Option<&'static str> = Some(P::NAME);
     type Request = ();
     type Reply = Option<Change>;
@@ -483,6 +506,7 @@ pub struct NamedQuery;
 impl sealed::Sealed for NamedQuery {}
 impl Method for NamedQuery {
     const KIND: &'static str = "program.query";
+    const SINCE: u32 = 1;
     type Request = Call;
     type Reply = Vec<u8>;
     fn encode_request(request: &Call) -> Vec<u8> {
@@ -504,6 +528,7 @@ pub struct NamedSubmit;
 impl sealed::Sealed for NamedSubmit {}
 impl Method for NamedSubmit {
     const KIND: &'static str = "op.submit";
+    const SINCE: u32 = 1;
     type Request = Call;
     type Reply = Submitted;
     fn refused(answer: &Result<Submitted, crate::Error>) -> Option<&crate::Error> {
@@ -529,6 +554,7 @@ pub struct NamedChanges;
 impl sealed::Sealed for NamedChanges {}
 impl Method for NamedChanges {
     const KIND: &'static str = "program.changes";
+    const SINCE: u32 = 1;
     type Request = String;
     type Reply = Option<Change>;
     fn encode_request(request: &String) -> Vec<u8> {
@@ -552,11 +578,17 @@ impl Method for NamedChanges {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pushed(#[serde(with = "crate::codec::bin")] pub Option<Vec<u8>>);
 
+pub const PROGRAM_WATCH: MethodKind = MethodKind {
+    name: "program.watch",
+    since: 5,
+};
+
 /// `program.watch`: a standing query to `P`, one item per answer the node pushes, `None` to read it again.
 pub struct Watch<P>(std::marker::PhantomData<P>);
 impl<P: Interface> sealed::Sealed for Watch<P> {}
 impl<P: Interface> Method for Watch<P> {
-    const KIND: &'static str = "program.watch";
+    const KIND: &'static str = PROGRAM_WATCH.name;
+    const SINCE: u32 = PROGRAM_WATCH.since;
     const TARGET: Option<&'static str> = Some(P::NAME);
     type Request = P::Query;
     type Reply = Option<P::Reply>;
@@ -1067,6 +1099,7 @@ pub struct HostWidget;
 impl sealed::Sealed for HostWidget {}
 impl Method for HostWidget {
     const KIND: &'static str = "host.widget";
+    const SINCE: u32 = 1;
     type Request = WidgetCommand;
     type Reply = ();
     fn encode_request(request: &WidgetCommand) -> Vec<u8> {
@@ -1902,8 +1935,8 @@ impl Hosted {
         self.kinds.iter().any(|known| known == kind)
     }
 
-    pub fn is_older_than(&self, kind: &str) -> bool {
-        !self.has(kind) && since(kind).is_some_and(|since| self.level < since)
+    pub fn is_older_than(&self, kind: MethodKind) -> bool {
+        !self.has(kind.name) && self.level < kind.since
     }
 
     pub fn draws(&self, node: crate::NodeKind) -> bool {
@@ -1975,6 +2008,7 @@ pub struct HostMethods;
 impl sealed::Sealed for HostMethods {}
 impl Method for HostMethods {
     const KIND: &'static str = "host.methods";
+    const SINCE: u32 = 1;
     type Request = ();
     type Reply = Hosted;
     fn encode_request(_: &()) -> Vec<u8> {
@@ -2279,12 +2313,12 @@ pub struct CatchAsk {
 }
 methods! {
     also: [
-        "program.query" => 1,
-        "op.submit" => 1,
-        "program.changes" => 1,
-        HostWidget::KIND => 1,
-        HostMethods::KIND => 1,
-        "program.watch" => 5,
+        MethodKind::of::<NamedQuery>(),
+        MethodKind::of::<NamedSubmit>(),
+        MethodKind::of::<NamedChanges>(),
+        MethodKind::of::<HostWidget>(),
+        MethodKind::of::<HostMethods>(),
+        PROGRAM_WATCH,
     ];
     /// `chain.status`: the connected node's status.
     ChainStatus, "chain.status", 1, (), NodeStatus;

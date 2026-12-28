@@ -10,7 +10,7 @@ use std::pin::Pin;
 use std::task::{Context, Poll, Waker};
 
 use crate::methods::former::{self, Turned};
-use crate::methods::{self, Haptic, LinkPlace, Method, Visit};
+use crate::methods::{self, Haptic, LinkPlace, Method, MethodKind, Visit};
 use ::store::PageRequest;
 use futures::{Stream, StreamExt};
 use std::rc::Rc;
@@ -202,10 +202,9 @@ pub(crate) async fn walk<T, F: Future<Output = Result<Page<T>, Error>>>(
     }
 }
 
-#[derive(Default)]
 struct Slot {
     stream: bool,
-    kind: String,
+    kind: MethodKind,
     answers: VecDeque<Answer>,
     is_answered: bool,
     closed: bool,
@@ -216,7 +215,7 @@ impl Slot {
     /// Whether an answer is still to come to what it asked. Of the streams only a question that stands
     /// has one: any other tells what happens, which may be nothing.
     fn waits_for_an_answer(&self) -> bool {
-        let has_one = !self.stream || self.kind == crate::asks::WATCH;
+        let has_one = !self.stream || self.kind == methods::PROGRAM_WATCH;
         has_one && !self.is_answered
     }
 }
@@ -238,8 +237,8 @@ struct Registry {
     hosted: Option<methods::Hosted>,
     schemas: crate::schema::Schemas,
     asked_hosted: bool,
-    unknown: std::collections::BTreeSet<String>,
-    misread: std::collections::BTreeSet<String>,
+    unknown: std::collections::BTreeSet<MethodKind>,
+    misread: std::collections::BTreeSet<MethodKind>,
     stands_no_question: bool,
     hears_the_app: bool,
     felt: u64,
@@ -438,16 +437,20 @@ impl Host {
         self.registry.borrow().schemas.clone()
     }
     #[track_caller]
-    fn open(&self, kind: &str, payload: &[u8]) -> (u64, Rc<RefCell<Slot>>) {
+    fn open(&self, kind: MethodKind, payload: &[u8]) -> (u64, Rc<RefCell<Slot>>) {
         let slot = Rc::new(RefCell::new(Slot {
-            kind: kind.to_owned(),
-            ..Slot::default()
+            stream: false,
+            kind,
+            answers: VecDeque::new(),
+            is_answered: false,
+            closed: false,
+            waker: None,
         }));
         let mut registry = self.registry.borrow_mut();
-        let id = registry.ask(kind, payload);
+        let id = registry.ask(kind.name, payload);
         registry.pending.insert(id, slot.clone());
         let waits_for_it = self.tells_its_write.as_ref();
-        let tells = waits_for_it.filter(|_| WRITES.contains(&kind));
+        let tells = waits_for_it.filter(|_| WRITES.contains(&kind.name));
         if let Some(tells) = tells.and_then(|tells| tells.take()) {
             let _ = tells.send(id);
         }
@@ -468,7 +471,7 @@ impl Host {
         registry.diagnostics.remove(&id);
     }
     #[track_caller]
-    pub(crate) fn request(&self, kind: &str, payload: &[u8]) -> Response {
+    pub(crate) fn request(&self, kind: MethodKind, payload: &[u8]) -> Response {
         let (id, slot) = self.open(kind, payload);
         Response {
             id,
@@ -477,7 +480,7 @@ impl Host {
         }
     }
     #[track_caller]
-    pub(crate) fn raw_subscribe(&self, kind: &str, payload: &[u8]) -> Subscription {
+    pub(crate) fn raw_subscribe(&self, kind: MethodKind, payload: &[u8]) -> Subscription {
         let (id, slot) = self.open(kind, payload);
         slot.borrow_mut().stream = true;
         Subscription {
@@ -503,7 +506,7 @@ impl Host {
         alike: Alike,
     ) -> impl Future<Output = Result<D::Reply, Error>> + 'static + use<D> {
         let payload = D::encode_request(&request);
-        let is_a_question = D::KIND == QUERY;
+        let is_a_question = D::KIND == QUERY.name;
         let standing = self.asks.as_ref().filter(|_| is_a_question);
         let goes_with_the_state = LASTS_AND_IS_SMALL.contains(&D::KIND);
         let kept_as = goes_with_the_state.then(|| of_the_host(D::KIND, payload.clone()));
@@ -512,7 +515,7 @@ impl Host {
             (Some(said), _) => Either::Left(Either::Left(std::future::ready(Ok(said)))),
             (None, Some(asks)) => Either::Left(Either::Right(asks.answer(self, payload, alike))),
             (None, None) => {
-                let response = self.request(D::KIND, &payload);
+                let response = self.request(MethodKind::of::<D>(), &payload);
                 self.remember(response.id, &request);
                 Either::Right(response)
             }
@@ -542,7 +545,7 @@ impl Host {
             self.registry
                 .borrow_mut()
                 .misread
-                .insert(D::KIND.to_owned());
+                .insert(MethodKind::of::<D>());
         }
         malformed(error)
     }
@@ -589,7 +592,7 @@ impl Host {
         D::Reply: 'static,
     {
         self.heard_what_may_change();
-        let subscription = self.raw_subscribe(D::KIND, &D::encode_request(&request));
+        let subscription = self.raw_subscribe(MethodKind::of::<D>(), &D::encode_request(&request));
         self.remember(subscription.id, &request);
         let host = self.clone();
         subscription.filter_map(move |answer| {
@@ -720,7 +723,11 @@ impl Host {
             let Some(turned) = former::before_offered(&blobs).filter(|_| !puts) else {
                 return host.putting(blobs).await;
             };
-            let answer = host.request(turned.kind, &turned.payload).await?;
+            let kind = MethodKind {
+                name: turned.kind,
+                since: turned.since,
+            };
+            let answer = host.request(kind, &turned.payload).await?;
             let held = <methods::OpPut as Method>::decode_reply(&read_before(&turned, &answer)?);
             match held.map_err(malformed)? {
                 methods::Putting::Held(digests) => Ok(digests),
@@ -778,7 +785,7 @@ impl Host {
         let mut registry = self.registry.borrow_mut();
         let refused = registry
             .unknown
-            .contains(<methods::HostMethods as Method>::KIND);
+            .contains(&MethodKind::of::<methods::HostMethods>());
         let lacking = !registry.unknown.is_empty() || !registry.misread.is_empty();
         let wanted = lacking && registry.hosted.is_none() && !registry.asked_hosted && !refused;
         registry.asked_hosted |= wanted;
@@ -786,9 +793,9 @@ impl Host {
     }
     pub(crate) fn lacked(&self) -> Vec<String> {
         let registry = self.registry.borrow();
-        let unlisted = |kind: &&String| match &registry.hosted {
-            Some(hosted) => hosted.is_older_than(kind),
-            None => kind.as_str() == <methods::HostMethods as Method>::KIND,
+        let unlisted = |kind: &&MethodKind| match &registry.hosted {
+            Some(hosted) => hosted.is_older_than(**kind),
+            None => **kind == MethodKind::of::<methods::HostMethods>(),
         };
         let reads_other_bodies = registry
             .hosted
@@ -800,7 +807,7 @@ impl Host {
             .iter()
             .filter(unlisted)
             .chain(misread)
-            .cloned()
+            .map(|kind| kind.name.to_owned())
             .collect()
     }
     pub(crate) fn hosted_level(&self) -> Option<u32> {
@@ -989,10 +996,10 @@ impl Host {
             let refused = answer.as_ref().err().map(|refusal| refusal.code.as_str());
             match refused {
                 Some(methods::refusal::UNKNOWN_REQUEST) => {
-                    self.registry.borrow_mut().unknown.insert(slot.kind.clone());
+                    self.registry.borrow_mut().unknown.insert(slot.kind);
                 }
                 Some(methods::refusal::MALFORMED_REQUEST) => {
-                    self.registry.borrow_mut().misread.insert(slot.kind.clone());
+                    self.registry.borrow_mut().misread.insert(slot.kind);
                 }
                 _ => {}
             }

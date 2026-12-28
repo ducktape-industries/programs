@@ -241,7 +241,7 @@ fn resolve(trees: &[Tree<'_>], target: &[wire::ElementIdWire]) -> Option<wire::W
 }
 #[cfg(test)]
 mod tests {
-    use crate::methods::{Capability, HostWidget, Method};
+    use crate::methods::{Capability, HostWidget, Method, MethodKind};
     use crate::testing::TestAppContext;
     use crate::{
         AnimationFrame, AnimationFrameRequest, Context, ElementId, Host, Input, Render, View,
@@ -254,7 +254,7 @@ mod tests {
     }
 
     async fn perform(host: Host, command: wire::WidgetCommand) -> Result<Vec<u8>, host::Error> {
-        host.request(HostWidget::KIND, &wire::encode(&command))
+        host.request(MethodKind::of::<HostWidget>(), &wire::encode(&command))
             .await
     }
 
