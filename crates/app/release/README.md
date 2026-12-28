@@ -154,8 +154,9 @@ it off.
   another.
 - With `auto` on release Sets each itself, by the right the validators' vote gives its account
   (programs `LetUpdate`): to put new code under what runs already, at least `NOTICE` blocks ahead,
-  and nothing else. release asks programs for it as its first channel is turned `auto`, and gives it
-  back, and asks no more, as the last is turned off or no longer followed. The vote gives it only
+  and nothing else. It sends halo nothing, so on computers the new code does what its program was let do
+  there before: a power it states and does not have is given by the vote alone. release asks programs
+  for its right as its first channel is turned `auto`, and gives it back, and asks no more, as the last is turned off or no longer followed. The vote gives it only
   while release asks, so it goes after the op that turns the channel on in the same bulk, and one that passes after the
   channel was turned off or unfollowed gives nothing. Without it nothing goes in, so whoever turns a
   channel on hears of it: the refusal of who may not turn one on asks for the vote that does and says

@@ -461,6 +461,75 @@ fn asked<A: Question + 'static>(chain: &MockChain, ask: A) -> A::Reply {
     futures::executor::block_on(answer).unwrap()
 }
 
+type OnComputers = (Option<halo::Grants>, Vec<halo::Capability>, Option<bool>);
+
+fn may_do_on_computers(chain: &MockChain, program: &str) -> OnComputers {
+    let program = program.to_owned();
+    let needed = halo::ask::Grants {
+        program: program.clone(),
+    };
+    let optional = halo::ask::Optional {
+        program: program.clone(),
+    };
+    let for_owners = halo::ask::ForOwners { program };
+    (
+        asked(chain, needed),
+        asked(chain, optional),
+        asked(chain, for_owners),
+    )
+}
+
+#[test]
+fn no_upgrade_gives_back_what_the_vote_or_an_owner_took_from_programs_on_computers() {
+    let offers = offers();
+    let every: Vec<&Offer> = offers.iter().collect();
+    let chain = founded(&every);
+    let founder = account(&chain);
+    owns_the_node(&chain, founder);
+    let nothing = (Some(halo::Grants::default()), Vec::new(), None);
+    for offer in &every {
+        let program = || offer.id.clone();
+        let taken = [
+            halo::Op::Grants {
+                program: program(),
+                grants: nothing.0.clone(),
+            },
+            halo::Op::Optional {
+                program: program(),
+                grants: Vec::new(),
+            },
+            halo::Op::ForOwners {
+                program: program(),
+                starts: None,
+            },
+        ];
+        for op in &taken {
+            by_the_vote(&chain, abi::role::HALO, op);
+        }
+    }
+    let node = NODE.to_vec();
+    let grants = Vec::new();
+    by_its_owner(&chain, &halo::Op::Allow { node, grants });
+
+    let older = program::blob_id(HashKind::Sha256, "program", b"an older build").unwrap();
+    let mut height = 1;
+    for offer in &every {
+        chain
+            .upgrade(&offer.id, older)
+            .unwrap_or_else(|refusal| panic!("{} refuses to upgrade: {refusal:?}", offer.id));
+        while !asked(&chain, scheduler::ask::Line).is_empty() {
+            height += 1;
+            chain.at(height, height * 1000);
+        }
+        let hosting = asked(&chain, halo::ask::Hosting { key: NODE.to_vec() }).unwrap();
+        assert_eq!(hosting.allowed, [], "{} upgraded", offer.id);
+        for other in &every {
+            let may = may_do_on_computers(&chain, &other.id);
+            assert_eq!(may, nothing, "{}, {} upgraded", other.id, offer.id);
+        }
+    }
+}
+
 #[test]
 fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
     let offers = offers();

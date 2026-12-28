@@ -252,6 +252,25 @@ fn releases_that_need_each_other_install_all_or_none_where_the_channel_is_automa
     assert_eq!(stands(&host, 2), State::NotLanded { why });
 }
 
+#[test]
+fn an_update_that_installs_by_itself_asks_nobody_to_let_its_code_do_more_on_computers() {
+    for states_more in [CALLS_OUT, WORKS_FOR_OWNERS] {
+        let host = automatic();
+        arrives(&host, 1, chat(states_more, Params::Kept), states_more);
+        let sent = host.take_emitted();
+        let mut to_halo = sent_to(&sent, "halo");
+        let (seq, set) = sent_to(&sent, "programs").remove(0);
+        let at = took(&host, seq, &set);
+        assert_eq!(stands(&host, 1), State::Scheduled { at });
+        hears_they_go_together(&host, "Links show a picture.");
+        assert_eq!(asked_of_the_validators(&host), []);
+        chat_ends(&host, (at, states_more), None);
+        assert_eq!(stands(&host, 1), State::Landed);
+        to_halo.extend(sent_to(&host.take_emitted(), "halo"));
+        assert!(to_halo.is_empty(), "{to_halo:?}");
+    }
+}
+
 const LARGE_PIECES: u64 = 2;
 
 // A real code's own instructions lie before what it says of itself: in the first of its pieces that a
