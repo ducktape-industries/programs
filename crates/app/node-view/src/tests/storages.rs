@@ -283,6 +283,7 @@ fn halo_is(cx: &TestAppContext, world: &Shared) {
                 programs: Vec::new(),
                 next: None,
             },
+            Query::Beside { .. } => Reply::Beside(None),
             Query::Asking { .. } => Reply::Asking {
                 height: 10,
                 nodes: Vec::new(),

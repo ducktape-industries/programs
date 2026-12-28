@@ -62,10 +62,13 @@ struct Machine {
     says_why: bool,
     slots: Vec<Slot>,
     fails: Option<String>,
+    node: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Default)]
 struct World {
+    validators: Vec<Vec<u8>>,
+    residents: Vec<Vec<u8>>,
     machines: Vec<Machine>,
     waiting: Vec<(Motion, Vec<Vec<u8>>)>,
     asked: Vec<(Motion, String)>,
@@ -105,6 +108,7 @@ fn shed() -> Machine {
         says_why: true,
         slots: Vec::new(),
         fails: None,
+        node: None,
     }
 }
 
@@ -235,6 +239,7 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
                 .collect(),
             next: None,
         },
+        Query::Beside { key } => Reply::Beside(machine(&key).and_then(|machine| machine.node)),
         Query::ForOwners { program } => {
             Reply::ForOwners((program == SHELL).then_some(world.starts).flatten())
         }
@@ -320,6 +325,10 @@ fn halo_applies(world: &mut World, op: Op) -> Submitted {
                 more,
             }));
         }
+        Op::TakeOut { node } => {
+            machines.retain(|machine| machine.key != node);
+            return applied(abi::encode(&contract::Removed::default()));
+        }
         Op::ChangeAllowed { node, add, .. } => {
             let machine = machines.iter_mut().find(|machine| machine.key == node);
             machine.unwrap().allowed.extend(add);
@@ -336,11 +345,13 @@ fn applied(output: Vec<u8>) -> Submitted {
 
 fn valset_answers(world: &World, query: valset::Query) -> valset::Reply {
     match query {
-        valset::Query::Validators => valset::Reply::Validators(vec![THIS.to_vec(), OTHER.to_vec()]),
-        valset::Query::Memberships { .. } => valset::Reply::Memberships(page(vec![
-            membership(&THIS, "10.0.0.1:4000", valset::Role::Validator),
-            membership(&OTHER, "10.0.0.2:4000", valset::Role::Validator),
-        ])),
+        valset::Query::Validators => valset::Reply::Validators(world.validators.clone()),
+        valset::Query::Memberships { .. } => {
+            let member = |role| move |key: &Vec<u8>| membership(key, "10.0.0.1:4000", role);
+            let validators = world.validators.iter().map(member(valset::Role::Validator));
+            let residents = world.residents.iter().map(member(valset::Role::Resident));
+            valset::Reply::Memberships(page(validators.chain(residents).collect()))
+        }
         valset::Query::Voices { key } => valset::Reply::Voices(match key == THIS {
             true => vec![THIS.to_vec()],
             false => Vec::new(),
@@ -396,6 +407,7 @@ fn opens_with(
     node(&mut cx);
     let world = Rc::new(RefCell::new(World {
         machines,
+        validators: vec![THIS.to_vec(), OTHER.to_vec()],
         starts: Some(true),
         servers: vec![relay()],
         ..World::default()
@@ -1087,24 +1099,65 @@ fn a_refused_press_says_why_and_the_switch_goes_back() {
 
 #[test]
 fn a_computer_is_removed_whole_after_a_yes() {
-    let (mut cx, world) = opens(&THIS, vec![shed()]);
-    world.borrow_mut().pages = 1;
+    let (mut cx, _) = opens(&THIS, vec![shed()]);
     click(&mut cx, &row(SHED));
     click(&mut cx, "nodes-computer-remove");
     assert!(cx.has_text("Remove shed from Workshop?"));
+    assert!(cx.has_text(words::REMOVE_THEN));
+    assert!(!shows(&cx, "Its copy"), "{:?}", cx.texts());
     click(&mut cx, "nodes-remove-no");
     assert!(sent(&cx).is_empty() && cx.find("nodes-computer-remove").is_some());
     click(&mut cx, "nodes-computer-remove");
     click(&mut cx, "nodes-remove-yes");
-    let unlist = Op::Unlist {
+    let out = Op::TakeOut {
         node: SHED.to_vec(),
     };
-    assert_eq!(sent(&cx), [unlist.clone(), unlist], "until no slot is left");
+    assert_eq!(sent(&cx), [out]);
     assert!(cx.find(&row(SHED)).is_none());
     assert!(
         cx.find("nodes-health").is_some(),
         "its page is gone with it"
     );
+}
+
+#[test]
+fn removing_one_that_keeps_the_network_says_what_goes_and_what_stays() {
+    let ends = "It votes for Workshop, and that ends too: 1 validator is left.";
+    for (node, votes) in [(OTHER, true), (RESIDENT, false)] {
+        let keeps = Machine {
+            node: Some(node.to_vec()),
+            ..shed()
+        };
+        let (mut cx, world) = opens(&THIS, vec![keeps]);
+        world.borrow_mut().residents = vec![RESIDENT.to_vec()];
+        cx.host().stand::<Valset>().moved();
+        click(&mut cx, &row(SHED));
+        click(&mut cx, "nodes-computer-remove");
+        assert_eq!(cx.has_text(ends), votes, "{:?}", cx.texts());
+        assert!(shows(&cx, "Its copy of Workshop stays on it"));
+        assert!(!cx.has_text(words::REMOVE_THEN));
+        click(&mut cx, "nodes-remove-yes");
+        let out = Op::TakeOut {
+            node: SHED.to_vec(),
+        };
+        assert_eq!(sent(&cx), [out], "its halo's key takes its node too");
+    }
+}
+
+#[test]
+fn the_only_validator_says_why_it_stays_in_place_of_the_press() {
+    let keeps = Machine {
+        node: Some(OTHER.to_vec()),
+        ..shed()
+    };
+    let (mut cx, world) = opens(&THIS, vec![keeps]);
+    click(&mut cx, &row(SHED));
+    assert!(cx.find("nodes-computer-remove").is_some());
+    world.borrow_mut().validators = vec![OTHER.to_vec()];
+    cx.host().stand::<Valset>().moved();
+    cx.run_until_parked();
+    assert!(cx.find("nodes-computer-remove").is_none());
+    assert!(cx.has_text(words::STAYS), "{:?}", cx.texts());
 }
 
 #[test]
@@ -1191,10 +1244,12 @@ fn a_computer_that_asks_is_taken_or_turned_away() {
     assert_eq!(sent(&cx), [Op::Claim { node: node.clone() }]);
     assert!(cx.find("nodes-may-0").is_some(), "{:?}", cx.texts());
 
-    let (mut cx, _) = opens(&THIS, vec![studio()]);
+    let (mut cx, world) = opens(&THIS, vec![studio()]);
+    world.borrow_mut().pages = 1;
     click(&mut cx, &row(STUDIO));
     click(&mut cx, "nodes-turn-away");
-    assert_eq!(sent(&cx), [Op::Unlist { node }]);
+    let unlist = Op::Unlist { node };
+    assert_eq!(sent(&cx), [unlist.clone(), unlist], "until no slot is left");
     assert!(cx.find(&row(STUDIO)).is_none());
 }
 

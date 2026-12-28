@@ -1,6 +1,6 @@
 //! The reader's own computers: the line that adds one, what each may do and for whom, those that ask
 //! to be the reader's, and taking one out (README).
-use hosting_view::{Computers, Does, Stands, Whom};
+use hosting_view::{Computer, Computers, Does, Stands, Whom};
 use identity_contract::{
     Being, ComputerInvite, Contract as Identity, Op, Reference, Standing, ask,
 };
@@ -84,6 +84,17 @@ pub(crate) enum Asked {
         then: Whom,
     },
     Remove,
+}
+
+/// What a computer of the reader's is to the network beside what it runs for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Seat {
+    Lends,
+    /// It keeps a copy of the network and has no vote.
+    Follows,
+    Votes {
+        others: usize,
+    },
 }
 
 /// A switch as it was pressed: it reads so until what the press changed is read.
@@ -479,9 +490,31 @@ impl Nodes {
         self.sends(key, None, take, cx);
     }
 
-    pub(crate) fn remove_computer(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
-        let gone = hosting_view::remove(cx.host(), key.clone());
-        self.sends(key, None, gone, cx);
+    pub(crate) fn turn_away(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
+        let away = hosting_view::turn_away(cx.host(), key.clone());
+        self.sends(key, None, away, cx);
+    }
+
+    pub(crate) fn take_out(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
+        let out = hosting_view::take_out(cx.host(), key.clone());
+        self.sends(key, None, out, cx);
+    }
+
+    /// None until the members are read.
+    pub(crate) fn seat(&self, computer: &Computer) -> Option<Seat> {
+        let members = self.nodes.ready()?;
+        let keys = [Some(&computer.key), computer.node.as_ref()];
+        let member = members
+            .iter()
+            .find(|member| keys.contains(&Some(&member.key)));
+        Some(match member {
+            Some(member) if member.validator => Seat::Votes {
+                others: self.validators()? - 1,
+            },
+            Some(_) => Seat::Follows,
+            None if computer.node.is_some() => Seat::Follows,
+            None => Seat::Lends,
+        })
     }
 
     pub(crate) fn reads_on(&self, key: &[u8], does: &Does) -> bool {

@@ -8,7 +8,7 @@ use view::{Div, FontWeight, Stateful, Toggled};
 
 use super::parts::{self, Elsewhere};
 use super::{lending, list};
-use crate::computers::{Asked, Line, Read, short};
+use crate::computers::{Asked, Line, Read, Seat, short};
 use crate::whom::named_in;
 use crate::{Nodes, Pick, words};
 
@@ -429,12 +429,14 @@ pub(super) fn computer(
                 return page.child(who(view, read, key, does, then, ladder, theme, cx));
             }
         }
-        Some(Asked::Remove) => return page.child(remove(view, read, key, ladder, theme, cx)),
+        Some(Asked::Remove) => {
+            return page.child(remove(view, read, computer, ladder, theme, cx));
+        }
         None => {}
     }
     page.child(standing(view, read, key, one_page, ladder, theme))
         .child(may_do(view, read, computer, ladder, theme, cx))
-        .child(removes(view, ladder, theme, cx))
+        .child(removes(view, computer, ladder, theme, cx))
 }
 
 fn named(
@@ -639,7 +641,18 @@ fn why(
     Some(design::announced(line))
 }
 
-fn removes(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
+fn removes(
+    view: &Nodes,
+    computer: &Computer,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Div {
+    let seat = view.seat(computer);
+    if seat == Some(Seat::Votes { others: 0 }) {
+        let stays = design::quiet(words::STAYS, theme).id("nodes-computer-stays");
+        return design::section(theme).child(stays);
+    }
     let ask = moves(Some("nodes-remove-no"), cx, |view, cx| {
         view.ask_to_remove(cx)
     });
@@ -652,7 +665,7 @@ fn removes(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>
         ladder,
         theme,
     )
-    .enabled(view.owned.sending.is_none());
+    .enabled(view.owned.sending.is_none() & seat.is_some());
     design::section(theme).child(verbs([ask.into_any_element()]))
 }
 
@@ -779,15 +792,14 @@ fn lent_boxes(
 fn remove(
     view: &Nodes,
     read: &Read,
-    key: &[u8],
+    computer: &Computer,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Div {
-    let gone = key.to_vec();
-    let press = moves(None, cx, move |view, cx| {
-        view.remove_computer(gone.clone(), cx)
-    });
+    let out = computer.key.clone();
+    let press = moves(None, cx, move |view, cx| view.take_out(out.clone(), cx));
+    let seat = view.seat(computer);
     let press = button(
         "nodes-remove-yes",
         words::REMOVE,
@@ -796,6 +808,7 @@ fn remove(
         ladder,
         theme,
     )
+    .enabled(seat.is_some())
     .busy(view.owned.sending.is_some());
     let cancel = cancels(
         "nodes-remove-no",
@@ -804,13 +817,16 @@ fn remove(
         theme,
         cx,
     );
-    let asked = words::remove_asked(&read.name(key), &network(view));
+    let network = network(view);
+    let asked = words::remove_asked(&read.name(&computer.key), &network);
+    let then = seat.map(|seat| words::once_removed(seat, &network));
+    let then = then.into_iter().flatten();
     design::section(theme)
         .child(head("nodes-remove-title", asked, ladder))
         .child(design::quiet(words::REMOVE_WHAT, theme))
-        .child(design::quiet(words::REMOVE_THEN, theme))
+        .children(then.map(|line| design::quiet(line, theme)))
         .child(verbs([press.into_any_element(), cancel]))
-        .children(refusal(view, key, ladder, theme))
+        .children(refusal(view, &computer.key, ladder, theme))
 }
 
 fn asks(
@@ -826,9 +842,7 @@ fn asks(
     let take = moves(None, cx, move |view, cx| {
         view.take_computer(taken.clone(), cx)
     });
-    let away = moves(None, cx, move |view, cx| {
-        view.remove_computer(away.clone(), cx)
-    });
+    let away = moves(None, cx, move |view, cx| view.turn_away(away.clone(), cx));
     let sends = view.owned.sending.is_some();
     let take = button(
         "nodes-take",

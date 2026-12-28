@@ -28,6 +28,8 @@ pub struct Computers {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Computer {
     pub key: Vec<u8>,
+    /// The key of the node on it, where it also keeps the chain and both keys said so (halo's `Beside`).
+    pub node: Option<Vec<u8>>,
     pub since: u64,
     pub does: Vec<Does>,
     pub others: usize,
@@ -262,7 +264,8 @@ async fn computer(
     stated: &[Worded],
     votes: &Open,
 ) -> Result<Computer, Error> {
-    let rows = does_on(host, &key).await?;
+    let node = host.query(ask::Beside { key: key.clone() });
+    let (rows, node) = futures::try_join!(does_on(host, &key), node)?;
     let mut does = Vec::new();
     for Worded { program, words } in stated {
         let Some(row) = rows.iter().find(|row| row.program == *program) else {
@@ -292,6 +295,7 @@ async fn computer(
     let others = others.filter(|row| row.stands.is_some()).count();
     Ok(Computer {
         key,
+        node,
         since,
         does,
         others,
@@ -481,7 +485,11 @@ pub async fn take(host: Host, node: Vec<u8>) -> Result<(), String> {
     sent(&host, Op::Claim { node }).await
 }
 
-pub async fn remove(host: Host, node: Vec<u8>) -> Result<(), String> {
+pub async fn take_out(host: Host, node: Vec<u8>) -> Result<(), String> {
+    sent(&host, Op::TakeOut { node }).await
+}
+
+pub async fn turn_away(host: Host, node: Vec<u8>) -> Result<(), String> {
     loop {
         let unlist = Op::Unlist { node: node.clone() };
         let answer = host.ask::<Submit<Halo>>(unlist).await;

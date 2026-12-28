@@ -55,8 +55,11 @@ A program that runs on nodes and says nothing of itself is only counted, and its
 Where the computer told halo why it cannot do something a program needs, its words stand in place of
 the switch. A computer tells which grants it takes before it tells why not the others, so a page opened
 in between, as the one of a computer that has just arrived is, says that it has not said why. A press
-reads as pressed until the changed answer is read. Remove takes the computer off halo's list
-(`Unlist`); a computer that asks is taken (`Claim`) or turned away (`Unlist`). A name is whatever a computer
+reads as pressed until the changed answer is read. Remove takes the computer out of the network whole (halo's
+`TakeOut`), from any device its owner signs on, and its question says what goes with it (`Seat`): the vote of one
+that votes, and that a copy of the network stays on one that keeps it. The only validator has a sentence in the
+place of the press, since valset refuses to lose it. A computer that asks is taken (`Claim`) or turned away
+(`Unlist`). A name is whatever a computer
 calls itself, so its row and its page show its key in the short form its own terminal prints, and the page
 asks to compare the two. The computer the reader is at asks with no key to compare, since no terminal
 stands beside it. Where the vote has something start by itself on a computer a line brought, the page of

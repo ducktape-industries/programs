@@ -26,7 +26,8 @@ owner's agents and whom they lend their computers to where the vote lets the pro
 (`Does::for_owners`), else for the accounts named alone. One that serves everyone goes by the validators'
 vote, letting the chain place on the computer first (`Attach`). `answer` changes whom a slot answers, and
 whom the owner's computers are lent to (`LendTo`), sending only what differs; `switch_off` takes a slot
-away, `take` claims a computer that asks and `remove` takes one off the list or turns it away. `starts`
+away, `take` claims a computer that asks and `turn_away` takes it off the list instead. `take_out` takes one
+of the owner's out of the network whole (halo's `TakeOut`), with the node on it (`Computer::node`). `starts`
 says what the vote has start by itself on a computer that comes to the reader by a line, in each program's
 own words, for a page to say before that happens; `Asking::starts` says of one that asks whether it does.
 

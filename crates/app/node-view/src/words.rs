@@ -6,6 +6,7 @@ use program::requires::StatedOnAComputer;
 use view::prelude::*;
 
 use crate::Unheard;
+use crate::computers::Seat;
 use crate::storage::Growth;
 
 pub(crate) const NODES: &str = "Nodes";
@@ -117,6 +118,7 @@ pub(crate) const REMOVE: &str = "Remove";
 pub(crate) const REMOVE_WHAT: &str = "What runs on it now stops, and agents no longer see it. The files made there stay on that computer.";
 pub(crate) const REMOVE_THEN: &str =
     "Ducktape on it then stops by itself. To add it again, use a new line.";
+pub(crate) const STAYS: &str = "This is the only validator, so it can't be removed: the network would stop. Promote another computer first.";
 pub(crate) const NOT_YOURS: &str = "This computer is not one of yours here.";
 
 pub(crate) const READING_STORAGES: &str = "Reading where files are kept";
@@ -600,6 +602,21 @@ pub(crate) fn remove_from(network: &str) -> String {
 
 pub(crate) fn remove_asked(name: &str, network: &str) -> String {
     format!("Remove {name} from {network}?")
+}
+
+pub(crate) fn once_removed(seat: Seat, network: &str) -> Vec<String> {
+    let copy = format!(
+        "Its copy of {network} stays on it until it is removed there. To add it again, use a new line."
+    );
+    match seat {
+        Seat::Lends => vec![REMOVE_THEN.to_owned()],
+        Seat::Follows => vec![copy],
+        Seat::Votes { others } => {
+            let left = design::plural(others as u64, "validator is", "validators are");
+            let ends = format!("It votes for {network}, and that ends too: {left} left.");
+            vec![ends, copy]
+        }
+    }
 }
 
 pub(crate) fn asks_you(network: &str) -> String {
