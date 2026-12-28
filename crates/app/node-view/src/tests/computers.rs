@@ -1,5 +1,5 @@
 //! The reader's own computers: the line that adds one, the one that comes, what each may do and for
-//! whom, why it cannot, one that asks to be theirs, and taking one out.
+//! whom, why it cannot, what the reader allows there, one that asks to be theirs, and taking one out.
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -62,6 +62,8 @@ struct Machine {
     says_why: bool,
     slots: Vec<Slot>,
     fails: Option<String>,
+    chain_places: bool,
+    has_no_account: Option<&'static str>,
     node: Option<Vec<u8>>,
 }
 
@@ -108,6 +110,8 @@ fn shed() -> Machine {
         says_why: true,
         slots: Vec::new(),
         fails: None,
+        chain_places: false,
+        has_no_account: None,
         node: None,
     }
 }
@@ -125,7 +129,7 @@ fn needs(program: &str) -> Vec<Capability> {
     match program {
         SHELL => vec![Capability::Shell],
         TESTS => vec![Capability::Process],
-        _ => vec![Capability::Http],
+        _ => vec![Capability::Shell, Capability::Http],
     }
 }
 
@@ -227,9 +231,13 @@ fn halo_answers(world: &World, query: contract::Query) -> contract::Reply {
         },
         Query::Hosting { key } => Reply::Hosting(machine(&key).map(|machine| contract::Hosting {
             node: listed(&machine),
-            chain_places: false,
+            chain_places: machine.chain_places,
             allowed: machine.allowed.clone(),
             takes: machine.takes(),
+        })),
+        Query::Writes { key } => Reply::Writes(machine(&key).map(|machine| contract::Writes {
+            account: machine.has_no_account.is_none().then_some(40),
+            why: machine.has_no_account.map(str::to_owned),
         })),
         Query::Does { node, .. } => Reply::Does {
             height: 4200,
@@ -329,11 +337,31 @@ fn halo_applies(world: &mut World, op: Op) -> Submitted {
             machines.retain(|machine| machine.key != node);
             return applied(abi::encode(&contract::Removed::default()));
         }
-        Op::ChangeAllowed { node, add, .. } => {
+        Op::ChangeAllowed { node, add, remove } => {
             let machine = machines.iter_mut().find(|machine| machine.key == node);
-            machine.unwrap().allowed.extend(add);
+            let machine = machine.unwrap();
+            machine.allowed.extend(add);
+            machine.allowed.retain(|grant| !remove.contains(grant));
+            let allowed = &machine.allowed;
+            let runs = |slot: &Slot| {
+                needs(&slot.program)
+                    .iter()
+                    .all(|need| allowed.contains(need))
+            };
+            machine.slots.retain(runs);
         }
-        Op::Attach { .. } => {}
+        Op::Attach { node, attached } => {
+            let machine = machines.iter_mut().find(|machine| machine.key == node);
+            let machine = machine.unwrap();
+            machine.chain_places = attached;
+            let slots = machine.slots.iter_mut().filter(|_| !attached);
+            for slot in slots {
+                slot.callers = Some(match slot.for_its_owner {
+                    true => Vec::new(),
+                    false => vec![READER],
+                });
+            }
+        }
         other => panic!("not an op of the page: {other:?}"),
     }
     applied(Vec::new())
@@ -1095,6 +1123,95 @@ fn a_refused_press_says_why_and_the_switch_goes_back() {
     click(&mut cx, "nodes-may-0");
     assert!(shows(&cx, "being taken off the list"), "{:?}", cx.texts());
     assert!(!is_on(&cx, "nodes-may-0"));
+}
+
+fn lends_all() -> Machine {
+    Machine {
+        allowed: vec![Capability::Process, Capability::Shell, Capability::Http],
+        slots: vec![its_owners(3), slot(4, TESTS, None), slot(5, SILENT, None)],
+        chain_places: true,
+        ..shed()
+    }
+}
+
+#[test]
+fn whether_the_network_runs_apps_there_is_the_readers_to_switch() {
+    let (mut cx, _) = opens(&THIS, vec![lends_all()]);
+    click(&mut cx, &row(SHED));
+    assert!(
+        cx.has_text("Let Workshop run apps on shed"),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(is_on(&cx, "nodes-allow-network"));
+    assert!(cx.has_text("For everyone in Workshop"));
+    let attach = |attached| Op::Attach {
+        node: SHED.to_vec(),
+        attached,
+    };
+    click(&mut cx, "nodes-allow-network");
+    assert_eq!(sent(&cx), [attach(false)]);
+    assert!(!is_on(&cx, "nodes-allow-network"));
+    assert!(shows(&cx, "Only you run apps there."), "{:?}", cx.texts());
+    assert!(!cx.has_text("For everyone in Workshop"));
+    assert!(
+        cx.has_text("For all your agents, new ones too"),
+        "what answers every agent of the reader's still does"
+    );
+    click(&mut cx, "nodes-allow-network");
+    assert_eq!(sent(&cx), [attach(false), attach(true)]);
+    assert!(is_on(&cx, "nodes-allow-network"));
+}
+
+#[test]
+fn an_app_runs_any_command_only_where_the_reader_allows_it() {
+    let (mut cx, _) = opens(&THIS, vec![lends_all()]);
+    click(&mut cx, &row(SHED));
+    assert!(is_on(&cx, "nodes-allow-command"));
+    let goes = "Turned off, Commands and 1 more app go off too.";
+    assert!(shows(&cx, goes), "{:?}", cx.texts());
+    click(&mut cx, "nodes-allow-command");
+    let bars = Op::ChangeAllowed {
+        node: SHED.to_vec(),
+        add: Vec::new(),
+        remove: vec![Capability::Shell],
+    };
+    assert_eq!(sent(&cx), [bars]);
+    assert!(!is_on(&cx, "nodes-allow-command"));
+    assert!(!is_on(&cx, "nodes-may-0"));
+    assert!(is_on(&cx, "nodes-may-1"), "what needs no command stays");
+    let needs = "Commands needs it, and turns it on by itself.";
+    assert!(shows(&cx, needs), "{:?}", cx.texts());
+    click(&mut cx, "nodes-may-0");
+    assert!(is_on(&cx, "nodes-allow-command"), "as its words say");
+    click(&mut cx, "nodes-may-0");
+    let allows = texts_of(&cx, "nodes-allow-command-row");
+    let alone = "As the person who started Ducktape there.";
+    assert_eq!(allows, ["Let apps run any command", alone]);
+}
+
+#[test]
+fn a_refused_rule_says_why_and_goes_back() {
+    let (mut cx, world) = opens(&THIS, vec![lends_all()]);
+    click(&mut cx, &row(SHED));
+    world.borrow_mut().refuses = Some("account 1 owns no such node".into());
+    click(&mut cx, "nodes-allow-command");
+    assert!(shows(&cx, "owns no such node"), "{:?}", cx.texts());
+    assert!(is_on(&cx, "nodes-allow-command"));
+    assert!(is_on(&cx, "nodes-may-0"));
+}
+
+#[test]
+fn a_computer_the_network_gave_no_account_says_that_it_cannot_write_and_why() {
+    let (mut cx, _) = opens(&THIS, vec![shed()]);
+    click(&mut cx, &row(SHED));
+    assert!(cx.find("nodes-computer-unheard").is_none());
+    let mut unheard = shed();
+    unheard.has_no_account = Some("its key was taken off an account.");
+    let (mut cx, _) = opens(&THIS, vec![unheard]);
+    click(&mut cx, &row(SHED));
+    let told = "shed cannot write to Workshop yet: its key was taken off an account.";
+    assert_eq!(texts_of(&cx, "nodes-computer-unheard"), [told]);
 }
 
 #[test]

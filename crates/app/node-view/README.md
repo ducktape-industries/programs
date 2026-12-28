@@ -55,17 +55,26 @@ A program that runs on nodes and says nothing of itself is only counted, and its
 Where the computer told halo why it cannot do something a program needs, its words stand in place of
 the switch. A computer tells which grants it takes before it tells why not the others, so a page opened
 in between, as the one of a computer that has just arrived is, says that it has not said why. A press
-reads as pressed until the changed answer is read. Remove takes the computer out of the network whole (halo's
-`TakeOut`), from any device its owner signs on, and its question says what goes with it (`Seat`): the vote of one
-that votes, and that a copy of the network stays on one that keeps it. The only validator has a sentence in the
-place of the press, since valset refuses to lose it. A computer that asks is taken (`Claim`) or turned away
-(`Unlist`). A name is whatever a computer
-calls itself, so its row and its page show its key in the short form its own terminal prints, and the page
-asks to compare the two. The computer the reader is at asks with no key to compare, since no terminal
-stands beside it. Where the vote has something start by itself on a computer a line brought, the page of
-one that asks says so over Make it mine (`Asking::starts`), and Add a computer over its line, since
-pasting is the yes; a computer that asked with no line starts nothing. Both name everyone the reader
-lends their computers to (`LentTo`).
+reads as pressed until the changed answer is read.
+
+Under those switches stand two of the owner's own, which hold for every program (hosting-view's `Rules`
+and `set_rule`): whether the validators, and whoever they let place a program, place it there too (`Attach`),
+and whether a program may run any command (`ChangeAllowed` of the shell). The second is not only a
+program's switch read again: switching on a program that runs commands allows it, and switching that program
+off leaves it allowed. What stands beside it names the programs that go off with it. This page is the one
+place of these rules, whatever device the reader is at; the app's Settings leads here. Where the computer
+got no account of its own its page says why (`Writes`).
+
+Remove takes the computer out of the network whole (halo's `TakeOut`), from any device its owner signs on,
+and its question says what goes with it (`Seat`): the vote of one that votes, and that a copy of the
+network stays on one that keeps it. The only validator has a sentence in the place of the press, since
+valset refuses to lose it. A computer that asks is taken (`Claim`) or turned away (`Unlist`). A name is
+whatever a computer calls itself, so its row and its page show its key in the short form its own terminal
+prints, and the page asks to compare the two. The computer the reader is at asks with no key to compare,
+since no terminal stands beside it. Where the vote has something start by itself on a computer a line
+brought, the page of one that asks says so over Make it mine (`Asking::starts`), and Add a computer over
+its line, since pasting is the yes; a computer that asked with no line starts nothing. Both name everyone
+the reader lends their computers to (`LentTo`).
 
 Add a computer (`src/computers.rs`) makes one line to paste on the other computer. It is an invite this
 device made (`invite.device`), kept on identity as one for a computer (`InviteNode`), so whichever
@@ -194,10 +203,10 @@ shows this node's own page (`Screen::Here`), which says why where the status is 
 opens that member's (vote-view's `ui::unasked` links there). `add` opens Add a computer, once an account
 reads; Account links there.
 
-`this-computer` opens the page of the computer the app runs on, where its programs are switched, as soon as
-that computer is read as one of the reader's or as one that asks to be. Until then the list stands with
-their computers and Add a computer. `PLACES` names this route, by which the app's Settings knows that this
-view has such a page and opens it.
+`this-computer` opens the page of the computer the app runs on, where its programs are switched and what
+its owner allows there, as soon as that computer is read as one of the reader's or as one that asks to
+be. Until then the list stands with their computers and Add a computer. `PLACES` names this route, by
+which the app's Settings knows that this view has such a page and opens it.
 
 A route waits for what it opens (`Led`) until something else is opened, and any other route leaves the pick
 as it is.

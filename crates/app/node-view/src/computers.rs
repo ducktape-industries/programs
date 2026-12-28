@@ -1,6 +1,6 @@
 //! The reader's own computers: the line that adds one, what each may do and for whom, those that ask
 //! to be the reader's, and taking one out (README).
-use hosting_view::{Computer, Computers, Does, Stands, Whom};
+use hosting_view::{Computer, Computers, Rule, Stands, Whom};
 use identity_contract::{
     Being, ComputerInvite, Contract as Identity, Op, Reference, Standing, ask,
 };
@@ -29,7 +29,7 @@ pub(crate) struct Owned {
     pub(crate) people: Found,
     pub(crate) sending: Option<Task<()>>,
     pub(crate) pressed: Option<Pressed>,
-    pub(crate) refused: Option<(Vec<u8>, String)>,
+    pub(crate) refused: Option<Refused>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -97,12 +97,35 @@ pub(crate) enum Seat {
     },
 }
 
+/// A switch of a computer's page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Switch {
+    /// One thing the computer may do.
+    Program(String),
+    /// What the reader allows there, whatever program asks.
+    Rule(Rule),
+}
+
 /// A switch as it was pressed: it reads so until what the press changed is read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Pressed {
     key: Vec<u8>,
-    program: String,
+    switch: Switch,
     is_on: bool,
+}
+
+/// What the reader asked of a computer and the network refused, by a switch or by another press.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Refused {
+    pub(crate) key: Vec<u8>,
+    switch: Option<Switch>,
+    pub(crate) why: String,
+}
+
+impl Refused {
+    pub(crate) fn is_of_a_rule(&self) -> bool {
+        matches!(self.switch, Some(Switch::Rule(_)))
+    }
 }
 
 type Done = Result<(), String>;
@@ -406,7 +429,7 @@ impl Nodes {
     pub(crate) fn sends(
         &mut self,
         key: Vec<u8>,
-        pressed: Option<(String, bool)>,
+        pressed: Option<(Switch, bool)>,
         work: impl Future<Output = Done> + 'static,
         cx: &mut Context<Self>,
     ) {
@@ -414,9 +437,10 @@ impl Nodes {
             return;
         }
         self.owned.refused = None;
-        self.owned.pressed = pressed.map(|(program, is_on)| Pressed {
+        let switch = pressed.as_ref().map(|(switch, _)| switch.clone());
+        self.owned.pressed = pressed.map(|(switch, is_on)| Pressed {
             key: key.clone(),
-            program,
+            switch,
             is_on,
         });
         let sent = cx.hear(work, |view, done, cx| {
@@ -429,7 +453,7 @@ impl Nodes {
                 }
                 Err(why) => {
                     view.owned.pressed = None;
-                    view.owned.refused = Some((key, why));
+                    view.owned.refused = Some(Refused { key, switch, why });
                 }
             }
             cx.notify();
@@ -449,10 +473,11 @@ impl Nodes {
             return;
         };
         let host = cx.host();
+        let switch = Switch::Program(program);
         match does.stands {
             Stands::On { slot, .. } => {
                 let off = hosting_view::switch_off(host, slot);
-                self.sends(key, Some((program, false)), off, cx);
+                self.sends(key, Some((switch, false)), off, cx);
             }
             Stands::Off => {
                 let is_on = does.serves == Serves::Chosen;
@@ -461,10 +486,20 @@ impl Nodes {
                 let reader = self.reader();
                 let to = key.clone();
                 let on = hosting_view::switch_on(host, reader, to, does, agents, note);
-                self.sends(key, Some((program, is_on)), on, cx);
+                self.sends(key, Some((switch, is_on)), on, cx);
             }
             Stands::Waits { .. } => {}
         }
+    }
+
+    pub(crate) fn rules(&mut self, key: Vec<u8>, rule: Rule, cx: &mut Context<Self>) {
+        let computer = self.owned().and_then(|read| read.computers.of(&key));
+        let Some(computer) = computer else {
+            return;
+        };
+        let allowed = !computer.rules.allows(rule);
+        let sets = hosting_view::set_rule(cx.host(), key.clone(), rule, allowed);
+        self.sends(key, Some((Switch::Rule(rule), allowed)), sets, cx);
     }
 
     pub(crate) fn account_name(&self, account: u64) -> String {
@@ -517,12 +552,11 @@ impl Nodes {
         })
     }
 
-    pub(crate) fn reads_on(&self, key: &[u8], does: &Does) -> bool {
+    pub(crate) fn reads_on(&self, key: &[u8], switch: &Switch, is_on: bool) -> bool {
         let pressed = self.owned.pressed.as_ref();
-        let is_this = |pressed: &&Pressed| pressed.key == key && pressed.program == does.program;
-        match pressed.filter(is_this) {
-            Some(pressed) => pressed.is_on,
-            None => matches!(does.stands, Stands::On { .. }),
-        }
+        let is_this = |pressed: &&Pressed| pressed.key == key && pressed.switch == *switch;
+        pressed
+            .filter(is_this)
+            .map_or(is_on, |pressed| pressed.is_on)
     }
 }

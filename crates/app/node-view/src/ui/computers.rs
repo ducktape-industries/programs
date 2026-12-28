@@ -1,14 +1,14 @@
 //! The reader's own computers on screen: their rows in the list, the page of the line that adds one,
-//! and one computer's page with what it may do, what it asks in its place, and the one that asks to
-//! be the reader's.
-use hosting_view::{Able, Answers, Computer, Does, Stands, Whom};
+//! and one computer's page with what it may do and what its owner allows there, what it asks in its
+//! place, and the one that asks to be the reader's.
+use hosting_view::{Able, Answers, Computer, Does, Rule, Stands, Whom};
 use view::design::{Kind, Ladder, Tone};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, Toggled};
 
 use super::parts::{self, Elsewhere};
 use super::{lending, list};
-use crate::computers::{Asked, Line, Read, Seat, short};
+use crate::computers::{Asked, Line, Read, Refused, Seat, Switch, short};
 use crate::whom::named_in;
 use crate::{Nodes, Pick, words};
 
@@ -80,10 +80,21 @@ fn button(
     design::button(id, label, ladder, theme, press).kind(kind)
 }
 
-fn refusal(view: &Nodes, key: &[u8], ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
-    let refused = view.owned.refused.as_ref();
-    let (_, why) = refused.filter(|(about, _)| about == key)?;
-    let line = toned("nodes-computer-refused", why.clone(), theme.danger, ladder);
+fn refusal(
+    view: &Nodes,
+    key: &[u8],
+    of_a_rule: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<Stateful<Div>> {
+    let stands = |refused: &&Refused| refused.key == key && refused.is_of_a_rule() == of_a_rule;
+    let refused = view.owned.refused.as_ref().filter(stands)?;
+    let line = toned(
+        "nodes-computer-refused",
+        refused.why.clone(),
+        theme.danger,
+        ladder,
+    );
     Some(design::alerted(line))
 }
 
@@ -436,6 +447,7 @@ pub(super) fn computer(
     }
     page.child(standing(view, read, key, one_page, ladder, theme))
         .child(may_do(view, read, computer, ladder, theme, cx))
+        .child(allows(view, read, computer, ladder, theme, cx))
         .child(removes(view, computer, ladder, theme, cx))
 }
 
@@ -476,8 +488,15 @@ fn standing(
         let words = words::it_came(&read.name(key), computer.on().count(), works);
         design::announced(toned("nodes-computer-came", words, theme.success, ladder))
     });
+    let unheard = read.computers.of(key).and_then(|computer| {
+        let why = computer.unheard.as_deref()?;
+        let words = words::cannot_write(&read.name(key), &network(view), why);
+        let line = toned("nodes-computer-unheard", words, theme.warning, ladder);
+        Some(design::announced(line))
+    });
     let since = [Some(words::key(&short(key))), words::joined(read.day(key))];
-    named(read, key, since, one_page, ladder, theme).children(came)
+    let page = named(read, key, since, one_page, ladder, theme);
+    page.children(came).children(unheard)
 }
 
 fn may_do(
@@ -514,7 +533,7 @@ fn may_do(
     });
     section
         .children(others)
-        .children(refusal(view, &computer.key, ladder, theme))
+        .children(refusal(view, &computer.key, false, ladder, theme))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -533,12 +552,13 @@ fn may(
         view.switch(key.clone(), program.clone(), cx);
     });
     let is_on = matches!(does.stands, Stands::On { .. });
+    let switch = Switch::Program(does.program.clone());
     let takes_it = does.able == Able::Yes && does.stands == Stands::Off;
     let enabled = (is_on || takes_it) && view.owned.sending.is_none();
     let control = design::switch(
         ElementId::Name(format!("nodes-may-{index}").into()),
         does.title.clone(),
-        view.reads_on(&computer.key, does),
+        view.reads_on(&computer.key, &switch, is_on),
         enabled,
         ladder,
         theme,
@@ -559,6 +579,60 @@ fn may(
         .child(row.border_b_0().pb_0())
         .children(whom(view, does, index, ladder, theme, cx))
         .children(why(view, read, computer, does, index, ladder, theme))
+}
+
+fn allows(
+    view: &Nodes,
+    read: &Read,
+    computer: &Computer,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Div {
+    let network = words::let_run_apps(&network(view), &read.name(&computer.key));
+    let places = words::network_places(computer.rules.network_places).to_owned();
+    let network = (network, places);
+    let command = words::any_command(computer);
+    let command = (words::LET_RUN_ANY_COMMAND.to_owned(), command);
+    let rules = [
+        (Rule::NetworkPlaces, "nodes-allow-network", network),
+        (Rule::AnyCommand, "nodes-allow-command", command),
+    ];
+    let rules = rules.map(|(rule, id, words)| {
+        ruled(view, computer, rule, id, words, ladder, theme, cx).into_any_element()
+    });
+    design::section(theme)
+        .child(head("nodes-computer-allows", words::WHAT_YOU_ALLOW, ladder))
+        .children(rules)
+        .children(refusal(view, &computer.key, true, ladder, theme))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn ruled(
+    view: &Nodes,
+    computer: &Computer,
+    rule: Rule,
+    id: &'static str,
+    (title, says): (String, String),
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Stateful<Div> {
+    let key = computer.key.clone();
+    let toggle = moves(None, cx, move |view, cx| view.rules(key.clone(), rule, cx));
+    let allowed = computer.rules.allows(rule);
+    let control = design::switch(
+        id,
+        title.clone(),
+        view.reads_on(&computer.key, &Switch::Rule(rule), allowed),
+        view.owned.sending.is_none(),
+        ladder,
+        theme,
+        toggle,
+    );
+    let row_id = ElementId::Name(format!("{id}-row").into());
+    let row = design::setting_row(row_id, title, says, control, ladder, theme);
+    row.border_b_0().pb_0()
 }
 
 fn whom(
@@ -750,7 +824,7 @@ fn who(
     let cancel = cancels("nodes-who-no", "nodes-computer-remove", ladder, theme, cx);
     section
         .child(verbs([save.into_any_element(), cancel]))
-        .children(refusal(view, key, ladder, theme))
+        .children(refusal(view, key, false, ladder, theme))
 }
 
 fn named_boxes(
@@ -826,7 +900,7 @@ fn remove(
         .child(design::quiet(words::REMOVE_WHAT, theme))
         .children(then.map(|line| design::quiet(line, theme)))
         .child(verbs([press.into_any_element(), cancel]))
-        .children(refusal(view, &computer.key, ladder, theme))
+        .children(refusal(view, &computer.key, false, ladder, theme))
 }
 
 fn asks(
@@ -883,5 +957,5 @@ fn asks(
         .children(elsewhere)
         .child(design::quiet(then, theme))
         .child(verbs(buttons))
-        .children(refusal(view, key, ladder, theme))
+        .children(refusal(view, key, false, ladder, theme))
 }

@@ -1,6 +1,7 @@
 //! Every word the view shows more than once or that tests read back: the reads' states, the list's
 //! and panes' heads, the pulse, the epoch, the vote's labels, and why cells are empty.
 //! What a vote does in words is `voting.rs`'s, a validator's status word `row.rs`'s.
+use hosting_view::{Computer, Does};
 use node_wire::traffic::{Peer, PeerPath};
 use program::requires::StatedOnAComputer;
 use view::prelude::*;
@@ -110,6 +111,9 @@ pub(crate) const NOTHING_ON: &str = "Nothing on yet";
 pub(crate) const ASKS_TO_BE_YOURS: &str = "Asks to be yours";
 pub(crate) const THIS_COMPUTER: &str = "this computer";
 pub(crate) const WHAT_IT_MAY_DO: &str = "What it may do";
+pub(crate) const WHAT_YOU_ALLOW: &str = "What you allow";
+pub(crate) const LET_RUN_ANY_COMMAND: &str = "Let apps run any command";
+const AS_WHOM: &str = "As the person who started Ducktape there.";
 pub(crate) const CHANGE: &str = "Change";
 pub(crate) const FOR_NO_AGENT: &str = "For no agent yet";
 pub(crate) const MAKE_IT_MINE: &str = "Make it mine";
@@ -479,14 +483,61 @@ pub(crate) fn runs(count: usize) -> String {
     format!("{} on", design::grouped(count as u64))
 }
 
-pub(crate) fn what_runs(titles: Vec<String>, others: usize) -> String {
+fn each(titles: Vec<String>, others: usize) -> Vec<String> {
     let others = match (others, titles.is_empty()) {
         (0, _) => None,
         (others, true) => Some(design::plural(others as u64, "app", "apps")),
         (others, false) => Some(design::plural(others as u64, "more app", "more apps")),
     };
-    let each: Vec<String> = titles.into_iter().chain(others).collect();
-    each.join(", ")
+    titles.into_iter().chain(others).collect()
+}
+
+pub(crate) fn what_runs(titles: Vec<String>, others: usize) -> String {
+    each(titles, others).join(", ")
+}
+
+pub(crate) fn let_run_apps(network: &str, name: &str) -> String {
+    format!("Let {network} run apps on {name}")
+}
+
+pub(crate) fn network_places(allowed: bool) -> &'static str {
+    match allowed {
+        true => {
+            "The validators, and whoever they put in charge of an app, can run it there too. Turned off, only you can, and what is on answers you alone, or all your agents where you chose all of them."
+        }
+        false => {
+            "Only you run apps there. Turned on, the validators, and whoever they put in charge of an app, can run it there too."
+        }
+    }
+}
+
+pub(crate) fn any_command(computer: &Computer) -> String {
+    fn titles<'a>(does: impl Iterator<Item = &'a Does>) -> Vec<String> {
+        let by_command = does.filter(|does| does.by_command);
+        by_command.map(|does| does.title.clone()).collect()
+    }
+    let (allowed, others) = (computer.rules.any_command, computer.others_by_command);
+    let what = match allowed {
+        true => each(titles(computer.on()), others),
+        false => titles(computer.does.iter()),
+    };
+    let is_one = what.len() == 1 && others <= 1;
+    let listed = design::listed(&what);
+    let then = match (allowed, is_one) {
+        (true, true) => format!("Turned off, {listed} goes off too."),
+        (true, false) => format!("Turned off, {listed} go off too."),
+        (false, true) => format!("{listed} needs it, and turns it on by itself."),
+        (false, false) => format!("{listed} need it, and turn it on by themselves."),
+    };
+    match what.is_empty() {
+        true => AS_WHOM.to_owned(),
+        false => format!("{AS_WHOM} {then}"),
+    }
+}
+
+pub(crate) fn cannot_write(name: &str, network: &str, why: &str) -> String {
+    let why = why.trim_end_matches('.');
+    format!("{name} cannot write to {network} yet: {why}.")
 }
 
 pub(crate) fn added(day: Option<&str>) -> Option<String> {
@@ -519,7 +570,7 @@ pub(crate) fn starts(each: &[StatedOnAComputer], lent: &[String]) -> Option<Stri
 }
 
 pub(crate) fn for_anyone(network: &str) -> String {
-    format!("For everyone in {network}. The validators can place other apps here too.")
+    format!("For everyone in {network}")
 }
 
 pub(crate) fn for_all_mine(others: &[String], has_agents: bool) -> String {

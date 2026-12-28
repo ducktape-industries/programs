@@ -273,6 +273,10 @@ fn halo_is(cx: &TestAppContext, world: &Shared) {
                 allowed: vec![Grant::Submit],
                 takes: vec![Grant::Submit],
             })),
+            Query::Writes { .. } => Reply::Writes(Some(halo::Writes {
+                account: Some(1),
+                why: None,
+            })),
             Query::LentTo { .. } => Reply::LentTo {
                 height: 10,
                 accounts: Vec::new(),

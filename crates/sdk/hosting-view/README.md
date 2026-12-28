@@ -24,7 +24,9 @@ rows that the roster still runs, and their words from each one's code
 `switch_on` sends one `PlaceFor`, which allows what the program needs as it places it: for all the
 owner's agents and whom they lend their computers to where the vote lets the program answer them
 (`Does::for_owners`), else for the accounts named alone. One that serves everyone goes by the validators'
-vote, letting the chain place on the computer first (`Attach`). `answer` changes whom a slot answers, and
+vote, letting the chain place on the computer first (`Attach`). `Computer::rules` is what the owner allows
+there whatever program asks, read from `Hosting`, and `set_rule` switches each: `Attach`, and `ChangeAllowed` of
+the shell. `answer` changes whom a slot answers, and
 whom the owner's computers are lent to (`LendTo`), sending only what differs; `switch_off` takes a slot
 away, `take` claims a computer that asks and `turn_away` takes it off the list instead. `take_out` takes one
 of the owner's out of the network whole (halo's `TakeOut`), with the node on it (`Computer::node`). `starts`

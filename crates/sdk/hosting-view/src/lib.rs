@@ -19,8 +19,8 @@ mod tests;
 mod ui;
 
 pub use computer::{
-    Able, Answers, Computer, Computers, Does, Stands, Whom, answer, computers, starts, switch_off,
-    switch_on, take, take_out, turn_away,
+    Able, Answers, Computer, Computers, Does, Rule, Rules, Stands, Whom, answer, computers,
+    set_rule, starts, switch_off, switch_on, take, take_out, turn_away,
 };
 pub use door::{Door, door};
 pub use standing::Standing;

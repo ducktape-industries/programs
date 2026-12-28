@@ -1,7 +1,9 @@
 //! The reader's own computers: what each does, for whom and what is in its way, as halo tells it and
 //! in the words the programs that run there state themselves, and changing any of it (README).
 use futures::future::try_join_all;
-use halo_contract::{Asking, Capability, Contract as Halo, Op, PlacementId, Removed, ask, asks_to};
+use halo_contract::{
+    Asking, Capability, Contract as Halo, Hosting, Op, PlacementId, Removed, ask, asks_to,
+};
 use program::requires::{Serves, StatedOnAComputer};
 use schedule_view::Reader;
 use valset_contract::Contract as Valset;
@@ -33,6 +35,26 @@ pub struct Computer {
     pub since: u64,
     pub does: Vec<Does>,
     pub others: usize,
+    /// How many of the others run any command.
+    pub others_by_command: usize,
+    pub rules: Rules,
+    /// Why the network takes nothing the computer writes; none where it does.
+    pub unheard: Option<String>,
+}
+
+/// What a computer's owner allows there, whatever program asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rules {
+    /// The validators, and whoever they let place a program, may place it there too.
+    pub network_places: bool,
+    /// A program placed there may run any command.
+    pub any_command: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rule {
+    NetworkPlaces,
+    AnyCommand,
 }
 
 /// One thing a computer can do, and how it stands there.
@@ -45,6 +67,8 @@ pub struct Does {
     pub for_owners: bool,
     pub stands: Stands,
     pub able: Able,
+    /// It works by running any command.
+    pub by_command: bool,
     kept_back: Vec<Capability>,
 }
 
@@ -90,6 +114,13 @@ struct Worded {
     words: StatedOnAComputer,
 }
 
+/// The programs that run on computers.
+struct Running {
+    stated: Vec<Worded>,
+    others: usize,
+    by_command: Vec<String>,
+}
+
 impl Computers {
     pub fn of(&self, key: &[u8]) -> Option<&Computer> {
         self.mine.iter().find(|computer| computer.key == key)
@@ -116,6 +147,15 @@ impl Computer {
 
     pub fn does(&self, program: &str) -> Option<&Does> {
         self.does.iter().find(|does| does.program == program)
+    }
+}
+
+impl Rules {
+    pub fn allows(&self, rule: Rule) -> bool {
+        match rule {
+            Rule::NetworkPlaces => self.network_places,
+            Rule::AnyCommand => self.any_command,
+        }
     }
 }
 
@@ -174,21 +214,21 @@ pub async fn computers(host: Host, account: u64) -> Result<Computers, Error> {
             ..Computers::default()
         });
     }
-    let ((stated, others), votes) = futures::try_join!(stated(&host), open::read(&host, None))?;
+    let (running, votes) = futures::try_join!(running(&host), open::read(&host, None))?;
     let read = mine
         .into_iter()
-        .map(|node| computer(&host, account, node.key, node.since, &stated, &votes));
+        .map(|node| computer(&host, account, node.key, node.since, &running, &votes));
     let mine = try_join_all(read).await?;
     Ok(Computers {
-        mine,
+        mine: mine.into_iter().flatten().collect(),
         asking,
         lent,
-        others,
+        others: running.others,
     })
 }
 
 pub async fn starts(host: &Host) -> Result<Vec<StatedOnAComputer>, Error> {
-    let (stated, _) = stated(host).await?;
+    let stated = running(host).await?.stated;
     let ruled = stated.into_iter().map(|stated| async move {
         let program = stated.program;
         let starts = host.query(ask::ForOwners { program }).await?;
@@ -212,7 +252,7 @@ where
     }
 }
 
-async fn stated(host: &Host) -> Result<(Vec<Worded>, usize), Error> {
+async fn running(host: &Host) -> Result<Running, Error> {
     let rows = pages(|after| {
         let page = host.query(ask::GrantsOf { after, limit: None });
         async move { page.await.map(|(_, rows, next)| (rows, next)) }
@@ -223,10 +263,14 @@ async fn stated(host: &Host) -> Result<(Vec<Worded>, usize), Error> {
         let entry = running.iter().find(|entry| entry.program == *program);
         entry.map(|entry| schedule_view::code_id(&entry.code))
     };
-    let running = rows
+    let rows: Vec<_> = rows
         .into_iter()
-        .filter_map(|row| Some((code(&row.program)?, row)));
-    let read = running.map(|(code, row)| async move {
+        .filter_map(|row| Some((code(&row.program)?, row)))
+        .collect();
+    let by_command = rows.iter().map(|(_, row)| row);
+    let by_command = by_command.filter(|row| row.grants.grants.contains(&Capability::Shell));
+    let by_command = by_command.map(|row| row.program.clone()).collect();
+    let read = rows.into_iter().map(|(code, row)| async move {
         let stated = statement(host, &code).await?;
         Ok::<_, Error>((row, stated.and_then(|stated| stated.on_a_computer)))
     });
@@ -240,7 +284,11 @@ async fn stated(host: &Host) -> Result<(Vec<Worded>, usize), Error> {
             None => others += 1,
         }
     }
-    Ok((stated, others))
+    Ok(Running {
+        stated,
+        others,
+        by_command,
+    })
 }
 
 pub(crate) async fn does_on(host: &Host, key: &[u8]) -> Result<Vec<halo_contract::Does>, Error> {
@@ -261,13 +309,20 @@ async fn computer(
     owner: u64,
     key: Vec<u8>,
     since: u64,
-    stated: &[Worded],
+    running: &Running,
     votes: &Open,
-) -> Result<Computer, Error> {
+) -> Result<Option<Computer>, Error> {
     let node = host.query(ask::Beside { key: key.clone() });
-    let (rows, node) = futures::try_join!(does_on(host, &key), node)?;
+    let writes = host.query(ask::Writes { key: key.clone() });
+    let hosting = hosting(host, &key);
+    let (rows, node, hosting, writes) =
+        futures::try_join!(does_on(host, &key), node, hosting, writes)?;
+    let Some(hosting) = hosting else {
+        return Ok(None);
+    };
+    let by_command = |program: &String| running.by_command.contains(program);
     let mut does = Vec::new();
-    for Worded { program, words } in stated {
+    for Worded { program, words } in &running.stated {
         let Some(row) = rows.iter().find(|row| row.program == *program) else {
             continue;
         };
@@ -287,19 +342,31 @@ async fn computer(
             for_owners: row.for_owners,
             stands,
             able: able(&row.lacks),
+            by_command: by_command(program),
             kept_back: row.kept_back.clone(),
         });
     }
-    let is_stated = |program: &String| stated.iter().any(|stated| stated.program == *program);
+    let is_stated = |program: &String| {
+        let mut stated = running.stated.iter();
+        stated.any(|stated| stated.program == *program)
+    };
     let others = rows.iter().filter(|row| !is_stated(&row.program));
-    let others = others.filter(|row| row.stands.is_some()).count();
-    Ok(Computer {
+    let others = others.filter(|row| row.stands.is_some());
+    let others_by_command = others.clone().filter(|row| by_command(&row.program));
+    let others_by_command = others_by_command.count();
+    Ok(Some(Computer {
         key,
         node,
         since,
         does,
-        others,
-    })
+        others: others.count(),
+        others_by_command,
+        rules: Rules {
+            network_places: hosting.chain_places,
+            any_command: hosting.allowed.contains(&Capability::Shell),
+        },
+        unheard: writes.and_then(|writes| writes.why),
+    }))
 }
 
 fn not_allowed(kept_back: &[Capability]) -> Option<String> {
@@ -382,24 +449,41 @@ fn place_for(owner: u64, key: &[u8], program: &str, answers: Answers) -> Op {
     }
 }
 
+async fn hosting(host: &Host, key: &[u8]) -> Result<Option<Hosting>, Error> {
+    host.query(ask::Hosting { key: key.to_vec() }).await
+}
+
 async fn opened(host: &Host, key: &[u8], kept_back: &[Capability]) -> Result<(), String> {
-    let hosting = host.query(ask::Hosting { key: key.to_vec() });
-    let Some(hosting) = hosting.await.map_err(refused)? else {
-        return Err(GONE.to_owned());
-    };
+    let hosting = hosting(host, key).await.map_err(refused)?;
+    let hosting = hosting.ok_or_else(|| GONE.to_owned())?;
     if let Some(why) = reopened(host, key, &hosting.allowed, kept_back).await {
         return Err(why);
     }
     match hosting.chain_places {
         true => Ok(()),
-        false => {
-            let attach = Op::Attach {
-                node: key.to_vec(),
-                attached: true,
+        false => sent(host, ruled(key.to_vec(), Rule::NetworkPlaces, true)).await,
+    }
+}
+
+fn ruled(node: Vec<u8>, rule: Rule, allowed: bool) -> Op {
+    match rule {
+        Rule::NetworkPlaces => Op::Attach {
+            node,
+            attached: allowed,
+        },
+        Rule::AnyCommand => {
+            let shell = vec![Capability::Shell];
+            let (add, remove) = match allowed {
+                true => (shell, Vec::new()),
+                false => (Vec::new(), shell),
             };
-            sent(host, attach).await
+            Op::ChangeAllowed { node, add, remove }
         }
     }
+}
+
+pub async fn set_rule(host: Host, node: Vec<u8>, rule: Rule, allowed: bool) -> Result<(), String> {
+    sent(&host, ruled(node, rule, allowed)).await
 }
 
 async fn for_everyone(host: &Host, reader: &Reader, op: Op, note: String) -> Result<(), String> {
