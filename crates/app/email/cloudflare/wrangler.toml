@@ -1,6 +1,6 @@
 # email's carrier on Cloudflare. `README.md` of email, § Connect a domain, says what to fill in and in
 # which order; `SEED` is a secret and stands nowhere but there.
-name = "email-carrier"
+name = "email-cloudflare"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 
