@@ -87,7 +87,8 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         let unread = refused("email-thread", words::THREAD_UNREAD, refusal, look, again);
         return unread.into_any_element();
     }
-    let Some(held) = talk.held.ready() else {
+    let held = talk.held.ready();
+    let Some(held) = held.filter(|_| !view.key_is_coming(talk.mailbox)) else {
         let thread = coming("email-thread-reading", look).names(Lead::Nothing, 1);
         let thread = thread.names(Lead::Face, 1).said(ROWS);
         return thread.build().into_any_element();

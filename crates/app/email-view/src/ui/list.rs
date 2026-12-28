@@ -43,6 +43,7 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
     let head = (!look.alone).then(|| head(view, at, look, cx));
     let lock = lock(view, at, look);
     let threads = match &view.inbox {
+        Some(_) if view.key_is_coming(at.id) => vec![to_come("email-threads-reading", look)],
         Some(inbox) => threads(view, at, inbox, look, cx),
         None => vec![not_yours(at, look, cx)],
     };
@@ -133,7 +134,7 @@ fn addresses(view: &Email, at: &Mailbox, look: &Look, cx: Cx) -> Vec<Stateful<Di
         let id = SharedString::from(format!("mailbox-{}", mailbox.id));
         let (is_here, goes) = (mailbox.id == at.id, goes(Route::Inbox(mailbox.id), cx));
         let address = mailbox.address.clone();
-        rows.push(plain_row(id, "mail", address, is_here, look, goes));
+        rows.push(plain_row(id, "mail", address, is_here, look, goes).flex_none());
     }
     rows
 }
@@ -220,6 +221,9 @@ fn lock(view: &Email, at: &Mailbox, look: &Look) -> Option<Stateful<Div>> {
         .is_at_it()
         .then(|| design::under_way("email-lock-at-it", words::LOCK_AT_IT, &look.theme));
     let stands = held.stands.as_ref()?;
+    if view.key_is_coming(at.id) {
+        return None;
+    }
     let waits = view.entering == Entering::Waiting;
     match (at.taking, stands.opens) {
         (Taking::Mail, true) => None,

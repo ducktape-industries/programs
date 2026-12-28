@@ -1,6 +1,9 @@
 //! Email over the fake node, the real programs and a member the app holds: an address is added, this
 //! device makes its key as Email is open, and a mail that comes to it is read and answered. The test
 //! is the carrier: it seals what comes, opens what goes, and says what became of it.
+use std::cell::Cell;
+use std::rc::Rc;
+
 use email_contract::{
     BODY, Carrier, File, LARGEST, Letter, Mail, MailId, Mailbox, Op, Outcome, PROGRAM, Place,
     Query, Reply, Said, Sender, Signed, Standing, Statement, Taking, Thread, Way, What,
@@ -13,6 +16,7 @@ use view::methods::{
     ChainHeads, ClipboardWrite, FilePick, FileRead, FileRelease, Head, HostBefore, HostRandom,
     HostRoute, HostSession, HostVisible, HostWidget, LinkVisit, Picked, Session,
 };
+use view::prelude::Query as Asks;
 use view::testing::{StreamSender, TestAppContext, sweep};
 use view::wire::WidgetCommand;
 
@@ -77,7 +81,7 @@ struct Desk {
 impl Desk {
     fn open() -> Desk {
         let net = network();
-        let mut cx = TestAppContext::new();
+        let cx = TestAppContext::new();
         let host = cx.host();
         net.back(&host);
         net.keeps_a_member(&host);
@@ -87,19 +91,25 @@ impl Desk {
             let bytes = drawn.to_le_bytes().into_iter().cycle();
             Ok(bytes.take(length as usize).collect())
         });
+        let route = host.stream::<HostRoute>();
+        let mut desk = Desk { net, cx, route };
+        desk.opens_email();
+        desk
+    }
+
+    /// Email opened from nothing, on what this device and the network keep.
+    fn opens_email(&mut self) {
+        let host = self.cx.host();
         let session = host.stream::<HostSession>();
         let visible = host.stream::<HostVisible>();
-        let route = host.stream::<HostRoute>();
-        cx.open::<Email>();
-        cx.run_until_parked();
+        self.cx.open::<Email>();
+        self.cx.run_until_parked();
         session.send(Session {
-            chain_id: net.chain_id(),
-            ..net.session()
+            chain_id: self.net.chain_id(),
+            ..self.net.session()
         });
         visible.send(true);
-        route.send(String::new());
-        cx.run_until_parked();
-        Desk { net, cx, route }
+        self.goes("");
     }
 
     /// One whose address was added and has its key.
@@ -272,6 +282,39 @@ fn a_mail_that_came_is_listed_opened_and_seen() {
         !desk.thread().unread(),
         "it was opened in front of its reader"
     );
+}
+
+#[test]
+fn until_this_device_read_its_key_no_mail_is_called_closed_to_it() {
+    let mut desk = Desk::with_an_address();
+    let (address, readers) = ("billing@example.org".to_owned(), vec![desk.net.me()]);
+    let op = Op::Open { address, readers };
+    desk.net.submit(desk.net.me(), PROGRAM, &op).unwrap();
+    desk.cx.run_until_parked();
+    desk.comes(1, MAIL);
+    let is_slow = Rc::new(Cell::new(true));
+    let (net, slow) = (desk.net.clone(), is_slow.clone());
+    let host = desk.cx.host();
+    host.handle_or_hold::<Asks<conversations::Conversations>>(move |query| {
+        (!slow.get()).then(|| net.query(conversations::PROGRAM, &query))
+    });
+    desk.opens_email();
+    for route in ["1", "1/1"] {
+        desk.goes(route);
+        let texts = desk.cx.texts();
+        let is_closed = |text: &String| text.contains("can't open") | text.contains("Sealed");
+        assert!(!texts.iter().any(is_closed), "{texts:?}");
+        assert!(desk.cx.is_reading("Reading"), "{texts:?}");
+    }
+    desk.goes("1");
+    let address = desk.cx.style("mailbox-1");
+    assert_eq!(address.flex_shrink, Some(0.), "a long list squeezes none");
+    is_slow.set(false);
+    host.answer_held::<Asks<conversations::Conversations>>();
+    desk.cx.run_until_parked();
+    desk.sees("Invoice for December");
+    desk.goes("1/1");
+    desk.sees("Hello,\nWhere do I find my invoice?");
 }
 
 #[test]

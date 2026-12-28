@@ -351,8 +351,10 @@ impl Keeper {
         keeper
     }
 
-    /// Reads it from the start: this device entered its account, or its person asks again.
+    /// Reads it from the start: this device entered its account, or its person asks again. What it read
+    /// before that opened nothing says nothing of now.
     pub(crate) fn follow(&mut self, cx: &mut Context<Self>) {
+        self.stands = self.stands.take().filter(|stands| stands.opens);
         self.did = self.did.take().filter(|_| self.doing);
         self.refused = None;
         let (slot, me, mailbox) = (self.slot.clone(), self.me, self.mailbox);

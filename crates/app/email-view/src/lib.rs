@@ -355,6 +355,18 @@ impl Email {
         cx.notify();
     }
 
+    /// Whether this device's key of an address is still read, and nothing says yet what opens here.
+    fn key_is_coming(&self, mailbox: MailboxId) -> bool {
+        let Some(keeper) = self.keepers.get(&mailbox) else {
+            return false;
+        };
+        let keeper = keeper.get();
+        match &keeper.stands {
+            None => keeper.unread.is_none(),
+            Some(stands) => !stands.opens && self.entering == Entering::Unread,
+        }
+    }
+
     fn opens(&self, mailbox: MailboxId) -> Option<Opens> {
         let chain = &self.reader.as_ref()?.chain;
         let address = self.mailbox(mailbox)?.address.clone();
