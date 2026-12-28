@@ -1,6 +1,6 @@
-//! The blobs role: an account puts a bundle of blobs, a quorum of validators' receipts holds it,
-//! and only its putter ends that custody. The kernel asks `Held`, and a node reads the bundle and
-//! index rows `blob::contract` names, so they are kept as written there. [`run`] checks every rule.
+//! The blobs role: a bundle an account puts is held by a quorum's receipts, or as it is put where
+//! held bundles name each of its blobs, until its putter ends that. The kernel asks `Held`, and a
+//! node reads the rows `blob::contract` names, kept as written there. [`run`] checks every rule.
 
 use abi::{AccountNumber, Blob, BlobId};
 use blob::contract::{
@@ -24,6 +24,7 @@ pub fn run(fixture: &impl Fixture) {
     a_key_that_acts_as_no_account_puts_nothing(fixture);
     only_a_current_validators_key_receipts_a_bundle_and_once(fixture);
     a_quorum_of_receipts_holds_a_bundle(fixture);
+    a_put_of_blobs_held_already_is_held_at_once_and_outlives_the_one_before(fixture);
     only_its_putter_says_a_blob_is_taken(fixture);
     a_blob_no_program_holds_stays_in_custody(fixture);
     a_release_ends_one_kind_in_the_senders_own_bundles(fixture);
@@ -247,6 +248,39 @@ pub fn a_quorum_of_receipts_holds_a_bundle<F: Fixture>(fixture: &F) {
         "blobs: the bundle's row says so too"
     );
     assert_eq!(held::<F>(&host, entry("pack", b"OTHER").id), None);
+}
+
+pub fn a_put_of_blobs_held_already_is_held_at_once_and_outlives_the_one_before<F: Fixture>(
+    fixture: &F,
+) {
+    let host = founded(fixture);
+    let pack = entry("pack", b"PACK");
+    let first = put::<F>(&host, PUTTER, vec![pack.clone()]);
+    hold::<F>(&host, first);
+    let again = put::<F>(&host, OTHER, vec![pack.clone()]);
+    assert_eq!(
+        recorded(&host, again).and_then(|bundle| bundle.held_since()),
+        Some(HEIGHT),
+        "blobs: a quorum said already that it holds each blob, so nobody receipts it again"
+    );
+    let with_a_new_one = vec![pack.clone(), entry("pack", b"OTHER")];
+    let n = put::<F>(&host, OTHER, with_a_new_one);
+    let bundle = recorded(&host, n).expect("the bundle is kept");
+    assert!(
+        !bundle.held(),
+        "blobs: a bundle waits for its receipts as long as one blob of it is held by none"
+    );
+    let release = Op::Release {
+        from: first,
+        to: first + 1,
+        kind: "pack".into(),
+    };
+    send::<F>(&host, acting(PUTTER), &release).expect("blobs: a Release is taken");
+    assert_eq!(
+        held::<F>(&host, pack.id).map(|holding| holding.bundle),
+        Some(again),
+        "blobs: the second keeps the blob held as the first is let go"
+    );
 }
 
 pub fn only_its_putter_says_a_blob_is_taken<F: Fixture>(fixture: &F) {

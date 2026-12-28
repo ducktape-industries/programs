@@ -74,7 +74,11 @@ fn receipted(blobs: &MockHost, bundle: u64) {
 
 fn held(blobs: &MockHost, kind: &str, body: &[u8]) -> BlobId {
     let (id, bundle) = put(blobs, kind, body);
-    receipted(blobs, bundle);
+    let read = blobs.query(MockHost::env(blobs::PROGRAM));
+    let holding = blobs::Blobs::query(&read, blobs::Query::Held { blob: id }).unwrap();
+    if holding == blobs::Reply::Held(None) {
+        receipted(blobs, bundle);
+    }
     id
 }
 

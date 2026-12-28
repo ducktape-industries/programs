@@ -145,6 +145,12 @@ A query of a call with `reads` takes no block: the placement appends a `CarriedQ
 answer as a `CarriedAnswer`. Both prefixes are the caller's own bytes, so workspace knows nothing of what
 they mean, and both go as the call ends. With no `reads`, a query goes by `Act` as an op does.
 
+A file a command uploads (`ducktape blob put`) goes in two bundles of blobs. The node puts its bytes in
+one of its own; once the validators hold that, the agent puts the same blob by `Act`, which is held as it
+lands. The command is answered then, and its node lets its own bundle go beside whatever the command does
+next, which neither the command nor the call's answer waits for. A bundle that is not let go is said by
+the halo's log. A halo that stops between the agent's put and that leaves the one bundle held.
+
 The caller of a query learns which node asks, never which placement of it: a node's key signs for every
 program placed there. So a caller that answers a node lets everything placed on it read as the agent while
 the call is open.

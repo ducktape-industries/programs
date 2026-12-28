@@ -528,6 +528,7 @@ const HELD: u64 = 8;
 const ANSWERS_LATER: &str = "egress";
 const BLOBS: &str = "blobs";
 const BUNDLE: u64 = 40;
+const UPLOADED: &[u8] = b"up";
 
 const CALLS: Map<u64, (Call, u64)> = Map::new("queue/call/");
 const ASSIGNED: Set<(Vec<u8>, u64)> = Set::new("queue/assigned/");
@@ -555,6 +556,21 @@ fn in_the_blobs_role() -> programs_contract::Reply {
     programs_contract::Reply::Roles(abi::Roles::from_iter([(abi::role::BLOBS, BLOBS)]))
 }
 
+fn goes_to(asked: &Called, program: &str) -> bool {
+    let (to, _): (String, Vec<u8>) = abi::decode(&asked.payload).unwrap();
+    to == program
+}
+
+fn handing(ids: &[u64]) -> Event {
+    let assigned = |id: &u64| (ASSIGNED.key(&(NODE.to_vec(), *id)), Some(Vec::new()));
+    Event::Changed {
+        id: halo_queue::FOLLOWED,
+        since: 10,
+        height: 12,
+        writes: ids.iter().map(assigned).collect(),
+    }
+}
+
 #[derive(Default)]
 struct Computer {
     calls: Vec<Call>,
@@ -571,12 +587,28 @@ struct Computer {
     ended: bool,
     put: Vec<(String, Vec<u8>)>,
     let_go: Vec<Blobs>,
+    lets_go: LetsGo,
+    refuses: Option<&'static str>,
     asked_in_turn: Vec<String>,
+}
+
+/// When a block takes the release of a bundle.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum LetsGo {
+    #[default]
+    AsAsked,
+    OnceTheCallIsAnswered,
+    WhileTheCommandRuns,
+    Never,
 }
 
 impl Computer {
     fn waits_for(&self, asked: &Called) -> bool {
         match asked.target.as_str() {
+            halo::LAND if goes_to(asked, BLOBS) => {
+                let is_answered = matches!(self.said.last(), Some(Op::Answer { .. }));
+                self.lets_go == LetsGo::OnceTheCallIsAnswered && !is_answered
+            }
             halo::LAND if self.ends_unanswered => !self.ended,
             halo::LAND => self.asks.len() > 1,
             halo::PROCESS => match abi::decode(&asked.payload).unwrap() {
@@ -584,7 +616,9 @@ impl Computer {
                 ProcessAsk::NextBeside { held, .. } => {
                     let all_held = self.asks.iter().all(|(ask, _)| held.contains(ask));
                     let goes_on = !self.asks.is_empty() && !self.ends_unanswered;
-                    all_held && goes_on
+                    let runs_until_let_go = self.lets_go == LetsGo::WhileTheCommandRuns;
+                    let waits_on = runs_until_let_go && self.let_go.is_empty();
+                    all_held && (goes_on || waits_on)
                 }
                 _ => false,
             },
@@ -633,6 +667,12 @@ impl Computer {
                 self.asks.retain(|(asked, _)| asked != ask);
                 Vec::new()
             }
+            ProcessAsk::PutAskedIn { kind, .. } => abi::encode(&halo::AskedPut {
+                bundle: BUNDLE,
+                blob: chunk_id(kind, UPLOADED),
+                len: 9,
+                size: UPLOADED.len() as u64,
+            }),
             ProcessAsk::StopIn { .. } => abi::encode(&Some(halo::Stopped {
                 stopped: true,
                 exit_code: None,
@@ -710,6 +750,9 @@ impl Computer {
             halo::LAND => {
                 let (to, op): (String, Vec<u8>) = abi::decode(&asked.payload).unwrap();
                 if to == BLOBS {
+                    if self.lets_go == LetsGo::Never {
+                        return Err(program::unauthorized("the node lets nothing go"));
+                    }
                     self.let_go.push(abi::decode(&op).unwrap());
                     return Ok(abi::encode(&Released {
                         released: 1,
@@ -719,9 +762,12 @@ impl Computer {
                 let op: Op = abi::decode(&op).unwrap();
                 let waits = matches!(&op, Op::Act { program, .. } if program == ANSWERS_LATER);
                 self.said.push(op);
-                match waits {
-                    true => Vec::new(),
-                    false => abi::encode(&contract::CarriedAnswer::Answered("7".into())),
+                match (waits, self.refuses) {
+                    (true, _) => Vec::new(),
+                    (false, Some(why)) => {
+                        abi::encode(&contract::CarriedAnswer::Refused(why.into()))
+                    }
+                    (false, None) => abi::encode(&contract::CarriedAnswer::Answered("7".into())),
                 }
             }
             other => panic!("workspace asked {other}"),
@@ -734,13 +780,7 @@ impl Computer {
     }
 
     fn is_handed_each(&mut self, ids: &[u64]) {
-        let assigned = |id: &u64| (ASSIGNED.key(&(NODE.to_vec(), *id)), Some(Vec::new()));
-        self.hears(&Event::Changed {
-            id: halo_queue::FOLLOWED,
-            since: 10,
-            height: 12,
-            writes: ids.iter().map(assigned).collect(),
-        });
+        self.hears(&handing(ids));
     }
 
     fn loads_holding(&mut self, id: u64) {
@@ -759,6 +799,10 @@ impl Computer {
     }
 
     fn hears(&mut self, event: &Event) {
+        self.runs(event).unwrap();
+    }
+
+    fn runs(&mut self, event: &Event) -> Result<(), program::Error> {
         let host = MockHost::default();
         let open =
             (self.calls.iter()).map(|call| (CALLS.key(&call.id), abi::encode(&(call, 1u64))));
@@ -781,12 +825,12 @@ impl Computer {
         let mut calls = Vec::new();
         loop {
             let parked = match step {
-                Step::Done(done) => return done.unwrap(),
+                Step::Done(done) => return done,
                 Step::Parked(parked) => parked,
             };
             calls.extend(host.take_calls());
             let Some(next) = calls.iter().position(|asked| !self.waits_for(asked)) else {
-                return;
+                return Ok(());
             };
             let asked = calls.remove(next);
             let answer = self.answered(&asked);
@@ -1195,6 +1239,85 @@ fn a_command_that_ends_before_its_op_lands_is_answered_once_it_has() {
     let said = &computer.said[..];
     let in_turn = matches!(said, [Op::Act { .. }, Op::Answer { id: 4, .. }]);
     assert!(in_turn, "{said:?}");
+}
+
+fn uploading(lets_go: LetsGo) -> Computer {
+    Computer {
+        lets_go,
+        ..asking_beside(&[("aa", json!({ "blob_put": { "kind": "web" } }))])
+    }
+}
+
+fn answers(computer: &Computer) -> Vec<serde_json::Value> {
+    let answers = computer.asked.iter().filter_map(|asked| match asked {
+        ProcessAsk::AnswerIn { answer, .. } => Some(serde_json::from_slice(answer).unwrap()),
+        _ => None,
+    });
+    answers.collect()
+}
+
+fn nodes_own_let_go() -> [Blobs; 1] {
+    [Blobs::Release {
+        from: BUNDLE,
+        to: BUNDLE + 1,
+        kind: "web".into(),
+    }]
+}
+
+#[test]
+fn an_upload_answers_its_command_and_its_call_before_the_nodes_own_bundle_is_let_go() {
+    let asked_beside: Vec<u8> = (0..=28).collect();
+    for takes in [asked_beside, Vec::new()] {
+        let mut computer = Computer {
+            takes,
+            ..uploading(LetsGo::OnceTheCallIsAnswered)
+        };
+        computer.is_handed(4);
+        let id = json!({ "sha256": abi::hex(chunk_id("web", UPLOADED).digest()) });
+        let said = json!({ "answered": {
+            "blob": id["sha256"],
+            "in_network_call": id,
+            "entry": { "id": id, "kind": "web", "len": 9 },
+            "size": 2,
+            "bundle": 7,
+        }});
+        assert_eq!(answers(&computer), [said]);
+        let sent = &computer.said[..];
+        let once = matches!(sent, [Op::Act { .. }, Op::Answer { id: 4, .. }]);
+        assert!(once, "{sent:?}");
+        assert_eq!(computer.let_go, nodes_own_let_go());
+    }
+}
+
+#[test]
+fn a_command_that_goes_on_after_its_upload_holds_the_nodes_own_bundle_no_longer() {
+    let mut computer = uploading(LetsGo::WhileTheCommandRuns);
+    computer.is_handed(4);
+    assert_eq!(computer.let_go, nodes_own_let_go());
+    let sent = &computer.said[..];
+    let once = matches!(sent, [Op::Act { .. }, Op::Answer { id: 4, .. }]);
+    assert!(once, "{sent:?}");
+}
+
+#[test]
+fn an_upload_whose_put_is_refused_says_so_and_leaves_no_bundle() {
+    let mut computer = Computer {
+        refuses: Some("no such kind"),
+        ..uploading(LetsGo::AsAsked)
+    };
+    computer.is_handed(4);
+    assert_eq!(answers(&computer), [json!({ "refused": "no such kind" })]);
+    assert_eq!(computer.let_go, nodes_own_let_go());
+}
+
+#[test]
+fn a_bundle_that_is_not_let_go_is_said_by_the_run_and_takes_nothing_from_the_upload() {
+    let mut computer = uploading(LetsGo::Never);
+    let ran = computer.runs(&handing(&[4]));
+    assert!(ran.is_err_and(|error| error.message.contains("lets nothing go")));
+    let said = &answers(&computer)[..];
+    assert!(matches!(said, [said] if said["answered"]["size"] == 2));
+    assert_eq!(statuses(&computer.said[1..]), [(4, 200)]);
 }
 
 fn gif(size: usize) -> String {

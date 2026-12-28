@@ -50,7 +50,7 @@ impl Described for Ops {
         vec![
             op(
                 "Put",
-                "Put a bundle of one or more blobs, each by id, framed length and kind (one word, such as program or chunk), as the sender. The framed length counts what the id is the hash of: the header (the kind, a space, the content's length in decimal, a zero byte) and then the content, so 5 bytes of kind part are 12. An agent's blob_put answers entry, which names all three and goes here as it is. No validator receipts a blob named by another length, so its bundle is never held. Returns the bundle's number; its custody starts receipted by no one. Its end comes once a quorum of the validators holds the bundle, or its putter lets it go before.",
+                "Put a bundle of one or more blobs, each by id, framed length and kind (one word, such as program or chunk), as the sender. The framed length counts what the id is the hash of: the header (the kind, a space, the content's length in decimal, a zero byte) and then the content, so 5 bytes of kind part are 12. An agent's blob_put answers entry, which names all three and goes here as it is. No validator receipts a blob named by another length, so its bundle is never held. Returns the bundle's number. Where the validators hold every blob of it already, by bundles put before, it is held as it lands, and that is its end; else its custody starts receipted by no one, and its end comes once a quorum of the validators holds the bundle, or its putter lets it go before.",
                 Op::Put {
                     blobs: vec![Entry {
                         id: blob(),

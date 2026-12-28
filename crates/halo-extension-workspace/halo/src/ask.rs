@@ -1,6 +1,7 @@
 //! An ask a workspace command made through `ducktape`, answered to the command that waits on it: an
 //! op sent as the call's agent through its carry (under way where it lands unanswered), a query under
 //! the reads of the program that made the call, off the block path, or a file put as the agent's blob.
+//! The node puts that file's bytes in a bundle of its own, which its answer leaves to be let go.
 use abi::role::halo::{AskedPut, LAND, QUERY, QueryAsk};
 use contract::{CarriedAnswer, CarriedQuery, CarriedRequest, Op};
 use program::Ctx;
@@ -10,6 +11,8 @@ use serde_json::{Value, json};
 use crate::answer::Refused;
 use crate::desktop;
 use crate::hosted::{self, Shell};
+use crate::in_answer::Answered;
+use crate::named::Bundle;
 
 #[derive(Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -57,17 +60,25 @@ pub(crate) async fn answered(
     asking: &Asking<'_>,
     ask: String,
     body: Vec<u8>,
-) -> Result<(), Refused> {
+) -> Answered {
+    let mut left = None;
     let said = match read(&body) {
-        Ok(asked) => said(ctx, asking, &ask, asked).await,
+        Ok(asked) => said(ctx, asking, &ask, asked, &mut left).await,
         Err(why) => Err(why),
     };
     let answer = answer_of(said).to_string().into_bytes();
     let answering = asking.shell.answer(asking.command, ask, answer);
-    hosted::process::<()>(ctx, &answering).await
+    let heard = hosted::process::<()>(ctx, &answering).await;
+    Answered { heard, left }
 }
 
-async fn said(ctx: &Ctx, asking: &Asking<'_>, ask: &str, asked: Asked) -> Result<Value, String> {
+async fn said(
+    ctx: &Ctx,
+    asking: &Asking<'_>,
+    ask: &str,
+    asked: Asked,
+    left: &mut Option<Bundle>,
+) -> Result<Value, String> {
     match asked {
         Asked::Call { program, op } => {
             let request = CarriedRequest::Op(op.to_string());
@@ -83,7 +94,7 @@ async fn said(ctx: &Ctx, asking: &Asking<'_>, ask: &str, asked: Asked) -> Result
                 }
             }
         }
-        Asked::BlobPut { kind } => put(ctx, asking, ask, kind).await,
+        Asked::BlobPut { kind } => put(ctx, asking, ask, kind, left).await,
     }
 }
 
@@ -139,24 +150,27 @@ async fn acted(
     }
 }
 
-async fn put(ctx: &Ctx, asking: &Asking<'_>, ask: &str, kind: String) -> Result<Value, String> {
+async fn put(
+    ctx: &Ctx,
+    asking: &Asking<'_>,
+    ask: &str,
+    kind: String,
+    left: &mut Option<Bundle>,
+) -> Result<Value, String> {
     let taking = asking
         .shell
         .put_asked(asking.command, ask.to_owned(), kind.clone());
     let put: AskedPut = (hosted::process(ctx, &taking).await).map_err(|refused| refused.error)?;
+    *left = Some(Bundle {
+        number: put.bundle,
+        kind: kind.clone(),
+    });
     let id = blob_id(&put.blob);
     let entry = json!({ "id": id, "kind": kind, "len": put.len });
     let op = json!({ "put": { "blobs": [entry] } });
-    let acted = match desktop::blobs_program(ctx).await {
-        Ok(blobs) => {
-            let request = CarriedRequest::Op(op.to_string());
-            acted(ctx, asking.call, ask, blobs, request).await
-        }
-        Err(error) => Err(unsaid(error)),
-    };
-    let released = desktop::let_go_of(ctx, put.bundle, &kind).await;
-    let bundle = acted?;
-    released.map_err(unsaid)?;
+    let blobs = desktop::blobs_program(ctx).await.map_err(unsaid)?;
+    let request = CarriedRequest::Op(op.to_string());
+    let bundle = acted(ctx, asking.call, ask, blobs, request).await?;
     Ok(json!({
         "blob": abi::hex(put.blob.digest()),
         "in_network_call": id,

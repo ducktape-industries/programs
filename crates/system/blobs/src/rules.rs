@@ -88,6 +88,7 @@ pub(crate) fn put(ctx: &ExecCtx, blobs: Vec<Entry>) -> Result<(), Error> {
     for entry in &blobs {
         named_as_put(ctx, entry)?;
     }
+    let custody = custody_as_put(ctx, &blobs)?;
     let n: u64 = ctx.record(NEXT)?.unwrap_or(0);
     for entry in &blobs {
         ctx.set(index_key(&entry.id, n), Vec::new());
@@ -98,12 +99,29 @@ pub(crate) fn put(ctx: &ExecCtx, blobs: Vec<Entry>) -> Result<(), Error> {
         putter,
         height: ctx.env().height,
         blobs,
-        custody: Custody::Receipted(Vec::new()),
+        custody,
     };
     ctx.put(bundle_key(n), &bundle);
+    note_held(ctx, n, &bundle);
     ctx.put(NEXT, &(n + 1));
     ctx.set_return_data(abi::encode(&n));
-    Unhindered(ctx).ending(Ending::later(&n, None))
+    let ending = match bundle.held() {
+        true => Ending::Now,
+        false => Ending::later(&n, None),
+    };
+    Unhindered(ctx).ending(ending)
+}
+
+fn custody_as_put(ctx: &QueryCtx, blobs: &[Entry]) -> Result<Custody, Error> {
+    for entry in blobs {
+        let a_quorum_has_it = held(ctx, entry.id)?.is_some();
+        if !a_quorum_has_it {
+            return Ok(Custody::Receipted(Vec::new()));
+        }
+    }
+    Ok(Custody::Held {
+        since: ctx.env().height,
+    })
 }
 
 fn named_as_put(ctx: &QueryCtx, entry: &Entry) -> Result<(), Error> {

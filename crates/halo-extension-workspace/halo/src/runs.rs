@@ -11,6 +11,7 @@ use crate::ask::{self, Asking};
 use crate::hosted::{self, Shell};
 use crate::in_answer::InAnswer;
 use crate::long;
+use crate::named::LettingGo;
 
 fn text(bytes: Vec<u8>) -> (Option<String>, Option<String>) {
     match String::from_utf8(bytes) {
@@ -140,6 +141,7 @@ pub(crate) async fn answered(
     ctx: &Ctx,
     shell: &Shell,
     command: &Command,
+    letting_go: &mut LettingGo<'_>,
 ) -> Result<Whole, Refused> {
     let id = command.started.id;
     let reads = workspace::READS.row_of(ctx, &ctx.env().program, &command.call);
@@ -152,7 +154,7 @@ pub(crate) async fn answered(
         command: id,
     };
     let beside = hosted::hands_asks_beside(ctx).await;
-    let mut in_answer = InAnswer::default();
+    let mut in_answer = InAnswer::none_yet(letting_go);
     let ended = loop {
         let next = match beside {
             true => shell.next_beside(id, in_answer.held()),

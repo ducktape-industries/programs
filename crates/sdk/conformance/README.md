@@ -169,10 +169,11 @@ variants, byte for byte; an account's put answers its bundle's number, counted u
 is kept in the rows a node and the kernel read themselves (`bundle_key`, `index_key`, `NEXT`);
 a key that acts as no account puts nothing; only a current validator's key receipts a bundle,
 once, and the bundle's row names it; a quorum's receipts hold its blobs from that block and not
-before, in `Held` and in the row; only its putter's `Taken` ends custody of a blob, and only of
-one that stays readable without its bundle; `Release` ends one kind in the sender's own bundles
-from `from` up to `to`, a page at a time, and leaves the rest. The suite seats the validators,
-so the fixture is only the founded host.
+before, in `Held` and in the row; a bundle whose every blob a held bundle names is held from its
+own put, with no receipt, and keeps them held once the earlier one is let go; only its putter's
+`Taken` ends custody of a blob, and only of one that stays readable without its bundle; `Release`
+ends one kind in the sender's own bundles from `from` up to `to`, a page at a time, and leaves the
+rest. The suite seats the validators, so the fixture is only the founded host.
 
 **sessions**: only a program declares a room's session, which starts at tick 0 from an empty
 state; one its program ended, or whose program no longer runs, reads `ended` and takes no claim;

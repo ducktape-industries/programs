@@ -20,6 +20,7 @@ use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 
 use answer::{Answering, Refused, Whole};
 use hosted::Shell;
+use named::LettingGo;
 
 pub const GONE: &str = "this request's command is not on this computer any more";
 pub const REPLACED: &str = "the code that served this request stopped before it answered";
@@ -173,9 +174,12 @@ async fn waited(
     if background {
         answering.noted_first(ctx, runs::begun(command)).await?;
     }
-    let answered = runs::answered(ctx, shell, command).await;
-    let whole = answered.unwrap_or_else(|refused| Whole::refused(&refused));
-    answering.whole(ctx, &whole).await
+    let mut letting_go = LettingGo::none_yet(ctx);
+    let ran = runs::answered(ctx, shell, command, &mut letting_go).await;
+    let whole = ran.unwrap_or_else(|refused| Whole::refused(&refused));
+    let answered = answering.whole(ctx, &whole).await;
+    let let_go = letting_go.over().await;
+    answered.and(let_go)
 }
 
 async fn called(ctx: &Ctx, row: &halo_queue::Call) -> Result<Called, Refused> {

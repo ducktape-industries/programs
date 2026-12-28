@@ -1,6 +1,10 @@
 //! An answer that names blobs the call put for it: they are put in one bundle, and the call lets that
 //! bundle go once a block holds its answer, whatever became of it, since whoever hears the answer
-//! holds what it wants of them.
+//! holds what it wants of them. A bundle nothing waits for is let go beside what the call does next.
+use std::future::Future;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+
 use abi::BlobId;
 use abi::role::halo::{BLOBS_PUT, BlobsAsk, BlobsPut};
 use program::{Ctx, Error};
@@ -14,8 +18,8 @@ pub(crate) struct Named {
 }
 
 pub(crate) struct Bundle {
-    number: u64,
-    kind: &'static str,
+    pub(crate) number: u64,
+    pub(crate) kind: String,
 }
 
 pub(crate) async fn put(
@@ -33,9 +37,12 @@ pub(crate) async fn put(
         let why = format!("the node put the {kind} in no bundle");
         return Err(Refused::new(500, why));
     };
-    let bundle = Bundle { number, kind };
+    let bundle = Bundle {
+        number,
+        kind: kind.to_owned(),
+    };
     if put.blobs.len() != wanted {
-        let_go(ctx, &bundle).await.map_err(Refused::of)?;
+        let_go(ctx, bundle).await.map_err(Refused::of)?;
         let named = put.blobs.len();
         let why = format!("the node put {wanted} blobs of kind {kind} and named {named}");
         return Err(Refused::new(500, why));
@@ -43,8 +50,47 @@ pub(crate) async fn put(
     Ok((bundle, put.blobs))
 }
 
-async fn let_go(ctx: &Ctx, bundle: &Bundle) -> Result<(), Error> {
-    desktop::let_go_of(ctx, bundle.number, bundle.kind).await
+async fn let_go(ctx: &Ctx, bundle: Bundle) -> Result<(), Error> {
+    desktop::let_go_of(ctx, bundle.number, &bundle.kind).await
+}
+
+type Going<'a> = Pin<Box<dyn Future<Output = Result<(), Error>> + 'a>>;
+
+/// The bundles a call lets go while it goes on, and what became of each.
+pub(crate) struct LettingGo<'a> {
+    ctx: &'a Ctx,
+    going: Vec<Going<'a>>,
+    gone: Vec<Result<(), Error>>,
+}
+
+impl<'a> LettingGo<'a> {
+    pub(crate) fn none_yet(ctx: &'a Ctx) -> LettingGo<'a> {
+        LettingGo {
+            ctx,
+            going: Vec::new(),
+            gone: Vec::new(),
+        }
+    }
+
+    pub(crate) fn takes(&mut self, bundle: Bundle) {
+        self.going.push(Box::pin(let_go(self.ctx, bundle)));
+    }
+
+    pub(crate) fn go_on(&mut self, context: &mut Context<'_>) {
+        self.going
+            .retain_mut(|going| match going.as_mut().poll(context) {
+                Poll::Ready(gone) => {
+                    self.gone.push(gone);
+                    false
+                }
+                Poll::Pending => true,
+            });
+    }
+
+    pub(crate) async fn over(self) -> Result<(), Error> {
+        let last = program::all(self.going).await;
+        self.gone.into_iter().chain(last).collect()
+    }
 }
 
 pub(crate) async fn answered(
@@ -55,7 +101,7 @@ pub(crate) async fn answered(
     match named {
         Ok(Named { whole, bundle }) => {
             let answered = answering.landed(ctx, &whole).await;
-            let released = let_go(ctx, &bundle).await;
+            let released = let_go(ctx, bundle).await;
             answered.and(released)
         }
         Err(refused) => answering.whole(ctx, &Whole::refused(&refused)).await,

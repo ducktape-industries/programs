@@ -1,6 +1,6 @@
 // The program natively over `program::MockHost`, with a real valset seated as the validators role.
 
-use ::program::{Blob, Env, Error, HashKind, MockHost, Origin, Program, code};
+use ::program::{Blob, Cause, Env, Error, HashKind, MockHost, Origin, Program, code};
 use abi::BlobId;
 use valset::{Genesis, Member, Valset};
 
@@ -188,6 +188,51 @@ fn a_blob_put_twice_is_held_by_whichever_bundle_reached_its_quorum() {
     assert!(!bundle(&host, lone).unwrap().held());
 }
 
+fn ends_later(host: &MockHost, blobs: Vec<Entry>) -> (u64, bool) {
+    let called = Env {
+        cause: Cause::Call { ticket: 7 },
+        ..at(9)
+    };
+    host.take_emitted();
+    host.attempt(|| Blobs::execute(&host.exec(called), Op::Put { blobs }))
+        .unwrap();
+    let says_later = !host.take_emitted().is_empty();
+    (abi::decode(&host.take_output()).unwrap(), says_later)
+}
+
+#[test]
+fn a_bundle_of_blobs_a_quorum_holds_already_is_held_as_it_is_put_and_outlives_the_one_before() {
+    let host = host(&[1, 2, 3, 4]);
+    let pack = entry("pack", b"PACK");
+    let first = put(&host, vec![pack.clone()]).unwrap();
+    receipt(&host, 1, first).unwrap();
+    receipt(&host, 2, first).unwrap();
+    let (before_the_quorum, says_later) = ends_later(&host, vec![pack.clone()]);
+    assert!(says_later);
+    assert!(!bundle(&host, before_the_quorum).unwrap().held());
+
+    receipt(&host, 3, first).unwrap();
+    let (again, says_later) = ends_later(&host, vec![pack.clone()]);
+    assert!(!says_later, "its answer is its end");
+    assert_eq!(
+        bundle(&host, again).unwrap().custody,
+        Custody::Held { since: 9 }
+    );
+    let with_a_new_one = vec![pack.clone(), entry("pack", b"OTHER")];
+    let (with_a_new_one, says_later) = ends_later(&host, with_a_new_one);
+    assert!(says_later);
+    assert_eq!(
+        bundle(&host, with_a_new_one).unwrap().custody,
+        Custody::Receipted(Vec::new())
+    );
+
+    assert_eq!(release(&host, at(10), first, first + 1, "pack"), 1);
+    assert_eq!(
+        held(&host, pack.id).map(|holding| holding.bundle),
+        Some(again)
+    );
+}
+
 #[test]
 fn a_put_naming_a_blob_a_program_put_with_another_kind_or_length_is_refused() {
     let host = host(&[1]);
@@ -294,8 +339,7 @@ fn a_blob_only_its_bundles_keep_is_never_taken_from_them() {
     let first = put(&host, vec![uploaded.clone()]).unwrap();
     assert!(!readable(6), "no quorum holds it yet");
     receipt(&host, 1, first).unwrap();
-    let second = put(&host, vec![uploaded]).unwrap();
-    receipt(&host, 1, second).unwrap();
+    put(&host, vec![uploaded]).unwrap();
     assert!(readable(8), "its bundles alone keep it");
     let before = host.borrow().state.clone();
     assert_eq!(taken(&host, at(10), vec![id]), 0);

@@ -1,40 +1,59 @@
 //! The asks of one command that are being answered: each goes on beside the wait for the command's
-//! next one, so an op that takes a while to land holds up no ask made while it does.
+//! next one, so an op that takes a while to land holds up no ask made while it does. The bundle an
+//! answer leaves is let go beside them, and holds up neither.
 use std::future::{Future, poll_fn};
 use std::pin::{Pin, pin};
 use std::task::{Context, Poll};
 
 use crate::answer::Refused;
+use crate::named::{Bundle, LettingGo};
 
-type Answer<'a> = Pin<Box<dyn Future<Output = Result<(), Refused>> + 'a>>;
+/// Whether the command heard its answer, and the bundle that nothing needs any more since.
+pub(crate) struct Answered {
+    pub(crate) heard: Result<(), Refused>,
+    pub(crate) left: Option<Bundle>,
+}
 
-#[derive(Default)]
-pub(crate) struct InAnswer<'a>(Vec<(String, Answer<'a>)>);
+type Answer<'a> = Pin<Box<dyn Future<Output = Answered> + 'a>>;
 
-impl<'a> InAnswer<'a> {
-    pub(crate) fn held(&self) -> Vec<String> {
-        self.0.iter().map(|(ask, _)| ask.clone()).collect()
+pub(crate) struct InAnswer<'a, 'c> {
+    asks: Vec<(String, Answer<'a>)>,
+    letting_go: &'a mut LettingGo<'c>,
+}
+
+impl<'a, 'c> InAnswer<'a, 'c> {
+    pub(crate) fn none_yet(letting_go: &'a mut LettingGo<'c>) -> InAnswer<'a, 'c> {
+        InAnswer {
+            asks: Vec::new(),
+            letting_go,
+        }
     }
 
-    pub(crate) fn takes(
-        &mut self,
-        ask: String,
-        answer: impl Future<Output = Result<(), Refused>> + 'a,
-    ) {
-        self.0.push((ask, Box::pin(answer)));
+    pub(crate) fn held(&self) -> Vec<String> {
+        self.asks.iter().map(|(ask, _)| ask.clone()).collect()
+    }
+
+    pub(crate) fn takes(&mut self, ask: String, answer: impl Future<Output = Answered> + 'a) {
+        self.asks.push((ask, Box::pin(answer)));
     }
 
     fn go_on(&mut self, context: &mut Context<'_>) -> Result<(), Refused> {
-        let mut said = Vec::new();
-        self.0
+        let mut heard = Ok(());
+        self.asks
             .retain_mut(|(_, answer)| match answer.as_mut().poll(context) {
                 Poll::Ready(answered) => {
-                    said.push(answered);
+                    if let Some(bundle) = answered.left {
+                        self.letting_go.takes(bundle);
+                    }
+                    if heard.is_ok() {
+                        heard = answered.heard;
+                    }
                     false
                 }
                 Poll::Pending => true,
             });
-        said.into_iter().collect()
+        self.letting_go.go_on(context);
+        heard
     }
 
     pub(crate) async fn beside<T>(
@@ -50,7 +69,18 @@ impl<'a> InAnswer<'a> {
     }
 
     pub(crate) async fn over(&mut self) -> Result<(), Refused> {
-        let left = self.0.drain(..).map(|(_, answer)| answer);
-        program::all(left).await.into_iter().collect()
+        let mut heard = Ok(());
+        poll_fn(|context| {
+            let now = self.go_on(context);
+            if heard.is_ok() {
+                heard = now;
+            }
+            match self.asks.is_empty() {
+                true => Poll::Ready(()),
+                false => Poll::Pending,
+            }
+        })
+        .await;
+        heard
     }
 }

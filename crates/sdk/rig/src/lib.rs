@@ -419,9 +419,12 @@ impl Network {
         let put = blobs::Op::Put { blobs: vec![entry] };
         let bundle: u64 =
             methods::decode(&self.submit(me, blobs::PROGRAM, &put)?).expect("a bundle number");
-        let validator = Origin::Signed(public(&self.0.borrow().validator));
-        let receipt = methods::encode(&blobs::Op::Receipt { bundle });
-        self.applied(self.run(validator, blobs::PROGRAM.to_owned(), receipt))?;
+        let holding: blobs::Reply = self.query(blobs::PROGRAM, &blobs::Query::Held { blob: id })?;
+        if holding == blobs::Reply::Held(None) {
+            let validator = Origin::Signed(public(&self.0.borrow().validator));
+            let receipt = methods::encode(&blobs::Op::Receipt { bundle });
+            self.applied(self.run(validator, blobs::PROGRAM.to_owned(), receipt))?;
+        }
         Ok(id)
     }
 
