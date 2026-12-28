@@ -79,6 +79,34 @@ fn under_a_finger_the_page_shows_the_pixels_grida_renders_at_the_screens_density
 }
 
 #[test]
+fn under_a_finger_no_picture_is_asked_for_before_the_letters_it_is_written_in_are_there() {
+    let html = html_of(&plan(true));
+    let (_, on_load) = html
+        .split_once(r#"message.type === "grida:document-load""#)
+        .unwrap();
+    let (on_load, _) = on_load.split_once("message.type ===").unwrap();
+    let (before, once_read) = on_load.split_once("fonts_of(loading).then(").unwrap();
+    assert!(!before.contains("focus()"), "{before}");
+    assert!(once_read.contains("focus()"), "{once_read}");
+    for family in ["Noto Sans KR", "Noto Sans JP", "Noto Sans SC"] {
+        assert!(html.contains(family), "Grida falls back to {family}");
+    }
+}
+
+#[test]
+fn the_page_hands_grida_the_images_the_file_itself_holds_and_asks_for_the_picture_again() {
+    let html = html_of(&plan(true));
+    assert!(html.contains(r#"message.type === "grida:images-needed" && handed"#));
+    assert!(
+        html.contains(r#"if (url.startsWith("data:")) images[ref] = await bytes_at(url);"#),
+        "whoever writes a file never says where its readers connect"
+    );
+    let handing = r#"tell({ type: "grida:images-resolve", images }, Object.values(images));"#;
+    let (_, handed) = html.split_once(handing).unwrap();
+    assert!(handed.trim_start().starts_with("if (loaded) picture();"));
+}
+
+#[test]
 fn under_a_finger_the_embed_is_out_of_sight_and_still_rendered() {
     let html = html_of(&plan(true));
     assert!(html.contains("body.touch iframe { position: absolute; left: 0; top: 0; opacity: 0;"));

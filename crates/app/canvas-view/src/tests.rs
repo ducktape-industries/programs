@@ -744,6 +744,29 @@ fn under_a_finger_the_viewer_page_draws_the_frames_itself() {
     assert!(cx.has_text("Canvases"), "{:?}", cx.texts());
 }
 
+/// Whether the app leaves a finger dragged across the canvas to the page there: it slides a screen
+/// from anywhere but a node that hears the wheel, and either way from none that `pans` one way.
+fn keeps_a_drag(cx: &TestAppContext) -> bool {
+    let canvas = cx.interactivity("canvas/viewer");
+    canvas.on_scroll_wheel.is_some() && canvas.pans.is_none()
+}
+
+#[test]
+fn a_finger_dragged_across_a_canvas_moves_the_drawing_and_no_screen() {
+    let (mut cx, _asked, routes) = shelved(|_| Ok(listing(&[], None)));
+    routes.send(PLAN.to_owned());
+    cx.run_until_parked();
+    assert!(!keeps_a_drag(&cx), "no finger drags where a pointer does");
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    assert!(keeps_a_drag(&cx), "in a pane");
+    let (mut cx, _framed) = in_a_page("/shared/grida/plan.grida/f1");
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    assert!(cx.find("canvas/in-place").is_some());
+    assert!(keeps_a_drag(&cx), "in a page");
+}
+
 #[test]
 fn a_block_that_leaves_the_file_as_it_is_draws_nothing() {
     let (mut cx, _framed) = in_a_page("/shared/grida/plan.grida/f1");

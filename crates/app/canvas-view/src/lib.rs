@@ -14,7 +14,7 @@ use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use view::host::{Ended, Page};
 use view::prelude::*;
-use view::{Div, Paged, Stateful, Web};
+use view::{Div, Paged, Stateful};
 
 use crate::document::{Document, Frame};
 use crate::protocol::Outbound;
@@ -163,6 +163,13 @@ impl Render for Canvas {
             }),
         )
         .size_full();
+        let viewer = div()
+            .id("canvas/viewer")
+            .size_full()
+            .when(window.touch(), |viewer| {
+                viewer.on_scroll_wheel(|_, _, _| {})
+            })
+            .child(viewer);
         if self.in_place {
             return self.in_place(viewer, cx);
         }
@@ -477,7 +484,7 @@ impl Canvas {
         cx.notify();
     }
 
-    fn in_place(&self, viewer: Web, cx: &mut Context<Self>) -> AnyElement {
+    fn in_place(&self, viewer: Stateful<Div>, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.global::<Theme>();
         let document = self.on_screen().and_then(Room::document);
         let wanted = self.frame.as_deref();
@@ -515,7 +522,12 @@ impl Canvas {
         }
     }
 
-    fn viewing(&self, viewer: Web, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn viewing(
+        &self,
+        viewer: Stateful<Div>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = *cx.global::<Theme>();
         let ladder = window.ladder();
         let page_says_it = self.on_screen().is_some_and(|room| {

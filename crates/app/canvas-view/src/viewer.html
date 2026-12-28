@@ -34,6 +34,12 @@ body.touch #stage { display: block; }
   const stage = document.getElementById("stage");
   const said = document.getElementById("said");
   const EMBED = "https://grida.co/embed/v1";
+  const FONTS = "https://fonts.grida.co/webfonts-vf.json";
+  const FALLBACKS = [
+    ["Noto Sans KR", /\p{Script=Hangul}/u],
+    ["Noto Sans JP", /[\p{Script=Hiragana}\p{Script=Katakana}]/u],
+    ["Noto Sans SC", /\p{Script=Han}/u],
+  ];
   const { socket: address, file, touch, again: retry, colours } = GIVEN;
   const empty = { head: `${file} is empty`, why: "Nothing is drawn on it yet." };
   const unreached = { head: "grida.co did not answer", why: "It draws every canvas, so this one cannot show without it.", again: () => reach() };
@@ -49,6 +55,7 @@ body.touch #stage { display: block; }
   let loaded = false;
   let focused = null;
   let shown = null;
+  let handed = null;
   let drawing = false;
   let refused = null;
   let failed = null;
@@ -101,6 +108,29 @@ body.touch #stage { display: block; }
   };
   const scene_first = () => (shown.scenes_ref || []).find((scene) => frames_of(scene).length);
   const frames_of = (scene) => (shown.links || {})[scene] || [];
+  const families_of = (document) => {
+    const families = new Set();
+    const words = [];
+    JSON.stringify(document.nodes, (key, value) => {
+      if (key === "font_family") families.add(value);
+      if (key === "text") words.push(value);
+      return value;
+    });
+    for (const [family, letters] of FALLBACKS) if (words.some((said) => letters.test(said))) families.add(family);
+    return families;
+  };
+  const bytes_at = (url, init) => fetch(url, init).then((reply) => reply.arrayBuffer());
+  const fonts_of = async (document) => {
+    if (!touch) return;
+    try {
+      const families = families_of(document);
+      const list = await fetch(FONTS).then((reply) => reply.json());
+      const files = list.items.filter(({ family }) => families.has(family)).flatMap(({ files }) => Object.values(files));
+      await Promise.allSettled(files.map((url) => bytes_at(url, { cache: "force-cache" })));
+    } catch {
+      return;
+    }
+  };
   const tell = (message, moved) => {
     if (!ready) return queued.push([message, moved]);
     grida.contentWindow.postMessage(message, "*", moved || []);
@@ -169,6 +199,17 @@ body.touch #stage { display: block; }
     tell({ type: "grida:select", nodeIds: [] });
     picture();
   };
+  const paint_images = async (refs) => {
+    const held = handed.images || {};
+    const images = {};
+    await Promise.allSettled(refs.map(async (ref) => {
+      const { url } = held[ref.replace("res://images/", "")];
+      if (url.startsWith("data:")) images[ref] = await bytes_at(url);
+    }));
+    if (!Object.keys(images).length) return;
+    tell({ type: "grida:images-resolve", images }, Object.values(images));
+    if (loaded) picture();
+  };
   const fingers = new Map();
   let gesture = null;
   const spread_of = (points) => points.length > 1 ? Math.hypot(points[0][0] - points[1][0], points[0][1] - points[1][1]) : 0;
@@ -212,10 +253,16 @@ body.touch #stage { display: block; }
       for (const [held, moved] of queued.splice(0)) grida.contentWindow.postMessage(held, "*", moved || []);
     }
     if (message.type === "grida:document-load") {
-      loaded = true;
-      if (!touch) drew();
-      focus();
+      const loading = handed;
+      if (!loading || loading !== shown) return;
+      fonts_of(loading).then(() => {
+        if (loading !== shown) return;
+        loaded = true;
+        if (!touch) drew();
+        focus();
+      });
     }
+    if (message.type === "grida:images-needed" && handed) paint_images(message.refs);
     if (message.type === "grida:export-result") {
       const [round, at] = String(message.requestId).split(":").map(Number);
       if (round !== asked) return;
@@ -230,8 +277,13 @@ body.touch #stage { display: block; }
       shown = message.document.document;
       refused = null;
       say();
-      const bytes = new TextEncoder().encode(JSON.stringify(message.document)).buffer;
-      tell({ type: "grida:load", data: bytes, format: "grida1" }, [bytes]);
+      const opened = shown;
+      fonts_of(opened).then(() => {
+        if (opened !== shown) return;
+        handed = opened;
+        const bytes = new TextEncoder().encode(JSON.stringify(message.document)).buffer;
+        tell({ type: "grida:load", data: bytes, format: "grida1" }, [bytes]);
+      });
     }
     if (message.type === "look") paint(message.colours);
     if (message.type === "refused") {

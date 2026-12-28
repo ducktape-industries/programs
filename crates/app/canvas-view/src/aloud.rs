@@ -1,7 +1,5 @@
 //! The canvases by keys and by ear: the list the arrows walk, the drawing the arrows step through,
 //! and what a screen reader hears of a drawing that is only pixels, the words written on it.
-use view::Web;
-
 use super::*;
 
 pub const LIST: &str = "canvas/list-of";
@@ -75,7 +73,7 @@ impl Canvas {
         }
     }
 
-    pub fn drawn(&self, viewer: Web, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub fn drawn(&self, viewer: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         let keys = cx.listener(|view: &mut Self, event: &KeyDownEvent, window, cx| {
             if event.keystroke.modifiers.modified() {
                 return;

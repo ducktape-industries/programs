@@ -1,7 +1,10 @@
 //! The viewer: Grida's embed framed by a page this view writes (`viewer.html`), joined to a room by
 //! a socket under `VIEWS` and shown the room's document at each change; under a finger the page
-//! shows the PNG Grida's own renderer paints of each frame, at the screen's density, and pinches. Until
-//! its drawing shows the page says what it waits on, and why when it cannot show.
+//! shows the PNG Grida's own renderer paints of each frame, at the screen's density, and pinches. A
+//! letter whose font Grida has not read yet is a box in that picture, and Grida never says when it has
+//! one, so the page reads the same files itself, before Grida does and again once the document is in,
+//! and asks for the picture only then. An image a frame holds is asked of the page, which finds it in
+//! the document. Until its drawing shows the page says what it waits on, and why when it cannot show.
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
