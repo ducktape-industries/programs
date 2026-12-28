@@ -961,6 +961,22 @@ fn a_key_without_an_account_writes_nothing() {
 }
 
 #[test]
+fn a_session_that_was_not_read_asks_nobody_for_an_account_until_one_is() {
+    let (mut cx, _) = seated(b"stranger", None);
+    let sessions = cx.host().stream::<HostSession>();
+    sessions.refuse("unavailable", "the key is locked");
+    cx.run_until_parked();
+    cx.simulate_seconds(15);
+    let says_so = |cx: &TestAppContext| cx.find("forge-session-unread").is_some();
+    assert!(says_so(&cx), "none is read yet: {:?}", cx.texts());
+    assert!(cx.find("forge-no-account").is_none(), "{:?}", cx.texts());
+    sessions.send(seat(b"stranger", None));
+    cx.run_until_parked();
+    assert!(!says_so(&cx), "{:?}", cx.texts());
+    assert!(cx.find("forge-no-account").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_second_device_key_reads_as_the_same_person() {
     let (mut cx, view) = seated(b"tester-laptop", Some(1));
     cx.simulate_click("forge-filter-authored");

@@ -35,7 +35,7 @@ The view speaks Korean to whoever reads the app in Korean (view SDK README, "The
 what happened and words are said as they are drawn: a post that waits to be sealed holds what it waits for (`Awaits`),
 and a channel form why it was refused (`Unmade`). What is handed on as words is said again when the language changes
 (`settle_spoken`): a widget's file is read anew, and a room's frame asks again for the rooms it may name and the marks
-under its messages. A refusal stays as it came, since most are a program's own words.
+under its messages. A refusal is said in the words it came in, since most are a program's own.
 
 Three texts are one in every language, since something else reads them: what the manifest names (`NAME`, `CREATES`), the
 name a direct room is made under on chain (`names::handle`), and the text kept on the device in place of a message that
@@ -220,7 +220,8 @@ did not open (`words::SEALED_UNOPENED`), which `conversations-sealed` knows agai
   lines it needs, a row's parts go under each other, and on a phone what stands over the messages and
   under them scrolls in its own share of the page (`ui/phone/parts.rs`, `band`), so names that were not
   read, Join or Unarchive never push the conversation off it, nor are pushed off themselves. What was
-  refused lies over the messages on both designs and takes no room (`design::stays_over_content`).
+  refused lies over the messages on both designs, takes no room and goes once it was read
+  (`design::goes_line`, `design::goes_over_content`).
 
 ## The conversation in chat's frame
 `Chat::frame` (`frame.rs`) embeds conversations-view at

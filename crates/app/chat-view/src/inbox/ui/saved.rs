@@ -27,9 +27,10 @@ pub(crate) fn answered(
         .text_size(design::text::SECONDARY)
         .text_color(theme.muted);
     if let Some(said) = desk.saved_refused.clone() {
-        let dismiss = cx.listener(|desk, _: &ClickEvent, _, cx| desk.dismiss_refused(cx));
+        let dismiss = cx.listener(|desk, _: &(), _, cx| desk.dismiss_refused(cx));
         let id = "desk-saved-refused";
-        return Some(design::stays_line(id, said, line, ladder, theme, dismiss));
+        let line = design::goes_line(id, said.clone(), said, line, ladder, theme, dismiss);
+        return Some(line);
     }
     let answered = desk.answers.of(&words::LINK_COPIED, cx)?;
     let line = line.child(words::LINK_COPIED);

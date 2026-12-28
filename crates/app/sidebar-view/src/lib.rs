@@ -335,6 +335,8 @@ impl View for Sidebar {
         Capability::Blob,
         Capability::Slot,
         Capability::Op,
+        // what was refused goes by itself once it was read
+        Capability::Clock,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = design::rem(200.);
     const PLACES: &'static [view::Place] = phone::PLACES;

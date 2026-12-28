@@ -39,6 +39,9 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) card: view::CardOpens,
     pub(crate) session: Session,
+    /// Why who reads is not known, until the host hands a session.
+    #[serde(skip)]
+    pub(crate) session_unread: Option<String>,
     pub(crate) whose: view::Whose,
     pub(crate) filter: Filter,
     pub(crate) search: TextField,

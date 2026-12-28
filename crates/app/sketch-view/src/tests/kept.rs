@@ -214,6 +214,7 @@ fn a_shape_refused_after_its_board_was_left_says_so_there_and_waits_on_its_board
     assert_eq!(sent(&cx).len(), 1);
     go(&mut cx, "8");
     refuse(&mut cx, "invalid", "the board is full");
+    cx.simulate_seconds(15);
     assert!(says(&cx, "“Board 7” has a change that wasn't saved"));
     assert!(says(&cx, "the board is full"));
     go(&mut cx, "7");

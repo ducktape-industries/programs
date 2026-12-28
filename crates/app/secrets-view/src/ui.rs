@@ -48,9 +48,9 @@ pub(crate) fn render(
             .px(design::space::BLOCK)
             .py(design::space::XS)
             .text_color(theme.danger);
-        let dismiss =
-            cx.listener(|view: &mut Secrets, _: &ClickEvent, _, cx| view.dismiss_refused(cx));
-        design::stays_line("secrets-refused", said, line, ladder, &theme, dismiss)
+        let dismiss = cx.listener(|view: &mut Secrets, _: &(), _, cx| view.dismiss_refused(cx));
+        let (id, words) = ("secrets-refused", said.clone());
+        design::goes_line(id, words, said, line, ladder, &theme, dismiss)
     });
     let is_over = page_of.is_some() || matches!(view.route, Route::Ask(_));
     let body = match alone {

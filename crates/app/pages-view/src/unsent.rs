@@ -396,12 +396,19 @@ impl Pages {
 
     fn say_refused(&mut self, key: Key) {
         let elsewhere = (key.0 == self.me) & !self.is_open(key);
-        let Some(doc) = self.left.get(&key).filter(|_| elsewhere) else {
-            return;
-        };
-        if let Some(why) = doc.saving.why_not() {
-            self.note = Some(words::left_unsaved(&doc.called(), why));
+        let left = self.left.get(&key).filter(|_| elsewhere);
+        if left.is_some_and(|doc| doc.saving.why_not().is_some()) {
+            self.says_unsaved = Some(key);
         }
+    }
+
+    /// The page left with words that were not saved, said for as long as they are not and it is not
+    /// open: nothing else on screen tells of them.
+    pub(crate) fn left_unsaved(&self) -> Option<String> {
+        let key = self.says_unsaved.filter(|key| key.0 == self.me)?;
+        let doc = self.left.get(&key)?;
+        let why = doc.saving.why_not()?;
+        Some(words::left_unsaved(&doc.called(), why))
     }
 
     fn read_on(&mut self, key: Key, cx: &mut Context<Self>) {

@@ -504,7 +504,18 @@ fn note(view: &Pages, cx: Cx, k: &Kit) -> Option<Div> {
         .text_color(k.theme.danger);
     let (ladder, theme) = (&k.ladder, &k.theme);
     let id = "pages-note";
-    Some(design::stays_line(id, note, line, ladder, theme, dismiss))
+    let goes_by_itself = view.said_once().is_some();
+    if !goes_by_itself {
+        return Some(design::stays_line(id, note, line, ladder, theme, dismiss));
+    }
+    let goes = cx.listener(|view: &mut Pages, _: &(), _, cx| {
+        view.dismisses_what_was_said();
+        cx.notify();
+    });
+    let words = note.clone();
+    Some(design::goes_line(
+        id, words, note, line, ladder, theme, goes,
+    ))
 }
 
 fn close_button(

@@ -573,7 +573,8 @@ shows as one line at the top:
   New for each creatable, made and filed there, then Rename, Describe and Delete; a new or renamed
   folder is named in place, and Escape there drops the name. Any account of this network writes the Workspace; an account of a
   linked network is refused by the hierarchy. What the hierarchy refuses (a filing, a move, a
-  folder op) shows as one line at the Workspace's top until it is pressed or the next op is sent;
+  folder op) shows as one line at the Workspace's top until there was time to read it, it is pressed or the next op is
+  sent, and one that holds a name or a description the person wrote, which is nowhere else by then, stays until it is pressed;
   where several were refused, each is said in turn, and one op going through takes back none.
 - Resources (`apps.rs`): the apps, which is every program `slot.rail` names, each standing once, and a press
   on one opens its own view. A group named `Settings` is left to the app's Settings, and a program
@@ -757,7 +758,7 @@ app's dock.
   says `Nothing here`. A long press on an app opens its menu on a sheet at any time.
 - What an app says of itself stands in its row on Desk too, where a row of a thing in a program says the program,
   and App where it says nothing. A computer's row there is one line and shows none, so it asks for none.
-- An op the network refused is said on every place, and a tap takes it away.
+- An op the network refused is said on every place until there was time to read it, and a tap takes it away at once.
 - A long press on a row, a line or an app opens on a sheet what a right click opens in a menu
   (`shows_its_menu` in `rows.rs`): the app tells it as an aux click and never as a click.
 - Clear and Tidy stand at the end of the line of All and Unread, and do

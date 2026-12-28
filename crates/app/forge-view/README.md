@@ -130,8 +130,9 @@ tree's, a file's path and the command that pushes a first commit. A row that ope
 name as words, and the copy is on the page it opens. The desktop's list of repositories alone has a Copy
 in each row, always in sight. A line comment read under its review, a commit's
 parent and a change waiting in the line each open what they name. What could not be read has a Try again
-where it says so, a folder of the tree in its own row, and a write that was refused stays with its
-reason until it is dismissed. A phone's reply box stands under the conversation, which goes to its end
+where it says so, a folder of the tree in its own row, and a write that was refused says its
+reason until there was time to read it (its words stay in their form), while one nobody answered stays
+until it is dismissed, since it may have gone through. A phone's reply box stands under the conversation, which goes to its end
 once the reader's own reply is among its lines (`Forge::follow_the_reply`). A link to a repository the network does not have opens one page that says
 so and leads to the list (`ui::code::absent`), and a branch that could not be read says why on each tab
 (`unresolved`). A change whose two ends could not be compared says why in Files, and one

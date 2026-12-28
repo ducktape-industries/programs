@@ -73,6 +73,7 @@ pub(super) fn screen(
     ladder: &Ladder,
 ) -> AnyElement {
     let (page, room) = titled(chat, cx, theme, ladder);
+    let page = page.children(parts::session_unread(chat, theme, ladder));
     if !chat.session.connected && chat.session_heard {
         return page
             .children(room)

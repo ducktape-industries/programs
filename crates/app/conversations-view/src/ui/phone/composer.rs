@@ -11,8 +11,8 @@ use super::field::{self, Parts};
 use super::parts::{self, NoticeKind};
 use crate::composer::{
     Around, Click, Draft, Handle, MentionChoice, Presses, Target, attaches, chips, commits,
-    dropped, editor, editor_id, field_box, matching_choices, picks_a_name, press, presses,
-    text_and_files, to_channel, under_what_was_refused, with_tokens,
+    dropped, editor, editor_id, field_box, matching_choices, note_goes, picks_a_name, press,
+    presses, text_and_files, to_channel, under_what_was_refused, with_tokens,
 };
 use crate::threads_open::{ListFit, Share};
 use crate::ui::{pill, voice};
@@ -261,7 +261,14 @@ fn composed(
         let whole = press(true, "note-whole".into(), &editor_id, &handle, cx);
         let dismiss = press(true, "note-dismiss".into(), &editor_id, &handle, cx);
         let presses = (whole, dismiss);
-        refusal(&key, draft, presses, chat.layout.narrow(), theme, ladder)
+        let shown = refusal(&key, draft, presses, chat.layout.narrow(), theme, ladder);
+        match draft.note_whole {
+            true => shown,
+            false => {
+                let goes = note_goes(&handle, cx);
+                design::goes_once_read(draft.note.clone(), shown, goes).into_any_element()
+            }
+        }
     });
     let column = column
         .child(held)

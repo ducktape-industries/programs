@@ -825,6 +825,14 @@ impl Conversation {
         }
     }
 
+    pub(crate) fn reads_older_again(&mut self, cx: &mut Context<Self>) {
+        if let Some(room) = &mut self.room {
+            room.older_failed = None;
+        }
+        self.load_older(cx);
+        cx.notify();
+    }
+
     fn page_roots(&mut self, cx: &mut Context<Self>) {
         let viewer = self.viewer();
         let page = screenful(cx);

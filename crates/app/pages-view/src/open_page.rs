@@ -68,12 +68,20 @@ impl Pages {
         self.open_page.said = Some(said);
     }
 
-    /// What was said last, of the page open or of anything else.
-    pub(crate) fn said_last(&self) -> Option<String> {
+    /// What was said last, of the page open or of anything else, until it was read.
+    pub(crate) fn said_once(&self) -> Option<String> {
         self.note.clone().or_else(|| self.open_page.said.clone())
     }
 
+    /// What there is to say: what was said last, else the words that lie unsaved on another page.
+    pub(crate) fn said_last(&self) -> Option<String> {
+        self.said_once().or_else(|| self.left_unsaved())
+    }
+
     pub(crate) fn dismisses_what_was_said(&mut self) {
+        if self.said_once().is_none() {
+            self.says_unsaved = None;
+        }
         self.note = None;
         self.open_page.said = None;
     }

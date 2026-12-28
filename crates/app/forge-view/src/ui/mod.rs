@@ -170,9 +170,11 @@ fn main(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
     if is_narrow(cx) && forge.nav().repo.is_some() {
         column = column.child(narrow_bar(forge, cx, theme, ladder));
     }
-    if forge.session.connected && forge.me_principal().is_none() {
-        column = column.child(no_account(theme));
-    }
+    let has_no_account = forge.session.connected && forge.me_principal().is_none();
+    column = match session_unread(forge, theme) {
+        Some(unread) => column.child(unread),
+        None => column.children(has_no_account.then(|| no_account(theme))),
+    };
     let line = div()
         .px(design::space::BLOCK)
         .py(design::space::SM)
@@ -212,24 +214,35 @@ pub(crate) fn notice(
     }
     let said = forge.notice.clone();
     let line = line.bg(theme.danger_soft).text_color(theme.danger);
-    let dismiss = cx.listener(|forge, _: &ClickEvent, _, cx| forge.dismiss_notice(cx));
-    let id = "forge-notice";
-    Some(design::stays_line(id, said, line, ladder, theme, dismiss))
+    let dismiss = cx.listener(|forge, _: &(), _, cx| forge.dismiss_notice(cx));
+    let (id, words) = ("forge-notice", said.clone());
+    Some(design::goes_line(
+        id, words, said, line, ladder, theme, dismiss,
+    ))
 }
 
-fn no_account(theme: &Theme) -> AnyElement {
+pub(crate) fn session_unread(forge: &Forge, theme: &Theme) -> Option<Stateful<Div>> {
+    let why = forge.session_unread.as_deref()?;
+    let said = words::unreadable_session(why);
+    Some(stands("forge-session-unread", theme).child(said))
+}
+
+fn no_account(theme: &Theme) -> Stateful<Div> {
+    stands("forge-no-account", theme).child(
+        "To create repositories, push, open changes or review, create or join an account in \
+         Account. You can read every repository without an account.",
+    )
+}
+
+/// A line that takes its own room for as long as what it says is so.
+fn stands(name: &str, theme: &Theme) -> Stateful<Div> {
     div()
-        .id(id("forge-no-account"))
+        .id(id(name))
         .px(design::space::BLOCK)
         .py(design::space::MD)
         .bg(theme.warning_soft)
         .text_color(theme.muted)
         .text_size(design::text::SECONDARY)
-        .child(
-            "To create repositories, push, open changes or review, create or join an account in \
-             Account. You can read every repository without an account.",
-        )
-        .into_any_element()
 }
 
 fn repo(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
@@ -637,9 +650,17 @@ pub(crate) fn pending_lines(
         let dismiss = design::button(key, words::DISMISS, ladder, theme, dismiss)
             .named(words::dismiss(&op.label))
             .small();
-        let status = design::quiet(status, theme).min_w_0().text_color(tone);
-        let line = line.when(is_refused, |line| line.bg(theme.danger_soft));
-        column = column.child(line.child(status).child(dismiss));
+        let shown = design::quiet(status.clone(), theme).min_w_0();
+        let shown = shown.text_color(tone);
+        let line = match is_refused {
+            true => {
+                let goes = cx.listener(move |forge, _: &(), _, cx| forge.dismiss(at, cx));
+                let shown = design::goes_once_read(status, shown, goes);
+                line.bg(theme.danger_soft).child(shown)
+            }
+            false => line.child(shown),
+        };
+        column = column.child(line.child(dismiss));
     }
     column
 }

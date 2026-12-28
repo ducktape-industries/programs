@@ -7,7 +7,7 @@ use view::design::{self, Ladder, placeholder};
 use view::prelude::*;
 use view::{Div, Point, Rems, Stateful, relative};
 
-use crate::workspace::Holder;
+use crate::workspace::{Holder, Refused};
 use crate::{Longer, words};
 
 const NOTHING: Words = Words::new("Nothing here", "비어 있습니다");
@@ -45,7 +45,7 @@ pub(crate) enum Line {
         icon: Option<String>,
     },
     Head(&'static str, Words),
-    Refused(String),
+    Refused(Refused),
     Reading(String),
     Held(Holder, String),
     More {
@@ -98,7 +98,7 @@ impl Line {
                 failed: true,
                 ..
             } => format!("{}: {words}", design::TRY_AGAIN),
-            Line::Refused(words) => format!("{}: {words}", design::DISMISS),
+            Line::Refused(refused) => format!("{}: {}", design::DISMISS, refused.says),
             Line::End { words, .. } => words.clone(),
             Line::Head(_, label) => (*label).to_owned(),
             Line::Ungrouped { .. } => words::UNGROUPED.to_owned(),
@@ -166,11 +166,12 @@ pub(crate) struct Shown {
     pub(crate) stands: Stands,
 }
 
-/// What a line raises: hovered, folded, or its menu asked for.
+/// What a line raises: hovered, folded, its menu asked for, or read whole.
 pub(crate) enum Raised {
     Hovered,
     Folded,
     Menu(Point<Pixels>),
+    Read,
 }
 
 /// An item a line names: its program, its item and the title the line shows, empty until read.
@@ -344,11 +345,15 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
                 .flex_none()
                 .text_color(theme.sidebar_foreground),
         ),
-        Line::Refused(words) => indented(
+        Line::Refused(refused) => indented(
             design::sidebar_row(id.clone(), active, ladder, theme),
             depth,
         )
-        .child(whole(words, ladder, theme))
+        .child(goes_once_read(
+            refused,
+            whole(&refused.says, ladder, theme),
+            raise,
+        ))
         .child(
             design::icon("x", ladder.icon_row)
                 .flex_none()
@@ -620,6 +625,19 @@ pub(crate) fn titled<E: ParentElement>(
             .child(place)
             .child(named),
     )
+}
+
+pub(crate) fn goes_once_read(
+    refused: &Refused,
+    shown: impl IntoElement,
+    raise: &Raise,
+) -> AnyElement {
+    if refused.holds_what_they_wrote {
+        return shown.into_any_element();
+    }
+    let raise = raise.clone();
+    let goes = move |_: &(), window: &mut Window, cx: &mut App| raise(&Raised::Read, window, cx);
+    design::goes_once_read(refused.says.clone(), shown, goes).into_any_element()
 }
 
 /// What a line says went wrong, never cut short: it is all a person has to go on.

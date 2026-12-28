@@ -115,6 +115,7 @@ pub(super) fn screen(
     });
     let over = (parts::names_notice(chat, cx, theme, ladder).into_iter())
         .chain(live)
+        .chain(parts::session_unread(chat, theme, ladder))
         .chain(line)
         .chain(sealed)
         .chain(crate::ui::widget::pinned(chat, cx, theme, ladder))

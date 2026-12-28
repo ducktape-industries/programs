@@ -1605,6 +1605,17 @@ impl TestAppContext {
             self.run(vec![Event::Drawn { drawn }]);
         }
     }
+    /// `seconds` pass on the clock the view follows, for as long as it follows one.
+    pub fn simulate_seconds(&mut self, seconds: usize) {
+        let clock = self.host().stream::<crate::methods::ClockTicks>();
+        for _ in 0..seconds {
+            if !clock.subscribed() {
+                return;
+            }
+            clock.send(());
+            self.run_until_parked();
+        }
+    }
     pub fn simulate_host_without_keys(&mut self) {
         self.keys_unsaid = true;
     }

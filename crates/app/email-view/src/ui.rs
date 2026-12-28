@@ -50,9 +50,9 @@ pub(crate) fn render(view: &Email, window: &mut Window, cx: Cx) -> Stateful<Div>
             .px(design::space::BLOCK)
             .py(design::space::XS)
             .text_color(theme.danger);
-        let dismiss =
-            cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| view.dismiss_refused(cx));
-        design::stays_line("email-refused", said, line, &look.ladder, &theme, dismiss)
+        let dismiss = cx.listener(|view: &mut Email, _: &(), _, cx| view.dismiss_refused(cx));
+        let (id, words) = ("email-refused", said.clone());
+        design::goes_line(id, words, said, line, &look.ladder, &theme, dismiss)
     });
     let body = body(view, look, cx);
     let back = cx.listener(|view: &mut Email, _: &BackEvent, _, cx| view.step_back(cx));

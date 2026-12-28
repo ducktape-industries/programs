@@ -295,8 +295,9 @@ fn noted(view: &Files, cx: Cx, k: &Kit, line: Div) -> Option<Div> {
     let note = view.note.as_ref()?;
     let said = words::note(note);
     if let Note::Refused(_) = note {
-        let dismiss = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.dismiss_note(cx));
-        let refused = design::stays_line(DONE, said, line, &k.ladder, &k.theme, dismiss);
+        let dismiss = cx.listener(|view: &mut Files, _: &(), _, cx| view.dismiss_note(cx));
+        let (ladder, theme) = (&k.ladder, &k.theme);
+        let refused = design::goes_line(DONE, said.clone(), said, line, ladder, theme, dismiss);
         return Some(refused);
     }
     let answered = view.answers.of(DONE, cx)?;

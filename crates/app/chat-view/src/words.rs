@@ -397,6 +397,13 @@ pub(crate) const NO_SUCH_CHANNEL: Words = Words::new(
     "이 네트워크에는 그 주소의 채널이 없습니다.",
 );
 
+pub(crate) fn unreadable_session(why: &str) -> String {
+    says!(
+        format!("Couldn’t read the session: {why}"),
+        format!("세션을 읽지 못했습니다: {why}")
+    )
+}
+
 pub(crate) fn unreadable_names(why: &str) -> String {
     says!(
         format!("Couldn’t read who’s who, so people show without their names: {why}"),

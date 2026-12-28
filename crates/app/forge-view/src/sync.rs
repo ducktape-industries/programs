@@ -26,6 +26,9 @@ impl Forge {
         let signer = &next.signer;
         let kept = (!signer.is_empty()).then(|| format!("reader/{signer}/settled"));
         self.fences.screens().keep_at(kept, cx);
+        if self.session_unread.take().is_some() {
+            cx.notify();
+        }
         if next == self.session {
             return;
         }

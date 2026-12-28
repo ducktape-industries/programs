@@ -169,16 +169,18 @@ pub(super) fn note(view: &Explorer, cx: Cx, k: &Look) -> Option<Div> {
         Note::Refused(_) => Tone::Danger,
         Note::NotFound(_) | Note::NoSuchHash { .. } | Note::Unlinked(_) => Tone::Quiet,
     };
-    let words = heard(words, note).child(said);
-    let dismiss = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.dismiss_note(cx));
-    let dismiss = Act {
-        id: "explorer-note-dismiss",
-        label: "Dismiss",
-        press: Box::new(dismiss),
+    let words = heard(words, note).child(said.clone());
+    let dismiss = cx.listener(|view: &mut Explorer, _: &(), _, cx| view.dismiss_note(cx));
+    let line = |press: design::PutAway| {
+        let dismiss = Act {
+            id: "explorer-note-dismiss",
+            label: "Dismiss",
+            press,
+        };
+        notice("explorer-note", words, tone, Some(dismiss), k)
     };
-    let line = notice("explorer-note", words, tone, Some(dismiss), k);
-    let over = design::stays_over_content("explorer-note-over", line, &k.theme);
-    Some(over)
+    let id = "explorer-note-over";
+    Some(design::goes_over_content(id, said, &k.theme, dismiss, line))
 }
 
 pub(super) struct Act {

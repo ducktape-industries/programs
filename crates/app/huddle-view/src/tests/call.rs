@@ -1731,6 +1731,9 @@ fn a_note_on_your_join_is_said_until_you_are_in() {
     assert!(line.cx.has_text(note), "{:?}", line.cx.texts());
     let key = mic(&line);
     line.tell(&key, waiting());
+    for _ in 0..60 {
+        line.second();
+    }
     assert!(line.cx.has_text(note), "it is why the track waits");
     line.tell(&key, up());
     assert!(!line.cx.has_text(note), "you are in");
@@ -1749,21 +1752,27 @@ fn refused_in_your_call(line: &mut Line) -> &'static str {
 }
 
 #[test]
-fn a_refused_invite_is_said_until_closed_or_until_they_are_in() {
+fn a_refused_invite_is_said_until_it_was_read_or_closed_or_until_they_are_in() {
     let mut line = line(false);
     let note = refused_in_your_call(&mut line);
     let tracks = line.tracks();
-    let view = line.view.clone();
-    line.cx.update(&view, |view, _, cx| view.invite(BO, cx));
-    line.cx.run_until_parked();
-    for _ in 0..60 {
+    let invites = |line: &mut Line| {
+        let view = line.view.clone();
+        line.cx.update(&view, |view, _, cx| view.invite(BO, cx));
+        line.cx.run_until_parked();
+        assert!(line.cx.has_text(note), "{:?}", line.cx.texts());
+    };
+    invites(&mut line);
+    for _ in 0..4 {
         line.second();
     }
     assert!(line.cx.has_text(note), "{:?}", line.cx.texts());
+    line.second();
+    assert!(!line.cx.has_text(note), "read");
+    invites(&mut line);
     line.cx.simulate_click("huddle-note-close");
     assert!(!line.cx.has_text(note), "closed");
-    line.cx.update(&view, |view, _, cx| view.invite(BO, cx));
-    line.cx.run_until_parked();
+    invites(&mut line);
     line.arrives(&tracks, ADA);
     assert!(line.cx.has_text(note), "it was not about ada");
     line.arrives(&tracks, BO);

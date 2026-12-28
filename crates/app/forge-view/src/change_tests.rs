@@ -1662,6 +1662,7 @@ fn a_form_out_when_the_app_closed_is_offered_again_and_never_sent_by_itself() {
     let body = cx.field_text("forge-change-body");
     assert_eq!(title.as_deref(), Some("Clean up"));
     assert_eq!(body.as_deref(), Some("Drop the old path"));
+    cx.simulate_seconds(15);
     assert!(says(&cx, crate::words::UNANSWERED), "{:?}", cx.texts());
     assert!(cx.host().requests::<SubmitForge>().is_empty());
 

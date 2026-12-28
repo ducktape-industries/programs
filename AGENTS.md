@@ -146,4 +146,6 @@ line breaks.
   runs under whatever id a network gives it. Guarded: `crates/app/harness`.
 - `timers`: Nothing in the UI is timer-based, only event-driven: no timers, sleeps, intervals,
   timeouts, debounces or throttles in a crate that depends on gpui, gpui-kit or the view SDK. A
-  state changes because an event arrived, never because time passed.
+  state changes because an event arrived, never because time passed. The one exception orthory
+  made is a clock the screen itself needs, such as a notice going once it was read: the view SDK
+  keeps that one (`design::goes_line`), and a view never one of its own.

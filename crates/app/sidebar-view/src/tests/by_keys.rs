@@ -231,7 +231,7 @@ fn a_refused_change_is_told_wherever_the_keys_are() {
         sidebar
             .workspace
             .refused
-            .push("That folder is gone".to_owned());
+            .push("That folder is gone".to_owned().into());
         cx.notify();
     });
     cx.run_until_parked();

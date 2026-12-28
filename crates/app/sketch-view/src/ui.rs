@@ -675,12 +675,35 @@ impl Sketches {
             .min_w_0()
             .child(design::field(field, &k.l, &k.t))
     }
-    fn elsewhere_line(&self, text: &str, k: &Kit, cx: Cx) -> Div {
-        row()
+    /// A change that was not saved on a board that is not shown stays said: nothing else here tells
+    /// of it.
+    fn elsewhere_line(&self, (board, text): &Elsewhere, k: &Kit, cx: Cx) -> AnyElement {
+        let line = row()
             .flex_wrap()
             .gap(space::SM)
-            .child(div().text_color(k.t.danger).child(text.to_owned()))
-            .child(k.icon("x", "Dismiss", true, cx, |v, _| v.elsewhere = None))
+            .child(div().text_color(k.t.danger).child(text.clone()))
+            .child(k.icon("x", "Dismiss", true, cx, |v, _| v.elsewhere = None));
+        if board.is_some() {
+            return line.into_any_element();
+        }
+        let goes = cx.listener(|v: &mut Sketches, _: &(), _, cx| {
+            v.elsewhere = None;
+            cx.notify();
+        });
+        design::goes_once_read(text.clone(), line, goes).into_any_element()
+    }
+    fn notice_line(&self, notice: &Notice, cx: Cx) -> AnyElement {
+        let words = notice.words(self.accounts.names());
+        match notice {
+            Notice::Said(_) => {
+                let goes = cx.listener(|v: &mut Sketches, _: &(), _, cx| {
+                    v.editor.notice = None;
+                    cx.notify();
+                });
+                design::goes_once_read(words.clone(), words, goes).into_any_element()
+            }
+            Notice::Change { .. } => words.into_any_element(),
+        }
     }
     fn notice(&self, k: &Kit, cx: Cx) -> Option<Stateful<Div>> {
         let e = &self.editor;
@@ -701,8 +724,8 @@ impl Sketches {
                 e.hand.tool,
                 Tool::Draw(Kind::Stroke) | Tool::Hand | Tool::Erase
             );
-        strip = if let Some((_, text)) = &self.elsewhere {
-            strip.child(self.elsewhere_line(text, k, cx))
+        strip = if let Some(elsewhere) = &self.elsewhere {
+            strip.child(self.elsewhere_line(elsewhere, k, cx))
         } else if let Some((what, why)) = self.unread() {
             strip.child(why.to_owned()).child(k.retry(what, cx))
         } else if let Some((_, err)) = e.rejected.last() {
@@ -725,9 +748,13 @@ impl Sketches {
                 &k.t,
             ))
         } else if let Some(notice) = &e.notice {
-            strip
-                .child(notice.words(self.accounts.names()))
-                .child(k.icon("x", "Dismiss", true, cx, |v, _| v.editor.notice = None))
+            strip.child(self.notice_line(notice, cx)).child(k.icon(
+                "x",
+                "Dismiss",
+                true,
+                cx,
+                |v, _| v.editor.notice = None,
+            ))
         } else if e.question.opened.is_some() {
             strip
                 .child(k.button("chat", "Open conversation", true, cx, Self::open_chat))

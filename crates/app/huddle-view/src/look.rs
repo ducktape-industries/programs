@@ -56,6 +56,19 @@ pub(crate) fn close_note(glyph: Rems, cx: &mut Context<Huddle>) -> Stateful<Div>
         .child(design::icon(CLOSE, glyph))
 }
 
+/// `close`, with which the note goes by itself once it was read.
+pub(crate) fn once_read(
+    view: &Huddle,
+    close: Stateful<Div>,
+    cx: &mut Context<Huddle>,
+) -> AnyElement {
+    let Some(note) = view.note_to_read() else {
+        return close.into_any_element();
+    };
+    let goes = cx.listener(|view: &mut Huddle, _: &(), _, cx| view.close_note(cx));
+    design::goes_once_read(note, close, goes).into_any_element()
+}
+
 /// The glass over the picture.
 pub(crate) fn glass() -> Hsla {
     hsla(0., 0., 0., 0.55)

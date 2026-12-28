@@ -701,6 +701,35 @@ fn what_was_refused_of_a_draft_stands_over_its_field_and_takes_its_own_room() {
 }
 
 #[test]
+fn what_was_refused_of_a_draft_goes_by_itself_unless_it_was_opened_to_be_read_whole() {
+    for touch in [false, true] {
+        let files = [(picture(4, "tape.png"), FIRST)];
+        let (mut cx, view, _) = opened_on(carrying(&files), touch);
+        cx.host()
+            .handle::<FilePick>(|_| Err(Error::new("refused", "The files did not open")));
+        let target = under(&view, None);
+        opens_the_picker(&mut cx, &target);
+        clicks(&mut cx, DEVICE);
+        assert!(!note(&view, &target).is_empty());
+        if !touch {
+            cx.simulate_focus("chat-message-list");
+        }
+        let keys = |cx: &TestAppContext| cx.focused().and_then(Node::key).map(str::to_owned);
+        let held = keys(&cx);
+        cx.simulate_seconds(15);
+        assert!(note(&view, &target).is_empty());
+        assert_eq!(keys(&cx), held, "the keys stay where they are");
+        if touch {
+            opens_the_picker(&mut cx, &target);
+            clicks(&mut cx, DEVICE);
+            clicks(&mut cx, &format!("{}/note", target.key()));
+            cx.simulate_seconds(15);
+            assert!(!note(&view, &target).is_empty(), "it is being read");
+        }
+    }
+}
+
+#[test]
 fn why_a_file_is_not_offered_is_read_whole() {
     let (talk, _) = carrying(&[(picture(4, "tape.png"), FIRST)]);
     let (mut cx, view, _) = opened_on((talk, Kept::default()), true);

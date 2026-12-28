@@ -802,6 +802,8 @@ fn a_paste_that_brings_nothing_says_why() {
     assert_eq!(said(ada).as_deref(), Some(words::NOTHING_TO_PASTE.said()));
     assert!(ada.cx.has_text(&words::NOTHING_TO_PASTE));
     assert!(ada.cx.lies_over_content("pages-note"));
+    ada.cx.simulate_seconds(15);
+    assert_eq!(said(ada), None);
     holds(ada, "two");
     ada.presses_at(5, 4, "ctrl-v");
     ada.cx.run_until_parked();

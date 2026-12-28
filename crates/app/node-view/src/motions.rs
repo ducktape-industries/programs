@@ -101,26 +101,29 @@ pub(crate) fn outcome(
             theme.danger_soft,
         ),
     };
-    let dismiss = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.dismiss_outcome(cx));
-    let outcome = div()
-        .id("nodes-outcome")
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .px(design::space::BLOCK)
-        .min_h(design::size::CONTROL)
-        .bg(background)
-        .text_color(color)
-        .text_size(design::text::SECONDARY)
-        .child(line)
-        .child(design::icon_button(
-            "nodes-outcome-dismiss",
-            design::icon("x", ladder.icon),
-            words::DISMISS,
-            ladder,
-            theme,
-            dismiss,
-        ));
-    let over = design::stays_over_content("nodes-outcome-over", outcome, theme);
-    Some(over)
+    let (Ok(said) | Err(said)) = outcome.clone();
+    let dismiss = cx.listener(|view: &mut Nodes, _: &(), _, cx| view.dismiss_outcome(cx));
+    let outcome = |put_away: design::PutAway| {
+        div()
+            .id("nodes-outcome")
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .px(design::space::BLOCK)
+            .min_h(design::size::CONTROL)
+            .bg(background)
+            .text_color(color)
+            .text_size(design::text::SECONDARY)
+            .child(line)
+            .child(design::icon_button(
+                "nodes-outcome-dismiss",
+                design::icon("x", ladder.icon),
+                words::DISMISS,
+                ladder,
+                theme,
+                put_away,
+            ))
+    };
+    let id = "nodes-outcome-over";
+    Some(design::goes_over_content(id, said, theme, dismiss, outcome))
 }

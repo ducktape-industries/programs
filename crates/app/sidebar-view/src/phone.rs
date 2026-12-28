@@ -19,7 +19,7 @@ use crate::menu::Target;
 use crate::model::{DeskLine, OpenItem};
 use crate::render::{Drawn, desk_gaps, desk_menus, desk_spots, head_shown};
 use crate::resources::{self, Stands, end_mark};
-use crate::rows::DeskRow;
+use crate::rows::{self, DeskRow};
 use crate::{DESK, Longer, MENU, Mode, Sidebar, words};
 pub(crate) use find::Find;
 
@@ -605,19 +605,19 @@ impl Sidebar {
             view.workspace.refusal_heard();
             cx.notify();
         });
+        let raise = rows::raise(&None, &None, cx);
+        let words = design::row_words(refused.says.clone())
+            .text_type(ladder.caption)
+            .text_color(theme.muted);
         let row = design::row("phone-refused", ladder, theme)
             .stays()
             .flex_none()
             .w_auto()
             .role(Role::Button)
-            .aria_label(format!("{}: {refused}", design::DISMISS))
+            .aria_label(format!("{}: {}", design::DISMISS, refused.says))
             .focusable()
             .on_click(clears)
-            .child(
-                design::row_words(refused)
-                    .text_type(ladder.caption)
-                    .text_color(theme.muted),
-            )
+            .child(resources::goes_once_read(&refused, words, &raise))
             .child(design::icon("x", ladder.icon_row).text_color(theme.muted));
         Some(design::pressed(row, ladder).into_any_element())
     }

@@ -213,7 +213,11 @@ fn a_folder_deleted_while_its_name_is_written_gives_the_words_back() {
     heard(&mut cx);
     assert!(cx.find(NAMING).is_none());
     let said = "That folder was deleted. You wrote: “Release notes”.";
+    cx.simulate_seconds(15);
     assert!(says(&cx, said), "{:?}", cx.texts());
+    cx.simulate_click("workspace-refused");
+    cx.run_until_parked();
+    assert!(!says(&cx, said));
 }
 
 #[test]

@@ -692,7 +692,7 @@ where
     button.busy(is_asked).enabled(is_asked || acting.is_none())
 }
 
-/// What went wrong, on the strip each look draws it on, until the reader puts it away or acts again.
+/// What went wrong, on the strip each look draws it on, until it was read or the reader acts again.
 fn noticed(
     strip: Stateful<Div>,
     notice: String,
@@ -700,26 +700,29 @@ fn noticed(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
-    let dismiss = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
+    let dismiss = cx.listener(|view: &mut Agents, _: &(), _, cx| {
         view.notice = None;
         cx.notify();
     });
-    let glyph = design::icon("x", ladder.icon);
-    let dismiss = design::icon_button(
-        "agents-notice-dismiss",
-        glyph,
-        "Dismiss",
-        ladder,
-        theme,
-        dismiss,
-    );
-    let strip = strip
-        .flex_row()
-        .items_center()
-        .gap(space::SM)
-        .child(div().flex_1().min_w_0().child(notice))
-        .child(dismiss);
-    design::stays_over_content("agents-notice-over", strip, theme)
+    let words = notice.clone();
+    let line = |put_away: design::PutAway| {
+        let glyph = design::icon("x", ladder.icon);
+        let dismiss = design::icon_button(
+            "agents-notice-dismiss",
+            glyph,
+            "Dismiss",
+            ladder,
+            theme,
+            put_away,
+        );
+        strip
+            .flex_row()
+            .items_center()
+            .gap(space::SM)
+            .child(div().flex_1().min_w_0().child(notice))
+            .child(dismiss)
+    };
+    design::goes_over_content("agents-notice-over", words, theme, dismiss, line)
 }
 
 pub(crate) const REVOKED: &str = "agents-revoked";

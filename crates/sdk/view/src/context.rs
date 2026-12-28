@@ -68,6 +68,7 @@ pub(crate) struct AppState {
     pub drawing: Rc<Drawing>,
     pub said: RefCell<crate::said::Said>,
     pub measured: crate::measured::Measured,
+    pub once_read: crate::once_read::Lines,
     #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
     pub root: Cell<Option<Root>>,
     /// The size the view is laid out in, as the host last said
@@ -207,6 +208,7 @@ impl App {
                 drawing,
                 said: RefCell::default(),
                 measured: Default::default(),
+                once_read: Default::default(),
                 #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
                 root: Cell::new(None),
                 viewport: Cell::default(),

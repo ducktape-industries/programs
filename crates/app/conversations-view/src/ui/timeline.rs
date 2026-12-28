@@ -104,9 +104,7 @@ fn drawn(
                         jump_to_latest(chat, pane, inset, cx, theme, ladder),
                         |el, jump| el.child(jump),
                     )
-                    .when_some(older(chat, theme).filter(|_| timeline), |el, older| {
-                        el.child(older)
-                    }),
+                    .when(timeline, |el| el.children(older(chat, cx, theme, ladder))),
             )
         })
         .when(selecting, |el| {
@@ -206,9 +204,14 @@ pub(super) fn away(game: Entity<hurdle_view::Hurdles>) -> Stateful<Div> {
         .child(div().w_full().flex_none().my_auto().child(game))
 }
 
-fn older(chat: &Conversation, theme: &Theme) -> Option<AnyElement> {
+fn older(
+    chat: &Conversation,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
     if !chat.older_loading() {
-        return None;
+        return older_unread(chat, cx, theme, ladder);
     }
     let label = div()
         .id("chat-load-older")
@@ -218,7 +221,36 @@ fn older(chat: &Conversation, theme: &Theme) -> Option<AnyElement> {
         .flex()
         .items_center()
         .child(design::reading("reading", words::LOADING_OLDER, theme));
-    let row = div()
+    Some(at_the_head(label))
+}
+
+/// Why the messages before these were not read, where they would come in. It stays, since the way to
+/// them ends there until they are asked for again.
+fn older_unread(
+    chat: &Conversation,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let why = heard::older_unread(chat)?;
+    let again = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.reads_older_again(cx));
+    let again = design::button("chat-older-again", words::TRY_AGAIN, ladder, theme, again);
+    let line = div()
+        .id("chat-older-failed")
+        .max_w_full()
+        .pl(design::space::SM)
+        .bg(chat.grounds(Pane::Timeline, theme).0)
+        .text_color(theme.muted)
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .child(div().min_w_0().child(why))
+        .child(again.small());
+    Some(at_the_head(line))
+}
+
+fn at_the_head(line: Stateful<Div>) -> AnyElement {
+    div()
         .absolute()
         .top_0()
         .left_0()
@@ -226,8 +258,8 @@ fn older(chat: &Conversation, theme: &Theme) -> Option<AnyElement> {
         .flex()
         .justify_center()
         .p(design::space::SM)
-        .child(label);
-    Some(row.into_any_element())
+        .child(line)
+        .into_any_element()
 }
 
 pub(super) fn grid(

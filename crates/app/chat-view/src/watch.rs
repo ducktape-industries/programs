@@ -15,10 +15,7 @@ impl Chat {
         cx.follow::<HostSession>((), |chat, props, cx| match props {
             Ok(next) => chat.session_changed(next, cx),
             Err(refusal) => {
-                chat.notice = says!(
-                    format!("Couldn’t read the session: {}", design::sentence(&refusal)),
-                    format!("세션을 읽지 못했습니다: {}", design::sentence(&refusal))
-                );
+                chat.session_unread = Some(design::sentence(&refusal));
                 cx.notify();
             }
         })

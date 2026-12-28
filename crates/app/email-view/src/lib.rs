@@ -115,6 +115,8 @@ impl View for Email {
         // this device's member of each address's sealed conversation
         Capability::Key,
         Capability::Store,
+        // what was refused goes by itself once it was read
+        Capability::Clock,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 

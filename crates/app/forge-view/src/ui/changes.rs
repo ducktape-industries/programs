@@ -44,11 +44,12 @@ fn filtered(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
 fn listed(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let ladder = *ladder;
     let Some(query) = forge.changes_query(&forge.repo_name()) else {
+        let [nobody, why] = words::nobodys_changes(forge.session_unread.is_some());
         return empty_state(
             id("forge-changes-nobody"),
             "user-round",
-            words::NO_ACCOUNT,
-            words::CREATE_AN_ACCOUNT,
+            nobody,
+            why,
             &ladder,
             theme,
         )

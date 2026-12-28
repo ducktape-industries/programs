@@ -183,8 +183,8 @@ fn a_message_that_does_not_go_is_told_with_why() {
 }
 
 #[test]
-fn a_refused_copy_says_why_over_the_messages_until_it_is_put_away() {
-    for is_a_phone in [false, true] {
+fn a_refused_copy_says_why_over_the_messages_until_it_is_read_or_put_away() {
+    for (is_a_phone, is_read) in [(false, false), (false, true), (true, false), (true, true)] {
         let (mut cx, _view, _talk) = opened_at(&general());
         cx.simulate_focus(LIST);
         cx.simulate_key_down(LIST, "shift-up");
@@ -197,10 +197,32 @@ fn a_refused_copy_says_why_over_the_messages_until_it_is_put_away() {
             super::attachments::on_a_phone(&mut cx);
         }
         assert!(cx.lies_over_content("chat-room-notice"));
-        cx.simulate_click("chat-room-notice-dismiss");
+        match is_read {
+            true => cx.simulate_seconds(15),
+            false => cx.simulate_click("chat-room-notice-dismiss"),
+        }
         cx.run_until_parked();
         let stands = cx.find("chat-room-notice").is_some();
         assert!(!stands, "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_session_that_was_not_read_says_so_until_one_is() {
+    for is_a_phone in [false, true] {
+        let (mut cx, _view, _talk) = opened_at(&general());
+        if is_a_phone {
+            super::attachments::on_a_phone(&mut cx);
+        }
+        let sessions = cx.host().stream::<HostSession>();
+        sessions.refuse("unavailable", "the key is locked");
+        cx.run_until_parked();
+        cx.simulate_seconds(15);
+        let says_so = |cx: &TestAppContext| cx.find("chat-session-unread").is_some();
+        assert!(says_so(&cx), "none is read yet: {:?}", cx.texts());
+        sessions.send(session());
+        cx.run_until_parked();
+        assert!(!says_so(&cx), "{:?}", cx.texts());
     }
 }
 

@@ -40,7 +40,8 @@ impl Conversation {
     }
 
     pub(crate) fn session_changed(&mut self, next: Session, cx: &mut Context<Self>) {
-        if !self.session_heard {
+        let was_unread = self.session_unread.take().is_some();
+        if was_unread || !self.session_heard {
             self.session_heard = true;
             cx.notify();
         }

@@ -444,9 +444,12 @@ fn a_question_refused_while_another_quickchat_is_open_says_so_there() {
     let said = words::not_asked("why is it slow?", "tech takes no questions");
     assert!(cx.has_text(&said), "{:?}", cx.texts());
     assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());
-    cx.simulate_click("quickchat-refused-dismiss");
-    cx.run_until_parked();
-    assert!(!cx.has_text(&said), "{:?}", cx.texts());
+    cx.simulate_seconds(15);
+    assert!(
+        !cx.has_text(&said),
+        "its question is still in its box: {:?}",
+        cx.texts()
+    );
 }
 
 #[test]
@@ -1069,7 +1072,13 @@ fn a_refused_rename_says_why_where_it_was_typed() {
     cx.simulate_click("quickchat-refused-dismiss");
     cx.run_until_parked();
     assert!(!says_why(&cx), "{:?}", cx.texts());
-    assert!(cx.find("quickchat-name").is_some(), "it is typed on");
+    cx.simulate_submit("quickchat-name");
+    cx.run_until_parked();
+    assert!(says_why(&cx), "{:?}", cx.texts());
+    cx.simulate_seconds(15);
+    assert!(!says_why(&cx), "{:?}", cx.texts());
+    let typed = cx.field_text("quickchat-name");
+    assert_eq!(typed.as_deref(), Some("Something else"), "it is typed on");
 }
 
 fn two_named() -> Held {
@@ -1136,7 +1145,7 @@ fn a_second_name_goes_while_the_first_quickchats_is_still_out() {
 }
 
 #[test]
-fn a_rename_refused_once_its_box_was_left_says_which_name_it_was() {
+fn a_rename_refused_once_its_box_was_left_keeps_the_name_until_it_is_put_away() {
     let held = two_named();
     let mut cx = renamed_and_left(&held);
     let why = "the person who opened quickchat 7 named it: only they rename it now";
@@ -1144,10 +1153,17 @@ fn a_rename_refused_once_its_box_was_left_says_which_name_it_was() {
         .refuse::<Submit<quickchat::Quickchat>>("wrong_state", why);
     cx.host().answer_held::<Submit<quickchat::Quickchat>>();
     cx.run_until_parked();
-    let texts = cx.texts();
     let named = words::not_renamed("Slow builds", "");
-    let says_which = |text: &String| text.starts_with(&named) && text.ends_with(why);
-    assert!(texts.iter().any(says_which), "{texts:?}");
+    let says_which = |cx: &TestAppContext| {
+        let texts = cx.texts();
+        (texts.iter()).any(|text| text.starts_with(&named) && text.ends_with(why))
+    };
+    assert!(says_which(&cx), "{:?}", cx.texts());
+    cx.simulate_seconds(15);
+    assert!(says_which(&cx), "nothing else holds it: {:?}", cx.texts());
+    cx.simulate_click("quickchat-refused-dismiss");
+    cx.run_until_parked();
+    assert!(!says_which(&cx), "{:?}", cx.texts());
 }
 
 #[test]

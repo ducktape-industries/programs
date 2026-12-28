@@ -1929,8 +1929,7 @@ fn the_plus_menu_offers_what_the_views_make_and_asks_the_slot_to_make_it() {
     cx.run_until_parked();
     let said = "New chat didn’t open: No view here makes that.";
     assert!(cx.has_text(said), "{:?}", cx.texts());
-    cx.simulate_click("workspace-refused");
-    cx.run_until_parked();
+    cx.simulate_seconds(15);
     assert!(!cx.has_text(said));
 }
 

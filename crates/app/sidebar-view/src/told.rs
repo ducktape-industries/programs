@@ -15,7 +15,8 @@ pub(crate) struct Told {
 
 impl Sidebar {
     pub(crate) fn tells(&self, cx: &App) -> [Stateful<Div>; 4] {
-        let refused = self.workspace.refused.first().cloned().map(Said::alert);
+        let refused = self.workspace.refused.first();
+        let refused = refused.map(|refused| Said::alert(refused.says.clone()));
         let tidy = self.tidy_says().map(|says| Said::polite(says.told()));
         let notes: Vec<String> = self.notes().map(|note| note.words()).collect();
         let notes = (!notes.is_empty()).then(|| Said::polite(notes.join(" ")));

@@ -109,7 +109,8 @@ in a box there, at most a third of the pane tall (`Tallest::AThirdOfThePane`). O
 Show older control above the first row, where a list that scrolls itself pages them in as its
 first row comes into view. A thread's replies are read the same way, back from the newest: a box
 that scrolls pages them in, and replies laid out whole, in such a frame or as rows of a comment
-list, carry a Show older replies control. A thread opened on one of its replies is read around that
+list, carry a Show older replies control. An older page that was refused says why at the list's head, with Try
+again. A thread opened on one of its replies is read around that
 reply, a screenful before it (`RepliesBetween`) and one after (`RepliesFrom`), and reads the newer
 ones as its reader goes down, so an old reply opens as fast in a thread of thousands. Until it is
 read to its newest it offers Latest and draws no reply that comes meanwhile, and the reader's own
@@ -533,8 +534,8 @@ unavailable.
 
 The view speaks Korean to whoever reads the app in Korean (view SDK README, "The language a view speaks"). What it
 keeps of its own making is read again when that changes: `Folded` holds the language its messages were folded in and
-`Proposals` the one its cards were read in. A refusal and a note beside the composer stay as they came, since most are
-a program's own words.
+`Proposals` the one its cards were read in. A refusal and a note beside the composer keep the words they came in, since most are
+a program's own words, and go once there was time to read them.
 
 What goes into a post is the same in every language. A quote is written `> [Quoted message](link)`, and that text
 (`words::QUOTE_MARK`) is how a reader's view knows the line for a quote; `words::QUOTED` is only what is drawn in its

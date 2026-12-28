@@ -126,6 +126,8 @@ impl View for Secrets {
         Capability::Store,
         // a delivered value copied
         Capability::Clipboard,
+        // what was refused goes by itself once it was read
+        Capability::Clock,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 

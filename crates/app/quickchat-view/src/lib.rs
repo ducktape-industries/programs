@@ -79,6 +79,10 @@ impl Rename {
         matches!(self.stands, Naming::Sent(_))
     }
 
+    fn is_refused(&self) -> bool {
+        matches!(self.stands, Naming::Refused(_))
+    }
+
     fn went_as(&self, sent: &Rc<()>) -> bool {
         matches!(&self.stands, Naming::Sent(held) if Rc::ptr_eq(held, sent))
     }
@@ -91,6 +95,8 @@ pub struct Quickchats {
     quickchat: Reread<Option<Shown>>,
     rename: Option<Rename>,
     told: Option<String>,
+    /// Whether `told` holds a name its reader typed whose box is gone, so nothing else here does.
+    holds_what_they_wrote: bool,
     draft: TextField,
     asking: BTreeMap<u64, Asking>,
     records: view::unsent::Records,
@@ -139,6 +145,8 @@ impl View for Quickchats {
         Capability::Op,
         Capability::Link,
         Capability::Store,
+        // what was refused goes by itself once it was read
+        Capability::Clock,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(620.);
 
@@ -426,6 +434,7 @@ impl Quickchats {
             }
             Asked::Refused(why) if asker_is_here && self.opened.is_some() => {
                 self.told = Some(words::not_asked(text, &why));
+                self.holds_what_they_wrote = false;
             }
             Asked::Refused(_) => {}
             Asked::InDoubt => self.look(cx),
@@ -457,9 +466,9 @@ impl Quickchats {
     }
 
     fn dismiss_refused(&mut self, cx: &mut Context<Self>) {
-        self.told = None;
-        if let Some(rename) = &mut self.rename {
-            rename.type_again();
+        match self.rename.as_mut().filter(|rename| rename.is_refused()) {
+            Some(rename) => rename.type_again(),
+            None => self.told = None,
         }
         cx.notify();
     }
@@ -524,6 +533,7 @@ impl Quickchats {
             (Some(rename), Some(said)) => rename.stands = Naming::Refused(said),
             (None, Some(said)) if self.whose == *whose && self.opened.is_some() => {
                 self.told = Some(words::not_renamed(name, &said));
+                self.holds_what_they_wrote = true;
             }
             (None, _) => return,
         }

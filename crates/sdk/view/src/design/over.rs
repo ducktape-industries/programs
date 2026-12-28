@@ -1,13 +1,20 @@
 //! What a view says over its own content: a line that a press or a refusal brings lies over the top of
 //! what comes after it and takes no room, so nothing the person is about to press moves as it comes
-//! or as it goes.
+//! or as it goes. What was refused goes by itself once there was time to read it, and at once where
+//! its reader puts it away. A line stays only where what it says still is so and is shown nowhere
+//! else here: a write nobody answered, words that were not saved on a page that is not open.
+use super::answers::reading_ms;
 use super::{Ladder, arrives, icon, icon_button, space};
 use crate::prelude::*;
 use crate::{Div, Fitted, Stateful, deferred, fitted};
+use std::rc::Rc;
+use std::time::Duration;
 
 pub const DISMISS: Words = Words::new("Dismiss", "닫기");
 const OF_THE_PANE_AT_MOST: f32 = 0.35;
 const ROOM_FOR_A_FEW_LINES: Pixels = px(120.);
+const REFUSED_STANDS_MS: u32 = 5000;
+const LONGEST_REFUSED_MS: u32 = 15000;
 
 pub(super) fn lies_over(shown: impl Styled + IntoElement, theme: &Theme) -> Div {
     let shown = shown
@@ -37,12 +44,110 @@ fn holds_presses(id: impl Into<ElementId>) -> Stateful<Div> {
     shown.block_mouse_except_scroll()
 }
 
+/// A line that stays for as long as what it says is so.
 pub fn stays_over_content(id: impl Into<ElementId>, line: impl IntoElement, theme: &Theme) -> Div {
     let shown = holds_presses(id).child(line);
     lies_over(leaves_the_pane_in_sight(shown), theme)
 }
 
+#[derive(IntoElement)]
+struct GoesOnceRead<F>
+where
+    F: Fn(&(), &mut Window, &mut App) + 'static,
+{
+    words: SharedString,
+    shown: AnyElement,
+    goes: F,
+}
+
+impl<F> RenderOnce for GoesOnceRead<F>
+where
+    F: Fn(&(), &mut Window, &mut App) + 'static,
+{
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let stands = reading_ms(&self.words).clamp(REFUSED_STANDS_MS, LONGEST_REFUSED_MS);
+        let stands = Duration::from_millis(stands.into());
+        cx.goes_once_read(self.words, stands, self.goes);
+        self.shown
+    }
+}
+
+/// `shown`, which says `words` that were refused: `goes`, the act that puts it away, runs by itself
+/// once there was time to read them. Its time is counted within the element with an id around it, and
+/// needs `Capability::Clock`. The words come up anew, for their whole time, once a frame was drawn
+/// without them: a view lets go of what was refused as the person acts again.
+pub fn goes_once_read(
+    words: impl Into<SharedString>,
+    shown: impl IntoElement,
+    goes: impl Fn(&(), &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    GoesOnceRead {
+        words: words.into(),
+        shown: shown.into_any_element(),
+        goes,
+    }
+}
+
+/// What a line's own × or Dismiss does as it is pressed.
+pub type PutAway = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+fn by_a_press_or_by_itself(
+    goes: impl Fn(&(), &mut Window, &mut App) + 'static,
+) -> (PutAway, impl Fn(&(), &mut Window, &mut App) + 'static) {
+    let goes = Rc::new(goes);
+    let pressed = goes.clone();
+    let put_away = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+        pressed(&(), window, cx);
+    };
+    let by_itself = move |read: &(), window: &mut Window, cx: &mut App| goes(read, window, cx);
+    (Box::new(put_away), by_itself)
+}
+
+/// A line that says `words` and goes by itself, as [`goes_once_read`], drawn by `line` with what its
+/// own × or Dismiss does.
+pub fn goes_over_content<E: IntoElement>(
+    id: impl Into<ElementId>,
+    words: impl Into<SharedString>,
+    theme: &Theme,
+    goes: impl Fn(&(), &mut Window, &mut App) + 'static,
+    line: impl FnOnce(PutAway) -> E,
+) -> Div {
+    let (put_away, by_itself) = by_a_press_or_by_itself(goes);
+    let line = goes_once_read(words, line(put_away), by_itself);
+    stays_over_content(id, line, theme)
+}
+
+/// `said`, which says `words`, on `line` with a × of its own. It goes by itself, as
+/// [`goes_once_read`].
+pub fn goes_line(
+    id: &'static str,
+    words: impl Into<SharedString>,
+    said: impl IntoElement,
+    line: Div,
+    ladder: &Ladder,
+    theme: &Theme,
+    goes: impl Fn(&(), &mut Window, &mut App) + 'static,
+) -> Div {
+    let (put_away, by_itself) = by_a_press_or_by_itself(goes);
+    let line = with_a_cross(id, said, line, ladder, theme, put_away);
+    let line = goes_once_read(words, line, by_itself);
+    lies_over(holds_presses(id).child(line), theme)
+}
+
+/// `said` on `line` with a × of its own, there until that is pressed or what it says is so no more.
 pub fn stays_line(
+    id: &'static str,
+    said: impl IntoElement,
+    line: Div,
+    ladder: &Ladder,
+    theme: &Theme,
+    dismiss: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Div {
+    let line = with_a_cross(id, said, line, ladder, theme, dismiss);
+    lies_over(holds_presses(id).child(line), theme)
+}
+
+fn with_a_cross(
     id: &'static str,
     said: impl IntoElement,
     line: Div,
@@ -65,13 +170,11 @@ pub fn stays_line(
         .min_w_0()
         .child(said);
     let dismiss = div().flex_none().my(-space::SM).child(dismiss);
-    let line = line
-        .flex()
+    line.flex()
         .items_center()
         .gap(space::SM)
         .child(leaves_the_pane_in_sight(said))
-        .child(dismiss);
-    lies_over(holds_presses(id).child(line), theme)
+        .child(dismiss)
 }
 
 #[cfg(test)]
@@ -85,7 +188,8 @@ mod tests {
         move |_| {
             let content = div().id("content").child("The list");
             let line = div().px(space::BLOCK).py(space::SM);
-            let refused = stays_line("refused", "Not yours", line, ladder, &theme, |_, _, _| {});
+            let said = "Not yours";
+            let refused = goes_line("refused", said, said, line, ladder, &theme, |_, _, _| {});
             div().child(refused).child(content)
         }
     }

@@ -21,18 +21,27 @@ const LINE_ROOM: Rems = rem(64.);
 const IS_SEEN_MS: u32 = 1000;
 const A_LETTER_IS_READ_MS: u32 = 60;
 const LONGEST_READ_MS: u32 = 8000;
+const LATIN_ENDS: char = '\u{250}';
 
 pub(super) const GOES: Timing = Timing {
     delay_ms: STANDS_MS,
     ..CHANGE
 };
 
+/// How long `said` takes to be seen and read. A letter outside the Latin alphabet, a Korean syllable
+/// say, is read as two of its letters are.
+pub(super) fn reading_ms(said: &str) -> u32 {
+    let letters = said.chars().map(|letter| match letter < LATIN_ENDS {
+        true => 1,
+        false => 2,
+    });
+    let letters = letters.fold(0, u32::saturating_add);
+    IS_SEEN_MS.saturating_add(letters.saturating_mul(A_LETTER_IS_READ_MS))
+}
+
 fn once_read(said: &str) -> Timing {
-    let letters = u32::try_from(said.chars().count()).unwrap_or(u32::MAX);
-    let reads = letters.saturating_mul(A_LETTER_IS_READ_MS);
-    let stands = IS_SEEN_MS.saturating_add(reads);
     Timing {
-        delay_ms: stands.clamp(STANDS_MS, LONGEST_READ_MS),
+        delay_ms: reading_ms(said).clamp(STANDS_MS, LONGEST_READ_MS),
         ..CHANGE
     }
 }
@@ -281,7 +290,7 @@ pub(super) fn done_ground(answered: Answered, theme: &Theme) -> Stateful<Div> {
 }
 
 /// `line`, whose words are `said`, for as long as it takes to read them, and none where the press was
-/// refused: what was refused is `stays_line`'s to say.
+/// refused: what was refused is `goes_line`'s to say.
 pub fn done_line(
     said: impl Into<SharedString>,
     answered: Answered,

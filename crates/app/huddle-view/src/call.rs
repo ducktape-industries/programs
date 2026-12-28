@@ -1796,6 +1796,14 @@ impl Huddle {
         self.call_note.as_ref().map(|note| note.words.clone())
     }
 
+    /// The note's words, where it goes once they were read: why you are not in the call yet stays
+    /// until you are.
+    pub(crate) fn note_to_read(&self) -> Option<String> {
+        let note = self.call_note.as_ref();
+        note.filter(|note| note.about != About::Joining)
+            .map(|note| note.words.clone())
+    }
+
     fn came_about(&mut self, what: About) {
         self.call_note.take_if(|note| note.about == what);
     }

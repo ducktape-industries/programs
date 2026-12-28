@@ -1305,6 +1305,29 @@ fn a_reader_far_up_stays_at_their_row_until_the_newest_they_pressed_for_are_read
     assert_eq!(shown.visible_end, shown.count, "at the newest message");
 }
 
+#[test]
+fn why_older_messages_were_not_read_stands_where_they_come_in_until_they_are_asked_for_again() {
+    let talk = talk_of(400, 0);
+    let (mut cx, view) = opened_at(&room(), &talk);
+    cx.run_until_parked();
+    let host = cx.host();
+    host.refuse::<Ask<::conversations::Conversations>>("unavailable", "no node answered");
+    let held = oldest(&view, Pane::Timeline);
+    cx.update(&view, |chat, _, cx| chat.load_older(cx));
+    cx.run_until_parked();
+    let why = words::unreadable_room("no node answered");
+    assert!(cx.has_text(&why), "{:?}", cx.texts());
+    assert!(cx.find("chat-room-notice").is_none(), "it is no notice");
+    cx.simulate_seconds(15);
+    assert!(cx.find("chat-older-failed").is_some(), "{:?}", cx.texts());
+    let answering = talk.clone();
+    host.handle::<Ask<::conversations::Conversations>>(move |query| Ok(answers(&answering, query)));
+    cx.simulate_click("chat-older-again");
+    cx.run_until_parked();
+    assert!(cx.find("chat-older-failed").is_none(), "{:?}", cx.texts());
+    assert!(oldest(&view, Pane::Timeline) < held);
+}
+
 /// The reader sends words the network never lists, so they stay on their way.
 fn posts(reading: &mut Reading, talk: &Talk) -> String {
     let draft = format!("draft-{}", room().place_key());

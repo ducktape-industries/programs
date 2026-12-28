@@ -1,7 +1,8 @@
-//! The open conversation, its notices (names that were not read; over the messages, what was refused
-//! and for a moment what was copied), and its composer.
+//! The open conversation, its notices (names that were not read; over the messages, for as long as
+//! they take to read, what was refused and what was copied), and its composer.
 
 use view::prelude::*;
+use view::{Div, Rems, Stateful};
 
 use super::dropped::{keeps_the_pointer, lit, takes_files};
 use super::timeline;
@@ -11,7 +12,6 @@ use crate::session::Gate;
 use crate::ui::button;
 use crate::words;
 use crate::{Conversation, Pane, Room};
-use view::Rems;
 use view::design::Ladder;
 use view::methods::{HostShow, Place};
 
@@ -86,10 +86,12 @@ fn above(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
+    let session = session_unread(chat, theme).map(IntoElement::into_any_element);
     let names = names_unread(chat, cx, theme, ladder).map(IntoElement::into_any_element);
     let notice = notice(chat, cx, theme, ladder).map(IntoElement::into_any_element);
     let copied = copied(chat, cx, theme).map(IntoElement::into_any_element);
-    names.into_iter().chain(notice).chain(copied).collect()
+    let stand = session.into_iter().chain(names);
+    stand.chain(notice).chain(copied).collect()
 }
 
 fn names_unread(
@@ -100,26 +102,29 @@ fn names_unread(
 ) -> Option<impl IntoElement> {
     let unread = crate::heard::names_unread(chat)?;
     let again = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.read_names_again(cx));
-    Some(
-        div()
-            .id("chat-names-unread")
-            .mx(design::space::MD)
-            .my(design::space::SM)
-            .p(design::space::SM)
-            .bg(theme.warning_soft)
-            .text_color(theme.warning)
-            .flex()
-            .items_center()
-            .gap(design::space::SM)
-            .child(div().flex_1().min_w_0().child(unread))
-            .child(button(
-                "chat-names-again",
-                words::TRY_AGAIN,
-                ladder,
-                theme,
-                again,
-            )),
-    )
+    let again = button("chat-names-again", words::TRY_AGAIN, ladder, theme, again);
+    Some(stands("chat-names-unread", unread, theme).child(again))
+}
+
+fn session_unread(chat: &Conversation, theme: &Theme) -> Option<Stateful<Div>> {
+    let why = chat.session_unread.as_deref()?;
+    let said = words::unreadable_session(why);
+    Some(stands("chat-session-unread", said, theme))
+}
+
+/// A line that takes its own room for as long as what it says is so.
+fn stands(id: &'static str, said: String, theme: &Theme) -> Stateful<Div> {
+    div()
+        .id(id)
+        .mx(design::space::MD)
+        .my(design::space::SM)
+        .p(design::space::SM)
+        .bg(theme.warning_soft)
+        .text_color(theme.warning)
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .child(div().flex_1().min_w_0().child(said))
 }
 
 fn notice(
@@ -128,32 +133,35 @@ fn notice(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<impl IntoElement> {
-    let said = crate::heard::refused_here(chat)?;
-    let dismiss = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+    if chat.notice.is_empty() {
+        return None;
+    }
+    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
         chat.notice.clear();
-        if let Some(room) = &mut chat.room {
-            room.older_failed = None;
-        }
         cx.notify();
     });
-    let line = div()
-        .mx(design::space::MD)
-        .my(design::space::SM)
-        .p(design::space::SM)
-        .bg(theme.danger_soft)
-        .text_color(theme.danger)
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .child(div().flex_1().min_w_0().child(said))
-        .child(button(
-            "chat-room-notice-dismiss",
-            words::DISMISS,
-            ladder,
-            theme,
-            dismiss,
-        ));
-    Some(design::stays_over_content("chat-room-notice", line, theme))
+    let said = chat.notice.clone();
+    let line = |put_away: design::PutAway| {
+        div()
+            .mx(design::space::MD)
+            .my(design::space::SM)
+            .p(design::space::SM)
+            .bg(theme.danger_soft)
+            .text_color(theme.danger)
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .child(div().flex_1().min_w_0().child(chat.notice.clone()))
+            .child(button(
+                "chat-room-notice-dismiss",
+                words::DISMISS,
+                ladder,
+                theme,
+                put_away,
+            ))
+    };
+    let over = design::goes_over_content("chat-room-notice", said, theme, dismiss, line);
+    Some(over)
 }
 
 fn copied(chat: &Conversation, cx: &App, theme: &Theme) -> Option<impl IntoElement> {

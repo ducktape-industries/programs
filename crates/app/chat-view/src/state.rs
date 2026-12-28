@@ -37,6 +37,9 @@ pub struct Chat {
     // placeholders, never "Not connected"
     #[serde(skip)]
     pub(crate) session_heard: bool,
+    /// Why who reads is not known, until the host hands a session.
+    #[serde(skip)]
+    pub(crate) session_unread: Option<String>,
     // this network's device key as the host hands it (`host.key`), once heard
     #[serde(skip)]
     pub(crate) key: Option<view::methods::KeyState>,
@@ -60,7 +63,7 @@ pub struct Chat {
     pub(crate) inbox_open: bool,
     #[serde(default)]
     pub(crate) inbox_side: Option<f32>,
-    /// the banner over the room: the last refusal, until the reader moves on
+    /// the line over the room: what was last refused, until it was read or the reader moves on
     pub(crate) notice: String,
     #[serde(skip)]
     pub(crate) seals: crate::sealing::Seals,

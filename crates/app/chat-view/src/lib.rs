@@ -84,6 +84,8 @@ impl View for Chat {
         Capability::Blob,
         Capability::Key,
         Capability::Text,
+        // what was refused goes by itself once it was read
+        Capability::Clock,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
     const WINDOW_WIDTH: Option<view::Rems> = Some(view::design::rem(1200.));

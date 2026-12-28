@@ -101,10 +101,13 @@ fn note(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> Option<Div> 
         let line = line.child(said.clone());
         return design::done_line(said, answered, line, theme);
     }
+    let words = said.clone();
     let said = heard(div().id("explorer-note-words"), note).child(said);
-    let dismiss = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.dismiss_note(cx));
+    let dismiss = cx.listener(|view: &mut Explorer, _: &(), _, cx| view.dismiss_note(cx));
     let id = "explorer-note";
-    Some(design::stays_line(id, said, line, ladder, theme, dismiss))
+    Some(design::goes_line(
+        id, words, said, line, ladder, theme, dismiss,
+    ))
 }
 
 fn heard(line: Stateful<Div>, note: &Note) -> Stateful<Div> {

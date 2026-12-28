@@ -179,11 +179,11 @@ pub(crate) enum SentFrom {
 
 /// What the sidebar holds of the hierarchy: each level it reads, the lines let go and not yet read
 /// there, each act begun and not yet answered, and what the network refused of them, kept until
-/// it is pressed away or the next act begins.
+/// it was read, it is pressed away or the next act begins.
 #[derive(Default)]
 pub(crate) struct Workspace {
     pub(crate) levels: Stamped<BTreeMap<Holder, Held>>,
-    pub(crate) refused: Vec<String>,
+    pub(crate) refused: Vec<Refused>,
     pub(crate) out: BTreeMap<u64, Task<()>>,
     begun: u64,
     moved: Stamped<Vec<Moved>>,
@@ -215,13 +215,31 @@ impl Workspace {
         }
     }
 
-    pub(crate) fn refuses(&mut self, why: String) {
-        let is_news = !self.refused.contains(&why);
-        self.refused.extend(is_news.then_some(why));
+    pub(crate) fn refuses(&mut self, refused: impl Into<Refused>) {
+        let refused = refused.into();
+        let is_news = !self.refused.contains(&refused);
+        self.refused.extend(is_news.then_some(refused));
     }
 
     pub(crate) fn refusal_heard(&mut self) {
         self.refused.drain(..self.refused.len().min(1));
+    }
+}
+
+/// What was refused, as it is said. One that holds what the person wrote, which is nowhere else by
+/// then, stays until they put it away.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Refused {
+    pub(crate) says: String,
+    pub(crate) holds_what_they_wrote: bool,
+}
+
+impl From<String> for Refused {
+    fn from(says: String) -> Self {
+        Self {
+            says,
+            holds_what_they_wrote: false,
+        }
     }
 }
 
@@ -912,7 +930,7 @@ impl Sidebar {
                 (Some(why), SentFrom::Name(writing)) => {
                     Some(view.name_refused(writing, may_go_again(&sent), why))
                 }
-                (refused, _) => refused,
+                (refused, _) => refused.map(Refused::from),
             };
             if let Some(said) = said {
                 view.workspace.refuses(said);

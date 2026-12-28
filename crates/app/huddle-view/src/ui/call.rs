@@ -42,7 +42,8 @@ pub(super) fn network(view: &Huddle, line: String, cx: &mut Context<Huddle>) -> 
         })
         .when(view.noting(), |row| {
             let close = look::close_note(design::rem(12.), cx);
-            row.child(close.size(design::POINTER.hit).m(px(-1.)))
+            let close = close.size(design::POINTER.hit).m(px(-1.));
+            row.child(look::once_read(view, close, cx))
         })
 }
 

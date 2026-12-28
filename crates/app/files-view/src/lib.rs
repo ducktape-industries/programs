@@ -69,6 +69,8 @@ impl View for Files {
         Capability::Lane,
         Capability::Sound,
         Capability::Text,
+        // what was refused goes by itself once it was read
+        Capability::Clock,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 

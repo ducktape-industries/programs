@@ -141,6 +141,12 @@ pub(super) fn names_notice(
     )
 }
 
+pub(super) fn session_unread(chat: &Chat, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
+    let words = words::unreadable_session(chat.session_unread.as_deref()?);
+    let (id, kind) = ("chat-session-unread", NoticeKind::Warning);
+    Some(notice(id, kind, None, words, None, theme, ladder).into_any_element())
+}
+
 pub(super) fn room_notice(
     chat: &Chat,
     cx: &mut Context<Chat>,
@@ -150,25 +156,25 @@ pub(super) fn room_notice(
     if chat.notice.is_empty() {
         return None;
     }
-    let dismiss = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
         chat.notice.clear();
         cx.notify();
     });
-    let dismiss = notice_action("chat-room-notice-dismiss", words::DISMISS, ladder, dismiss);
-    let line = notice(
-        "chat-room-notice",
-        NoticeKind::Danger,
-        None,
-        chat.notice.clone(),
-        Some(dismiss),
-        theme,
-        ladder,
-    );
-    Some(design::stays_over_content(
-        "chat-room-notice-over",
-        line,
-        theme,
-    ))
+    let said = chat.notice.clone();
+    let line = |put_away: design::PutAway| {
+        let dismiss = notice_action("chat-room-notice-dismiss", words::DISMISS, ladder, put_away);
+        notice(
+            "chat-room-notice",
+            NoticeKind::Danger,
+            None,
+            chat.notice.clone(),
+            Some(dismiss),
+            theme,
+            ladder,
+        )
+    };
+    let id = "chat-room-notice-over";
+    Some(design::goes_over_content(id, said, theme, dismiss, line))
 }
 
 pub(super) fn settings_started_again(
@@ -180,27 +186,27 @@ pub(super) fn settings_started_again(
     if !chat.shared.started_again() {
         return None;
     }
-    let dismiss = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
         Shared::heard_started_again(chat, cx);
     });
-    let dismiss = notice_action(
-        "chat-settings-started-again-dismiss",
-        words::DISMISS,
-        ladder,
-        dismiss,
-    );
-    let line = notice(
-        "chat-settings-started-again",
-        NoticeKind::Quiet,
-        None,
-        words::SETTINGS_STARTED_AGAIN,
-        Some(dismiss),
-        theme,
-        ladder,
-    );
-    Some(design::stays_over_content(
-        "chat-settings-started-again-over",
-        line,
-        theme,
-    ))
+    let said = words::SETTINGS_STARTED_AGAIN;
+    let line = |put_away: design::PutAway| {
+        let dismiss = notice_action(
+            "chat-settings-started-again-dismiss",
+            words::DISMISS,
+            ladder,
+            put_away,
+        );
+        notice(
+            "chat-settings-started-again",
+            NoticeKind::Quiet,
+            None,
+            said,
+            Some(dismiss),
+            theme,
+            ladder,
+        )
+    };
+    let id = "chat-settings-started-again-over";
+    Some(design::goes_over_content(id, said, theme, dismiss, line))
 }

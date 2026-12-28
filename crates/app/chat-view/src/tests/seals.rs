@@ -127,19 +127,42 @@ fn an_agents_direct_room_says_it_is_not_encrypted_before_its_seal_is_read() {
 }
 
 #[test]
-fn chat_settings_that_started_again_say_so_until_put_away_on_a_desktop_and_a_phone() {
+fn chat_settings_that_started_again_say_so_until_read_or_put_away_on_a_desktop_and_a_phone() {
     const NOTE: &str = "files-settings/started-again";
-    for (mut cx, view) in [opened(), super::phone::in_general()] {
+    let is_read = [false, true];
+    let each = is_read
+        .into_iter()
+        .flat_map(|is_read| [opened(), super::phone::in_general()].map(|opened| (is_read, opened)));
+    for (is_read, (mut cx, view)) in each {
         cx.host().keep(NOTE, &true);
         cx.update(&view, |chat, _, cx| chat.load_kept(cx));
         cx.run_until_parked();
         let said = words::SETTINGS_STARTED_AGAIN.said();
         assert!(cx.has_text(said), "{:?}", cx.texts());
         assert!(cx.lies_over_content("chat-settings-started-again"));
-        cx.simulate_click("chat-settings-started-again-dismiss");
+        match is_read {
+            true => cx.simulate_seconds(15),
+            false => cx.simulate_click("chat-settings-started-again-dismiss"),
+        }
         cx.run_until_parked();
         assert!(!cx.has_text(said), "{:?}", cx.texts());
         assert_eq!(cx.host().kept::<bool>(NOTE), None);
+    }
+}
+
+#[test]
+fn a_session_that_was_not_read_says_so_until_one_is_on_a_desktop_and_a_phone() {
+    let panes = [opened(), super::phone::phone(), super::phone::in_general()];
+    for (mut cx, _view) in panes {
+        let sessions = cx.host().stream::<HostSession>();
+        sessions.refuse("unavailable", "the key is locked");
+        cx.run_until_parked();
+        cx.simulate_seconds(15);
+        let says_so = |cx: &TestAppContext| cx.find("chat-session-unread").is_some();
+        assert!(says_so(&cx), "none is read yet: {:?}", cx.texts());
+        sessions.send(session());
+        cx.run_until_parked();
+        assert!(!says_so(&cx), "{:?}", cx.texts());
     }
 }
 

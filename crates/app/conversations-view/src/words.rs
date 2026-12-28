@@ -366,6 +366,13 @@ pub(crate) fn unreadable_thread(why: &str) -> String {
     )
 }
 
+pub(crate) fn unreadable_session(why: &str) -> String {
+    says!(
+        format!("Couldn’t read the session: {why}"),
+        format!("세션을 읽지 못했습니다: {why}")
+    )
+}
+
 pub(crate) fn unreadable_names(why: &str) -> String {
     says!(
         format!("Couldn’t read who’s who, so people show without their names: {why}"),

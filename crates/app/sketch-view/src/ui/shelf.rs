@@ -57,8 +57,8 @@ impl Sketches {
             let again = k.button("retry", "Retry", true, cx, |v, cx| v.list(cx));
             pane = pane.child(k.refused(&refused.message, again));
         }
-        if let Some((_, text)) = &self.elsewhere {
-            pane = pane.child(around().child(self.elsewhere_line(text, k, cx)));
+        if let Some(elsewhere) = &self.elsewhere {
+            pane = pane.child(around().child(self.elsewhere_line(elsewhere, k, cx)));
         }
         let boards = mine.map_or(&[][..], Paged::rows);
         if !boards.is_empty() {

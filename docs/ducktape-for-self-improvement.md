@@ -162,7 +162,7 @@ Each one is an assumption from somewhere else, why it's wrong here, and what it 
 
 **Who may act is not your program's `if`.** The ownership role decides who may write an owned row, from the policy its owner links it to. A program names which rows are owned (`Owned`) and rewrites the row an op is about; it never hard-codes an owner check of its own for one. A rule no owned row carries it does check itself, in the op. It also answers what an op needs (`access`) and who owns a key (`resource`), which only a network that fills the access role asks ([the programs guide](../crates/system/programs/README.md) §5, [roles.md](roles.md)).
 
-**A view is not a web page.** It has no fetch, no timers and no direct line to a node. It has host methods, and a state changes because an event arrived, never because time passed ([view README](../crates/sdk/view/README.md)).
+**A view is not a web page.** It has no fetch, no timers and no direct line to a node. It has host methods, and a state changes because an event arrived, never because time passed; a notice that goes once it was read is the SDK's to time, not the view's ([view README](../crates/sdk/view/README.md)).
 
 **A view reads with the types of the commit it was built at.** A program that changes a reply in place breaks every view built before the change, which is one more reason replies only grow ([view README](../crates/sdk/view/README.md), "A host built at another commit").
 
@@ -330,7 +330,7 @@ What the example uses, and where each is explained in the [view README](../crate
 - `cx.host().ask::<Submit<Tally>>(op)` and `cx.land(..)`: a write and its answer. `design::failure` words a refusal the way every screen does.
 - `design::page`: the screen's title row over its body. A phone puts its own `←` and `···` in that row, so every screen that can fill a phone has one; a screen without it stands under a plain row of the phone's own ("A phone page").
 - `design::button`, `design::refused`, `design::quiet`, `design::space`, `Theme`: the design kit. Use it and every screen reads the same on a desktop and under a finger.
-- No timers and no polling. A state changes because an event arrived.
+- No timers and no polling. A state changes because an event arrived. What a view refuses is said with `design::goes_line`, which goes by itself once it was read.
 
 [`crates/app/example-view/src/lib.rs`](../crates/app/example-view/src/lib.rs) is a larger one, using every core feature once. [sdk.md](sdk.md) lists what's already there (markdown, highlighting, tables, policies) before you draw one yourself.
 

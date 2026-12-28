@@ -73,6 +73,7 @@ pub use spotlight::{PlacedRow, spotlight_row};
 pub use view_element::{AnyView, ViewElement};
 mod measured;
 mod memo;
+mod once_read;
 mod scopes;
 mod until_read;
 pub use measured::{Fitted, fitted};

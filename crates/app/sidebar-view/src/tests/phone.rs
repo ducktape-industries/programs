@@ -636,6 +636,8 @@ fn every_places_title_leads_what_scrolls_and_what_acts_on_the_rows_stays_under_i
     turned_to(&mut cx, "desk");
     let stay = ["phone-refused", "desk-strip"];
     assert_eq!(stays_under_the_title(&cx, false), stay);
+    cx.simulate_seconds(15);
+    assert_eq!(stays_under_the_title(&cx, false), ["desk-strip"]);
 }
 
 #[test]

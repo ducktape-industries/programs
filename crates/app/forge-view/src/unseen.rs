@@ -62,10 +62,12 @@ impl Forge {
             return Some(Said::alert(problem));
         }
         let asks_to_close = self.closing.is_some() & !self.closes();
-        match asks_to_close {
-            true => Some(Said::polite(words::CLOSING_IS_FINAL)),
-            false => self.telling.act.clone(),
+        if asks_to_close {
+            return Some(Said::polite(words::CLOSING_IS_FINAL));
         }
+        let unread = self.session_unread.as_deref();
+        let unread = unread.map(|why| Said::alert(words::unreadable_session(why)));
+        self.telling.act.clone().or(unread)
     }
 
     fn problem(&self) -> Option<String> {

@@ -498,7 +498,8 @@ A create, an edit, a save of a setup, the first team and each act on an agent or
 by the view and heard to its end whatever page stands by then (`src/sends.rs`). One that got no answer
 is followed on the chain, so its form waits until a block says how it ended. The form that sent it
 holds it while it is open and says its refusal; once that form is out of sight the notice says it, with
-what was asked for. A notice stands until the reader puts it away, acts again or leaves the page. It and
+what was asked for. A notice goes by itself once there was time to read it, and at once where the reader
+puts it away, acts again or leaves the page. It and
 the line that says what is on its way lie over the page and move nothing in it. The
 press that was made says it is busy, and the ones beside it are shut meanwhile (`Sent::asks`,
 `ui::asks`); a row of the phone's sheet pressed then closes the sheet, so what is on its way is seen.

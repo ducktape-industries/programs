@@ -60,6 +60,9 @@ pub struct Conversation {
     // placeholders, never "Not connected"
     #[serde(skip)]
     pub(crate) session_heard: bool,
+    /// Why who reads is not known, until the host hands a session.
+    #[serde(skip)]
+    pub(crate) session_unread: Option<String>,
     // this network's device key as the host hands it (`host.key`), once heard
     #[serde(skip)]
     pub(crate) key: Option<view::methods::KeyState>,
@@ -99,7 +102,7 @@ pub struct Conversation {
     pub(crate) by_id: BTreeMap<String, view::Standing>,
     #[serde(skip)]
     pub(crate) web_pages: crate::web_pages::WebPages,
-    /// the banner over the room: the last refusal, until the reader moves on
+    /// the line over the room: what was last refused, until it was read or the reader moves on
     pub(crate) notice: String,
     pub(crate) layout: Layout,
     #[serde(skip)]

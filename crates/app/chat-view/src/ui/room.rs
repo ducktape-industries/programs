@@ -56,6 +56,7 @@ pub fn render(
     .when(place_in_chat_s_pane, |pane| {
         pane.child(place_header(chat, room, theme, ladder))
     })
+    .children(session_unread(chat, theme))
     .children(names_unread(chat, cx, theme, ladder))
     .children(super::widget::pinned(chat, cx, theme, ladder))
     .children(
@@ -167,26 +168,29 @@ fn names_unread(
     let refusal = chat.accounts.refused()?;
     let again = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.read_names_again(cx));
     let unread = words::unreadable_names(&design::sentence(refusal));
-    Some(
-        div()
-            .id("chat-names-unread")
-            .mx(design::space::MD)
-            .my(design::space::SM)
-            .p(design::space::SM)
-            .bg(theme.warning_soft)
-            .text_color(theme.warning)
-            .flex()
-            .items_center()
-            .gap(design::space::SM)
-            .child(div().flex_1().min_w_0().child(unread))
-            .child(button(
-                "chat-names-again",
-                design::TRY_AGAIN,
-                ladder,
-                theme,
-                again,
-            )),
-    )
+    let again = button("chat-names-again", design::TRY_AGAIN, ladder, theme, again);
+    Some(stands("chat-names-unread", unread, theme).child(again))
+}
+
+pub(super) fn session_unread(chat: &Chat, theme: &Theme) -> Option<Stateful<Div>> {
+    let why = chat.session_unread.as_deref()?;
+    let said = words::unreadable_session(why);
+    Some(stands("chat-session-unread", said, theme))
+}
+
+/// A line that takes its own room for as long as what it says is so.
+fn stands(id: &'static str, said: String, theme: &Theme) -> Stateful<Div> {
+    div()
+        .id(id)
+        .mx(design::space::MD)
+        .my(design::space::SM)
+        .p(design::space::SM)
+        .bg(theme.warning_soft)
+        .text_color(theme.warning)
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .child(div().flex_1().min_w_0().child(said))
 }
 
 pub(super) fn notice(
@@ -199,28 +203,32 @@ pub(super) fn notice(
         return None;
     }
     let said = chat.notice.clone();
-    let dismiss = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
         chat.notice.clear();
         cx.notify();
     });
-    let line = div()
-        .mx(design::space::MD)
-        .my(design::space::SM)
-        .p(design::space::SM)
-        .bg(theme.danger_soft)
-        .text_color(theme.danger)
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .child(div().flex_1().min_w_0().child(said))
-        .child(button(
-            "chat-room-notice-dismiss",
-            words::DISMISS,
-            ladder,
-            theme,
-            dismiss,
-        ));
-    Some(design::stays_over_content("chat-room-notice", line, theme))
+    let words = said.clone();
+    let line = |put_away: design::PutAway| {
+        div()
+            .mx(design::space::MD)
+            .my(design::space::SM)
+            .p(design::space::SM)
+            .bg(theme.danger_soft)
+            .text_color(theme.danger)
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .child(div().flex_1().min_w_0().child(said))
+            .child(button(
+                "chat-room-notice-dismiss",
+                words::DISMISS,
+                ladder,
+                theme,
+                put_away,
+            ))
+    };
+    let over = design::goes_over_content("chat-room-notice", words, theme, dismiss, line);
+    Some(over)
 }
 
 fn settings_started_again(
@@ -232,7 +240,7 @@ fn settings_started_again(
     if !chat.shared.started_again() {
         return None;
     }
-    let dismiss = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
         Shared::heard_started_again(chat, cx);
     });
     let line = div()
@@ -247,7 +255,9 @@ fn settings_started_again(
         .text_color(theme.muted);
     let said = words::SETTINGS_STARTED_AGAIN;
     let id = "chat-settings-started-again";
-    Some(design::stays_line(id, said, line, ladder, theme, dismiss))
+    Some(design::goes_line(
+        id, said, said, line, ladder, theme, dismiss,
+    ))
 }
 
 fn header(

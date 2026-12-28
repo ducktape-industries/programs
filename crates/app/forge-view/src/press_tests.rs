@@ -365,16 +365,21 @@ fn a_name_no_member_has_says_so_where_write_access_is_granted() {
 }
 
 #[test]
-fn a_write_that_was_refused_is_put_away_by_its_own_press() {
-    let mut cx = opened_as("default", 1).0;
-    refuse_writes(&mut cx);
-    press(&mut cx, "forge-tab-settings");
-    press(&mut cx, "forge-settings-force");
-    press(&mut cx, "forge-settings-save");
-    assert!(is_drawn(&cx, "forge-pending-1"), "{:?}", cx.texts());
-    assert!(cx.lies_over_content("forge-pending-1"));
-    press(&mut cx, "forge-pending-1-dismiss");
-    assert!(!is_drawn(&cx, "forge-pending-1"), "{:?}", cx.texts());
+fn a_write_that_was_refused_goes_once_it_was_read_or_by_its_own_press() {
+    for is_read in [false, true] {
+        let mut cx = opened_as("default", 1).0;
+        refuse_writes(&mut cx);
+        press(&mut cx, "forge-tab-settings");
+        press(&mut cx, "forge-settings-force");
+        press(&mut cx, "forge-settings-save");
+        assert!(is_drawn(&cx, "forge-pending-1"), "{:?}", cx.texts());
+        assert!(cx.lies_over_content("forge-pending-1"));
+        match is_read {
+            true => cx.simulate_seconds(15),
+            false => press(&mut cx, "forge-pending-1-dismiss"),
+        }
+        assert!(!is_drawn(&cx, "forge-pending-1"), "{:?}", cx.texts());
+    }
 }
 
 #[test]

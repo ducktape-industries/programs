@@ -157,6 +157,8 @@ fn a_connection_left_half_way_is_let_go_and_one_shape_has_nothing_to_join() {
     assert_eq!(focused(&cx), "paper");
     let (_, said) = told(&cx, "sketch-notice-told").expect("why nothing opened");
     assert_eq!(said, "Connecting needs two shapes on the board.");
+    cx.simulate_seconds(15);
+    assert_eq!(told(&cx, "sketch-notice-told"), None);
 }
 
 #[test]

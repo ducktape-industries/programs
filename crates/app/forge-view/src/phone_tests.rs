@@ -931,6 +931,8 @@ fn a_refused_setting_leaves_the_switches_on_and_the_next_flip_sends_what_shows()
     assert!(cx.lies_over_content("forge-pending-1"));
     press(&mut cx, "forge-pending-1-dismiss");
     assert_eq!(rows(&cx), 1, "Dismiss takes its row away");
+    cx.simulate_seconds(15);
+    assert_eq!(rows(&cx), 0, "the other goes once it was read");
 }
 
 #[test]
@@ -1027,8 +1029,20 @@ fn a_reader_without_an_account_is_told_the_judgment_needs_one() {
     press(&mut cx, "forge-repo-project");
     press(&mut cx, "forge-tab-changes");
     press(&mut cx, "forge-filter-judgment");
+    let asks_for_one =
+        |cx: &TestAppContext| cx.has_text("Create an account to see the changes that involve you.");
     assert!(cx.find("forge-changes-no-account").is_some());
-    assert!(cx.has_text("Create an account to see the changes that involve you."));
+    assert!(asks_for_one(&cx), "{:?}", cx.texts());
+    let sessions = cx.host().stream::<HostSession>();
+    sessions.refuse("unavailable", "the key is locked");
+    cx.run_until_parked();
+    cx.simulate_seconds(15);
+    assert!(
+        cx.find("forge-session-unread").is_some(),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(!asks_for_one(&cx), "{:?}", cx.texts());
 }
 
 #[test]

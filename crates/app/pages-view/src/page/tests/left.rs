@@ -328,6 +328,7 @@ fn an_edit_refused_after_another_page_opened_says_so_there_and_its_words_stand_i
     refuses(&cx, "only its maker edits this page");
     cx.host().answer_held::<Send>();
     cx.run_until_parked();
+    cx.simulate_seconds(15);
     let note = shown(&mut cx, &pages).0.expect("the refusal is said");
     assert!(note.contains("Plans for May"), "{note}");
     assert!(note.contains("only its maker edits this page"), "{note}");

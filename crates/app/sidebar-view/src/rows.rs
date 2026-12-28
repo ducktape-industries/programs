@@ -239,7 +239,11 @@ pub(crate) fn shows_its_menu(
     })
 }
 
-fn raise(spot: &Option<Spot>, target: &Option<Target>, cx: &mut Context<Sidebar>) -> Raise {
+pub(crate) fn raise(
+    spot: &Option<Spot>,
+    target: &Option<Target>,
+    cx: &mut Context<Sidebar>,
+) -> Raise {
     let (spot, target) = (spot.clone(), target.clone());
     Rc::new(cx.listener(
         move |view, raised: &Raised, window, cx| match (raised, &spot) {
@@ -252,6 +256,10 @@ fn raise(spot: &Option<Spot>, target: &Option<Target>, cx: &mut Context<Sidebar>
                     let at = (!view.phone.held).then_some(*point);
                     view.open_menu(target.clone(), at, window, cx);
                 }
+            }
+            (Raised::Read, _) => {
+                view.workspace.refusal_heard();
+                cx.notify();
             }
             (Raised::Hovered | Raised::Folded, _) => {}
         },

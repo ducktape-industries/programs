@@ -199,6 +199,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) note: Option<String>,
     #[serde(skip)]
+    pub(crate) says_unsaved: Option<unsent::Key>,
+    #[serde(skip)]
     pub(crate) aloud: aloud::Aloud,
     #[serde(skip)]
     pub(crate) labels: view::labels::Labels,
@@ -265,6 +267,7 @@ impl Default for Pages {
             card: Default::default(),
             routed: None,
             note: None,
+            says_unsaved: None,
             aloud: Default::default(),
             labels: view::labels::Labels::default(),
             embeds: BTreeMap::new(),
@@ -300,6 +303,8 @@ impl View for Pages {
         Capability::Blob,
         Capability::Text,
         Capability::Live,
+        // what was refused goes by itself once it was read
+        Capability::Clock,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(360.);
 

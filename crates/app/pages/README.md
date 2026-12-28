@@ -599,7 +599,8 @@ The view holds what is typed by account and page (`crates/app/pages-view/src/uns
 left. One edit is out at a time and what was typed after it goes next. Refused, the words stay in
 the page. Where the page has moved since the edit was made, it is made again of the page as it now
 is and sent by itself; where it has not, the reason is shown beside the words until the next save,
-and a reader who has left is told on whatever is open. A page that is only read sends nothing.
+and a reader who has left is told on whatever is open, for as long as those words are not saved and their
+page is not open (`Pages::left_unsaved`). A page that is only read sends nothing.
 
 What stands is held as what happened (`Saving`), and said as it is drawn, so it follows its reader's language: a reason
 the view found itself is a `Loss`, and only a refusal of the program's is held as its words. A record on the device

@@ -532,6 +532,9 @@ impl<V: View> Driver<V> {
             });
         }
         self.tell_widgets(&parts, &lists, draws);
+        if self.app.keeps_time(self.pane != Pane::Rests) {
+            self.settle();
+        }
         self.busy |=
             (draws && inner.dirty.get()) || executor::ready(&self.app.inner.tasks.borrow());
         self.busy |= self.app.tells_of_every_answer();

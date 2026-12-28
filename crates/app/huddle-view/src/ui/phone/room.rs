@@ -338,7 +338,8 @@ fn network(view: &Huddle, line: String, cx: &mut Context<Huddle>, ladder: &Ladde
             row.child(design::spinner_toned("waiting", line, white()))
         })
         .when(view.noting(), |row| {
-            row.child(look::close_note(LINE_GLYPH, cx).size(ladder.hit))
+            let close = look::close_note(LINE_GLYPH, cx).size(ladder.hit);
+            row.child(look::once_read(view, close, cx))
         });
     div()
         .map(|line| match ladder.narrow {

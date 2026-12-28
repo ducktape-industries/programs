@@ -553,11 +553,12 @@ fn changes_listed(
 ) -> AnyElement {
     let repo = forge.repo_name();
     let Some(query) = forge.changes_query(&repo) else {
+        let [nobody, why] = words::nobodys_changes(forge.session_unread.is_some());
         return design::empty_state(
             id("forge-changes-no-account"),
             "user-round",
-            words::NO_ACCOUNT,
-            words::CREATE_AN_ACCOUNT,
+            nobody,
+            why,
             ladder,
             theme,
         )

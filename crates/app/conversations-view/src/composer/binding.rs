@@ -599,7 +599,8 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
 
     let notice = (!draft.note.is_empty()).then(|| {
         let dismiss = press(true, "note-dismiss".into(), &editor_id, &handle, cx);
-        refusal(key, &draft.note, dismiss, cx.global::<Theme>())
+        let shown = refusal(key, &draft.note, dismiss, cx.global::<Theme>());
+        design::goes_once_read(draft.note.clone(), shown, note_goes(&handle, cx))
     });
     let theme = *cx.global::<Theme>();
     let column = field_box(draft, key, label, theme.faint, &theme)
@@ -616,6 +617,18 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         false => column,
     };
     under_what_was_refused(key, notice).child(column)
+}
+
+/// The note over the field gone by itself: the keys stay where they are.
+pub(crate) fn note_goes<V: 'static>(
+    handle: &Handle<V>,
+    cx: &Context<V>,
+) -> impl Fn(&(), &mut Window, &mut App) + 'static + use<V> {
+    let handle = handle.clone();
+    cx.listener(move |view: &mut V, _: &(), window, cx| {
+        handle(view, Event::Action("note-dismiss".into()), window, cx);
+        cx.notify();
+    })
 }
 
 pub(crate) fn under_what_was_refused(

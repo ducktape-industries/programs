@@ -41,6 +41,7 @@ pub fn render(
                     cx,
                 )),
         )
+        .children(super::room::session_unread(chat, theme))
         .children(super::room::notice(chat, cx, theme, ladder))
         .children(link_copied(chat, cx, theme))
         .child(match chat.search.query.is_empty() {

@@ -649,7 +649,12 @@ pub(crate) fn pending_lines(
                     words::SUBMITTING,
                     theme,
                 )),
-                Progress::Refused(why) => strip(why, Tone::Danger).child(dismissed(Tone::Danger)),
+                Progress::Refused(why) => {
+                    let goes = cx.listener(move |forge, _: &(), _, cx| forge.dismiss(at, cx));
+                    let dismissed = dismissed(Tone::Danger);
+                    let dismissed = design::goes_once_read(why.clone(), dismissed, goes);
+                    strip(why, Tone::Danger).child(dismissed)
+                }
                 Progress::Unanswered => {
                     strip(words::UNANSWERED, Tone::Quiet).child(dismissed(Tone::Quiet))
                 }
@@ -665,8 +670,9 @@ pub(crate) fn sending(forge: &Forge) -> bool {
     forge.change_scope().is_some_and(|scope| forge.busy(&scope))
 }
 
-/// What every screen says over its body: the last refusal of a read the
-/// view made on its own (the session, a followed link).
+/// What every screen says over its body: that the session is unread, for as
+/// long as it is, and the last refusal of what the view did on its own (a
+/// followed link).
 pub(crate) fn notices(
     forge: &Forge,
     cx: &mut Context<Forge>,
@@ -677,11 +683,11 @@ pub(crate) fn notices(
         .py(design::space::MD)
         .px(design::space::BLOCK)
         .text_type(ladder.secondary);
+    let unread = crate::ui::session_unread(forge, theme);
+    let unread = unread.map(|line| line.text_type(ladder.secondary).into_any_element());
     let refusal = crate::ui::notice(forge, line, cx, theme, ladder);
-    refusal
-        .into_iter()
-        .map(IntoElement::into_any_element)
-        .collect()
+    let refusal = refusal.map(IntoElement::into_any_element);
+    unread.into_iter().chain(refusal).collect()
 }
 
 // ------------------------------------------------------------------ controls

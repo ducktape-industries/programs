@@ -245,6 +245,12 @@ pub(crate) fn refused_here(chat: &Conversation) -> Option<String> {
     if !chat.notice.is_empty() {
         return Some(chat.notice.clone());
     }
+    let session = chat.session_unread.as_deref();
+    let session = session.map(words::unreadable_session);
+    session.or_else(|| older_unread(chat))
+}
+
+pub(crate) fn older_unread(chat: &Conversation) -> Option<String> {
     let room = chat.room.as_ref()?;
     room.older_failed.as_deref().map(words::unreadable_room)
 }

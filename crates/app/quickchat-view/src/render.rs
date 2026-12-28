@@ -473,18 +473,28 @@ impl Quickchats {
             Some(Naming::Refused(why)) => Some(why),
             Some(Naming::Typed | Naming::Sent(_)) | None => None,
         };
+        let stays = name_refused.is_none() && self.holds_what_they_wrote;
         let why = name_refused.or(self.told.as_ref())?.clone();
+        let words = why.clone();
         let why = design::alerted(div().id("quickchat-refused-words")).child(why);
         let line = div()
             .px(design::space::BLOCK)
             .py(design::space::XS)
             .text_size(design::text::SECONDARY)
             .text_color(theme.danger);
-        let dismiss = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| {
+        let id = "quickchat-refused";
+        if stays {
+            let dismiss = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| {
+                view.dismiss_refused(cx);
+            });
+            return Some(design::stays_line(id, why, line, ladder, theme, dismiss));
+        }
+        let dismiss = cx.listener(|view: &mut Quickchats, _: &(), _, cx| {
             view.dismiss_refused(cx);
         });
-        let id = "quickchat-refused";
-        Some(design::stays_line(id, why, line, ladder, theme, dismiss))
+        Some(design::goes_line(
+            id, words, why, line, ladder, theme, dismiss,
+        ))
     }
 
     pub(crate) fn talk(&self) -> Option<view::Embed> {

@@ -11,7 +11,7 @@ use crate::carried::Holding;
 use crate::groups;
 use crate::model::{Rows, Writes};
 use crate::resources::{self, Picked};
-use crate::workspace::{self, Holder, Landing, SentFrom};
+use crate::workspace::{self, Holder, Landing, Refused, SentFrom};
 use crate::{DESK, LIST, MENU, Mode, NAMING, Sidebar, Spot, words};
 
 #[derive(Default)]
@@ -592,7 +592,7 @@ impl Sidebar {
                 "That folder isn’t there any more.",
                 "그 폴더는 이제 없습니다."
             );
-            self.workspace.refuses(why.into());
+            self.workspace.refuses(why.to_owned());
             self.focus_list(LIST, window);
             return;
         }
@@ -658,14 +658,14 @@ impl Sidebar {
         writing: Writing,
         may_go_again: bool,
         why: String,
-    ) -> String {
+    ) -> Refused {
         let is_free = matches!(self.over, Over::Nothing);
         let goes_back = may_go_again & is_free & self.shows_where_it_is_named(&writing.naming);
         match (goes_back, writing.words_lost()) {
-            (_, None) => why,
+            (_, None) => why.into(),
             (true, Some(_)) => {
                 self.over = Over::Naming(writing);
-                why
+                why.into()
             }
             (false, Some(words)) => with_the_words(&why, &words),
         }
@@ -753,7 +753,7 @@ impl Sidebar {
     fn say_the_words(&mut self, why: &str, writing: &Writing) {
         let said = match writing.words_lost() {
             Some(words) => with_the_words(why, &words),
-            None => why.to_owned(),
+            None => why.to_owned().into(),
         };
         self.workspace.refuses(said);
     }
@@ -787,9 +787,12 @@ fn level_of(parent: Option<u64>) -> Holder {
     parent.map_or(Holder::Top, Holder::Folder)
 }
 
-fn with_the_words(why: &str, words: &str) -> String {
-    says!(
-        format!("{why} You wrote: “{words}”."),
-        format!("{why} 쓰신 내용: “{words}”")
-    )
+fn with_the_words(why: &str, words: &str) -> Refused {
+    Refused {
+        says: says!(
+            format!("{why} You wrote: “{words}”."),
+            format!("{why} 쓰신 내용: “{words}”")
+        ),
+        holds_what_they_wrote: true,
+    }
 }

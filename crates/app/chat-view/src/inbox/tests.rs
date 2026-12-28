@@ -307,8 +307,8 @@ fn a_save_refused_after_the_reader_changed_says_nothing_to_the_next_one() {
 }
 
 #[test]
-fn a_refused_unsave_says_why_over_the_list_until_it_is_put_away() {
-    for touch in [false, true] {
+fn a_refused_unsave_says_why_over_the_list_until_it_is_read_or_put_away() {
+    for (touch, is_read) in [(false, false), (false, true), (true, false), (true, true)] {
         let (mut cx, _view) = desk_with(two_saved());
         cx.simulate_touch(touch);
         cx.host()
@@ -316,7 +316,10 @@ fn a_refused_unsave_says_why_over_the_list_until_it_is_put_away() {
         cx.simulate_click("desk-saved-general-5-unsave");
         cx.run_until_parked();
         assert!(cx.lies_over_content("desk-saved-refused"));
-        cx.simulate_click("desk-saved-refused-dismiss");
+        match is_read {
+            true => cx.simulate_seconds(15),
+            false => cx.simulate_click("desk-saved-refused-dismiss"),
+        }
         cx.run_until_parked();
         let is_said = cx.find("desk-saved-refused").is_some();
         assert!(!is_said, "{:?}", cx.texts());

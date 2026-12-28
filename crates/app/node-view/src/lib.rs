@@ -110,6 +110,8 @@ impl View for Nodes {
         Capability::Program,
         Capability::Op,
         Capability::Host,
+        // what was refused goes by itself once it was read
+        Capability::Clock,
         Capability::Blob,
         Capability::Link,
         Capability::Clipboard,

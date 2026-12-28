@@ -322,6 +322,20 @@ pub(crate) const SEARCH_MEMBERS: &str = "Search members";
 pub(crate) const SEARCH_TITLES: &str = "Search titles";
 pub(crate) const NO_ACCOUNT: &str = "No account";
 pub(crate) const CREATE_AN_ACCOUNT: &str = "Create an account to see the changes that involve you.";
+const WHO_READS_UNKNOWN: &str = "Your account isn’t known yet";
+const SHOWN_ONCE_KNOWN: &str = "The changes that involve you show here once it is.";
+
+pub(crate) fn unreadable_session(why: &str) -> String {
+    format!("Couldn’t read the session: {why}")
+}
+
+/// Why nobody's own changes are listed.
+pub(crate) fn nobodys_changes(is_session_unread: bool) -> [&'static str; 2] {
+    match is_session_unread {
+        true => [WHO_READS_UNKNOWN, SHOWN_ONCE_KNOWN],
+        false => [NO_ACCOUNT, CREATE_AN_ACCOUNT],
+    }
+}
 pub(crate) const NOTHING_WAITS: &str = "Nothing waits on you";
 pub(crate) const NOTHING_ASKED: &str = "No change asks for your review.";
 pub(crate) const NO_CHANGES_HERE: &str = "No changes here";

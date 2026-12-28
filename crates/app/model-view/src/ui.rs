@@ -994,9 +994,9 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
             .px(space::BLOCK)
             .py(space::SM)
             .text_color(theme.danger);
-        let dismiss =
-            cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.dismiss_problem(cx));
-        design::stays_line("accounts-problem", problem, line, ladder, &theme, dismiss)
+        let dismiss = cx.listener(|view: &mut Models, _: &(), _, cx| view.dismiss_problem(cx));
+        let (id, words) = ("accounts-problem", problem.clone());
+        design::goes_line(id, words, problem, line, ladder, &theme, dismiss)
     });
     let about = caption(ABOUT, &theme, ladder);
     let list = list(view, cx, &theme, ladder);

@@ -33,7 +33,14 @@ pub(crate) fn row(chat: &Chat, info: &ChannelInfo, name: String) -> String {
 
 pub(crate) fn told(chat: &Chat, place: &str, cx: &App) -> [Stateful<Div>; 6] {
     let telling = &chat.telling;
-    let refused = (!chat.notice.is_empty()).then(|| Said::alert(chat.notice.clone()));
+    let refused = match chat.notice.is_empty() {
+        true => chat
+            .session_unread
+            .as_deref()
+            .map(words::unreadable_session),
+        false => Some(chat.notice.clone()),
+    };
+    let refused = refused.map(Said::alert);
     let names = (chat.accounts.refused())
         .map(|why| Said::polite(words::unreadable_names(&design::sentence(why))));
     let again = (chat.shared.started_again()).then(|| Said::polite(words::SETTINGS_STARTED_AGAIN));

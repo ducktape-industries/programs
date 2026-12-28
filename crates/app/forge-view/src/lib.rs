@@ -83,18 +83,21 @@ impl View for Forge {
         Capability::Code,
         Capability::Store,
         Capability::Text,
+        // what was refused goes by itself once it was read
+        Capability::Clock,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(640.);
 
     /// Every stream this view follows, on a first mount and after a
-    /// snapshot. A refused item says so in the notice.
+    /// snapshot. A refused item says so in the notice, a refused session
+    /// for as long as none is read.
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.touch = window.touch();
         self.fences = fence_view::Fences::new(cx);
         cx.follow::<HostSession>((), |forge, item, cx| match item {
             Ok(session) => forge.session_changed(session, cx),
             Err(refusal) => {
-                forge.notice = format!("Couldn’t read the session: {}", design::sentence(&refusal));
+                forge.session_unread = Some(design::sentence(&refusal));
                 cx.notify();
             }
         })

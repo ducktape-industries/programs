@@ -216,6 +216,8 @@ impl View for Sketches {
         Capability::Link,
         Capability::Clipboard,
         Capability::Store,
+        // what was refused goes by itself once it was read
+        Capability::Clock,
     ];
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostRoute>((), |v, route, cx| match route {

@@ -152,7 +152,14 @@ pub(super) fn above(
     let names = names_notice(chat, cx, theme, ladder);
     let refused = room_notice(chat, cx, theme, ladder);
     let copied = copied(chat, cx, theme, ladder);
-    names.into_iter().chain(refused).chain(copied).collect()
+    let stand = session_unread(chat, theme, ladder).into_iter().chain(names);
+    stand.chain(refused).chain(copied).collect()
+}
+
+fn session_unread(chat: &Conversation, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
+    let words = words::unreadable_session(chat.session_unread.as_deref()?);
+    let (id, kind) = ("chat-session-unread", NoticeKind::Warning);
+    Some(notice(id, kind, None, words, None, theme, ladder).into_any_element())
 }
 
 fn names_notice(
@@ -187,21 +194,24 @@ fn room_notice(
     if chat.notice.is_empty() {
         return None;
     }
-    let dismiss = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
         chat.notice.clear();
         cx.notify();
     });
-    let dismiss = notice_action("chat-room-notice-dismiss", words::DISMISS, ladder, dismiss);
-    let line = notice(
-        "chat-room-notice",
-        NoticeKind::Danger,
-        None,
-        chat.notice.clone(),
-        Some(dismiss),
-        theme,
-        ladder,
-    );
-    let over = design::stays_over_content("chat-room-notice-over", line, theme);
+    let said = chat.notice.clone();
+    let line = |put_away: design::PutAway| {
+        let dismiss = notice_action("chat-room-notice-dismiss", words::DISMISS, ladder, put_away);
+        notice(
+            "chat-room-notice",
+            NoticeKind::Danger,
+            None,
+            chat.notice.clone(),
+            Some(dismiss),
+            theme,
+            ladder,
+        )
+    };
+    let over = design::goes_over_content("chat-room-notice-over", said, theme, dismiss, line);
     Some(over.into_any_element())
 }
 
