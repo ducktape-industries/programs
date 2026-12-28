@@ -118,6 +118,9 @@ pub(crate) fn open_dm(
             "a dm needs two accounts: name a different account as the counterpart",
         ));
     }
+    if crate::is_foreign(counterpart) {
+        return open_foreign_dm(ctx, sender, counterpart, name);
+    }
     let id = dm_channel_id(me, counterpart);
     let both = [me, counterpart].map(Principal::Account);
     if CHANNELS.has(ctx, &id) {

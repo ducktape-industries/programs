@@ -38,6 +38,39 @@ fn an_authors_card_offers_send_message_only_while_chat_runs() {
 }
 
 #[test]
+fn send_message_waits_for_who_the_author_is_and_opens_the_room_shared_with_their_network() {
+    const AFAR: u64 = identity::FOREIGN | 9;
+    for touch in [false, true] {
+        let talk = Talk::new();
+        *talk.rows.borrow_mut() = vec![row(1, AFAR, "hello")];
+        let (mut cx, _view, _) = open_on(talk, |cx| {
+            cx.simulate_touch(touch);
+            cx.host().never::<Ask<Identity>>();
+        });
+        cx.simulate_click("chat-message-m1-avatar");
+        cx.run_until_parked();
+        assert!(cx.has_text("Open profile"), "{touch}: {:?}", cx.texts());
+        assert!(!cx.has_text("Send message"), "{touch}: {:?}", cx.texts());
+        let there = identity::Control::Foreign {
+            link: 1,
+            account: 17,
+        };
+        let chief = identity::Account {
+            control: there,
+            ..person(AFAR, "chief")
+        };
+        roster(&mut cx, vec![chief, person(7, "eddy")]);
+        cx.host().answer_held::<Ask<Identity>>();
+        cx.run_until_parked();
+        cx.simulate_click(crate::ui::menu::card::SEND_MESSAGE);
+        let room = ::chat::foreign_dm_channel_id(7, 17, 1);
+        let link = ducklink::mint(&session().chain_id, ::chat::PROGRAM, &[&room]);
+        let opened = cx.host().visited(view::methods::LinkPlace::Here);
+        assert_eq!(opened, [link.expect("the session names a chain")]);
+    }
+}
+
+#[test]
 fn a_linked_networks_account_wears_what_its_network_says_it_is() {
     const AFAR: u64 = 9;
     let agent = identity::Being::Agent {

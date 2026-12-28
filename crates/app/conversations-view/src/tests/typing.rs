@@ -15,7 +15,11 @@ struct Reading {
 
 impl Reading {
     fn of(account: u64, relay: &Relay) -> Reading {
-        let (mut cx, view, talk) = open_on(Talk::new(), |cx| {
+        Reading::in_talk(Talk::new(), account, relay)
+    }
+
+    fn in_talk(talk: Talk, account: u64, relay: &Relay) -> Reading {
+        let (mut cx, view, talk) = open_on(talk, |cx| {
             roster(cx, vec![person(1, "ada"), person(2, "bo")]);
             relay.link(cx);
         });
@@ -95,4 +99,21 @@ fn a_granted_room_opened_again_asks_the_chain_for_nothing() {
     go(&mut ada.cx, &ada.view, &elsewhere());
     go(&mut ada.cx, &ada.view, &at());
     assert_eq!(ada.asked_for_grants(), 0);
+}
+
+#[test]
+fn a_room_that_is_not_there_yet_is_asked_no_typing_until_it_opens() {
+    let relay = Relay::new();
+    relay.hold(&typing_room(&at().resource));
+    let talk = Talk::new();
+    *talk.access.borrow_mut() = None;
+    let mut ada = Reading::in_talk(talk, 1, &relay);
+    let editor = format!("draft-{}/editor", place());
+    ada.cx.simulate_input(&editor, "hello");
+    ada.cx.run_until_parked();
+    assert_eq!(ada.asked_for_grants(), 0);
+    *ada.talk.access.borrow_mut() = Some(Access::OPEN);
+    moved(&mut ada.cx);
+    ada.cx.run_until_parked();
+    assert!(ada.asked_for_grants() > 0);
 }

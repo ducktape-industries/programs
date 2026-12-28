@@ -236,8 +236,7 @@ mod tests {
         let room = chat::foreign_dm_channel_id(1, 18, 1);
         assert_eq!(direct_peer_of(&names, 1, &room), Some(chief.clone()));
         assert_eq!(direct_peer_of(&names, 2, &room), None);
-        assert_eq!(chat::direct_channel_id(1, number, names.afar(number)), room);
-        assert_eq!(chat::direct_channel_id(1, 7, names.afar(7)), "dm-1-7");
+        assert_eq!(chat::direct_room(1, names.face(&chief).unwrap()), room);
         let unheard = chat::foreign_dm_channel_id(1, 7, 2);
         assert_eq!(direct_peer_of(&names, 1, &unheard), None);
         assert!(direct_of_mine(1, &unheard));

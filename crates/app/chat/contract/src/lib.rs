@@ -20,7 +20,7 @@ pub use discussed::{
     ROOM, address_of_place, address_of_root_key, place, resource, resource as room, room_of,
 };
 pub use heard::{HEARD, heard_from, heard_id};
-pub use identity_contract::{Category, FOREIGN, Kind, Profile, Standing};
+pub use identity_contract::{Category, FOREIGN, Face, Kind, Profile, Standing};
 pub use mls_groups::{Group, Leaf, credential};
 use serde::{Deserialize, Serialize};
 pub use state::{CHANNELS, ChannelId};
@@ -60,7 +60,7 @@ pub enum Op {
         name: String,
         post_policy: PostPolicy,
     } = 0,
-    #[tool_op(ends = at_once, description = "Open the members-only room between you, the account that sends this, and counterpart, id `dm-<lower>-<higher>`: a room between two others is theirs to open, and opening one starts nothing over (harness's NewThread gives someone a fresh conversation with an agent). Only the two of you see it in the app, but its text is public on chain like every message's: a secret never goes in a plain post. Only a sealed room hides one, from whoever runs the network too, and only people's own devices seal (conversations' SealGroup; its guide, A sealed room's protocol, has every step): the app and the command ducktape-sealed do it by themselves for a direct room between two people, once each of the two has run one of them, and the people of a members-only room seal it at their word (Seal this channel, in its details in the app; ducktape-sealed encrypt). An agent holds no such keys, so no room with one in it is sealed. Returns the room's id and the two who sit in it, each by name; opening it again changes nothing. Refused when counterpart blocks you (identity's Block), and while either of the two blocks the other, the blocked one writes nothing there.", returns = OpenedRoom, example = examples::dm)]
+    #[tool_op(ends = at_once, description = "Open the members-only room between you, the account that sends this, and counterpart, id `dm-<lower>-<higher>`: a room between two others is theirs to open, and opening one starts nothing over (harness's NewThread gives someone a fresh conversation with an agent). Only the two of you see it in the app, but its text is public on chain like every message's: a secret never goes in a plain post. Only a sealed room hides one, from whoever runs the network too, and only people's own devices seal (conversations' SealGroup; its guide, A sealed room's protocol, has every step): the app and the command ducktape-sealed do it by themselves for a direct room between two people, once each of the two has run one of them, and the people of a members-only room seal it at their word (Seal this channel, in its details in the app; ducktape-sealed encrypt). An agent holds no such keys, so no room with one in it is sealed. With a user of another network (counterpart: the account identity issued them here) it opens the room CreateForeignDm does, which reaches them there. Returns the room's id and the two who sit in it, each by name; opening it again changes nothing. Refused when counterpart blocks you (identity's Block), and while either of the two blocks the other, the blocked one writes nothing there.", returns = OpenedRoom, example = examples::dm)]
     CreateDmChannel {
         counterpart: AccountNumber,
         name: String,
@@ -613,14 +613,10 @@ pub fn foreign_dm_channel_id(
     format!("dm-{account}-{theirs}@{link}")
 }
 
-pub fn direct_channel_id(
-    mine: AccountNumber,
-    peer: AccountNumber,
-    afar: Option<(LinkId, AccountNumber)>,
-) -> String {
-    match afar {
-        Some((link, theirs)) => foreign_dm_channel_id(mine, theirs, link),
-        None => dm_channel_id(mine, peer),
+pub fn direct_room(mine: AccountNumber, peer: &Face) -> String {
+    match peer.kind {
+        Kind::Foreign { link, account } => foreign_dm_channel_id(mine, account, link),
+        Kind::User | Kind::Program { .. } | Kind::System(_) => dm_channel_id(mine, peer.number),
     }
 }
 

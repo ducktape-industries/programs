@@ -923,6 +923,27 @@ fn a_direct_room_with_a_user_of_another_network_carries_each_side_to_the_other()
 }
 
 #[test]
+fn either_op_that_opens_a_direct_room_opens_the_one_shared_with_the_other_network() {
+    let by_either = Op::CreateDmChannel {
+        counterpart: CHIEF,
+        name: "chief".into(),
+    };
+    for first in [by_either.clone(), foreign_dm(CHIEF)] {
+        let chain = chain();
+        for op in [first, by_either.clone()] {
+            let opened = chain.submit(signed(ADA), crate::PROGRAM, &op).unwrap();
+            let opened: crate::OpenedRoom = abi::decode(&opened).unwrap();
+            assert_eq!(opened.channel_id, crate::foreign_dm_channel_id(1, 18, LINK));
+        }
+        let here = Query::Channel {
+            channel_id: crate::dm_channel_id(1, CHIEF),
+        };
+        let here = chain.query(crate::PROGRAM, &here).unwrap();
+        assert!(matches!(here, Reply::Channel(None)), "no room of its own");
+    }
+}
+
+#[test]
 fn a_direct_room_with_a_person_there_takes_nothing_in_the_clear_from_either_side() {
     let chain = chain();
     let open = foreign_dm(DEV);

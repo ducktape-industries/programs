@@ -14,7 +14,7 @@ use mls_view::{Device as _, Store as _, ready};
 
 use crate::hand::ByHand;
 use crate::net::Net;
-use crate::person::{Person, kind_of};
+use crate::person::{Person, face_of};
 use crate::stop::Stop;
 
 const PAGE: u64 = 200;
@@ -61,14 +61,13 @@ impl<N: Net> Person<N> {
         let Ok(other) = named.parse::<u64>() else {
             return Ok(named.to_owned());
         };
-        let afar = match kind_of(&self.hand.net, other).await?.ok_or(Stop::Newer)? {
-            Kind::Foreign { link, account } => Some((link, account)),
-            Kind::Program { .. } | Kind::System(_) => {
-                return Err(Stop::NotEncrypted(named.to_owned()));
+        let face = face_of(&self.hand.net, other).await?.ok_or(Stop::Newer)?;
+        match face.kind {
+            Kind::Program { .. } | Kind::System(_) => Err(Stop::NotEncrypted(named.to_owned())),
+            Kind::Foreign { .. } | Kind::User => {
+                Ok(chat_contract::direct_room(self.account, &face))
             }
-            Kind::User => None,
-        };
-        Ok(chat_contract::direct_channel_id(self.account, other, afar))
+        }
     }
 
     /// Opens the direct room with `named`'s account where the two have none yet.

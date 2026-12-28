@@ -2,7 +2,7 @@
 //! account's devices, which each program keeps one device in for each key.
 use error::Error;
 use files_sealed::Reader;
-use identity_contract::{Kind, ask};
+use identity_contract::{Face, Kind, ask};
 use mls_view::{Device as _, Held, Program, enrolled};
 
 use crate::hand::{ByHand, Hand, asked};
@@ -30,7 +30,7 @@ impl<N: Net> Person<N> {
     ) -> Result<Self, Stop> {
         let account = asked(&net, ask::OfKey { key: key.clone() }).await?;
         let account = account.ok_or(Stop::OnNoAccount)?;
-        match kind_of(&net, account).await?.ok_or(Stop::Newer)? {
+        match face_of(&net, account).await?.ok_or(Stop::Newer)?.kind {
             Kind::User => {}
             _ => return Err(Stop::NotAPerson(account)),
         }
@@ -78,10 +78,9 @@ impl<N: Net> Person<N> {
     }
 }
 
-pub async fn kind_of(net: &impl Net, account: u64) -> Result<Option<Kind>, Stop> {
+pub async fn face_of(net: &impl Net, account: u64) -> Result<Option<Face>, Stop> {
     let accounts = vec![account];
     let faces = asked(net, ask::Faces { accounts }).await?;
     let face = faces.into_iter().flatten().next();
-    let face = face.ok_or(Stop::NoSuchAccount(account))?;
-    Ok(face.read().map(|face| face.kind))
+    Ok(face.ok_or(Stop::NoSuchAccount(account))?.read())
 }

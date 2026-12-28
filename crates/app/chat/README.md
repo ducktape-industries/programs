@@ -89,7 +89,9 @@ back). It is placed without the hearing a post takes, so it tells no one and wak
 posting, listening and opening a room seat without one. `CreateChannel` seats its creator,
 and `CreateChannelInviting` also each of `invited`. It, `CreateDmChannel` and `CreateForeignDm`
 answer an `OpenedRoom`: the room's id and who sits in it, each by name, so an account number that
-was a guess, or a room opened between the wrong two, shows in the answer. `Query::MemberCounts { channel_ids }` answers
+was a guess, or a room opened between the wrong two, shows in the answer. Two people share one
+direct room, so `CreateDmChannel` with a user of another network opens the room `CreateForeignDm`
+does, and `direct_room` names it for a view that links to it. `Query::MemberCounts { channel_ids }` answers
 how many sit in each, in the order asked.
 
 ### The room newcomers are seated in

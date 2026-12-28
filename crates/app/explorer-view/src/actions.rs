@@ -257,7 +257,7 @@ impl Explorer {
         if account.revoked() {
             return None;
         }
-        let room = chat_contract::dm_channel_id(me, account.number);
+        let room = chat_contract::direct_room(me, &account.face());
         ducklink::mint(&self.session_chain, chat_contract::PROGRAM, &[&room])
     }
 

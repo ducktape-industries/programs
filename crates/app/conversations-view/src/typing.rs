@@ -1,6 +1,7 @@
 //! Human typing lives only in the current view's offchain publications and announcements.
 use crate::Conversation;
 use crate::composer::{Draft, Target};
+use crate::state::Room;
 use std::collections::BTreeMap;
 use view::live::Track;
 use view::prelude::*;
@@ -46,9 +47,13 @@ fn post_key(channel: &str, thread: Option<u64>) -> String {
 }
 
 impl Conversation {
+    fn room_there(&self) -> Option<&Room> {
+        self.room.as_ref().filter(|room| room.is_there())
+    }
+
     fn typed_place(&self) -> Option<Place> {
         let (channel, thread) = self.typing.began.clone()?;
-        let room = self.room.as_ref().filter(|room| room.id == channel)?;
+        let room = self.room_there().filter(|room| room.id == channel)?;
         let shown = thread.is_none_or(|root| room.threads.contains(root));
         let draft = self.drafts.get(&post_key(&channel, thread));
         let words = draft.is_some_and(|draft| !draft.body().is_empty() && !sending(&draft));
@@ -161,7 +166,7 @@ impl Conversation {
 
 impl Conversation {
     fn stand_typing(&mut self, cx: &mut Context<Self>) {
-        let room = self.room.as_ref().map(|room| room.id.clone());
+        let room = self.room_there().map(|room| room.id.clone());
         let held = self.typing.watch.as_ref().map(|(room, _)| room);
         if held == room.as_ref() {
             return;

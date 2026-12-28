@@ -1998,6 +1998,10 @@ impl Room {
         row.root_key == crate::place::address(&self.id).root_key()
     }
 
+    pub(crate) fn is_there(&self) -> bool {
+        matches!(self.access.ready(), Some(Some(_)))
+    }
+
     /// The row a room opened at a message lands on: that message, or the root of the thread it is in.
     pub(crate) fn landing(&self) -> Option<u64> {
         let is_aimed = self.landed && self.target != 0;

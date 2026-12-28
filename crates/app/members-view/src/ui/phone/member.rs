@@ -39,12 +39,12 @@ pub(super) fn page(
     let (title, body) = match stand {
         Stand::Is(row) => {
             let whole = whole(view, (member, &read, row), cx, ladder, theme);
-            (Some(row.name.clone()), whole)
+            (Some(view.called(row)), whole)
         }
         Stand::Coming => {
             let face = view.face(number);
             let coming = coming(view, face, cx, ladder, theme);
-            (face.map(|face| face.name.clone()), coming)
+            (face.map(|face| view.called(face)), coming)
         }
         Stand::Refused(refusal) => {
             let refused = crate::refused(refusal, cx, ladder, theme);
@@ -55,10 +55,15 @@ pub(super) fn page(
             (None, nobody.into_any_element())
         }
     };
+    let title = title.filter(|name| !name.is_empty());
     let is_named = title.is_some();
+    let unnamed = || match number < identity_contract::FOREIGN {
+        true => words::account_title(number),
+        false => words::ACCOUNT.to_owned(),
+    };
     design::page(
         "members-member",
-        title.unwrap_or_else(|| words::account_title(number)),
+        title.unwrap_or_else(unnamed),
         over_the_roster(view, cx),
         ladder,
         theme,
@@ -79,7 +84,7 @@ pub(super) fn page(
         page.when(view.me == Some(number), |page| {
             page.mark(you(ladder, theme))
         })
-        .caption(words::account(number))
+        .caption(view.numbered(number))
         .trailing(explorer)
     })
     .child(body)
@@ -118,16 +123,21 @@ fn whole(
     theme: &Theme,
 ) -> AnyElement {
     let explorer = explorer_account(row.number);
+    let status =
+        (!row.is_linked()).then(|| crate::status::section(view, member, cx, ladder, theme));
     let who = head(view, (row, Some(row)), cx, ladder, theme);
     let mut body = body(Some(who))
         .children(bio(row, ladder))
-        .child(crate::status::section(view, member, cx, ladder, theme))
+        .children(status)
         .child(actions(view, row, explorer, ladder, theme))
         .children(
             crate::trust::told(view, row, ladder, theme)
                 .map(|told| told.px(space::BLOCK).pb(space::LG)),
-        )
-        .children(devices(view, row, cx, ladder, theme));
+        );
+    if row.is_linked() {
+        return body.into_any_element();
+    }
+    body = body.children(devices(view, row, cx, ladder, theme));
     body = body.children(manages(view, member, cx, ladder, theme));
     body = body.children(crate::owned::policies(
         view,
@@ -163,7 +173,7 @@ fn head(
         .pb(space::LG)
         .child(design::face_goes_on(
             face_key(face.number),
-            design::face(view.wearer(face), ladder.avatar_detail, theme),
+            view.worn(face, ladder.avatar_detail, theme),
         ))
         .child(
             design::room(div(), WORDS)
@@ -183,7 +193,8 @@ fn account_line(
     theme: &Theme,
 ) -> Stateful<Div> {
     let what = face.kind_word();
-    let devices = whole.filter(|_| face.group() != Group::Programs);
+    let has_devices = face.group() != Group::Programs && !face.is_linked();
+    let devices = whole.filter(|_| has_devices);
     let devices = devices.map(|row| format!(" · {}", words::devices(row.devices.len())));
     let devices = devices.unwrap_or_default();
     let line = div()

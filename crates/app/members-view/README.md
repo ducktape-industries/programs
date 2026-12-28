@@ -51,6 +51,14 @@ reader's own profile and a program's offer none of them. They come together, onc
 identity has answered all that decides which of them are offered, and beside Open DM
 and Explorer, never between them, so nothing moves under a press.
 
+An account of a linked network is in none of the lists, which count this network's own, and
+opens by its link as any other: a press on `<network>/<name>` in a message leads here. Its
+page says that name, its number on its own network and what its last card says it is, and
+offers Open DM (chat's `direct_room` says which room), Report, Block and Explorer. It has no
+Suspend, since only its own network suspends it, and no devices, status, policies or
+activity, which that network keeps. Until its network is named the page says neither its
+bare name nor its number here, since either would read as an account of this network.
+
 Each profile lists the policies its account owns, and Members opens two pages of
 the ownership program: a group's (its manager, its members and its policies) and
 a policy's (`policy-view`'s page), at `duck://<chain>/identity/group/<id>` and

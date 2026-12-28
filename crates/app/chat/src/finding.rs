@@ -2,13 +2,13 @@
 //! alone; a search reads every room until those from before are. links_found adds the direct rooms a
 //! reader has, by whom each is with, whom identity finds.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unexpected_reply};
-use identity_contract::{Face, Kind, name};
+use identity_contract::name;
 use store::found::{FoundBy, FoundLink};
 use store::{Indexed, PageRequest, PageResponse, PageRows, Set};
 
 use crate::reader::Reader;
 use crate::state::{CHANNELS, ChannelId, JoinWalk, OPENED, OPENED_NOTED};
-use crate::{ChannelRow, RoomName, direct_channel_id, is_direct};
+use crate::{ChannelRow, RoomName, direct_room, is_direct};
 
 const ROOMS: u8 = 0;
 const DIRECT_ROOMS: u8 = 1;
@@ -148,14 +148,6 @@ fn with_those_named(
         items: rooms,
         next: found.next,
     })
-}
-
-fn direct_room(account: AccountNumber, peer: &Face) -> ChannelId {
-    let afar = match peer.kind {
-        Kind::Foreign { link, account } => Some((link, account)),
-        _ => None,
-    };
-    direct_channel_id(account, peer.number, afar)
 }
 
 pub(crate) fn under(

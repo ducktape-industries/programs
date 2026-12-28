@@ -81,24 +81,19 @@ impl Members {
         );
     }
 
-    // Whom the acts are about: the account shown, unless it is the reader or a program.
-    fn acted_on(&self, row: &Face) -> Option<Someone> {
-        let (_, account) = self.moderation.between.of?;
-        let someone = account == row.number && row.group() != Group::Programs;
-        someone.then(|| Someone {
-            account,
-            name: row.name.clone(),
-        })
+    fn may_act_on(&self, row: &Face) -> bool {
+        let of = self.moderation.between.of;
+        of.is_some_and(|(_, account)| account == row.number) && row.group() != Group::Programs
     }
 
     pub(crate) fn blocks(&self, row: &Face) -> bool {
         let blocked = self.moderation.between.blocked.ready() == Some(&true);
-        blocked && self.acted_on(row).is_some()
+        blocked && self.may_act_on(row)
     }
 
     // A person's own: an agent's standing is in its row, with its own badge.
     fn suspended(&self, row: &Face) -> bool {
-        let a_person = self.acted_on(row).is_some() && row.standing().is_none();
+        let a_person = self.may_act_on(row) && row.standing().is_none();
         a_person && self.stands() == Some(Standing::Suspended)
     }
 
@@ -118,11 +113,14 @@ impl Members {
 /// What the reader may do about them, all at once when all of it is known. They come after the
 /// buttons that stand from the start, so the head puts them where they move none of those.
 pub(crate) fn verbs(view: &Members, row: &Face, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
-    let is_read = view.moderation.between.is_read();
-    let Some(who) = view.acted_on(row).filter(|_| is_read) else {
+    let name = view.called(row);
+    let is_known = view.moderation.between.is_read() & !name.is_empty();
+    let is_offered = view.may_act_on(row) & is_known;
+    if !is_offered {
         return Vec::new();
-    };
-    let account = who.account;
+    }
+    let account = row.number;
+    let who = Someone { account, name };
     let trust = view.trust_held();
     let mut offered = Vec::new();
     if view.moderation.conversations.runs() {
@@ -156,7 +154,8 @@ pub(crate) fn verbs(view: &Members, row: &Face, ladder: &Ladder, theme: &Theme) 
         None => {}
     }
     let runs_the_network = view.moderation.between.operates.ready() == Some(&true);
-    match view.stands().filter(|_| runs_the_network) {
+    let may_suspend = runs_the_network & !row.is_linked();
+    match view.stands().filter(|_| may_suspend) {
         Some(Standing::Active) => {
             let about = Asking::Suspend(who);
             offered.push(asks(
@@ -240,8 +239,9 @@ pub(crate) fn told(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
-    let blocked = view.blocks(row).then(|| words::blocked(&row.name));
-    let suspended = (view.suspended(row)).then(|| words::suspended(&row.name, view.network()));
+    let name = view.called(row);
+    let blocked = view.blocks(row).then(|| words::blocked(&name));
+    let suspended = (view.suspended(row)).then(|| words::suspended(&name, view.network()));
     let lines: Vec<String> = blocked.into_iter().chain(suspended).collect();
     let trust = view.trust_held().get();
     let refused = trust.problem(row.number).map(|problem| {

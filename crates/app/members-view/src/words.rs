@@ -109,6 +109,10 @@ pub(crate) fn account(number: u64) -> String {
     format!("account {number}")
 }
 
+pub(crate) fn account_on(number: u64, network: &str) -> String {
+    format!("{} on {network}", account(number))
+}
+
 pub(crate) fn devices(count: usize) -> String {
     design::plural(count as u64, "device", "devices")
 }

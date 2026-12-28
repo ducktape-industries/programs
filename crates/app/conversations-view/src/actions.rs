@@ -734,21 +734,20 @@ impl Conversation {
         }
     }
 
+    fn direct_room_with(&self, author: &Principal) -> Option<String> {
+        let mine = self.my_account()?;
+        let face = self.names().face(author)?;
+        let is_open_to_them = self.chat.runs() & (face.number != mine) & !face.revoked;
+        is_open_to_them.then(|| chat_contract::direct_room(mine, face))
+    }
+
     pub(crate) fn may_message(&self, author: &Principal) -> bool {
-        let listed = self.names().listed(author);
-        let someone_else = (author.account())
-            .zip(self.my_account())
-            .is_some_and(|(account, mine)| account != mine);
-        listed && someone_else && self.chat.runs()
+        self.direct_room_with(author).is_some()
     }
 
     pub(crate) fn message_author(&mut self, author: Principal, cx: &mut Context<Self>) {
         self.close_menu();
-        let room = (self.my_account())
-            .zip(author.account())
-            .map(|(mine, account)| {
-                chat_contract::direct_channel_id(mine, account, self.names().afar(account))
-            });
+        let room = self.direct_room_with(&author);
         let link = room.and_then(|room| links::room_link(&self.session.chain_id, &room));
         match link {
             Some(link) => cx.host().open_link(&link),

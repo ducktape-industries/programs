@@ -2,7 +2,7 @@
 //! the policies it owns, its status and what it signed lately. It holds its own reads, and rests
 //! while another page is shown.
 use futures::future::try_join_all;
-use identity_contract::{Account, AccountNumber, Face, Sort};
+use identity_contract::{AccountNumber, Face};
 use ownership_contract::Party;
 use programs_contract::PageRequest;
 use view::prelude::*;
@@ -230,10 +230,8 @@ async fn shown(host: &Host, accounts: Vec<AccountNumber>) -> Result<Vec<Face>, E
 async fn account(host: Host, number: u64) -> Result<Option<Row>, Error> {
     let account = host.query(identity_contract::ask::Get { number });
     let (account, faces) = futures::try_join!(account, shown(&host, vec![number]))?;
-    let listed =
-        |account: &Account| !account.revoked() && Sort::of(&account.kind()) != Sort::Linked;
-    let account = account.filter(listed).zip(faces.into_iter().next());
-    let Some((account, face)) = account else {
+    let account = account.filter(|account| !account.revoked());
+    let Some((account, face)) = account.zip(faces.into_iter().next()) else {
         return Ok(None);
     };
     let seats = account.keys().iter().map(|key| {

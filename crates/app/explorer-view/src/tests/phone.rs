@@ -598,6 +598,26 @@ fn open_dm_opens_the_readers_room_with_another_account() {
 }
 
 #[test]
+fn open_dm_with_someone_of_a_linked_network_opens_the_room_shared_with_it() {
+    let afar = identity::FOREIGN | 5;
+    let there = identity::Control::Foreign {
+        link: 2,
+        account: 20,
+    };
+    let mut cx = opened_over(&format!("account/{afar}"), |cx| {
+        accounts(cx, vec![ada(), account(afar, "robin", there)])
+    });
+    on_named_chain(&cx, 3, ADA);
+    running(&mut cx, &[chat::PROGRAM]);
+    click(&mut cx, "explorer-open-dm");
+    let room = chat::foreign_dm_channel_id(3, 20, 2);
+    assert_eq!(
+        cx.host().visited(view::methods::LinkPlace::Here),
+        [ducklink::mint(CHAIN, chat::PROGRAM, &[&room]).unwrap()]
+    );
+}
+
+#[test]
 fn a_dm_is_offered_with_an_account_that_stands_only_while_chat_runs() {
     for (number, offered) in [(13, false), (5, true)] {
         let mut cx = opened(&format!("account/{number}"));

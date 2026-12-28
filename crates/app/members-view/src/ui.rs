@@ -579,10 +579,14 @@ fn whole(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let head = head(view, (row, Some(row)), is_over, cx, theme, ladder);
+    if row.is_linked() {
+        return head.into_any_element();
+    }
     let mut detail = div()
         .flex()
         .flex_col()
-        .child(head(view, (row, Some(row)), is_over, cx, theme, ladder))
+        .child(head)
         .child(crate::status::section(view, member, cx, ladder, theme))
         .child(devices(view, row, cx, ladder, theme));
     detail = detail.children(manages(view, member, cx, theme, ladder));
@@ -629,7 +633,8 @@ fn head(
     let text = |text: String| div().child(text).into_any_element();
     // each part keeps its words (and the manager its link) on one line;
     // a narrow pane wraps between parts
-    let mut caption: Vec<Vec<AnyElement>> = vec![vec![text(words::account(face.number))]];
+    let numbered = view.numbered(face.number);
+    let mut caption: Vec<Vec<AnyElement>> = vec![vec![text(numbered.clone())]];
     let mut its_manager = None;
     match face.manager() {
         None => caption.push(vec![text(face.kind_word())]),
@@ -659,7 +664,8 @@ fn head(
             );
         }
     }
-    if let Some(row) = whole.filter(|_| face.group() != Group::Programs) {
+    let has_devices = face.group() != Group::Programs && !face.is_linked();
+    if let Some(row) = whole.filter(|_| has_devices) {
         let devices = words::devices(row.devices.len());
         caption.push(vec![text(devices)]);
     }
@@ -690,11 +696,25 @@ fn head(
     let explorer = explorer_account(face.number);
     let dm = view.dm_link(face);
     let bio = whole.and_then(|row| row.bio.clone());
+    let called = view.called(face);
+    let names = [numbered.as_str()]
+        .into_iter()
+        .chain(its_manager.as_deref());
+    let caption = view.accounts.once_named(caption, names);
+    let title = design::one_line(div(), ladder)
+        .id("members-detail-title")
+        .min_w_0()
+        .text_type(ladder.body)
+        .font_weight(FontWeight::MEDIUM)
+        .role(Role::Heading)
+        .aria_level(2)
+        .child(called.clone());
+    let title = view.accounts.once_named(title, [called.as_str()]);
     let named = design::room(div(), WORDS)
         .flex()
         .items_start()
         .gap(space::LG)
-        .child(design::face(view.wearer(face), design::rem(32.), theme))
+        .child(view.worn(face, design::rem(32.), theme))
         .child(
             div()
                 .flex_1()
@@ -707,19 +727,10 @@ fn head(
                         .flex_wrap()
                         .items_center()
                         .gap(space::SM)
-                        .child(
-                            design::one_line(div(), ladder)
-                                .id("members-detail-title")
-                                .min_w_0()
-                                .text_type(ladder.body)
-                                .font_weight(FontWeight::MEDIUM)
-                                .role(Role::Heading)
-                                .aria_level(2)
-                                .child(face.name.clone()),
-                        )
+                        .child(title)
                         .children(crate::trust::badges(view, face, ladder, theme)),
                 )
-                .child(view.accounts.once_named(caption, its_manager.as_deref()))
+                .child(caption)
                 .when_some(bio.filter(|bio| !bio.trim().is_empty()), |who, bio| {
                     who.child(
                         div()

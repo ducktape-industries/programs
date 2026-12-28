@@ -15,6 +15,7 @@ use view::{Hsla, StyleRefinement, Styled, Theme};
 mod faces;
 mod heard;
 mod lines;
+mod linked;
 mod opening;
 mod owned;
 mod phone;

@@ -10,7 +10,7 @@ mod trust;
 mod ui;
 mod words;
 
-use identity_contract::{Face, Sort};
+use identity_contract::{Being, Face, Sort};
 use programs_contract::PageRequest;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -150,14 +150,6 @@ impl Group {
         }
     }
 
-    fn of(kind: &identity_contract::Kind) -> Group {
-        match Sort::of(kind) {
-            Sort::Person | Sort::Linked => Group::People,
-            Sort::Agent => Group::Agents,
-            Sort::Program => Group::Programs,
-        }
-    }
-
     fn sort(self) -> Sort {
         match self {
             Group::People => Sort::Person,
@@ -188,6 +180,7 @@ impl Group {
 /// What this screen says of any account.
 pub(crate) trait Told {
     fn group(&self) -> Group;
+    fn is_linked(&self) -> bool;
     fn manager(&self) -> Option<u64>;
     fn standing(&self) -> Option<identity_contract::Standing>;
     fn kind_word(&self) -> String;
@@ -196,7 +189,20 @@ pub(crate) trait Told {
 
 impl Told for Face {
     fn group(&self) -> Group {
-        Group::of(&self.kind)
+        match Sort::of(&self.kind) {
+            Sort::Person => Group::People,
+            Sort::Agent => Group::Agents,
+            Sort::Program => Group::Programs,
+            Sort::Linked => match self.being {
+                Some(Being::Agent { .. }) => Group::Agents,
+                Some(Being::Program) => Group::Programs,
+                Some(Being::Person) | None => Group::People,
+            },
+        }
+    }
+
+    fn is_linked(&self) -> bool {
+        Sort::of(&self.kind) == Sort::Linked
     }
 
     fn manager(&self) -> Option<u64> {
@@ -223,7 +229,7 @@ impl Told for Face {
     fn kind_word(&self) -> String {
         match &self.kind {
             identity_contract::Kind::User | identity_contract::Kind::Foreign { .. } => {
-                words::USER.into()
+                self.group().word().into()
             }
             kind @ identity_contract::Kind::Program { .. } => match design::runs(kind) {
                 Some(runs) => format!("{} · {runs}", words::AGENT),
@@ -352,11 +358,7 @@ fn explorer_tx(height: u64, position: u32) -> String {
 }
 
 fn name_or_number(names: &Names, number: u64) -> String {
-    match names.read(number) {
-        Read::Coming => String::new(),
-        Read::Nobody => format!("#{number}"),
-        Read::Is(face) => face.name.clone(),
-    }
+    names.called_or_number(number).unwrap_or_default()
 }
 
 fn spoken(names: &Names, number: u64) -> String {
@@ -444,6 +446,12 @@ impl Members {
 
     fn wearer(&self, face: &Face) -> Wearer {
         self.accounts.faces().wearing(face)
+    }
+
+    fn worn(&self, face: &Face, look: impl Into<design::Face>, theme: &Theme) -> Div {
+        let look = look.into();
+        let worn = design::face(self.wearer(face), look, theme);
+        design::network_badge(worn, self.names().home(face), look.side, theme)
     }
 
     fn read(&mut self, cx: &mut Context<Self>) {
@@ -656,8 +664,22 @@ impl Members {
             Read::Is(face) => Some(face),
             Read::Coming | Read::Nobody => None,
         };
-        let is_shown = |face: &&Face| !face.revoked && Sort::of(&face.kind) != Sort::Linked;
-        listed.or_else(named).filter(is_shown)
+        listed.or_else(named).filter(|face| !face.revoked)
+    }
+
+    fn called(&self, face: &Face) -> String {
+        self.names().called(face).unwrap_or_default().to_owned()
+    }
+
+    fn numbered(&self, number: u64) -> String {
+        if number < identity_contract::FOREIGN {
+            return words::account(number);
+        }
+        let there = self.names().afar(number);
+        let home = self.names().network(&Principal::Account(number));
+        let said = there.zip(home);
+        said.map(|((_, account), home)| words::account_on(account, home.name))
+            .unwrap_or_default()
     }
 
     /// The account the top page shows, if it is a member's.
@@ -711,7 +733,7 @@ impl Members {
         ducklink::mint(
             &self.chain,
             chat_contract::PROGRAM,
-            &[&chat_contract::dm_channel_id(me, row.number)],
+            &[&chat_contract::direct_room(me, row)],
         )
     }
 }
