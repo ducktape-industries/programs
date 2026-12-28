@@ -152,7 +152,7 @@ impl View for Quickchats {
         // what was refused goes by itself once it was read
         Capability::Clock,
     ];
-    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(620.);
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);

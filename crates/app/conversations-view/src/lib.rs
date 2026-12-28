@@ -123,8 +123,7 @@ impl View for Conversation {
         // a round of the game a room shows while its network is away
         Capability::Clock,
     ];
-    // at 480 an agent message's head line is cut at the room's edge
-    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     /// Follows the host and reads what the screen shows: on a first mount,
     /// and again after a snapshot, whose in-flight work it parks.

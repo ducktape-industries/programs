@@ -90,7 +90,7 @@ impl View for Chat {
         // what was refused goes by itself once it was read
         Capability::Clock,
     ];
-    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(ROOM_LEAST_W as f64);
     const WINDOW_WIDTH: Option<view::Rems> = Some(view::design::rem(1200.));
     const TAKES: &'static [&'static str] = &["ducktape-industries/chat/room"];
 

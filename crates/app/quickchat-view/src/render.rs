@@ -1,7 +1,7 @@
 //! What the view draws: on a desk the quickchats beside the open quickchat or the composer; under
-//! a finger, or where large letters leave no room for both, one at a time: the list over the
-//! composer, or the open quickchat. Each pane's ids are its own (`quickchats`, `quickchat-open`).
-//! What a link's card shows instead is `card`'s.
+//! a finger, or where a narrow pane or large letters leave no room for both, one at a time: the list
+//! over the composer, or the open quickchat. Each pane's ids are its own (`quickchats`,
+//! `quickchat-open`). What a link's card shows instead is `card`'s.
 use std::ops::Range;
 
 use quickchat_ask::Asking;

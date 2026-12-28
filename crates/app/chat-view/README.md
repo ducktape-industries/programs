@@ -233,6 +233,9 @@ which is English whoever reads.
   read, Join or Unarchive never push the conversation off it, nor are pushed off themselves. What was
   refused lies over the messages on both designs, takes no room and goes once it was read
   (`design::goes_line`, `design::goes_over_content`).
+- A room is read and written in down to `ROOM_LEAST_W`: that is what a side pane leaves it, and what chat's
+  own pane needs (`MIN_WINDOW_WIDTH`), so beside the app's sidebar it still fits a browser window over half
+  a laptop's screen, Send and a dialog's Close with it. A pane told to need more is cut at the window's edge.
 
 ## The conversation in chat's frame
 `Chat::frame` (`frame.rs`) embeds conversations-view at

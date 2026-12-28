@@ -529,8 +529,9 @@ impl Default for Layout {
 /// The details pane's width bounds.
 const DETAILS_W: (f32, f32) = (260., 520.);
 const THREAD_MIN_W: f32 = 280.;
+pub(crate) const ROOM_LEAST_W: f32 = 320.;
 /// What a side pane keeps for the room: its narrowest column and the divider.
-const ROOM_KEEPS_W: f32 = 320. + 20.;
+const ROOM_KEEPS_W: f32 = ROOM_LEAST_W + 20.;
 
 impl Layout {
     pub(crate) fn details_pane(&self, lists_topics: bool) -> SidePane {
