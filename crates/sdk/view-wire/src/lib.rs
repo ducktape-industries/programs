@@ -39,6 +39,7 @@ pub const SPOTLIGHT_LEVEL: u32 = 108;
 pub const CODE_BLOCK_LEVEL: u32 = 105;
 pub const FOCUS_WITHIN_LEVEL: u32 = 104;
 pub const TAKE_IN_LEVEL: u32 = 103;
+pub const PICTURE_LEVEL: u32 = 102;
 pub const DRAWN_LEVEL: u32 = 100;
 pub const SOUND_LEVEL: u32 = 96;
 pub const DRAWN_TOKEN_LEVEL: u32 = 96;

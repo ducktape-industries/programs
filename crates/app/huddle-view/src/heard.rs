@@ -76,7 +76,7 @@ fn ringing(view: &Huddle, touch: bool) -> Option<String> {
     };
     let rings = view.rings();
     let ring = rings.first().filter(|_| is_drawn)?;
-    let calling = words::calling(&view.name_read(ring.call.caller)?);
+    let calling = words::calling(&view.name(ring.call.caller));
     let with = words::huddle_with(ring.call.people().count());
     Some(match with.is_empty() {
         true => calling,

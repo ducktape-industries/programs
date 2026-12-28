@@ -272,6 +272,12 @@ fn sound(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
     .busy(view.chiming)
     .small()
     .enabled(view.can_test());
+    let test = div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .min_w(crate::ui::TEST_ROOM)
+        .child(test);
     // the fixes' line, under the words: an empty lead keeps them in line
     let fixes = trouble.is_some().then(|| {
         div()

@@ -33,7 +33,7 @@ const CHECK_STACKS: f32 = 560.;
 /// The preview's own shape.
 const SHAPE: f32 = 16. / 9.;
 /// Room for what the speaker test says while it plays, so that it is as wide before.
-const TEST_ROOM: view::Rems = design::rem(84.);
+pub(crate) const TEST_ROOM: view::Rems = design::rem(84.);
 const RING_ROOM: Pixels = px(2.);
 /// Your own face over the stage, and alone in the compact room.
 const THUMBNAIL_FACE: f32 = 24.;
@@ -44,6 +44,7 @@ pub(crate) const STRIP_ROOM: view::Rems =
 
 /// The room's bar, under the stage.
 const BAR: view::Rems = design::rem(48.);
+const CALLED_MOST: view::Rems = design::rem(200.);
 
 /// A field's label over its control: one line of CAPTION.
 const FIELD_LABEL: view::Rems = design::rem(15.);
@@ -116,6 +117,7 @@ struct BarContent {
     mic_retry: bool,
     share: bool,
     people: usize,
+    called_chars: usize,
     clock_chars: usize,
     pin_and_back: (bool, bool),
 }
@@ -127,6 +129,7 @@ fn bar_content(view: &Huddle) -> BarContent {
         mic_retry: view.troubled(Device::Microphone),
         share: view.screen_hosted,
         people: view.people_here(),
+        called_chars: view.room_called().chars().count(),
         clock_chars: words::in_room(&view.clock(), view.people_here())
             .chars()
             .count(),
@@ -1087,7 +1090,6 @@ fn keeps_off(
 
 fn room(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
     let compact = compact(view, cx);
-    let network = view.network();
     div()
         .id(ROOM)
         .size_full()
@@ -1108,23 +1110,11 @@ fn room(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div>
         )
         .children(people::voices(view, cx))
         .children(people::agents(view, compact, cx, theme))
-        .child(stage(view, compact, network.clone(), cx, theme))
-        .when(!compact, |room| {
-            room.children(network.map(|line| call::network_row(view, line, cx, theme)))
-                .child(bar(view, cx, theme))
-        })
+        .child(stage(view, compact, cx, theme))
+        .when(!compact, |room| room.child(bar(view, cx, theme)))
 }
 
-/// The stage: you alone fill it; with others, a grid of them and you, the
-/// one speaking first, the rest past six a "+N" chip; in the compact room
-/// the one speaking fills it, you a thumbnail over them.
-fn stage(
-    view: &Huddle,
-    compact: bool,
-    network: Option<String>,
-    cx: &mut Context<Huddle>,
-    theme: &Theme,
-) -> Stateful<Div> {
+fn stage(view: &Huddle, compact: bool, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
     let others = view
         .call
         .as_ref()
@@ -1176,9 +1166,11 @@ fn stage(
         };
         return stage
             .child(float_strip(view, main, cx, theme))
-            .children(call::knocks(view, cx, theme))
-            .children(said_over_the_strip(view, network, cx));
+            .children(call::over_the_top(call::knocks(view, cx, theme), None))
+            .children(said_over_the_strip(view, cx));
     }
+    let network = view.network().map(|line| call::network(view, line, cx));
+    let said = call::over_the_top(call::knocks(view, cx, theme), network);
     if let Some(shared) = sharing::shown(view, false, cx) {
         return stage
             .child(shared)
@@ -1187,7 +1179,7 @@ fn stage(
                 tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
                 1. / 5.,
             ))
-            .children(call::knocks(view, cx, theme));
+            .children(said);
     }
     if sharing::yours_shown(view) {
         return stage
@@ -1197,21 +1189,23 @@ fn stage(
                 tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
                 1. / 5.,
             ))
-            .children(call::knocks(view, cx, theme));
+            .children(said);
     }
-    let Laid { cols, rows, face } = laid(view);
-    // the knocks after the tiles: what comes later draws over them
+    let Laid { cols, rows, face } = laid(view, cx);
     if others.is_empty() {
         let alone = tile(view, Shown::Alone, face, cx, theme);
-        return stage
-            .child(grid_at(cx))
-            .child(alone)
-            .children(call::knocks(view, cx, theme));
+        return stage.child(grid_at(cx)).child(alone).children(said);
     }
     let shown = call::shown(others.len());
     let mut tiles: Vec<Stateful<Div>> = others[..shown]
         .iter()
-        .map(|who| people::tile(view, *who, face, cx, &design::POINTER, theme))
+        .map(|who| {
+            people::tile(view, *who, face, cx, &design::POINTER, theme).child(people::chip(
+                view,
+                *who,
+                &design::POINTER,
+            ))
+        })
         .collect();
     tiles.push(tile(view, Shown::Grid, face, cx, theme));
     let mut tiles = tiles.into_iter();
@@ -1244,7 +1238,7 @@ fn stage(
                 .right(design::space::LG + design::space::SM)
                 .bottom(design::space::LG + design::space::SM)
         }))
-        .children(call::knocks(view, cx, theme))
+        .children(said)
 }
 
 fn more(view: &Huddle, more: usize, cx: &mut Context<Huddle>) -> view::Sensor {
@@ -1263,9 +1257,15 @@ struct Laid {
     face: f32,
 }
 
-fn laid(view: &Huddle) -> Laid {
+fn laid(view: &Huddle, cx: &App) -> Laid {
     let others = (view.call.as_ref()).map_or(0, |call| call.order().len());
-    let (width, height) = view.desk.grid.unwrap_or_default();
+    let (width, height) = view.desk.grid.unwrap_or_else(|| {
+        let around = 2. * f(design::space::LG);
+        cx.measure(move |size| {
+            let (width, height) = (f32::from(size.width), f32::from(size.height));
+            (width - around, height - around - f(BAR))
+        })
+    });
     let (cols, rows) = call::grid(call::shown(others) + 1, width, height);
     let face = people::face_in(call::cell(width, cols));
     Laid { cols, rows, face }
@@ -1281,9 +1281,9 @@ fn grid_at(cx: &mut Context<Huddle>) -> view::Sensor {
         .on_bounds(
             cx.listener(|view: &mut Huddle, bounds: &Bounds<Pixels>, _, cx| {
                 let laid_out = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-                let was = laid(view);
+                let was = laid(view, cx);
                 view.desk.grid = Some(laid_out);
-                if laid(view) != was {
+                if laid(view, cx) != was {
                     cx.notify();
                 }
             }),
@@ -1386,19 +1386,17 @@ fn tile(
                 .items_end()
                 .gap(design::space::SM)
                 .child(div().flex_1().flex().child(room_chip(view, speaking)))
-                .children(
-                    ((view.said_with_no_one_heard()).filter(|_| !view.away())).map(|alone| {
-                        div()
-                            .id("huddle-solo")
-                            .min_w(px(0.))
-                            .px(design::space::SM)
-                            .py(design::space::XXS)
-                            .bg(glass())
-                            .text_color(white())
-                            .text_size(design::text::CAPTION)
-                            .child(alone)
-                    }),
-                )
+                .children((view.said_alone().filter(|_| !view.away())).map(|alone| {
+                    div()
+                        .id("huddle-solo")
+                        .min_w(px(0.))
+                        .px(design::space::SM)
+                        .py(design::space::XXS)
+                        .bg(glass())
+                        .text_color(white())
+                        .text_size(design::text::CAPTION)
+                        .child(alone)
+                }))
                 .child(div().flex_1()),
         )
 }
@@ -1468,8 +1466,9 @@ fn bar(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
             div()
                 .text_size(design::text::BODY)
                 .font_weight(FontWeight::MEDIUM)
+                .max_w(CALLED_MOST)
                 .truncate()
-                .child(words::HUDDLE),
+                .child(view.room_called()),
         )
         .child(
             div()
@@ -1728,15 +1727,17 @@ fn float_strip(
     theme: &Theme,
 ) -> Stateful<Div> {
     let theme_ = *theme;
-    let (name, mark) = match main {
-        None => (words::YOU.to_owned(), mark(view, view.speaking())),
+    let (name, mark, missing) = match main {
+        None => (words::YOU.to_owned(), mark(view, view.speaking()), None),
         Some(who) => {
-            let speaking = view
-                .call
-                .as_ref()
-                .and_then(|call| call.people.get(&who))
-                .is_some_and(|person| person.voice.speaking);
-            (view.name(who), speaking.then(|| speaking_mark(white())))
+            let call = view.call.as_ref();
+            let voice = call.and_then(|call| Some(&call.people.get(&who)?.voice));
+            let speaking = voice.is_some_and(|voice| voice.speaking);
+            (
+                view.name(who),
+                speaking.then(|| speaking_mark(white())),
+                people::missing(view, who),
+            )
         }
     };
     let named = div().min_w(px(0.)).truncate().child(name);
@@ -1755,7 +1756,8 @@ fn float_strip(
         .child(
             main.into_iter()
                 .fold(named, |named, who| view.once_named(named, who)),
-        );
+        )
+        .children(missing.map(|missing| div().min_w(px(0.)).truncate().child(missing)));
     let mic_off = view.is_off(Device::Microphone);
     let camera_off = view.is_off(Device::Camera);
     let controls = div()
@@ -1831,18 +1833,15 @@ fn float_strip(
         )
 }
 
-fn said_over_the_strip(
-    view: &Huddle,
-    network: Option<String>,
-    cx: &mut Context<Huddle>,
-) -> Option<Div> {
-    let mut lines: Vec<Stateful<Div>> = [Device::Camera, Device::Microphone]
-        .into_iter()
-        .filter(|device| view.troubled(*device))
-        .map(|device| trouble_line(view, device, cx))
-        .collect();
+fn said_over_the_strip(view: &Huddle, cx: &mut Context<Huddle>) -> Option<Div> {
+    let network = view.network();
     let no_call = network.is_none() && !view.on_a_call();
-    lines.extend(network.map(|line| call::network_glass(view, line, cx)));
+    let mut lines: Vec<Stateful<Div>> = Vec::new();
+    lines.extend(network.map(|line| call::network(view, line, cx)));
+    let troubled = [Device::Camera, Device::Microphone]
+        .into_iter()
+        .filter(|device| view.troubled(*device));
+    lines.extend(troubled.map(|device| trouble_line(view, device, cx)));
     lines.extend(no_call.then(|| {
         let line = glass_line("huddle-no-call");
         line.child(design::icon(NOTE, LINE_GLYPH))

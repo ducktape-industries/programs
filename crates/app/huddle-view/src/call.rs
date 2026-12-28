@@ -58,6 +58,14 @@ pub(crate) struct Named {
     pub(crate) window: String,
 }
 
+/// Where a call you answer has its room: where the view is, or floated, which the host does at a
+/// press alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Room {
+    InPlace,
+    Floated,
+}
+
 /// What a new call is: one ringing people, a public room, or one held at a
 /// place, ringing people.
 pub(crate) enum Start {
@@ -132,6 +140,7 @@ pub(crate) struct Call {
     /// next holder once the one holding it stops.
     last_spoke: Option<u64>,
     pub(crate) place: Option<Place>,
+    pub(crate) held: Option<Held>,
     pub(crate) voices: BTreeMap<u64, AgentVoice>,
     /// The transcript of each other person's voice, read off their words track.
     pub(crate) words: BTreeMap<u64, Words>,
@@ -191,6 +200,32 @@ pub(crate) struct AtTheDoor {
     /// Your knock was read there: one gone after was withdrawn from another device.
     knocked: bool,
     _heard: Task<()>,
+}
+
+/// What is known of a call as you go into it, before its room has read any of it.
+#[derive(Default)]
+pub(crate) struct Known {
+    pub(crate) place: Option<Place>,
+    pub(crate) held: Option<Held>,
+    pub(crate) joined: Option<Vec<u64>>,
+}
+
+impl Known {
+    fn of(call: huddle_contract::Call) -> Self {
+        Self {
+            place: None,
+            held: Some(Held::By(call.caller)),
+            joined: Some(call.joined),
+        }
+    }
+
+    fn started_at(place: Option<Place>) -> Self {
+        Self {
+            place,
+            held: None,
+            joined: Some(Vec::new()),
+        }
+    }
 }
 
 /// Which of a person's pieces told.
@@ -264,6 +299,7 @@ impl Call {
             speaker: None,
             last_spoke: None,
             place: None,
+            held: None,
             voices: BTreeMap::new(),
             words: BTreeMap::new(),
             pointing: Pointing::default(),
@@ -274,21 +310,16 @@ impl Call {
         }
     }
 
-    /// The person on the main tile: the speaker while they hold it, else
-    /// the first other person; `None` alone.
-    pub(crate) fn main(&self) -> Option<u64> {
-        self.speaker
-            .filter(|account| self.people.contains_key(account))
-            .or_else(|| self.people.keys().next().copied())
-    }
-
-    /// Everyone else in stage order: the main tile's first, the rest by
-    /// number.
     pub(crate) fn order(&self) -> Vec<u64> {
-        let main = self.main();
-        main.into_iter()
-            .chain(self.people.keys().copied().filter(|n| Some(*n) != main))
-            .collect()
+        let mut others = self.others_joined.clone().unwrap_or_default();
+        let heard = self.people.keys().copied();
+        let not_yet_read: Vec<u64> = heard.filter(|who| !others.contains(who)).collect();
+        others.extend(not_yet_read);
+        let holds_it = |who: &u64| Some(*who) == self.speaker;
+        if let Some(at) = others.iter().position(holds_it) {
+            others[..=at].rotate_right(1);
+        }
+        others
     }
 
     pub(crate) fn knocks(&self) -> Vec<u64> {
@@ -298,20 +329,8 @@ impl Call {
             .collect()
     }
 
-    fn count(&self) -> usize {
-        self.people.len() + 1
-    }
-
-    pub(crate) fn joined_and_not_heard(&self) -> Vec<u64> {
-        let joined = self.others_joined.iter().flatten().copied();
-        joined
-            .filter(|who| !self.people.contains_key(who))
-            .collect()
-    }
-
     pub(crate) fn count_besides(&self, mover: u64) -> usize {
-        let heard = self.people.keys().copied();
-        let others = heard.chain(self.joined_and_not_heard());
+        let others = self.order().into_iter();
         1 + others.filter(|who| *who != mover).count()
     }
 
@@ -351,13 +370,8 @@ impl Huddle {
         .detach();
         cx.follow::<HostRoute>((), |_, route, cx| match route {
             Ok(route) => {
-                // after this update, where the window says what the pointer
-                // is; each in the order the links were opened, so an end
-                // right behind its answer finds the call answered
                 cx.spawn(async move |view, cx| {
-                    let _ = view.update_in(cx, |view, window, cx| {
-                        view.opened(&route, window.touch(), cx)
-                    });
+                    let _ = view.update(cx, |view, cx| view.opened(&route, cx));
                 })
                 .detach();
             }
@@ -371,16 +385,16 @@ impl Huddle {
     /// stands you at its door; `call/<id>/leave` (a ring's end link: the
     /// person ended the answered call from the system's call screen) leaves
     /// it, and only it. Any other route opens nothing.
-    fn opened(&mut self, route: &str, touch: bool, cx: &mut Context<Self>) {
+    fn opened(&mut self, route: &str, cx: &mut Context<Self>) {
         match route.split('/').collect::<Vec<_>>().as_slice() {
-            ["call", id] => self.arrive((*id).to_owned(), touch, cx),
+            ["call", id] => self.arrive((*id).to_owned(), cx),
             ["call", id, "leave"] => self.leave_call(id, cx),
             ["place", channel] => {
                 let place = Place {
                     channel: (*channel).to_owned(),
                     thread: None,
                 };
-                self.arrive_at(place, touch, cx);
+                self.arrive_at(place, cx);
             }
             ["place", channel, thread] => {
                 if let Ok(thread) = thread.parse() {
@@ -388,7 +402,7 @@ impl Huddle {
                         channel: (*channel).to_owned(),
                         thread: Some(thread),
                     };
-                    self.arrive_at(place, touch, cx);
+                    self.arrive_at(place, cx);
                 }
             }
             _ => {}
@@ -415,7 +429,7 @@ impl Huddle {
     /// on the check; over or no such call, said, and joined to nothing. The call is
     /// read first, so an end link right behind ([`Huddle::leave_call`])
     /// finds the arrival on its way and calls it off, as a later link does.
-    fn arrive(&mut self, id: String, touch: bool, cx: &mut Context<Self>) {
+    fn arrive(&mut self, id: String, cx: &mut Context<Self>) {
         if self.call.as_ref().is_some_and(|call| call.id == id) {
             self.comes_to_rest(cx);
             return;
@@ -436,7 +450,7 @@ impl Huddle {
             match call {
                 None => view.no_call_behind(words::NO_SUCH_CALL, cx),
                 Some(call) if call.ended.is_some() => view.no_call_behind(words::CALL_ENDED, cx),
-                Some(call) => view.arrive_known(id, call, me, touch, cx),
+                Some(call) => view.arrive_known(id, call, me, cx),
             }
         });
         self.sets_out(call, reading, cx);
@@ -447,7 +461,6 @@ impl Huddle {
         id: String,
         call: huddle_contract::Call,
         me: u64,
-        touch: bool,
         cx: &mut Context<Self>,
     ) {
         let arriving = Some(id.clone());
@@ -469,7 +482,7 @@ impl Huddle {
                     let held = Held::Public(room);
                     view.prepare_entry(Intent::Join { id, held }, cx)
                 }
-                Ok(_) if call.asked(me) => view.answer(id, touch, cx),
+                Ok(_) if call.asked(me) => view.answer(Listed { id, call }, Room::InPlace, cx),
                 Ok((None, Some(place))) => {
                     let held = Held::at(&place);
                     view.prepare_entry(Intent::Join { id, held }, cx)
@@ -501,7 +514,7 @@ impl Huddle {
     /// At `place` by its link: the call live there arrived at as its own
     /// link would be; with none, the check, to start one there. A later
     /// link is the one the person meant, whichever is read first.
-    fn arrive_at(&mut self, place: Place, touch: bool, cx: &mut Context<Self>) {
+    fn arrive_at(&mut self, place: Place, cx: &mut Context<Self>) {
         if self.session.account.is_none() {
             return;
         }
@@ -511,7 +524,7 @@ impl Huddle {
         let reading = cx.land(asked, move |view, placed, cx| {
             view.comes_to_rest(cx);
             match placed {
-                Ok(Some(placed)) => view.arrive(placed.call, touch, cx),
+                Ok(Some(placed)) => view.arrive(placed.call, cx),
                 Ok(None) => view.prepare_entry(Intent::Place(place), cx),
                 Err(refusal) => view.call_failed(&refusal.message, cx),
             }
@@ -552,7 +565,7 @@ impl Huddle {
                     return view.call_failed(&why, cx);
                 }
                 match placed {
-                    Ok(Some(placed)) => view.arrive(placed.call, false, cx),
+                    Ok(Some(placed)) => view.arrive(placed.call, cx),
                     Ok(None) => view.start_at(place, vec![account], cx),
                     Err(refusal) => view.call_failed(&refusal.message, cx),
                 }
@@ -778,7 +791,6 @@ impl Huddle {
         id: String,
         me: u64,
         answered: Result<AtDoor, Error>,
-        touch: bool,
         cx: &mut Context<Self>,
     ) {
         if self.door.as_ref().is_none_or(|door| door.id != id) {
@@ -795,7 +807,7 @@ impl Huddle {
             }
             Some(call) if call.asked(me) => {
                 self.door = None;
-                self.answer(id, touch, cx);
+                self.answer(Listed { id, call }, Room::InPlace, cx);
             }
             Some(_) => {
                 let Some(door) = self
@@ -847,7 +859,7 @@ impl Huddle {
                 );
             self.starting = None;
             self.comes_to_rest(cx);
-            self.entry.intent = None;
+            self.entry.turns_back();
             self.entry.leaving.clear();
             if owned_activity {
                 self.screen = Screen::Entry;
@@ -886,7 +898,6 @@ impl Huddle {
         );
     }
 
-    /// The calls ringing you, the one the room is in aside.
     pub(crate) fn rings(&self) -> Vec<&Listed> {
         let Some(ringing) = self.ringing.ready() else {
             return Vec::new();
@@ -895,6 +906,7 @@ impl Huddle {
         ringing
             .iter()
             .filter(|listed| Some(listed.id.as_str()) != here)
+            .filter(|listed| self.name_read(listed.call.caller).is_some())
             .collect()
     }
 
@@ -925,12 +937,11 @@ impl Huddle {
         read: Result<Option<huddle_contract::Call>, Error>,
         cx: &mut Context<Self>,
     ) {
-        let mut others = match read {
+        let joined = match read {
             Ok(call) => call.map(|call| call.joined).unwrap_or_default(),
             Err(refusal) => return cx.log_refused("who is in the call", &refusal),
         };
-        let me = self.session.account;
-        others.retain(|who| Some(*who) != me);
+        let others = self.others_of(joined);
         if let Some(call) = &mut self.call {
             call.others_joined = Some(others);
             self.titles_the_room(cx);
@@ -938,9 +949,14 @@ impl Huddle {
         }
     }
 
+    pub(crate) fn others_of(&self, mut joined: Vec<u64>) -> Vec<u64> {
+        joined.retain(|who| Some(*who) != self.session.account);
+        joined
+    }
+
     pub(crate) fn titles_the_room(&self, cx: &mut Context<Self>) {
-        cx.host()
-            .notify::<HostTitle>(words::in_the_room(self.people_here()));
+        let title = words::in_the_room(&self.room_called(), self.people_here());
+        cx.host().notify::<HostTitle>(title);
     }
 
     /// Let `account`, knocking, in: asked in, their view joins at once.
@@ -1212,7 +1228,8 @@ impl Huddle {
         );
         match refused(&started) {
             None if current => {
-                self.enter_call(id.clone(), request.place.clone(), cx);
+                let known = Known::started_at(request.place.clone());
+                self.enter_call(id.clone(), known, cx);
                 self.join_row(cx);
                 if let Some(place) = request.place.clone() {
                     self.post_start(&id, place, cx);
@@ -1224,7 +1241,7 @@ impl Huddle {
                     && taken
                     && let Some(place) = request.place.clone() =>
             {
-                self.arrive_at(place, false, cx)
+                self.arrive_at(place, cx)
             }
             Some(why) if current => {
                 if started.did_not_go() {
@@ -1236,19 +1253,15 @@ impl Huddle {
         }
     }
 
-    /// Answers call `id`: in the room at once (on a phone, `touch`, where
-    /// the view is; else floated), the microphone on (a phone that rang
-    /// wants the call, not a settings page), the Join on its way. One that
-    /// was muted starts anew: trouble an earlier call left it in says nothing
-    /// of this one.
-    pub(crate) fn answer(&mut self, id: String, touch: bool, cx: &mut Context<Self>) {
+    pub(crate) fn answer(&mut self, listed: Listed, room: Room, cx: &mut Context<Self>) {
+        let Listed { id, call } = listed;
         if self.call.as_ref().is_some_and(|call| call.id == id) {
             return;
         }
         if self.screen == Screen::Entry {
             self.list(cx);
         }
-        self.entry.intent = None;
+        self.entry.turns_back();
         self.hang_up(cx);
         // at another call's door, your knock there is withdrawn; let in at
         // this one's, it has done its work
@@ -1260,12 +1273,12 @@ impl Huddle {
         if std::mem::take(&mut self.muted) {
             self.starts_anew(Device::Microphone);
         }
-        self.enter_call(id, None, cx);
+        self.enter_call(id, Known::of(call), cx);
         self.join_row(cx);
-        match self.screen {
-            Screen::Room => {}
-            Screen::Entry | Screen::Check if touch => self.enter_room(cx),
-            Screen::Entry | Screen::Check => self.join(cx),
+        match (self.screen, room) {
+            (Screen::Room, _) => {}
+            (Screen::Entry | Screen::Check, Room::InPlace) => self.enter_room(cx),
+            (Screen::Entry | Screen::Check, Room::Floated) => self.join(cx),
         }
     }
 
@@ -1350,13 +1363,8 @@ impl Huddle {
 
     /// Into call `id`: its tracks followed, its door read; the pieces
     /// publish from the next frame.
-    pub(crate) fn enter_call(
-        &mut self,
-        id: String,
-        started_at: Option<Place>,
-        cx: &mut Context<Self>,
-    ) {
-        if started_at.is_none() {
+    pub(crate) fn enter_call(&mut self, id: String, known: Known, cx: &mut Context<Self>) {
+        if known.place.is_none() {
             self.read_place(id.clone(), cx);
         }
         let tracks = follow_tracks(id.clone(), cx);
@@ -1369,7 +1377,9 @@ impl Huddle {
             Self::who_joined,
         );
         let mut call = Call::new(id, tracks, door, roster);
-        call.place = started_at;
+        call.place = known.place;
+        call.held = known.held;
+        call.others_joined = known.joined.map(|joined| self.others_of(joined));
         self.call = Some(call);
         self.sharing = false;
         self.sharing_trouble = None;
@@ -1702,8 +1712,7 @@ impl Huddle {
 
     /// Who is in the room, you among them.
     pub(crate) fn people_here(&self) -> usize {
-        let in_it = |call: &Call| call.count() + call.joined_and_not_heard().len();
-        self.call.as_ref().map_or(1, in_it)
+        1 + self.call.as_ref().map_or(0, |call| call.order().len())
     }
 
     pub(crate) fn is_starting_a_call(&self) -> bool {
@@ -1715,18 +1724,17 @@ impl Huddle {
         self.call.as_ref().is_some_and(hears)
     }
 
-    pub(crate) fn said_with_no_one_heard(&self) -> Option<String> {
-        let Some(call) = &self.call else {
-            return (!self.is_starting_a_call()).then(|| words::solo(false).to_owned());
+    pub(crate) fn is_not_connected(&self, who: u64) -> bool {
+        let is_heard = |call: &Call| call.people.contains_key(&who);
+        self.hears_the_call() & !self.call.as_ref().is_some_and(is_heard)
+    }
+
+    pub(crate) fn said_alone(&self) -> Option<&'static str> {
+        let is_known = match &self.call {
+            Some(call) => call.others_joined.is_some(),
+            None => !self.is_starting_a_call(),
         };
-        let is_alone = call.others_joined.as_ref()?.is_empty();
-        if is_alone {
-            return Some(words::solo(true).to_owned());
-        }
-        let not_heard = call.joined_and_not_heard().into_iter();
-        let names: Option<Vec<String>> =
-            (self.hears_the_call()).then(|| not_heard.map(|who| self.name_read(who)).collect())?;
-        words::not_connected_yet(&names?)
+        is_known.then(|| words::solo(self.call.is_some()))
     }
 
     fn list_ended(&mut self, refusal: &Error, cx: &mut Context<Self>) {
@@ -1847,9 +1855,7 @@ fn follow_door(id: String, me: u64, cx: &mut Context<Huddle>) -> Task<()> {
         move |_, answered: Result<AtDoor, Error>, cx| {
             let id = id.clone();
             cx.spawn(async move |view, cx| {
-                let _ = view.update_in(cx, |view, window, cx| {
-                    view.door_moved(id, me, answered, window.touch(), cx)
-                });
+                let _ = view.update(cx, |view, cx| view.door_moved(id, me, answered, cx));
             })
             .detach();
         },

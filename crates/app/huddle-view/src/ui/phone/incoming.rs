@@ -12,6 +12,7 @@ use view::{Div, FontWeight, Stateful};
 
 use super::parts;
 use crate::Huddle;
+use crate::call::Room;
 use crate::look::{LEAVE, white};
 use crate::words;
 
@@ -49,7 +50,7 @@ pub(super) fn screen(
                     theme,
                 ))
                 .child(
-                    view.once_named(div(), ring.call.caller)
+                    div()
                         .text_type(ladder.title)
                         .font_weight(FontWeight::MEDIUM)
                         .text_center()
@@ -80,8 +81,8 @@ pub(super) fn screen(
                     ("huddle-decline", LEAVE, words::DECLINE),
                     words::decline(&caller),
                     theme.danger,
-                    ring.id.clone(),
-                    |view, id, cx| view.decline(id, cx),
+                    ring.clone(),
+                    |view, ring, cx| view.decline(ring.id, cx),
                     cx,
                     ladder,
                 ))
@@ -89,8 +90,8 @@ pub(super) fn screen(
                     ("huddle-answer", ANSWER, words::ANSWER),
                     words::answer(&caller),
                     theme.success,
-                    ring.id.clone(),
-                    |view, id, cx| view.answer(id, true, cx),
+                    ring.clone(),
+                    |view, ring, cx| view.answer(ring, Room::InPlace, cx),
                     cx,
                     ladder,
                 )),
@@ -103,8 +104,8 @@ fn answer_button(
     (id, glyph, word): (&'static str, &'static str, &'static str),
     name: String,
     fill: Hsla,
-    call: String,
-    act: fn(&mut Huddle, String, &mut Context<Huddle>),
+    ring: Listed,
+    act: fn(&mut Huddle, Listed, &mut Context<Huddle>),
     cx: &mut Context<Huddle>,
     ladder: &Ladder,
 ) -> Div {
@@ -120,7 +121,7 @@ fn answer_button(
         .aria_label(name)
         .child(design::icon(glyph, ladder.icon));
     let square = design::pressed(square, ladder).focusable().on_click(
-        cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| act(view, call.clone(), cx)),
+        cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| act(view, ring.clone(), cx)),
     );
     div()
         .flex()

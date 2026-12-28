@@ -39,11 +39,10 @@ pub(crate) fn room_title(title: Option<&str>, creator: &str) -> String {
     }
 }
 
-/// The window's title in the room: just you, or how many are in it.
-pub(crate) fn in_the_room(people: usize) -> String {
+pub(crate) fn in_the_room(called: &str, people: usize) -> String {
     match people {
-        0 | 1 => "Huddle \u{b7} just you".into(),
-        people => format!("Huddle \u{b7} {people}"),
+        0 | 1 => format!("{called} \u{b7} just you"),
+        people => format!("{called} \u{b7} {people}"),
     }
 }
 
@@ -133,13 +132,6 @@ pub(crate) fn solo(call: bool) -> &'static str {
     }
 }
 
-pub(crate) fn not_connected_yet(names: &[String]) -> Option<String> {
-    let are = match names {
-        [_] => "is",
-        _ => "are",
-    };
-    listed(names).map(|names| format!("{names} joined, but {are} not connected yet."))
-}
 pub(crate) const NOT_CONNECTED: &str = "Not connected";
 
 /// What fixes a device's trouble.
@@ -545,19 +537,12 @@ pub(crate) fn sound(route: &str) -> String {
     format!("{SOUND}: {route}")
 }
 
-/// Under "Hear myself live", by where the sound goes: through a
-/// loudspeaker (or a route not listed yet) the phone refuses the loop and
-/// says why.
 pub(crate) fn hear_myself_line(route: Option<AudioKind>) -> &'static str {
     match route {
-        Some(AudioKind::Headphones) => {
-            "Headphones connected: hear your own microphone as you speak."
+        Some(AudioKind::Headphones | AudioKind::Earpiece | AudioKind::Other) => {
+            "Hear your own microphone as you speak."
         }
-        Some(AudioKind::Earpiece | AudioKind::Other) => "Hear your own microphone as you speak.",
-        Some(AudioKind::Speaker) | None => {
-            "Through the speaker your voice loops back into the microphone and howls. Connect \
-             headphones to hear yourself."
-        }
+        Some(AudioKind::Speaker) | None => "Needs headphones: the speaker would howl.",
     }
 }
 

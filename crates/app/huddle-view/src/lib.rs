@@ -156,6 +156,8 @@ pub struct Huddle {
     #[serde(skip)]
     pub(crate) screen_hosted: bool,
     #[serde(skip)]
+    pub(crate) tells_pictures: bool,
+    #[serde(skip)]
     pub(crate) agent_hosted: bool,
     #[serde(skip)]
     pub(crate) speech: view::Running,
@@ -294,7 +296,15 @@ impl View for Huddle {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        self.accounts = Accounts::follow_then(
+            cx,
+            |view| &mut view.accounts,
+            |view, cx| {
+                if view.screen == Screen::Room {
+                    view.titles_the_room(cx);
+                }
+            },
+        );
         self.watch_calls(cx);
         view::Cards::follow(cx, |view| &mut view.cards);
         cx.follow_running(
@@ -308,6 +318,7 @@ impl View for Huddle {
             let hosted = hosted.ok().flatten();
             let hosts = |has: fn(&Hosted) -> bool| hosted.as_ref().is_some_and(has);
             view.screen_hosted = hosts(|hosted| hosted.draws(NodeKind::Screen));
+            view.tells_pictures = hosts(Hosted::tells_pictures);
             view.agent_hosted =
                 hosts(|hosted| hosted.has(VoiceLendRoom::KIND) && hosted.has(FramingGiven::KIND));
             cx.notify();
@@ -569,10 +580,10 @@ impl Huddle {
         !self.muted && self.mic_state.status == MediaStatus::Live
     }
 
-    /// The camera on and still opening (a system asking for permission, a
-    /// slow driver): said, so it is not taken for a dead one.
     pub(crate) fn camera_opening(&self) -> bool {
-        !self.camera_off && self.camera_state.status == MediaStatus::Starting
+        let is_drawn = self.camera_state.picture.is_some() || !self.tells_pictures;
+        let is_seen = self.camera_state.status == MediaStatus::Live && is_drawn;
+        self.camera_placed() && !is_seen
     }
 
     /// Whether Record can act: on a live microphone with no speaker test
@@ -845,7 +856,7 @@ impl Huddle {
         self.leave_door(cx);
         self.hang_up(cx);
         self.screen = Screen::Entry;
-        self.entry.intent = None;
+        self.entry.turns_back();
         self.monitor = false;
         self.follow_entry(cx);
         // what the room said stays in the room

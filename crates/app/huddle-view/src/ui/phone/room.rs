@@ -45,10 +45,9 @@ const THUMBNAIL_FACE: Pixels = px(24.);
 const BAR_BUTTON: Pixels = px(56.);
 const BAR_MOST: f32 = 0.4;
 
-/// How far over the tile's foot the solo line sits, and how wide it runs
-/// (SPEC §2.1).
 const SOLO_ABOVE: Pixels = px(68.);
-const SOLO_WIDTH: Pixels = px(320.);
+const LINE_WIDTH: Pixels = px(320.);
+const LINE_GLYPH: view::Rems = design::rem(14.);
 
 pub(super) fn screen(
     view: &Huddle,
@@ -59,7 +58,7 @@ pub(super) fn screen(
     // the check's page, in the room: the phone's own Back leaves it
     design::page(
         "huddle-room",
-        words::HUDDLE,
+        view.room_called(),
         design::Nav::Child,
         ladder,
         theme,
@@ -242,10 +241,6 @@ fn knocks(
     )
 }
 
-/// The stage: a microphone in trouble said over it with what fixes it
-/// (the room has no Sound row to say it in), the network's line, and your
-/// tile; in a call with others, the one speaking, you a thumbnail over
-/// them.
 fn stage(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let mic_trouble = view
         .troubled(Device::Microphone)
@@ -266,27 +261,37 @@ fn stage(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
         .flex()
         .flex_col()
         .children(sharing::own_screen(view, cx))
-        .children(mic_trouble)
-        .children(network(view, cx, ladder, theme));
+        .children(mic_trouble);
+    let line = view.network().map(|line| network(view, line, cx, ladder));
+    let (stage, line) = match ladder.narrow {
+        true => (stage.children(line), None),
+        false => (stage, line),
+    };
+    let on_the_foot = |line: Div| line.bottom(design::space::LG);
     if let Some(shared) = sharing::shown(view, true, cx) {
         return stage
             .child(shared.flex_1().min_h(least.unwrap_or_default()))
-            .child(thumbnail(view, tile(view, false, cx, ladder, theme)));
+            .child(thumbnail(view, tile(view, false, cx, ladder, theme)))
+            .children(line.map(on_the_foot));
     }
     if sharing::yours_shown(view) {
         return stage
             .child(sharing::yours(view, true, cx))
-            .child(thumbnail(view, tile(view, false, cx, ladder, theme)));
+            .child(thumbnail(view, tile(view, false, cx, ladder, theme)))
+            .children(line.map(on_the_foot));
     }
     let Some(main) = others.first().copied() else {
-        return stage.child(tile(view, true, cx, ladder, theme));
+        return stage
+            .child(tile(view, true, cx, ladder, theme))
+            .children(line.map(on_the_foot));
     };
     let face = cx.measure(|size| people::face_in(size.width.into()));
     stage
         .child(
             people::tile(view, main, face, cx, ladder, theme)
                 .flex_1()
-                .min_h(least.unwrap_or_default()),
+                .min_h(least.unwrap_or_default())
+                .child(people::chip(view, main, ladder)),
         )
         .child(thumbnail(view, tile(view, false, cx, ladder, theme)))
         .children((others.len() > 1).then(|| {
@@ -298,6 +303,7 @@ fn stage(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
                 .left(design::space::LG)
                 .top(design::space::LG)
         }))
+        .children(line.map(|line| line.bottom(SOLO_ABOVE)))
 }
 
 /// Your tile over whoever fills the stage: a third of the window wide.
@@ -317,37 +323,38 @@ fn thumbnail(view: &Huddle, you: Stateful<Div>) -> impl IntoElement {
     })
 }
 
-/// The room's line over the stage, in the warning tone: why the call's
-/// last op did not go through, its tracks not through, or the camera
-/// sending less picture.
-fn network(
-    view: &Huddle,
-    cx: &mut Context<Huddle>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Option<Stateful<Div>> {
-    let line = view.network()?;
-    Some(
-        div()
-            .id("huddle-network")
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(design::space::SM)
-            .map(|line| design::wraps(line, ladder))
-            .px(design::space::BLOCK)
-            .py(design::space::SM)
-            .text_type(ladder.secondary)
-            .text_color(theme.warning)
-            .child(design::icon(look::line_glyph(view), ladder.icon_row))
-            .child(div().min_w_0().child(line.clone()))
-            .when(view.waits(), |row| {
-                row.child(design::spinner_toned("waiting", line, theme.warning))
-            })
-            .when(view.noting(), |row| {
-                row.child(look::close_note(ladder.icon, cx).size(ladder.hit))
-            }),
-    )
+fn network(view: &Huddle, line: String, cx: &mut Context<Huddle>, ladder: &Ladder) -> Div {
+    let said = div()
+        .id("huddle-network")
+        .max_w(LINE_WIDTH)
+        .flex()
+        .items_center()
+        .gap(design::space::XS)
+        .map(|line| design::wraps(line, ladder))
+        .px(design::space::SM)
+        .py(design::space::XXS)
+        .bg(glass())
+        .text_color(white())
+        .text_type(ladder.caption)
+        .child(design::icon(look::line_glyph(view), LINE_GLYPH))
+        .child(div().min_w_0().child(line.clone()))
+        .when(view.waits(), |row| {
+            row.child(design::spinner_toned("waiting", line, white()))
+        })
+        .when(view.noting(), |row| {
+            row.child(look::close_note(LINE_GLYPH, cx).size(ladder.hit))
+        });
+    div()
+        .map(|line| match ladder.narrow {
+            true => line.flex_none().p(design::space::SM),
+            false => line
+                .absolute()
+                .left(design::space::LG)
+                .right(design::space::LG),
+        })
+        .flex()
+        .justify_center()
+        .child(said)
 }
 
 /// The microphone's trouble, in the danger tone over the stage: its line
@@ -391,6 +398,10 @@ fn tile(
     let off = view.camera_off;
     let speaking = view.speaking();
     let least = parts::least_picture(ladder, cx);
+    let ground = match alone && view.camera_placed() {
+        true => black(),
+        false => look::picture_ground(view, theme),
+    };
     div()
         .id("huddle-tile-you")
         .relative()
@@ -401,10 +412,7 @@ fn tile(
         .overflow_hidden()
         .role(Role::Group)
         .aria_label(words::YOU)
-        .bg(match off || view.troubled(Device::Camera) {
-            true => theme.surface_raised,
-            false => black(),
-        })
+        .bg(ground)
         .when(view.camera_placed(), |tile| {
             let piece = parts::camera_piece(view, cx);
             tile.child(piece.absolute().inset_0().size_full())
@@ -431,14 +439,13 @@ fn tile(
         .when(alone, |tile| {
             tile.child(parts::chip(view, speaking, ladder, theme))
                 .children(
-                    ((view.said_with_no_one_heard()).filter(|_| !view.away()))
-                        .map(|alone| solo(alone, ladder)),
+                    (view.said_alone().filter(|_| !view.away())).map(|alone| solo(alone, ladder)),
                 )
         })
 }
 
 /// The room says when no one else is in it.
-fn solo(alone: String, ladder: &Ladder) -> Div {
+fn solo(alone: &'static str, ladder: &Ladder) -> Div {
     div()
         .map(|line| match ladder.narrow {
             true => line.relative().mt_auto().p(design::space::SM),
@@ -453,7 +460,7 @@ fn solo(alone: String, ladder: &Ladder) -> Div {
         .child(
             div()
                 .id("huddle-solo")
-                .max_w(SOLO_WIDTH)
+                .max_w(LINE_WIDTH)
                 .px(design::space::SM)
                 .py(design::space::XXS)
                 .bg(glass())
@@ -481,7 +488,6 @@ fn bar(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) 
         true => [mic, leave].into_iter().chain(rest).collect(),
         false => [mic].into_iter().chain(rest).chain([leave]).collect(),
     };
-    // the host lays the view out above the home bar: nothing under the bar
     let bar = div()
         .id("huddle-bar")
         .flex_none()
@@ -489,6 +495,7 @@ fn bar(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) 
         .when(wraps, |bar| bar.flex_wrap().justify_center())
         .gap(design::space::SM)
         .pt(design::space::LG)
+        .pb(design::space::SM)
         .px(design::space::BLOCK)
         .border_t_1()
         .border_color(theme.border)

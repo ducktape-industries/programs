@@ -1,4 +1,5 @@
 //! Shared desktop and phone discovery without media pieces.
+use crate::call::Room;
 use crate::entry::{Held, Intent};
 use crate::{Huddle, Screen, words};
 use huddle_contract::{Listed, PublicRoom};
@@ -152,7 +153,7 @@ fn active(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Them
         let words = words::return_to(&view.name(caller));
         let touch = ladder.touch;
         let back = cx.listener(move |view: &mut Huddle, _: &ClickEvent, window, cx| {
-            let (id, held) = (id.clone(), Held::Yours(caller));
+            let (id, held) = (id.clone(), Held::By(caller));
             prepare(view, Intent::Join { id, held }, touch, window, cx);
         });
         let row = design::row(format!("huddle-return-{}", listed.id), ladder, theme);
@@ -292,10 +293,14 @@ fn invitation(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let (answered, declined) = (listed.id.clone(), listed.id.clone());
+    let (answered, declined) = (listed.clone(), listed.id.clone());
     let touch = ladder.touch;
+    let room = match touch {
+        true => Room::InPlace,
+        false => Room::Floated,
+    };
     let answer = cx.listener(move |view: &mut Huddle, _: &ClickEvent, window, cx| {
-        view.answer(answered.clone(), touch, cx);
+        view.answer(answered.clone(), room, cx);
         if !touch {
             window.focus(super::ROOM);
         }
@@ -307,9 +312,10 @@ fn invitation(
     let id = &listed.id;
     design::row(format!("huddle-ring-{id}"), ladder, theme)
         .min_h(ladder.row_tall)
-        .child(design::row_words(view.once_named(
-            design::row_title(words::calling(&caller), ladder, theme),
-            listed.call.caller,
+        .child(design::row_words(design::row_title(
+            words::calling(&caller),
+            ladder,
+            theme,
         )))
         .child(
             div()

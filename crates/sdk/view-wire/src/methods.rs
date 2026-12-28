@@ -1974,6 +1974,10 @@ impl Hosted {
         self.level >= crate::TAKE_IN_LEVEL
     }
 
+    pub fn tells_pictures(&self) -> bool {
+        self.level >= crate::PICTURE_LEVEL
+    }
+
     pub fn records_takes(&self) -> bool {
         self.has(crate::TAKES)
     }

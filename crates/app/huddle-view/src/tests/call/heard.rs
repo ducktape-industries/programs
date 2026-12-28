@@ -204,6 +204,12 @@ fn a_phones_bar_wraps_once_its_press_boxes_do_not_fit() {
 }
 
 #[test]
+fn a_phones_bar_stands_off_the_bottom_of_its_window() {
+    let line = alone(true);
+    assert!(line.cx.style("huddle-bar").padding.bottom.is_some());
+}
+
+#[test]
 fn the_check_stacks_and_scrolls_so_that_join_stays_in_reach() {
     let mut line = line(false);
     let wide = line.cx.style("huddle-check").clone();

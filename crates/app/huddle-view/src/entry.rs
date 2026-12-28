@@ -1,6 +1,7 @@
 //! Capture-free discovery and explicit device-check intentions.
 use std::collections::BTreeSet;
 
+use crate::call::Known;
 use crate::{Huddle, Screen, words};
 use huddle_contract::{Place, PublicRoom, Which};
 use view::Paged;
@@ -13,6 +14,12 @@ pub(crate) struct Entry {
     /// The calls whose Leave has not ended yet: `active` still counts you in them.
     pub(crate) leaving: BTreeSet<String>,
     pub(crate) intent: Option<Intent>,
+    inside: Option<Inside>,
+}
+
+struct Inside {
+    joined: Option<Vec<u64>>,
+    _followed: view::Standing,
 }
 
 impl Entry {
@@ -21,6 +28,11 @@ impl Entry {
         listed
             .filter(|listed| !self.leaving.contains(&listed.id))
             .collect()
+    }
+
+    pub(crate) fn turns_back(&mut self) {
+        self.intent = None;
+        self.inside = None;
     }
 
     /// The Leave of `id` ended. Out of it, what `active` read before that is not shown again.
@@ -46,11 +58,19 @@ pub(crate) enum Held {
     Public(PublicRoom),
     Room,
     Thread,
-    /// One you are in, started by this account.
-    Yours(u64),
+    /// One this account started.
+    By(u64),
 }
 
 impl Held {
+    fn named(&self) -> Option<u64> {
+        match self {
+            Self::By(caller) => Some(*caller),
+            Self::Public(room) => Some(room.creator),
+            Self::Room | Self::Thread => None,
+        }
+    }
+
     pub(crate) fn at(place: &Place) -> Self {
         match place.thread {
             Some(_) => Self::Thread,
@@ -67,17 +87,45 @@ impl Huddle {
         }
         self.hang_up(cx);
         self.leave_door(cx);
+        self.entry.inside = match &intent {
+            Intent::Join { id, .. } => Some(Inside {
+                joined: None,
+                _followed: cx.watch(
+                    huddle_contract::ask::Call { id: id.clone() },
+                    Self::who_is_inside,
+                ),
+            }),
+            Intent::Private | Intent::NewPublic | Intent::Place(_) => None,
+        };
         self.entry.intent = Some(intent);
         self.turns_to_a_check(cx);
         self.list(cx);
         cx.notify();
     }
 
+    fn who_is_inside(
+        &mut self,
+        read: Result<Option<huddle_contract::Call>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        match (read, &mut self.entry.inside) {
+            (Ok(call), Some(inside)) => inside.joined = call.map(|call| call.joined),
+            (Ok(_), None) => {}
+            (Err(refusal), _) => cx.log_refused("who is in the huddle", &refusal),
+        }
+    }
+
     pub(crate) fn complete_entry(&mut self, cx: &mut Context<Self>) {
+        let inside = self.entry.inside.take();
         match self.entry.intent.take() {
             Some(Intent::NewPublic) => self.start_public(cx),
-            Some(Intent::Join { id, .. }) => {
-                self.enter_call(id, None, cx);
+            Some(Intent::Join { id, held }) => {
+                let known = Known {
+                    held: Some(held),
+                    joined: inside.and_then(|inside| inside.joined),
+                    ..Known::default()
+                };
+                self.enter_call(id, known, cx);
                 self.join_row(cx);
             }
             Some(Intent::Place(place)) => self.start_at(place, Vec::new(), cx),
@@ -100,7 +148,7 @@ impl Huddle {
                 Held::Public(room) => words::join_room(&self.room_title(room)),
                 Held::Room => words::JOIN_IN_ROOM.to_owned(),
                 Held::Thread => words::JOIN_IN_THREAD.to_owned(),
-                Held::Yours(caller) => words::return_to(&self.name(*caller)),
+                Held::By(caller) => words::return_to(&self.name(*caller)),
             },
         }
     }
@@ -112,17 +160,28 @@ impl Huddle {
     /// [`way_in`](Self::way_in) as the check draws it: nothing while the name in it is being read.
     pub(crate) fn way_in_drawn(&self) -> String {
         let named = match &self.entry.intent {
-            Some(Intent::Join { held, .. }) => match held {
-                Held::Yours(caller) => Some(*caller),
-                Held::Public(room) => Some(room.creator),
-                Held::Room | Held::Thread => None,
-            },
+            Some(Intent::Join { held, .. }) => held.named(),
             Some(Intent::Private | Intent::NewPublic | Intent::Place(_)) | None => None,
         };
         match named.is_some_and(|account| self.name_read(account).is_none()) {
             true => String::new(),
             false => self.way_in(),
         }
+    }
+
+    pub(crate) fn room_called(&self) -> String {
+        let held = self.call.as_ref().and_then(|call| call.held.as_ref());
+        let title = held.and_then(|held| {
+            let someone = held
+                .named()
+                .filter(|who| Some(*who) != self.session.account)?;
+            let name = self.name_read(someone)?;
+            Some(match held {
+                Held::Public(room) => words::room_title(room.title.as_deref(), &name),
+                Held::By(_) | Held::Room | Held::Thread => words::room_title(None, &name),
+            })
+        });
+        title.unwrap_or_else(|| words::HUDDLE.to_owned())
     }
 
     pub(crate) fn way_in_on_the_button(&self) -> String {

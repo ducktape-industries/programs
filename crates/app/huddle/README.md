@@ -264,9 +264,13 @@ heard as it next starts; until then its person stays in, unless they hang up on
 another device or the caller takes them out, and while such a call is held at a
 place, the next StartIn there waits for that.
 
-huddle-view counts and names everyone in `joined`, in the room as in the lists to browse. Whom it has no
-track of is said to have joined and not to be connected yet, once its own way to the node is up: their app is
-on its way in, or went without a word.
+huddle-view counts and names everyone in `joined`, in the room as in the lists to browse, and draws a tile for
+each from the moment you are in: whoever called you is there before a sound of theirs is. They stand in the
+order they joined, heard or not, with whoever speaks before the rest, so nobody's place moves as the network
+comes and goes. Whom it has no track of has their face there, and under it that they are not connected once
+your own way to the node is up: their app is on its way in, or went without a word. The room and its window go
+by the huddle's title, or by whose it is; one you started goes by Huddle. A ring is drawn once its caller's
+name is read, so nobody answers without knowing whom.
 
 ## A lost way is no one's leaving
 

@@ -503,15 +503,12 @@ fn hear_myself_is_refused_through_the_speaker() {
     let (mut cx, _ticks) = phone();
     live_pieces(&mut cx);
     assert!(disabled(&cx, "huddle-monitor"), "the speaker howls");
-    assert!(cx.has_text(
-        "Through the speaker your voice loops back into the microphone and howls. Connect \
-         headphones to hear yourself."
-    ));
+    assert!(cx.has_text("Needs headphones: the speaker would howl."));
     route(&mut cx, "huddle-sound-1");
     let mic = mic_key(&cx);
     cx.simulate_media_state(mic.clone(), live("AirPods Pro"));
     assert!(!disabled(&cx, "huddle-monitor"));
-    assert!(cx.has_text("Headphones connected: hear your own microphone as you speak."));
+    assert!(cx.has_text("Hear your own microphone as you speak."));
     cx.simulate_click("huddle-monitor");
     assert!(mic_piece(&cx).unwrap().3, "looping through the AirPods");
 }
@@ -685,15 +682,27 @@ fn record_then_play_back() {
 /// picture mirrored while there is none.
 #[test]
 fn a_camera_opening_says_the_phone_is_asking() {
-    let (cx, _ticks) = phone();
-    has_all(
-        &cx,
-        &[
-            "Waiting for the camera",
-            "Allow the camera when your phone asks.",
-        ],
-    );
-    assert!(!cx.has_text("\u{b7} mirrored"));
+    let (mut cx, _ticks) = phone();
+    let says_so = |cx: &TestAppContext| {
+        has_all(
+            cx,
+            &[
+                "Waiting for the camera",
+                "Allow the camera when your phone asks.",
+            ],
+        );
+        assert!(!cx.has_text("\u{b7} mirrored"));
+    };
+    says_so(&cx);
+    let (camera, ..) = camera_piece(&cx).expect("a camera piece");
+    let runs = MediaState {
+        picture: None,
+        ..live("Front Camera")
+    };
+    cx.simulate_media_state(camera, runs);
+    says_so(&cx);
+    camera_opens(&mut cx, "Front Camera");
+    assert!(!cx.has_text("Waiting for the camera"));
 }
 
 /// A refused camera says so in its card, with Open Settings where the

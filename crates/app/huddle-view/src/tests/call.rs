@@ -539,7 +539,7 @@ fn seen_in(cx: &TestAppContext, key: &str) -> Vec<String> {
 }
 
 #[test]
-fn a_ring_says_who_calls_only_once_their_name_is_read_or_cannot_be() {
+fn nobody_can_answer_before_the_name_of_who_calls_is_read_or_cannot_be() {
     let ring = format!("huddle-ring-{ADAS}");
     for (touch, key) in [(false, ring.as_str()), (true, "huddle-incoming-caller")] {
         for refused in [false, true] {
@@ -552,12 +552,7 @@ fn a_ring_says_who_calls_only_once_their_name_is_read_or_cannot_be() {
                     invited: vec![ME],
                 },
             );
-            assert!(line.cx.has_text("account 2 is calling"), "not read yet");
-            let seen = seen_in(&line.cx, key);
-            assert!(
-                !seen.iter().any(|said| said.contains("calling")),
-                "{seen:?}"
-            );
+            assert!(line.cx.find(key).is_none(), "not read yet");
             let host = line.cx.host();
             let calls = match refused {
                 true => {
@@ -969,10 +964,11 @@ fn someone_who_joined_is_counted_and_named_before_their_voice_is_up() {
     // your own track, announced to you too, is not another person
     line.arrives(&tracks, ME);
     assert!(line.cx.has_text("00:00 \u{b7} 2"), "{:?}", line.cx.texts());
-    assert!(line.cx.find("huddle-solo").is_none(), "you connect yet");
+    assert_eq!(line.tiles(), ["huddle-tile-2", "huddle-tile-you"]);
+    let not_connected = "Not connected";
+    assert!(!line.cx.has_text(not_connected), "you connect yet");
     let key = mic(&line);
     line.tell(&key, up());
-    let not_connected = "ada joined, but is not connected yet.";
     assert!(line.cx.has_text(not_connected), "{:?}", line.cx.texts());
     line.cx.simulate_click("huddle-count");
     assert_eq!(
@@ -982,7 +978,8 @@ fn someone_who_joined_is_counted_and_named_before_their_voice_is_up() {
     line.cx.simulate_key_down("huddle-menu", "escape");
     line.arrives(&tracks, ADA);
     assert!(line.cx.has_text("00:00 \u{b7} 2"), "{:?}", line.cx.texts());
-    assert!(line.cx.find("huddle-solo").is_none(), "not alone");
+    assert!(!line.cx.has_text(not_connected), "she is heard");
+    assert_eq!(line.tiles(), ["huddle-tile-2", "huddle-tile-you"]);
     assert_eq!(line.pieces().voices, ["mic/2"]);
     assert!(line.pieces().pictures.is_empty(), "no camera up: her face");
     assert!(line.cx.has_text("ada"));
@@ -997,6 +994,7 @@ fn someone_who_joined_is_counted_and_named_before_their_voice_is_up() {
     assert!(line.cx.has_text(not_connected), "her way broke");
     line.block(ADA, Op::Leave { call: ADAS.into() });
     assert!(line.cx.has_text("00:00 \u{b7} only you"), "she left");
+    assert_eq!(line.tiles(), ["huddle-tile-you"]);
     let alone = "Only you are here. Invite someone, or copy the link.";
     assert!(line.cx.has_text(alone), "{:?}", line.cx.texts());
 }
@@ -1370,7 +1368,7 @@ fn a_call_says_what_is_wrong_with_your_speaker_for_as_long_as_it_holds() {
 }
 
 #[test]
-fn the_tiles_take_the_stage_above_the_network_row_and_the_bar() {
+fn the_tiles_keep_the_stage_under_what_the_network_says() {
     let mut line = line(false);
     line.block(
         ADA,
@@ -1383,8 +1381,8 @@ fn the_tiles_take_the_stage_above_the_network_row_and_the_bar() {
     line.cx.run_until_parked();
     let key = mic(&line);
     line.tell(&key, up());
-    let alone = pieces(&line.cx);
-    assert!(alone.1.is_some(), "your microphone is on the stage");
+    let yours = pieces(&line.cx);
+    assert!(yours.1.is_some(), "your microphone is on the stage");
     let tracks = line.tracks();
     line.arrives(&tracks, ADA);
     line.tell(
@@ -1394,10 +1392,12 @@ fn the_tiles_take_the_stage_above_the_network_row_and_the_bar() {
             ..MediaState::default()
         },
     );
-    assert!(
-        line.cx.find("huddle-network").is_some(),
-        "the network row shows"
-    );
+    let stage = line.cx.node("huddle-stage");
+    let mut says_it = false;
+    walk(stage, &mut |node| {
+        says_it |= node.identity().and_then(|id| id.name()) == Some("huddle-network");
+    });
+    assert!(says_it, "over the stage, not in a row that takes from it");
     let ada_tile = format!("huddle-tile-{ADA}");
     for key in ["huddle-tile-you", ada_tile.as_str()] {
         let style = line.cx.style(key);
@@ -1407,8 +1407,8 @@ fn the_tiles_take_the_stage_above_the_network_row_and_the_bar() {
     assert_eq!(rows(&line.cx), Some(1), "side by side");
     assert_eq!(
         pieces(&line.cx),
-        alone,
-        "your pieces keep their path beside ada"
+        yours,
+        "your pieces keep their path as she is heard"
     );
     line.cx
         .simulate_bounds("huddle-grid-at", (24., 24.), (300., 600.));
@@ -1420,7 +1420,7 @@ fn the_tiles_take_the_stage_above_the_network_row_and_the_bar() {
     );
     assert_eq!(
         pieces(&line.cx),
-        alone,
+        yours,
         "your pieces keep their path stacked"
     );
 }
@@ -1512,6 +1512,7 @@ fn two_views_call_each_other_over_the_relay() {
     ada.cx.simulate_click("huddle-menu-0");
     ada.wrote();
     me.wrote();
+    let alone = pieces(&ada.cx);
     let answer = format!("huddle-answer-{MINTED}");
     assert!(me.cx.has_text("ada is calling"), "{:?}", me.cx.texts());
     me.cx.simulate_click(&answer);
@@ -1521,6 +1522,7 @@ fn two_views_call_each_other_over_the_relay() {
     assert_eq!(ada.pieces().voices, ["mic/1"]);
     assert!(me.tiles().contains(&"huddle-tile-2".to_owned()));
     assert!(ada.tiles().contains(&"huddle-tile-1".to_owned()));
+    assert_eq!(pieces(&ada.cx), alone, "no device opens again beside me");
     assert_eq!(
         (me.joins(), ada.joins()),
         (1, 1),
@@ -1530,6 +1532,7 @@ fn two_views_call_each_other_over_the_relay() {
     ada.cx.simulate_click("huddle-leave");
     relay.revoke(MINTED, Some(ADA));
     settle(&mut [&mut me, &mut ada]);
+    me.wrote();
     assert_eq!(
         ada.sent.borrow().last(),
         Some(&Op::Leave {

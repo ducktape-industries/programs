@@ -1,6 +1,7 @@
 //! What stands on the way into a call, into its small window and out of it again: no screen the
 //! person did not ask for, and nothing that jumps as an answer lands.
-use view::methods::{HostFloat, HostPlacement, Placement};
+use view::Styled as _;
+use view::methods::{HostFloat, HostPlacement, HostTitle, Placement};
 
 use super::*;
 use crate::tests::disabled;
@@ -139,6 +140,184 @@ fn a_room_whose_float_is_refused_is_laid_out_where_it_is() {
     line.cx.run_until_parked();
     assert!(line.cx.find("huddle-bar").is_some());
     assert!(line.cx.find("huddle-back").is_none());
+}
+
+fn ada_calls(line: &mut Line) {
+    line.block(
+        ADA,
+        Op::Start {
+            call: ADAS.into(),
+            invited: vec![ME],
+        },
+    );
+}
+
+fn last_title(line: &Line) -> Option<String> {
+    let titles = line.cx.host().requests::<HostTitle>();
+    titles.last().cloned()
+}
+
+#[test]
+fn whoever_calls_is_there_from_the_press_that_answers() {
+    for touch in [false, true] {
+        let mut line = line(touch);
+        ada_calls(&mut line);
+        line.cx.host().never::<Ask<Calls>>();
+        line.cx.simulate_click(&match touch {
+            true => "huddle-answer".to_owned(),
+            false => format!("huddle-answer-{ADAS}"),
+        });
+        line.cx.run_until_parked();
+        assert_eq!(line.tiles(), ["huddle-tile-2", "huddle-tile-you"]);
+        assert!(line.cx.has_text("ada's huddle"), "{:?}", line.cx.texts());
+        assert_eq!(last_title(&line).as_deref(), Some("ada's huddle \u{b7} 2"));
+        assert!(line.cx.find("huddle-solo").is_none());
+    }
+}
+
+#[test]
+fn a_public_huddle_has_everyone_in_it_and_its_name_from_the_press_that_joins() {
+    for touch in [false, true] {
+        let mut line = line(touch);
+        let start = Op::StartPublic {
+            call: ADAS.into(),
+            title: Some("The evening round".into()),
+        };
+        line.block(ADA, start);
+        browsing(&mut line);
+        line.cx
+            .simulate_click(&format!("huddle-public-join-{ADAS}"));
+        line.cx.run_until_parked();
+        line.cx.host().never::<Ask<Calls>>();
+        line.cx.simulate_click("huddle-join");
+        line.cx.run_until_parked();
+        assert_eq!(line.tiles(), ["huddle-tile-2", "huddle-tile-you"]);
+        let title = "The evening round by ada";
+        assert!(line.cx.has_text(title), "{:?}", line.cx.texts());
+        assert_eq!(
+            last_title(&line).as_deref(),
+            Some("The evening round by ada \u{b7} 2")
+        );
+    }
+}
+
+#[test]
+fn the_small_window_shows_who_joined_and_names_them_once() {
+    let (mut line, tracks, key) = in_adas_call(false);
+    let _placement = floats(&mut line);
+    sized(&mut line, (320., 200.));
+    let named = |line: &Line| {
+        let texts = line.cx.texts();
+        texts.iter().filter(|text| *text == "ada").count()
+    };
+    assert_eq!(line.tiles(), ["huddle-tile-2", "huddle-tile-you"]);
+    assert_eq!(named(&line), 1, "{:?}", line.cx.texts());
+    line.tell(&key, up());
+    assert!(line.cx.has_text("Not connected"));
+    line.arrives(&tracks, ADA);
+    assert!(!line.cx.has_text("Not connected"));
+    assert_eq!(named(&line), 1, "{:?}", line.cx.texts());
+}
+
+#[test]
+fn the_small_window_says_why_a_picture_is_missing() {
+    let (mut line, tracks, key) = in_adas_call(false);
+    let _placement = floats(&mut line);
+    sized(&mut line, (320., 200.));
+    line.tell(&key, up());
+    line.arrives(&tracks, ADA);
+    line.announce(&tracks, huddle::camera_track(ADA), ADA, true);
+    line.tell("huddle-picture-2", up());
+    let lost = crate::words::PICTURE_LOST;
+    assert!(!line.cx.has_text(lost));
+    line.tell("huddle-picture-2", gone("publisher_gone"));
+    assert!(line.cx.has_text(lost), "{:?}", line.cx.texts());
+}
+
+#[test]
+fn everyone_keeps_their_place_as_they_are_heard_and_as_the_network_drops() {
+    for touch in [false, true] {
+        let mut line = line(touch);
+        let start = Op::Start {
+            call: ADAS.into(),
+            invited: vec![ME, ADA],
+        };
+        line.block(BO, start);
+        line.block(ADA, Op::Join { call: ADAS.into() });
+        line.cx.simulate_click(&match touch {
+            true => "huddle-answer".to_owned(),
+            false => format!("huddle-answer-{ADAS}"),
+        });
+        line.cx.run_until_parked();
+        let places = match touch {
+            true => vec!["huddle-tile-3", "huddle-tile-you"],
+            false => vec!["huddle-tile-3", "huddle-tile-2", "huddle-tile-you"],
+        };
+        assert_eq!(line.tiles(), places);
+        let (tracks, key) = (line.tracks(), mic(&line));
+        line.tell(&key, up());
+        for who in [ADA, BO] {
+            line.arrives(&tracks, who);
+            assert_eq!(line.tiles(), places, "{who} is heard");
+        }
+        tracks.refuse("live_unavailable", "the node was not reached");
+        line.cx.run_until_parked();
+        line.tell(&key, gone("live_unavailable"));
+        assert_eq!(line.tiles(), places, "nobody is heard");
+        line.tell(&key, up());
+        for who in [ADA, BO] {
+            line.arrives(&tracks, who);
+            assert_eq!(line.tiles(), places, "{who} is heard again");
+        }
+    }
+}
+
+#[test]
+fn your_thumbnail_stands_on_black_only_once_your_picture_is_drawn() {
+    for touch in [false, true] {
+        let (mut line, ..) = in_adas_call(touch);
+        let is_black = |line: &Line| {
+            let black = view::StyleRefinement::default().bg(crate::look::black());
+            line.cx.style("huddle-tile-you").background == black.background
+        };
+        assert!(!is_black(&line), "nothing is drawn yet");
+        let (camera, ..) = super::super::camera_piece(&line.cx).expect("your camera");
+        line.tell(&camera, super::super::live("Front Camera"));
+        assert!(is_black(&line));
+    }
+}
+
+#[test]
+fn a_call_entered_by_its_link_stays_where_it_is() {
+    let mut line = line(false);
+    let placement = line.cx.host().stream::<HostPlacement>();
+    placement.send(Placement::default());
+    ada_calls(&mut line);
+    line.route.send(format!("call/{ADAS}"));
+    line.cx.run_until_parked();
+    assert!(line.cx.find("huddle-bar").is_some());
+    assert!(line.cx.host().requests::<HostFloat>().is_empty());
+}
+
+#[test]
+fn your_face_is_as_large_at_the_first_look_as_after_the_stage_is_laid_out() {
+    let mut line = line(false);
+    line.cx.simulate_click("huddle-camera");
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    let sizes = |line: &Line| {
+        let mut sizes = Vec::new();
+        walk(line.cx.node("huddle-tile-you"), &mut |node| {
+            let size = node.style().map(|style| &line.cx.styles()[style].size);
+            sizes.push(format!("{size:?}"));
+        });
+        sizes
+    };
+    let first = sizes(&line);
+    line.cx
+        .simulate_bounds("huddle-grid-at", (16., 16.), (734., 421.));
+    line.cx.run_until_parked();
+    assert_eq!(sizes(&line), first);
 }
 
 #[test]

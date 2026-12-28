@@ -221,6 +221,7 @@ fn live(device: &str) -> MediaState {
     MediaState {
         status: MediaStatus::Live,
         device: device.into(),
+        picture: Some([1280, 720]),
         ..Default::default()
     }
 }
@@ -1650,11 +1651,17 @@ fn a_small_window_with_no_call_says_that_none_is_on() {
 }
 
 #[test]
-fn your_picture_stands_on_black_only_once_it_is_live() {
+fn your_picture_stands_on_black_only_once_it_is_drawn() {
     let mut cx = in_a_small_window();
     let ground = |cx: &TestAppContext| cx.style("huddle-tile-you").background.clone();
     let not_yet = ground(&cx);
     let (camera, ..) = camera_piece(&cx).unwrap();
+    let runs = MediaState {
+        picture: None,
+        ..live("Front Camera")
+    };
+    cx.simulate_media_state(camera.clone(), runs);
+    assert_eq!(ground(&cx), not_yet, "it runs, and nothing is drawn of it");
     cx.simulate_media_state(camera, live("Front Camera"));
     let once_live = ground(&cx);
     assert_eq!(

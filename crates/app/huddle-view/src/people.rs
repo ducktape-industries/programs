@@ -11,7 +11,7 @@ use view::{Div, Stateful, accesskit, relative};
 use huddle_contract::words::Fragment;
 
 use crate::Huddle;
-use crate::call::{Call, Lend, LendStage, Piece};
+use crate::call::{Lend, LendStage, Piece};
 use crate::look::{self, SPEAKING, black, glass, white};
 use crate::ui::{STRIP_ROOM, f};
 use crate::words;
@@ -314,10 +314,6 @@ pub(crate) fn tile(
         .as_ref()
         .is_some_and(|call| call.cameras.contains(&who));
     let speaking = person.is_some_and(|person| person.voice.speaking);
-    let missing = person.and_then(|person| {
-        let picture = camera.then(|| unseen(&person.picture)).flatten();
-        unheard(&person.voice).or(picture)
-    });
     let shown = camera && person.is_some_and(|person| unseen(&person.picture).is_none());
     let name = view.name(who);
     let wearer = view.accounts.faces().of(who);
@@ -350,18 +346,45 @@ pub(crate) fn tile(
         .when(!shown, |tile| {
             let worn = design::face(wearer, px(face), theme);
             let worn = voiced(worn, speaks.clone(), theme);
-            tile.child(look::middle(worn).bg(theme.surface_raised))
+            let line = view.is_not_connected(who).then(|| under(ladder, theme));
+            tile.child(look::middle(worn.children(line)).bg(theme.surface_raised))
         })
         .children(speaks.filter(|_| shown).map(|speaks| ring(speaks, theme)))
-        .child(
-            div()
-                .absolute()
-                .left(design::space::SM)
-                .bottom(design::space::SM)
-                .right(design::space::SM)
-                .flex()
-                .child(view.once_named(chip(&name, speaking, missing, ladder), who)),
-        )
+}
+
+const PAST_THE_FACE: Pixels = px(-80.);
+
+fn under(ladder: &Ladder, theme: &Theme) -> Div {
+    div()
+        .absolute()
+        .top(relative(1.))
+        .left(PAST_THE_FACE)
+        .right(PAST_THE_FACE)
+        .pt(design::space::XS)
+        .text_center()
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(words::NOT_CONNECTED)
+}
+
+pub(crate) fn missing(view: &Huddle, who: u64) -> Option<&'static str> {
+    let call = view.call.as_ref()?;
+    let person = call.people.get(&who)?;
+    let picture = (call.cameras.contains(&who)).then(|| unseen(&person.picture));
+    unheard(&person.voice).or(picture.flatten())
+}
+
+pub(crate) fn chip(view: &Huddle, who: u64, ladder: &Ladder) -> Div {
+    let person = (view.call.as_ref()).and_then(|call| call.people.get(&who));
+    let speaking = person.is_some_and(|person| person.voice.speaking);
+    let chip = named(&view.name(who), speaking, missing(view, who), ladder);
+    div()
+        .absolute()
+        .left(design::space::SM)
+        .bottom(design::space::SM)
+        .right(design::space::SM)
+        .flex()
+        .child(view.once_named(chip, who))
 }
 
 /// Whoever speaks, with the track that carries their voice where one does.
@@ -443,7 +466,7 @@ pub(crate) fn ring(speaks: Speaks, theme: &Theme) -> Div {
         .child(upright(bar("huddle-ring-right", [-1., 0.])).right(past))
 }
 
-fn chip(name: &str, speaking: bool, missing: Option<&'static str>, ladder: &Ladder) -> Div {
+fn named(name: &str, speaking: bool, missing: Option<&'static str>, ladder: &Ladder) -> Div {
     div()
         .min_w(px(0.))
         .h(px(22.))
@@ -518,7 +541,6 @@ pub(crate) fn here(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Stateful<Di
         .map(|call| call.order())
         .unwrap_or_default();
     others.sort_unstable();
-    let not_heard = (view.call.as_ref()).map_or_else(Vec::new, Call::joined_and_not_heard);
     let line = |key: String, face: Div, name: String, missing: Option<&'static str>| {
         let read = match missing {
             Some(missing) => format!("{name}, {}", missing.to_lowercase()),
@@ -547,11 +569,9 @@ pub(crate) fn here(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Stateful<Di
             .children(missing)
     };
     let faces = view.accounts.faces();
-    let connected = others.into_iter().map(|who| (who, None));
-    let why = view.hears_the_call().then_some(words::NOT_CONNECTED);
-    let missing = not_heard.into_iter().map(|who| (who, why));
-    let seen: Vec<_> = (connected.chain(missing))
-        .map(|(who, missing)| {
+    let seen: Vec<_> = (others.into_iter())
+        .map(|who| {
+            let missing = view.is_not_connected(who).then_some(words::NOT_CONNECTED);
             let face = design::face(faces.of(who), ladder.avatar, theme);
             let line = line(who.to_string(), face, view.name(who), missing);
             view.once_named(line, who)

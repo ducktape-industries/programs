@@ -1,13 +1,13 @@
 //! The desktop's call (`call.rs` is its model, `people.rs` what both trees
-//! draw of the people): the grid the stage lays them in, the network row,
-//! your thumbnail, the bar's Invite with Start a call or Copy link beside
-//! it, the knocks at the door over the stage, and the rings on the check.
+//! draw of the people): the grid the stage lays them in, your thumbnail,
+//! the bar's Invite with Start a call or Copy link beside it, the knocks at
+//! the door and the network's line over the stage, and the rings on the check.
 //! `mod.rs` places them in the room and on the check.
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use super::{CARET, MENU_POPUP, anchor, f, glass_line, open};
-use crate::call::{COPY_LINK, STAGE};
+use crate::call::{COPY_LINK, Room, STAGE};
 use crate::look::{self, white};
 use crate::sharing;
 use crate::words;
@@ -33,46 +33,12 @@ pub(super) fn shown(others: usize) -> usize {
     others.min(STAGE - 1)
 }
 
-/// The network row under the stage: one line, no numbers.
-pub(super) fn network_row(
-    view: &Huddle,
-    line: String,
-    cx: &mut Context<Huddle>,
-    theme: &Theme,
-) -> Stateful<Div> {
-    let row = div()
-        .id("huddle-network")
-        .min_h(px(22.))
-        .flex_none()
-        .px(design::space::LG)
-        .flex()
-        .items_center()
-        .gap(design::space::XS)
-        .bg(theme.background)
-        .text_size(design::text::CAPTION)
-        .text_color(theme.warning);
-    network_line(row, view, line, theme.warning, cx)
-}
-
-pub(super) fn network_glass(
-    view: &Huddle,
-    line: String,
-    cx: &mut Context<Huddle>,
-) -> Stateful<Div> {
-    network_line(glass_line("huddle-network"), view, line, white(), cx)
-}
-
-fn network_line(
-    row: Stateful<Div>,
-    view: &Huddle,
-    line: String,
-    tone: Hsla,
-    cx: &mut Context<Huddle>,
-) -> Stateful<Div> {
-    row.child(design::icon(look::line_glyph(view), design::rem(12.)))
+pub(super) fn network(view: &Huddle, line: String, cx: &mut Context<Huddle>) -> Stateful<Div> {
+    glass_line("huddle-network")
+        .child(design::icon(look::line_glyph(view), design::rem(12.)))
         .child(div().min_w(px(0.)).child(line.clone()))
         .when(view.waits(), |row| {
-            row.child(design::spinner_toned("waiting", line, tone))
+            row.child(design::spinner_toned("waiting", line, white()))
         })
         .when(view.noting(), |row| {
             let close = look::close_note(design::rem(12.), cx);
@@ -192,8 +158,26 @@ pub(super) fn link_or_start(
         .when(!worded, |button| button.aria_label(label))
 }
 
-/// The knocks at the door, over the stage's top: each one's face and
-/// name, Let in and Turn away.
+pub(super) fn over_the_top(
+    knocks: Option<Stateful<Div>>,
+    network: Option<Stateful<Div>>,
+) -> Option<Div> {
+    let is_silent = knocks.is_none() & network.is_none();
+    (!is_silent).then(|| {
+        div()
+            .absolute()
+            .top(design::space::SM)
+            .left(design::space::SM)
+            .right(design::space::SM)
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(design::space::XS)
+            .children(knocks)
+            .children(network)
+    })
+}
+
 pub(super) fn knocks(
     view: &Huddle,
     cx: &mut Context<Huddle>,
@@ -256,25 +240,14 @@ pub(super) fn knocks(
                 .kind(design::Kind::Outline),
             )
     });
-    // one column, centred, as wide as its widest card: every card across
-    // it, so the names and the answers line up
     Some(
         div()
             .id("huddle-knocks")
-            .absolute()
-            .top(design::space::SM)
-            .left_0()
-            .right_0()
+            .max_w_full()
             .flex()
-            .justify_center()
-            .child(
-                div()
-                    .min_w(px(0.))
-                    .flex()
-                    .flex_col()
-                    .gap(design::space::XS)
-                    .children(cards),
-            ),
+            .flex_col()
+            .gap(design::space::XS)
+            .children(cards),
     )
 }
 
@@ -289,9 +262,9 @@ pub(super) fn rings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> O
         let id = listed.id.clone();
         let caller = view.name(listed.call.caller);
         let with = words::huddle_with(listed.call.people().count());
-        let (answer, decline) = (id.clone(), id.clone());
+        let (answer, decline) = (listed.clone(), id.clone());
         let answer = cx.listener(move |view: &mut Huddle, _: &ClickEvent, window, cx| {
-            view.answer(answer.clone(), false, cx);
+            view.answer(answer.clone(), Room::Floated, cx);
             window.focus(super::ROOM);
         });
         let decline = cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| {
@@ -324,7 +297,7 @@ pub(super) fn rings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> O
                             .flex()
                             .flex_col()
                             .child(
-                                view.once_named(div(), listed.call.caller)
+                                div()
                                     .text_size(design::text::BODY)
                                     .font_weight(FontWeight::MEDIUM)
                                     .truncate()

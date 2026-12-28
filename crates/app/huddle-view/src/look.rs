@@ -72,8 +72,8 @@ pub(crate) fn black() -> Hsla {
 }
 
 pub(crate) fn picture_ground(view: &Huddle, theme: &Theme) -> Hsla {
-    let live = !view.camera_off && view.camera_state.status == MediaStatus::Live;
-    match live {
+    let is_seen = view.camera_placed() && !view.camera_opening();
+    match is_seen {
         true => black(),
         false => theme.surface_raised,
     }

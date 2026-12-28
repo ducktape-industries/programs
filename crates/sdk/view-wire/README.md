@@ -1074,7 +1074,8 @@ and keeps no clock. A host that plays one lists the node (`Hosted::draws(NodeKin
 
 At wire level 102 `MediaState::picture` says how large a picture a camera, a screen or a remote picture drew last,
 in the picture's own pixels, so a view can lay something over a place in a picture that is fitted
-into its box.
+into its box, and knows that a camera which runs has drawn its first picture
+(`Hosted::tells_pictures`).
 
 A web pane takes `WebCommand::Find` (its text, forward or back; an empty text ends the find and
 unmarks what it found) and `Zoom` (the page's zoom in percent) from wire level 30, and its `WebState`
