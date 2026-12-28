@@ -310,6 +310,19 @@ fn only_people_here_waits_for_the_rules_every_computer_enforces_it_by() {
 }
 
 #[test]
+fn a_vote_that_opens_a_closed_network_says_that_a_key_is_needed() {
+    let signed = Motion::Queries {
+        policy: QueryPolicy::Signed,
+    };
+    let mut cx = settings(Net {
+        reading: QueryPolicy::Closed,
+        ..waiting(&signed, &[1])
+    });
+    press(&mut cx, "reading");
+    reads(&cx, &["Reading: Anyone with a key"]);
+}
+
+#[test]
 fn a_vote_between_the_two_ways_anyone_reads_says_what_it_changes() {
     let open = Motion::Queries {
         policy: QueryPolicy::Open,

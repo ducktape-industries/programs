@@ -38,9 +38,9 @@ fn address_of(address: &str) -> Result<String, Error> {
     let opens = is_of_the_web && is_one_word && host_of(&address).contains('.');
     match opens {
         true => Ok(address),
-        false => Err(invalid(format!(
-            "`{address}` is no address a browser opens: write one like https://github.com/outline/outline/issues"
-        ))),
+        false => Err(invalid(
+            "a feed is read at a web address, like https://github.com/outline/outline/issues",
+        )),
     }
 }
 

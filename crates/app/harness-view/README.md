@@ -541,3 +541,7 @@ the Model field, which takes any name.
 Wherever an agent has no account that is ready to answer it, the way to Models stands beside those words
 (`ui::opens_models`): on the agent's page and what its conversation uses, in the picker, and on a line of
 everyone's page that stopped, in place of "Try again", which would stop the same way.
+
+A revoked agent asks no model again (`words::asks_a_model`), so its pages ask nobody for one: no way to
+Models, no count of ready accounts, nothing about a file that does not read, no Edit and no Edit front
+matter. Its Setup keeps the model, the provider and the file as what it was set to.

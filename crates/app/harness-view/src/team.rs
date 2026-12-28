@@ -30,11 +30,14 @@ pub(crate) struct State {
 }
 
 impl State {
+    pub const VERBS: [&str; 3] = [TITLE, "Try again", "Setting up…"];
+
     pub fn verb(&self) -> &'static str {
+        let [rests, again, goes] = Self::VERBS;
         match (&self.sending, &self.problem) {
-            (Some(_), _) => "Setting up…",
-            (None, Some(_)) => "Try again",
-            (None, None) => TITLE,
+            (Some(_), _) => goes,
+            (None, Some(_)) => again,
+            (None, None) => rests,
         }
     }
 }

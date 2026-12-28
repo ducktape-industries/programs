@@ -467,6 +467,7 @@ fn more(held: &Inbox, inbox: &Entity<Inbox>, look: &Look) -> Vec<AnyElement> {
     };
     let more = design::button("email-more", said, &look.ladder, &look.theme, further)
         .kind(design::Kind::Quiet)
+        .turns([words::MORE, words::READING_MORE])
         .busy(held.threads.is_reading_more());
     let more = verb(look).p(design::space::BLOCK).child(more);
     vec![more.into_any_element()]

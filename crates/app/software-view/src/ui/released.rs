@@ -133,8 +133,8 @@ pub fn groups(on: On, app: &str, cx: &mut Context<Software>) -> Vec<Div> {
     let facts = facts
         .children(stands_words(on, update))
         .children(anothers)
-        .children(said)
         .children(fetch(on, update, cx))
-        .children(stop(on, update, cx));
+        .children(stop(on, update, cx))
+        .children(said);
     [facts].into_iter().chain(lands).collect()
 }

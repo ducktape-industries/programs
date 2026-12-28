@@ -336,6 +336,19 @@ fn the_menu_opens_one_pane_at_a_time() {
         "a computer is an account's"
     );
 }
+
+#[test]
+fn the_tabs_stand_as_they_will_before_the_account_is_read() {
+    let mut cx = fixture("loading", false);
+    for pane in ["account", "notifications", "agents", "policies", "invites"] {
+        let tab = format!("settings/nav/{pane}");
+        assert!(cx.find(&tab).is_some(), "{pane}: {:?}", cx.texts());
+    }
+    cx.simulate_click("settings/nav/agents");
+    cx.run_until_parked();
+    assert!(cx.find("settings/account/loading").is_some());
+}
+
 #[test]
 fn a_route_opens_the_section_it_names_and_any_other_changes_nothing() {
     let mut cx = fixture("ready", false);
@@ -810,7 +823,8 @@ fn a_rename_in_doubt_is_under_way_until_a_block_tells() {
     cx.simulate_click("settings/agents/12/rename");
     cx.run_until_parked();
     let lost = view::design::ended(&view::host::Ended::Lost).expect("a lost write is told");
-    assert!(cx.has_text("Renaming") && !cx.has_text(&lost));
+    assert!(says(&cx, "settings/agents/12/rename", "Renaming"));
+    assert!(!cx.has_text(&lost));
     heads.send(Head {
         height: 6,
         ..Head::default()
@@ -1266,7 +1280,7 @@ fn a_manager_renames_suspends_and_revokes_an_agent() {
         panic!("the rename field")
     };
     assert_eq!(value, "Scout");
-    assert!(cx.has_text("Save"));
+    assert!(says(&cx, "settings/agents/12/rename", "Save"));
     cx.simulate_input("settings/agents/12/name", " ");
     cx.simulate_click("settings/agents/12/rename");
     cx.run_until_parked();

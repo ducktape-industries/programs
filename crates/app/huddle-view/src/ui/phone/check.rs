@@ -269,6 +269,7 @@ fn sound(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
         theme,
         cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.chime(cx)),
     )
+    .turns([words::TEST, words::PLAYING])
     .busy(view.chiming)
     .small()
     .enabled(view.can_test());

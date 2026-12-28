@@ -42,7 +42,12 @@ fn computers<'a>(core: &'a Core, place: &Place) -> &'a [Computer] {
 }
 
 pub fn state(on: On, place: &Place) -> Option<(String, Tone)> {
-    match (on.view.core.ready(), on.view.core.unread()) {
+    let core = on.view.core.ready();
+    let is_new = core.is_some_and(Core::has_news);
+    if is_new & (*place == Place::Halo) {
+        return Some(("Comes with Core".to_owned(), Tone::Warning));
+    }
+    match (core, on.view.core.unread()) {
         (Some(core), _) => Some(core.state(computers(core, place))),
         (None, Some(_)) => Some(("Not read".to_owned(), Tone::Quiet)),
         (None, None) => None,
@@ -105,7 +110,7 @@ fn fetch(on: On, arrival: &Arrival, cx: &mut Context<Software>) -> Option<Div> {
     let pressed = cx.listener(move |view: &mut Software, _: &ClickEvent, _, cx| view.fetch(n, cx));
     let id = ("apps-core-fetch", label.to_owned());
     let verb = verb(on, id, Kind::Primary, Busy::Fetching, pressed);
-    Some(words.children(went(on, &[Busy::Fetching])).child(verb))
+    Some(words.child(verb).children(went(on, &[Busy::Fetching])))
 }
 
 pub fn bringing(on: On) -> Option<Div> {
@@ -142,9 +147,9 @@ fn votes(
         cx,
     );
     group
+        .child(start)
         .children(bringing(on))
         .children(went(on, &[Busy::AskingForTheCore]))
-        .child(start)
 }
 
 fn goes(on: On, core: &Core, cx: &mut Context<Software>) -> Option<Div> {

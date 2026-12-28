@@ -2987,7 +2987,7 @@ fn a_suspended_agent_resumes_and_a_revoked_one_takes_no_standing_action() {
     ] {
         assert!(cx.find(gone).is_none(), "{gone}: {:?}", cx.texts());
     }
-    assert!(cx.find("agent-edit").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("agent-edit").is_none(), "{:?}", cx.texts());
 
     let (mut cx, _) = seated(Net::default(), ADA);
     cx.simulate_click("agent-12");

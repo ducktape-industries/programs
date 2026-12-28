@@ -341,12 +341,39 @@ fn tick(span: Span, time: u64) -> String {
     }
 }
 
-// How many equal parts the words below a plot divide it into, each as wide as the words of the one
-// it starts with, so no two stand over each other and none passes the plot's end.
-fn parted(width: Pixels, letter: Pixels, words: &str) -> u64 {
+fn share_taken(width: Pixels, letter: Pixels, words: &str) -> f32 {
     let room = f32::from(letter) * words.chars().count().max(1) as f32;
-    let parts = f32::from(width) / room.max(1.);
-    (parts as u64).clamp(1, TICKS)
+    room.max(1.) / f32::from(width).max(1.)
+}
+
+fn first_said(from: u64, by: u64, words: &str, said_at: &impl Fn(u64) -> String) -> u64 {
+    let (mut unsaid, mut said) = (from, by);
+    while unsaid < said {
+        let middle = unsaid + (said - unsaid) / 2;
+        match said_at(middle) == words {
+            true => said = middle,
+            false => unsaid = middle + 1,
+        }
+    }
+    said
+}
+
+fn marks(span: Span, taken: f32, said_at: impl Fn(u64) -> String) -> Vec<(f32, String)> {
+    let length = span.to.saturating_sub(span.from);
+    let parts = (1. / taken) as u64;
+    let parts = parts.clamp(1, TICKS);
+    let mut marks: Vec<(f32, String)> = Vec::new();
+    for index in 1..parts {
+        let by = span.from + length * index / parts;
+        let words = said_at(by);
+        let at = first_said(span.from, by, &words, &said_at) - span.from;
+        let at = at as f32 / length.max(1) as f32;
+        let has_room = marks.last().is_none_or(|(before, _)| at - before >= taken);
+        if has_room {
+            marks.push((at, words));
+        }
+    }
+    marks
 }
 
 pub fn chart(
@@ -737,25 +764,20 @@ impl IntoElement for Chart {
         if let Some(listener) = self.on_bounds {
             sensed = sensed.on_bounds(move |bounds, window, cx| listener(bounds, window, cx));
         }
-        let length = span.to.saturating_sub(span.from);
         let said_at = |time: u64| match self.ticks {
             Some(ticks) => ticks(time),
             None => tick(span, time),
         };
-        let parts = match (self.plotted, coming) {
+        let marks = match (self.plotted, coming) {
             (Some(plotted), false) => {
                 let letter = ladder.tiny.size.to_pixels(self.rem) * GLYPH;
-                parted(plotted.size.width, letter, &said_at(span.to))
+                let taken = share_taken(plotted.size.width, letter, &said_at(span.to));
+                marks(span, taken, said_at)
             }
-            _ => 1,
+            _ => Vec::new(),
         };
-        let mut said_before = None;
-        let ticks = (1..parts).filter_map(|index| {
-            let words = said_at(span.from + length * index / parts);
-            let says_more = said_before.replace(words.clone()).as_ref() != Some(&words);
-            let tick = label(words.into()).left(relative(index as f32 / parts as f32));
-            says_more.then_some(tick)
-        });
+        let ticks = marks.into_iter();
+        let ticks = ticks.map(|(at, words)| label(words.into()).left(relative(at)));
         let ticks: Vec<Div> = ticks.collect();
         div()
             .id(self.id.clone())
@@ -820,7 +842,15 @@ mod tests {
 
     #[test]
     fn a_plot_names_only_as_many_points_as_its_width_has_room_for() {
-        let named = |width: f32| parted(px(width), px(11.) * GLYPH, "5,884,467") - 1;
+        let span = Span {
+            from: 0,
+            to: 12_000,
+            picked: None,
+        };
+        let named = |width: f32| {
+            let taken = share_taken(px(width), px(11.) * GLYPH, "5,884,467");
+            marks(span, taken, |time| time.to_string()).len()
+        };
         assert_eq!(named(296.), 3);
         assert_eq!(named(200.), 2);
         assert_eq!(named(120.), 1);
@@ -952,6 +982,31 @@ mod tests {
             .plotted(Some(plotted), px(16.))
         });
         assert_eq!(texts(&drawn), ["Rate", "t0", "t1", "Cadence"]);
+    }
+
+    #[test]
+    fn a_tick_stands_at_the_first_moment_its_words_are_true_of() {
+        let whole_seconds = |time: u64| format!("0:{:02}", time / 1_000);
+        let span = Span {
+            from: 400,
+            to: 5_400,
+            picked: None,
+        };
+        let said = [(0.12, "0:01"), (0.32, "0:02"), (0.72, "0:04")];
+        let said = said.map(|(at, words)| (at, words.to_owned()));
+        assert_eq!(marks(span, 0.1, whole_seconds), said);
+        let begins = Span {
+            from: 0,
+            to: 2_000,
+            ..span
+        };
+        let said = [(0., "0:00".to_owned()), (0.5, "0:01".to_owned())];
+        assert_eq!(marks(begins, 0.1, whole_seconds), said);
+        assert_eq!(
+            marks(span, 0.25, whole_seconds).len(),
+            2,
+            "no two over each other"
+        );
     }
 
     #[cfg(feature = "laid")]

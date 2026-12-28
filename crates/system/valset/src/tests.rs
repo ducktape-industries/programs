@@ -1334,6 +1334,28 @@ fn a_vote_reads_in_the_words_of_the_program_its_role_is_bound_to() {
 }
 
 #[test]
+fn a_vote_on_who_reads_says_who_may_and_not_how_a_query_is_answered() {
+    let said = [
+        (
+            QueryPolicy::Signed,
+            "Vote · let anyone with a key read this network",
+        ),
+        (
+            QueryPolicy::Open,
+            "Vote · let anyone read this network, without a key too",
+        ),
+        (
+            QueryPolicy::Closed,
+            "Vote · let only the people here read this network",
+        ),
+    ];
+    for (policy, title) in said {
+        let vote = Op::Vote(Motion::Queries { policy });
+        assert_eq!(crate::describe(&vote).title, title);
+    }
+}
+
+#[test]
 fn each_members_node_says_what_it_runs_and_the_row_leaves_with_the_member() {
     use abi::carrier::{self, valset};
     let store = founded();

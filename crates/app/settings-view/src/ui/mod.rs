@@ -446,7 +446,7 @@ fn standing_invites(
     ladder: &Ladder,
 ) -> AnyElement {
     let rows: Vec<Stateful<Div>> = (standing.rows().iter())
-        .filter(|key| !device.has_made(key))
+        .filter(|key| device.lists(key))
         .map(|key| {
             let shown: String = key.iter().take(6).map(|b| format!("{b:02x}")).collect();
             let invite = format!("invite {}", design::spelled(&shown));

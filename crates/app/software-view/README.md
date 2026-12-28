@@ -517,7 +517,8 @@ of the same app still waits (programs' README). Such a change stays on the page,
 still be taken back, and the pane says "once the network is ready for it" in place of a time. One sent to
 land after others names them in its pane while they wait (programs `Needs`).
 
-What a press was refused for stands in the pane it was pressed in, and not on the row picked next. It stays
+What a press leads to is said under it, how far it is as much as why it was refused, so the press keeps
+its place under the pointer. It stands in the pane it was pressed in, and not on the row picked next. It stays
 while no account is told, and goes once another account is here, with the page as it was read for the last
 one and with what is left of a press under way, so nobody signs the rest of what another began. Where search
 or a filter leaves nothing listed, the list says "No apps match".

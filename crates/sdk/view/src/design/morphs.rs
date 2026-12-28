@@ -43,12 +43,13 @@ pub(super) fn stem<'a>(words: impl IntoIterator<Item = &'a str>) -> usize {
 
 pub fn said_in_turn(words: [&'static str; 2], busy: bool, size: Rems, tone: Hsla) -> Div {
     let at = usize::from(busy);
+    let mark = busy.then(|| spinner_toned("busy", words[at], tone));
     div()
         .flex()
         .items_center()
         .gap(space::SM)
         .child(morphed(&words, at, stem(words), size))
-        .children(busy_mark(busy, true, &words[at].into(), tone))
+        .child(room_beside(mark))
 }
 
 pub(super) fn morphed(words: &[&str], at: usize, stem: usize, size: Rems) -> Stateful<Div> {
@@ -96,17 +97,34 @@ pub(super) fn morphed(words: &[&str], at: usize, stem: usize, size: Rems) -> Sta
         .child(div().relative().flex().children(ends).children(rooms))
 }
 
-pub(super) fn busy_mark(
+pub(super) fn with_busy_mark(
+    words: AnyElement,
     busy: bool,
-    morphs: bool,
+    turns: bool,
     label: &SharedString,
     tone: Hsla,
-) -> Option<Stateful<Div>> {
+) -> (AnyElement, Option<Stateful<Div>>) {
     let mark = busy.then(|| spinner_toned("busy", label.clone(), tone));
-    if !morphs {
-        return mark;
+    if turns {
+        return (words, Some(room_beside(mark)));
     }
-    let (wide, closes_up) = match busy {
+    let Some(mark) = mark else {
+        return (words, None);
+    };
+    let over = div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(mark);
+    let kept = div().min_w_0().invisible().child(words);
+    let words = div().relative().min_w_0().child(kept).child(over);
+    (words.into_any_element(), None)
+}
+
+fn room_beside(mark: Option<Stateful<Div>>) -> Stateful<Div> {
+    let (wide, closes_up) = match mark.is_some() {
         true => (rem(::design::height::ICON), Rems(0.)),
         false => (Rems(0.), -space::SM),
     };
@@ -117,7 +135,7 @@ pub(super) fn busy_mark(
         .w(wide)
         .ml(closes_up)
         .motion(eases(CHANGE));
-    Some(room.children(mark))
+    room.children(mark)
 }
 
 /// How the rest of a word stands: as wide as its letters at most, so what stands beside it closes up

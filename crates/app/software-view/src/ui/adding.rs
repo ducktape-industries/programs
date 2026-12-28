@@ -147,10 +147,10 @@ fn act(on: On, app: &Offered, shown: &Shown, cx: &mut Context<Software>) -> Div 
     let reached =
         reached.filter_map(|(id, _)| every_link_words(&on.shelf.pack, &shown.every_link, id));
     group()
-        .children(went(on, &[Busy::Adding]))
         .children(stays_with_another(on, shown))
         .children(reached.map(|words| design::quiet(words, theme)))
         .child(press)
+        .children(went(on, &[Busy::Adding]))
 }
 
 fn unread_line(why: &str, on: On, cx: &mut Context<Software>) -> Div {

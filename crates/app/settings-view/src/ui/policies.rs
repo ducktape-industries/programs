@@ -410,8 +410,8 @@ fn edit(
                 .children(people)
                 .child(verbs(
                     "settings/policies/edit",
-                    verb,
-                    busy.then_some(words::SAVING),
+                    [verb, words::SAVING],
+                    busy,
                     save,
                     cancel,
                     ladder,
@@ -507,6 +507,7 @@ fn people(
                     add,
                 )
                 .kind(ButtonKind::Outline)
+                .turns([words::ADD_PERSON.verb, words::ADD_PERSON.busy])
                 .busy(busy),
             ),
         )
@@ -566,8 +567,8 @@ fn remove(
                 .children(refused(&open.form, ladder, theme))
                 .child(verbs(
                     "settings/policies/remove",
-                    words::REMOVE,
-                    busy.then_some(words::WORKING),
+                    [words::REMOVE, words::REMOVING],
+                    busy,
                     submit,
                     cancel,
                     ladder,
@@ -743,8 +744,8 @@ fn glyph(name: &str, ladder: &Ladder, theme: &Theme) -> Svg {
 
 fn verbs(
     base: &str,
-    verb: &str,
-    busy: Option<&str>,
+    says: [&'static str; 2],
+    busy: bool,
     pressed: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ladder: &Ladder,
@@ -759,15 +760,16 @@ fn verbs(
             cancel,
         )
         .kind(ButtonKind::Quiet)
-        .enabled(busy.is_none()),
+        .enabled(!busy),
         design::button(
             format!("{base}/submit"),
-            busy.unwrap_or(verb),
+            says[usize::from(busy)],
             ladder,
             theme,
             pressed,
         )
         .kind(ButtonKind::Primary)
-        .busy(busy.is_some()),
+        .turns(says)
+        .busy(busy),
     )
 }

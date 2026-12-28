@@ -1114,7 +1114,7 @@ fn verbs(
             .kind(ButtonKind::Quiet),
         design::button(
             format!("{base}/submit"),
-            busy.unwrap_or(verb),
+            verb.to_owned(),
             ladder,
             theme,
             pressed,

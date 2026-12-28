@@ -79,13 +79,14 @@ impl meeting_view::Meets for Settings {
 }
 
 /// Invites' device invites: the one just made; the invites this account made that still stand on
-/// identity, read while Invites is open, each withdrawn by its key; the one write out, what refused
-/// one, and the copy.
+/// identity, read while Invites is open, each withdrawn by its key; the one write out, the one
+/// withdrawn last, which the read before it still names, what refused one, and the copy.
 #[derive(Default)]
 pub(crate) struct DeviceInviting {
     pub(crate) made: Option<MadeInvite>,
     pub(crate) standing: Option<Paged<Vec<u8>, Settings>>,
     pub(crate) out: Option<InviteWrite>,
+    pub(crate) withdrawn: Option<Vec<u8>>,
     pub(crate) problem: Option<InviteRefused>,
     pub(crate) uncopied: Option<String>,
     pub(crate) answers: design::Answers,
@@ -124,6 +125,11 @@ impl DeviceInviting {
         (self.made.as_ref()).is_some_and(|made| made.invite.key == key)
     }
 
+    pub(crate) fn lists(&self, key: &[u8]) -> bool {
+        let is_gone = self.withdrawn.as_deref() == Some(key);
+        !(is_gone | self.has_made(key))
+    }
+
     /// The refusal of a write pressed in `part`.
     pub(crate) fn refused(&self, part: InvitePart) -> Option<&str> {
         let refused = self.problem.as_ref()?;
@@ -157,7 +163,10 @@ pub(crate) enum AgentPick {
 
 impl Settings {
     pub(crate) fn sections(&self) -> Vec<Section> {
-        let has_account = matches!(self.account.ready(), Some(Some(Seat::Account(_))));
+        let has_account = match self.account.ready() {
+            Some(seat) => matches!(seat, Some(Seat::Account(_))),
+            None => self.session.account.is_some(),
+        };
         [
             Section::Account,
             Section::Notifications,

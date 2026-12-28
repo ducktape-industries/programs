@@ -16,6 +16,10 @@ fn without_agents() -> Net {
     }
 }
 
+fn offers_another_try(cx: &TestAppContext) -> bool {
+    cx.interactivity("team-set-up").aria.label.as_deref() == Some("Try again")
+}
+
 fn takes(cx: &TestAppContext) {
     let next = Cell::new(CHIEF);
     cx.host().handle::<Submit<Identity>>(move |op| {
@@ -114,7 +118,7 @@ fn a_network_that_runs_no_bulk_yet_says_so_and_makes_no_part_of_the_team() {
     let texts = cx.texts();
     assert!(texts.iter().any(|text| text.contains(&why)), "{texts:?}");
     assert!(cx.host().requests::<Submit<Identity>>().is_empty());
-    assert!(cx.has_text("Try again"), "{texts:?}");
+    assert!(offers_another_try(&cx), "{texts:?}");
 }
 
 #[test]
@@ -286,7 +290,7 @@ fn a_refused_team_says_why_and_may_be_tried_again() {
         cx.run_until_parked();
     }
     assert!(cx.find("team-problem").is_some(), "{:?}", cx.texts());
-    assert!(cx.has_text("Try again"), "{:?}", cx.texts());
+    assert!(offers_another_try(&cx), "{:?}", cx.texts());
     let told = cx
         .host()
         .requests::<Submit<::conversations::Conversations>>();

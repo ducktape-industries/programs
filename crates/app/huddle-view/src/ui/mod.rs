@@ -776,6 +776,7 @@ fn speaker_test(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> impl 
     let test = design::button("huddle-speaker-test", label, &design::POINTER, theme, chime)
         .kind(design::Kind::Outline)
         .enabled(view.can_test())
+        .turns([words::TEST, words::PLAYING])
         .busy(view.chiming);
     div()
         .flex()

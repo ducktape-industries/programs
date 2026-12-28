@@ -403,6 +403,14 @@ fn whom_to_ask_is_read_a_page_and_one_further_on_is_found_by_name() {
     cx.update(&editor, |v, _, cx| v.compose(cx));
     cx.run_until_parked();
     cx.simulate_input("question", "Name this box");
+    cx.simulate_focus("question");
+    cx.simulate_tab(true);
+    let next = cx.focused().and_then(|node| node.key().map(str::to_owned));
+    assert_eq!(
+        next.as_deref(),
+        Some("agent"),
+        "its list opens under the words"
+    );
     opens_the_agents(&mut cx);
     assert!(cx.find("agent-2").is_some() && cx.find("agent-900").is_none());
     assert_eq!(cx.field_text("question").as_deref(), Some("Name this box"));

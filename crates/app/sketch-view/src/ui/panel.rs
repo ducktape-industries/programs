@@ -415,9 +415,6 @@ impl Sketches {
     fn question_panel(&self, k: &Kit, cx: Cx) -> Div {
         let q = &self.editor.question;
         let mut body = column().child(div().text_color(k.t.agent).child(q.subject.clone()));
-        if q.loading.is_some() {
-            body = body.child(design::reading("finding-agents", "Finding agents", &k.t));
-        }
         if !q.basis.waiting.is_empty() {
             let line = div().id("saving-selection").child("Saving selection");
             body = body.child(design::spinner_after(line, &k.t));
@@ -425,7 +422,6 @@ impl Sketches {
         if let Some(error) = &q.fault {
             body = body.child(div().text_color(k.t.danger).child(error.clone()));
         }
-        body = body.children(self.agent(k, cx));
         if q.locked() {
             body = body.child(q.note.text().to_owned());
         } else {
@@ -435,6 +431,11 @@ impl Sketches {
                 &k.t,
             ));
         }
+        if q.loading.is_some() {
+            let finding = design::reading("finding-agents", "Finding agents", &k.t);
+            body = body.child(finding.h(k.l.control));
+        }
+        body = body.children(self.agent(k, cx));
         let (label, waits) = if q.asking.sending() {
             ("Sending", true)
         } else if q.asking.question().is_some() {

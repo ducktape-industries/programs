@@ -134,7 +134,7 @@ fn given(cx: &TestAppContext) -> Given {
 }
 
 #[test]
-fn a_job_pressed_is_said_on_the_page_once_and_discussion_opens_as_it_lands() {
+fn a_job_pressed_is_said_on_the_page_once_and_discussion_takes_the_offers_place() {
     for (width, touch) in [(1600., false), (390., true)] {
         let (mut cx, pages) = new_page_in((width, 1000.), touch, Access::OPEN, ADA);
         assert!(cx.has_text("Or ask ada to write it"), "{:?}", cx.texts());
@@ -152,9 +152,27 @@ fn a_job_pressed_is_said_on_the_page_once_and_discussion_opens_as_it_lands() {
         assert!(text.starts_with(asks), "{text}");
         assert_eq!(pages.read(|view| view.side), Side::None);
         answers_what_was_said(&mut cx, landed());
+        assert!(cx.find(OFFER).is_some(), "not heard on the page yet");
+        assert_eq!(pages.read(|view| view.side), Side::None);
+        a_comment_stands_on_the_page(&mut cx);
         assert_eq!(pages.read(|view| view.side), Side::Discussion);
         assert_eq!(given(&cx), Given::default());
     }
+}
+
+#[test]
+fn a_job_heard_before_its_press_is_answered_leaves_no_blank_page() {
+    let (mut cx, pages) = new_page(Access::OPEN, ADA);
+    cx.simulate_click(MORNING);
+    cx.run_until_parked();
+    a_comment_stands_on_the_page(&mut cx);
+    assert!(cx.find(OFFER).is_none(), "{:?}", cx.texts());
+    assert_eq!(pages.read(|view| view.side), Side::Discussion);
+    cx.simulate_click("pages-discussion");
+    cx.run_until_parked();
+    assert_eq!(pages.read(|view| view.side), Side::None);
+    answers_what_was_said(&mut cx, landed());
+    assert_eq!(pages.read(|view| view.side), Side::None, "closed by hand");
 }
 
 #[test]

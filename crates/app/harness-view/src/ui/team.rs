@@ -11,7 +11,7 @@ use super::model_pick::{Asked, Ids, Named, Picked, parts};
 use super::{back, opens_models};
 use crate::Agents;
 use crate::read::Roster;
-use crate::team::TITLE;
+use crate::team::{State, TITLE};
 
 const TO_BE_MADE: Being = Being::Agent {
     standing: Standing::Active,
@@ -189,6 +189,7 @@ pub(super) fn body(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladde
                 .child(
                     design::button("team-set-up", view.team.verb(), ladder, theme, set_up)
                         .kind(design::Kind::Primary)
+                        .turns(State::VERBS)
                         .busy(sending)
                         .enabled(model.is_some()),
                 )

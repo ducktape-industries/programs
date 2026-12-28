@@ -112,8 +112,9 @@ impl Pages {
         let Some((page, account)) = self.shown_page().zip(self.me) else {
             return;
         };
-        if self.open_page.talk.is_page_spoken_on.ready() == Some(&true) {
-            self.jobs_sent.remove(&page);
+        let is_heard = self.open_page.talk.is_page_spoken_on.ready() == Some(&true);
+        if is_heard {
+            self.goes_on_in_discussion(page, cx);
         }
         if !self.is_untouched() {
             return;
@@ -128,6 +129,13 @@ impl Pages {
             |askable| askable.items.into_iter().next(),
             |_, _| {},
         );
+    }
+
+    fn goes_on_in_discussion(&mut self, page: PageId, cx: Cx) {
+        if self.jobs_sent.remove(&page).is_some() {
+            self.side = Side::Discussion;
+            cx.notify();
+        }
     }
 
     pub(crate) fn offered(&self) -> Option<Offered> {
@@ -182,7 +190,7 @@ impl Pages {
                 self.note = Some(why);
                 self.jobs_sent.remove(&page);
             }
-            None if is_here => self.side = Side::Discussion,
+            None if is_here => {}
             None => {
                 self.jobs_sent.remove(&page);
             }

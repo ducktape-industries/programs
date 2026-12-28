@@ -50,3 +50,34 @@ fn the_chosen_agent_revoked_beside_its_page_keeps_its_row_in_an_open_fold() {
     cx.run_until_parked();
     assert!(cx.find("agent-12").is_none(), "{:?}", cx.texts());
 }
+
+#[test]
+fn a_revoked_agents_pages_ask_nobody_for_a_model() {
+    let net = Net {
+        serving: Vec::new(),
+        ..Net::default()
+    };
+    let (mut cx, shared) = seated(net, EDDY);
+    let served = "anthropic · 0 accounts ready";
+    presses(&mut cx, &["agent-12", "agent-tab-conversations"]);
+    for stands in ["agent-no-node", "agent-edit"] {
+        assert!(cx.find(stands).is_some(), "{stands}: {:?}", cx.texts());
+    }
+    presses(&mut cx, &["agent-tab-setup"]);
+    assert!(cx.find("setup-edit").is_some(), "{:?}", cx.texts());
+    assert!(cx.has_text(served), "{:?}", cx.texts());
+
+    shared.borrow_mut().setups[0].standing = Standing::Revoked;
+    cx.host().stand::<harness::Harness>().moved();
+    cx.run_until_parked();
+    assert!(cx.find("setup-edit").is_none(), "{:?}", cx.texts());
+    assert!(!cx.has_text(served), "{:?}", cx.texts());
+    assert!(cx.has_text("anthropic"), "{:?}", cx.texts());
+    presses(&mut cx, &["agent-tab-conversations"]);
+    for gone in ["agent-no-node", "agent-edit"] {
+        assert!(cx.find(gone).is_none(), "{gone}: {:?}", cx.texts());
+    }
+    presses(&mut cx, &["thread-7"]);
+    opens_its_usage(&mut cx);
+    assert!(cx.find("thread-no-node").is_none(), "{:?}", cx.texts());
+}

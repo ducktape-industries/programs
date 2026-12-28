@@ -126,8 +126,8 @@ pub fn taking_back(on: On, app: &str, cx: &mut Context<Software>) -> Div {
     group()
         .children(made)
         .children(open)
-        .children(went(on, &[Busy::TakingBack]))
         .children(press)
+        .children(went(on, &[Busy::TakingBack]))
 }
 
 /// The update is decided and lands at a block.
@@ -389,7 +389,7 @@ fn starts(on: On, app: &str, cx: &mut Context<Software>) -> Div {
             cx,
         );
         let before = before_words(on, app).map(|words| quiet(words.to_owned()));
-        return group.children(before).children(said).child(start);
+        return group.children(before).child(start).children(said);
     }
     let label = match goes.as_slice() {
         [one] if *one == app => "Start a vote".to_owned(),
@@ -407,7 +407,7 @@ fn starts(on: On, app: &str, cx: &mut Context<Software>) -> Div {
         Software::update,
         cx,
     );
-    group.children(stays).children(said).child(start)
+    group.children(stays).child(start).children(said)
 }
 
 fn unplanned(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {

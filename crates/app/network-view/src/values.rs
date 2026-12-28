@@ -64,11 +64,11 @@ fn reading(policy: QueryPolicy) -> &'static str {
     }
 }
 
-fn reading_after(now: QueryPolicy, proposed: QueryPolicy) -> &'static str {
-    match (now, proposed) {
-        (QueryPolicy::Open, QueryPolicy::Signed) => "Anyone with a key",
-        (QueryPolicy::Signed, QueryPolicy::Open) => "Anyone, without a key too",
-        _ => reading(proposed),
+fn reading_after(proposed: QueryPolicy) -> &'static str {
+    match proposed {
+        QueryPolicy::Signed => "Anyone with a key",
+        QueryPolicy::Open => "Anyone, without a key too",
+        QueryPolicy::Closed => reading(proposed),
     }
 }
 
@@ -156,7 +156,7 @@ pub fn change(network: &Network, motion: &Motion) -> Option<Change> {
     let (setting, proposed) = match motion {
         Motion::Door { open } => (Setting::Door, door(*open).to_owned()),
         Motion::Queries { policy } => {
-            let after = reading_after(network.values.reading, *policy);
+            let after = reading_after(*policy);
             (Setting::Reading, after.to_owned())
         }
         Motion::Setting(Voted::MemberCap { members }) => {

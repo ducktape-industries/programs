@@ -43,6 +43,7 @@ pub(crate) fn presses(
         design::button("settings/photo/change", label, ladder, theme, pressed)
             .kind(Kind::Outline)
             .small()
+            .turns([words::CHANGE_PHOTO, words::OPENING])
             .busy(reading || (view.photo_of == Some(number) && view.change_photo.busy()))
     });
     let remove = has_picture.then(|| {

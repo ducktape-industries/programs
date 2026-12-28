@@ -46,6 +46,7 @@ enum Edit {
         removes: bool,
         _work: Task<()>,
     },
+    AskingToRemove(Digest),
     Failed(String),
 }
 
@@ -176,7 +177,7 @@ impl Logo {
             None => "The logo is removed.",
         };
         let write = write(cx.host(), picture);
-        self.before = self.shown.ready().copied().flatten();
+        self.before = self.shown_logo();
         self.edit = Edit::Saving {
             removes: picture.is_none(),
             _work: cx.hear(write, move |editor, ended, cx| {
@@ -191,6 +192,17 @@ impl Logo {
             }),
         };
         cx.notify();
+    }
+
+    fn shown_logo(&self) -> Option<Digest> {
+        self.shown.ready().copied().flatten()
+    }
+
+    fn ask_to_remove(&mut self, cx: &mut Context<Self>) {
+        if let Some(logo) = self.shown_logo() {
+            self.edit = Edit::AskingToRemove(logo);
+            cx.notify();
+        }
     }
 
     fn cancel(&mut self, cx: &mut Context<Self>) {

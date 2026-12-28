@@ -279,6 +279,23 @@ fn a_board_read_in_parts_is_placed_once_and_what_lands_after_moves_nothing() {
 }
 
 #[test]
+fn a_wide_board_read_in_parts_opens_with_no_gap_over_what_landed_first() {
+    let row = |at: i32| (0..60).map(move |n| boxed((at * 60 + n + 1) as u64, n * 320, at * 260));
+    for size in [PHONE, [1100., 760.]] {
+        let (mut scene, mut lens) = nothing_on(size);
+        scene.apply(row(0).chain(row(1)));
+        lens.open(&scene, false);
+        assert!(lens.is_set(), "wider than the paper");
+        let opened = lens.camera;
+        let [_, top] = opened.screen(Point { x: 0, y: 0 });
+        assert!((0. ..size[1] / 10.).contains(&top), "{top}");
+        scene.apply((2..8).flat_map(row));
+        lens.open(&scene, true);
+        assert_eq!(lens.camera, opened, "what lands after moves nothing");
+    }
+}
+
+#[test]
 fn a_board_whose_words_a_phone_cannot_show_whole_opens_where_it_begins() {
     let row: Vec<_> = (0..12).map(|n| boxed(n + 1, n as i32 * 320, 40)).collect();
     let (scene, mut lens) = opened(row, PHONE);

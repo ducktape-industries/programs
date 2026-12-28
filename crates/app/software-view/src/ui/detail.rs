@@ -49,8 +49,8 @@ fn waits(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
     );
     let waits = waits
         .child(design::quiet(UNTIL_ALLOWED, theme))
-        .children(went(on, &[Busy::Allowing]))
-        .child(start);
+        .child(start)
+        .children(went(on, &[Busy::Allowing]));
     Some(waits)
 }
 

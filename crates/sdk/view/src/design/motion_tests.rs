@@ -580,6 +580,23 @@ fn turning(busy: bool, ladder: &Ladder) -> Drawn {
     })
 }
 
+#[cfg(feature = "laid")]
+#[test]
+fn a_button_whose_words_stay_is_as_wide_while_its_press_is_under_way() {
+    let theme = Theme::light();
+    for ladder in [&POINTER, &TOUCH] {
+        let wide = [false, true].map(|busy| {
+            let (node, styles) = drawn(|| {
+                let send = button("send", "Freeze as v1", ladder, &theme, |_, _, _| {});
+                div().flex().child(send.busy(busy))
+            });
+            let laid = crate::testing::laid::laid(&node, &styles, 400.);
+            laid.place("send").expect("a button").width()
+        });
+        assert_eq!(wide[0], wide[1]);
+    }
+}
+
 fn goes_by_itself(node: &wire::Node) -> bool {
     let own = motion(node).is_some_and(|motion| motion.moves.is_some());
     own || node.children().iter().any(goes_by_itself)

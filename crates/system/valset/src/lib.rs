@@ -253,8 +253,8 @@ fn activation(change: &protocol::Upgrade) -> Vec<describe::Field> {
 
 fn queries_word(policy: QueryPolicy) -> &'static str {
     match policy {
-        QueryPolicy::Signed => "answer signed queries only",
-        QueryPolicy::Open => "answer unsigned queries too",
-        QueryPolicy::Closed => "answer its own accounts and computers alone",
+        QueryPolicy::Signed => "let anyone with a key read this network",
+        QueryPolicy::Open => "let anyone read this network, without a key too",
+        QueryPolicy::Closed => "let only the people here read this network",
     }
 }

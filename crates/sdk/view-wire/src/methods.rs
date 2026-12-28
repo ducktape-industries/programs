@@ -4454,7 +4454,7 @@ impl Capability {
                 "내가 누르면 목소리를 녹음하고, 그 녹음을 보내려고 가집니다",
             ),
             Self::Spotlight => (
-                "sees what you type in Spotlight and the rows it finds, and orders them; it can keep or send none of it",
+                "sees what you type in Spotlight and the rows it finds, and orders them; it cannot keep or send any of it",
                 "Spotlight에 친 글자와 찾은 줄을 보고 순서를 정합니다. 저장하거나 밖으로 보내지는 못합니다",
             ),
             Self::File => (

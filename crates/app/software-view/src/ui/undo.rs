@@ -59,10 +59,8 @@ pub fn last_update(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div>
         Software::undo,
         cx,
     );
-    let last = last
-        .child(quiet(MAY_COME_BACK.to_owned()))
-        .children(went(on, &[Busy::Undoing]));
-    Some(last.child(start))
+    let last = last.child(quiet(MAY_COME_BACK.to_owned())).child(start);
+    Some(last.children(went(on, &[Busy::Undoing])))
 }
 
 pub fn was_undone(on: On, app: &str) -> Option<Div> {

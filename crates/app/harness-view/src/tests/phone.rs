@@ -491,6 +491,21 @@ fn work_under_way_and_all_it_unfolds_to_fit_a_finger() {
 }
 
 #[test]
+fn a_revoked_agents_pages_ask_nobody_for_a_model_on_a_phone() {
+    let net = Net {
+        serving: Vec::new(),
+        ..Net::default()
+    };
+    let (mut cx, _) = phone(super::revoked::revoke_in(net, SCOUT), EDDY);
+    tap(&mut cx, &["agents-revoked", "agent-12"]);
+    assert!(cx.find("agent-no-node").is_none(), "{:?}", cx.texts());
+    tap(&mut cx, &["agent-tab-setup", "agent-part-model"]);
+    assert!(cx.find("setup-edit").is_none(), "{:?}", cx.texts());
+    assert!(!cx.has_text("anthropic · 0 accounts ready"));
+    assert!(cx.has_text("anthropic"), "{:?}", cx.texts());
+}
+
+#[test]
 fn the_root_folds_a_revoked_agent_away_until_it_is_opened() {
     let (mut cx, _) = phone(super::revoked::revoke_in(Net::default(), ATLAS), EDDY);
     assert!(cx.find("agent-12").is_some(), "{:?}", cx.texts());

@@ -146,7 +146,7 @@ pub use grows::{Corner, comes_after, drawn_out, drawn_out_ground, grown_ground, 
 pub use heard::{Results, alerted, announced, read_as, spelled};
 pub use lines::{DRAWS, Ink, bent, spark, sparks_in_turn, trail};
 pub use morphs::said_in_turn;
-use morphs::{busy_mark, morphed, stem};
+use morphs::{morphed, stem, with_busy_mark};
 pub use motion::{
     ARRIVE, CARRY, CHANGE, CROSS_IN, DRAWN_OUT, DROP, FOLD, GROW, KICK, LATCH, LEAVE, POP, PULSE,
     READ_UNSEEN_MS, SHUTS, SINK, STAGGER_MS, STROKE, TAP, TURN, WAKES, along, appears,
@@ -1995,10 +1995,6 @@ where
         self.wraps = true;
         self
     }
-    /// An op in flight (`Button.tsx:20-21`): the click is dropped, the
-    /// button says it is busy and the in-progress mark moves beside its
-    /// label, as the Expo kit's spinner does. Under a finger it keeps its
-    /// look, as the Expo kit's does; under a pointer it looks disabled.
     pub fn busy(mut self, busy: bool) -> Self {
         self.busy = busy;
         self
@@ -2056,10 +2052,6 @@ where
         }
     }
 
-    fn waits(&self, tone: Hsla) -> Option<Stateful<Div>> {
-        busy_mark(self.busy, self.turn().is_some(), &self.label, tone)
-    }
-
     fn toggled(&self) -> Option<bool> {
         self.selected.or(self.checked)
     }
@@ -2096,7 +2088,8 @@ where
 
     fn name(&self) -> Option<SharedString> {
         let drawn_in_parts = self.result.is_some() || self.turn().is_some();
-        let label = drawn_in_parts.then(|| self.label.clone());
+        let under_the_mark = self.busy;
+        let label = (drawn_in_parts | under_the_mark).then(|| self.label.clone());
         self.named.clone().or(label)
     }
 }
@@ -2176,12 +2169,13 @@ where
         let toggled = self.toggled();
         let enabled = self.enabled && !self.busy;
         let named = self.name();
-        let words = self.words();
         let [check, as_much_room] = self.check_and_as_much_room_after_the_label();
-        let waits = self.waits(match self.kind {
+        let turns = self.turn().is_some();
+        let mark = match self.kind {
             Kind::Primary => theme.primary_foreground,
             _ => theme.muted,
-        });
+        };
+        let (words, waits) = with_busy_mark(self.words(), self.busy, turns, &self.label, mark);
         let clear = Hsla::transparent_black();
         let bordered = self.kind != Kind::Primary;
         let answered = self.answered(bordered);
@@ -2342,7 +2336,7 @@ where
             (Kind::Danger, true, false) => (Some(theme.danger_soft), None, theme.danger),
             (Kind::Outline, true, false) => (None, Some(theme.border_strong), theme.foreground),
         };
-        let waits = busy_mark(busy, morphs, &label, tone);
+        let (says, waits) = with_busy_mark(says, busy, morphs, &label, tone);
         let plate = Plate {
             ground,
             edge,

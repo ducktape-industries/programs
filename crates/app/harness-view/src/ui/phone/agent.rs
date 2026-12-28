@@ -20,9 +20,9 @@ use crate::ui::{
 use crate::usage::Tab;
 use crate::walked::List;
 use crate::words::{
-    Called, PROBLEM_CAPTION, agent_sentence, answers, compacts_line, file_link, lower, may_change,
-    model_served, no_node_words, no_sessions, prompt, prompt_words, reach, read_at, renames,
-    thinking_words, tool_does, tools_words, window_words,
+    Called, PROBLEM_CAPTION, agent_sentence, answers, asks_a_model, compacts_line, file_link,
+    lower, may_change, model_served, no_node_words, no_sessions, problem_of, prompt, prompt_words,
+    reach, read_at, renames, thinking_words, tool_does, tools_words, window_words,
 };
 use crate::words::{configured_words, listen_words, runs_here, server_tools_words, serving_of};
 use crate::{Agents, Arm, Part, Screen, Sheet, State, agent_state, standing_toggle};
@@ -117,12 +117,12 @@ fn read_through(
     let Some(setup) = detail.setup.as_ref() else {
         return agent_gone(agent, theme, ladder).into_any_element();
     };
-    let reached = setup.configured.reached();
+    let reached = setup.configured.reached().filter(|_| asks_a_model(setup));
     let stopped = reached.filter(|_| serving_of(view, agent) == Some(0));
     div()
         .flex()
         .flex_col()
-        .children(setup.configured.problem(&setup.path).map(|problem| {
+        .children(problem_of(setup).map(|problem| {
             notice(
                 "agent-problem",
                 format!("{problem} {PROBLEM_CAPTION}"),
@@ -476,7 +476,7 @@ fn model_part(
     }
     let called = view.called();
     let name = called.name(setup.agent);
-    let edit = (view.me.is_some() && setup.configured.config().is_some()).then(|| {
+    let edit = view.offers_its_front_matter(setup).then(|| {
         let opening = Press::Open(Box::new(setup.clone()));
         let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
             view.press_setup(opening.clone(), cx)
@@ -489,7 +489,7 @@ fn model_part(
     let mut facts = div().flex().flex_col().child(fact(
         "part-configured",
         "Configured",
-        configured_words(&setup.configured),
+        configured_words(setup),
         theme,
         ladder,
     ));

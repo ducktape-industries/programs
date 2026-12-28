@@ -282,9 +282,9 @@ fn starts(on: On, checked: &Checked, cx: &mut Context<Software>) -> Div {
     });
     group()
         .children(notes(on, Some(checked), &left, None))
+        .children(start)
         .children(bringing(on))
         .children(went(on, &[Busy::Checking, Busy::Updating]))
-        .children(start)
 }
 
 pub fn pane(on: On, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {
@@ -355,6 +355,6 @@ fn again(on: On, cx: &mut Context<Software>) -> Div {
     let id = ("apps-check-all", "Check that it fits".to_owned());
     let check = super::verb(on, id, Kind::Primary, Busy::Checking, pressed);
     group()
-        .children(went(on, &[Busy::Checking, Busy::Updating]))
         .child(check)
+        .children(went(on, &[Busy::Checking, Busy::Updating]))
 }

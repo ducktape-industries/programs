@@ -692,6 +692,7 @@ impl Settings {
             });
             if is_gone {
                 view.results.say(words::INVITE_WITHDRAWN);
+                view.device.withdrawn = Some(withdrawn.clone());
             }
             let was_made =
                 (view.device.made.as_ref()).is_some_and(|made| made.invite.key == withdrawn);

@@ -73,6 +73,10 @@ fn applied() -> Submitted {
 }
 
 fn profile_answers(host: &FakeHost, supported: bool) {
+    profile_answers_with(host, supported, Some([1; 32]));
+}
+
+fn profile_answers_with(host: &FakeHost, supported: bool, logo: Option<[u8; 32]>) {
     host.handle::<Query<Profile>>(move |query| {
         Ok(match query {
             profile::Query::Kinds => profile::Reply::Kinds(if supported {
@@ -86,7 +90,7 @@ fn profile_answers(host: &FakeHost, supported: bool) {
                 vec![]
             }),
             profile::Query::Owners => profile::Reply::Owners(Some(3)),
-            profile::Query::Entries { .. } => entries(Some([1; 32])),
+            profile::Query::Entries { .. } => entries(logo),
             other => panic!("{other:?}"),
         })
     });
@@ -212,6 +216,46 @@ fn on_a_phone_the_logo_has_a_title_row_and_the_name_once() {
     assert!(cx.has_text("lab"), "{:?}", cx.texts());
 }
 
+fn removes_the_logo(cx: &mut TestAppContext) {
+    for press in ["remove", "remove-yes"] {
+        cx.simulate_click(press);
+        cx.run_until_parked();
+    }
+}
+
+#[test]
+fn a_logo_is_asked_about_before_it_goes_and_kept_by_a_press() {
+    let mut cx = opened(true, true);
+    cx.simulate_click("remove");
+    cx.run_until_parked();
+    let goes = "Everyone on this network will see the letter L in its place.";
+    assert!(cx.has_text(goes), "{:?}", cx.texts());
+    assert!(cx.find("change").is_none());
+    cx.simulate_click("remove-no");
+    cx.run_until_parked();
+    assert!(cx.host().requests::<Submit<Profile>>().is_empty());
+    assert!(cx.find("remove").is_some() && cx.find("change").is_some());
+}
+
+#[test]
+fn a_question_about_a_logo_ends_as_that_logo_goes() {
+    for now in [None, Some([2; 32])] {
+        let mut cx = opened(true, true);
+        let host = cx.host();
+        cx.simulate_click("remove");
+        cx.run_until_parked();
+        assert!(cx.find("remove-yes").is_some(), "{:?}", cx.texts());
+        profile_answers_with(&host, true, now);
+        host.stream::<Changes<Profile>>().send(None);
+        cx.run_until_parked();
+        assert!(cx.find("remove-yes").is_none(), "{:?}", cx.texts());
+        assert_eq!(cx.find("remove").is_some(), now.is_some());
+        cx.simulate_click("change");
+        cx.run_until_parked();
+        assert_eq!(host.requests::<FilePick>().len(), 1, "{:?}", cx.texts());
+    }
+}
+
 #[test]
 fn removing_does_not_upload_and_neither_guests_nor_unknown_names_get_controls() {
     for (member, supported) in [(false, true), (true, false)] {
@@ -220,8 +264,7 @@ fn removing_does_not_upload_and_neither_guests_nor_unknown_names_get_controls() 
         assert!(cx.find("remove").is_none());
     }
     let mut cx = opened(true, true);
-    cx.simulate_click("remove");
-    cx.run_until_parked();
+    removes_the_logo(&mut cx);
     assert_eq!(
         cx.host().requests::<Submit<Profile>>(),
         [profile::Op::Clear { name: LOGO.into() }]
@@ -331,16 +374,14 @@ fn a_save_in_doubt_is_under_way_until_a_block_tells() {
             until: 5,
         })
     });
-    cx.simulate_click("remove");
-    cx.run_until_parked();
-    assert!(cx.interactivity("remove").aria.busy, "{:?}", cx.texts());
-    assert!(!cx.interactivity("change").aria.busy);
+    removes_the_logo(&mut cx);
+    assert!(cx.interactivity("remove-yes").aria.busy, "{:?}", cx.texts());
     heads.send(Head {
         height: 6,
         ..Head::default()
     });
     cx.run_until_parked();
-    assert!(!cx.interactivity("remove").aria.busy, "{:?}", cx.texts());
+    assert!(cx.find("remove-yes").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -348,12 +389,11 @@ fn a_session_the_host_refuses_leaves_a_save_under_way() {
     let mut cx = opened(true, true);
     let host = cx.host();
     host.never::<Submit<Profile>>();
-    cx.simulate_click("remove");
-    cx.run_until_parked();
+    removes_the_logo(&mut cx);
     host.stream::<HostSession>()
         .refuse("lost", "the host went away");
     cx.run_until_parked();
-    assert!(cx.interactivity("remove").aria.busy, "{:?}", cx.texts());
+    assert!(cx.interactivity("remove-yes").aria.busy, "{:?}", cx.texts());
 }
 
 #[test]
@@ -364,9 +404,7 @@ fn the_logo_is_named_and_what_became_of_it_is_said() {
     assert_eq!(mark.aria.label.as_deref(), Some("The logo of lab"));
     let remove = cx.interactivity("remove").aria.label.clone();
     assert_eq!(remove.as_deref(), Some("Remove the network logo"));
-    cx.simulate_focus("remove");
-    cx.simulate_click("remove");
-    cx.run_until_parked();
+    removes_the_logo(&mut cx);
     let says = |cx: &TestAppContext, words: &str| cx.heard().iter().any(|said| said == words);
     assert!(says(&cx, "The logo is removed."), "{:?}", cx.heard());
 

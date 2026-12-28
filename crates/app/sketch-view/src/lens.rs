@@ -75,7 +75,7 @@ impl Lens {
         let is_all = !matches!(fit, Fit::Opening { is_all: false });
         let camera = match fit {
             Fit::Opening { .. } => (scene.whole().zip(scene.first()))
-                .map(|(area, first)| Camera::open(area, first, size, MARGIN)),
+                .map(|(area, first)| Camera::open(area, first, is_all, size, MARGIN)),
             Fit::Whole => scene.whole().map(whole),
             Fit::Area(area) => Some(whole(area)),
         };

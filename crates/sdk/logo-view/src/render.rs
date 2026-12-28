@@ -49,6 +49,10 @@ impl Logo {
         let letter = (name.chars().take(1))
             .flat_map(char::to_uppercase)
             .collect::<String>();
+        let sees = match self.takes_it_off() {
+            true => format!("Everyone on this network will see the letter {letter} in its place."),
+            false => "Everyone on this network sees this logo.".to_owned(),
+        };
         let tile = match logo {
             Some(id) => {
                 let (before, letter) = (self.before, letter);
@@ -87,18 +91,52 @@ impl Logo {
                 theme,
             ));
         }
-        page.child(design::quiet(
-            "Everyone on this network sees this logo.",
-            theme,
-        ))
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(space::SM)
+        let row = div().flex().flex_wrap().gap(space::SM);
+        let row = match self.takes_it_off() {
+            true => row
+                .child(self.removes(ladder, theme, cx))
+                .child(self.keeps(ladder, theme, cx)),
+            false => row
                 .child(self.changes(logo.is_some(), ladder, theme, cx))
                 .children(self.second(logo.is_some(), ladder, theme, cx)),
+        };
+        page.child(design::quiet(sees, theme)).child(row)
+    }
+
+    fn takes_it_off(&self) -> bool {
+        let Some(shown) = self.shown_logo() else {
+            return false;
+        };
+        match self.edit {
+            Edit::AskingToRemove(asked) => asked == shown,
+            Edit::Saving { removes, .. } => removes,
+            _ => false,
+        }
+    }
+
+    fn is_free(&self) -> bool {
+        matches!(
+            self.edit,
+            Edit::Idle | Edit::Failed(_) | Edit::AskingToRemove(_)
         )
+    }
+
+    fn removes(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let clear = cx.listener(|editor, _: &ClickEvent, _, cx| editor.save(None, cx));
+        design::button("remove-yes", "Remove", ladder, theme, clear)
+            .named("Remove the network logo")
+            .kind(Kind::Danger)
+            .busy(matches!(self.edit, Edit::Saving { .. }))
+            .into_any_element()
+    }
+
+    fn keeps(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let keep = cx.listener(|editor, _: &ClickEvent, _, cx| editor.cancel(cx));
+        design::button("remove-no", "Keep", ladder, theme, keep)
+            .named("Keep the network logo")
+            .kind(Kind::Quiet)
+            .enabled(matches!(self.edit, Edit::AskingToRemove(_)))
+            .into_any_element()
     }
 
     /// The press that puts a picture up says in its own place how far it is.
@@ -120,13 +158,12 @@ impl Logo {
             Edit::Saving { removes: false, .. } => Some("Saving"),
             _ => None,
         };
-        let is_free = matches!(self.edit, Edit::Idle | Edit::Failed(_));
         design::button("change", goes.unwrap_or(rests), ladder, theme, pick)
             .named(goes.unwrap_or(named))
             .kind(Kind::Outline)
             .turns([rests, "Choosing", "Uploading", "Saving"])
             .busy(goes.is_some())
-            .enabled(is_free | goes.is_some())
+            .enabled(self.is_free() | goes.is_some())
             .into_any_element()
     }
 
@@ -150,19 +187,11 @@ impl Logo {
                 .enabled(matches!(self.edit, Edit::Uploading { .. }));
             return Some(cancel.into_any_element());
         }
-        let clear = cx.listener(|editor, _: &ClickEvent, _, cx| editor.save(None, cx));
-        let removes = matches!(self.edit, Edit::Saving { removes: true, .. });
-        let label = match removes {
-            true => "Removing",
-            false => "Remove",
-        };
-        let is_free = matches!(self.edit, Edit::Idle | Edit::Failed(_));
-        let remove = design::button("remove", label, ladder, theme, clear)
-            .named(format!("{label} the network logo"))
+        let ask = cx.listener(|editor, _: &ClickEvent, _, cx| editor.ask_to_remove(cx));
+        let remove = design::button("remove", "Remove", ladder, theme, ask)
+            .named("Remove the network logo")
             .kind(Kind::Outline)
-            .turns(["Remove", "Removing"])
-            .busy(removes)
-            .enabled(is_free | removes);
+            .enabled(self.is_free());
         has_a_logo.then(|| remove.into_any_element())
     }
 }

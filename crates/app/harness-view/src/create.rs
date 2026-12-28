@@ -18,7 +18,7 @@ use starting_team::ONBOARDING;
 use crate::problem::{self, Problem};
 use crate::read::{self, Changing, Detail, StandingFile};
 use crate::sends::{self, Sent, Undone};
-use crate::words::{Called, may_change, runs_here};
+use crate::words::{Called, asks_a_model, may_change};
 use crate::{Agents, Screen};
 
 pub(crate) const NEW_PLACE: &str = "create";
@@ -731,7 +731,12 @@ impl Agents {
     }
 
     pub(crate) fn offers_an_edit(&self, setup: &AgentSetup) -> bool {
-        self.me == Some(setup.manager) && runs_here(&setup.configured)
+        self.me == Some(setup.manager) && asks_a_model(setup)
+    }
+
+    pub(crate) fn offers_its_front_matter(&self, setup: &AgentSetup) -> bool {
+        let is_read = setup.configured.config().is_some();
+        self.me.is_some() && asks_a_model(setup) && is_read
     }
 
     pub(crate) fn resume(&mut self, agent: u64, name: &str, cx: &mut Context<Self>) {

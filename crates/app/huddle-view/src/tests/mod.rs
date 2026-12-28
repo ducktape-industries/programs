@@ -233,6 +233,10 @@ fn status(status: MediaStatus) -> MediaState {
     }
 }
 
+fn says(cx: &TestAppContext, id: &str, words: &str) -> bool {
+    cx.interactivity(id).aria.label.as_deref() == Some(words)
+}
+
 fn disabled(cx: &TestAppContext, id: &str) -> bool {
     cx.interactivity(id).aria.disabled == Some(true)
 }
@@ -718,7 +722,7 @@ fn the_speaker_test_chimes() {
         mic_piece(&cx).unwrap().4.is_empty(),
         "the piece is not asked"
     );
-    assert!(cx.has_text("Playing"));
+    assert!(says(&cx, "huddle-speaker-test", "Playing"));
     assert!(disabled(&cx, "huddle-speaker-test"), "one chime at a time");
     assert!(disabled(&cx, "huddle-record"), "one sound at a time");
 }
@@ -736,7 +740,10 @@ fn test_works_while_muted() {
     cx.simulate_click("huddle-speaker-test");
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<MicrophoneChime>(), [None]);
-    assert!(!cx.has_text("Playing"), "answered: the chime has sounded");
+    assert!(
+        says(&cx, "huddle-speaker-test", "Test"),
+        "answered: the chime has sounded"
+    );
     assert!(!disabled(&cx, "huddle-speaker-test"));
     // unmuted, the microphone refused: the speaker still tests, and says
     // when it does not play

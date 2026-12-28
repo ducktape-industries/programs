@@ -119,7 +119,7 @@ fn strip(
         .children(tabs)
 }
 
-fn account_pane(
+pub(super) fn account_pane(
     view: &Settings,
     cx: &mut Context<Settings>,
     ladder: &Ladder,

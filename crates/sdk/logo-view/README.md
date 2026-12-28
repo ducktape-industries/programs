@@ -12,6 +12,10 @@ never from the file picker. The program still authorizes each write.
 By ear the picture says whose logo it is, or that the network has none and which letter stands for it, and a
 logo changed or removed is said as it lands, since the picture alone shows it.
 
+Remove asks first, since nothing brings the picture back: Remove and Keep stand in the presses' place, with
+what everyone will see instead, until it is kept or the network has answered. The question is about the logo
+it was asked of, so it ends where that one is gone or another stands.
+
 While another picture goes up the logo that stands stays drawn and nothing under it moves: the press
 that took the file says how far it is (Choosing, Uploading, Saving), with Cancel beside it until the
 picture is being saved. The new one is drawn once its bytes are here, over the one before it.

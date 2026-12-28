@@ -86,6 +86,18 @@ fn a_removal_turns_alone_and_the_presses_beside_it_wait() {
 }
 
 #[test]
+fn an_agent_that_answers_itself_is_said_to_be_this_one() {
+    let (desk, _) = answering(listed(&[8, 12]));
+    let (mut phone, _) = answering(listed(&[8, 12]));
+    on_phone(&mut phone);
+    for cx in [desk, phone] {
+        for who in ["account 8", "account 12, this agent"] {
+            assert!(cx.has_text(who), "{who}: {:?}", cx.texts());
+        }
+    }
+}
+
+#[test]
 fn an_addition_turns_alone_and_the_presses_beside_it_wait() {
     for mut cx in answering_two() {
         cx.simulate_click(ADD);

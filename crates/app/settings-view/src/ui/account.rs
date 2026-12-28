@@ -267,7 +267,7 @@ pub(super) fn agents_pane(
 ) -> AnyElement {
     match view.account.ready() {
         Some(Some(Seat::Account(account))) => agents(view, account, cx, theme, ladder),
-        _ => div().into_any_element(),
+        _ => self::account(view, cx, theme, ladder),
     }
 }
 
@@ -638,7 +638,7 @@ fn people(
                     .gap(design::space::SM)
                     .child(div().child(name.clone()))
                     .child(
-                        design::mono(words::party(party))
+                        design::mono(words::listed(party, number))
                             .text_size(design::text::CAPTION)
                             .text_color(theme.muted),
                     ),

@@ -112,6 +112,16 @@ fn a_withdraw_of_ones_own_never_says_the_invite_was_used() {
 }
 
 #[test]
+fn an_invite_withdrawn_is_listed_nowhere_from_its_answer_on() {
+    let (mut cx, _) = made(LINK);
+    cx.simulate_click("settings/device-invite/withdraw");
+    cx.run_until_parked();
+    assert!(!shows(&cx, "code"), "{:?}", cx.texts());
+    let is_listed = |key: &str| cx.find(&format!("settings/device-invites/{key}")).is_some();
+    assert!(!is_listed("6b6b6b6b6b6b") & is_listed("5a5a5a5a5a5a"));
+}
+
+#[test]
 fn withdrawing_another_invite_brings_no_used_code_back() {
     let (mut cx, maker) = made(LINK);
     maker.set(None);

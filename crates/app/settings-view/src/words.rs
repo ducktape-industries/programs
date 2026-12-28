@@ -214,6 +214,14 @@ pub(crate) fn party(party: &Party) -> String {
     }
 }
 
+pub(crate) fn listed(party_listed: &Party, agent: u64) -> String {
+    let said = party(party_listed);
+    match *party_listed == Party::Account(agent) {
+        true => format!("{said}, this agent"),
+        false => said,
+    }
+}
+
 pub(crate) fn party_name(party: &Party, names: &Names) -> String {
     match party {
         Party::Account(number) => names.member(&Principal::Account(*number)),

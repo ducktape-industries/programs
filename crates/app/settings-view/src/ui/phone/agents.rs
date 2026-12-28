@@ -35,7 +35,7 @@ pub(super) fn pane(
     theme: &Theme,
 ) -> AnyElement {
     let Some(Some(Seat::Account(account))) = view.account.ready() else {
-        return div().into_any_element();
+        return super::account::account_pane(view, cx, ladder, theme);
     };
     let rows: Vec<_> = view::keyed(&account.agents, |agent| {
         format!("settings/agents/{}", agent.number)
@@ -439,8 +439,8 @@ fn rename(
         )
         .child(verbs(
             &format!("settings/agents/{number}/rename"),
-            words::RENAME.verb,
-            form.busy().then_some(words::RENAME.busy),
+            [words::RENAME.verb, words::RENAME.busy],
+            form.busy(),
             save,
             cancel,
             ladder,
@@ -596,7 +596,7 @@ fn person_row(
                 .flex()
                 .flex_col()
                 .child(div().text_type(ladder.body).child(name.clone()))
-                .child(mono(words::party(party), ladder, theme)),
+                .child(mono(words::listed(party, number), ladder, theme)),
         )
         .child(
             design::button(
@@ -640,8 +640,8 @@ fn create_agent(
             .when_some(problem, design::Field::problem),
         verbs(
             "settings/agents/create",
-            words::CREATE_AGENT.verb,
-            form.busy().then_some(words::CREATE_AGENT.busy),
+            [words::CREATE_AGENT.verb, words::CREATE_AGENT.busy],
+            form.busy(),
             create,
             cancel,
             ladder,
@@ -684,8 +684,8 @@ fn add_key(
             ),
         verbs(
             "settings/agents/key",
-            words::ADD_KEY.verb,
-            form.busy().then_some(words::ADD_KEY.busy),
+            [words::ADD_KEY.verb, words::ADD_KEY.busy],
+            form.busy(),
             add,
             cancel,
             ladder,
@@ -725,8 +725,8 @@ fn add_sheet(
 
 fn verbs(
     base: &str,
-    verb: &str,
-    busy: Option<&str>,
+    says: [&'static str; 2],
+    busy: bool,
     pressed: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ladder: &Ladder,
@@ -743,12 +743,13 @@ fn verbs(
         .kind(ButtonKind::Quiet),
         design::button(
             format!("{base}/submit"),
-            busy.unwrap_or(verb),
+            says[usize::from(busy)],
             ladder,
             theme,
             pressed,
         )
         .kind(ButtonKind::Primary)
-        .busy(busy.is_some()),
+        .turns(says)
+        .busy(busy),
     )
 }

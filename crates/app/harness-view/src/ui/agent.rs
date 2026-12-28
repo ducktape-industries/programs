@@ -27,7 +27,10 @@ use crate::words::{
     model_served, no_sessions, prompt, prompt_words, reach, read_at, renames, thinking_words,
     threshold_source, tool_does, tools_words, window_words,
 };
-use crate::words::{configured_words, listen_words, runs_here, server_tools_words, serving_of};
+use crate::words::{
+    asks_a_model, configured_words, listen_words, problem_of, runs_here, server_tools_words,
+    serving_of,
+};
 use crate::{AGENT_MENU, AgentMenu, Agents, Arm, State, agent_state, standing_toggle};
 
 pub(super) fn render(
@@ -97,7 +100,7 @@ fn detail(
         return under_back(view, agent_gone(agent, theme, ladder), cx, theme, ladder);
     };
     let name = view.agent_name(agent);
-    let reached = setup.configured.reached();
+    let reached = setup.configured.reached().filter(|_| asks_a_model(setup));
     let stopped = reached.and_then(|reached| {
         let serving = serving_of(view, agent)?;
         no_node(
@@ -320,7 +323,7 @@ fn problem(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<impl IntoElement + use<>> {
-    let problem = setup.configured.problem(&setup.path)?;
+    let problem = problem_of(setup)?;
     let file = opens_the_file(view, setup, theme, ladder);
     Some(
         panel("agent-problem", theme.danger_soft, theme)
@@ -390,8 +393,7 @@ fn setup_fold(
             )
             .child(fact("Listens to", listen_words(&config.listen, called), &theme).w(px(240.)));
     }
-    facts =
-        facts.child(fact("Configured", configured_words(&setup.configured), &theme).w(px(300.)));
+    facts = facts.child(fact("Configured", configured_words(setup), &theme).w(px(300.)));
     facts = facts.child(fact("Answers", answers(&detail.ownership, called), &theme).w(FACT));
     let file = match file_link(&view.chain, &setup.path) {
         Some(link) => design::link("agent-file", setup.path.clone(), link, ladder, &theme)
@@ -425,8 +427,7 @@ fn setup_fold(
         facts = facts.child(fact_of("Compacts at", compacts, &theme).w(px(240.)));
     }
     let editing = view.setup_draft.agent == Some(setup.agent);
-    let readable = setup.configured.config().is_some();
-    let edit = (view.me.is_some() && readable && !editing).then(|| {
+    let edit = (view.offers_its_front_matter(setup) && !editing).then(|| {
         let opening = Press::Open(Box::new(setup.clone()));
         let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
             view.press_setup(opening.clone(), cx)

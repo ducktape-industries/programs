@@ -415,6 +415,15 @@ pub(crate) fn runs_here(configured: &Configured) -> bool {
     !matches!(configured, Configured::External)
 }
 
+pub(crate) fn asks_a_model(setup: &AgentSetup) -> bool {
+    setup.standing != identity_contract::Standing::Revoked && runs_here(&setup.configured)
+}
+
+pub(crate) fn problem_of(setup: &AgentSetup) -> Option<String> {
+    let problem = setup.configured.problem(&setup.path);
+    problem.filter(|_| asks_a_model(setup))
+}
+
 pub(crate) fn read_at(configured: &Configured) -> String {
     match configured {
         Configured::External => "recorded by its agent".to_owned(),
@@ -429,7 +438,7 @@ pub(crate) fn read_at(configured: &Configured) -> String {
 
 pub(crate) fn model_served(setup: &AgentSetup, serving: Option<usize>) -> Option<String> {
     let provider = setup.configured.reached()?.provider;
-    Some(match serving {
+    Some(match serving.filter(|_| asks_a_model(setup)) {
         None => provider.to_owned(),
         Some(serving) => {
             let ready = design::plural(serving as u64, "account", "accounts");
@@ -438,9 +447,10 @@ pub(crate) fn model_served(setup: &AgentSetup, serving: Option<usize>) -> Option
     })
 }
 
-pub(crate) fn configured_words(configured: &Configured) -> String {
-    match configured {
+pub(crate) fn configured_words(setup: &AgentSetup) -> String {
+    match &setup.configured {
         Configured::Provided { .. } => "Ready".to_owned(),
+        Configured::Unprovided { .. } if !asks_a_model(setup) => "No provider".to_owned(),
         Configured::Unprovided { .. } => {
             "No provider: it names none, so harness asks no model; pick one in its front matter"
                 .to_owned()
@@ -594,10 +604,7 @@ pub(crate) struct Status {
 }
 
 fn conversation_state(shown: &Transcript, serving: Option<usize>, works: bool) -> State {
-    let asks_a_model = shown
-        .setup
-        .as_ref()
-        .is_none_or(|setup| runs_here(&setup.configured));
+    let asks_a_model = shown.setup.as_ref().is_none_or(asks_a_model);
     let routed = shown.reach().is_some();
     match (asks_a_model, routed, serving) {
         (true, false, _) => State::Unconfigured,
