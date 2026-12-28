@@ -14,6 +14,7 @@ const BEYOND_BORSH: &[(&str, &[u8])] = &[
     ("CatalogCode", &[0xa0]),
     ("Creatable", &[0xc0]),
     ("Field", &[0xa0]),
+    ("FiledNotice", &[0xc0]),
     ("PartRead", &[0x00]),
     ("ReadPlace", &[0x93, 0x90, 0x90, 0x90]),
     ("Session", &[0x90]),

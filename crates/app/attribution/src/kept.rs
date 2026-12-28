@@ -2,7 +2,7 @@
 
 use crate::state::{
     ADDED, ALERTS, ASKS, FOLLOWS, LIVE_NOTICES, NOTICE_WALK, NOTICES_SINCE, OBJECTS, OF, PANELS,
-    READ_AT, READ_LAST, READS, REGISTERED, WORDS,
+    READ_AT, READ_LAST, READS, REGISTERED, TIMES, WORDS,
 };
 use ::program::schema::Table;
 use notifications_contract::tables::{CHANGES, ENDS, NOTICES, RECEIVED, RECEIVED_ON, SEQ};
@@ -10,6 +10,7 @@ use notifications_contract::tables::{CHANGES, ENDS, NOTICES, RECEIVED, RECEIVED_
 pub(crate) const TABLES: &[Table] = &[
     SEQ.table(),
     CHANGES.table(),
+    TIMES.table(),
     NOTICES.table(),
     ENDS.table(),
     LIVE_NOTICES.table(),

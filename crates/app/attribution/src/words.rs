@@ -6,7 +6,7 @@ use abi::open::{Later, Open};
 use notifications_contract::tables::ENDS;
 
 use crate::rules::{notice, notice_of, strengths_after};
-use crate::state::{LIVE_NOTICES, WORDS, Worder, newest_first};
+use crate::state::{LIVE_NOTICES, TIMES, WORDS, Worder, newest_first};
 use crate::{
     AccountNumber, Change, Drawn, Notice, PageRequest, Said, Strength, Told, ToldPage, Worded,
     Words, WordsAsk,
@@ -135,6 +135,7 @@ fn finished(ctx: &QueryCtx, notice: Notice, given: Given) -> Result<Open<Told>, 
         words,
         said: Later(said),
         thread,
+        at: Later(TIMES.get(ctx, &notice.change.height)?),
         notice: Open::from(notice),
     }))
 }

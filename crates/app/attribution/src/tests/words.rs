@@ -246,7 +246,11 @@ fn a_reader_built_before_a_new_kind_of_notice_still_reads_its_words() {
     };
     let today = told.read().unwrap();
     let whole = worded(&chain, 1).unwrap();
-    assert_eq!(today, Told::from(whole.clone()));
+    let recorded = Told {
+        at: Later(Some(0)),
+        ..Told::from(whole.clone())
+    };
+    assert_eq!(today, recorded);
     let grown = |bytes: Vec<u8>| [bytes, abi::encode(&"a field added later")].concat();
     let words = grown(abi::encode(&whole.words.unwrap()));
     let later = Told {
@@ -320,6 +324,32 @@ fn what_an_account_was_told_is_read_finished_in_one_ask() {
     };
     let refused = asked_by(&chain, signed(b"nobody"), nobody);
     assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+}
+
+#[test]
+fn a_notice_says_when_its_change_was_recorded_however_late_it_is_read() {
+    const EVENING: u64 = 1_700_000_000_000;
+    const NIGHT: u64 = EVENING + 60_000;
+    let chain = worders();
+    act(&chain, &Act::Say("first".into()));
+    chain.at(5, EVENING);
+    draws(&chain, "taken-back", 1, Some(Strength::Alert));
+    draws(&chain, "stands", 1, Some(Strength::Alert));
+    chain.at(6, NIGHT);
+    draws(&chain, "taken-back", 2, None);
+    chain.at(9, EVENING + 40_000_000);
+    let times = |told: &[Told]| -> Vec<Option<u64>> { told.iter().map(|told| told.at.0).collect() };
+    let (told, ..) = since(&chain, 0, None);
+    assert_eq!(times(&told), [Some(EVENING), Some(EVENING), Some(NIGHT)]);
+
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    crate::state::TIMES.remove(&ctx, &5);
+    let (told, ..) = since(&chain, 0, None);
+    assert_eq!(
+        times(&told),
+        [None, None, Some(NIGHT)],
+        "a change recorded before its time was kept has none"
+    );
 }
 
 #[test]

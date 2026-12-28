@@ -118,7 +118,10 @@ It says too whether the notice still stands and, of a change that took one back,
 notice it ends (`ends/<seq>`), so a reader that showed a notice by its number knows which to take
 down.
 Of a reply it gives `thread`, the seq of the message the thread hangs from, where the program that
-reported it says one (`Drawn`). The words are answered to the role alone (`for_the_seat`), which
+reported it says one (`Drawn`). `at` is when the notice's change was recorded, in Unix milliseconds
+(`time/<height>`, one row for each block that recorded any), so a device that was away says how old a
+notice is and not when it heard of it. It is null for a change recorded before the role kept that,
+and a reader then has only the time it heard of it. The words are answered to the role alone (`for_the_seat`), which
 answers whoever may read the notice, so a program's Set changes the words of every notice it ever
 reported, on every reader.
 

@@ -225,13 +225,28 @@ fn a_list_seated_out_of_sight_has_what_is_held_as_it_is_first_seen() {
 }
 
 #[test]
-fn an_age_moves_with_the_chain_from_the_time_the_device_said() {
-    let (mut cx, device) = under_the_bell(&[notice(1, "ada replied", NOON - 120)]);
-    let years_behind = 1_000_000_000_000;
-    device.is_at(&mut cx, years_behind);
+fn an_age_is_told_by_the_chains_time_however_wrong_the_devices_clock_is() {
+    let chain = NOON - 2 * HOUR;
+    let ada = notice(1, "ada replied", chain - 120);
+    let (mut cx, device) = under_the_bell(std::slice::from_ref(&ada));
+    assert!(cx.has_text("2h"), "no head is heard yet: {:?}", cx.texts());
+    device.is_at(&mut cx, chain * 1_000);
     assert!(cx.has_text("2m"), "{:?}", cx.texts());
-    device.is_at(&mut cx, years_behind + 3 * 60_000);
-    assert!(cx.has_text("5m"), "{:?}", cx.texts());
+    device.says(&mut cx, &[notice(2, "kevin replied", chain)], &[]);
+    assert!(cx.has_text("now") & cx.has_text("2m"), "{:?}", cx.texts());
+    device.is_at(&mut cx, (chain + 180) * 1_000);
+    assert!(cx.has_text("3m") & cx.has_text("5m"), "{:?}", cx.texts());
+
+    device.visible.send(false);
+    cx.run_until_parked();
+    device.visible.send(true);
+    cx.run_until_parked();
+    device.says(&mut cx, &[ada], &[]);
+    let said = cx.texts();
+    assert!(
+        cx.has_text("2h"),
+        "the last head may be hours old: {said:?}"
+    );
 }
 
 #[test]

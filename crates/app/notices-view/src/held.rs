@@ -1,5 +1,4 @@
-//! The notices as the device holds them, the newest first, with the lines they are drawn in, and the
-//! time their ages are told at.
+//! The notices as the device holds them, the newest first, with the lines they are drawn in.
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
@@ -109,42 +108,5 @@ impl Held {
 
     pub(crate) fn first_in_sight(&self) -> usize {
         self.list.logical_scroll_top().item_ix
-    }
-}
-
-/// The device's clock, which each notice's `at` was read off, moved on as the chain's time moves:
-/// where the two differ, an age is told by the one the notice was dated with. In milliseconds.
-#[derive(Clone, Copy, Default)]
-pub(crate) struct Clock {
-    said: u64,
-    chain: Option<u64>,
-    now: u64,
-}
-
-impl Clock {
-    pub(crate) fn at(seconds: u64) -> Self {
-        let said = seconds.saturating_mul(1_000);
-        Self {
-            said,
-            chain: None,
-            now: said,
-        }
-    }
-
-    pub(crate) fn now(self) -> u64 {
-        self.now
-    }
-
-    /// The time once the chain is at `time`; none before the device said its own, or where this is the
-    /// first of the chain's times heard since.
-    pub(crate) fn moved_to(&mut self, time: u64) -> Option<u64> {
-        if self.said == 0 {
-            return None;
-        }
-        let first = *self.chain.get_or_insert(time);
-        let now = self.said.saturating_add(time.saturating_sub(first));
-        let moved = now > self.now;
-        self.now = self.now.max(now);
-        moved.then_some(self.now)
     }
 }

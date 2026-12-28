@@ -13,7 +13,7 @@ use crate::alerts::{Strengths, raise};
 use crate::reader::Reader;
 use crate::state::{
     ADDED, CHANGES, FOLLOWS, LIVE_NOTICES, NOTICE_WALK, NOTICES_SINCE, OBJECTS, OF, ObjectKey,
-    READ_AT, READ_LAST, READS, REGISTERED, SEQ, Walk, newest_first,
+    READ_AT, READ_LAST, READS, REGISTERED, SEQ, TIMES, Walk, newest_first,
 };
 use crate::{
     AccountNumber, Actor, Change, KeptRead, Kind, Notice, PageRequest, PageResponse, ProgramId,
@@ -341,6 +341,7 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
     }
     if changed {
         keep_added(ctx, &at, added);
+        TIMES.put(ctx, &ctx.env().height, &ctx.env().time);
     }
     SEQ.put(ctx, &seq);
     Ok(())

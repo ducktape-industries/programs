@@ -23,7 +23,7 @@ use view::methods::{
 };
 use view::prelude::*;
 
-use crate::held::{Clock, Held};
+use crate::held::Held;
 
 /// The app's own page of what may notify a person, by the key `host.pages` names it with.
 const SETTINGS: &str = "notifications";
@@ -33,8 +33,9 @@ const SETTINGS: &str = "notifications";
 pub struct Notices {
     #[serde(skip)]
     held: Held,
+    /// The chain said its time since the list came on screen; until then an age is told by the device's.
     #[serde(skip)]
-    clock: Clock,
+    hears_the_chain: bool,
     /// What is followed while the view is on screen, or has heard nothing to draw as it comes there.
     #[serde(skip)]
     following: Option<[Task<()>; 2]>,
@@ -138,6 +139,7 @@ impl Notices {
             return;
         }
         self.held.begins_again();
+        self.hears_the_chain = false;
         let held = cx.follow::<WatchNotifyHeld>((), |view, item, cx| match item {
             Ok(item) => view.hear(item, cx),
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {
@@ -148,9 +150,8 @@ impl Notices {
         });
         let heads = cx.follow::<ChainHeads>((), |view, head, cx| match head {
             Ok(head) => {
-                if let Some(now) = view.clock.moved_to(head.time) {
-                    cx.time_is(now);
-                }
+                view.hears_the_chain = true;
+                cx.time_is(head.time);
             }
             Err(refused) => cx.log_refused("the chain's heads", &refused),
         });
@@ -165,8 +166,9 @@ impl Notices {
     }
 
     fn hear(&mut self, item: HeldNotices, cx: &mut Context<Self>) {
-        self.clock = Clock::at(item.now);
-        cx.time_is(self.clock.now());
+        if !self.hears_the_chain {
+            cx.time_is(item.now.saturating_mul(1_000));
+        }
         self.held.hear(item);
         self.emptying = match (self.emptying, self.held.rows().is_empty()) {
             (Emptying::From(_) | Emptying::Emptied, true) => Emptying::Emptied,

@@ -1,7 +1,7 @@
-//! Everything attribution keeps: each object's relations and the change that added each, every change
-//! and its indexes, the programs changes are handed to, who words and draws each reporter's notices,
-//! who has panels to show and who has something that waits on an account, what each account asked to be
-//! alerted of and how far it has read, sealed.
+//! Everything attribution keeps: each object's relations and the change that added each, every change,
+//! when it was recorded and its indexes, the programs changes are handed to, who words and draws each
+//! reporter's notices, who has panels to show and who has something that waits on an account, what each
+//! account asked to be alerted of and how far it has read, sealed.
 use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set};
@@ -22,6 +22,8 @@ pub enum Walk {
 
 pub const OBJECTS: Map<ObjectKey, Relations> = Map::new("object/");
 pub const ADDED: Map<ObjectKey, Vec<(AccountNumber, Reason, u64)>> = Map::new("added/");
+/// When each block that recorded a change was made, by its height, in Unix milliseconds.
+pub const TIMES: Map<u64, u64> = Map::new("time/");
 pub const OF: Set<(ProgramId, String, String, u64)> = Set::new("of/");
 pub const REGISTERED: Map<ProgramId, Vec<u8>> = Map::new("registered/");
 pub const WORDS: Map<ProgramId, Worder> = Map::new("words/");

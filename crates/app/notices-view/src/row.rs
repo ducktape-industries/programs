@@ -131,7 +131,7 @@ fn described(notice: &HeldNotice, cx: &App) -> String {
     )
 }
 
-/// When a notice came, in milliseconds.
+/// When what a notice tells happened, in milliseconds.
 fn came(notice: &HeldNotice) -> u64 {
     notice.at.saturating_mul(1_000)
 }

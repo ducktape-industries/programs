@@ -629,7 +629,7 @@ a thing out has an app without it and nothing broken: the app offers only what i
 
 | Name | What it does |
 |---|---|
-| `notify.filed` | A finished notice, filed: its words, the link it opens, and the program and item it is filed under. |
+| `notify.filed` | A finished notice, filed: its words, the link it opens, the program and item it is filed under, and when what it tells happened. |
 | `notify.unfiled` | What was filed under a tag, taken back. |
 | `slot.typed` | What the person looks for, and what is asked beside it (`SlotAsk`). |
 | `slot.found` | What was found for either on this network. |
@@ -642,8 +642,10 @@ a thing out has an app without it and nothing broken: the app offers only what i
 - **It files notices** (level 118). The app keeps no program's notices apart from another's: it shows
   what `notify.filed` hands it, opens its link as it is, and reads nothing of the network for it. Only
   this notifier files, since it names any program as the one a notice is about. It says each change
-  once: the app keeps no record of which it has seen. An app from level 95 to 117 takes `notify.told`
-  instead, and one before that `notify.change`, and both find the link and the tag themselves.
+  once: the app keeps no record of which it has seen. From level 125 it says when what it tells
+  happened (`FiledNotice::at`), the time the app keeps it under; told none, the app keeps when it heard
+  of it. An app from level 95 to 117 takes `notify.told` instead, and one before that `notify.change`,
+  and both find the link and the tag themselves.
 - **It finds** (level 115): the person's search window, above, says how.
 - **Its view says what a new window opens first** (level 118), in its manifest (`starts`, "What a
   view declares"): a window can open before anything has run.

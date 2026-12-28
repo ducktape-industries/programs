@@ -85,12 +85,14 @@ struct Reader {
 }
 
 /// A notice as the notifications role answers it: its words are there while it stands and its program
-/// has some to say, and `thread` is the one a message is a reply in.
+/// has some to say, `thread` is the one a message is a reply in, and `at` is when it was made, in Unix
+/// milliseconds, where the role says that.
 #[derive(Clone, PartialEq)]
 pub(crate) struct Finished {
     pub(crate) notice: Notice,
     pub(crate) words: Option<Words>,
     thread: Option<u64>,
+    at: Option<u64>,
 }
 
 /// None for a notice of a shape this build does not know.
@@ -100,6 +102,7 @@ pub(crate) fn finished(told: Open<Told>) -> Option<Finished> {
         notice: told.notice.read()?,
         words: told.words.and_then(|words| words.read()),
         thread: told.thread.0,
+        at: told.at.0,
     })
 }
 
@@ -575,6 +578,7 @@ fn telling(to: &Addressed, told: &Finished, following: bool, news: NoticeNews) -
         notice,
         words,
         thread,
+        at,
     } = told;
     let change = &notice.change;
     let object = &change.source.object;
@@ -627,5 +631,6 @@ fn telling(to: &Addressed, told: &Finished, following: bool, news: NoticeNews) -
         item: filed.item,
         title: filed.title,
         thread: *thread,
+        at: at.map(|at| at / 1_000),
     })))
 }

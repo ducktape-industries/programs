@@ -116,6 +116,7 @@ struct World {
     taken_back: Rc<RefCell<BTreeSet<u64>>>,
     made_after_head: Rc<RefCell<BTreeSet<u64>>>,
     threads: Rc<RefCell<BTreeMap<String, u64>>>,
+    times: Rc<RefCell<BTreeMap<u64, u64>>>,
 }
 
 impl World {
@@ -204,6 +205,7 @@ impl World {
         let is_back = self.taken_back.borrow().contains(&change.seq);
         let stands = matches!(change.kind, Kind::Added) & !is_back;
         let thread = (self.threads.borrow().get(change.source.object.id())).copied();
+        let at = self.times.borrow().get(&change.seq).copied();
         let told = Told::from(attribution::Worded {
             words: stands.then(|| words(change)),
             stands,
@@ -212,6 +214,7 @@ impl World {
         });
         Open::from(Told {
             thread: Later(thread),
+            at: Later(at),
             ..told
         })
     }
@@ -388,6 +391,27 @@ fn a_mention_is_filed_whole_with_its_words_its_link_and_the_thread_it_is_a_reply
     let link = "duck://testnet-0a1b2c3d/@ducktape-industries/conversations/m5";
     assert_eq!(named, ("message/m5", link));
     assert_eq!(posted[0].thread, None);
+}
+
+#[test]
+fn each_notice_is_filed_with_when_it_was_made_and_with_no_time_where_the_role_says_none() {
+    let world = World::default();
+    let made = [(4, 1_700_000_000_999), (6, 1_700_000_120_000)];
+    world.times.borrow_mut().extend(made);
+    let standing = [assigned(4), mention(5, Actor::Account(8), Kind::Added)];
+    world.live.borrow_mut().extend(standing);
+    let mut cx = started(&world);
+    world.makes(&mut cx, mention(6, Actor::Account(8), Kind::Added));
+    let filed = cx.host().requests::<NotifyFiled>();
+    let times: Vec<_> = filed.iter().map(|filed| (filed.seq, filed.at)).collect();
+    assert_eq!(
+        times,
+        [
+            (4, Some(1_700_000_000)),
+            (5, None),
+            (6, Some(1_700_000_120))
+        ]
+    );
 }
 
 fn raised_now(world: &World, change: Change) -> FiledNotice {

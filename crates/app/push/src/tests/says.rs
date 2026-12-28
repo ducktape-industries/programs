@@ -99,6 +99,7 @@ fn answered(seq: u64) -> notices::Told {
         })),
         said: Later((seq != 3).then(|| ("org/talk".into(), Open::from(said)))),
         thread: Later(None),
+        at: Later(None),
     }
 }
 

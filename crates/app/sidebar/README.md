@@ -47,10 +47,10 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   person looked; one taken back meanwhile comes without words and is never filed. A notice is
   followed as it happens when the answer that brings it is of the block that made it, so one made while
   the ask after another notice is on its way is read as one missed. The notifier hands each to the
-  host finished (`notify.filed`): its words, the link it opens, the program and item it is filed under
-  and the thread it is a reply in, under a tag of the object it is about, by which one taken back
-  comes down (`notify.unfiled`). A host before level 118 takes
-  `notify.told` and finds the link itself, and one before that `notify.change`, which files a received
+  host finished (`notify.filed`): its words, the link it opens, the program and item it is filed under,
+  the thread it is a reply in and when it was made, as the notifications role says it, under a tag of
+  the object it is about, by which one taken back comes down (`notify.unfiled`). A host before level 118
+  takes `notify.told` and finds the link itself, and one before that `notify.change`, which files a received
   one read. This device's own `Received` never passes what
   its notifier already showed (Desk tells it from there, below), so the gate is decided
   only by what other devices showed, never by how this device's views race. A notice its program has no

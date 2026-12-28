@@ -100,6 +100,8 @@ pub struct Told {
     pub said: Later<Option<(ProgramId, Open<NoticeSaid>)>>,
     /// As `NoticeDrawn` gives it.
     pub thread: Later<Option<u64>>,
+    /// When its change was recorded, in Unix milliseconds; none of one from before the role kept that.
+    pub at: Later<Option<u64>>,
 }
 
 /// A page of what an account was told, each notice finished and the quiet ones left out.
@@ -123,6 +125,7 @@ impl From<Worded> for Told {
             words: worded.words.map(Open::from),
             said: Later(None),
             thread: Later(None),
+            at: Later(None),
         }
     }
 }

@@ -4119,6 +4119,10 @@
                 "ReadsALongerRow<Change>"
               ],
               [
+                "time/",
+                "u64"
+              ],
+              [
                 "notice/",
                 "Strength"
               ],
@@ -4247,6 +4251,10 @@
               ],
               [
                 "thread",
+                "Later<Option<u64>>"
+              ],
+              [
+                "at",
                 "Later<Option<u64>>"
               ]
             ]

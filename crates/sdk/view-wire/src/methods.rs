@@ -3465,6 +3465,10 @@ pub struct FiledNotice {
     pub item: String,
     pub title: String,
     pub thread: Option<u64>,
+    /// When what it tells happened, in Unix seconds; none where its network does not say.
+    #[serde(default)]
+    #[borsh(skip)]
+    pub at: Option<u64>,
 }
 /// What was filed for `account` under `tag`, whichever programs it was filed under.
 #[derive(
@@ -3477,7 +3481,7 @@ pub struct UnfiledNotices {
 }
 /// The held notices that came or changed since the last item, whole each, and the ids of those that
 /// went. The first item has every one. `now` is the device's clock as the item was said, in Unix
-/// seconds, which each [`HeldNotice::at`] was read off.
+/// seconds, to tell an age by until the chain's time is heard ([`ChainHeads`]).
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -3515,7 +3519,8 @@ pub struct HeldNotice {
     /// The change of the notifications role's record it tells, as [`FiledNotice::seq`]; none for the
     /// app's own.
     pub seq: Option<u64>,
-    /// When it came, in Unix seconds.
+    /// When what it tells happened, in Unix seconds, by its network's time ([`FiledNotice::at`]); when it
+    /// came here, by the device's clock, where no network said.
     pub at: u64,
     pub count: u32,
     pub read: bool,
