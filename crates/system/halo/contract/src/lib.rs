@@ -235,27 +235,6 @@ pub enum Op {
     /// computer start its halo again, and the node that runs it. Each counts with every agent it
     /// manages.
     StartAgain { node: Vec<u8> } = 29,
-    /// Runs a program on a node for the accounts named alone, or, with none named, for the node's
-    /// owner, every agent of theirs and whoever they lend their computers to; one that runs there
-    /// already answers them from now on.
-    PlaceFor {
-        node: Vec<u8>,
-        program: String,
-        callers: Option<Vec<AccountNumber>>,
-    } = 30,
-    /// The vote says that a program works for a computer's owner and their agents, and whether it
-    /// starts by itself on each computer that comes to its owner by an invite; none takes that back.
-    ForOwners {
-        program: String,
-        starts: Option<bool>,
-    } = 31,
-    /// The sender lends each computer it owns, now and later, to more accounts, or to some no
-    /// longer: for what works there for its owner, and to have it start again (`StartAgain`). Each
-    /// counts with every agent it manages.
-    LendTo {
-        add: Vec<AccountNumber>,
-        remove: Vec<AccountNumber>,
-    } = 32,
     /// A computer leaves the network whole, by any key of its: its seat in valset, its place on the
     /// list, its slots and what each program keeps of it. Sent by its own key, its owner or the vote.
     TakeOut { node: Vec<u8> } = 33,
@@ -271,6 +250,27 @@ pub enum Op {
         invite: Vec<u8>,
         proof: Vec<u8>,
     } = 35,
+    /// Runs a program on a node for the accounts named alone, or, with none named, for the node's
+    /// owner, every agent of theirs and whoever they lend their computers to; one that runs there
+    /// already answers them from now on.
+    PlaceFor {
+        node: Vec<u8>,
+        program: String,
+        callers: Option<Vec<AccountNumber>>,
+    } = 36,
+    /// The vote says that a program works for a computer's owner and their agents, and whether it
+    /// starts by itself on each computer that comes to its owner by an invite; none takes that back.
+    ForOwners {
+        program: String,
+        starts: Option<bool>,
+    } = 37,
+    /// The sender lends each computer it owns, now and later, to more accounts, or to some no
+    /// longer: for what works there for its owner, and to have it start again (`StartAgain`). Each
+    /// counts with every agent it manages.
+    LendTo {
+        add: Vec<AccountNumber>,
+        remove: Vec<AccountNumber>,
+    } = 38,
 }
 
 /// One slot's terms: the labels a want names it by, whether it takes only wants naming one of
@@ -441,6 +441,9 @@ pub enum Query {
     /// `program`'s slot on `node`, running now or idle, or none.
     #[ask(Reply::PlacedSlot(Option<Slot>))]
     PlacedSlot { program: String, node: Vec<u8> },
+    /// The other key of the computer `key` is of, once each has said so of the other (`Beside`).
+    #[ask(Reply::Beside(Option<Vec<u8>>))]
+    Beside { key: Vec<u8> } = 30,
     /// The nodes no account owns yet that ask `account`, in key order after `after`, at most
     /// `limit` (MAX_PAGE).
     #[ask(Reply::Asking { height: u64, nodes: Vec<Open<Asking>>, next: Option<Vec<u8>> })]
@@ -480,9 +483,6 @@ pub enum Query {
         after: Option<AccountNumber>,
         limit: Option<u32>,
     },
-    /// The other key of the computer `key` is of, once each has said so of the other (`Beside`).
-    #[ask(Reply::Beside(Option<Vec<u8>>))]
-    Beside { key: Vec<u8> } = 30,
 }
 
 /// A computer that waits for an account to say it is theirs.
@@ -577,6 +577,7 @@ pub enum Reply {
     },
     OpenSlot(Option<Slot>),
     PlacedSlot(Option<Slot>),
+    Beside(Option<Vec<u8>>) = 30,
     Lacks(Vec<(Capability, String)>),
     Asking {
         height: u64,
@@ -595,7 +596,6 @@ pub enum Reply {
         accounts: Vec<AccountNumber>,
         next: Option<AccountNumber>,
     },
-    Beside(Option<Vec<u8>>) = 30,
 }
 
 /// What one listed node's halo says it runs.
@@ -676,12 +676,15 @@ fn op_variants_only_append() {
             "ChangeOptional",
             "ChangeCoordinators",
             "StartAgain",
-            "PlaceFor",
-            "ForOwners",
-            "LendTo",
+            "-",
+            "-",
+            "-",
             "TakeOut",
             "Beside",
-            "RegisterInvited"
+            "RegisterInvited",
+            "PlaceFor",
+            "ForOwners",
+            "LendTo"
         ]
     );
 }

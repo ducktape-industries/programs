@@ -730,21 +730,6 @@
               "Op__StartAgain"
             ],
             [
-              30,
-              "PlaceFor",
-              "Op__PlaceFor"
-            ],
-            [
-              31,
-              "ForOwners",
-              "Op__ForOwners"
-            ],
-            [
-              32,
-              "LendTo",
-              "Op__LendTo"
-            ],
-            [
               33,
               "TakeOut",
               "Op__TakeOut"
@@ -758,6 +743,21 @@
               35,
               "RegisterInvited",
               "Op__RegisterInvited"
+            ],
+            [
+              36,
+              "PlaceFor",
+              "Op__PlaceFor"
+            ],
+            [
+              37,
+              "ForOwners",
+              "Op__ForOwners"
+            ],
+            [
+              38,
+              "LendTo",
+              "Op__LendTo"
             ]
           ]
         }
@@ -1942,39 +1942,39 @@
               "Query__PlacedSlot"
             ],
             [
-              24,
+              30,
+              "Beside",
+              "Query__Beside"
+            ],
+            [
+              31,
               "Asking",
               "Query__Asking"
             ],
             [
-              25,
+              32,
               "Lacks",
               "Query__Lacks"
             ],
             [
-              26,
+              33,
               "Does",
               "Query__Does"
             ],
             [
-              27,
+              34,
               "Takes",
               "Query__Takes"
             ],
             [
-              28,
+              35,
               "ForOwners",
               "Query__ForOwners"
             ],
             [
-              29,
+              36,
               "LentTo",
               "Query__LentTo"
-            ],
-            [
-              30,
-              "Beside",
-              "Query__Beside"
             ]
           ]
         }
@@ -2644,39 +2644,39 @@
               "Reply__PlacedSlot"
             ],
             [
-              23,
+              30,
+              "Beside",
+              "Reply__Beside"
+            ],
+            [
+              31,
               "Lacks",
               "Reply__Lacks"
             ],
             [
-              24,
+              32,
               "Asking",
               "Reply__Asking"
             ],
             [
-              25,
+              33,
               "Does",
               "Reply__Does"
             ],
             [
-              26,
+              34,
               "Takes",
               "Reply__Takes"
             ],
             [
-              27,
+              35,
               "ForOwners",
               "Reply__ForOwners"
             ],
             [
-              28,
+              36,
               "LentTo",
               "Reply__LentTo"
-            ],
-            [
-              30,
-              "Beside",
-              "Reply__Beside"
             ]
           ]
         }

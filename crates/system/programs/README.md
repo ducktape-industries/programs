@@ -641,7 +641,10 @@ that is gone with nothing said of its rows
 ([moves](../../sdk/moves/README.md)). Each file is its
 interface's Borsh schema as JSON text, one item a line, so forge and git
 merge two changes that grow different parts of one interface. Two appends
-at one enum's end still conflict, since both take the same tag.
+at one enum's end still conflict, since both take the same tag. The one that
+lands second moves above every tag main has by then, and never into a gap the
+first left for it: a network that runs the higher tag already takes a lower one
+for a tag used twice, and holds the new code back.
 
 A program's tables are part of its interface too. `impl Program` names each
 table it keeps (`const TABLES: &'static [Table] = &[THREADS.table(), …]`, from
