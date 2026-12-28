@@ -133,7 +133,8 @@ did not open (`words::SEALED_UNOPENED`), which `conversations-sealed` knows agai
   (`full_width.rs`), shared among the account's phones as `full-width` and among its desktops as
   `full-width-on-desktops`: each kind of screen offers and hands on its own. A room a window opens
   with waits until these are read here, or cannot be (`Chat::choices_are_out`), so it is never drawn
-  as they are by default first.
+  as they are by default first. The rows a host draws for a frame on its way stand in its place until
+  then (`ui/placeholders.rs`).
 - While Full-width messages is on, a desktop's room is its topics beside the open one's thread wherever
   both fit (`topics.rs`, `Chat::lists_topics`): the room's frame draws the list (`Given::topics`) and the
   thread's frame has what is left, so a channel is scanned and a thread read on one screen. The list is

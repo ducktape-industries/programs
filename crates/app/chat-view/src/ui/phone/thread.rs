@@ -46,6 +46,7 @@ pub(super) fn screen(
             &room.id,
             Some(root),
             cx,
+            (theme, ladder),
         ))
         .into_any_element()
 }

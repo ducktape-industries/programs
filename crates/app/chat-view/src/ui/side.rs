@@ -114,6 +114,7 @@ pub fn thread(
             &open.id,
             Some(root),
             cx,
+            (theme, ladder),
         )),
         None if chat.lists_topics(cx) => {
             let kept = chat.thread_frame_kept(cx);

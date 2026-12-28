@@ -9,7 +9,7 @@ use view::{Div, Stateful};
 use conversations_contract::MsgRow;
 use files_sealed::settings::Shared;
 
-use crate::ui::{Sides, badge, button, empty_state, rooms_board};
+use crate::ui::{Sides, badge, button, empty_state, placeholders, rooms_board};
 use crate::words;
 use crate::{Chat, Hits, Room, links};
 use view::design::Ladder;
@@ -86,13 +86,19 @@ pub(crate) fn frame(
     id: &str,
     root: Option<u64>,
     cx: &mut Context<Chat>,
+    (theme, ladder): (&Theme, &Ladder),
 ) -> AnyElement {
+    let waits = chat.choices_are_out() && !chat.inline;
     match (chat.frame(key, id, root, cx), chat.inline) {
         (Some(embed), true) => {
             fitted(embed.w_full(), |size, style| style.max_h(size.height)).into_any_element()
         }
         (Some(embed), false) => embed.flex_1().min_h(px(0.)).w_full().into_any_element(),
-        (None, _) => div().id(key).flex_1().into_any_element(),
+        (None, _) => {
+            let place = div().id(key).flex_1().min_h(px(0.)).flex().flex_col();
+            let shapes = waits.then(|| placeholders::conversation(theme, ladder));
+            place.children(shapes).into_any_element()
+        }
     }
 }
 
@@ -107,7 +113,8 @@ pub(crate) fn conversation(
 ) -> AnyElement {
     let drawn_there = chat.inline || !chat.leads_nowhere();
     if drawn_there {
-        return frame(chat, "chat-room-frame", &room.id, None, cx);
+        let look = (theme, ladder);
+        return frame(chat, "chat-room-frame", &room.id, None, cx, look);
     }
     let browse = cx.listener(|chat, _: &ClickEvent, window, cx| {
         chat.browse_instead(cx);

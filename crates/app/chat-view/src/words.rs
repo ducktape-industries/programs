@@ -235,6 +235,7 @@ pub(crate) const YOUR_ROOMS: Words = Words::new("Your rooms", "내 방");
 // search's head over the rooms whose names match
 pub(crate) const ROOMS: Words = Words::new("Rooms", "방");
 pub(crate) const LOADING_ROOMS: Words = Words::new("Reading the rooms", "방을 불러오는 중");
+pub(crate) const LOADING_CHANNEL: Words = Words::new("Reading the channel", "채널을 불러오는 중");
 pub(crate) const LOADING_CHANNELS: Words = Words::new("Reading the channels", "채널을 불러오는 중");
 pub(crate) const SEARCH_MESSAGES: Words = Words::new("Search messages", "메시지 검색");
 pub(crate) const SEARCHING: Words = Words::new("Searching", "찾는 중");

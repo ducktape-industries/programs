@@ -92,6 +92,7 @@ pub fn render(chat: &Chat, ladder: &Ladder, cx: &mut Context<Chat>) -> impl Into
         .text_size(design::text::BODY)
         .role(Role::Group)
         .aria_label(words::CHAT)
+        .children((is_waited_for && !fits).then(|| placeholders::room(&theme, ladder)))
         // until the host hands a session, the room list draws its placeholders
         .children((!is_waited_for).then(|| {
             if chat.session.connected || !chat.session_heard {

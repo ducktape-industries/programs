@@ -47,7 +47,7 @@ pub(super) fn screen(
             .into_any_element();
     }
     let (Some(info), true) = (chat.info(&room.id), chat.details.is_some()) else {
-        let said = says!("Reading the channel", "채널을 불러오는 중");
+        let said = words::LOADING_CHANNEL;
         let coming = design::coming("chat-details-loading", said, ladder, theme);
         let coming = coming.head(design::Lead::Nothing);
         let coming = coming.names(design::Lead::Face, design::placeholder::PAGE);
