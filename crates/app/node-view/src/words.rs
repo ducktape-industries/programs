@@ -122,8 +122,7 @@ pub(crate) const MAKE_IT_MINE: &str = "Make it mine";
 pub(crate) const TURN_IT_AWAY: &str = "Turn it away";
 pub(crate) const REMOVE: &str = "Remove";
 pub(crate) const REMOVE_WHAT: &str = "What runs on it now stops, and agents no longer see it. The files made there stay on that computer.";
-pub(crate) const REMOVE_THEN: &str =
-    "Ducktape on it then stops by itself. To add it again, use a new line.";
+pub(crate) const REMOVE_THEN: &str = "Nothing has to be done on it. To add it again, use a new line, or Settings, Networks in the app there.";
 pub(crate) const STAYS: &str = "This is the only validator, so it can't be removed: the network would stop. Promote another computer first.";
 pub(crate) const NOT_YOURS: &str = "This computer is not one of yours here.";
 
