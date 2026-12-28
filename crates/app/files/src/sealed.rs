@@ -14,8 +14,8 @@ use ownership_contract::{PolicyId, Writers};
 
 use crate::commit::ReadBy;
 use crate::objects::{At, Folders};
-use crate::paths::{change_path, join};
-use crate::state::{BESIDE, CHAIN, GUARDED, HEAD, PERSONAL, SEALED};
+use crate::paths::{change_path, join, segments};
+use crate::state::{BESIDE, CHAIN, GUARDED, HEAD, PERSONAL, SEALED, TOUCHED};
 use crate::{Change, Layout, Node, SealedFolder, SealedState, SealedTo};
 
 use mls_groups::{Admits, Asked};
@@ -175,6 +175,23 @@ pub(crate) fn is_personal(ctx: &QueryCtx, segments: &[String]) -> Result<bool, E
     Ok(matches!(over, Some((_, Seal::Personal(_)))))
 }
 
+/// Whether a path is, or is in, a folder that was sealed once and is closed: what it ever held is
+/// named by name ids, and nothing is sealed there now.
+pub(crate) fn was_sealed(ctx: &QueryCtx, path: &[String]) -> Result<bool, Error> {
+    let ids = path.iter().rev().take_while(|name| name_id(name)).count();
+    let folder = &path[..path.len() - ids];
+    let mut held = TOUCHED.key(&());
+    held.extend_from_slice(join(folder).as_bytes());
+    held.push(b'/');
+    let Some((first, _)) = TOUCHED.scan(ctx, Range::prefix(held).limit(1))?.pop() else {
+        return Ok(false);
+    };
+    let by_id = segments(&first)?
+        .get(folder.len())
+        .is_some_and(|name| name_id(name));
+    Ok(by_id && sealed_at_or_above(ctx, path)?.is_none())
+}
+
 fn sealed_beneath(ctx: &QueryCtx, segments: &[String]) -> Result<bool, Error> {
     let path = join(segments);
     for mut beneath in [SEALED.key(&()), PERSONAL.key(&())] {
@@ -305,10 +322,9 @@ fn names(folder: &str, sealed: &[u8], key: &[u8]) -> Result<(), Error> {
     }
 }
 
-fn make(ctx: &ExecCtx, path: &str, readers: Vec<AccountNumber>) -> Result<(), Error> {
+fn make(ctx: &ExecCtx, path: &str, read_by: ReadBy) -> Result<(), Error> {
     let changes = vec![Change::Mkdir { path: path.into() }];
     plain(ctx, &changes)?;
-    let read_by = ReadBy::Only(readers);
     crate::commit::commit(ctx, ctx.sender()?, None, String::new(), changes, read_by)?;
     crate::guards::guard(ctx, path.into())
 }
@@ -340,7 +356,7 @@ pub(crate) fn seal_beside(
     crate::guards::touch(ctx, &change_path(&folder)?)?;
     let to = folder_of(&to)?;
     let readers = readers(ctx, &sealed)?.into_iter().collect();
-    make(ctx, &to, readers)?;
+    make(ctx, &to, ReadBy::Only(readers))?;
     let SealedFolder {
         read,
         recover,
@@ -375,7 +391,11 @@ pub(crate) fn close(
     let gone = vec![Change::Remove {
         path: folder.clone(),
     }];
-    crate::commit::commit(ctx, writer, head, String::new(), gone, ReadBy::Anyone)?;
+    let read_by = match &sealed {
+        Seal::Mls(_) => ReadBy::Anyone,
+        Seal::Personal(_) => ReadBy::PersonalFolderItself,
+    };
+    crate::commit::commit(ctx, writer, head, String::new(), gone, read_by)?;
     match sealed {
         Seal::Mls(_) => {
             mls_groups::end(ctx, &folder)?;

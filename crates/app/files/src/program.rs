@@ -210,6 +210,7 @@ impl Program for Files {
             Query::Head => Ok(Reply::Head(queries::head(ctx)?)),
             Query::Snapshot { id } => Ok(Reply::Snapshot(queries::snapshot(ctx, &id)?)),
             Query::History { page } => Ok(Reply::History(queries::history(ctx, &page)?)),
+            Query::Commits { page } => Ok(Reply::History(crate::commits::page(ctx, &page)?)),
             Query::Stat { path, at } => {
                 let (snapshot, entry) = queries::stat(ctx, &path, at.as_ref())?;
                 Ok(Reply::Stat { snapshot, entry })

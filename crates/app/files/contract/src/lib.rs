@@ -670,6 +670,9 @@ pub enum Query {
     #[ask(Reply::LinksFound(::store::found::Found))]
     #[tool_query(description = "The files, folders and links that text finds, for whoever looks for something without saying which program keeps it: each whose own name holds every word of it, by any part, as its link, its name and the folder it is in, in FindByName's order. FindByName answers the entries themselves, and looks in one folder alone. A page may hold fewer than its limit, or none, and still have next. Refused until the walk an upgrade starts has put the names that predate the index in it.", example = examples::links_found)]
     LinksFound(::store::found::LinksFound),
+    #[ask(Reply::History(PageResponse<SnapshotRow>))]
+    #[tool_query(description = "The commits to read as what people and agents did here, newest first, a page at a time: History without those that make, write or close a personal folder, where an account's own apps keep its settings, and without those made only inside sealed folders the reader may not read. A page may hold fewer than its limit, or none, and still go on. After the upgrade that brings this query, a commit made before it is answered once the walk that upgrade starts (CarryOn goes on with it) has reached it.", example = examples::commits)]
+    Commits { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

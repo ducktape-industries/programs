@@ -35,11 +35,11 @@ is announced at the subscriptions role once, at the own duck:// path of every pa
 those that are there to open after it first (kind `changed`, settling, by its author, event
 `borsh(SnapshotRow)`); a subscriber's refusal never fails the commit. What only some may read is
 announced to them (`AnnounceTo`): a write in a folder sealed to a group, to those who read the
-folder, and the making of a personal one, to its account. An update inside a personal folder is
-announced to no one. A commit that leaves nothing of its own to open is told to its subscribers and
-is no one's newest act there (`AnnounceTo` with no readers): one that only removes, or one of files
-put for a message (`PUT_FOR`, `source.message` in a file's meta: the message's id), since the
-message says what was done, to those who read it. `LinkEnds { paths, page }`
+folder. An update inside a personal folder is announced to no one. A commit that leaves nothing of
+its own to open is told to its subscribers and is no one's newest act there (`AnnounceTo` with no
+readers): one that only removes, one that makes or closes a personal folder, where an account's own apps keep
+its settings, or one of files put for a message (`PUT_FOR`, `source.message` in a file's meta: the
+message's id), since the message says what was done, to those who read it. `LinkEnds { paths, page }`
 says what ends a wait on a path (the link_ends contract, `store::ends`): `Comes` at every one but
 one in a sealed personal folder. A watch
 kept from before is told each commit as it always was (`deliver ++ borsh(SnapshotRow)`) until its
@@ -103,7 +103,9 @@ below), not another path, program or upload bundle's custody; existing upload bu
 not retired by Files. files keeps the newest contents of each path and, for good, the record of every commit: nothing
 holds an earlier version, so whoever wants one puts it at a path of its own before writing over
 it. Its state
-keeps the head, the history, a snapshot's place in it, and for each
+keeps the head, the history, which of its commits are read as somebody's work (`commits/`,
+`src/commits.rs`: all but those that make, write or close a personal folder, so the history a person opens
+is `Commits` and never `History`), a snapshot's place in the history, and for each
 commit the paths it changed (`changed/`: each path it names and their ancestors), the
 paths it names (`touched/`) and its own diff (`diff/<seq>`). A commit on a base is stale
 when a path it touches changed since, or a folder above that path was itself written

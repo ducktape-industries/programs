@@ -38,6 +38,7 @@ pub(crate) fn announce(
     };
     let readers = match read_by {
         ReadBy::PersonalFolder(_) => return Ok(()),
+        ReadBy::PersonalFolderItself => Some(Vec::new()),
         ReadBy::Anyone | ReadBy::Only(_) if left_to_open.is_empty() => Some(Vec::new()),
         ReadBy::Only(readers) => Some(readers),
         ReadBy::Anyone => None,

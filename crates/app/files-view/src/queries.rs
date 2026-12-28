@@ -366,7 +366,7 @@ pub(crate) async fn history(
     after: Option<Vec<u8>>,
 ) -> Result<(Vec<files_contract::SnapshotRow>, Option<Vec<u8>>), Error> {
     let page = PageRequest::resume(after, HISTORY_PAGE);
-    let found = host.query(files_contract::ask::History { page }).await?;
+    let found = host.query(files_contract::ask::Commits { page }).await?;
     Ok((found.items, found.next))
 }
 

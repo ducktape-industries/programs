@@ -87,7 +87,7 @@ const COMMITS: [(&str, Made); 6] = [
 
 type Question = fn() -> Query;
 
-const QUESTIONS: [(&str, Question); 11] = [
+const QUESTIONS: [(&str, Question); 12] = [
     ("reading a file", || Query::Read {
         path: "/shared/d001/f1.txt".into(),
         at: None,
@@ -132,6 +132,9 @@ const QUESTIONS: [(&str, Question); 11] = [
         page: PageRequest::first(1),
     }),
     ("the newest commit", || Query::History {
+        page: PageRequest::first(1),
+    }),
+    ("the newest commit to read", || Query::Commits {
         page: PageRequest::first(1),
     }),
     ("who changed a path last", || Query::LastChange {

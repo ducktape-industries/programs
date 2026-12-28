@@ -8,6 +8,7 @@ use abi::open::Open;
 use awaits_contract::{Ending, Ends as _, WorkEnd};
 use identity_contract::{Query, Reply};
 
+use crate::commit::ReadBy;
 use crate::delivery::{
     Admission, FolderKey, Grant, Holder, Personal, REKEY, Recipient, Request, Rotation, State,
 };
@@ -259,7 +260,7 @@ pub(crate) fn create(
             "this account already has a personal folder for this program",
         ));
     }
-    super::make(ctx, &path, vec![account])?;
+    super::make(ctx, &path, ReadBy::PersonalFolderItself)?;
     let segments = super::empty_guarded(ctx, &path)?;
     let path = join(&segments);
     if crate::gate::resource(ctx, &path)?.owner != Some(Party::Account(account)) {

@@ -4,6 +4,7 @@
 mod adopt;
 mod budget;
 mod commit;
+mod commits;
 mod cursor;
 mod extensions;
 mod file_limit;

@@ -27,6 +27,8 @@ pub(crate) enum ReadBy<'a> {
     Anyone,
     /// The account whose personal folder this is: its updates are indexed and never announced.
     PersonalFolder(&'a str),
+    /// The account whose personal folder this commit makes or closes.
+    PersonalFolderItself,
     Only(Vec<AccountNumber>),
 }
 
@@ -179,9 +181,10 @@ pub(crate) fn commit(
     let id = put_snapshot(ctx, &snapshot)?;
     let personal = match &read_by {
         ReadBy::PersonalFolder(folder) => Some(*folder),
-        ReadBy::Anyone | ReadBy::Only(_) => None,
+        ReadBy::Anyone | ReadBy::Only(_) | ReadBy::PersonalFolderItself => None,
     };
     let row = record(ctx, id, snapshot, &named, entries, personal)?;
+    crate::commits::name(ctx, row.seq, &read_by);
     let_go.end(ctx)?;
     crate::watchers::tell(ctx, &row)?;
     crate::watchers::announce(ctx, &row, &named, &left_to_open, read_by)?;
@@ -385,9 +388,10 @@ fn names_are_open(ctx: &QueryCtx, read_by: &ReadBy, steps: &[Step]) -> Result<bo
     let first = steps.first().map(Step::paths).unwrap_or_default();
     match (read_by, first.first()) {
         (ReadBy::Anyone, _) | (_, None) => Ok(true),
-        (ReadBy::PersonalFolder(_) | ReadBy::Only(_), Some(path)) => {
-            Ok(!crate::sealed::is_beneath_one(ctx, path)?)
-        }
+        (
+            ReadBy::PersonalFolder(_) | ReadBy::PersonalFolderItself | ReadBy::Only(_),
+            Some(path),
+        ) => Ok(!crate::sealed::is_beneath_one(ctx, path)?),
     }
 }
 

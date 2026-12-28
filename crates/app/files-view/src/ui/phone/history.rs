@@ -35,7 +35,7 @@ pub(super) fn history(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
 }
 
 fn listed(view: &Files, history: &Paged<SnapshotRow, Files>, cx: Cx, k: &Kit) -> AnyElement {
-    if history.rows().is_empty() {
+    if crate::ui::history::is_empty(history) {
         return design::empty_state(
             "files-no-snapshots",
             "history",

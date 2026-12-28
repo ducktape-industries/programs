@@ -55,6 +55,7 @@ files: the head on its lines
 files: names by word
 files: names by path
 files: files that lost a chunk let go
+files: commits to read
 forge: staged squashes by place
 forge: reviews asked, told
 forge: repositories listed

@@ -5,8 +5,8 @@ use moves::Move;
 
 use crate::Op;
 use crate::state::{
-    BY_EXTENSION, DATED_TO, EXTENSION_OF, EXTENSION_WALK, ExtensionWalk, NAMED, NAMED_BY_PATH,
-    NAMED_BY_PATH_WHOLE, NAMES_WALK, NamesWalk, WITHIN_A_WORD,
+    BY_EXTENSION, COMMITS, DATED_TO, EXTENSION_OF, EXTENSION_WALK, ExtensionWalk, NAMED,
+    NAMED_BY_PATH, NAMED_BY_PATH_WHOLE, NAMES_WALK, NamesWalk, WITHIN_A_WORD,
 };
 
 const LOST: &[&str] = &["lost/"];
@@ -43,6 +43,7 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, LOST, after, 200))
     })
     .out_of(LOST),
+    Move::new("commits to read", crate::commits::walk).refilling(&[COMMITS.table()]),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

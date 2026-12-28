@@ -225,15 +225,23 @@ impl SealForm {
     }
 
     pub(crate) fn picked(&self, role: Role) -> Option<PolicyId> {
-        match role {
+        let chosen = match role {
             Role::Read => self.read,
             Role::Recover => self.recover,
             Role::Audit => self.audit,
-        }
+        };
+        chosen.or_else(|| self.only_one_there())
+    }
+
+    fn only_one_there(&self) -> Option<PolicyId> {
+        let mut live = self.holdings.ready()?.live();
+        let first = live.next()?.id;
+        live.next().is_none().then_some(first)
     }
 
     pub(crate) fn ready(&self) -> Option<(u64, u64, u64)> {
-        Some((self.read?, self.recover?, self.audit?)).filter(|_| !self.sending)
+        let [read, recover, audit] = ROLES.map(|role| self.picked(role));
+        Some((read?, recover?, audit?)).filter(|_| !self.sending)
     }
 }
 
@@ -998,6 +1006,12 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
             SharedString::from(words::search_layout(&layout)),
         )
     });
+    let search_runs_on = design::section_head(
+        "files/seal/layout/head",
+        say!(search_runs_on),
+        ladder,
+        theme,
+    );
     let pressed = shown.clone();
     let layout = design::segmented(
         "files/seal/layout",
@@ -1053,7 +1067,7 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
     Some(
         design::sheet("files/seal", title, ladder, theme)
             .on_dismiss(dismiss)
-            .child(body.children(picks).child(foot))
+            .child(body.children(picks).child(search_runs_on).child(foot))
             .into_any_element(),
     )
 }

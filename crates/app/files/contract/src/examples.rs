@@ -46,6 +46,15 @@ pub fn snapshot() -> Query {
     Query::Snapshot { id: id() }
 }
 
+pub fn commits() -> Query {
+    Query::Commits {
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    }
+}
+
 pub fn history() -> Query {
     Query::History {
         page: PageRequest {

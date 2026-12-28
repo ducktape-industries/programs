@@ -360,6 +360,18 @@ fn refuses_what_it_held(cx: &mut TestAppContext) {
 }
 
 #[test]
+fn a_folder_seals_without_asking_among_lists_while_its_owner_has_only_one() {
+    let net = seeded();
+    guarded(&net, net.me(), FOLDER);
+    let mut cx = rigged(&net);
+    press(&mut cx, "files/place/shared");
+    press(&mut cx, "files/entry/finance");
+    press(&mut cx, "files/seal/begin");
+    press(&mut cx, "files/seal/seal");
+    assert_eq!(sealed_state(&net, FOLDER).behind, None);
+}
+
+#[test]
 fn a_seal_that_ends_after_its_form_closed_leaves_the_next_form_alone() {
     let net = seeded();
     let dev = net.me();

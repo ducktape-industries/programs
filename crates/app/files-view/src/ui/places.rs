@@ -94,7 +94,7 @@ fn latest(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         Ok(history) => history,
         Err(waiting) => return waiting,
     };
-    if history.rows().is_empty() {
+    if history::is_empty(history) {
         return design::empty_state(
             "files-no-snapshots",
             "history",
@@ -105,8 +105,18 @@ fn latest(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         )
         .into_any_element();
     }
-    let rows = history::snapshot_ids(history.rows())
+    let rows: Vec<_> = history::snapshot_ids(history.rows())
         .take(LATEST)
-        .map(|(id, snapshot)| history::snapshot_row(view, id, snapshot, cx, k));
-    div().flex().flex_col().children(rows).into_any_element()
+        .map(|(id, snapshot)| history::snapshot_row(view, id, snapshot, cx, k))
+        .collect();
+    let older = match history.rows() {
+        [] => history::older(history, cx, k),
+        _ => None,
+    };
+    div()
+        .flex()
+        .flex_col()
+        .children(rows)
+        .children(older)
+        .into_any_element()
 }

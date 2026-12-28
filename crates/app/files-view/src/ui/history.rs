@@ -4,7 +4,7 @@
 //! history, the authors' names and the snapshot on screen; writes the
 //! route.
 use files_contract::{BlobId, DiffKind, SnapshotRow};
-use view::design::{date, grouped};
+use view::design::{Further, date, grouped};
 use view::{Div, Stateful};
 
 use super::*;
@@ -30,6 +30,10 @@ pub(super) fn read_history<'a>(
     }
 }
 
+pub(super) fn is_empty(history: &Paged<SnapshotRow, Files>) -> bool {
+    history.rows().is_empty() & matches!(history.further(), Further::Ended)
+}
+
 pub(super) fn history(view: &Files, marked: Option<BlobId>, cx: Cx, k: &Kit) -> AnyElement {
     let history = match read_history(view, "files-history-reading", cx, k) {
         Ok(history) => history,
@@ -53,7 +57,7 @@ fn snapshots(
     cx: Cx,
     k: &Kit,
 ) -> AnyElement {
-    if history.rows().is_empty() {
+    if is_empty(history) {
         return design::empty_state(
             "files-no-snapshots",
             "history",

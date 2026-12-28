@@ -1,5 +1,6 @@
 use super::*;
 use crate::delivery::{Envelope, FolderKey, Grant, Kem, Recipient, Rotation};
+use crate::state::COMMITS;
 use identity_contract::mock::{Roster, identity_role};
 use std::rc::Rc;
 
@@ -189,7 +190,7 @@ fn rotate(proof: u8) -> Op {
 }
 
 #[test]
-fn a_personal_folder_is_announced_to_its_account_alone_and_what_is_written_in_it_to_no_one() {
+fn a_personal_folder_made_is_nobodys_newest_act_and_what_is_written_in_it_is_told_to_no_one() {
     let devices = Devices::new();
     devices.run(LAPTOP, close(1)).unwrap();
     devices.host.take_emissions();
@@ -200,8 +201,45 @@ fn a_personal_folder_is_announced_to_its_account_alone_and_what_is_written_in_it
         let told = watchers::announced_to(&devices.host).into_iter();
         told.map(|(_, readers)| readers).collect::<Vec<_>>()
     };
-    assert_eq!(announced(founding(1)), [Some(vec![1])]);
+    assert_eq!(announced(founding(1)), [Some(vec![])]);
     assert!(announced(devices.write(0)).is_empty());
+}
+
+#[test]
+fn the_commits_to_read_leave_out_those_that_make_write_or_close_a_personal_folder() {
+    let devices = Devices::new();
+    let work = |path: &str| Op::Commit {
+        base: head(&devices.host),
+        message: format!("Create {path}"),
+        changes: vec![Change::Mkdir { path: path.into() }],
+    };
+    devices.run(LAPTOP, work("/shared/plan")).unwrap();
+    devices.run(LAPTOP, devices.write(0)).unwrap();
+    devices.run(LAPTOP, work("/shared/rates")).unwrap();
+    let read = |query: Query| {
+        let Reply::History(page) = ask(&devices.host, query).unwrap() else {
+            panic!("a page of commits");
+        };
+        let messages = page.items.into_iter().map(|row| row.message);
+        messages.collect::<Vec<_>>()
+    };
+    let page = PageRequest::default;
+    let to_read = ["Create /shared/rates", "Create /shared/plan"];
+    let holds = |every: usize, when: &str| {
+        let history = read(Query::History { page: page() });
+        assert_eq!(history.len(), every, "{when}: {history:?}");
+        assert_eq!(read(Query::Commits { page: page() }), to_read, "{when}");
+        let ctx = devices.host.exec(ada());
+        for at in COMMITS.all(&ctx).unwrap() {
+            COMMITS.remove(&ctx, &at);
+        }
+        moves::walked(|| devices.host.exec(ada()), crate::upgrade::MOVES);
+        let walked = read(Query::Commits { page: page() });
+        assert_eq!(walked, to_read, "{when}, by the walk");
+    };
+    holds(4, "the folder made and written too");
+    devices.run(LAPTOP, close(1)).unwrap();
+    holds(5, "and closed");
 }
 
 #[test]

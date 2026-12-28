@@ -3516,6 +3516,11 @@
               56,
               "LinksFound",
               "Query__LinksFound"
+            ],
+            [
+              57,
+              "Commits",
+              "Query__Commits"
             ]
           ]
         }
@@ -3581,6 +3586,21 @@
                 "prefix",
                 "String"
               ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Commits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "page",
                 "PageRequest"
@@ -5773,6 +5793,10 @@
                 "SnapshotRow"
               ],
               [
+                "commits/",
+                "()"
+              ],
+              [
                 "snapshot/",
                 "u64"
               ],
@@ -6503,6 +6527,10 @@
               ],
               [
                 "files that lost a chunk let go",
+                "()"
+              ],
+              [
+                "commits to read",
                 "()"
               ]
             ]

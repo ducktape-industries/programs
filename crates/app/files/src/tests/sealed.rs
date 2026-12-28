@@ -631,6 +631,11 @@ fn a_sealed_folder_its_paths_and_its_commits_show_only_to_its_readers() {
         );
         let kept = rows.items.iter().any(|row| row.id == after.id);
         assert!(kept, "history keeps every commit, {who}");
+        let Reply::History(rows) = folder.ask_as(key, Query::Commits { page: fresh() }) else {
+            panic!("the commits to read");
+        };
+        let read = rows.items.iter().any(|row| row.id == after.id);
+        assert_eq!(read, sees, "a commit to read, {who}");
         let Reply::Head(Some(head)) = folder.ask_as(key, Query::Head) else {
             panic!("a head, {who}");
         };

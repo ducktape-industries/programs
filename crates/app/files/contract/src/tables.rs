@@ -7,6 +7,8 @@ use crate::{DiffEntry, Node, SnapshotRow};
 
 pub const HEAD: Item<SnapshotRow> = Item::new("head");
 pub const HISTORY: Map<u64, SnapshotRow> = Map::new("history/");
+// the commits of HISTORY, by its keys, that make, write or close no personal folder
+pub const COMMITS: Set<u64> = Set::new("commits/");
 pub const SNAPSHOTS: Map<[u8; 32], u64> = Map::new("snapshot/");
 pub const GUARDED: Map<String, Owned<PathGuard>> = Map::new("guarded/");
 pub const COUNT: Item<u64> = Item::new("count");
