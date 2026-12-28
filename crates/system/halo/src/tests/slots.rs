@@ -863,49 +863,29 @@ fn out(n: u8) -> Op {
 }
 
 #[test]
-fn a_member_goes_out_whole_by_its_own_key_or_the_vote_and_not_by_its_owner() {
-    let its_key = as_key(SEATED);
+fn a_computer_goes_out_whole_by_its_own_key_its_owner_or_the_vote_member_or_not() {
     let the_vote = Origin::Program(valset::PROGRAM.into());
-    for by in [its_key, the_vote] {
-        let chain = placed();
-        hosted(&chain, SEATED);
-        place(&chain, DEPLOYER, SEATED, "egress").unwrap();
-        for another in [OPERATOR_KEY, DEPLOYER, OUTSIDER] {
-            let refused = took(&chain, another, &out(SEATED)).unwrap_err();
-            assert_eq!(refused.code, code::UNAUTHORIZED);
-            assert!(refused.message.ends_with(ASK_THE_VOTE), "{refused}");
+    for computer in [SEATED, 20] {
+        for by in [as_key(computer), as_key(OPERATOR_KEY), the_vote.clone()] {
+            let chain = placed();
+            hosted(&chain, computer);
+            place(&chain, DEPLOYER, computer, "egress").unwrap();
+            for another in [DEPLOYER, OUTSIDER] {
+                let refused = took(&chain, another, &out(computer)).unwrap_err();
+                assert_eq!(refused.code, code::UNAUTHORIZED);
+                let ask = format!("Ask account {OPERATOR} to send this op");
+                assert!(refused.message.ends_with(&ask), "{refused}");
+            }
+            assert_eq!(is_a_member(&chain, computer), computer == SEATED);
+            let taken = chain.submit(by.clone(), PROGRAM, &out(computer)).unwrap();
+            assert_eq!(abi::decode::<Removed>(&taken).unwrap(), all_of(&[0]));
+            assert!(!is_a_member(&chain, computer));
+            assert_eq!(listed(&chain, computer), None);
+            assert_eq!(placement(&chain, 0), None);
+            assert!(owned(&chain, OPERATOR).is_empty());
+            let again = chain.submit(by, PROGRAM, &out(computer)).unwrap_err();
+            assert_eq!(again.code, code::NOT_FOUND);
         }
-        assert!(is_a_member(&chain, SEATED));
-        let taken = chain.submit(by.clone(), PROGRAM, &out(SEATED)).unwrap();
-        assert_eq!(abi::decode::<Removed>(&taken).unwrap(), all_of(&[0]));
-        assert!(!is_a_member(&chain, SEATED));
-        assert_eq!(listed(&chain, SEATED), None);
-        assert_eq!(placement(&chain, 0), None);
-        assert!(owned(&chain, OPERATOR).is_empty());
-        let again = chain.submit(by, PROGRAM, &out(SEATED)).unwrap_err();
-        assert_eq!(again.code, code::NOT_FOUND);
-    }
-}
-
-#[test]
-fn a_computer_only_halo_lists_goes_out_by_its_owner_too() {
-    let its_key = as_key(20);
-    let its_owner = as_key(OPERATOR_KEY);
-    let the_vote = Origin::Program(valset::PROGRAM.into());
-    for by in [its_key, its_owner, the_vote] {
-        let chain = placed();
-        hosted(&chain, 20);
-        place(&chain, DEPLOYER, 20, "egress").unwrap();
-        for another in [DEPLOYER, OUTSIDER] {
-            let refused = took(&chain, another, &out(20)).unwrap_err();
-            assert_eq!(refused.code, code::UNAUTHORIZED);
-            let ask = format!("Ask account {OPERATOR} to send this op");
-            assert!(refused.message.ends_with(&ask), "{refused}");
-        }
-        let taken = chain.submit(by, PROGRAM, &out(20)).unwrap();
-        assert_eq!(abi::decode::<Removed>(&taken).unwrap(), all_of(&[0]));
-        assert_eq!(listed(&chain, 20), None);
-        assert_eq!(placement(&chain, 0), None);
     }
 }
 
@@ -954,10 +934,10 @@ fn a_member_and_the_halo_beside_it() -> MockChain {
 fn a_computer_with_two_keys_goes_out_whole_by_one_op_that_names_either() {
     let the_vote = Origin::Program(valset::PROGRAM.into());
     for named in [SEATED, BESIDE_SEATED] {
-        let by_each = [as_key(SEATED), as_key(BESIDE_SEATED), the_vote.clone()];
-        for by in by_each {
+        let by_each = [SEATED, BESIDE_SEATED, OPERATOR_KEY].map(as_key);
+        for by in by_each.into_iter().chain([the_vote.clone()]) {
             let chain = a_member_and_the_halo_beside_it();
-            for another in [OPERATOR_KEY, OUTSIDER] {
+            for another in [DEPLOYER, OUTSIDER] {
                 let refused = took(&chain, another, &out(named)).unwrap_err();
                 assert_eq!(refused.code, code::UNAUTHORIZED);
             }
@@ -1023,13 +1003,15 @@ fn a_halo_that_only_stops_being_lent_leaves_the_member_and_ends_the_pair() {
 fn what_valset_refuses_refuses_the_whole_and_the_computer_keeps_all_it_had() {
     let chain = a_member_and_the_halo_beside_it();
     enacted(&chain, &out(1)).unwrap();
-    for named in [SEATED, BESIDE_SEATED] {
-        let last = took(&chain, named, &out(named)).unwrap_err();
-        assert_eq!(last.code, code::WRONG_STATE);
-        assert!(is_a_member(&chain, SEATED));
-        assert!(listed(&chain, BESIDE_SEATED).is_some());
-        assert!(placement(&chain, 0).is_some());
-        assert_eq!(other_key(&chain, SEATED), Some(key(BESIDE_SEATED)));
+    for by in [SEATED, OPERATOR_KEY] {
+        for named in [SEATED, BESIDE_SEATED] {
+            let last = took(&chain, by, &out(named)).unwrap_err();
+            assert_eq!(last.code, code::WRONG_STATE);
+            assert!(is_a_member(&chain, SEATED));
+            assert!(listed(&chain, BESIDE_SEATED).is_some());
+            assert!(placement(&chain, 0).is_some());
+            assert_eq!(other_key(&chain, SEATED), Some(key(BESIDE_SEATED)));
+        }
     }
 }
 

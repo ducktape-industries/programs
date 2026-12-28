@@ -958,18 +958,14 @@ pub(crate) fn take_out(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
 }
 
 fn may_take_out(ctx: &ExecCtx, keys: &[Vec<u8>]) -> Result<(), Error> {
-    let mut is_listed = false;
-    let mut is_member = false;
+    let mut is_here = false;
     let mut owners = Vec::new();
     for key in keys {
-        if let Some(listed) = node(ctx, key)? {
-            is_listed = true;
-            owners.extend(listed.owner);
-        }
-        is_member |= is_a_member(ctx, key)?;
+        let listed = node(ctx, key)?;
+        is_here |= listed.is_some() || is_a_member(ctx, key)?;
+        owners.extend(listed.and_then(|listed| listed.owner));
     }
-    let here = is_listed || is_member;
-    if !here {
+    if !is_here {
         return Err(not_found(
             "no computer of this network has that key: Nodes lists those halo knows, valset's Members those that keep the chain",
         ));
@@ -977,22 +973,15 @@ fn may_take_out(ctx: &ExecCtx, keys: &[Vec<u8>]) -> Result<(), Error> {
     let by_itself = (ctx.env().signer()).is_ok_and(|signer| keys.contains(&signer));
     let by_its_owner = (ctx.sender_account()).is_ok_and(|by| owners.contains(&by));
     let by_the_vote = ctx.env().authority().is_ok();
-    let admitted = by_itself || by_the_vote || (by_its_owner && !is_member);
+    let admitted = by_itself || by_its_owner || by_the_vote;
     if admitted {
         return Ok(());
     }
-    let key = abi::hex(&keys[0]);
-    let refusal = match is_member {
-        true => format!(
-            "computer {key} keeps the chain: only its own key or the validators' vote take it out of the network. {}",
-            ctx.env().ask_to_vote(abi::role::HALO)
-        ),
-        false => format!(
-            "only computer {key}'s own key, its owner or the validators' vote take it out of the network. {}",
-            ask_its_owner_or_the_vote(ctx, owners.first().copied())?
-        ),
-    };
-    Err(unauthorized(refusal))
+    Err(unauthorized(format!(
+        "only computer {}'s own key, its owner or the validators' vote take it out of the network. {}",
+        abi::hex(&keys[0]),
+        ask_its_owner_or_the_vote(ctx, owners.first().copied())?
+    )))
 }
 
 fn is_a_member(ctx: &QueryCtx, key: &[u8]) -> Result<bool, Error> {

@@ -230,8 +230,7 @@ pub enum Op {
     /// node that runs it.
     StartAgain { node: Vec<u8> } = 29,
     /// A computer leaves the network whole, by any key of its: its seat in valset, its place on the
-    /// list, its slots and what each program keeps of it. Its own key or the vote, and its owner while
-    /// no key of its is a member's.
+    /// list, its slots and what each program keeps of it. Sent by its own key, its owner or the vote.
     TakeOut { node: Vec<u8> } = 33,
     /// The signing key says that `key` is of the same computer, as a node and the halo it runs beside
     /// it are. It holds once each has said so of the other, and `TakeOut` of either then takes both.
