@@ -57,6 +57,7 @@ mod older;
 mod on_its_way;
 mod origins;
 mod parts;
+mod pasted;
 mod phone;
 mod picture_line;
 mod pills;

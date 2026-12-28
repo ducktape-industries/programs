@@ -1114,6 +1114,11 @@ whose chunks open only by the key in its own meta (`Files::kept`), and a sealed 
 none. A picture copied and pasted goes up again as any pasted file does; its bytes are cut into the
 same chunks, so it too is kept once.
 
+**Words win over a picture that came with them.** Cells copied from a sheet bring a picture of
+themselves, and a paste writes the words. Files are attached where the clipboard holds no words, or
+only where the files stand, as a system's file window writes beside those it copies
+(`file_reads::picked::only_names`, which a page's paste asks too).
+
 **Files dragged in are taken by the whole pane.** Let go anywhere over a room they go to its new
 message, and over a thread, open below its message or alone, to the reply written there
 (`ui/dropped.rs`). What lights a pane while they are over it is a layer over all it holds (`lit`),

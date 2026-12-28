@@ -13,6 +13,7 @@ pub(crate) use view::pictures::Picture;
 
 use conversations_contract::Block;
 use conversations_contract::message::Attachment;
+use file_reads::picked::only_names;
 use files_contract::{BlobId, Change, Content};
 use futures::StreamExt;
 use view::file_preview::{Preview, Shows, drawn_format, of_type};
@@ -320,6 +321,7 @@ impl Conversation {
         .detach();
     }
 
+    /// Words win over a picture that came with them, but for those that only name the files.
     fn pasted(
         &mut self,
         target: &Target,
@@ -327,7 +329,11 @@ impl Conversation {
         window: &mut view::Window,
         cx: &mut Context<Self>,
     ) {
-        if matches!(target, Target::Post { .. }) && !pasted.files.is_empty() {
+        let names: Vec<&str> = (pasted.files.iter())
+            .map(|file| file.name.as_str())
+            .collect();
+        let is_files = !names.is_empty() && only_names(&pasted.text, &names);
+        if matches!(target, Target::Post { .. }) && is_files {
             return self.attach(target, pasted.files, cx);
         }
         release_all(&pasted.files, cx);
