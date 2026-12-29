@@ -8,7 +8,8 @@ stand. It draws itself whole, the panel and the two sentences under it, as wide 
 tall as it needs; the view around it decides where in the pane that stands. The sentences are the
 app's own words for why the network is away (`host.network_away`), the last it said, since the rows
 come a moment after the node answers. Until it said any, and in an app that says none, they are the
-general ones (`design::away`).
+general ones (`design::away`). An app that does not answer `host.network_away` is never asked it, or
+the view would call that app old over a network that is only away.
 
 - **The view declares `Capability::Clock` and `Capability::Host`**, which a round's clock, its seed and
   whether the pane is seen come under.

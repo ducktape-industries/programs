@@ -1,5 +1,6 @@
 //! The panel against a fake host: what a press, a key and a tick do to what is drawn, and when the
 //! clock is asked for.
+use view::methods::{self, HostMethods, Hosted};
 use view::testing::{StreamSender, TestAppContext};
 use view::wire;
 
@@ -38,7 +39,10 @@ struct Played {
 }
 
 fn opened() -> Played {
-    let mut cx = TestAppContext::new();
+    opened_in(TestAppContext::new())
+}
+
+fn opened_in(mut cx: TestAppContext) -> Played {
     cx.host()
         .handle::<HostRandom>(|_| Ok(0x99aa_3d15_79f1_e2c5_u64.to_le_bytes().to_vec()));
     let ticks = cx.host().stream::<ClockTicks>();
@@ -235,6 +239,26 @@ fn it_says_which_network_is_away_and_what_comes_next_in_the_readers_language() {
             assert!(played.cx.has_text(line), "{:?}", played.cx.texts());
         }
     }
+}
+
+#[test]
+fn an_app_that_says_nothing_of_the_network_is_never_asked_nor_called_old() {
+    let cx = TestAppContext::new();
+    cx.host().handle::<HostMethods>(|()| {
+        let is_known = |kind: &&&str| **kind != HostNetworkAway::KIND;
+        let known = methods::ALL.iter().filter(is_known);
+        Ok(Hosted {
+            level: HostNetworkAway::SINCE - 1,
+            kinds: known.map(|kind| (*kind).to_owned()).collect(),
+        })
+    });
+    let played = opened_in(cx);
+    assert!(
+        (played.cx.host().requests::<HostNetworkAway>()).is_empty(),
+        "a refusal has the view call the app old"
+    );
+    let general = "Can't connect to testpond right now";
+    assert!(played.cx.has_text(general), "{:?}", played.cx.texts());
 }
 
 #[test]

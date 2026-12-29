@@ -13,7 +13,7 @@ mod tests;
 
 use gpui::KeyboardButton;
 use view::design::{Ladder, Said, Told};
-use view::methods::{HostNetworkAway, NetworkAway};
+use view::methods::{HostNetworkAway, Method as _, NetworkAway};
 use view::prelude::*;
 use view::{FontWeight, MouseDownEvent};
 
@@ -34,7 +34,8 @@ pub struct Hurdles {
     /// What the app last said of the network: its rows, not a node that answers, end the game over it.
     away: Option<NetworkAway>,
     _sight: Task<()>,
-    _network: Task<()>,
+    _hosted: Task<()>,
+    _network: Option<Task<()>>,
 }
 
 impl Hurdles {
@@ -44,11 +45,9 @@ impl Hurdles {
             game.hidden = visible.is_ok_and(|visible| !visible);
             game.keep_time(cx);
         });
-        let network = cx.follow::<HostNetworkAway>((), |game, away, cx| {
-            if let Ok(Some(away)) = away {
-                game.away = Some(away);
-                cx.notify();
-            }
+        let hosted = cx.hear(cx.host().hosted(), |game, hosted, cx| {
+            let says_it_is_away = hosted.is_some_and(|hosted| hosted.has(HostNetworkAway::KIND));
+            game._network = says_it_is_away.then(|| Self::follow_the_network(cx));
         });
         let drawn = cx.host().ask::<HostRandom>(size_of::<u64>() as u32);
         cx.land(drawn, |game, drawn, cx| {
@@ -67,8 +66,18 @@ impl Hurdles {
             told: Told::default(),
             away: None,
             _sight: sight,
-            _network: network,
+            _hosted: hosted,
+            _network: None,
         }
+    }
+
+    fn follow_the_network(cx: &mut Context<Self>) -> Task<()> {
+        cx.follow::<HostNetworkAway>((), |game, away, cx| {
+            if let Ok(Some(away)) = away {
+                game.away = Some(away);
+                cx.notify();
+            }
+        })
     }
 
     fn press(&mut self, cx: &mut Context<Self>) {
