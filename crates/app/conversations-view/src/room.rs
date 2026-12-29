@@ -36,9 +36,6 @@ impl Conversation {
         self.message_focused(pane, seq) && !stands_alone
     }
 
-    /// What to write in the open conversation's field: nothing until its title is read, since a
-    /// guess would turn into the title before the reader's eyes. A direct room is made as the first
-    /// message goes, so until then it has none.
     pub(crate) fn composer_hint(&self, room: &Room) -> String {
         if !crate::place::threads(&room.id) {
             return say!(add_comment).to_owned();

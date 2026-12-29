@@ -277,7 +277,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   only covers a frame it still counts as open leaves this false, and the conversation stays live under
   the cover.
 - `Given { writes_to }`: whom the words written here go to, where the conversation is called something else (a
-  quickchat is called by its question and written to its agent). The field asks for a message to them, and for
+  quickchat is called by its question and written to its agent, a direct room by both its people and written
+  to the other one). The field asks for a message to them, and for
   nothing while the name is empty, which says the embedder is still reading it. Left out, the field names the
   conversation by its title.
 - `Given { full_width: true, .. }`: the embedder gives words the whole width (Words at their whole
@@ -1153,9 +1154,9 @@ every operator at once. The report the reader picked stays picked as newer ones 
 ## Writing
 
 A post goes to `conversations_contract::Op::Post` at the open address, a reply at its root's thread
-(`place::in_thread`). The composer's hint is "Message <title>" where the place has threads and "Add a
-comment" elsewhere; it says nothing while the title is read, and "Message" where there is none, as in a direct room
-no one has written in. Pictures and files are committed to files before the post names them: a chat room's
+(`place::in_thread`). The composer's hint is "Add a comment" where the place has no threads. Elsewhere it is
+"Message" and whom the embedder names in `writes_to`, as chat does for a direct room, or else the title. It says
+nothing while that name or the title is read, and "Message" alone where the place has no title. Pictures and files are committed to files before the post names them: a chat room's
 under its room folder (`chat_contract::room_of`), any other place's under its `at/` path, each naming the
 message it was put for in its meta, and conversations as the program that may take it out again.
 conversations takes a message's own files out of files when the message is deleted or an edit drops one (its README, Attachments); the view removes only a file

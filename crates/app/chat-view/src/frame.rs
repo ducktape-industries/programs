@@ -224,7 +224,7 @@ impl Chat {
             root_row: (room.filter(|room| root.is_some() && room.thread == root))
                 .map_or_else(Vec::new, |room| room.thread_root.clone()),
             in_a_card: self.inline,
-            writes_to: None,
+            writes_to: chat_contract::is_direct(id).then(|| self.room_name(id)),
             files: files_here(id),
             followed_beside: (room.filter(|room| root.is_none() && room.thread_followed))
                 .and_then(|_| self.thread_beside(cx)),
