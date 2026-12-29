@@ -209,7 +209,10 @@ impl Pages {
         });
         let is_drawn = doc.is_some_and(|doc| doc.draws_a_field_of(place.words(), Some(row)));
         match has_field & is_drawn {
-            true => self.open_page.focus.types_in(place, block),
+            true => {
+                self.open_page.focus.types_in(place, block);
+                self.open_page.selected.clear();
+            }
             false => self.open_page.focus = Focus::on(Some(row)),
         }
         if is_drawn {

@@ -24,6 +24,10 @@ use crate::pointer::{Pointer, Selection};
 use crate::unsent::Key;
 use crate::{Menu, MenuKind, Pages, Side, words};
 
+fn is_put_in_by_the_view(change: &TextChange) -> bool {
+    change.by == Some(ChangedBy::View)
+}
+
 impl Pages {
     pub(crate) fn changed(
         &mut self,
@@ -38,7 +42,8 @@ impl Pages {
         let answers = (self.doc.as_ref())
             .and_then(|doc| doc.row(id))
             .is_some_and(Row::is_answering);
-        if !answers & !self.open_page.pointer.across() {
+        let by_the_view = is_put_in_by_the_view(change);
+        if !answers & !by_the_view & !self.open_page.pointer.across() {
             self.open_page.focus.types_in(Place::Block(id), id);
             self.open_page.selected.clear();
         }
@@ -48,6 +53,10 @@ impl Pages {
         if moved {
             self.open_page.struck.remove(&id);
             self.edited(cx);
+        }
+        let is_in_hand = self.open_page.focus.row() == Some(id);
+        if by_the_view & !is_in_hand {
+            return cx.notify();
         }
         if let Some((caret, commands)) = self.doc.as_mut().and_then(|doc| doc.shortcut(id, change))
         {
@@ -82,7 +91,7 @@ impl Pages {
         let answers = (self.doc.as_ref())
             .and_then(|doc| doc.row(table))
             .is_some_and(|row| row.is_answering_in(cell));
-        if !answers {
+        if !answers & !is_put_in_by_the_view(change) {
             let place = Place::Cell(table, cell);
             let line = self.line_block(place);
             self.open_page.focus.types_in(place, line);
@@ -109,14 +118,17 @@ impl Pages {
         let is_typed_now = change.preedit.is_none() & (change.by != Some(ChangedBy::History));
         let text = &row.block.inline.text;
         if let Some(menu) = &mut self.open_page.menu {
-            let still = (menu.row == id) & (caret > menu.from) & (menu.from <= text.len());
-            let query_changed = change.edit.is_some();
-            match (still, query_changed) {
-                (false, _) => self.open_page.menu = None,
-                (true, true) => menu.highlight.restart(),
-                (true, false) => {}
+            let is_its_line = menu.row == id;
+            let still_searches = is_its_line & menu.search(text, caret).is_some();
+            if still_searches & change.edit.is_some() {
+                menu.highlight.restart();
             }
-            return;
+            let still_waits_for_a_press =
+                is_its_line & !menu.searches() & is_put_in_by_the_view(change);
+            if still_searches | still_waits_for_a_press {
+                return;
+            }
+            self.open_page.menu = None;
         }
         let inserted = crate::doc::inserted(change);
         let before = |n: usize| caret.checked_sub(n).and_then(|at| text.get(at..caret));
@@ -381,6 +393,7 @@ impl Pages {
             return;
         }
         (self.open_page.said).take_if(|said| *said == words::NOTHING_TO_PASTE);
+        self.open_page.menu.take_if(|menu| !menu.searches());
         let names: Vec<&str> = files.iter().map(Held::name).collect();
         let is_words = files.is_empty() | !only_names(&text, &names);
         if is_words {
@@ -456,26 +469,16 @@ impl Pages {
     fn menu_asked(&self) -> Option<(&Menu, String)> {
         let menu = self.open_page.menu.as_ref()?;
         let row = self.doc.as_ref().and_then(|doc| doc.row(menu.row))?;
-        let text = &row.block.inline.text;
-        let caret = row.selection().start;
-        let skip = match menu.kind {
-            MenuKind::Blocks | MenuKind::People => 1,
-            MenuKind::Pages => 2,
-            MenuKind::TurnInto => 0,
-        };
-        let query = text
-            .get((menu.from + skip).min(caret)..caret)
-            .unwrap_or_default()
-            .to_lowercase();
-        Some((menu, query))
+        let search = menu.search(&row.block.inline.text, row.selection().start);
+        Some((menu, search.unwrap_or_default().to_lowercase()))
     }
 
     fn embed_asked(&self, menu: &Menu) -> Option<String> {
         let row = self.doc.as_ref().and_then(|doc| doc.row(menu.row))?;
         let text = &row.block.inline.text;
-        let caret = row.selection().start;
-        let before = text.get(..menu.from.min(caret)).unwrap_or_default();
-        let after = text.get(caret..).unwrap_or_default();
+        let typed = menu.sign_and_search(text, row.selection().start);
+        let before = text.get(..typed.start).unwrap_or_default();
+        let after = text.get(typed.end..).unwrap_or_default();
         embed_link(&format!("{before}{after}"))
     }
 
@@ -548,8 +551,7 @@ impl Pages {
         let Some(row) = doc.row(menu.row) else { return };
         let inline = row.block.inline.clone();
         let end = inline.text.len();
-        let from = menu.from.min(end);
-        let typed = from..row.selection().start.clamp(from, end);
+        let typed = menu.sign_and_search(&inline.text, row.selection().start);
         let (head, tail) = (inline.slice(0..typed.start), inline.slice(typed.end..end));
         let mut joined = head;
         match choice {

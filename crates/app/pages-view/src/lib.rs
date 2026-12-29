@@ -59,6 +59,7 @@ mod words;
 mod working;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
@@ -93,7 +94,8 @@ pub(crate) enum Side {
     Discussion,
 }
 
-/// The menu a block opened: blocks after `/`, pages after `[[`, people after `@`, or Turn into.
+/// The menu open on a block: blocks after `/`, pages after `[[`, people after `@`, or what a press
+/// of + or Turn into opened, with no sign in the words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MenuKind {
     Blocks,
@@ -108,6 +110,32 @@ pub(crate) struct Menu {
     pub(crate) kind: MenuKind,
     pub(crate) from: usize,
     pub(crate) highlight: mention_view::Highlight,
+}
+
+impl Menu {
+    fn sign(&self) -> Option<&'static str> {
+        match self.kind {
+            MenuKind::Blocks => Some("/"),
+            MenuKind::Pages => Some("[["),
+            MenuKind::People => Some("@"),
+            MenuKind::TurnInto => None,
+        }
+    }
+
+    pub(crate) fn searches(&self) -> bool {
+        self.sign().is_some()
+    }
+
+    pub(crate) fn search<'a>(&self, text: &'a str, caret: usize) -> Option<&'a str> {
+        let after_its_sign = text.get(self.from..caret)?.strip_prefix(self.sign()?)?;
+        Some(after_its_sign).filter(|search| !search.starts_with(char::is_whitespace))
+    }
+
+    pub(crate) fn sign_and_search(&self, text: &str, caret: usize) -> Range<usize> {
+        let from = self.from.min(text.len());
+        let end = self.search(text, caret).map_or(from, |_| caret);
+        from..end
+    }
 }
 
 #[derive(Serialize, Deserialize)]

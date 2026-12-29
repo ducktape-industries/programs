@@ -68,6 +68,12 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
   link's chip stand over theirs, and under it at the pane's top. None covers the line
   (`ui::popup_by`): the menu is no taller than the larger side of its line holds wherever that line
   is, and its rows scroll. It keeps the height of two rows even in a pane with less room than that.
+- **What is written while a menu is open** searches it only after the sign that opened it
+  (`Menu::search`). The phone's + and Turn into open theirs by a press, with no sign, so its kinds are
+  pressed, or picked by the arrows and Enter, and the first letter typed there, or what is pasted, is the
+  line's own: it stays and closes the menu. A `/` typed there opens the one that searches. A search that
+  finds nothing keeps its menu, so one Backspace takes a slip back. The menu goes once its sign is gone or
+  a space follows the sign, as in `3 / 4`.
 - **A table's rows and columns** are added and deleted beside the caret's cell by words, not by keys
   alone (`ui/tables.rs`): under the table for a pointer, where their line is kept free so nothing
   moves as they come and go, and on the bar over the keyboard for a finger, between its undo and the
@@ -262,7 +268,9 @@ caret goes with its words.
 The page goes by which words have the caret in what follows it: a pressed box gives the keys back to
 them, a menu opens at them. It learns that from their field, which tells where the caret moved, and
 from the keys coming to the box around the words (`Pages::came_to_words`), since a press that puts the
-caret where it already stood moves nothing.
+caret where it already stood moves nothing. A field tells what the view put in it too
+(`ChangedBy::View`), such as the words someone else wrote in it. That moves nobody: the line in hand,
+the blocks chosen, an open menu and the column a table shows stay as they are (`Pages::changed`).
 
 What floats at words, the bar over chosen ones, a link's chip and a menu, stands only while the
 person is at them (`Focus::is_at_the_words_of`): the keys are in the words or in what floats there. The

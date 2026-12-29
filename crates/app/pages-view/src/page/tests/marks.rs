@@ -28,7 +28,7 @@ fn at_a_line(words: &str) -> (Net, Desk) {
 }
 
 impl Desk {
-    fn clicks(&mut self, control: &str) {
+    pub(super) fn clicks(&mut self, control: &str) {
         self.cx.simulate_click(control);
         self.cx.run_until_parked();
     }
@@ -46,7 +46,7 @@ impl Desk {
         lit.map(|mark| (mark.range.start, mark.range.end)).collect()
     }
 
-    fn goes_to(&mut self, field: &str) {
+    pub(super) fn goes_to(&mut self, field: &str) {
         self.cx.simulate_focus(field);
         self.cx.run_until_parked();
     }
@@ -158,6 +158,21 @@ fn words_come_to_by_an_arrow_or_as_find_closes_have_nothing_chosen_to_type_over(
     ada.cx.run_until_parked();
     assert_eq!(ada.types_in(), Some(field_id(LINE).as_str()));
     assert_eq!(ada.chosen_in(LINE), end);
+}
+
+#[test]
+fn a_block_chosen_is_chosen_no_more_once_find_closes_in_its_words() {
+    let (_net, mut ada) = at_a_line("the van at ten");
+    ada.cx.simulate_focus(&field_id(LINE));
+    ada.presses(LINE, "escape");
+    ada.cx.simulate_key_down("pages-paper", "ctrl-f");
+    ada.cx.run_until_parked();
+    ada.cx.simulate_input(crate::find::FIELD, "van");
+    ada.cx.run_until_parked();
+    ada.cx.simulate_field_key(crate::find::FIELD, "escape");
+    ada.cx.run_until_parked();
+    assert_eq!(ada.types_in(), Some(field_id(LINE).as_str()));
+    assert!(ada.chosen().is_empty());
 }
 
 #[test]

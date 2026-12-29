@@ -772,6 +772,20 @@ fn a_slash_someone_types_where_i_am_opens_no_menu_of_mine_and_mine_keeps_its_pla
 }
 
 #[test]
+fn a_line_i_chose_stays_chosen_while_someone_writes_in_another() {
+    let net = Net::of(&["one", "two"]);
+    let mut ada = Desk::of(&net, ADA);
+    ada.cx.simulate_focus(&field_id(5));
+    ada.presses(5, "escape");
+    assert_eq!(ada.types_in(), Some("pages-paper"));
+    net.writes(6, 0, "A ");
+    ada.hears();
+    ada.cx.simulate_key_down("pages-paper", "backspace");
+    ada.cx.run_until_parked();
+    assert_eq!(net.words(), ["A two"]);
+}
+
+#[test]
 fn a_paste_read_while_someone_writes_before_it_lands_at_the_caret_it_was_asked_from() {
     let net = Net::of(&["one "]);
     let mut desks = Desk::both(&net);

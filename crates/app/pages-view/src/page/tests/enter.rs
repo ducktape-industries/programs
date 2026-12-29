@@ -16,7 +16,7 @@ fn on(blocks: &[(Kind, &str)]) -> (Net, Desk) {
     (net, desk)
 }
 
-fn held(net: &Net) -> Vec<(Kind, String)> {
+pub(super) fn held(net: &Net) -> Vec<(Kind, String)> {
     let tree = net.tree();
     let blocks = tree.children(None).iter().map(|id| &tree.nodes()[id]);
     blocks
@@ -39,7 +39,7 @@ fn between(before: &str, behind: &str) -> (String, String) {
     (before.to_owned(), behind.to_owned())
 }
 
-fn paragraph(text: &str) -> (Kind, String) {
+pub(super) fn paragraph(text: &str) -> (Kind, String) {
     (Kind::Paragraph, text.to_owned())
 }
 
