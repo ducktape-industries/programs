@@ -814,9 +814,10 @@ impl<T: 'static> Entity<T> {
             let result = f(state, window, &mut cx);
             #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
             if let Some((encode, before, notified)) = check {
-                let now = cx.app.inner.measured.aside(|| encode(&*state));
+                let inner = &cx.app.inner;
                 assert!(
-                    before == now || notified != cx.app.inner.generation.get(),
+                    notified != inner.generation.get()
+                        || before == inner.measured.aside(|| encode(&*state)),
                     "state changed without cx.notify()"
                 );
             }

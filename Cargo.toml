@@ -190,6 +190,14 @@ opt-level = 1
 [profile.dev.package.view-wire]
 opt-level = 2
 
+# The cipher's code is generic, so it is compiled here: tests seal and open mails and files as large as one may be.
+[profile.dev.package.seal]
+opt-level = 2
+
+# Reads and cleans a mail, as large as one may be in its tests and in those of what carries it.
+[profile.dev.package.mail]
+opt-level = 2
+
 [profile.dev.package.design]
 opt-level = 2
 

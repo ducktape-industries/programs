@@ -977,14 +977,18 @@ fn says_back(root: &mut wire::Node, back: Option<u32>) -> bool {
 }
 
 /// Runs `lowers` as the view is drawn: it reads the state and changes nothing of it, and what the
-/// frame draws no more is let go of at its end.
+/// frame draws no more is let go of at its end. A debug build looks at the state before and after the
+/// whole draw, and not again around each row a list asks the view for.
 fn drawing<V: View, R>(
     app: &mut App,
     entity: &Entity<V>,
     lowers: impl FnOnce(&mut crate::Window, &mut App) -> R,
 ) -> R {
     #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
-    let undrawn = entity.read(|view| encode_snapshot_for_notify_check::<V>(view));
+    let (undrawn, looked_at) = {
+        let undrawn = entity.read(|view| encode_snapshot_for_notify_check::<V>(view));
+        (undrawn, app.inner.root.take())
+    };
     let inner = app.inner.clone();
     inner.drawing.begin();
     let lowered = app.update(|app| {
@@ -995,12 +999,14 @@ fn drawing<V: View, R>(
     });
     inner.drawing.end();
     #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
-    entity.read(|view| {
+    {
+        inner.root.set(looked_at);
+        let drawn = entity.read(|view| encode_snapshot_for_notify_check::<V>(view));
         assert!(
-            undrawn == encode_snapshot_for_notify_check::<V>(view),
+            undrawn == drawn,
             "drawing the view changed its state: a render only reads it"
         );
-    });
+    }
     #[cfg(not(all(debug_assertions, not(target_arch = "wasm32"))))]
     let _ = entity;
     lowered

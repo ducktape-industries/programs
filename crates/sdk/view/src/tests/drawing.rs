@@ -73,6 +73,51 @@ fn a_released_build_drops_a_notify_made_in_a_draw() {
     assert_eq!(cx.renders(), renders + 1, "it does not draw for ever");
 }
 
+thread_local! {
+    static LOOKED_AT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn looked_at<S: serde::Serializer>(_: &(), s: S) -> Result<S::Ok, S::Error> {
+    LOOKED_AT.set(LOOKED_AT.get() + 1);
+    s.serialize_unit()
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Rows {
+    #[serde(serialize_with = "looked_at")]
+    state: (),
+    #[serde(skip)]
+    list: ListState,
+}
+impl View for Rows {
+    const NAME: &'static str = "Rows";
+}
+impl Render for Rows {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let row = cx.processor(|_: &mut Self, at: usize, _, _| div().child(at.to_string()));
+        div().child(list("rows", self.list.clone(), move |at, window, cx| {
+            row(at, window, cx).into_any_element()
+        }))
+    }
+}
+
+#[test]
+fn a_debug_build_looks_at_the_state_as_often_whatever_rows_a_draw_asks_for() {
+    let looks_in_a_draw_of = |count: usize| {
+        let mut cx = TestAppContext::new();
+        let rows = cx.open::<Rows>();
+        LOOKED_AT.set(0);
+        cx.update(&rows, |rows, _, cx| {
+            rows.list = ListState::new(count, gpui::ListAlignment::Top, px(0.));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.has_text(&(count - 1).to_string()));
+        LOOKED_AT.get()
+    };
+    assert_eq!(looks_in_a_draw_of(20), looks_in_a_draw_of(2));
+}
+
 #[derive(Default, Serialize, Deserialize)]
 struct Scrolled {
     #[serde(with = "crate::undrawn")]
