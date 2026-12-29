@@ -141,7 +141,7 @@ pub use format::{
     hour, initial, local, moment, plural,
 };
 use frame_to_come::CardsFrame;
-pub use further::{Further, show_earlier, show_more};
+pub use further::{FURTHER, Further, show_earlier, show_more};
 pub use grows::{Corner, comes_after, drawn_out, drawn_out_ground, grown_ground, shuts};
 pub use heard::{Results, alerted, announced, read_as, spelled};
 pub use lines::{DRAWS, Ink, bent, spark, sparks_in_turn, trail};

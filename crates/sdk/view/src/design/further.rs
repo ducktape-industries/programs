@@ -3,10 +3,13 @@
 use super::{Kind, Ladder, button, refused, sentence, space};
 use crate::host::Error;
 use crate::prelude::*;
-use crate::{Div, Stateful};
+use crate::{Div, Rems, Stateful};
 
 const SHOW_MORE: Words = crate::sentences::show_more;
 const SHOW_EARLIER: Words = crate::sentences::show_earlier;
+
+/// How much room the press takes under its rows, for a place that keeps it once the listing ends.
+pub const FURTHER: Rems = Rems(super::rem(::design::height::touch::SMALL).0 + space::XS.0 * 2.);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Further<'a> {

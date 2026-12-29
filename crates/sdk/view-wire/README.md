@@ -1317,8 +1317,9 @@ host does not draw. The host owns the fact. It says `false` only where nothing o
 and it goes on ticking the view, sending it every answer and doing what it asks. An undrawn view sends
 its first tree, and its tree whole on `Resync`; its other frames carry no tree and no patch, and the
 first frame after `drawn: true` carries what moved meanwhile. A command to a part of the tree (a
-scroll, a selection) goes out with that frame; one that asks for the keys goes out at once, since the
-host judges it by who holds them now. The fact is not `host.visible`, which says whether a person has
+scroll, a selection) goes out with that frame; one that gives the keys to something the last tree has
+goes out at once, since the host judges it by who holds them now, and one that gives them to something
+only that frame brings goes with it, unless the keys were asked for again before it. The fact is not `host.visible`, which says whether a person has
 the view before them and is `false` for a pane painted in a window behind. A view never told is
 drawn, and a view before this level is never sent it and draws always.
 

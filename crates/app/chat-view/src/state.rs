@@ -426,9 +426,12 @@ pub struct DmPick {
     pub(crate) cursor: Option<u64>,
     #[serde(skip)]
     pub(crate) entered: Option<String>,
-    /// The most people listed since it opened: it stays as tall as they made it while fewer are found.
+    /// The most people listed since it opened, and whether Show more stood under them: it stays as
+    /// tall as they made it while fewer are found.
     #[serde(skip)]
     pub(crate) most: usize,
+    #[serde(skip)]
+    pub(crate) went_on: bool,
 }
 
 impl DmPick {

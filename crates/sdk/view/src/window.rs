@@ -145,7 +145,9 @@ pub(crate) struct Tree<'a> {
 }
 
 /// Tells the host each command, its target by the whole path of the one node it names in `root` or,
-/// for one the frame kept, in what stood `behind` it.
+/// for one the frame kept, in what stood `behind` it. In a tick that draws nothing it tells only what
+/// gives the keys to something that stands, which the host judges by who holds them now. The rest
+/// goes with the next draw, but for an ask for the keys that a later one ended.
 pub(crate) fn send_widgets(
     context: &slots::Context,
     root: Option<&wire::Node>,
@@ -153,24 +155,24 @@ pub(crate) fn send_widgets(
     draws: bool,
 ) {
     let host = slots::host(context);
-    let (now, with_the_draw): (Vec<_>, Vec<_>) = slots::take_widgets(context)
-        .into_iter()
-        .partition(|command| draws || asks_for_keys(command));
-    slots::keep_widgets(context, with_the_draw);
-    for mut command in now {
+    let mut waiting = Vec::new();
+    for mut command in slots::take_widgets(context) {
+        if asks_for_keys(&command) {
+            waiting.retain(|earlier| !asks_for_keys(earlier));
+        }
+        if !draws && !gives_the_keys_to_what_stands(&command, root) {
+            waiting.push(command);
+            continue;
+        }
         if let (Some(root), Some(target)) = (root, target_mut(&mut command)) {
-            let root = Tree {
-                around: &[],
-                row: None,
-                node: root,
-            };
-            let found = resolve(&[root], target).or_else(|| resolve(behind, target));
+            let found = resolve(&[tree_of(root)], target).or_else(|| resolve(behind, target));
             if let Some(path) = found {
                 *target = path;
             }
         }
         host.notify::<crate::methods::HostWidget>(command);
     }
+    slots::keep_widgets(context, waiting);
 }
 
 fn asks_for_keys(command: &wire::WidgetCommand) -> bool {
@@ -179,6 +181,24 @@ fn asks_for_keys(command: &wire::WidgetCommand) -> bool {
         command,
         C::FocusPrevious | C::FocusNext | C::FocusHandle { .. } | C::Focus { .. }
     )
+}
+
+fn gives_the_keys_to_what_stands(command: &wire::WidgetCommand, root: Option<&wire::Node>) -> bool {
+    use wire::WidgetCommand as C;
+    fn holds(node: &wire::Node, handle: u64) -> bool {
+        let own = node.interactivity().and_then(|own| own.focus_handle);
+        own == Some(handle) || node.children().iter().any(|child| holds(child, handle))
+    }
+    match command {
+        C::FocusPrevious | C::FocusNext => true,
+        C::Focus { target } => root.is_some_and(|root| {
+            let mut stands = false;
+            each_path(&tree_of(root), &mut |path| stands |= path.ends_with(target));
+            stands
+        }),
+        C::FocusHandle { handle } => root.is_some_and(|root| holds(root, *handle)),
+        _ => false,
+    }
 }
 
 fn target_mut(command: &mut wire::WidgetCommand) -> Option<&mut wire::WidgetTarget> {
@@ -200,7 +220,15 @@ fn target_mut(command: &mut wire::WidgetCommand) -> Option<&mut wire::WidgetTarg
     }
 }
 
-fn resolve(trees: &[Tree<'_>], target: &[wire::ElementIdWire]) -> Option<wire::WidgetTarget> {
+fn tree_of(root: &wire::Node) -> Tree<'_> {
+    Tree {
+        around: &[],
+        row: None,
+        node: root,
+    }
+}
+
+fn each_path(tree: &Tree<'_>, visit: &mut impl FnMut(&[wire::ElementIdWire])) {
     fn walk(
         node: &wire::Node,
         row: Option<usize>,
@@ -220,19 +248,18 @@ fn resolve(trees: &[Tree<'_>], target: &[wire::ElementIdWire]) -> Option<wire::W
             path.pop();
         }
     }
+    walk(tree.node, tree.row, &mut tree.around.to_vec(), visit);
+}
+
+fn resolve(trees: &[Tree<'_>], target: &[wire::ElementIdWire]) -> Option<wire::WidgetTarget> {
     let (mut whole, mut ending) = (false, Vec::new());
     for tree in trees {
-        walk(
-            tree.node,
-            tree.row,
-            &mut tree.around.to_vec(),
-            &mut |path| {
-                whole |= path == target;
-                if path.ends_with(target) {
-                    ending.push(path.to_vec());
-                }
-            },
-        );
+        each_path(tree, &mut |path| {
+            whole |= path == target;
+            if path.ends_with(target) {
+                ending.push(path.to_vec());
+            }
+        });
     }
     match (whole, <[_; 1]>::try_from(ending)) {
         (false, Ok([path])) => Some(path),

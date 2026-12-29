@@ -197,6 +197,34 @@ fn new_message_shows_what_it_last_found_until_the_text_typed_is_answered() {
 }
 
 #[test]
+fn new_message_stays_as_tall_once_show_more_is_gone_from_under_its_people() {
+    let (mut cx, view) = opened();
+    home(&mut cx, &view);
+    let height = |cx: &TestAppContext| {
+        let tall = cx.style("chat-dm-pick-room").size.height;
+        view::testing::drawn_px(tall).expect("a height")
+    };
+    cx.simulate_click("chat-sidebar-new-dm");
+    let rows_alone = height(&cx);
+    cx.simulate_click("chat-dm-pick-cancel");
+    cx.host().handle::<Ask<Identity>>(|query| {
+        let mut reply = known(&roster(), query)?;
+        if let identity::Reply::Found(found) = &mut reply {
+            found.next = Some(b"two".to_vec());
+        }
+        Ok(reply)
+    });
+    cx.simulate_click("chat-sidebar-new-dm");
+    assert!(cx.find("chat-people-more").is_some());
+    let tall = height(&cx);
+    assert!(tall > rows_alone, "Show more has its room");
+    knowing(&cx, roster());
+    search(&mut cx, &view, "ad");
+    assert!(cx.find("chat-people-more").is_none());
+    assert_eq!(height(&cx), tall);
+}
+
+#[test]
 fn new_message_lists_every_account_but_the_reader() {
     let (mut cx, view) = opened();
     home(&mut cx, &view);

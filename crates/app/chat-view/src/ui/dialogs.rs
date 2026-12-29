@@ -317,7 +317,7 @@ pub fn dm_pick(
                 .child(first_of(chat, pick, choices, cx))
                 .child(field)
                 .child(as_tall_as(
-                    pick.most,
+                    pick,
                     choices_list(chat, listed.as_deref(), at, cx, theme, ladder),
                 ))
                 .child(div().flex().justify_end().child(design::button(
@@ -346,10 +346,11 @@ pub(crate) fn first_of(chat: &Chat, pick: &DmPick, choices: &[DmChoice], cx: &Ap
     crate::heard::matched(chat, DM_PICK_FIELD, said, cx).into_any_element()
 }
 
-fn as_tall_as(people: usize, listed: AnyElement) -> AnyElement {
+/// The sheet bounds it, as it bounds the list itself.
+fn as_tall_as(pick: &DmPick, listed: AnyElement) -> AnyElement {
     let row = design::size::CONTROL.0 + design::space::XXS.0;
-    let most = design::rem(f64::from(PEOPLE_READ));
-    let tall = view::Rems((row * people as f32).min(most.0));
+    let more = if pick.went_on { design::FURTHER.0 } else { 0. };
+    let tall = view::Rems(row * pick.most as f32 + more);
     let list = div().flex_1().min_w(px(0.)).min_h(px(0.));
     div()
         .flex_1()

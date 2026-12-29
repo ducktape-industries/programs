@@ -906,6 +906,16 @@ fn a_frame_opened_to_write_hands_its_composer_the_keyboard_once() {
 }
 
 #[test]
+fn a_frame_opened_to_write_before_it_is_drawn_has_the_keyboard_as_it_is_drawn() {
+    let (mut cx, _view, _) = opened_with(|cx| cx.simulate_drawn(false));
+    framed_to_write(&mut cx, FrameLayout::Fill);
+    assert_eq!(holds_the_keyboard(&cx), None);
+    cx.simulate_drawn(true);
+    let editor = format!("draft-{}/editor", place());
+    assert_eq!(holds_the_keyboard(&cx), Some(editor));
+}
+
+#[test]
 fn a_frame_opened_to_write_on_a_touch_screen_keeps_its_keyboard_down() {
     let editor = format!("draft-{}/editor", place());
     let (mut cx, _view, _) = opened();

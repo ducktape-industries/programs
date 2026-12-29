@@ -3,12 +3,15 @@
 use super::*;
 use crate::design::{Arrivals, Moves, Once, Opening};
 use crate::methods::{Capability, HostTitle, HostWidget};
-use crate::{Role, ScrollHandle};
+use crate::{FocusHandle, Input, Role, ScrollHandle, TextField};
 
 #[derive(Default, Serialize, Deserialize)]
 struct Letters {
     from: Vec<String>,
     folder: String,
+    finds: bool,
+    #[serde(skip)]
+    found: Option<FocusHandle>,
     #[serde(skip)]
     scroll: ScrollHandle,
     #[serde(skip)]
@@ -25,6 +28,7 @@ impl View for Letters {
     const NAME: &'static str = "Letters";
     const CAPABILITIES: &'static [Capability] = &[Capability::Host];
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.found = Some(cx.focus_handle());
         cx.observe_self(|letters, _, cx| cx.set_title(format!("{} letters", letters.from.len())))
             .detach();
     }
@@ -60,6 +64,19 @@ impl Render for Letters {
                     .on_click(|_, _, _| {})
                     .child("Write"),
             )
+            .children(self.finds.then(|| {
+                div()
+                    .id("finding")
+                    .child(Input::new("find", &TextField::default(), "Find a letter"))
+                    .child(
+                        div()
+                            .id("found")
+                            .role(Role::Button)
+                            .track_focus(self.found.as_ref().expect("a handle"))
+                            .on_click(|_, _, _| {})
+                            .child("The letter found"),
+                    )
+            }))
     }
 }
 
@@ -186,6 +203,56 @@ fn a_scroll_asked_in_a_pane_that_is_not_drawn_goes_out_with_the_draw_it_is_about
             .to_vec(),
     };
     assert_eq!(cx.host().requests::<HostWidget>(), [keys, end]);
+}
+
+type Ask = fn(&mut Letters, &mut Window, &mut Context<Letters>);
+
+fn asks_while_it_rests(asks: &[Ask]) -> TestAppContext {
+    let (mut cx, letters) = opened::<Letters>();
+    cx.simulate_drawn(false);
+    for ask in asks {
+        cx.update(&letters, |letters, window, cx| {
+            letters.finds = true;
+            ask(letters, window, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    }
+    cx
+}
+
+const FIND: Ask = |_, window, _| window.focus("find");
+const FOUND: Ask = |letters, window, cx| letters.found.clone().expect("a handle").focus(window, cx);
+const WRITE: Ask = |_, window, _| window.focus("write");
+
+fn keys_at(cx: &TestAppContext) -> Option<&str> {
+    cx.focused().and_then(wire::Node::key)
+}
+
+#[test]
+fn keys_asked_for_what_only_the_next_draw_brings_are_asked_for_with_that_draw() {
+    for (ask, place) in [(FIND, "find"), (FOUND, "found")] {
+        let mut cx = asks_while_it_rests(&[ask]);
+        let asked = cx.host().requests::<HostWidget>();
+        assert!(asked.is_empty(), "the app holds no {place} yet: {asked:?}");
+        cx.simulate_drawn(true);
+        assert_eq!(keys_at(&cx), Some(place));
+        assert_eq!(cx.host().requests::<HostWidget>().len(), 1);
+    }
+}
+
+#[test]
+fn keys_asked_for_later_end_an_ask_that_waits_for_the_draw() {
+    let mut cx = asks_while_it_rests(&[FIND, WRITE]);
+    assert_eq!(keys_at(&cx), Some("write"), "it stands, so it has them now");
+    cx.simulate_drawn(true);
+    assert!(cx.has_text("The letter found"));
+    assert_eq!(keys_at(&cx), Some("write"));
+
+    let mut cx = asks_while_it_rests(&[FIND, FOUND]);
+    cx.simulate_drawn(true);
+    assert_eq!(keys_at(&cx), Some("found"));
+    assert_eq!(cx.host().requests::<HostWidget>().len(), 1);
 }
 
 #[derive(Default, Serialize, Deserialize)]
