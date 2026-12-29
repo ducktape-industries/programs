@@ -557,6 +557,7 @@ pub(crate) fn unfollow(ctx: &ExecCtx, link: LinkId, channel: String) -> Result<(
     follow_ended(ctx, &follow, WorkWent::Withdrawn, "taken back".to_owned())?;
     keep_automatic(ctx, &AUTO, &key, false)?;
     coming::unfollowed(ctx, &key)?;
+    judge_what_it_held(ctx, &key)?;
     if !crosspond_trait::is_open(ctx, link)? {
         return Ok(());
     }
@@ -591,9 +592,27 @@ pub(crate) fn settings(
         by_the_vote_alone(ctx)?;
     }
     release_holder(ctx, "sets how a followed channel applies")?;
+    let turns_off = follow.auto && !auto;
     follow.auto = auto;
     follow.ring = ring;
-    keep_follow(ctx, &follow)
+    keep_follow(ctx, &follow)?;
+    match turns_off {
+        true => judge_what_it_held(ctx, &key),
+        false => Ok(()),
+    }
+}
+
+/// What release held while it was to Set it is the vote's to put in once the channel is by hand.
+fn judge_what_it_held(ctx: &ExecCtx, channel: &(LinkId, String)) -> Result<(), Error> {
+    for (_, n) in LATEST.all(ctx)? {
+        let arrived = arrival(ctx, n)?;
+        let is_held = matches!(arrived.state, State::Review { .. });
+        let is_judged_anew = is_held && came_from(&arrived) == *channel;
+        if is_judged_anew {
+            judge_next_block(ctx, n)?;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn source(
@@ -1106,7 +1125,17 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
         (Pending::Judge { arrival: n }, Outcome::Rejected(refused)) => {
             not_judged(ctx, n, refused.message.clone())
         }
-        (Pending::Ask { link, channel }, outcome) => coming::asked(ctx, (link, channel), outcome),
+        (Pending::Ask { link, channel }, outcome) => {
+            coming::asked(ctx, (link, channel), None, outcome)
+        }
+        (
+            Pending::AskFor {
+                link,
+                channel,
+                holds,
+            },
+            outcome,
+        ) => coming::asked(ctx, (link, channel), Some(holds), outcome),
     }
 }
 
@@ -1384,7 +1413,7 @@ fn judge_callers(ctx: &ExecCtx, moved: impl Iterator<Item = ProgramId>) -> Resul
         for held in HELD_FOR.scan(ctx, HELD_FOR.prefix_of(&callee))? {
             HELD_FOR.remove(ctx, &held);
             let arrived = arrival(ctx, held.1)?;
-            match coming::waits_for_the_vote(&arrived) {
+            match coming::is_waiting(ctx, &arrived)? {
                 true => {
                     asked_again.insert(came_from(&arrived));
                 }
@@ -1402,7 +1431,7 @@ fn judge_callers(ctx: &ExecCtx, moved: impl Iterator<Item = ProgramId>) -> Resul
 fn judge_the_held(ctx: &ExecCtx) -> Result<(), Error> {
     let mut judged = BTreeSet::new();
     for held in HELD_FOR.all(ctx)? {
-        if !coming::waits_for_the_vote(&arrival(ctx, held.1)?) {
+        if !coming::is_waiting(ctx, &arrival(ctx, held.1)?)? {
             HELD_FOR.remove(ctx, &held);
             judged.insert(held.1);
         }
@@ -1423,7 +1452,8 @@ pub(crate) fn judge_what_waits(
     for (_, n) in newest.items {
         let arrived = arrival(ctx, n)?;
         let is_held = matches!(arrived.state, State::Review { .. });
-        if is_held && installs_itself(ctx, &arrived) {
+        let is_judged_alone = is_held && !coming::is_waiting(ctx, &arrived)?;
+        if is_judged_alone {
             judge_next_block(ctx, n)?;
         }
     }
@@ -1590,6 +1620,7 @@ pub(crate) fn judge(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     ctx.sent_by(&ctx.env().program)?;
     let mut arrived = arrival(ctx, n)?;
     let is_newest = is_newest(ctx, &arrived)?;
+    let is_judged_with_others = coming::is_waiting(ctx, &arrived)?;
     match arrived.state {
         State::Held if is_newest => place(ctx, arrived),
         State::Held => {
@@ -1597,7 +1628,7 @@ pub(crate) fn judge(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
             ctx.blob_release_lines(arrival_line(n));
             move_to(ctx, &mut arrived, State::Superseded)
         }
-        State::Review { .. } if installs_itself(ctx, &arrived) => place(ctx, arrived),
+        State::Review { .. } if !is_judged_with_others => place(ctx, arrived),
         _ => Ok(()),
     }
 }
@@ -1630,10 +1661,9 @@ fn place(ctx: &ExecCtx, mut arrived: Arrival) -> Result<(), Error> {
 fn waits_for_a_set(ctx: &ExecCtx, arrived: &mut Arrival) -> Result<(), Error> {
     TOLD_GO.remove(ctx, &arrived.n);
     let was_held = matches!(arrived.state, State::Review { .. });
-    move_to(ctx, arrived, State::ReadyToSet)?;
-    match was_held {
-        true => coming::ask_once_whole(ctx, came_from(arrived)),
-        false => Ok(()),
+    match was_held && puts_code_alone(&arrived.released.what) {
+        true => coming::joins_what_waits(ctx, arrived),
+        false => move_to(ctx, arrived, State::ReadyToSet),
     }
 }
 
@@ -1692,17 +1722,16 @@ fn apply_unless_held(
     mut arrived: Arrival,
     doubts: Vec<judge::Reason>,
 ) -> Result<(), Error> {
+    let is_releases_own = set_of(codes, standing, &arrived)?.is_some();
+    let goes_by_the_vote = !is_releases_own && puts_code_alone(&arrived.released.what);
+    if goes_by_the_vote {
+        return waits_for_a_set(ctx, &mut arrived);
+    }
     let unfit = review(codes, standing, &arrived.released.what, doubts)?;
     let Some(Unfit { reasons, over }) = unfit else {
         return apply(ctx, codes, standing, arrived, None);
     };
     let waits_only_for_others = reasons.iter().all(|holds| holds.whom.is_some());
-    let is_releases_own = set_of(codes, standing, &arrived)?.is_some();
-    let goes_by_the_vote =
-        !is_releases_own && change_by_vote(codes, standing, &arrived.released.what).is_some();
-    if waits_only_for_others && goes_by_the_vote {
-        return waits_for_a_set(ctx, &mut arrived);
-    }
     let programs_lands_them_as_one = programs_contract::land_as_one(ctx).unwrap_or(false);
     if waits_only_for_others && is_releases_own && programs_lands_them_as_one {
         let together = composing::fit_only_together(codes, &arrived)?;
@@ -1988,7 +2017,7 @@ fn code_alone(standing: Option<&Standing>, what: &What) -> Option<(Change, crate
     }
 }
 
-fn takes_on(codes: &Codes<'_>, what: &What) -> Vec<String> {
+pub(crate) fn takes_on(codes: &Codes<'_>, what: &What) -> Vec<String> {
     let What::Program { code, .. } = what else {
         return Vec::new();
     };
@@ -2148,7 +2177,9 @@ fn someone_elses_set(ctx: &QueryCtx, arrived: &Arrival) -> Result<Option<String>
         What::Core { .. } | What::Web { .. } => return Ok(None),
     };
     let codes = &Codes::of(ctx);
-    if arrived.state != State::ReadyToSet || is_releases_to_set(codes, arrived)? {
+    let is_ready = matches!(arrived.state, State::ReadyToSet | State::Review { .. });
+    let is_someone_elses = is_ready && !is_releases_to_set(codes, arrived)?;
+    if !is_someone_elses {
         return Ok(None);
     }
     let gives = takes_on(codes, &arrived.released.what);

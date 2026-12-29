@@ -49,6 +49,9 @@ impl notifications_trait::Notifications for Notices {
     }
 }
 
+/// What the validators were asked since it was last taken, in order.
+const ASKED: store::Item<Vec<valset_contract::Op>> = store::Item::new("asked");
+
 struct Validators;
 
 impl Program for Validators {
@@ -57,7 +60,10 @@ impl Program for Validators {
     type Query = valset_contract::Query;
     type Reply = valset_contract::Reply;
 
-    fn execute(_: &ExecCtx, _: valset_contract::Op) -> Result<(), Error> {
+    fn execute(ctx: &ExecCtx, op: valset_contract::Op) -> Result<(), Error> {
+        let mut asked = ASKED.get(ctx)?.unwrap_or_default();
+        asked.push(op);
+        ASKED.put(ctx, &asked);
         Ok(())
     }
 
@@ -496,6 +502,55 @@ fn automatic(chain: &MockChain, auto: bool) {
         ring: Some(RING),
     };
     vote(chain, PROGRAM, &settings);
+}
+
+fn takes_what_was_asked(chain: &MockChain) -> Vec<valset_contract::Op> {
+    let rows = chain.host("valset").exec(MockHost::env("valset"));
+    let asked = ASKED.get(&rows).unwrap();
+    ASKED.remove(&rows);
+    asked.unwrap_or_default()
+}
+
+#[test]
+fn the_first_update_of_an_app_nobody_knows_the_order_of_is_asked_for_once_and_a_yes_puts_it_in() {
+    let chain = founded();
+    by_the_vote_alone(&chain);
+    automatic(&chain, false);
+    let rows = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
+    let came_with_the_founding = (OPENED, abi::encode(&chat_runs(&chain)));
+    crate::state::ORIGINS.put(&rows, &came_with_the_founding, &crate::Origin::Never);
+    takes_what_was_asked(&chain);
+    let second = code(&chain, 2);
+    told_release(&chain, 2, &second).unwrap();
+    fetch_ends(&chain, 1);
+    judged(&chain);
+    assert_eq!(takes_what_was_asked(&chain), []);
+
+    let goes_together = release_protocol::Op::Bundled(release_protocol::Bundled {
+        channel: STABLE.into(),
+        note: "Rooms open faster.".into(),
+    });
+    for _ in 0..2 {
+        says(&chain, &goes_together).unwrap();
+        all_is_heard(&chain);
+    }
+    let asked = takes_what_was_asked(&chain);
+    let [valset_contract::Op::Ask { motion, note }] = asked.as_slice() else {
+        panic!("one ask: {asked:?}");
+    };
+    assert!(note.contains("never released what runs here"), "{note}");
+    assert!(note.ends_with("Rooms open faster."), "{note}");
+
+    let Motion::Role { role, op } = motion else {
+        panic!("the update of one program: {motion:?}");
+    };
+    assert_eq!(role, abi::role::PROGRAMS);
+    let update: programs::Op = abi::decode(op).unwrap();
+    let at = chain.env(PROGRAM).height + NOTICE;
+    vote(&chain, "programs", &update);
+    lands(&chain, at);
+    assert_eq!(chat_runs(&chain), second.blob);
+    assert_eq!(stands(&chain, 1), State::Landed);
 }
 
 fn may_update(chain: &MockChain) -> Option<bool> {

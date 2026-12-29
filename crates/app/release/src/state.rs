@@ -100,6 +100,12 @@ pub enum Pending {
     Set { arrival: u64 },
     /// The scheduler's booking of the run that judges an arrived release.
     Judge { arrival: u64 },
-    /// valset's asking the validators for one vote for what a followed channel brought.
+    /// What earlier builds kept in place of `AskFor`, not saying for which arrivals.
     Ask { link: LinkId, channel: String },
+    /// valset's asking the validators for one vote for these arrivals of a followed channel.
+    AskFor {
+        link: LinkId,
+        channel: String,
+        holds: BTreeSet<u64>,
+    },
 }

@@ -1,7 +1,7 @@
 //! What a followed channel brings next: gathered while its releases are fetched and judged, and asked
-//! of the validators as one vote once all of them are here and their publisher said that they go
-//! together (README, "One vote for all that came").
-use std::collections::BTreeSet;
+//! of the validators once all of them are here and their publisher said that they go together, while what
+//! only a person can choose is held for review (README, "One vote for all that came").
+use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{Error, ExecCtx, Outcome, QueryCtx, Reply as Wanted, unauthorized};
 use crosspond_trait::LinkId;
@@ -10,12 +10,12 @@ use release_protocol::{Bundled, What};
 use scheduler_contract::{RunRefused, When};
 use store::{PageRequest, PageResponse};
 
-use crate::composing::{Composed, composed};
+use crate::composing::{Asks, Composed, composed};
 use crate::rules::{
     PAGE, arrival, ask_what_it_replaces, came_from, code_under, is_the_votes, move_to, origin_of,
     puts_code_alone, standing_of, where_a_set_lands,
 };
-use crate::state::{COMING, FOLLOWS, HELD_FOR, PENDING, Pending, SAID_OF};
+use crate::state::{ARRIVALS, COMING, FOLLOWS, HELD_FOR, PENDING, Pending, SAID_OF};
 use crate::{Arrival, Coming, Op, State};
 
 type Channel = (LinkId, String);
@@ -35,6 +35,13 @@ pub(crate) fn waits_for_the_vote(arrived: &Arrival) -> bool {
     arrived.state == State::ReadyToSet && may_be_voted
 }
 
+/// Whether an arrival is judged with what its channel asks for next: it waits for the vote, or was held
+/// back from it for a person.
+pub(crate) fn is_waiting(ctx: &QueryCtx, arrived: &Arrival) -> Result<bool, Error> {
+    let coming = kept(ctx, &came_from(arrived))?;
+    Ok(coming.waiting.contains(&arrived.n))
+}
+
 /// A release came that its channel had not brought before, so its publisher may send more; one that
 /// speaks no version with that word never says it, and each of its releases stands by itself.
 pub(crate) fn begins(ctx: &ExecCtx, key: &Channel) -> Result<(), Error> {
@@ -51,6 +58,16 @@ pub(crate) fn begins(ctx: &ExecCtx, key: &Channel) -> Result<(), Error> {
     Ok(())
 }
 
+/// A release held while release was to Set it itself is judged for the vote from now on, with the rest that
+/// waits, and stays held until that says otherwise.
+pub(crate) fn joins_what_waits(ctx: &ExecCtx, arrived: &Arrival) -> Result<(), Error> {
+    let key = came_from(arrived);
+    let mut coming = kept(ctx, &key)?;
+    coming.waiting.insert(arrived.n);
+    COMING.put(ctx, &key, &coming);
+    ask_once_whole(ctx, key)
+}
+
 /// Counts an arrival where its state puts it, and has the validators asked as the last one settles.
 pub(crate) fn moved(ctx: &ExecCtx, arrived: &Arrival) -> Result<(), Error> {
     let key = came_from(arrived);
@@ -58,7 +75,9 @@ pub(crate) fn moved(ctx: &ExecCtx, arrived: &Arrival) -> Result<(), Error> {
     let mut coming = was.clone();
     let is_on_the_way = matches!(arrived.state, State::Requesting | State::Held);
     count(&mut coming.on_the_way, arrived.n, is_on_the_way);
-    count(&mut coming.waiting, arrived.n, waits_for_the_vote(arrived));
+    let is_held_back = why_held(&arrived.state).is_some() && was.waiting.contains(&arrived.n);
+    let is_waiting = waits_for_the_vote(arrived) || is_held_back;
+    count(&mut coming.waiting, arrived.n, is_waiting);
     if matches!(arrived.state, State::Landed | State::Superseded) {
         SAID_OF.remove(ctx, &arrived.n);
     }
@@ -159,36 +178,91 @@ pub(crate) fn ask_for_votes(ctx: &ExecCtx, link: LinkId, channel: String) -> Res
     if waits_to_hear {
         return Ok(());
     }
-    let Composed { update, holds } = composed(ctx, &waiting)?;
-    let holds_nothing_new = holds.is_subset(&coming.asked);
-    let motion = update.motion().filter(|_| !holds_nothing_new);
-    let Some(motion) = motion else {
+    let Composed {
+        known_newer,
+        maybe_older,
+        held_back,
+    } = composed(ctx, &waiting)?;
+    hold_back(ctx, &waiting, &held_back)?;
+    let coming = kept(ctx, &key)?;
+    let holds = &known_newer.holds | &maybe_older.holds;
+    let mut asks = vec![known_newer, maybe_older];
+    asks.retain(|asks| !asks.holds.is_subset(&coming.asked));
+    if asks.is_empty() {
         return Ok(());
-    };
-    let says = each_word_said_of(ctx, &holds, &says)?;
-    let of_the_core = waiting
-        .iter()
-        .filter(|arrived| holds.contains(&arrived.n))
-        .find(|arrived| matches!(arrived.released.what, What::Core { .. }))
-        .map(|arrived| arrived.released.note.as_str());
+    }
     let coming = Coming {
         asked: holds,
         refused: None,
         ..coming
     };
     COMING.put(ctx, &key, &coming);
+    for asks in asks {
+        ask(ctx, &key, &waiting, &says, asks)?;
+    }
+    Ok(())
+}
+
+/// Holds for review each release that only a person can choose, which tells of it once for each reason,
+/// and has one that no longer needs a person wait as the rest does.
+fn hold_back(
+    ctx: &ExecCtx,
+    waiting: &[Arrival],
+    held_back: &BTreeMap<u64, State>,
+) -> Result<(), Error> {
+    let waits = State::ReadyToSet;
+    for arrived in waiting {
+        let mut arrived = arrived.clone();
+        let stands = held_back.get(&arrived.n).unwrap_or(&waits);
+        if why_held(&arrived.state) != why_held(stands) {
+            move_to(ctx, &mut arrived, stands.clone())?;
+        }
+        if arrived.state != *stands {
+            arrived.state = stands.clone();
+            ARRIVALS.put(ctx, &arrived.n, &arrived);
+        }
+    }
+    Ok(())
+}
+
+fn why_held(state: &State) -> Option<&str> {
+    match state {
+        State::Review { why, .. } => Some(why),
+        _ => None,
+    }
+}
+
+fn ask(
+    ctx: &ExecCtx,
+    key: &Channel,
+    waiting: &[Arrival],
+    newest: &str,
+    asks: Asks,
+) -> Result<(), Error> {
+    let says = each_word_said_of(ctx, &asks.holds, newest)?;
+    let of_the_core = waiting
+        .iter()
+        .filter(|arrived| asks.holds.contains(&arrived.n))
+        .find(|arrived| matches!(arrived.released.what, What::Core { .. }))
+        .map(|arrived| arrived.released.note.as_str());
     let says = match says.is_empty() {
         true => of_the_core.unwrap_or_default(),
         false => &says,
     };
-    let ask = valset_contract::Op::Ask {
-        motion,
-        note: update.note(says),
+    let note = asks.note(says);
+    let Some(motion) = asks.update.motion() else {
+        return Ok(());
     };
+    let ask = valset_contract::Op::Ask { motion, note };
     let valset = ctx.env().role(abi::role::VALIDATORS)?.clone();
     let id = ctx.emit(valset, &ask, Wanted::Wanted);
-    let (link, channel) = key;
-    PENDING.put(ctx, &id.seq, &Pending::Ask { link, channel });
+    let (link, channel) = key.clone();
+    let pending = Pending::AskFor {
+        link,
+        channel,
+        holds: asks.holds,
+    };
+    PENDING.put(ctx, &id.seq, &pending);
     Ok(())
 }
 
@@ -216,17 +290,30 @@ fn ask_what_each_replaces(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<bool, Er
     Ok(waits_to_hear)
 }
 
-pub(crate) fn asked(ctx: &ExecCtx, key: Channel, outcome: &Outcome) -> Result<(), Error> {
-    match outcome {
-        Outcome::Applied { .. } => Ok(()),
-        Outcome::Rejected(refused) => {
-            let valset = ctx.env().role(abi::role::VALIDATORS)?.clone();
-            for n in kept(ctx, &key)?.asked {
-                HELD_FOR.insert(ctx, &(valset.clone(), n));
-            }
-            keep_refusal(ctx, key, refused.message.clone())
-        }
+/// valset answered an ask for `holds`, or for all that was asked for where that is not known: what it
+/// refused is asked for again, and any other ask stands.
+pub(crate) fn asked(
+    ctx: &ExecCtx,
+    key: Channel,
+    holds: Option<BTreeSet<u64>>,
+    outcome: &Outcome,
+) -> Result<(), Error> {
+    let Outcome::Rejected(refused) = outcome else {
+        return Ok(());
+    };
+    let coming = kept(ctx, &key)?;
+    let holds = holds.unwrap_or_else(|| coming.asked.clone());
+    let valset = ctx.env().role(abi::role::VALIDATORS)?.clone();
+    for n in &holds {
+        HELD_FOR.insert(ctx, &(valset.clone(), *n));
     }
+    let coming = Coming {
+        asked: &coming.asked - &holds,
+        refused: Some(refused.message.clone()),
+        ..coming
+    };
+    COMING.put(ctx, &key, &coming);
+    Ok(())
 }
 
 pub(crate) fn not_asked(

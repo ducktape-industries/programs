@@ -2767,6 +2767,11 @@
               3,
               "Ask",
               "Pending__Ask"
+            ],
+            [
+              4,
+              "AskFor",
+              "Pending__AskFor"
             ]
           ]
         }
@@ -2785,6 +2790,29 @@
               [
                 "channel",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Pending__AskFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "holds",
+                "BTreeSet<u64>"
               ]
             ]
           }

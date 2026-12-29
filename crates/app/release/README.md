@@ -47,7 +47,8 @@ the nodes' own core and the web app, a version that would misread what the app h
 a role nobody fills yet, and one that may be older than what runs. Code put up here by hand, or by an older founding, counts as that last kind the
 first time, so bring the network's apps up to date first.
 
-With `auto` false in the same request each batch is asked for in one vote as it comes. Off again: `settings_edit` with `auto`
+With `auto` false in the same request each batch is asked for in one vote as it comes, and what may be older than what runs in a
+second vote, which says so. `ring` is told once of each other version that a person has to choose. Off again: `settings_edit` with `auto`
 false over the link in `follows`, or `unfollow_network` to take nothing more at all, each by release's holder or the vote.
 
 ## When an update has not come
@@ -66,8 +67,8 @@ Read in this order, and stop at the first that explains it:
 | `announced` | a version of the nodes' core or the web app, with `auto` off | a `go` fetches it, and then the validators' people are asked |
 | `requesting`, `held` | its code is on its way or being judged | wait; it moves by itself |
 | `scheduled`, `landed` | it goes in, or runs | nothing, or look at what else is wrong (programs, `## See what runs, and what changed`) |
-| `ready_to_set` | it fits and waits for the validators' people | see `coming`, and remind whoever valset `asked` names |
-| `review` | it was held back, and `why` says for what | tell the person what `why` means for them. Needing newer rules, or an app that has not come yet, goes away by itself. For the rest a `go` puts it in as it is |
+| `ready_to_set` | it waits for the validators' people, or for newer rules or another app's new version | see `coming`. What its `asked` holds waits for whoever valset `asked` names, so remind them. The rest is asked for by itself once what it waits for is here |
+| `review` | it was held back, and `why` says for what | tell the person what `why` means for them. Needing newer rules, or an app that has not come yet, goes away by itself. For the rest a `go` puts it in as it is. Where only a vote may, as with `auto` off, the `go` is refused and hands you that vote, ready to be asked for |
 | `failed`, `withdrawn` | its code never got here | `go` fetches it again, once the other network answers |
 | `set_refused`, `not_landed` | programs or the kernel refused it, and `why` says what for | mend that, then `go` |
 | `superseded` | a newer one took its place | look at that one |
@@ -77,8 +78,9 @@ version brings and what could go wrong, and ask them for the `go` in one request
 review to be done with it:** it was held because the app here may not be able to read its own rows afterwards, and the code before it cannot
 bring those back.
 
-An app this network changed for itself gets no more versions by itself. They wait in review, since the publisher never
-released the code they would replace, and saying `go` takes the change made here out again. Bring that change into the new version instead
+An app this network changed for itself gets no more versions by itself, since the publisher never released the code they would
+replace. With `auto` on they wait in review, and with it off they are asked for in a vote apart from the rest. A `go` or a yes takes
+the change made here out again. Bring that change into the new version instead
 (programs, `## Change an app that runs here`).
 
 ## Share an app with other networks
@@ -287,7 +289,8 @@ it off.
   may turn one off, change `ring` and unfollow. For the same reason programs leaves release's own code
   to the vote while release has the right. A channel set `auto` before the vote had to turn it on
   reads as off until it does. A release that waited when `auto` was turned on waits on: `auto` is about
-  the ones that arrive after it.
+  the ones that arrive after it. One that release held for review itself is judged for the vote as `auto` is
+  turned off, and stays with what waits as the channel is unfollowed, for whoever follows it anew by hand.
 
 Each arrived release is walked through one state machine:
 
@@ -302,7 +305,8 @@ stateDiagram-v2
     Held --> ReadyToSet: auto off, a name release may not Set itself, params changed, a role to take on, or core or web
     ReadyToSet --> Requesting: auto off, and nothing says yet what the code it now replaces is
     Held --> Requesting: auto on, and nothing says yet what the code it now replaces is
-    Held --> Review: it breaks the live code's interface, may be older, was undone here, or release Sets it itself and it meets a callee's interface otherwise or needs newer rules
+    Held --> Review: release would Set it itself, and it breaks the live code's interface, may be older, was undone here, meets a callee's interface otherwise or needs newer rules
+    ReadyToSet --> Review: it is judged for the vote, and only a person can choose it
     Held --> Scheduled: programs took release's Set
     Held --> SetRefused: it could not be judged, or programs refused it
     Held --> Superseded: a newer release came before it was judged
@@ -312,7 +316,7 @@ stateDiagram-v2
     ReadyToSet --> Held: Go, where release may Set the name itself
     Review --> Scheduled: Go, unless it needs newer rules
     Review --> Held: auto on or a go said, and its callee moved or newer rules began
-    Review --> ReadyToSet: judged again, it fits, and release may no longer Set the name itself
+    Review --> ReadyToSet: it is judged for the vote, and nothing holds it back
     Scheduled --> Landed: its code runs
     Scheduled --> NotLanded: its Set ended without landing, as programs says why
     Scheduled --> ReadyToSet: a person took their own Set back before its block
@@ -350,9 +354,10 @@ stateDiagram-v2
   that network never released, or where it does not say, the release waits as `Review` with that
   reason, since older code may not read what newer code wrote, and a `Go` is a person's word that it is
   to go in. So does one whose code a person took back here, as programs' `Before` says (`undone`). A go
-  never waits for the answer, and one said while only the answer is missing puts the release in. With
-  `auto` off it is asked about as the release is to be put in the vote, and one that may be older or was
-  taken back is left out of it. A core and a web app say themselves what they replace, and are not asked
+  never waits for the answer, and one said while only the answer is missing puts the release in. What
+  only the vote may Set, as with `auto` off, is asked about as it is to be put in the vote: one that may be
+  older is asked for in a vote of its own, and one that was taken back waits as `Review` ("One vote for all
+  that came"). A core and a web app say themselves what they replace, and are not asked
   about. The network asked answers from
   the codes it published by channel (`ISSUED`), and refuses while its walk over what earlier builds
   published is under way, since no answer yet is not the same as never.
@@ -410,9 +415,11 @@ stateDiagram-v2
   are in force (`ducktape.since`) is held in the same way under the program that fills the validators
   role, and judged again as that one announces that newer rules began: until then programs would refuse
   its Set, so a `Go` is refused with that reason and leaves it held ("Newer rules"). Both are for what
-  release Sets itself. Where only the vote may Set the name, on an `auto` channel too, a release that
-  waits for a callee or newer rules alone is `ReadyToSet`: releases that wait for the vote are judged
-  together as the validators are asked, and what doesn't fit yet is left out and asked for later (below).
+  release Sets itself. Where only the vote may Set the name, on an `auto` channel too, a release is
+  `ReadyToSet` whatever it meets: releases that wait for the vote are judged together as the validators are
+  asked. What doesn't fit yet is left out and asked for later, and what only a person can choose becomes
+  `Review` there (below). One in `Review` that release held to Set itself and may not Set any more stays so
+  and is judged with those (`coming::joins_what_waits`), so nobody is told of the same reason twice.
   A view, core or web release has no interface of its own and is not compared.
 - That the bytes are here and what becomes of them are two facts, and crosspond tells the first
   once. As the last blob arrives release keeps them, moves the arrival to `Held` and books `Judge`
@@ -457,9 +464,9 @@ stateDiagram-v2
   scheduled with `ScheduleTold`.
 - `Go` of an arrival release already holds (`SetRefused`, `NotLanded`, `ReadyToSet`) judges and Sets
   the held bytes again; one it does not hold is fetched first. Where release may not Set the name
-  itself, as on every channel by hand, the fetched release waits as `ReadyToSet` for the vote, and a `Go`
-  is refused, whoever says it, naming whose Set it is and handing over the very op, ready for them to
-  sign, or as a vote where the vote holds the name. One whose code takes on a role waits so too, and its
+  itself, as on every channel by hand, the fetched release waits as `ReadyToSet` for the vote, or as
+  `Review` for a person, and a `Go` is refused, whoever says it, naming whose Set it is and handing over the
+  very op, ready for them to sign, or as a vote where the vote holds the name. One whose code takes on a role waits so too, and its
   `Go` is refused naming the role and the Software page, which asks for the validators' vote that gives
   it.
 - release retries nothing. What the ring account must act on is told to it through the
@@ -502,31 +509,48 @@ stateDiagram-v2
     Asked --> Gathering: a newer release arrives
     Asked --> Asked: a program one was left out for moves, newer rules begin or new code of release lands, and it fits now
     Asked --> Gathering: valset refuses to ask
+    Asked --> Held: only a person can choose one of them, and the ring account is told
+    Held --> Asked: what held it back is gone
     Gathering --> Asked: the program in valset's role changes after it refused
 ```
 
-- `on_the_way` holds the arrivals still fetched or judged and `waiting` those that are `ReadyToSet` for
-  the vote. `says` is the publisher's word, null until it is heard and again as a newer release arrives.
-  A publisher that speaks no version of the protocol with that word counts as having said it, so what it
+- `on_the_way` holds the arrivals still fetched or judged, and `waiting` those that are `ReadyToSet` for
+  the vote or were held back from it (`Review`). `says` is the publisher's word, null until it is heard and
+  again as a newer release arrives. A publisher that speaks no version of the protocol with that word counts as having said it, so what it
   sends is asked for as it comes.
 - The asking is a run of release's own, booked for the next block (`AskForVotes`), so whatever refuses
   there undoes no arrival. `NotAsked`, and valset's own refusal, are kept as `refused`, which `Coming`
   answers. What valset refused is asked for again as the program in that role changes (`HELD_FOR`), since
-  an older one may not read a vote that a newer one takes.
-- `composed` judges what waits as the one update it makes. Each program is judged as above, over the code
+  an older one may not read a vote that a newer one takes. The other vote asked for beside it stands.
+- `composed` judges what waits as the update it makes. Each program is judged as above, over the code
   that will run where the vote's changes land, and against each program it calls twice: as that program
   runs, and as this update would leave it. What does not fit is left out, then what needs it, until all
   that stays fits together. Left out too is one that needs newer rules, until those begin ("Newer rules"),
-  and a release that may be older, one taken back here, one whose publisher changed params, one that takes
-  on an office, and a core that is older than the rules in force: each of these needs a person to choose it,
-  on the page that shows updates.
+  one whose publisher changed params, of which the ring account heard as it came, and a core that is older
+  than the rules in force, which no vote takes.
+- A release that may be older than what runs is asked for all the same, in a vote of its own beside the one
+  for what is known to be newer, with whatever fits only beside it. That is the first release of every app
+  whose code came with the founding or by hand, and every release of one this network changed for itself, so
+  in one vote people would decline the good updates for these. Its note opens with what older code can do
+  and names each app with the reason (`Asks::note`). Each of the two is judged to fit whether or not the
+  other passes.
+- What a person has to choose is told and not asked for, since one press on a vote would put in code that
+  can't read the app's rows, or that somebody took out: a release that was taken back here, breaks the
+  live code's interface, takes on an office, or calls a program that runs nowhere here, or that is of
+  another line, while no release that is here brings it, whatever that one waits for. As the validators are
+  asked for the others it becomes `Review`, which alerts the ring account once for each reason. It stays in
+  `waiting` and is judged again with the rest as what ends its reason moves (`HELD_FOR`): the app itself, the
+  program it calls, or whoever comes to fill the office. So once its reason is gone it goes into the next vote
+  by itself.
+- Nobody is told of a release that goes on by itself: one that waits for newer rules, for a newer programs
+  program, for a program whose new version is due, or for what another release that waits here brings.
 - A seat (`docs/roles.md`, "Offices and seats") that nobody fills and new code takes on goes into the vote
   with that code (`Change::Publish`), and what asks there is judged beside it and lands after it. It is a
   place where programs ask each other and gives nobody power over a person, and whoever approves the vote
   reads there which role each program fills. Left out, it took with it every program that asks there: on a
-  network from before the seats of files, messaging, model and running, eleven of thirty-four, with nobody
-  told. A programs program from before seats takes each for an office, and the apps would ask people about
-  every file and post, so these wait until one runs that tells the two apart (`HELD_FOR`).
+  network from before the seats of files, messaging, model and running, eleven of thirty-four. A programs
+  program from before seats takes each for an office, and the apps would ask people about every file and
+  post, so these wait until one runs that tells the two apart (`HELD_FOR`).
 - The motion is written by `updating::Update` (`crates/sdk/updating`), which that page uses too, so a vote
   asked for here and one asked for there for the same update are one vote. The judging of the page is its
   own, since it reads through a view and handles adding and undoing as well; both rest on
@@ -541,15 +565,16 @@ stateDiagram-v2
   asked for. The request says each word said of what the update holds, the newest first. `SAID_OF` keeps
   what was said of an arrival after it came and before anything newer did, until that arrival landed or
   gave way to a newer one: a Set that was taken back leaves it waiting with its own word.
-- Each release is asked for once: `asked` keeps the arrivals the last ask held, and another ask goes out
-  only where the update holds one it did not, since it reaches whoever declined the last one too. So an
+- Each release is asked for once: `asked` keeps the arrivals the last asks held, and another ask goes out
+  only where its update holds one they did not, since it reaches whoever declined the last one too. So an
   update of the same releases stays as it was asked when newer rules begin: valset puts its core on them by
   itself and remembers who declined. A newer update takes the place of the one asked for before where it
   changes all that one does (valset README, "Several at once").
 - A release left out for a program it calls is judged again as that program moves (`HELD_FOR`), and one
   that needed newer rules as those begin, which valset announces. New code of release may take what the
   code before left out, so as it lands it judges anew all that waits here (`judge_what_waits`), and asks where
-  the update then holds more. A change a person took back is not asked for again: that was their choice.
+  the update then holds more. A change a person took back is not asked for again: that was their choice, and
+  `Review` says so.
 - Nobody's vote is cast here: valset refuses to ask where nobody can be asked, and any account may ask for the
   vote themselves from the page.
 

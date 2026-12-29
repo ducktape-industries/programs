@@ -89,15 +89,16 @@ pub struct Answered {
 }
 
 /// What a followed channel brings next, gathered until every release of it is here and its publisher
-/// said that they go together: the validators are then asked for one vote for all of it. says is the
-/// publisher's newest such word, null while it may send more.
+/// said that they go together: the validators are then asked for one vote for all of it, and for one apart
+/// for what may be older than what runs. says is the publisher's newest such word, null while it may send
+/// more.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Coming {
     pub link: LinkId,
     pub channel: String,
     /// The arrivals still being fetched or judged.
     pub on_the_way: BTreeSet<u64>,
-    /// The arrivals that wait for the vote.
+    /// The arrivals that wait for the vote, and those held back from it as Review for a person to choose.
     pub waiting: BTreeSet<u64>,
     pub says: Option<String>,
     /// The arrivals the validators were last asked for.
@@ -155,7 +156,7 @@ pub enum State {
     Withdrawn,
     /// A newer release of the same subject arrived from its source.
     Superseded,
-    /// Its bytes are held and its account reviews it first, as why says: it reads the live code's old bytes otherwise, or a program it calls runs another interface here, or it needs newer rules than this network runs; over is the code it was held against, the one that runs where its Set would land, which a go sets it over.
+    /// Its bytes are held and its account reviews it first, as why says: it reads the live code's old bytes otherwise, may be older, was undone here, takes on a role people trust, a program it calls runs another interface here or none, or it needs newer rules than this network runs; over is the code it was held against, the one that runs where its Set would land, which a go sets it over where release may Set it, and the vote elsewhere.
     Review { why: String, over: BlobId },
     /// Its code runs, or for core or the web app the validators' vote took it up.
     Landed,
@@ -222,7 +223,7 @@ pub mod op {
             source: Option<String>,
             tag: Option<String>,
         } = 0,
-        #[tool_op(ends = later, description = "Follow channel (stable unless the publisher names another) of the network over link, one that is linked already; follow_network takes that network's id, linked or not. auto true: what comes and fits goes in by itself, which takes the validators' vote and then a second one, let_update of programs, and this guide's ## Turning updates on asks for both at once. auto false: what comes is fetched, and the validators are asked once for all of it. ring is the account told of what waits for a person and of what went wrong, null for nobody. Sent by release's holder or the vote, with auto true by the vote alone. Said again of a channel followed already it takes the new ring and never turns auto off. It ends as the other network answers, and follows then says following, or refused with why, as by a network that runs no release.", example = crate::examples::follow)]
+        #[tool_op(ends = later, description = "Follow channel (stable unless the publisher names another) of the network over link, one that is linked already; follow_network takes that network's id, linked or not. auto true: what comes and fits goes in by itself, which takes the validators' vote and then a second one, let_update of programs, and this guide's ## Turning updates on asks for both at once. auto false: what comes is fetched, and the validators are asked once for all of it, and once more for what may be older than what runs. ring is the account told of what waits for a person and of what went wrong, null for nobody. Sent by release's holder or the vote, with auto true by the vote alone. Said again of a channel followed already it takes the new ring and never turns auto off. It ends as the other network answers, and follows then says following, or refused with why, as by a network that runs no release.", example = crate::examples::follow)]
         Follow {
             link: LinkId,
             channel: String,
@@ -474,7 +475,7 @@ pub enum Query {
     #[tool_query(description = "For each code asked, in order, which release of its channels the network over link says that code is, that it never released it, or why it did not say; null where it was not asked yet. It is how an update is known to be newer than what runs.", example = crate::examples::origins)]
     Origins { link: LinkId, codes: Vec<BlobId> } = 12,
     #[ask(Reply::Coming(PageResponse<Coming>))]
-    #[tool_query(description = "What each followed channel brings next, a page at a time: the releases still on their way, those that wait for the vote, what the publisher said of them all (null while more may come), those the validators were last asked for, and why they could not be asked. Who has yet to answer is in valset's asked.", example = crate::examples::coming)]
+    #[tool_query(description = "What each followed channel brings next, a page at a time: the releases still on their way, those that wait for the vote or, where latest says review, for a person to choose them, what the publisher said of them all (null while more may come), those the validators were last asked for, and why they could not be asked. Who has yet to answer is in valset's asked.", example = crate::examples::coming)]
     Coming { page: PageRequest } = 13,
     #[ask(Reply::Checksums(Vec<Option<String>>))]
     #[tool_query(description = "For each code asked, in order, its checksum as text to hand on, or null: the one issued here as it was published, else the one it first came here with. Its first line is the sha256 of the lines under it, which name its files, the network and validators that issued it and its source. compare holds a file against such a text.", example = crate::examples::checksums)]

@@ -213,6 +213,26 @@ fn programs_asked_for(motion: &Motion) -> Vec<programs::Step> {
     }
 }
 
+/// Whom release tells of what came, where it asks the validators for nothing.
+fn told_and_not_asked(host: &MockHost) -> Vec<(AccountNumber, Option<Strength>)> {
+    let emitted = host.take_emitted();
+    assert_eq!(sent_to(&emitted, "valset"), []);
+    told(&sent_to(&emitted, ATTRIBUTION))
+}
+
+/// The publisher never released `code`, so nobody knows whether what comes is newer.
+fn came_by_hand(host: &MockHost, code: BlobId) {
+    let runs = (LINK, abi::encode(&code));
+    crate::state::ORIGINS.put(&host.exec(base()), &runs, &Origin::Never);
+}
+
+fn new_code_of_release_lands(host: &MockHost) {
+    Release::upgraded(::program::Upgrade::new(host.exec(base()), LIVE)).unwrap();
+    for (_, payload) in booked(host) {
+        run(host, own_run(), decoded(&payload).unwrap()).unwrap();
+    }
+}
+
 fn coming(host: &MockHost) -> crate::Coming {
     let asked = Query::Coming {
         page: Default::default(),
@@ -260,13 +280,203 @@ fn a_seat_nobody_fills_is_given_by_the_same_vote_and_who_asks_there_lands_after_
 }
 
 #[test]
-fn an_office_nobody_fills_waits_for_a_person_with_who_asks_there() {
+fn an_office_nobody_fills_waits_for_a_person_who_is_told_and_who_asks_there_waits_with_it() {
+    for host in [follows, automatic] {
+        let host = host();
+        arrives(&host, 1, board(ASKS_THAT_SEAT), ASKS_THAT_SEAT);
+        let takes = chat(FILLS_A_NEW_ROLE, Params::Kept);
+        arrives(&host, 2, takes, FILLS_A_NEW_ROLE);
+        hears_they_go_together(&host, "Rooms open faster.");
+        assert_eq!(told_and_not_asked(&host), [(RING, Some(Strength::Alert))]);
+        let State::Review { why, .. } = stands(&host, 2) else {
+            panic!("{:?}", stands(&host, 2));
+        };
+        assert!(why.contains(SEAT), "{why}");
+        new_code_of_release_lands(&host);
+        assert_eq!(told_and_not_asked(&host), []);
+    }
+}
+
+#[test]
+fn what_only_a_person_can_choose_is_told_once_and_asked_of_nobody() {
+    for (undone, code, says) in [
+        (Some(NEW), NEW, "It was undone here"),
+        (None, BREAKS, "! "),
+        (None, CALLS_GONE, GONE),
+    ] {
+        let host = follows();
+        UNDONE.set(undone);
+        arrives(&host, 1, chat(code, Params::Kept), code);
+        hears_they_go_together(&host, "Rooms open faster.");
+        assert_eq!(told_and_not_asked(&host), [(RING, Some(Strength::Alert))]);
+        let State::Review { why, .. } = stands(&host, 1) else {
+            panic!("{:?}", stands(&host, 1));
+        };
+        assert!(why.contains(says), "{why}");
+        assert!(worded(&host, 1).unwrap().body.contains(&why), "{why}");
+
+        new_code_of_release_lands(&host);
+        assert_eq!(told_and_not_asked(&host), []);
+        hears_they_go_together(&host, "Said again.");
+        assert_eq!(told_and_not_asked(&host), []);
+
+        let refused = run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap_err();
+        assert_eq!(refused.code, code::WRONG_STATE);
+        let hands_over = format!("Set of {CHAT} to code {}", abi::hex(code.digest()));
+        assert!(refused.message.contains(&hands_over), "{refused}");
+    }
+}
+
+#[test]
+fn a_release_held_back_goes_into_the_vote_once_nothing_holds_it() {
     let host = follows();
-    arrives(&host, 1, board(ASKS_THAT_SEAT), ASKS_THAT_SEAT);
-    let takes = chat(FILLS_A_NEW_ROLE, Params::Kept);
-    arrives(&host, 2, takes, FILLS_A_NEW_ROLE);
+    UNDONE.set(Some(NEW));
+    arrives(&host, 1, chat(NEW, Params::Kept), NEW);
     hears_they_go_together(&host, "Rooms open faster.");
-    assert_eq!(asked_of_the_validators(&host), []);
+    assert_eq!(told_and_not_asked(&host), [(RING, Some(Strength::Alert))]);
+    assert_eq!(coming(&host).waiting, [1].into());
+    UNDONE.set(None);
+    chat_is_scheduled(&host, LIVE, HOLDER);
+    let (motion, _) = the_one_ask(&host);
+    let only = [step(CHAT, NEW, LIVE, &[])];
+    assert_eq!(programs_asked_for(&motion), only);
+    assert_eq!(stands(&host, 1), State::ReadyToSet);
+}
+
+#[test]
+fn a_release_that_takes_an_office_goes_into_the_vote_once_another_program_fills_it() {
+    let host = follows();
+    let takes = chat(FILLS_A_NEW_ROLE, Params::Kept);
+    arrives(&host, 1, takes, FILLS_A_NEW_ROLE);
+    hears_they_go_together(&host, "Rooms open faster.");
+    assert_eq!(told_and_not_asked(&host), [(RING, Some(Strength::Alert))]);
+    let filled = Env {
+        roles: MockHost::roles_and(roles(), SEAT, BOARD),
+        ..base().from_program(SUBSCRIPTIONS, None)
+    };
+    let ended = programs::ChangeEnded {
+        height: 1,
+        program: BOARD.into(),
+        unlanded: None,
+    };
+    let ended = programs_says(BOARD, ENDED_KIND, abi::encode(&ended));
+    run(&host, filled, ended).unwrap();
+    let (motion, _) = the_one_ask(&host);
+    let only = [step(CHAT, FILLS_A_NEW_ROLE, LIVE_OLDER, &[])];
+    assert_eq!(programs_asked_for(&motion), only);
+}
+
+#[test]
+fn who_needs_the_new_code_of_an_app_is_told_of_only_where_no_release_here_brings_it() {
+    let needs_the_new_chat = |host: &MockHost, n: u64| {
+        arrives(host, n, board(CALLS_NEWER_CHAT), CALLS_NEWER_CHAT);
+        hears_they_go_together(host, "Boards keep their order.");
+    };
+    let host = follows();
+    needs_the_new_chat(&host, 1);
+    assert_eq!(told_and_not_asked(&host), [(RING, Some(Strength::Alert))]);
+
+    let host = follows();
+    arrives(&host, 1, chat(BREAKS, Params::Changed), BREAKS);
+    needs_the_new_chat(&host, 2);
+    assert_eq!(told_and_not_asked(&host), []);
+    assert_eq!(stands(&host, 2), State::ReadyToSet);
+}
+
+/// board's release needs chat's, which may be older than what runs, and the web app's comes with them.
+/// Answers what valset is asked, each with the number release knows its answer by.
+fn asks_for_what_may_be_older(host: &MockHost) -> Vec<(u64, valset_contract::Op)> {
+    came_by_hand(host, LIVE_OLDER);
+    arrives(host, 1, board(CALLS_THIS_CHAT), CALLS_THIS_CHAT);
+    arrives(host, 2, chat(NEW, Params::Kept), NEW);
+    arrives(host, 3, web(WEB_APP), WEB_APP);
+    hears_they_go_together(host, "Rooms open faster.");
+    let sent = sent_to(&host.take_emitted(), "valset").into_iter();
+    sent.map(|(seq, op)| (seq, decoded(&op).unwrap())).collect()
+}
+
+fn motion_and_note(asked: &valset_contract::Op) -> (&Motion, &str) {
+    match asked {
+        valset_contract::Op::Ask { motion, note } => (motion, note),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn what_may_be_older_is_asked_for_in_a_vote_of_its_own_with_what_needs_it() {
+    let host = follows();
+    let asked = asks_for_what_may_be_older(&host);
+    let [(_, newer), (_, maybe_older)] = asked.as_slice() else {
+        panic!("two asks: {asked:?}");
+    };
+    let (motion, note) = motion_and_note(newer);
+    assert!(!matches!(motion, Motion::Role { .. }), "{motion:?}");
+    assert_eq!(note, "Rooms open faster.");
+    let (motion, note) = motion_and_note(maybe_older);
+    let both = [
+        step(BOARD, CALLS_THIS_CHAT, LIVE, &[CHAT]),
+        step(CHAT, NEW, LIVE_OLDER, &[]),
+    ];
+    assert_eq!(programs_asked_for(motion), both);
+    let lines: Vec<&str> = note.lines().collect();
+    let [warns, why, says] = lines.as_slice() else {
+        panic!("{note}");
+    };
+    assert!(warns.contains("may be older"), "{warns}");
+    let of_chat = format!("{CHAT}: The network it came from never released what runs here");
+    assert!(why.starts_with(&of_chat), "{why}");
+    assert_eq!(*says, "Rooms open faster.");
+
+    assert_eq!(coming(&host).asked, [1, 2, 3].into());
+    hears_they_go_together(&host, "Said again.");
+    new_code_of_release_lands(&host);
+    assert_eq!(told_and_not_asked(&host), []);
+}
+
+#[test]
+fn a_vote_the_validators_program_refused_is_asked_for_again_and_the_other_stands() {
+    let host = follows();
+    let asked = asks_for_what_may_be_older(&host);
+    let [_, (seq, maybe_older)] = asked.as_slice() else {
+        panic!("two asks: {asked:?}");
+    };
+    let nobody = Error::new(code::UNSUPPORTED, "nothing fills the approvals role");
+    replied(&host, *seq, Outcome::Rejected(nobody));
+    assert_eq!(coming(&host).asked, [3].into());
+    assert!(coming(&host).refused.is_some());
+    the_validators_program_changes(&host);
+    let again = asked_of_the_validators(&host);
+    assert_eq!(again.as_slice(), std::slice::from_ref(maybe_older));
+    assert_eq!(coming(&host).refused, None);
+}
+
+#[test]
+fn what_may_be_older_is_asked_for_too_where_an_automatic_channel_may_not_set_it() {
+    let host = automatic();
+    MAY_UPDATE.set(false);
+    LIVE_CODE.set(LIVE);
+    came_by_hand(&host, LIVE_OLDER);
+    arrives(&host, 1, board(CALLS_THIS_CHAT), CALLS_THIS_CHAT);
+    assert_eq!(stands(&host, 1), State::ReadyToSet);
+    hears_they_go_together(&host, "Boards keep their order.");
+    let (motion, note) = the_one_ask(&host);
+    let only = [step(BOARD, CALLS_THIS_CHAT, LIVE_OLDER, &[])];
+    assert_eq!(programs_asked_for(&motion), only);
+    assert!(note.contains("may be older"), "{note}");
+}
+
+#[test]
+fn what_may_be_older_and_needs_newer_rules_is_asked_for_as_those_begin() {
+    let host = follows();
+    came_by_hand(&host, LIVE_OLDER);
+    arrives(&host, 1, chat(OF_NEWER_RULES, Params::Kept), OF_NEWER_RULES);
+    hears_they_go_together(&host, "");
+    assert_eq!(asked_to_begin(&host), [newer_rules()]);
+    newer_rules_begin(&host);
+    let (motion, note) = the_one_ask(&host);
+    let only = [step(CHAT, OF_NEWER_RULES, LIVE_OLDER, &[])];
+    assert_eq!(programs_asked_for(&motion), only);
+    assert!(note.contains("may be older"), "{note}");
 }
 
 #[test]
@@ -275,7 +485,7 @@ fn a_seat_is_given_only_once_a_programs_program_runs_that_tells_it_from_an_offic
     PROGRAMS_IS_OLDER.set(true);
     a_seat_and_who_asks_there(&host);
     hears_they_go_together(&host, "Rooms open faster.");
-    assert_eq!(asked_of_the_validators(&host), []);
+    assert_eq!(told_and_not_asked(&host), []);
 
     PROGRAMS_IS_OLDER.set(false);
     let ended = programs::ChangeEnded {
@@ -302,10 +512,7 @@ fn new_code_of_release_asks_for_what_the_code_before_it_left_out() {
 
     PROGRAMS_IS_OLDER.set(false);
     for asks_anew in [true, false] {
-        Release::upgraded(::program::Upgrade::new(host.exec(base()), LIVE)).unwrap();
-        for (_, payload) in booked(&host) {
-            run(&host, own_run(), decoded(&payload).unwrap()).unwrap();
-        }
+        new_code_of_release_lands(&host);
         match asks_anew {
             true => both_are_asked_for(&host),
             false => assert_eq!(asked_of_the_validators(&host), []),
@@ -671,7 +878,9 @@ fn a_release_kept_out_takes_the_ones_that_need_it_with_it_until_that_program_cha
     arrives(&host, 1, board(CALLS_THIS_CHAT), CALLS_THIS_CHAT);
     arrives(&host, 2, chat(NEW, Params::Kept), NEW);
     hears_they_go_together(&host, "");
-    assert_eq!(asked_of_the_validators(&host), []);
+    assert_eq!(told_and_not_asked(&host), [(RING, Some(Strength::Alert))]);
+    assert_eq!(stands(&host, 1), State::ReadyToSet);
+    assert!(matches!(stands(&host, 2), State::Review { .. }));
     assert_eq!(coming(&host).waiting, [1, 2].into());
     chat_is_scheduled(&host, LIVE, HOLDER);
     let (motion, _) = the_one_ask(&host);
@@ -891,6 +1100,48 @@ fn a_release_held_as_its_set_became_the_votes_is_asked_for_once_it_fits() {
 }
 
 #[test]
+fn a_release_held_for_newer_rules_as_its_channel_went_by_hand_is_asked_for_as_those_begin() {
+    let host = waits_for_newer_rules(true);
+    assert!(matches!(stands(&host, 1), State::Review { .. }));
+    run(&host, by_the_vote(), settings(false, RING)).unwrap();
+    assert_eq!(told_and_not_asked(&host), []);
+    is_asked_for_as_newer_rules_begin(&host);
+}
+
+#[test]
+fn a_release_held_as_its_channel_was_unfollowed_is_the_votes_once_it_is_followed_anew_by_hand() {
+    let host = waits_for_newer_rules(true);
+    let unfollow = Op::Unfollow {
+        link: LINK,
+        channel: STABLE.into(),
+    };
+    run(&host, signed(HOLDER), unfollow).unwrap();
+    follow(&host, STABLE, false);
+    hears_they_go_together(&host, "");
+    assert_eq!(told_and_not_asked(&host), []);
+    is_asked_for_as_newer_rules_begin(&host);
+}
+
+#[test]
+fn a_release_held_as_its_channel_went_by_hand_is_the_votes_and_nobody_is_told_of_it_again() {
+    for (undone, is_asked_for) in [(None, true), (Some(CALLS_OUT), false)] {
+        let host = automatic();
+        UNDONE.set(undone);
+        came_by_hand(&host, LIVE_OLDER);
+        arrives(&host, 1, chat(CALLS_OUT, Params::Kept), CALLS_OUT);
+        assert_eq!(told_and_not_asked(&host), [(RING, Some(Strength::Alert))]);
+        assert!(matches!(stands(&host, 1), State::Review { .. }));
+        hears_they_go_together(&host, "Links show a picture.");
+        assert_eq!(told_and_not_asked(&host), []);
+        run(&host, by_the_vote(), settings(false, RING)).unwrap();
+        let emitted = host.take_emitted();
+        assert_eq!(told(&sent_to(&emitted, ATTRIBUTION)), []);
+        assert_eq!(sent_to(&emitted, "valset").len(), usize::from(is_asked_for));
+        assert_eq!(stands(&host, 1) == State::ReadyToSet, is_asked_for);
+    }
+}
+
+#[test]
 fn what_release_may_not_set_is_asked_for_as_its_callee_changes_on_an_automatic_channel_too() {
     let host = automatic();
     MAY_UPDATE.set(false);
@@ -1034,6 +1285,16 @@ fn an_ask_that_was_refused_says_why_and_is_made_again_with_the_next_word() {
     assert_eq!(coming(&host).refused, None);
 }
 
+fn the_validators_program_changes(host: &MockHost) {
+    let ended = programs::ChangeEnded {
+        height: 1,
+        program: "valset".into(),
+        unlanded: None,
+    };
+    let ended = abi::encode(&ended);
+    release_hears(host, programs_says("valset", ENDED_KIND, ended));
+}
+
 #[test]
 fn what_the_validators_program_refused_to_ask_is_asked_again_as_that_program_changes() {
     let host = follows();
@@ -1044,22 +1305,11 @@ fn what_the_validators_program_refused_to_ask_is_asked_again_as_that_program_cha
     replied(&host, sent[0].0, Outcome::Rejected(reads_no_such_vote));
     chat_ends(&host, (1, LIVE_OLDER), None);
     assert_eq!(asked_of_the_validators(&host), []);
-    let changes = || {
-        let ended = programs::ChangeEnded {
-            height: 1,
-            program: "valset".into(),
-            unlanded: None,
-        };
-        release_hears(
-            &host,
-            programs_says("valset", ENDED_KIND, abi::encode(&ended)),
-        );
-    };
-    changes();
+    the_validators_program_changes(&host);
     let again: valset_contract::Op = decoded(&sent[0].1).unwrap();
     assert_eq!(asked_of_the_validators(&host), [again]);
     assert_eq!(coming(&host).refused, None);
-    changes();
+    the_validators_program_changes(&host);
     assert_eq!(asked_of_the_validators(&host), []);
 }
 
