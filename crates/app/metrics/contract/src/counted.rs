@@ -1,5 +1,5 @@
 //! What the computers of the network count by themselves, for every program there is and by the names
-//! its own code gives its ops and tables: each is a figure of its own.
+//! its own code gives its ops, queries and tables: each is a figure of its own.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::ProgramId;
 
@@ -90,6 +90,8 @@ counted! {
     25 LinksRelayed "links-relayed" Count Standing Halo Its "Of those, the ones it reaches only through a relay."
     26 LinksLost "links-lost" Count Growing Halo Its "Links to other computers that ended."
     27 WriteTime "write-time" Microseconds Mean Halo Its "How long an op a program on it sent took to come back from a block."
+    28 QueriesByName "queries-by-name" Count Growing Node Everyones "Each query of a program: how many were answered."
+    29 QueryWork "query-work" Count Mean Node Everyones "Each query of a program: how much one takes to answer, in fuel."
 }
 
 /// One count, as the computer has it: what stands, or all there has been since it began to count; for
@@ -109,9 +111,9 @@ pub struct Counts {
     pub told: Vec<Told>,
 }
 
-/// What a computer counted of one thing: of itself, of a program, or of one part of it, an op or a
-/// table by the name the program's code gives it. A part of no program is another computer, by its key
-/// in hex.
+/// What a computer counted of one thing: of itself, of a program, or of one part of it, an op, a query
+/// or a table by the name the program's code gives it. A part of no program is another computer, by its
+/// key in hex.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Told {
     pub program: Option<ProgramId>,

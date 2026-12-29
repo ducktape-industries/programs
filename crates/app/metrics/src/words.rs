@@ -44,6 +44,8 @@ words! {
     LinksRelayed links_relayed links_relayed_means
     LinksLost links_lost links_lost_means
     WriteTime write_time write_time_means
+    QueriesByName queries_by_name queries_by_name_means
+    QueryWork query_work query_work_means
 }
 
 fn kind(name: &str, (title, also): (String, Vec<Named>)) -> Kind {
@@ -57,6 +59,9 @@ fn of(counted: Counted) -> Of {
         Counted::SignedBehind => Of::Computers,
         Counted::Ops | Counted::OpsRefused | Counted::OpTime => {
             Of::Parts(kind("op", Named::each(&PACK, || say!(parts_ops))))
+        }
+        Counted::QueriesByName | Counted::QueryWork => {
+            Of::Parts(kind("query", Named::each(&PACK, || say!(parts_queries))))
         }
         Counted::RowsAdded | Counted::RowsWritten | Counted::RowsDeleted => {
             Of::Parts(kind("table", Named::each(&PACK, || say!(parts_tables))))

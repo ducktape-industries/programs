@@ -115,6 +115,10 @@
     "Ops",
     "동작"
   ],
+  "parts_queries": [
+    "Questions",
+    "질문"
+  ],
   "parts_tables": [
     "Tables",
     "테이블"
@@ -139,6 +143,14 @@
     "Questions answered",
     "답한 질문"
   ],
+  "queries_by_name": [
+    "Each question answered",
+    "질문마다 답한 횟수"
+  ],
+  "queries_by_name_means": [
+    "How many times each query of a program was answered, whoever asked it.",
+    "프로그램의 질문마다 답한 횟수입니다. 누가 물었든 셉니다."
+  ],
   "queries_cut_off": [
     "Questions cut off",
     "중간에 끊긴 질문"
@@ -158,6 +170,14 @@
   "query_time_means": [
     "How long a program takes to answer one query.",
     "프로그램이 질문 하나에 답하는 데 걸리는 시간입니다."
+  ],
+  "query_work": [
+    "Work for one question",
+    "질문 하나에 든 일"
+  ],
+  "query_work_means": [
+    "How much work one answer to each query takes, counted in steps, so a busy computer doesn't change it.",
+    "질문마다 한 번 답하는 데 드는 일의 양입니다. 시간이 아니라 계산한 단계를 세므로 컴퓨터가 바빠도 달라지지 않습니다."
   ],
   "rows": [
     "Rows",

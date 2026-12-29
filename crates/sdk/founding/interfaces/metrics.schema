@@ -290,6 +290,16 @@
               27,
               "WriteTime",
               "Counted__WriteTime"
+            ],
+            [
+              28,
+              "QueriesByName",
+              "Counted__QueriesByName"
+            ],
+            [
+              29,
+              "QueryWork",
+              "Counted__QueryWork"
             ]
           ]
         }
@@ -440,6 +450,14 @@
       }
     ],
     [
+      "Counted__QueriesByName",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Counted__QueriesCut",
       {
         "struct": {
@@ -449,6 +467,14 @@
     ],
     [
       "Counted__QueryTime",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Counted__QueryWork",
       {
         "struct": {
           "fields": "empty"

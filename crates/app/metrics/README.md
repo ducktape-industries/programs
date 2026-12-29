@@ -18,9 +18,10 @@ Mina says: "the shop has felt slow since yesterday." The shop runs on `acme/orde
 
 1. **Ask what is known of it.** `{"program": {"program": "acme/orders", "page": {"limit": 50}}}` answers
    everything there is of one program: each of its ops with how many ran, how many were refused and how
-   long one takes, each of its tables with the rows added, written and deleted, its time in blocks, its
-   queries, and the figures somebody made of its answers. Each says what the newest reading was, what it
-   is over the last hour and day, and what it was over the same hour and day a week before.
+   long one takes, each of its tables with the rows added, written and deleted, its time in blocks, each
+   of its queries with how many were answered and how much work one takes, and the figures somebody made
+   of its answers. Each says what the newest reading was, what it is over the last hour and day, and what
+   it was over the same hour and day a week before.
 2. **See how one went.** `lines` answers one value a step from one time to another. A bend is a time to
    look at: `landed` of programs says which code went live around it.
 3. **Look beside it.** Where the program itself is as it was, something else holds the network up:
@@ -159,6 +160,7 @@ For every program, by the names in its code:
 | `block-time`, `state-time` | each program | its time in blocks, and the part of it spent on its rows |
 | `stored`, `rows` | each program | the bytes its rows take, and how many there are |
 | `queries`, `queries-cut-off`, `query-time` | each program | queries answered, those that used up all they may, and how long one takes |
+| `queries-by-name`, `query-work` | each query | how many were answered, whoever asked, and how much work one takes: in fuel, which a busy computer doesn't change as it does the time |
 | `memory` | each program | the most one run held |
 | `placed-runs`, `placed-runs-refused` | each program | runs of its own code on computers, and those that ended refused |
 

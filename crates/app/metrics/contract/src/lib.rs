@@ -188,7 +188,7 @@ pub enum Query {
         page: PageRequest,
     } = 2,
     #[ask(Reply::Standings(PageResponse<Open<Standing>>))]
-    #[tool_query(description = "Everything known of one program, a page at a time, as standings answers it: the figures made of its answers, and what the computers count of it, of each of its ops and of each of its tables, in that order, and of each of these what was most over the last day first. Ask it first when somebody says that a program is slow, fails or behaves differently.", example = crate::examples::program)]
+    #[tool_query(description = "Everything known of one program, a page at a time, as standings answers it: the figures made of its answers, and what the computers count of it, of each of its ops, of each of its tables, and then of what it is asked, each of its queries by name with how many were answered and how much work one takes, in that order, and of each of these what was most over the last day first. Ask it first when somebody says that a program is slow, fails or behaves differently.", example = crate::examples::program)]
     Program {
         program: ProgramId,
         page: PageRequest,

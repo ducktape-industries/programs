@@ -92,9 +92,40 @@ fn every_program_is_told_of_by_the_names_in_its_code() {
 }
 
 #[test]
+fn a_query_is_told_of_by_its_name_whoever_asked_it() {
+    let mut health = health();
+    let asked = |by: &str, name: &str, queries: u64, fuel: u64| {
+        json!({
+            "by": by, "program": "acme/orders", "name": name, "queries": queries,
+            "ran_out": 0, "us": 10, "fuel": fuel,
+        })
+    };
+    health["queries"] = json!([
+        asked("account", "orders", 4, 800),
+        asked("halo", "orders", 1, 200),
+        asked("account", "order", 3, 30),
+    ]);
+    let told = read(&health);
+    let of = |part, of| total(&told, part, of);
+    assert_eq!(of(None, Counted::Queries), Some((8, None)));
+    assert_eq!(of(None, Counted::QueryWork), None);
+    assert_eq!(of(Some("orders"), Counted::QueriesByName), Some((5, None)));
+    assert_eq!(
+        of(Some("orders"), Counted::QueryWork),
+        Some((1_000, Some(5)))
+    );
+    assert_eq!(of(Some("order"), Counted::QueryWork), Some((30, Some(3))));
+}
+
+#[test]
 fn what_a_node_does_not_count_is_not_told() {
     let told = read(&health());
-    let nothing = [Counted::OpsRefused, Counted::RowsAdded, Counted::Stored];
+    let nothing = [
+        Counted::OpsRefused,
+        Counted::RowsAdded,
+        Counted::Stored,
+        Counted::QueriesByName,
+    ];
     let mut counts = told.iter().flat_map(|told| &told.counts);
     assert!(!counts.any(|count| nothing.contains(&count.of)));
 }

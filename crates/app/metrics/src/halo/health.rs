@@ -1,9 +1,11 @@
 //! What a node says it counted, as metrics tells it. What an older node does not say yet is not told,
 //! and a node of somebody else's is not told of at all.
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
 use super::{count, mean, of};
-use crate::{Counted, Counts, MINUTE, Told};
+use crate::{Count, Counted, Counts, MINUTE, Told};
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
@@ -103,9 +105,13 @@ struct Table {
 #[derive(Deserialize)]
 struct Answered {
     program: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
     queries: u64,
     ran_out: u64,
     us: u64,
+    #[serde(default)]
+    fuel: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -253,25 +259,62 @@ fn kept(stored: Stored) -> Told {
     of(stored.program, None, counts)
 }
 
-fn answers(answered: Vec<Answered>) -> impl Iterator<Item = Told> {
-    let mut programs = std::collections::BTreeMap::new();
+/// How much a program took to answer queries, of all kinds or of one, whoever asked them.
+#[derive(Default)]
+struct Took {
+    queries: u64,
+    ran_out: u64,
+    us: u64,
+    fuel: Option<u64>,
+}
+
+impl Took {
+    fn and(&mut self, more: &Answered) {
+        self.queries += more.queries;
+        self.ran_out += more.ran_out;
+        self.us += more.us;
+        self.fuel = match more.fuel {
+            Some(fuel) => Some(self.fuel.unwrap_or_default() + fuel),
+            None => self.fuel,
+        };
+    }
+
+    fn of_all_kinds(&self) -> Vec<Count> {
+        vec![
+            count(Counted::Queries, self.queries),
+            count(Counted::QueriesCut, self.ran_out),
+            mean(Counted::QueryTime, self.us, self.queries),
+        ]
+    }
+
+    fn of_one_kind(&self) -> Vec<Count> {
+        let work = self
+            .fuel
+            .map(|fuel| mean(Counted::QueryWork, fuel, self.queries));
+        let mut counts = vec![count(Counted::QueriesByName, self.queries)];
+        counts.extend(work);
+        counts
+    }
+}
+
+fn answers(answered: Vec<Answered>) -> Vec<Told> {
+    let mut programs: BTreeMap<String, Took> = BTreeMap::new();
+    let mut kinds: BTreeMap<(String, String), Took> = BTreeMap::new();
     for kind in answered {
-        let Some(program) = kind.program else {
+        let Some(program) = &kind.program else {
             continue;
         };
-        let (queries, ran_out, us) = programs.entry(program).or_insert((0, 0, 0));
-        *queries += kind.queries;
-        *ran_out += kind.ran_out;
-        *us += kind.us;
+        programs.entry(program.clone()).or_default().and(&kind);
+        if let Some(name) = &kind.name {
+            let called = (program.clone(), name.clone());
+            kinds.entry(called).or_default().and(&kind);
+        }
     }
-    programs
+    let all = programs
         .into_iter()
-        .map(|(program, (queries, ran_out, us))| {
-            let counts = vec![
-                count(Counted::Queries, queries),
-                count(Counted::QueriesCut, ran_out),
-                mean(Counted::QueryTime, us, queries),
-            ];
-            of(program, None, counts)
-        })
+        .map(|(program, took)| of(program, None, took.of_all_kinds()));
+    let each = kinds
+        .into_iter()
+        .map(|((program, name), took)| of(program, Some(name), took.of_one_kind()));
+    all.chain(each).collect()
 }
