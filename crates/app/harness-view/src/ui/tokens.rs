@@ -643,6 +643,7 @@ impl State {
             its.push((hour, sum.much(unit)));
         }
         let head = section_head("agents", say!(by_agent).to_owned(), self.when(), look);
+        let head = head.children(self.way_back(look, cx));
         let section = div().flex().flex_col().child(head);
         if each.is_empty() {
             return Some(section.child(none_used(look)));
@@ -682,6 +683,29 @@ impl State {
             rows.push(made.row(at, name, row));
         }
         Some(section.child(list.flex().flex_col().children(rows)))
+    }
+
+    /// The press that leads from the hours that are kept back to all of the range, at the end of the
+    /// line that says which they are: that line stays as tall as its words, so nothing moves with it.
+    fn way_back(&self, look: &Look, cx: &Context<State>) -> Option<Div> {
+        let Look {
+            sizes,
+            ladder,
+            theme,
+        } = look;
+        let range = self.shown()?.range;
+        self.held()?;
+        let said = say!(show_all_range, range = range.label());
+        let press = cx.listener(|stats: &mut State, _: &ClickEvent, _, cx| {
+            stats.tells_the_whole_range(cx);
+        });
+        let button = design::button("stats-whole-range", said, ladder, theme, press).small();
+        let end = div().flex_none().ml_auto().flex().items_center();
+        let end = match ladder.narrow {
+            true => end,
+            false => end.h(sizes.section.line_h()),
+        };
+        Some(end.child(button))
     }
 
     pub(super) fn when(&self) -> Option<String> {

@@ -1,7 +1,7 @@
 //! How much was used, as the Stats page tells it: over a day, a week and a month, in the hour or the
 //! day a hand is on, beside what is usual, and at the prices harness keeps. Beside them, what the
 //! fake harness answers of the hours.
-use super::work::{by_asks, in_order};
+use super::work::{by_asks, by_work, in_order};
 use super::*;
 use view::Point;
 
@@ -134,6 +134,20 @@ fn press(cx: &mut TestAppContext, key: &str) {
     cx.run_until_parked();
 }
 
+fn goes_over(cx: &mut TestAppContext, row: &str, x: f32) {
+    let event = MouseMoveEvent {
+        position: Point {
+            x: px(x),
+            y: px(13.),
+        },
+        ..Default::default()
+    };
+    cx.simulate_mouse_move(row, event);
+    cx.run_until_parked();
+}
+
+const WAY_BACK: &str = "stats-whole-range";
+
 /// Scout spent this hour and Atlas three before it, which is at five in the morning.
 fn a_day_of_two() -> Net {
     Net {
@@ -230,18 +244,11 @@ fn a_hand_over_an_hour_tells_it_and_asks_nothing() {
     cx.run_until_parked();
     let asked = |cx: &TestAppContext| cx.host().requests::<Query<harness::Harness>>().len();
     let before = asked(&cx);
-    let event = MouseMoveEvent {
-        position: Point {
-            x: px(205.),
-            y: px(13.),
-        },
-        ..Default::default()
-    };
-    cx.simulate_mouse_move("stats-hour", event);
-    cx.run_until_parked();
+    goes_over(&mut cx, "stats-hour", 205.);
     assert!(cx.has_text("1.0M at 5 AM"), "{:?}", cx.texts());
     assert_eq!(listed(&cx), [ATLAS]);
-    cx.simulate_mouse_exit("stats-hour", MouseExitEvent::default());
+    assert!(cx.find(WAY_BACK).is_none(), "nothing is kept");
+    cx.simulate_hover("stats-hour", false);
     cx.run_until_parked();
     assert_eq!(listed(&cx), [SCOUT, ATLAS]);
     assert_eq!(asked(&cx), before);
@@ -343,6 +350,76 @@ fn a_month_has_a_column_a_day_by_its_date_and_is_measured_by_the_one_before() {
         &cx,
         &["$28", "for 7.0M tokens", "3.5 times the 30 days before, $8"],
     );
+}
+
+fn a_month_with_the_sixth_of_october_kept() -> TestAppContext {
+    let (mut cx, _) = seated(seven_million_in_a_month_after_two_in_the_one_before(), EDDY);
+    press(&mut cx, "stats-range-month");
+    assert!(cx.find(WAY_BACK).is_none(), "nothing is kept");
+    press(&mut cx, "stats-day-26");
+    in_order(&cx, &["By agent", "on 6 Oct", "Show all 30 days", "Atlas"]);
+    assert_eq!(listed(&cx), [ATLAS]);
+    cx
+}
+
+fn tells_the_whole_month(cx: &TestAppContext, by: &str) {
+    assert_eq!(listed(cx), [SCOUT, ATLAS], "{by}");
+    assert!(!cx.has_text("on 6 Oct"), "{by}: {:?}", cx.texts());
+    assert!(cx.find(WAY_BACK).is_none(), "{by}: {:?}", cx.texts());
+}
+
+#[test]
+fn a_day_that_is_kept_says_the_way_back_and_each_way_leads_to_the_whole_range() {
+    for pressed in [WAY_BACK, "stats-day-26", "stats-range-month"] {
+        let mut cx = a_month_with_the_sixth_of_october_kept();
+        press(&mut cx, pressed);
+        tells_the_whole_month(&cx, pressed);
+    }
+    let mut cx = a_month_with_the_sixth_of_october_kept();
+    cx.simulate_focus("stats-day");
+    cx.simulate_key_down("stats-day", "escape");
+    cx.run_until_parked();
+    tells_the_whole_month(&cx, "Escape");
+}
+
+#[test]
+fn a_bar_pressed_again_lets_its_day_go_though_the_hand_stays_on_it() {
+    let mut cx = a_month_with_the_sixth_of_october_kept();
+    cx.simulate_bounds("stats-day-places", (0., 0.), (300., 26.));
+    goes_over(&mut cx, "stats-day", 262.);
+    press(&mut cx, "stats-day-26");
+    tells_the_whole_month(&cx, "the hand still on the bar");
+    goes_over(&mut cx, "stats-day", 266.);
+    tells_the_whole_month(&cx, "the hand moved within the bar");
+    goes_over(&mut cx, "stats-day", 295.);
+    assert_eq!(listed(&cx), [SCOUT], "another bar is told as ever");
+}
+
+#[test]
+fn a_page_left_with_a_hand_on_an_hour_tells_the_whole_day_as_it_is_opened_again() {
+    let (mut cx, _) = seated_wearing(a_day_of_two(), EDDY, by_work);
+    press(&mut cx, "home-tab-stats");
+    cx.simulate_bounds("stats-hour-places", (0., 0.), (240., 26.));
+    goes_over(&mut cx, "stats-hour", 205.);
+    assert_eq!(listed(&cx), [ATLAS]);
+    press(&mut cx, "home-tab-work");
+    press(&mut cx, "home-tab-stats");
+    cx.simulate_bounds("stats-hour-places", (0., 0.), (241., 26.));
+    cx.run_until_parked();
+    assert_eq!(listed(&cx), [SCOUT, ATLAS], "no hand is over it");
+}
+
+#[test]
+fn a_phone_has_the_way_back_too() {
+    let (mut cx, _) = seated(a_day_of_two(), EDDY);
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    press(&mut cx, "agents-tab-stats");
+    press(&mut cx, "stats-hour-20");
+    in_order(&cx, &["By agent", "at 5 AM", "Show all 24 hours", "Atlas"]);
+    press(&mut cx, WAY_BACK);
+    assert_eq!(listed(&cx), [SCOUT, ATLAS]);
 }
 
 #[test]

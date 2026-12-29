@@ -747,7 +747,11 @@ impl IntoElement for Chart {
             };
             area = match ladder.touch {
                 true => area.on_mouse_down_out(move |_, window, cx| lets_go(window, cx)),
-                false => area.on_mouse_exit(move |_, window, cx| lets_go(window, cx)),
+                false => area.on_hover(move |is_over, window, cx| {
+                    if !is_over {
+                        lets_go(window, cx);
+                    }
+                }),
             };
         }
         if !presses.is_empty() {
@@ -942,6 +946,22 @@ mod tests {
     }
 
     #[test]
+    fn a_pointer_that_goes_on_to_something_else_in_the_window_lets_go() {
+        let mut cx = crate::testing::TestAppContext::new();
+        let tide = cx.open::<Tide>();
+        let over = MouseMoveEvent {
+            position: point(px(100.), px(10.)),
+            ..Default::default()
+        };
+        cx.simulate_mouse_move("tide-plot", over);
+        cx.run_until_parked();
+        tide.read(|tide| assert_eq!(tide.picked, Some(2_000)));
+        cx.simulate_hover("tide-plot", false);
+        cx.run_until_parked();
+        tide.read(|tide| assert_eq!(tide.picked, None));
+    }
+
+    #[test]
     fn a_finger_keeps_the_point_it_tapped_until_it_taps_outside() {
         let mut cx = crate::testing::TestAppContext::new();
         let tide = cx.open::<Tide>();
@@ -954,14 +974,10 @@ mod tests {
             cx.simulate_mouse_down(key, down);
             cx.run_until_parked();
         };
-        let leaves = |cx: &crate::testing::TestAppContext| {
-            let plot = cx.interactivity("tide-plot");
-            plot.on_mouse_exit.is_some()
-        };
-        assert!(leaves(&cx), "a pointer that leaves lets go");
         cx.simulate_touch(true);
         cx.run_until_parked();
-        assert!(!leaves(&cx), "a finger leaves with every tap");
+        let hears_a_hand_leave = cx.interactivity("tide-plot").on_hover.is_some();
+        assert!(!hears_a_hand_leave, "a finger leaves with every tap");
         taps(&mut cx, "tide-plot", 100.);
         tide.read(|tide| assert_eq!(tide.picked, Some(2_000)));
         taps(&mut cx, "tide", 100.);

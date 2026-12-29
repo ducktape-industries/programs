@@ -242,7 +242,7 @@ fn the_words_told_keep_their_room_while_a_hand_is_on_the_cards() {
     cx.run_until_parked();
     has(&cx, &["On another task,"]);
     assert_eq!(most_lines_told(&cx), 1);
-    cx.simulate_mouse_exit("asks-cards", view::MouseExitEvent::default());
+    cx.simulate_hover("asks-cards", false);
     cx.run_until_parked();
     assert_eq!(most_lines_told(&cx), whole);
     press(&mut cx, "asks-place");

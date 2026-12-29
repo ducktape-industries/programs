@@ -213,7 +213,7 @@ impl State {
         self.named = BTreeSet::new();
         self.pieces.rest();
         self.asked = None;
-        self.over = None;
+        self.lets_go_of_the_hand();
     }
 
     pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
@@ -477,8 +477,9 @@ impl State {
                 self.kept = at;
                 self.more = 0;
             }
+            Hand::Pressed(_) if self.kept == at => return self.tells_the_whole_range(cx),
             Hand::Pressed(_) => {
-                self.kept = at.filter(|at| self.kept != Some(*at));
+                self.kept = at;
                 self.more = 0;
             }
         }
@@ -496,18 +497,28 @@ impl State {
         self.hand(hand, at, cx);
     }
 
-    fn let_go(&mut self) {
-        (self.over, self.kept, self.more) = (None, None, 0);
+    /// Of what a hand is over: a page that is no longer drawn hears no hand leave it.
+    fn lets_go_of_the_hand(&mut self) {
+        self.over = None;
         self.columns.let_go();
         self.map.iter().for_each(HandOver::let_go);
     }
 
+    /// Back from the hours that are kept to all of the range. The hand that asked for it may still be
+    /// over one of them, which is told again only as it goes to another.
+    pub(crate) fn tells_the_whole_range(&mut self, cx: &mut Context<Self>) {
+        (self.over, self.kept, self.more) = (None, None, 0);
+        self.follow_the_opened(cx);
+        cx.notify();
+    }
+
     pub(crate) fn ranges(&mut self, range: Range, cx: &mut Context<Self>) {
         if self.range == range {
-            return;
+            return self.tells_the_whole_range(cx);
         }
         self.range = range;
-        self.let_go();
+        (self.kept, self.more) = (None, 0);
+        self.lets_go_of_the_hand();
         self.used.set_aside();
         self.before.set_aside();
         self.read_used(cx);

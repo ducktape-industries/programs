@@ -517,6 +517,7 @@
     "share_of_input_tokens_read": "share of input tokens read from cache",
     "show": "Show",
     "show_all": "Show all",
+    "show_all_range": "Show all {range}",
     "show_earlier": "Show earlier",
     "show_less": "Show less",
     "show_more": "Show more",

@@ -258,7 +258,10 @@ impl IntoElement for UnderHand {
                         moves(&hand, window, cx);
                     }
                 })
-                .on_mouse_exit(move |_, window, cx| {
+                .on_hover(move |is_over, window, cx| {
+                    if *is_over {
+                        return;
+                    }
                     if let Some(hand) = left.goes_to(None, count) {
                         leaves(&hand, window, cx);
                     }
@@ -354,7 +357,7 @@ mod tests {
         moves(&mut cx, 90.);
         moves(&mut cx, 215.);
         moves(&mut cx, 409.);
-        cx.simulate_mouse_exit("hours", MouseExitEvent::default());
+        cx.simulate_hover("hours", false);
         let said = [Some(0), Some(2), Some(3), None].map(Hand::Over);
         assert_eq!(heard(&mut cx, &hours), said);
     }

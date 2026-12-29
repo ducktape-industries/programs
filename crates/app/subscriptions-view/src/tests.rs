@@ -469,7 +469,7 @@ fn a_hand_picks_a_thing_and_a_press_on_the_picked_one_or_its_title_opens_it() {
         ..Default::default()
     };
     cx.simulate_mouse_move(&strip, over(70.));
-    cx.simulate_mouse_exit(&strip, MouseExitEvent::default());
+    cx.simulate_hover(&strip, false);
     cx.run_until_parked();
     assert_eq!(
         title_of_the_picked(&cx, ADA),
@@ -569,7 +569,7 @@ fn a_pointer_over_the_cards_of_a_narrow_pane_keeps_the_title_until_it_leaves_or_
         assert_eq!(lines_and_height_the_title_is_kept_at(cx), ONE_LINE);
     };
     comes(&mut cx);
-    cx.simulate_mouse_exit(&strip, MouseExitEvent::default());
+    cx.simulate_hover(&strip, false);
     cx.run_until_parked();
     let kept = lines_and_height_the_title_is_kept_at;
     assert_eq!(kept(&cx), AS_TALL_AS_ITS_WORDS);

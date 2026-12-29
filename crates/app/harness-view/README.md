@@ -252,8 +252,11 @@ The day is the last 24 hours, a column an hour. The week is today and the six da
 month today and the 29 before it, each day from the reader's own midnight: a column a day, a month's
 named by its date. A week has a map of its hours under them, since a column says which day was heavy and
 only the map which hour; a month has none, for thirty rows of it are more than a reader takes in. The
-hour or the day under a hand is told by the lists too, and a press or a lifted finger keeps it. Usual is
-the average day of the seven before, or of those the network had. A week and a month are measured by the
+hour or the day under a hand is told by the lists too, and a press or a lifted finger keeps it. What is
+kept stays until its reader leaves it, for nothing here goes back by itself: `Show all 30 days` stands at
+the end of the line that says which day it is, only while one is kept, and moves nothing as it comes. The
+same bar pressed again, the range that is picked and Escape do the same (`State::tells_the_whole_range`).
+Usual is the average day of the seven before, or of those the network had. A week and a month are measured by the
 same hours as many days earlier, and where the network's first use came after those began, no number of
 theirs is a whole one: the page says when use began in its place (`Usual`).
 

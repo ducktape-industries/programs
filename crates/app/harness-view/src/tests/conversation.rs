@@ -531,7 +531,7 @@ fn a_pointer_over_the_hours_reads_the_one_it_is_over() {
     cx.simulate_mouse_move(UNDER_HAND, event);
     cx.run_until_parked();
     reads_four(&cx);
-    cx.simulate_mouse_exit(UNDER_HAND, MouseExitEvent::default());
+    cx.simulate_hover(UNDER_HAND, false);
     cx.run_until_parked();
     reads_now(&cx);
 }

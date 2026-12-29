@@ -2163,6 +2163,10 @@
     "Show all",
     "모두 보기"
   ],
+  "show_all_range": [
+    "Show all {range}",
+    "{range} 전체 보기"
+  ],
   "show_earlier": [
     "Show earlier",
     "이전 보기"

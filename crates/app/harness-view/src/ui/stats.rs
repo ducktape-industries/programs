@@ -611,6 +611,13 @@ impl Render for State {
             false => rem(-BESIDE_THE_WORDS),
         };
         let controls = self.controls(&look, cx);
+        let escape = cx.listener(|stats: &mut State, event: &KeyDownEvent, _, cx| {
+            let pressed = &event.keystroke;
+            let is_escape = pressed.key == "escape" && !pressed.modifiers.modified();
+            if is_escape {
+                stats.tells_the_whole_range(cx);
+            }
+        });
         let room = div().id("stats-counted");
         let (range, is_read) = (self.range.key(), self.is_counted());
         let counted = cx.until_read(room, range, is_read, move |stats, _, cx| {
@@ -619,6 +626,11 @@ impl Render for State {
         });
         div()
             .id("stats")
+            .role(Role::Group)
+            .aria_label(say!(stats))
+            .when(self.held().is_some(), |page| {
+                page.on_key_down(escape).consumes_keys(["escape"])
+            })
             .flex()
             .flex_col()
             .gap(space::MD)

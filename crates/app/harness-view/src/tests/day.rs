@@ -204,7 +204,7 @@ fn a_hand_over_an_hour_reads_it_and_draws_nothing_beside_the_day() {
     over(&mut cx, 5.);
     cx.run_until_parked();
     in_order(&cx, &[&when(23), "Asleep", "nothing ran"]);
-    cx.simulate_mouse_exit("day-hours", MouseExitEvent::default());
+    cx.simulate_hover("day-hours", false);
     cx.run_until_parked();
     says_the_whole_day(&cx);
 }
@@ -225,7 +225,7 @@ fn a_press_keeps_an_hour_and_lists_what_ran_in_it_until_the_next_lets_go() {
         [REMINDERS_LINE],
         "it reads and lists nothing else"
     );
-    cx.simulate_mouse_exit("day-hours", MouseExitEvent::default());
+    cx.simulate_hover("day-hours", false);
     cx.run_until_parked();
     in_order(&cx, &[&when(12), "1 thing"]);
     cx.simulate_click(&hour);

@@ -319,6 +319,8 @@ pub trait InteractiveElement: Sized {
         self
     }
 
+    /// The pointer left the window from over this node. One that goes on to something else in the
+    /// window says nothing here: [`on_hover`](StatefulInteractiveElement::on_hover) hears both.
     fn on_mouse_exit(
         mut self,
         listener: impl Fn(&gpui::MouseExitEvent, &mut Window, &mut App) + 'static,
