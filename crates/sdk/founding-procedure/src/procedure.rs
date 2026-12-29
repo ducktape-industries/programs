@@ -60,35 +60,43 @@ struct Stages<'a, P> {
     current: usize,
 }
 
-fn stage(title: impl Into<String>, about: impl Into<String>, makes: Vec<String>) -> Step {
-    let part = |title: String| Part {
-        title,
+fn part(kind: &str, title: impl Into<String>) -> Part {
+    Part {
+        title: title.into(),
         progress: Progress::Waiting,
-    };
+        kind: kind.to_owned(),
+    }
+}
+
+fn rooms() -> impl Iterator<Item = Part> {
+    team::rooms().into_iter().map(|room| part("room", room))
+}
+
+fn stage(title: impl Into<String>, about: impl Into<String>, parts: Vec<Part>) -> Step {
     Step {
         title: title.into(),
         caption: String::new(),
         progress: Progress::Waiting,
         about: about.into(),
-        parts: makes.into_iter().map(part).collect(),
+        parts,
     }
 }
 
 impl<'a, P: Port> Stages<'a, P> {
     fn new(port: &'a P, named: &Named, recommended: Option<Recommended>) -> Self {
         let lead = team::lead();
-        let agents = team::names().into_iter().map(str::to_owned);
-        let greeting = say!(first_message_of, lead);
+        let agents = team::names().into_iter().map(|name| part("agent", name));
+        let greeting = part("message", say!(first_message_of, lead));
         let steps = vec![
             stage(
                 say!(making_your_network),
                 updating(recommended),
-                vec![named.network.clone(), named.name.clone()],
+                vec![part("network", &named.network), part("person", &named.name)],
             ),
             stage(
                 say!(making_your_team),
                 say!(opens_once_greeted, lead),
-                agents.chain(team::rooms()).chain([greeting]).collect(),
+                agents.chain(rooms()).chain([greeting]).collect(),
             ),
         ];
         Self {
@@ -119,17 +127,18 @@ impl<'a, P: Port> Stages<'a, P> {
 
     async fn open_rooms(&mut self, about: &str) -> Result<(), Refused> {
         let port = self.port;
-        let rooms = team::rooms();
+        let named = team::rooms().join(", ");
+        let opens: Vec<Part> = rooms().collect();
+        let makes = 0..opens.len();
         self.steps.truncate(self.current);
         self.steps
-            .push(stage(say!(opening_your_network), about, rooms.clone()));
-        let named = rooms.join(", ");
+            .push(stage(say!(opening_your_network), about, opens));
         let opening = doing(
             say!(opening_rooms, rooms = named),
             say!(rooms_not_open_yet, rooms = named),
         );
         let opened = team::open_rooms(port);
-        self.run(0..rooms.len(), opening, opened).await?;
+        self.run(makes, opening, opened).await?;
         self.complete();
         Ok(())
     }

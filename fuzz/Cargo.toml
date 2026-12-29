@@ -22,8 +22,8 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 borsh = { version = "1", default-features = false, features = ["derive", "std", "unstable__schema"] }
-borsh-json = { git = "duck://duckpond-725bcad1/forge/core", rev = "59060ae51b325ba344901730fb004e742813642d" }
-gitcore = { git = "duck://duckpond-725bcad1/forge/core", rev = "59060ae51b325ba344901730fb004e742813642d" }
+borsh-json = { git = "duck://duckpond-725bcad1/forge/core", rev = "ce609ebd454280990229e46f55ecb8fa951179c5" }
+gitcore = { git = "duck://duckpond-725bcad1/forge/core", rev = "ce609ebd454280990229e46f55ecb8fa951179c5" }
 protocol = { path = "../crates/sdk/protocol" }
 view-wire = { path = "../crates/sdk/view-wire" }
 # a pack's trailing checksum and each entry's zlib stream, which the pack

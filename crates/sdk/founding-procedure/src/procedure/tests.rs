@@ -1055,6 +1055,11 @@ fn titles(steps: &[Step]) -> Vec<String> {
     parts.map(|part| part.title.clone()).collect()
 }
 
+fn kinds(steps: &[Step]) -> Vec<&str> {
+    let parts = steps.iter().flat_map(|step| &step.parts);
+    parts.map(|part| part.kind.as_str()).collect()
+}
+
 #[test]
 fn everything_made_is_listed_from_the_start_and_only_ticked_off_after() {
     let fake = Fake::default();
@@ -1092,6 +1097,12 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
         .chain([greeting])
         .collect();
     assert_eq!(titles(&shown[1..]), made);
+    let (agents, rooms) = (super::team::names(), super::team::rooms());
+    let whose = agents.iter().map(|_| "agent");
+    let whose = whose.chain(rooms.iter().map(|_| "room"));
+    let whose: Vec<_> = whose.chain(["message"]).collect();
+    assert_eq!(kinds(&shown[..1]), ["network", "person"]);
+    assert_eq!(kinds(&shown[1..]), whose);
     let mut every_part = shown.iter().flat_map(|step| &step.parts);
     assert!(every_part.all(|part| part.progress == Progress::Done));
     assert_eq!(
@@ -1396,6 +1407,7 @@ fn a_founder_with_no_model_account_picks_later_and_the_network_opens_without_a_t
     let stages: Vec<_> = shown.iter().map(|step| step.title.as_str()).collect();
     assert_eq!(stages, ["Making your network", "Opening your network"]);
     assert_eq!(titles(&shown[1..]), super::team::rooms());
+    assert!(kinds(&shown[1..]).iter().all(|kind| *kind == "room"));
     assert!(shown.iter().all(|step| step.progress == Progress::Done));
     assert_eq!(shown[1].about, super::models::without());
     let rooms: Vec<&str> = starting_team::rooms().collect();

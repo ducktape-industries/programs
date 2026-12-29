@@ -1,7 +1,7 @@
 //! The first answer a node gives starts the founding in the language it names, at a level this
 //! procedure reads.
 
-use abi::founding::{Answer, CLOSED_LEVEL, LEVEL, Named, Opened};
+use abi::founding::{Answer, KINDS_LEVEL, LEVEL, Named, Opened};
 
 use super::{RUNNING, next_of};
 
@@ -41,5 +41,5 @@ fn a_founding_speaks_the_language_the_node_says_its_founder_reads() {
 
 #[test]
 fn the_level_this_procedure_reports_is_one_it_was_written_for() {
-    assert_eq!(super::founding_level(), CLOSED_LEVEL);
+    assert_eq!(super::founding_level(), KINDS_LEVEL);
 }
