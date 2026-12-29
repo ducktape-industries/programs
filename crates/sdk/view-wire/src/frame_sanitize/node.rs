@@ -75,6 +75,7 @@ fn sanitize_fields(node: &mut Node, walk: &mut Walk) -> Result<(), Refused> {
         | Node::Deferred { .. }
         | Node::Sound { .. }
         | Node::SpotlightRow { .. } => {}
+        Node::Voices { room, .. } => crate::methods::check_live_room(room)?,
         Node::UniformList {
             id,
             path,

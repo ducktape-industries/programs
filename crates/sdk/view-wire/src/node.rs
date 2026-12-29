@@ -603,6 +603,13 @@ pub enum Node {
         id: ElementIdWire,
         row: u64,
     },
+    /// Every voice of the live room `room`, heard as it comes up. The host follows the room's tracks itself and plays each one whose name starts with one of `hears` (`mic/`) and is not in `except`, on the speaker the app's calls are on, until its track goes down or a frame no longer has the node. It waits for no turn of the view, which has none while a phone is locked. A [`Node::Remote`] voice of the same track is that voice and not a second one: it says how the voice plays, and the `output` it names moves it. It draws nothing and takes no room.
+    Voices {
+        id: ElementIdWire,
+        room: String,
+        hears: Vec<String>,
+        except: Vec<String>,
+    },
     // A node this build cannot read, in a frame a later build wrote: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). A host draws nothing for it and logs `what`;
@@ -642,6 +649,7 @@ impl NodeKind {
             Self::Embed => 46,
             Self::Sound => crate::SOUND_LEVEL,
             Self::SpotlightRow => crate::SPOTLIGHT_LEVEL,
+            Self::Voices => crate::VOICES_LEVEL,
             _ => 0,
         }
     }

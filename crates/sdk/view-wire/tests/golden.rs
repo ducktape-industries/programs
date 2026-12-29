@@ -173,7 +173,7 @@ fn a_float_the_base_wrote_reads_back_as_its_text_does() {
 
 /// Bumped by hand with the enum: `node_variant` and `event_variant` fail to compile until
 /// the fixture names the new one, and this count keeps the fixture honest.
-const NODE_VARIANTS: usize = 26;
+const NODE_VARIANTS: usize = 27;
 const EVENT_VARIANTS: usize = 50;
 
 fn golden(name: &str) -> PathBuf {

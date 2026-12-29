@@ -1262,6 +1262,17 @@ placed, held where it is while `paused`, and says where it is in `MediaState.at_
 at each second of it, as it is held and at its end: a view moves its picture from one to the next
 and keeps no clock. A host that plays one lists the node (`Hosted::draws(NodeKind::Sound)`).
 
+A `Node::Voices` (level 129) has the host hear a live room by itself: it follows the room's tracks and
+plays each one whose name starts with one of `hears` and is not in `except`, from when the track comes
+up until it goes down. `Node::Remote` names one track, so a view places it for somebody new in a turn
+of its own, and a phone whose screen is locked gives its views none: without a `Voices` in the tree,
+whoever comes in meanwhile is silent until the screen is on again. The two go together. A `Remote`
+voice of a track the host already plays is that same voice, told to the view from then on, and not a
+second one. The speaker stays open while the node is placed, with nobody to hear too, which is also
+what keeps a phone's call up while it is locked and muted. A host before level 129 reads the node as
+one it does not know and draws nothing, so a view places it without asking and goes on placing each
+`Remote`.
+
 At wire level 102 `MediaState::picture` says how large a picture a camera, a screen or a remote picture drew last,
 in the picture's own pixels, so a view can lay something over a place in a picture that is fitted
 into its box, and knows that a camera which runs has drawn its first picture

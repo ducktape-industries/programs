@@ -219,6 +219,15 @@ fn voice(room: &str, name: &str) -> Node {
     }
 }
 
+fn voices(room: &str) -> Node {
+    Node::Voices {
+        id: ElementIdWire::Name("voices".into()),
+        room: room.into(),
+        hears: vec!["mic/".into()],
+        except: vec!["mic/1".into()],
+    }
+}
+
 fn sound(room: &str, name: &str) -> Node {
     Node::Screen {
         id: ElementIdWire::Name("screen".into()),
@@ -245,6 +254,12 @@ fn a_piece_on_a_live_track_needs_the_live_capability() {
     };
     assert_eq!(remote.undeclared(&[Microphone]), Some(Live));
     assert_eq!(remote.undeclared(&[Live]), None);
+    let everyone = Frame {
+        root: Some(column(vec![voices("call")])),
+        ..Frame::default()
+    };
+    assert_eq!(everyone.undeclared(&[Microphone]), Some(Live));
+    assert_eq!(everyone.undeclared(&[Live]), None);
     let publishing = Frame {
         root: Some(Node::Microphone {
             id: ElementIdWire::Name("me".into()),
@@ -293,11 +308,14 @@ fn a_piece_on_a_track_out_of_its_rule_refuses_the_frame() {
     sanitized_root(voice("call", &longest));
     sanitized_root(voice(&"r".repeat(MAX_NAMESPACE), "mic/2"));
     sanitized_root(sound("call", "sound/2"));
+    sanitized_root(voices(&"r".repeat(MAX_NAMESPACE)));
     let name =
         Refused::Invalid("a live track's name is `/`-separated segments, none empty or `..`");
     let room = Refused::Invalid("a live room is one line of plain text");
     for (piece, refused) in [
         (voice("call", &format!("{longest}x")), &name),
+        (voices(""), &room),
+        (voices("two\nlines"), &room),
         (voice("call", ""), &name),
         (voice("call", "mic//2"), &name),
         (voice("call", "mic/../2"), &name),

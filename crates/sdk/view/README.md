@@ -265,7 +265,7 @@ Ours, defined in this crate:
 - `div`, `uniform_list`, `list`, `Input`, `Textarea`, `img`/`Img`, `svg`/`Svg`,
   `canvas`/`Canvas`, `InteractiveText`/`StyledText`, `sensor`,
   `resize_handle`, `modal_overlay`, `web`, `artifact`, `camera`, `microphone`,
-  `remote_video`, `remote_audio`, `video`, `sound` (`src/element.rs`, `src/list.rs`,
+  `remote_video`, `remote_audio`, `room_voices`, `video`, `sound` (`src/element.rs`, `src/list.rs`,
   `src/primitives/`, `src/rich_text.rs`, `src/behavior.rs`, `src/web.rs`,
   `src/media.rs`):
   each lowers to a `view_wire::Node`, with handlers kept view-side and
@@ -1235,6 +1235,12 @@ piece has no device, and needs `live` alone. A piece's `MediaState::track`
 says where its track stands (`Waiting`, `Up { subscribers }`,
 `Ended { code }`), and a view answers its `Waiting` as it answers a
 `live.publish`'s: with the op that writes the row.
+
+A `remote_audio` is placed in a turn of the view, and a view gets none while a
+phone is locked. So a call places `room_voices(id, room)` too: `.hears(["mic/"])`
+says how the names of its voices' tracks start, `.except([..])` which of them
+never play, such as the reader's own, and the host plays whoever comes up by
+itself. The `remote_audio` placed for them later is that same voice.
 
 What a piece's track carries is one format for good, so any host reads any
 other's; another format is a track of its own. A picture track is in stream

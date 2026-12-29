@@ -1721,26 +1721,32 @@ pub struct LiveTrack {
     pub name: String,
 }
 
+/// Why `room` can be no live room, as [`LiveTrack::check`] says it of a track's.
+pub fn check_live_room(room: &str) -> Result<(), &'static str> {
+    let plain = |c: char| {
+        !(c.is_control()
+            || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+            || matches!(c, '\u{2028}' | '\u{2029}'))
+    };
+    let holds =
+        !room.is_empty() && room.len() <= program::live::MAX_NAMESPACE && room.chars().all(plain);
+    match holds {
+        true => Ok(()),
+        false => Err("a live room is one line of plain text"),
+    }
+}
+
 impl LiveTrack {
     /// Why the track is out of its rule, as far as it can be told without
     /// the chain and the program the host stamps in front of `room`; `Ok`
     /// when it holds. A host checks the stamped room's length on top.
     pub fn check(&self) -> Result<(), &'static str> {
-        use program::live::{MAX_NAMESPACE, MAX_TRACK_NAME};
-        let plain = |c: char| {
-            !(c.is_control()
-                || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-                || matches!(c, '\u{2028}' | '\u{2029}'))
-        };
-        if self.room.is_empty() || self.room.len() > MAX_NAMESPACE || !self.room.chars().all(plain)
-        {
-            return Err("a live room is one line of plain text");
-        }
+        check_live_room(&self.room)?;
         let segments_hold = self
             .name
             .split('/')
             .all(|segment| !segment.is_empty() && segment != "..");
-        if self.name.len() > MAX_TRACK_NAME || !segments_hold {
+        if self.name.len() > program::live::MAX_TRACK_NAME || !segments_hold {
             return Err("a live track's name is `/`-separated segments, none empty or `..`");
         }
         Ok(())
@@ -4513,7 +4519,7 @@ pub enum Capability {
     /// node lets an account publish or subscribe in a room only as the
     /// view's program granted it. Also gates the pieces that publish or
     /// play one: a camera or microphone piece's `publish`, and every
-    /// [`crate::Node::Remote`].
+    /// [`crate::Node::Remote`] and [`crate::Node::Voices`].
     Live,
     /// The view places camera pieces ([`crate::Node::Camera`]) and lists
     /// the cameras (`camera.devices`). Apart from `microphone`, as the

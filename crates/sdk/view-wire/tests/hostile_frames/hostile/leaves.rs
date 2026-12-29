@@ -314,8 +314,18 @@ pub(super) fn gen_media(rng: &mut Rng) -> Node {
             ImageObjectFit::None,
         ])
     };
-    match rng.next_range(3) {
-        0 => Node::Camera {
+    match rng.next_range(4) {
+        0 => Node::Voices {
+            id: gen_id(rng),
+            room: gen_track(rng).room,
+            hears: (0..rng.next_range(3))
+                .map(|_| gen_track(rng).name)
+                .collect(),
+            except: (0..rng.next_range(3))
+                .map(|_| gen_track(rng).name)
+                .collect(),
+        },
+        1 => Node::Camera {
             id: gen_id(rng),
             style: PLAIN,
             device: gen_device(rng),
@@ -324,7 +334,7 @@ pub(super) fn gen_media(rng: &mut Rng) -> Node {
             on_state: on_state(rng),
             publish: rng.next_bool().then(|| gen_track(rng)),
         },
-        1 => {
+        2 => {
             let commands = (0..=rng.next_range(MIC_COMMANDS))
                 .map(|_| match rng.next_range(4) {
                     0 => view_wire::MicCommand::Record {

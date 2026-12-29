@@ -35,6 +35,7 @@ impl Node {
             | Self::Artifact { id, .. }
             | Self::Sound { id, .. }
             | Self::SpotlightRow { id, .. }
+            | Self::Voices { id, .. }
             | Self::Embed { id, .. } => Some(id),
             Self::Space
             | Self::Unknown { .. }
@@ -99,6 +100,7 @@ impl Node {
             | Self::Deferred { .. }
             | Self::Sound { .. }
             | Self::SpotlightRow { .. }
+            | Self::Voices { .. }
             | Self::Space
             | Self::Unknown { .. } => None,
         }
@@ -134,6 +136,7 @@ impl Node {
             | Self::Deferred { .. }
             | Self::Sound { .. }
             | Self::SpotlightRow { .. }
+            | Self::Voices { .. }
             | Self::Space
             | Self::Unknown { .. } => {}
         }
@@ -222,7 +225,7 @@ impl Node {
                     ],
                 }
             }
-            Self::Remote { .. } => &[Capability::Live],
+            Self::Remote { .. } | Self::Voices { .. } => &[Capability::Live],
             Self::Artifact { .. } => &[Capability::Artifact],
             Self::Embed { .. } => &[],
             Self::Screen {
@@ -279,6 +282,7 @@ impl Node {
             | Self::Svg { .. }
             | Self::Sound { .. }
             | Self::SpotlightRow { .. }
+            | Self::Voices { .. }
             | Self::Space
             | Self::Unknown { .. }
             | Self::Canvas { .. }
@@ -321,6 +325,7 @@ impl Node {
             Self::Text(crate::TextNode { .. })
             | Self::Sound { .. }
             | Self::SpotlightRow { .. }
+            | Self::Voices { .. }
             | Self::Space
             | Self::Unknown { .. }
             | Self::Svg { .. }
@@ -359,6 +364,7 @@ impl Node {
             | Self::Text(crate::TextNode { .. })
             | Self::Sound { .. }
             | Self::SpotlightRow { .. }
+            | Self::Voices { .. }
             | Self::Space
             | Self::Unknown { .. }
             | Self::Svg { .. }

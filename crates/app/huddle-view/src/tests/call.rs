@@ -350,6 +350,14 @@ impl Line {
             Node::Microphone { publish, muted, .. } => {
                 pieces.microphone = Some((publish.clone(), *muted))
             }
+            Node::Voices {
+                room,
+                hears,
+                except,
+                ..
+            } => pieces
+                .everyone
+                .push((room.clone(), hears.clone(), except.clone())),
             Node::Remote { track, media, .. } => match media {
                 RemoteMedia::Audio { .. } => pieces.voices.push(track.name.clone()),
                 RemoteMedia::Video { .. } => pieces.pictures.push(track.name.clone()),
@@ -437,6 +445,7 @@ struct Pieces {
     screen: Option<(Option<LiveTrack>, Option<LiveTrack>)>,
     microphone: Option<(Option<LiveTrack>, bool)>,
     voices: Vec<String>,
+    everyone: Vec<(String, Vec<String>, Vec<String>)>,
     pictures: Vec<String>,
 }
 
@@ -942,6 +951,33 @@ fn a_waiting_sound_asks_for_the_row_while_the_picture_is_up() {
     };
     line.tell("huddle-own-screen", sound_waits);
     assert_eq!(line.joins(), asked + 1, "the sound's Waiting asks");
+}
+
+/// A locked phone gives the view no turn, so the app has to know beforehand whom to play.
+#[test]
+fn whoever_comes_into_the_call_later_is_heard_with_no_turn_of_the_view() {
+    for touch in [false, true] {
+        assert!(line(touch).pieces().everyone.is_empty(), "in no call");
+        let (line, ..) = in_adas_call(touch);
+        let pieces = line.pieces();
+        assert!(pieces.voices.is_empty(), "nobody is up yet");
+        let [(room, hears, except)] = &pieces.everyone[..] else {
+            panic!("one piece for the whole room: {pieces:?}");
+        };
+        let plays = |name: String| {
+            hears.iter().any(|start| name.starts_with(start.as_str())) && !except.contains(&name)
+        };
+        assert_eq!(room, ADAS);
+        assert!(plays(huddle::microphone_track(BO)));
+        assert!(plays(huddle::sound_track(BO)));
+        assert!(plays(huddle::voice_track(BO)));
+        assert!(!plays(huddle::microphone_track(ME)));
+        assert!(!plays(huddle::sound_track(ME)));
+        assert!(!plays(huddle::voice_track(ME)));
+        assert!(!plays(huddle::camera_track(BO)));
+        assert!(!plays(huddle::screen_track(BO)));
+        assert!(!plays(huddle::words_track(BO)));
+    }
 }
 
 /// The sound of a screen someone shares plays beside their voice while its

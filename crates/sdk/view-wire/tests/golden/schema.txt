@@ -1880,6 +1880,11 @@ Node enum
   25 SpotlightRow struct
     id: TypeName("WireRepr")
     row: U64
+  26 Voices struct
+    id: TypeName("WireRepr")
+    room: Str
+    hears: Seq(Str)
+    except: Seq(Str)
 NodeId NewTypeStruct(U64)
 Orientation enum
   0 horizontal: Unit

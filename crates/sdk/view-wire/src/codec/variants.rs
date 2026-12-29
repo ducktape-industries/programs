@@ -125,5 +125,6 @@ by_variant! {
         Embed { id, link, style, given: Bytes, on_ask, on_stopped, flows, retired_lend, fits, shares_layer, body },
         Sound { id, file, paused, on_state },
         SpotlightRow { id, row },
+        Voices { id, room, hears, except },
     ],
 }

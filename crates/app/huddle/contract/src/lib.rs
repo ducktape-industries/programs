@@ -15,6 +15,16 @@ pub const PROGRAM: &str = "ducktape-industries/huddle";
 pub const VOICE: &str = "ducktape-industries/speech";
 
 pub const MICROPHONES: &str = "mic/";
+const SCREEN_SOUNDS: &str = "sound/";
+const AGENT_VOICES: &str = "voice/";
+
+/// How the name of every track that is heard in a call starts.
+pub const HEARD: [&str; 3] = [MICROPHONES, SCREEN_SOUNDS, AGENT_VOICES];
+
+/// The tracks of `account` that the others in a call hear, one for each of [`HEARD`].
+pub fn heard_tracks(account: u64) -> [String; 3] {
+    HEARD.map(|start| format!("{start}{account}"))
+}
 
 const LENT: &str = "huddle";
 
@@ -25,7 +35,7 @@ pub fn microphone_track(account: u64) -> String {
 }
 
 pub fn voice_track(account: u64) -> String {
-    format!("voice/{account}")
+    format!("{AGENT_VOICES}{account}")
 }
 
 pub fn words_track(account: u64) -> String {
@@ -71,7 +81,7 @@ pub fn screen_track(account: u64) -> String {
 
 /// The track the sound of `account`'s shared screen publishes into.
 pub fn sound_track(account: u64) -> String {
-    format!("sound/{account}")
+    format!("{SCREEN_SOUNDS}{account}")
 }
 
 pub fn point_track(account: u64) -> String {

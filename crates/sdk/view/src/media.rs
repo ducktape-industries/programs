@@ -381,6 +381,73 @@ impl RemoteAudio {
     }
 }
 
+/// Everyone who can be heard in the live room `room`, played by the host as each comes up, without a
+/// turn of the view: a phone whose screen is locked gives it none, and whoever comes in then would
+/// be silent until it is on again. [`hears`](Self::hears) says how the names of the voices' tracks
+/// start, and [`except`](Self::except) which of them never play, such as the reader's own. It draws
+/// nothing and takes no room. Place it beside a [`remote_audio`] for each person: that is the same
+/// voice, and tells how it plays. Needs [`Capability::Live`](crate::methods::Capability::Live); a
+/// host before it ([`VOICES_LEVEL`](crate::wire::VOICES_LEVEL)) draws nothing for it.
+///
+/// ```
+/// # use view::prelude::*;
+/// # let (room, me) = ("call-1".to_string(), 4_u64);
+/// let everyone = room_voices("everyone", room)
+///     .hears(["mic/"])
+///     .except([format!("mic/{me}")]);
+/// ```
+pub struct RoomVoices {
+    id: ElementId,
+    room: String,
+    hears: Vec<String>,
+    except: Vec<String>,
+}
+
+pub fn room_voices(id: impl Into<ElementId>, room: impl Into<String>) -> RoomVoices {
+    RoomVoices {
+        id: id.into(),
+        room: room.into(),
+        hears: Vec::new(),
+        except: Vec::new(),
+    }
+}
+
+impl RoomVoices {
+    pub fn hears(mut self, starts: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.hears.extend(starts.into_iter().map(Into::into));
+        self
+    }
+
+    pub fn except(mut self, names: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.except.extend(names.into_iter().map(Into::into));
+        self
+    }
+}
+
+impl Element for RoomVoices {
+    fn id(&self) -> Option<ElementId> {
+        Some(self.id.clone())
+    }
+
+    fn lower(self: Box<Self>, _: &mut Lowering<'_>) -> wire::Node {
+        wire::Node::Voices {
+            id: wire_id(self.id),
+            room: self.room,
+            hears: self.hears,
+            except: self.except,
+        }
+    }
+}
+
+impl IntoElement for RoomVoices {
+    type Element = Self;
+    fn into_element(self) -> Self {
+        self
+    }
+}
+
+impl gpui::prelude::FluentBuilder for RoomVoices {}
+
 /// A screen of the person's device, shared: drawn by the host in the element's box, published with [`Screen::publish`].
 pub struct Screen {
     id: ElementId,

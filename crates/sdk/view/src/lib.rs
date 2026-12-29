@@ -67,8 +67,8 @@ mod keyed;
 pub use keyed::keyed;
 pub use media::{
     Camera, Level, MediaState, MediaStatus, MicHandle, Microphone, Playback, RemoteAudio,
-    RemoteVideo, Screen, Sound, Taken, TrackState, Video, VideoFile, camera, microphone,
-    remote_audio, remote_video, screen, sound, video,
+    RemoteVideo, RoomVoices, Screen, Sound, Taken, TrackState, Video, VideoFile, camera,
+    microphone, remote_audio, remote_video, room_voices, screen, sound, video,
 };
 pub use primitives::{
     Anchored, Canvas, Deferred, ImageSource, ImageStyle, Img, StyledImage, Svg, Transformation,
@@ -115,8 +115,8 @@ pub mod prelude {
         TrackState, UniformListScrollHandle, VideoFile, View, VirtualKeyboard, WebHandle, WebState,
         Window, Words, anchored, artifact, blob_img, camera, canvas, deferred, design, div, embed,
         export_notifier, export_view, fitted, hsla, img, keyed, list, memo, microphone,
-        modal_overlay, px, remote_audio, remote_video, rems, resize_handle, rgb, screen, sensor,
-        sheet, spotlight_row, svg, uniform_list, video, web,
+        modal_overlay, px, remote_audio, remote_video, rems, resize_handle, rgb, room_voices,
+        screen, sensor, sheet, spotlight_row, svg, uniform_list, video, web,
     };
 }
 mod text;

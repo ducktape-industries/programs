@@ -52,7 +52,8 @@ pub(crate) fn unseen(picture: &MediaState) -> Option<&'static str> {
 /// A voice for each other person in the call, whoever the stage shows, and
 /// the sound of each screen shared with its sound: zero-size, first in the
 /// room, so a layout change never moves one. Each plays on the speaker you
-/// picked.
+/// picked. Whoever comes in while this view has no turn (a locked phone) is
+/// heard through `room_voices`.
 pub(crate) fn voices(view: &Huddle, cx: &Context<Huddle>) -> Option<Div> {
     let call = view.call.as_ref()?;
     let output = view.speaker.clone();
@@ -87,10 +88,15 @@ pub(crate) fn voices(view: &Huddle, cx: &Context<Huddle>) -> Option<Div> {
         .when_some(output.clone(), |voice, output| voice.output(output))
         .on_state(told(*who, Piece::Agent, cx))
     });
+    let own = view.session.account.map(huddle_contract::heard_tracks);
+    let everyone = room_voices("huddle-everyone", call.id.clone())
+        .hears(huddle_contract::HEARD)
+        .except(own.into_iter().flatten());
     Some(
         div()
             .absolute()
             .size(px(0.))
+            .child(everyone)
             .children(voices)
             .children(sounds)
             .children(agents),
