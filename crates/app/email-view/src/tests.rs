@@ -3,9 +3,6 @@
 //! is the carrier: it seals what comes, opens what goes, and says what became of it.
 mod devices;
 
-use std::cell::Cell;
-use std::rc::Rc;
-
 use crate::Email;
 use crate::route::Route;
 use crate::words;
@@ -22,8 +19,8 @@ use view::design;
 use view::methods::{
     ChainHeads, ClipboardFiles, ClipboardWrite, FilePick, FileRead, FileRelease, FileSaveBytes,
     Head, HostBefore, HostNavigate, HostRandom, HostRoute, HostSession, HostVisible, HostWidget,
-    KeyState, LinkVisit, Navigation, Pasted, Picked, Session, StoreChanges, StoreSet, Submit,
-    Submitted, WatchKey,
+    Interface, KeyState, LinkVisit, Navigation, Pasted, Picked, Session, StoreChanges, StoreSet,
+    Submit, Submitted, WatchKey,
 };
 use view::prelude::Error;
 use view::prelude::Query as Asks;
@@ -126,6 +123,12 @@ impl Desk {
 
     /// The app of the device that keeps `member`, for whoever the network's app signs as.
     fn on(net: Network, member: KeptMember) -> Desk {
+        let mut desk = Desk::unopened(net, member);
+        desk.opens_email();
+        desk
+    }
+
+    fn unopened(net: Network, member: KeptMember) -> Desk {
         let cx = TestAppContext::new();
         let host = cx.host();
         net.back(&host);
@@ -137,14 +140,31 @@ impl Desk {
             Ok(bytes.take(length as usize).collect())
         });
         let route = host.stream::<HostRoute>();
-        let mut desk = Desk {
+        Desk {
             net,
             member,
             cx,
             route,
-        };
-        desk.opens_email();
-        desk
+        }
+    }
+
+    /// The network answers nothing it is asked of this program until [`answers`](Self::answers).
+    fn waits_for<P: Interface + 'static>(&self) {
+        let host = self.cx.host();
+        host.handle_or_hold::<Asks<P>>(|_| None);
+    }
+
+    fn answers<P: Interface + 'static>(&mut self) {
+        let (host, net) = (self.cx.host(), self.net.clone());
+        host.handle::<Asks<P>>(move |query| net.query(P::NAME, &query));
+        host.answer_held::<Asks<P>>();
+        self.cx.run_until_parked();
+    }
+
+    /// Whether anything here is said to be closed to this device.
+    fn says_it_cant_open(&self) -> bool {
+        let is_closed = |text: &String| text.contains("can't open") | text.contains("Sealed");
+        self.cx.texts().iter().any(is_closed)
     }
 
     /// Email opened from nothing, on what this device and the network keep.
@@ -1032,36 +1052,58 @@ fn a_link_leads_to_an_address_under_an_ending_and_the_people_who_read_it_are_the
 }
 
 #[test]
-fn until_this_device_read_its_key_no_mail_is_called_closed_to_it() {
+fn a_device_that_kept_the_key_shows_the_mail_before_the_network_says_anything_of_keys_or_owners() {
     let mut desk = Desk::with_an_address();
-    let (address, readers) = ("billing@example.org".to_owned(), vec![desk.net.me()]);
-    let op = Op::Open { address, readers };
-    desk.net.submit(desk.net.me(), PROGRAM, &op).unwrap();
-    desk.cx.run_until_parked();
     desk.comes(1, MAIL);
-    let is_slow = Rc::new(Cell::new(true));
-    let (net, slow) = (desk.net.clone(), is_slow.clone());
-    let host = desk.cx.host();
-    host.handle_or_hold::<Asks<conversations::Conversations>>(move |query| {
-        (!slow.get()).then(|| net.query(conversations::PROGRAM, &query))
-    });
+    desk.waits_for::<conversations::Conversations>();
+    desk.waits_for::<ownership::Ownership>();
     desk.opens_email();
-    for route in ["1", "1/1"] {
-        desk.goes(route);
-        let texts = desk.cx.texts();
-        let is_closed = |text: &String| text.contains("can't open") | text.contains("Sealed");
-        assert!(!texts.iter().any(is_closed), "{texts:?}");
-        assert!(desk.cx.is_reading("Reading"), "{texts:?}");
-    }
     desk.goes("1");
-    let address = desk.cx.style("email-tab-1");
-    assert_eq!(address.flex_shrink, Some(0.), "a long list squeezes none");
-    is_slow.set(false);
-    host.answer_held::<Asks<conversations::Conversations>>();
-    desk.cx.run_until_parked();
     desk.sees("Invoice for December");
     desk.goes("1/1");
     desk.sees("Hello,\nWhere do I find my invoice?");
+    desk.answers::<conversations::Conversations>();
+    desk.answers::<ownership::Ownership>();
+    desk.sees("Hello,\nWhere do I find my invoice?");
+    assert!(!desk.says_it_cant_open(), "{:?}", desk.cx.texts());
+}
+
+#[test]
+fn a_device_that_opens_the_mail_is_not_told_that_it_cant_while_the_networks_key_does_not_read() {
+    let mut desk = Desk::with_an_address();
+    desk.comes(1, MAIL);
+    let host = desk.cx.host();
+    let refused = |_| Err(Error::new("wrong_state", "nothing is told now"));
+    host.handle::<Asks<conversations::Conversations>>(refused);
+    desk.opens_email();
+    desk.goes("1");
+    desk.sees("Invoice for December");
+    let texts = desk.cx.texts();
+    let is_of_the_lock = |text: &String| text.contains("lock did not");
+    assert!(!texts.iter().any(is_of_the_lock), "{texts:?}");
+    assert!(!desk.says_it_cant_open(), "{texts:?}");
+}
+
+#[test]
+fn an_owner_who_reads_no_address_is_told_nothing_of_the_others_before_the_network_said_them() {
+    let net = network();
+    let readers = vec![net.person("Ida")];
+    let address = ADDRESS.to_owned();
+    let op = Op::Open { address, readers };
+    net.submit(net.me(), PROGRAM, &op).unwrap();
+    let member = net.a_member();
+    let mut desk = Desk::unopened(net, member);
+    desk.waits_for::<ownership::Ownership>();
+    desk.opens_email();
+    for route in ["", "manage", "manage/1"] {
+        desk.goes(route);
+        assert!(desk.cx.is_reading("Reading"), "{:?}", desk.cx.texts());
+    }
+    desk.goes("manage");
+    desk.answers::<ownership::Ownership>();
+    desk.sees(ADDRESS);
+    desk.goes("");
+    desk.sees("Manage addresses");
 }
 
 #[test]

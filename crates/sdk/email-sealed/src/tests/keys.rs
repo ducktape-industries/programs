@@ -76,6 +76,10 @@ fn ring(post: u64, by: u64, epoch: u64, secrets: &[(u32, u8)]) -> Carried {
     }
 }
 
+fn secrets(carried: &[Carried]) -> impl Iterator<Item = &Secrets> {
+    carried.iter().map(|ring| &ring.secrets)
+}
+
 #[test]
 fn a_mailbox_nobody_keeps_yet_is_sealed_then_given_a_key_and_the_key_named_once_its_message_stands()
 {
@@ -152,7 +156,7 @@ fn a_key_posted_and_never_named_before_somebody_left_is_no_key_of_the_mailbox() 
         Some(make)
     );
     let made_beside: Secrets = [(1, secret(7))].into();
-    assert_eq!(had(&owed, &held), made_beside);
+    assert_eq!(had(&owed, secrets(&held)), made_beside);
 
     let made = ring(6, MINA, 3, &[(1, 7), (2, 9)]);
     let held = [&held[..], &[made]].concat();
@@ -166,7 +170,7 @@ fn a_key_posted_and_never_named_before_somebody_left_is_no_key_of_the_mailbox() 
     );
     let named = mailbox(Taking::Mail, Some(key(2, 9, 6, 3)));
     let of_its_keys: Secrets = [(1, secret(7)), (2, secret(9))].into();
-    assert_eq!(had(&named, &held), of_its_keys);
+    assert_eq!(had(&named, secrets(&held)), of_its_keys);
     let settled = next(MINA, &named, Some(&group(3, &[0])), IN_GROUP, &held);
     assert_eq!(settled, None, "nothing of the other is handed on");
 }
@@ -180,7 +184,7 @@ fn a_mailbox_with_no_key_yet_has_had_no_secret() {
         next(MINA, &new, Some(&group(2, &[0])), IN_GROUP, &left_behind),
         Some(make)
     );
-    assert_eq!(had(&new, &left_behind), Secrets::new());
+    assert_eq!(had(&new, secrets(&left_behind)), Secrets::new());
 }
 
 #[test]

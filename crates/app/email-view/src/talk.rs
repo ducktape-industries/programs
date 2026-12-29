@@ -158,6 +158,14 @@ impl Talk {
         self.envelopes.get(&mail)
     }
 
+    /// Whether every mail of the thread opened.
+    pub(crate) fn is_open(&self) -> bool {
+        let mails = self.thread().map_or(&[][..], |held| &held.mails);
+        mails
+            .iter()
+            .all(|mail| self.envelopes.contains_key(&mail.id))
+    }
+
     pub(crate) fn body(&self, mail: MailId) -> Option<&Body> {
         self.bodies.get(&mail)
     }

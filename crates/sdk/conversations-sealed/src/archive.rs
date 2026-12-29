@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
 use conversations_contract::{ArchiveRow, MlsRow, Resource, place_at};
-use devices_sealed::{archive_key, key_at, open, seal};
+use devices_sealed::{KEY, archive_key, key_at, open, seal};
 use error::Error;
+use futures::future::join_all;
 use mls_keys::{Ending, Keys, Store};
 use mls_member::{Heard, Past, form};
 use mls_view::{Program, fault, refused};
@@ -125,45 +126,77 @@ async fn send<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(), Error> {
         false => None,
     };
     let waiting = pending(host).await?;
-    for (named, epoch) in waiting {
-        let sent = send_one(host, held, (&devices, generation), &named, epoch).await?;
-        if sent {
-            let_go(host, held, &named, epoch).await?;
-        }
+    let Some(under) = under(host, held, &devices, generation).await? else {
+        return Ok(());
+    };
+    let sends = (waiting.iter()).map(|(named, epoch)| send_one(host, held, &under, named, *epoch));
+    join_all(sends).await.into_iter().collect()
+}
+
+/// What an archive is sealed with: the archive key of the account's device group, and where that
+/// group stood as it was read.
+struct Under {
+    generation: u64,
+    epoch: u64,
+    key: [u8; KEY],
+}
+
+/// None on a device that holds no state of the group.
+async fn under<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    devices: &str,
+    generation: u64,
+) -> Result<Option<Under>, Error> {
+    let keys = held.keys(host);
+    let turn = keys.turn().await?;
+    let read = async {
+        let Some(epoch) = keys.epoch(devices.to_owned()).await? else {
+            return Ok(None);
+        };
+        let key = archive_key(&keys, devices).await?;
+        Ok::<_, Error>(Some(Under {
+            generation,
+            epoch,
+            key,
+        }))
     }
-    Ok(())
+    .await;
+    turn.end().await?;
+    read
 }
 
 async fn send_one<C: Client>(
     host: &C::Host,
     held: &Held<C>,
-    (devices, generation): (&str, u64),
+    under: &Under,
+    named: &str,
+    epoch: u64,
+) -> Result<(), Error> {
+    match is_over(host, held, under, named, epoch).await? {
+        true => let_go(host, held, named, epoch).await,
+        false => Ok(()),
+    }
+}
+
+/// Sends one, and answers whether it is never sent again: the chain has it, or takes it never.
+async fn is_over<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    under: &Under,
     named: &str,
     epoch: u64,
 ) -> Result<bool, Error> {
-    let keys = held.keys(host);
     let Some(snapshot) = kept_here(host, held, named, epoch).await? else {
         host.log(&format!(
             "archive: {named} at epoch {epoch} does not open under this device's own key"
         ));
         return Ok(true);
     };
-    let turn = keys.turn().await?;
-    let under = async {
-        let Some(at) = keys.epoch(devices.to_owned()).await? else {
-            return Ok(None);
-        };
-        Ok::<_, Error>(Some((at, archive_key(&keys, devices).await?)))
-    }
-    .await;
-    turn.end().await?;
-    let Some((devices_epoch, key)) = under? else {
-        return Ok(false);
-    };
     let kept = kept_as::<C>(named);
     let row = label_of(&kept, held.account, epoch);
-    let sealed = seal(&key, &row, &form::write(&snapshot))?;
-    let op = kept.archive(epoch, (generation, devices_epoch), sealed);
+    let sealed = seal(&under.key, &row, &form::write(&snapshot))?;
+    let op = kept.archive(epoch, (under.generation, under.epoch), sealed);
     let refusal = match C::submit(host, op).await {
         Sent::Taken => return Ok(true),
         Sent::Unknown(_) => return Ok(false),

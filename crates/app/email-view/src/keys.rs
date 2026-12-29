@@ -1,7 +1,7 @@
 //! One mailbox's key as this view keeps it while it is open: read as the network moves on, and what
 //! the mailbox is owed paid by itself (email-sealed tells what that is).
-use email_contract::MailboxId;
-use email_sealed::{Act, Stands};
+use email_contract::{Mailbox, MailboxId};
+use email_sealed::{Act, Secrets, Stands};
 use view::prelude::*;
 
 use crate::member::Slot;
@@ -11,6 +11,8 @@ pub(crate) struct Keeper {
     mailbox: MailboxId,
     me: u64,
     slot: Slot,
+    /// The secrets this device kept, which open the mail while what the network holds is read.
+    kept: Secrets,
     pub(crate) stands: Option<Stands>,
     pub(crate) unread: Option<Error>,
     pub(crate) refused: Option<Error>,
@@ -20,11 +22,12 @@ pub(crate) struct Keeper {
 }
 
 impl Keeper {
-    pub(crate) fn of(mailbox: MailboxId, me: u64, slot: Slot, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn of(mailbox: Mailbox, me: u64, slot: Slot, cx: &mut Context<Self>) -> Self {
         let mut keeper = Self {
-            mailbox,
+            mailbox: mailbox.id,
             me,
-            slot,
+            slot: slot.clone(),
+            kept: Secrets::new(),
             stands: None,
             unread: None,
             refused: None,
@@ -32,8 +35,35 @@ impl Keeper {
             doing: false,
             following: None,
         };
+        let host = cx.host();
+        let kept = async move { email_sealed::kept(&host, &slot, me, &mailbox).await };
+        cx.land(kept, |keeper, kept, cx| match kept {
+            Ok(kept) => {
+                keeper.kept = kept;
+                cx.notify();
+            }
+            Err(refusal) => cx
+                .host()
+                .log(format!("a mailbox's kept key did not read: {refusal}")),
+        })
+        .detach();
         keeper.follow(cx);
         keeper
+    }
+
+    /// What opens the mailbox's mail here: what the network holds of it once that was read, and until
+    /// then what this device kept.
+    pub(crate) fn secrets(&self) -> Option<&Secrets> {
+        let read = self.stands.as_ref().map(|stands| &stands.secrets);
+        read.or(Some(&self.kept).filter(|kept| !kept.is_empty()))
+    }
+
+    /// Whether this device opens what comes under the key that stands.
+    pub(crate) fn opens(&self) -> bool {
+        match &self.stands {
+            Some(stands) => stands.opens,
+            None => !self.kept.is_empty(),
+        }
     }
 
     /// Reads it from the start: this device entered its account, or its person asks again. What it read

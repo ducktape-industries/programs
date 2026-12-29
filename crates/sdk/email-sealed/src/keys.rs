@@ -82,12 +82,11 @@ fn numbers(secrets: &Secrets, most: u32) -> BTreeSet<u32> {
 /// The secrets this mailbox has had, out of every keyring this device opens: up to the key that
 /// stands, and of that number its own alone. Any other was posted and never named: whoever left
 /// before it was may hold it, so no key is ever made of it.
-fn had(mailbox: &Mailbox, carried: &[Carried]) -> Secrets {
+fn had<'a>(mailbox: &Mailbox, rings: impl IntoIterator<Item = &'a Secrets>) -> Secrets {
     let Some(key) = &mailbox.key else {
         return Secrets::new();
     };
-    let rings = carried.iter().flat_map(|ring| ring.secrets.iter().copied());
-    let mut had: Secrets = rings.collect();
+    let mut had: Secrets = rings.into_iter().flatten().copied().collect();
     had.retain(|(n, secret)| {
         let is_earlier = *n < key.n;
         is_earlier || (*n == key.n && mail::sealing::public_of(*secret) == key.public)
@@ -128,7 +127,7 @@ fn next(
     if standing.owed {
         return Some(Act::Commit { at });
     }
-    let known = had(mailbox, carried);
+    let known = had(mailbox, carried.iter().map(|ring| &ring.secrets));
     let mine_now = |ring: &&Carried| (ring.by == me) & ((ring.generation, ring.epoch) == at);
     match (mailbox.taking, &mailbox.key) {
         (Taking::Mail, Some(key)) => {
@@ -239,6 +238,27 @@ async fn carried<S: Holder>(
     Ok(read.collect())
 }
 
+/// The secrets a mailbox's mail opens with as this device kept them, where it opened the message that
+/// brought the key that stands: read here alone, with nothing asked of the network.
+pub async fn kept<S: Holder>(
+    host: &S::Host,
+    slot: &Slot<S>,
+    me: u64,
+    mailbox: &Mailbox,
+) -> Result<Secrets, Error> {
+    let Some(key) = &mailbox.key else {
+        return Ok(Secrets::new());
+    };
+    let held = ready(host, slot, me).await?;
+    let at = place(mailbox.id);
+    let mut posts =
+        conversations_sealed::kept_posts::<Mailboxes<S>>(host, &held, &at, &[key.post]).await?;
+    let said = posts.remove(&key.post);
+    let ring = said.and_then(|said| Keyring::of_blocks(&said.blocks));
+    let ring = ring.filter(|ring| ring.mailbox == mailbox.id);
+    Ok(had(mailbox, ring.iter().map(|ring| &ring.secrets)))
+}
+
 pub async fn read<S: Holder>(
     host: &S::Host,
     slot: &Slot<S>,
@@ -265,7 +285,7 @@ pub async fn read<S: Holder>(
         Some(_) => carried(host, &held, mailbox).await?,
         None => Vec::new(),
     };
-    let secrets = had(&row, &carried);
+    let secrets = had(&row, carried.iter().map(|ring| &ring.secrets));
     let owed = next(me, &row, group.as_ref(), standing, &carried);
     let opens = (row.key.as_ref()).is_some_and(|key| self::opens(&secrets, key));
     Ok(Stands {

@@ -261,7 +261,7 @@ impl Email {
     fn may_write_from(&self, id: MailboxId) -> bool {
         match self.mailbox(id) {
             Some(at) => self.reads(at) && !is_an_ending(&at.address),
-            None => self.route.mailbox() != Some(id) || self.is_finding(),
+            None => self.route.mailbox() != Some(id) || self.is_reading_addresses(),
         }
     }
 

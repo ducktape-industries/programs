@@ -55,7 +55,6 @@ use keys::Keeper;
 use member::{InApp, Mailboxes, Slot};
 use people::Picking;
 use proof::Proof;
-use read::Addresses;
 use route::{Listed, Route};
 use send::{Leaving, Went};
 use talk::Talk;
@@ -94,8 +93,12 @@ pub struct Email {
     boxes_code: bool,
     #[serde(skip)]
     accounts: Accounts,
+    /// The addresses its reader reads: all that their mail waits for.
     #[serde(skip)]
-    addresses: Reread<Addresses>,
+    addresses: Reread<Vec<Mailbox>>,
+    /// Every address of the network, for one who owns it.
+    #[serde(skip)]
+    every: Reread<Option<Vec<Mailbox>>>,
     /// The address the page or its list is of where no list of addresses holds it: one that appeared
     /// under an ending.
     #[serde(skip)]
@@ -283,10 +286,12 @@ impl Email {
         self.entering = Entering::Unread;
         (self.inbox, self.talk) = (None, None);
         self.addresses = Reread::default();
+        self.every = Reread::default();
         self.named = Reread::default();
         self.pinned = Reread::default();
         (self.unread, self.counted) = (Reread::default(), Vec::new());
         self.read_addresses(cx);
+        self.read_every_address(cx);
         self.open_page(cx);
     }
 
@@ -303,6 +308,23 @@ impl Email {
         );
     }
 
+    fn read_every_address(&mut self, cx: &mut Context<Self>) {
+        let Some(me) = self.account() else {
+            return;
+        };
+        cx.reread_then(
+            self,
+            |view| &mut view.every,
+            |_, reading| read::every_address(reading.host(), me),
+            Self::read_every_address,
+            |view, cx| {
+                view.read_named(cx);
+                view.open_places(cx);
+                cx.notify();
+            },
+        );
+    }
+
     fn read_domains(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
@@ -313,8 +335,7 @@ impl Email {
     }
 
     fn addresses_read(&mut self, cx: &mut Context<Self>) {
-        let read: Vec<MailboxId> = self.mine().map(|mailbox| mailbox.id).collect();
-        self.keep_keys(&read, cx);
+        self.keep_keys(self.mine().cloned().collect(), cx);
         self.read_named(cx);
         self.read_pinned(cx);
         self.open_places(cx);
@@ -325,7 +346,7 @@ impl Email {
     /// pinned too, so that it stays open once it is not.
     fn unlisted(&self) -> Option<MailboxId> {
         let mut shown = [self.route.mailbox(), self.listed.of].into_iter().flatten();
-        shown.find(|id| self.mailboxes().iter().all(|it| it.id != *id))
+        shown.find(|id| self.listed_addresses().all(|it| it.id != *id))
     }
 
     fn read_named(&mut self, cx: &mut Context<Self>) {
@@ -346,23 +367,43 @@ impl Email {
         );
     }
 
-    /// Whether the address the page or its list is of is still read, and nothing says yet that it is
-    /// none.
-    fn is_finding(&self) -> bool {
+    /// Whether the page or its list is of an address that nothing read so far holds.
+    fn is_of_an_unknown(&self) -> bool {
         let mut shown = [self.route.mailbox(), self.listed.of].into_iter().flatten();
-        let is_unknown = shown.any(|id| self.mailbox(id).is_none());
-        is_unknown && self.named.is_loading()
+        shown.any(|id| self.mailbox(id).is_none())
     }
 
+    /// Whether the page is drawn from every address of the network: it tells of them, or its reader's
+    /// own hold nothing of what it shows.
+    fn shows_every_address(&self) -> bool {
+        self.route.manages() || self.mine().next().is_none() || self.is_of_an_unknown()
+    }
+
+    fn is_reading_addresses(&self) -> bool {
+        self.addresses.ready().is_none()
+            || (self.shows_every_address() && self.every.is_loading())
+            || (self.is_of_an_unknown() && self.named.is_loading())
+    }
+
+    fn unread_addresses(&self) -> Option<&Error> {
+        let every = self.every.failed().filter(|_| self.shows_every_address());
+        let named = self.named.failed();
+        self.addresses.failed().or(named).or(every)
+    }
+
+    /// The addresses its reader sees: those they read, and for an owner of the network every one.
     fn mailboxes(&self) -> &[Mailbox] {
-        let addresses = self.addresses.ready();
-        addresses.map_or(&[], |addresses| &addresses.mailboxes)
+        let every = self.every.ready().and_then(Option::as_deref);
+        every.unwrap_or_else(|| self.addresses.ready().map_or(&[], Vec::as_slice))
+    }
+
+    /// The addresses a list holds: the reader's own, and every one an owner of the network sees.
+    fn listed_addresses(&self) -> impl Iterator<Item = &Mailbox> {
+        self.mine().chain(self.mailboxes())
     }
 
     fn owns(&self) -> bool {
-        self.addresses
-            .ready()
-            .is_some_and(|addresses| addresses.owns)
+        self.every.ready().is_some_and(Option::is_some)
     }
 
     fn reads(&self, mailbox: &Mailbox) -> bool {
@@ -372,14 +413,13 @@ impl Email {
 
     /// The addresses this account reads.
     fn mine(&self) -> impl Iterator<Item = &Mailbox> {
-        let mailboxes = self.mailboxes().iter();
-        mailboxes.filter(|mailbox| self.reads(mailbox))
+        self.addresses.ready().into_iter().flatten()
     }
 
     fn mailbox(&self, id: MailboxId) -> Option<&Mailbox> {
         let named = self.named.ready().into_iter().flatten();
         let pinned = self.pinned.ready().into_iter().flatten();
-        let mut all = self.mailboxes().iter().chain(pinned).chain(named);
+        let mut all = self.listed_addresses().chain(pinned).chain(named);
         all.find(|mailbox| mailbox.id == id)
     }
 
@@ -400,11 +440,6 @@ impl Email {
         }
     }
 
-    fn list_is_coming(&self) -> bool {
-        let homes = self.homes_listed();
-        homes.into_iter().any(|home| self.key_is_coming(home))
-    }
-
     /// The address whose details are open.
     fn detailed(&self) -> Option<&Mailbox> {
         match self.route {
@@ -413,20 +448,22 @@ impl Email {
         }
     }
 
-    fn keep_keys(&mut self, read: &[MailboxId], cx: &mut Context<Self>) {
+    fn keep_keys(&mut self, read: Vec<Mailbox>, cx: &mut Context<Self>) {
         let Some(me) = self.account() else {
             return;
         };
-        self.keepers.retain(|mailbox, _| read.contains(mailbox));
+        self.keepers
+            .retain(|id, _| read.iter().any(|mailbox| mailbox.id == *id));
         for mailbox in read {
-            if self.keepers.contains_key(mailbox) {
+            let id = mailbox.id;
+            if self.keepers.contains_key(&id) {
                 continue;
             }
-            let (mailbox, slot) = (*mailbox, self.slot.clone());
+            let slot = self.slot.clone();
             let keeper = cx.new(|cx| Keeper::of(mailbox, me, slot, cx));
-            cx.observe(&keeper, move |view, _, cx| view.key_moved(mailbox, cx))
+            cx.observe(&keeper, move |view, _, cx| view.key_moved(id, cx))
                 .detach();
-            self.keepers.insert(mailbox, keeper);
+            self.keepers.insert(id, keeper);
         }
         let enters = !self.keepers.is_empty() && self.keeping.is_none();
         if enters {
@@ -529,8 +566,7 @@ impl Email {
     }
 
     fn secrets(&self, home: MailboxId) -> Option<Secrets> {
-        let keeper = self.keepers.get(&home)?.get();
-        Some(keeper.stands.as_ref()?.secrets.clone())
+        self.keepers.get(&home)?.get().secrets().cloned()
     }
 
     fn opens(&self, mailbox: MailboxId) -> Option<Opens> {
@@ -583,7 +619,7 @@ impl Email {
 
     fn reads_its_list(&self) -> bool {
         match self.listed.of {
-            None => self.mine().next().is_some(),
+            None => (self.addresses.ready()).is_none_or(|mine| !mine.is_empty()),
             Some(of) => self.mailbox(of).is_some_and(|mailbox| self.reads(mailbox)),
         }
     }
@@ -640,7 +676,7 @@ impl Email {
         let Listed { of, archived } = self.listed;
         let is_of_it = of.is_none_or(|of| of == mailbox || of == self.home_of(mailbox));
         let Some(thread) = route.thread() else {
-            return is_of_it || self.mailboxes().iter().any(|it| it.id == mailbox);
+            return is_of_it || self.listed_addresses().any(|it| it.id == mailbox);
         };
         let holds = |inbox: &Entity<Inbox>| {
             let inbox = inbox.get();

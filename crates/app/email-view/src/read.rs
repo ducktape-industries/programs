@@ -1,5 +1,6 @@
-//! What the view asks the network: the addresses the reader may see and may add one at, those that
-//! appeared under an ending, a page of a list's threads, and how many of them are new.
+//! What the view asks the network: the addresses the reader reads and, for an owner of the network,
+//! every one, the domains they may add one at, the addresses that appeared under an ending, a page of
+//! a list's threads, and how many of them are new.
 use std::collections::BTreeMap;
 
 use email_contract::{ASKED, Mailbox, MailboxId, Name, PageRequest, Thread, ask};
@@ -10,28 +11,20 @@ use crate::route::Listed;
 
 const PAGE: u64 = 30;
 
-/// The addresses the reader sees: those they read, and for an owner of the network every one.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Addresses {
-    pub(crate) owns: bool,
-    pub(crate) mailboxes: Vec<Mailbox>,
+pub(crate) async fn addresses(host: Host, me: u64) -> Result<Vec<Mailbox>, Error> {
+    email_sealed::mailboxes(&host, Some(me)).await
 }
 
-pub(crate) async fn addresses(host: Host, me: u64) -> Result<Addresses, Error> {
-    let owners = host.query(ownership_contract::ask::Owners).await?;
-    let owns = match owners {
-        Some(group) => {
-            let account = me;
-            let asked = ownership_contract::ask::InGroup { group, account };
-            host.query(asked).await?
-        }
-        None => false,
+/// Every address of the network, for one who owns it: nobody else is shown them.
+pub(crate) async fn every_address(host: Host, me: u64) -> Result<Option<Vec<Mailbox>>, Error> {
+    let Some(group) = host.query(ownership_contract::ask::Owners).await? else {
+        return Ok(None);
     };
-    let reader = (!owns).then_some(me);
-    Ok(Addresses {
-        owns,
-        mailboxes: email_sealed::mailboxes(&host, reader).await?,
-    })
+    let asked = ownership_contract::ask::InGroup { group, account: me };
+    match host.query(asked).await? {
+        true => email_sealed::mailboxes(&host, None).await.map(Some),
+        false => Ok(None),
+    }
 }
 
 pub(crate) async fn domains(host: Host) -> Result<Vec<String>, Error> {

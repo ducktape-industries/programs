@@ -131,6 +131,14 @@ impl Route {
         }
     }
 
+    /// Whether it tells of the network's addresses to who owns it.
+    pub(crate) fn manages(&self) -> bool {
+        matches!(
+            self,
+            Route::Manage | Route::ManageOne(_) | Route::AddAddress
+        )
+    }
+
     /// Whether a letter is written there.
     pub(crate) fn writes(&self) -> bool {
         matches!(self, Route::Thread(..) | Route::Write(..))

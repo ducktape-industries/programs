@@ -68,7 +68,6 @@ pub(super) fn pane(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         None => tabs(view, look, cx),
     });
     let threads = match (&view.inbox, only_of(view)) {
-        (Some(_), _) if view.list_is_coming() => vec![to_come("email-threads-reading", look)],
         (Some(inbox), _) => threads(view, inbox, look, cx),
         (None, Some(of)) => vec![not_yours(of, look, cx)],
         (None, None) => Vec::new(),
@@ -292,6 +291,9 @@ struct Lock {
 
 fn lock(view: &Email, at: &Mailbox) -> Option<Lock> {
     let keeper = view.keepers.get(&at.home())?.get();
+    if at.taking == Taking::Mail && keeper.opens() {
+        return None;
+    }
     let says = |about: &'static str, said: &str| {
         Some(Lock {
             about,
@@ -309,8 +311,7 @@ fn lock(view: &Email, at: &Mailbox) -> Option<Lock> {
         Entering::Refused(why) => return says(say!(this_device_cant_open_this), why),
         Entering::Unread | Entering::Within | Entering::Waiting => {}
     }
-    let stands = keeper.stands.as_ref()?;
-    if view.key_is_coming(at.id) {
+    if keeper.stands.is_none() || view.key_is_coming(at.id) {
         return None;
     }
     let under_way = |lock: Lock| Lock {
@@ -318,22 +319,21 @@ fn lock(view: &Email, at: &Mailbox) -> Option<Lock> {
         ..lock
     };
     let waits = view.entering == Entering::Waiting;
-    match (at.taking, stands.opens) {
-        (Taking::Mail, true) => None,
+    match at.taking {
         _ if waits => says(
             say!(this_device_cant_open_this),
             say!(open_email_where_you_read),
         ),
-        (Taking::Mail, false) => says(
+        Taking::Mail => says(
             say!(this_device_cant_open_this),
             say!(open_email_where_it_is_read),
         ),
-        (Taking::NotYet, _) => says(
+        Taking::NotYet => says(
             say!(making_this_addresss_lock),
             say!(mail_comes_in_once_that),
         )
         .map(under_way),
-        (Taking::NewKeyOwed, _) => says(
+        Taking::NewKeyOwed => says(
             say!(new_mail_is_waiting_outside),
             say!(someone_left_this_address_so),
         )
@@ -345,7 +345,8 @@ fn lock(view: &Email, at: &Mailbox) -> Option<Lock> {
 fn lock_refused(view: &Email, at: &Mailbox, look: &Look) -> Option<Stateful<Div>> {
     let keeper = view.keepers.get(&at.home())?;
     let held = keeper.get();
-    let (what, refusal) = match (&held.refused, &held.unread) {
+    let unread = held.unread.as_ref().filter(|_| !held.opens());
+    let (what, refusal) = match (&held.refused, unread) {
         (Some(refusal), _) => (say!(this_addresss_lock_could_not), refusal),
         (None, Some(refusal)) => (say!(this_addresss_lock_did_not), refusal),
         (None, None) => return None,
@@ -455,12 +456,19 @@ fn draft_of(view: &Email, thread: &Thread) -> Option<String> {
     (!draft.is_untouched()).then(|| draft.text.first_words())
 }
 
-fn said(view: &Email, inbox: &Inbox, thread: &Thread) -> Said {
+/// Whose mail a thread is, where the list holds that of several.
+fn at_which(view: &Email, thread: &Thread) -> Option<String> {
     let of_one = only_of(view).filter(|of| !is_an_ending(&of.address));
-    let address = of_one.is_none().then(|| view.short(&thread.address.0));
+    of_one.is_none().then(|| view.short(&thread.address.0))
+}
+
+/// None while the key that opens the thread is still read.
+fn said(view: &Email, inbox: &Inbox, thread: &Thread) -> Option<Said> {
+    let address = at_which(view, thread);
     let draft = draft_of(view, thread);
     let Some(envelope) = inbox.envelope(thread) else {
-        return Said {
+        let is_closed = !view.key_is_coming(thread.home());
+        return is_closed.then(|| Said {
             who: say!(sealed_mail).to_owned(),
             address,
             subject: say!(this_device_cant_open_this).to_owned(),
@@ -468,7 +476,7 @@ fn said(view: &Email, inbox: &Inbox, thread: &Thread) -> Said {
             draft,
             code: None,
             has_files: false,
-        };
+        });
     };
     let subject = match envelope.subject.is_empty() {
         true => say!(no_subject).to_owned(),
@@ -485,7 +493,7 @@ fn said(view: &Email, inbox: &Inbox, thread: &Thread) -> Said {
             (envelope.to.first(), first_words, None)
         }
     };
-    Said {
+    Some(Said {
         who: who.map(super::thread::called).unwrap_or_default(),
         address,
         subject,
@@ -493,48 +501,56 @@ fn said(view: &Email, inbox: &Inbox, thread: &Thread) -> Said {
         code: code.filter(|_| draft.is_none()),
         draft,
         has_files: envelope.files > 0,
+    })
+}
+
+fn caption(look: &Look) -> Div {
+    div()
+        .text_type(look.ladder.caption)
+        .text_color(look.theme.muted)
+        .whitespace_nowrap()
+}
+
+fn unread_dot(thread: &Thread, look: &Look) -> Div {
+    let theme = &look.theme;
+    match thread.unread() {
+        true => design::dot(design::Tone::Good, theme).bg(theme.foreground),
+        false => design::dot(design::Tone::Quiet, theme).opacity(0.),
     }
 }
 
-fn thread_row(said: &Said, thread: &Thread, look: &Look) -> Div {
-    let Look { ladder, theme, .. } = look;
-    let is_unread = thread.unread();
-    let dot = match is_unread {
-        true => design::dot(design::Tone::Good, theme).bg(theme.foreground),
-        false => design::dot(design::Tone::Quiet, theme).opacity(0.),
-    };
-    let caption = || {
-        div()
-            .text_type(ladder.caption)
-            .text_color(theme.muted)
-            .whitespace_nowrap()
-    };
-    let who = design::row_title(said.who.clone(), ladder, theme)
-        .flex_1()
-        .min_w_0()
-        .when(is_unread, |who| who.font_weight(design::weight::STRONG));
-    let address = (said.address.clone()).map(|address| {
-        caption()
+/// The first line of a thread's row: whom it is with, at which address, and when.
+fn first_line(who: Div, address: Option<String>, thread: &Thread, look: &Look) -> Div {
+    let address = address.map(|address| {
+        caption(look)
             .flex_shrink(1.)
             .min_w_0()
             .truncate()
             .child(address)
     });
-    let time = caption()
+    let time = caption(look)
         .flex_none()
         .child(design::clock(thread.newest.kept.time));
+    div()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .child(who.flex_1().min_w_0())
+        .children(address)
+        .child(time)
+}
+
+fn thread_row(said: &Said, thread: &Thread, look: &Look) -> Div {
+    let Look { ladder, theme, .. } = look;
+    let is_unread = thread.unread();
+    let who = design::row_title(said.who.clone(), ladder, theme)
+        .when(is_unread, |who| who.font_weight(design::weight::STRONG));
+    let first = first_line(who, said.address.clone(), thread, look);
     let files = said.has_files.then(|| {
         design::icon("paperclip", ladder.icon_row)
             .flex_none()
             .text_color(theme.muted)
     });
-    let first = div()
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .child(who)
-        .children(address)
-        .child(time);
     let subject = div()
         .min_w_0()
         .truncate()
@@ -544,7 +560,7 @@ fn thread_row(said: &Said, thread: &Thread, look: &Look) -> Div {
         })
         .child(said.subject.clone());
     let draft = (said.draft.is_some()).then(|| {
-        caption()
+        caption(look)
             .flex_none()
             .text_color(theme.primary)
             .child(say!(draft))
@@ -555,10 +571,35 @@ fn thread_row(said: &Said, thread: &Thread, look: &Look) -> Div {
         .items_center()
         .gap(design::space::XS)
         .children(draft)
-        .child(caption().flex_1().min_w_0().truncate().child(words))
+        .child(caption(look).flex_1().min_w_0().truncate().child(words))
         .children(files);
     let last = said.code.is_none().then_some(last);
-    in_row(dot, [first, subject].into_iter().chain(last))
+    in_row(
+        unread_dot(thread, look),
+        [first, subject].into_iter().chain(last),
+    )
+}
+
+/// The lines of a row that is still read, the one at this place of its list.
+fn lines_to_come(at: usize, look: &Look) -> [Div; 3] {
+    let Look { ladder, theme, .. } = look;
+    let fill = match look.alone {
+        true => theme.surface_raised,
+        false => theme.sidebar_raised,
+    };
+    [
+        placeholder::line(ladder.body, placeholder::title_at(at), fill),
+        placeholder::line(ladder.secondary, placeholder::caption_at(at), fill),
+        placeholder::line(ladder.caption, placeholder::caption_at(at + 1), fill),
+    ]
+}
+
+/// A thread whose key is still read, as tall as [`thread_row`] draws it: what the network says of it
+/// stands already.
+fn row_to_come((thread, address): (&Thread, Option<String>), at: usize, look: &Look) -> Div {
+    let [who, subject, words] = lines_to_come(at, look);
+    let first = first_line(div().child(who), address, thread, look);
+    in_row(unread_dot(thread, look), [first, subject, words])
 }
 
 fn in_row(dot: Div, lines: impl IntoIterator<Item = Div>) -> Div {
@@ -576,20 +617,11 @@ fn in_row(dot: Div, lines: impl IntoIterator<Item = Div>) -> Div {
 /// The threads of an address that are still read, each as tall as [`thread_row`] draws it.
 pub(super) fn to_come(id: &'static str, look: &Look) -> AnyElement {
     let Look { ladder, theme, .. } = look;
-    let fill = match look.alone {
-        true => theme.surface_raised,
-        false => theme.sidebar_raised,
-    };
     let rows = (0..placeholder::PAGE).map(|at| {
-        let lines = [
-            placeholder::line(ladder.body, placeholder::title_at(at), fill),
-            placeholder::line(ladder.secondary, placeholder::caption_at(at), fill),
-            placeholder::line(ladder.caption, placeholder::caption_at(at + 1), fill),
-        ];
         let dot = design::dot(design::Tone::Quiet, theme).opacity(0.);
         design::row(SharedString::from(format!("to-come-{at}")), ladder, theme)
             .opacity(placeholder::faint(at, placeholder::PAGE))
-            .child(in_row(dot, lines))
+            .child(in_row(dot, lines_to_come(at, look)))
     });
     placeholder::region(id, say!(reading), div().children(rows))
         .w_full()
@@ -602,33 +634,46 @@ pub(super) fn to_come(id: &'static str, look: &Look) -> AnyElement {
 /// it and opens nothing.
 fn drawn(
     view: &Email,
-    (said, thread): (Said, &Thread),
+    (said, thread): (Option<Said>, &Thread),
     (made, at): (&design::Rows, usize),
     look: &Look,
     cx: Cx,
 ) -> Div {
     let Look { ladder, theme, .. } = look;
     let is_open = view.route.thread() == Some(thread.id);
-    let is_unread = thread.unread();
-    let heard = [
-        Some(said.who.clone()),
-        said.address.clone(),
-        Some(said.subject.clone()),
-        said.draft.is_some().then(|| say!(draft).to_owned()),
-        Some(said.first_words.clone()),
-        is_unread.then(|| say!(unread).to_owned()),
-        said.has_files.then(|| say!(has_files).to_owned()),
-    ];
+    let unread = thread.unread().then(|| say!(unread).to_owned());
+    let (heard, held) = match &said {
+        Some(said) => {
+            let heard = [
+                Some(said.who.clone()),
+                said.address.clone(),
+                Some(said.subject.clone()),
+                said.draft.is_some().then(|| say!(draft).to_owned()),
+                Some(said.first_words.clone()),
+                unread,
+                said.has_files.then(|| say!(has_files).to_owned()),
+            ];
+            let heard = design::heard(heard.into_iter().flatten());
+            (heard, thread_row(said, thread, look))
+        }
+        None => {
+            let address = at_which(view, thread);
+            let heard = [Some(say!(reading).to_owned()), address.clone(), unread];
+            let heard = design::heard(heard.into_iter().flatten());
+            (heard, row_to_come((thread, address), at, look))
+        }
+    };
     let row = design::row(row_id(thread.id), ladder, theme)
-        .aria_label(design::heard(heard.into_iter().flatten()))
+        .aria_label(heard)
+        .aria_busy(said.is_none())
         .when_some(
             view.link_to(Some(thread.mailbox), Some(thread.id)),
             |row, address| row.resource(address),
         )
         .when(made.is_lit(at), |row| row.bg(theme.hover))
-        .child(thread_row(&said, thread, look));
+        .child(held);
     let row = made.option(at, row, is_open);
-    let code = said.code.map(|code| {
+    let code = said.and_then(|said| said.code).map(|code| {
         let id = format!("email-code-{}", thread.id);
         let code = design::value_to_copy(id, say!(sign_in_code), code, ladder, theme).mono();
         let code = code.copies(&view.copied, |view: &mut Email| &mut view.copied, cx);
@@ -673,6 +718,10 @@ fn over_a_day(thread: &Thread, look: &Look) -> Stateful<Div> {
 
 /// What stands where the list holds nothing to show.
 fn none(view: &Email, held: &Inbox, look: &Look) -> AnyElement {
+    let mut unopened = (held.threads.rows().iter()).filter(|row| held.envelope(row).is_none());
+    if unopened.any(|thread| view.key_is_coming(thread.home())) {
+        return to_come("email-threads-reading", look);
+    }
     if held.is_looking() {
         let said = match held.threads.is_reading_more() {
             true => say!(looking_further_back),

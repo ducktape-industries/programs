@@ -112,9 +112,10 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         let screen = nobody.screen("email-nobody", "mail", say!(your_mail), ladder, theme, cx);
         return page_or_bare(view, screen.into_any_element(), look, cx);
     }
-    if let Some(refusal) = view.addresses.failed().or(view.named.failed()) {
+    if let Some(refusal) = view.unread_addresses() {
         let retry = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| {
             view.read_addresses(cx);
+            view.read_every_address(cx);
             view.read_named(cx);
         });
         let unread = refused(
@@ -126,7 +127,7 @@ fn body(view: &Email, look: &Look, cx: Cx) -> AnyElement {
         );
         return page_or_bare(view, unread.into_any_element(), look, cx);
     }
-    if view.addresses.ready().is_none() || view.is_finding() {
+    if view.is_reading_addresses() {
         let list = list::to_come("email-reading", look);
         let head = (!look.alone).then(|| list::head_to_come(look));
         let list = div()

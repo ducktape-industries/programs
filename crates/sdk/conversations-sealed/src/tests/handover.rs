@@ -79,14 +79,25 @@ struct Machine {
     connection_drops: Cell<bool>,
     offline: Cell<bool>,
     unheard: RefCell<Vec<Op>>,
-    reads_out: Option<ReadsOut>,
+    reads_out: Option<Out>,
+    sends_out: Option<Out>,
+    refuses_the_next: Cell<bool>,
 }
 
-// How many of what this device keeps are being read, now and at most.
+// How many are out at a time, now and at most.
 #[derive(Default)]
-struct ReadsOut {
+struct Out {
     now: Cell<usize>,
     most: Cell<usize>,
+}
+
+impl Out {
+    async fn one(&self) {
+        self.now.set(self.now.get() + 1);
+        self.most.set(self.most.get().max(self.now.get()));
+        the_other_windows_run().await;
+        self.now.set(self.now.get() - 1);
+    }
 }
 
 struct Hand<N: Named = Now> {
@@ -133,10 +144,7 @@ impl Store for Machine {
 
     async fn kept(&self, name: &str) -> Result<Option<Vec<u8>>, Error> {
         if let Some(out) = &self.reads_out {
-            out.now.set(out.now.get() + 1);
-            out.most.set(out.most.get().max(out.now.get()));
-            the_other_windows_run().await;
-            out.now.set(out.now.get() - 1);
+            out.one().await;
         }
         Ok(self.kept.borrow().get(name).cloned())
     }
@@ -320,6 +328,12 @@ impl<N: Named> Client for RoomsOf<N> {
 
     async fn submit(host: &Machine, op: Op) -> Sent {
         host.others_run().await;
+        if let Some(out) = &host.sends_out {
+            out.one().await;
+        }
+        if host.refuses_the_next.take() {
+            return Sent::Refused(fault("the program did not take it"));
+        }
         match host.send(conversations::PROGRAM, &op) {
             Ok(()) => Sent::Taken,
             Err(refusal) => Sent::Refused(refusal),
@@ -346,6 +360,8 @@ impl Hand {
                 offline: Cell::new(false),
                 unheard: RefCell::default(),
                 reads_out: None,
+                sends_out: None,
+                refuses_the_next: Cell::new(false),
             },
             account,
             room: DM.to_owned(),
@@ -882,7 +898,7 @@ fn a_room_whose_reader_the_device_did_not_take_is_read_and_lends_it_at_the_next_
 #[test]
 fn the_posts_a_device_opened_before_are_read_all_at_once() {
     let (_chain, _laptop, mut desk) = talking();
-    desk.machine.reads_out = Some(ReadsOut::default());
+    desk.machine.reads_out = Some(Out::default());
     assert_eq!(desk.opens_as_asked(), ["hello", "hi"]);
     let most = desk.machine.reads_out.map(|out| out.most.get());
     assert_eq!(most, Some(2), "each waits for none of the others");
@@ -1505,6 +1521,33 @@ fn an_epoch_entered_before_the_app_was_closed_is_archived_at_the_next_opening() 
     let kept = laptop.machine.kept.borrow();
     let waiting = kept.keys().any(|name| name.starts_with("mls/archive/"));
     assert!(!waiting, "what the chain has is not kept to send");
+}
+
+#[test]
+fn the_epochs_that_wait_are_archived_at_once_and_a_refused_one_holds_up_no_other() {
+    let (chain, mut laptop, _desk) = talking_to_new_keys();
+    laptop.sends.set(false);
+    assert!(laptop.commit().unwrap());
+    let desk = new_keys(&chain, BO, DESK);
+    assert!(desk.open_chat());
+    assert!(laptop.commit().unwrap());
+    let waiting = |laptop: &Hand| {
+        let kept = laptop.machine.kept.borrow();
+        let waiting = kept.keys().filter(|name| name.starts_with("mls/archive/"));
+        waiting.count()
+    };
+    let kept = waiting(&laptop);
+    assert!(kept > 1, "an epoch of each commit");
+
+    laptop.sends.set(true);
+    laptop.machine.sends_out = Some(Out::default());
+    laptop.machine.refuses_the_next.set(true);
+    laptop.archive();
+    let most = laptop.machine.sends_out.as_ref().map(|out| out.most.get());
+    assert_eq!(most, Some(kept), "none waits for another's block");
+    assert_eq!(waiting(&laptop), 1, "the refused one is sent again");
+    laptop.archive();
+    assert_eq!(waiting(&laptop), 0);
 }
 
 #[test]

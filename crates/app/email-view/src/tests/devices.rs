@@ -98,6 +98,71 @@ fn a_new_device_opens_the_mail_at_once_where_both_apps_ran_before_email_was_open
 }
 
 #[test]
+fn until_a_new_device_read_the_key_no_mail_is_called_closed_to_it() {
+    let (net, mut older, new) = read_on_another_device();
+    let member = net.a_member();
+    let mut newer = Unopened::on(&net, &new, &member);
+    newer.starts();
+    older.starts();
+    newer.runs();
+
+    net.sign_with(&new);
+    let mut phone = Desk::unopened(net, member);
+    phone.waits_for::<conversations::Conversations>();
+    phone.opens_email();
+    phone.goes("1");
+    assert_eq!(phone.cx.reading(), ["Reading. unread"]);
+    phone.sees(&design::clock(phone.mail(1).kept.time));
+    let tab = phone.cx.style("email-tab-all");
+    assert_eq!(tab.flex_shrink, Some(0.), "a long list squeezes none");
+    assert!(!phone.says_it_cant_open(), "{:?}", phone.cx.texts());
+    phone.goes("1/1");
+    assert!(phone.cx.is_reading("Reading"));
+    assert!(!phone.says_it_cant_open(), "{:?}", phone.cx.texts());
+    phone.answers::<conversations::Conversations>();
+    phone.sees("Hello,\nWhere do I find my invoice?");
+    phone.goes("1");
+    phone.sees("Invoice for December");
+}
+
+#[test]
+fn an_address_whose_key_is_still_read_hides_no_mail_of_another() {
+    let mut desk = Desk::with_an_address();
+    desk.comes(1, MAIL);
+    let net = desk.net.clone();
+    let (old, new) = (net.key_of(net.me()), net.another_key(net.me()));
+    net.sign_with(&new);
+    let mut phone = Desk::on(net.clone(), net.a_member());
+    net.sign_with(&old);
+    desk.cx.run_until_parked();
+    net.sign_with(&new);
+    phone.cx.run_until_parked();
+    phone.goes("");
+    phone.sees("Invoice for December");
+    phone.waits_for::<conversations::Conversations>();
+
+    net.sign_with(&old);
+    desk.opens("billing@example.org");
+    let refund = MAIL.replace("Invoice", "Refund");
+    desk.comes_to("billing@example.org", 2, &refund);
+
+    net.sign_with(&new);
+    phone.opens_email();
+    phone.goes("");
+    phone.sees("Invoice for December");
+    assert_eq!(phone.cx.reading(), ["Reading. billing. unread"]);
+    assert!(!phone.says_it_cant_open(), "{:?}", phone.cx.texts());
+
+    phone.clicks("email-search-open");
+    phone.cx.simulate_input("email-search", "refund");
+    phone.cx.run_until_parked();
+    assert!(!phone.cx.has_text("No mail matches"));
+    assert!(phone.cx.is_reading("Reading"), "{:?}", phone.cx.texts());
+    phone.answers::<conversations::Conversations>();
+    phone.sees("Refund for December");
+}
+
+#[test]
 fn an_app_with_email_closed_sends_nothing_where_no_other_device_waits() {
     let net = network();
     let key = net.key_of(net.me());

@@ -338,7 +338,8 @@ A direct room between two people, or a members-only channel of people, can be se
   every window shares, and passes again, so windows that see one change at once send each op once
   (`Local::may_write` stands before every op by which a device keeps its account). The archives a
   device kept are sent in a pass and beside each seal a view reads, so they have a turn of their own,
-  `mls/archives/sending`, and the list of them is read inside it. A room's group has a turn of its own
+  `mls/archives/sending`; the list of them is read inside it, and all of it goes out at once, since a
+  device that waits for them waits for the last. A room's group has a turn of its own
   too, `mls/group/<room>`: a window that seals a room, commits in it or starts it again holds it from
   the read of the group until what it sent is read on, since the member keeps one commit on its way a
   room, and a second one would leave the first to land as one this device can't follow. Turns are taken
