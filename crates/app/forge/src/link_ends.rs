@@ -4,35 +4,29 @@
 use ::program::{Error, QueryCtx};
 use store::ends::WaitEnd;
 
-use crate::announced::REF;
 use crate::objects::ObjectStore;
 use crate::ops::refusal_of;
 use crate::state::{CHANGES, REPOS, STATUSES, load_bounds, parse_oid, repo_hash};
-use crate::{Change, ChangeState, CheckState, CommitStatus};
+use crate::{Change, ChangeState, CheckState, CommitStatus, Named};
 
 pub(crate) fn end(ctx: &QueryCtx, path: &[String]) -> Result<Option<WaitEnd>, Error> {
-    if let Some((repo, n)) = crate::change_link(path) {
-        let announced = path == crate::change_path(&repo, n);
-        let change = CHANGES.get(ctx, &(repo.clone(), n))?;
-        let change = change.filter(|_| announced);
-        return Ok(change.map(|change| of_change(&repo, &change)));
-    }
-    if let Some(check) = crate::check_link(path) {
-        return of_checks(ctx, &check.repo, &check.commit, Some(&check.context));
-    }
-    if let Some((repo, commit)) = crate::commit_link(path) {
-        return of_checks(ctx, &repo, &commit, None);
-    }
-    let Some((repo, below)) = crate::repo_in(path) else {
+    let Some((repo, named)) = Named::read(path) else {
         return Ok(None);
     };
-    let moves = match below {
-        [] => true,
-        [kind] => kind == REF,
-        [kind, first, ..] => kind == REF && first == "refs",
-    };
-    let known = REPOS.has(ctx, &repo);
-    Ok((moves && known).then_some(WaitEnd::Comes))
+    match named {
+        Named::Change { n } => {
+            let announced = path == crate::change_path(&repo, n);
+            let change = CHANGES.get(ctx, &(repo.clone(), n))?;
+            let change = change.filter(|_| announced);
+            Ok(change.map(|change| of_change(&repo, &change)))
+        }
+        Named::Check { commit, context } => of_checks(ctx, &repo, &commit, Some(&context)),
+        Named::Commit { commit } => of_checks(ctx, &repo, &commit, None),
+        Named::Repository | Named::Ref { .. } | Named::Refs { .. } => {
+            Ok(REPOS.has(ctx, &repo).then_some(WaitEnd::Comes))
+        }
+        Named::Message { .. } | Named::Code { .. } | Named::Path { .. } => Ok(None),
+    }
 }
 
 fn of_change(repo: &str, change: &Change) -> WaitEnd {

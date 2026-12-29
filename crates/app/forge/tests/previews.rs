@@ -49,6 +49,47 @@ fn link_previews_label_change_check_and_missing_targets() {
 }
 
 #[test]
+fn a_repository_and_what_moves_in_it_each_say_what_they_are_before_the_first_dot() {
+    let rig = Rig::start(bounds(), HashKind::Sha1);
+    let below_commit = "/commit/26607f522099476177a45a8058a93108fba5a84d";
+    let label = |below: &str| {
+        let path: Vec<String> = below.split('/').map(str::to_owned).collect();
+        let reader = program::Env {
+            height: rig.height,
+            ..MockHost::env(forge::PROGRAM)
+        };
+        let paths = std::slice::from_ref(&path);
+        let mut said =
+            conformance::labels::read::<forge::Forge>(&rig.sandbox.forge, reader, paths, 1);
+        said.remove(0).1
+    };
+    let labels = [
+        ("", REPO.to_owned()),
+        (
+            "/ref/refs/tags/not-made-yet",
+            format!("tag not-made-yet in {REPO}"),
+        ),
+        ("/ref/refs/heads/main", format!("branch main in {REPO}")),
+        (
+            "/ref/refs/heads/t-7/links",
+            format!("branch t-7/links in {REPO}"),
+        ),
+        (
+            "/ref/refs/notes/build",
+            format!("refs/notes/build in {REPO}"),
+        ),
+        ("/ref", format!("branches and tags in {REPO}")),
+        ("/ref/refs/heads", format!("branches in {REPO}")),
+        ("/ref/refs/tags", format!("tags in {REPO}")),
+        (below_commit, format!("{REPO} 26607f5")),
+    ];
+    for (below, said) in labels {
+        assert_eq!(label(&format!("{REPO}{below}")), Some(said), "{below}");
+        assert_eq!(label(&format!("nowhere{below}")), None, "{below}");
+    }
+}
+
+#[test]
 fn a_link_into_a_change_leads_to_its_line_and_one_to_anything_else_to_its_repositorys() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let story = Story::pushed(&mut rig);

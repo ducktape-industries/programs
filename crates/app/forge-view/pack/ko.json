@@ -551,6 +551,10 @@
     "Default",
     "기본"
   ],
+  "default_branch_has_the_files": [
+    "The default branch has this repository’s files.",
+    "이 저장소의 파일은 기본 브랜치에 있습니다."
+  ],
   "default_head": [
     "Default head",
     "기본 헤드"
@@ -1495,6 +1499,10 @@
     "Recent files",
     "최근 파일"
   ],
+  "ref_name_doesnt_exist": [
+    "{name} doesn’t exist.",
+    "{name, particle, 이/가} 없습니다."
+  ],
   "refs": [
     "Refs",
     "참조"
@@ -1738,6 +1746,10 @@
   "tag": [
     "Tag",
     "태그"
+  ],
+  "tag_name_doesnt_exist_it": [
+    "Tag {name} doesn’t exist; it may have been deleted or not made yet.",
+    "{name} 태그가 없습니다. 지워졌거나 아직 만들어지지 않았을 수 있습니다."
   ],
   "tag_names_commit_that_stays": [
     "A tag names a commit that stays put, like a release.",

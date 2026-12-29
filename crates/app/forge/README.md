@@ -198,6 +198,8 @@ Every link below opens in the app. Put one in a message instead of a number or a
 - `duck://example-0a1b2c3d/@ducktape-industries/forge/bakery-site/commit/26607f522099476177a45a8058a93108fba5a84d/check/tests.toml%23unit`: opens that same commit. It is for a task to await, which wakes once that check of the commit ended.
 - `duck://example-0a1b2c3d/@ducktape-industries/forge/bakery-site/blob/main/pages/hours.html`: a file on a branch, a tag or a commit; `tree` in place of `blob` opens a folder. A branch that is gone, as one is once it merged, says so and offers the same path on the default branch.
 - `duck://example-0a1b2c3d/@ducktape-industries/forge/bakery-site/blob/26607f522099476177a45a8058a93108fba5a84d/pages/hours.html/L12-L20`: lines of a file, marked. Name the full commit, not a branch: a message then shows the lines themselves, and they stay the ones you meant.
+- `duck://example-0a1b2c3d/@ducktape-industries/forge/bakery-site/ref/refs/tags/v2`: a tag, by its full name, and `…/ref/refs/heads/main` a branch: its files. A task that awaits this link wakes the next time that tag or branch moves, one that is not made yet too. While it is not there, the page says so and offers the default branch.
+- `duck://example-0a1b2c3d/@ducktape-industries/forge/bakery-site/ref/refs/tags`: every tag of a repository, `…/ref/refs/heads` every branch. A task that awaits this link wakes at the next one that moves.
 
 A link it can't read opens the list of repositories, which says that the link opens nothing.
 
@@ -1099,7 +1101,10 @@ applied, and for every check announced. `LinkEnds { paths, page }` answers, from
 still ends a wait at each of those addresses, the link_ends contract (`store::ends`): `Comes` for a change
 that is open, for a check until it has ended, for a commit until every check told of there has, and
 always for a ref or a repository, whose next move settles; `Came`, with what it was, once that is
-over; and null at a path forge announces nothing at, such as `<repo>/<n>`:
+over; and null at a path forge announces nothing at, such as `<repo>/<n>`. What a path names is read
+in one place, `Named` (`contract/src/links.rs`): each address here is written from one of its kinds, and
+what ends a wait there, what it is called ("Link previews") and what `forge-view` opens at it each match
+every kind, so a new one doesn't compile until all three say what it is:
 
 | kind | `Watched` | settles | asks |
 |---|---|---|---|
@@ -1404,12 +1409,16 @@ deduplicated; an omitted limit returns one reference, and `next` resumes the sam
 A missing or unsupported target returns no label. Labels are plain text for the current
 reader, not content to copy into a post. Queries are available to anyone.
 Forge accepts `[repo, number]` and `[repo, "change", number]` change paths and labels the title and current state,
-`[repo, "change", number, seq]` for the message `seq` of the change's conversation (`change_message_link`), labelled by
+`[repo, "change", number, seq]` for the message `seq` of the change's conversation, labelled by
 its author and words, a program's own notice by its words alone, under the change's name
 (`messaging_trait::linked_message_label`),
-and the path a check's end is announced at, `[repo, "commit", commit, "check", context…]` (`check_path`, `check_link`),
+and the path a check's end is announced at, `[repo, "commit", commit, "check", context…]` (`check_path`),
 labelled by its repository, short commit and context whether or not the check reported yet, so a wait on it reads.
 A code link (`[repo, "blob", commit, path…, "L<a>-L<b>"]`) is labelled by its file's name and its lines.
+A repository is labelled by its name, a commit by its repository and short id, and a ref by what it is and where,
+held or not, since a wait may name one still to come: `tag v2 in bakery-site`, `branch main in bakery-site`,
+`tags in bakery-site` for all of them. A reader with little room shows what stands before the first ` · ` alone,
+so that part says which thing it is.
 
 `LinkStandings { paths, page }` answers how the changes those same paths name stand, the
 link_standings contract (`store::standings`): merged or closed, or open and waiting on whoever
@@ -1421,7 +1430,7 @@ to it from a link.
 `LinkPreview { path, lines }` returns `LinkPreview(Option<program::preview::Preview>)`: what a
 reader shows of one link to this program when it previews it. A code link
 (`[repo, "blob", commit, path…, "L<a>-L<b>"]`) gives its lines from `a`, at most `lines` of
-them and none past `b`; a change or check path its label as `LinkPreviews` gives it; null
+them and none past `b`; any other path its label as `LinkPreviews` gives it; null
 where forge holds nothing the link names.
 
 ## Lines of a list

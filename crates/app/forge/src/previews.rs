@@ -1,9 +1,10 @@
-//! Forge owns the labels for links to its changes, the messages of their conversations, its commits and the
-//! checks on them.
+//! Forge owns the labels for links to its repositories, their refs, changes, the messages of their
+//! conversations, commits and the checks on them. A label's first part, before a ` · `, says which it is.
 use ::program::preview::{Preview, PreviewBody};
 use ::program::{Error, QueryCtx};
 
 use crate::objects::ObjectStore;
+use crate::{Named, RefKind};
 
 fn short(commit: &str) -> &str {
     commit.get(..7).unwrap_or(commit)
@@ -27,26 +28,7 @@ fn message_label(ctx: &QueryCtx, repo: String, n: u64, seq: u64) -> Result<Optio
     messaging_trait::linked_message_label(ctx, &called.title, talk, seq)
 }
 
-pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
-    if let Some(link) = crate::code_link(path) {
-        let known = crate::state::REPOS.has(ctx, &link.repo);
-        return Ok(known.then(|| lines_shown(&link)));
-    }
-    if let Some(check) = crate::check_link(path) {
-        let known = crate::state::REPOS.has(ctx, &check.repo);
-        let (repo, commit) = (&check.repo, short(&check.commit));
-        return Ok(known.then(|| format!("{repo} {commit} · {}", check.context)));
-    }
-    if let Some((repo, commit)) = crate::commit_link(path) {
-        let known = crate::state::REPOS.has(ctx, &repo);
-        return Ok(known.then(|| format!("{repo} {}", short(&commit))));
-    }
-    if let Some((repo, n, seq)) = crate::change_message_link(path) {
-        return message_label(ctx, repo, n, seq);
-    }
-    let Some((repo, n)) = crate::change_link(path) else {
-        return Ok(None);
-    };
+fn change_label(ctx: &QueryCtx, repo: String, n: u64) -> Result<Option<String>, Error> {
     let Some(change) = crate::state::CHANGES.get(ctx, &(repo.clone(), n))? else {
         return Ok(None);
     };
@@ -58,6 +40,56 @@ pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, E
     Ok(Some(format!("{repo} #{n} · {} · {state}", change.title)))
 }
 
+fn ref_called(name: &str) -> String {
+    match RefKind::of(name) {
+        Some((RefKind::Branch, branch)) => format!("branch {branch}"),
+        Some((RefKind::Tag, tag)) => format!("tag {tag}"),
+        None => name.to_owned(),
+    }
+}
+
+fn refs_called(of: Option<RefKind>) -> &'static str {
+    match of {
+        None => "branches and tags",
+        Some(RefKind::Branch) => "branches",
+        Some(RefKind::Tag) => "tags",
+    }
+}
+
+pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
+    let Some((repo, named)) = Named::read(path) else {
+        return Ok(None);
+    };
+    let called = match named {
+        Named::Change { n } => return change_label(ctx, repo, n),
+        Named::Message { n, seq } => return message_label(ctx, repo, n, seq),
+        Named::Repository => Some(repo.clone()),
+        Named::Commit { commit } => Some(format!("{repo} {}", short(&commit))),
+        Named::Check { commit, context } => Some(format!("{repo} {} · {context}", short(&commit))),
+        Named::Ref { name } => Some(format!("{} in {repo}", ref_called(&name))),
+        Named::Refs { of } => Some(format!("{} in {repo}", refs_called(of))),
+        Named::Code { .. } => crate::code_link(path).map(|link| lines_shown(&link)),
+        Named::Path { .. } => None,
+    };
+    Ok(called.filter(|_| crate::state::REPOS.has(ctx, &repo)))
+}
+
+fn caption(named: &Named) -> &'static str {
+    match named {
+        Named::Repository => "Forge repository",
+        Named::Change { .. } | Named::Message { .. } => "Forge change",
+        Named::Commit { .. } => "Forge commit",
+        Named::Check { .. } => "Forge check",
+        Named::Ref { name } => match RefKind::of(name) {
+            Some((RefKind::Branch, _)) => "Forge branch",
+            Some((RefKind::Tag, _)) => "Forge tag",
+            None => "Forge ref",
+        },
+        Named::Refs { .. } => "Forge refs",
+        Named::Code { .. } | Named::Path { .. } => "Forge file",
+    }
+}
+
 pub(crate) fn preview(
     ctx: &QueryCtx,
     bounds: &crate::Bounds,
@@ -65,15 +97,10 @@ pub(crate) fn preview(
     lines: u64,
 ) -> Result<Option<Preview>, Error> {
     let Some(link) = crate::code_link(path) else {
-        let labelled = label(ctx, path)?;
-        let caption = match (crate::check_link(path), crate::commit_link(path)) {
-            (Some(_), _) => "Forge check",
-            (None, Some(_)) => "Forge commit",
-            (None, None) => "Forge change",
-        };
-        return Ok(labelled.map(|title| Preview {
+        let labelled = label(ctx, path)?.zip(Named::read(path));
+        return Ok(labelled.map(|(title, (_, named))| Preview {
             title,
-            caption: caption.into(),
+            caption: caption(&named).into(),
             body: PreviewBody::Nothing,
         }));
     };

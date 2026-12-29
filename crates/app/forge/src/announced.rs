@@ -7,18 +7,17 @@ use ::program::{Error, ExecCtx, Principal, QueryCtx};
 use subscriptions_trait::Announced;
 
 use crate::state::HEADED;
-use crate::{ChangeState, CheckState, Verdict, Watched};
-
-pub(crate) const REF: &str = "ref";
+use crate::{ChangeState, CheckState, Named, Verdict, Watched};
 
 struct Said {
-    tail: Vec<String>,
+    repo: String,
+    at: Named,
     kind: &'static str,
     by: Option<Principal>,
     text: String,
     settles: bool,
     asks: bool,
-    related: Vec<Vec<String>>,
+    related: Vec<Named>,
 }
 
 pub(crate) fn announce(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
@@ -56,11 +55,12 @@ fn by_itself(ctx: &ExecCtx, said: Option<Said>) {
 
 fn send(ctx: &ExecCtx, said: Said, closed: bool, event: Vec<u8>) {
     let program = ctx.env().program.clone();
-    let path = |tail: &[String]| {
+    let path = |at: &Named| {
+        let tail = at.path(&said.repo);
         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
         ducklink::path(&program, &tail)
     };
-    let Some(address) = path(&said.tail) else {
+    let Some(address) = path(&said.at) else {
         return;
     };
     let announced = Announced {
@@ -71,7 +71,7 @@ fn send(ctx: &ExecCtx, said: Said, closed: bool, event: Vec<u8>) {
         settles: said.settles,
         asks: said.asks,
         closed,
-        related: said.related.iter().filter_map(|tail| path(tail)).collect(),
+        related: said.related.iter().filter_map(path).collect(),
         event,
     };
     subscriptions_trait::announce(ctx, announced, None);
@@ -116,27 +116,6 @@ fn keep_heads(ctx: &ExecCtx, event: &Watched) {
     }
 }
 
-fn repo_tail(repo: &str) -> Vec<String> {
-    crate::repo_segments(repo)
-        .into_iter()
-        .map(str::to_owned)
-        .collect()
-}
-
-fn below(repo: &str, words: &[&str]) -> Vec<String> {
-    let mut tail = repo_tail(repo);
-    tail.extend(words.iter().map(|word| (*word).to_owned()));
-    tail
-}
-
-fn split(name: &str) -> impl Iterator<Item = &str> {
-    name.split('/').filter(|segment| !segment.is_empty())
-}
-
-fn change(repo: &str, n: u64) -> Vec<String> {
-    crate::change_path(repo, n)
-}
-
 pub(crate) fn changes_headed_by(
     ctx: &QueryCtx,
     repo: &str,
@@ -147,9 +126,9 @@ pub(crate) fn changes_headed_by(
     Ok(rows.into_iter().map(|(_, _, n)| n).collect())
 }
 
-fn headed_changes(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<Vec<Vec<String>>, Error> {
+fn headed_changes(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<Vec<Named>, Error> {
     let headed = changes_headed_by(ctx, repo, commit)?.into_iter();
-    Ok(headed.map(|n| change(repo, n)).collect())
+    Ok(headed.map(|n| Named::Change { n }).collect())
 }
 
 fn verdict_word(verdict: &Verdict) -> &'static str {
@@ -173,7 +152,8 @@ fn on_change(
     (settles, asks): (bool, bool),
 ) -> Option<Said> {
     Some(Said {
-        tail: change(repo, n),
+        repo: repo.to_owned(),
+        at: Named::Change { n },
         kind,
         by,
         text,
@@ -193,17 +173,16 @@ fn said(ctx: &QueryCtx, event: &Watched) -> Result<Option<Said>, Error> {
             ..
         } => {
             let reference = String::from_utf8_lossy(reference).into_owned();
-            let mut tail = below(repo, &[REF]);
-            tail.extend(split(&reference).map(str::to_owned));
             let moved = match new {
                 Some(new) => format!("moved to {new}"),
                 None => "was deleted".to_owned(),
             };
             Some(Said {
-                tail,
+                repo: repo.clone(),
                 kind: "moved",
                 by: by.clone(),
                 text: format!("{reference} in {repo} {moved}"),
+                at: Named::Ref { name: reference },
                 settles: true,
                 asks: false,
                 related: Vec::new(),
@@ -292,7 +271,8 @@ fn said(ctx: &QueryCtx, event: &Watched) -> Result<Option<Said>, Error> {
             by,
             ..
         } => Some(Said {
-            tail: repo_tail(repo),
+            repo: repo.clone(),
+            at: Named::Repository,
             kind: "dispatched",
             by: Some(by.clone()),
             text: format!("{event_type} dispatched in {repo} at {commit}"),
@@ -315,7 +295,11 @@ fn said(ctx: &QueryCtx, event: &Watched) -> Result<Option<Said>, Error> {
                 }
             };
             Some(Said {
-                tail: crate::check_path(repo, commit, &status.context),
+                repo: repo.clone(),
+                at: Named::Check {
+                    commit: commit.clone(),
+                    context: status.context.clone(),
+                },
                 kind: status.state.word(),
                 by: Some(status.reporter.clone()),
                 text: format!(

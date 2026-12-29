@@ -51,6 +51,8 @@ files-contract = { path = "../files/contract" }
 harness = { path = "../harness" }
 # the fake host answers the program lookups a link's label reads
 programs-contract = { path = "../../system/programs/contract" }
+# the interface that lookup finds, which the label is asked by
+program = { path = "../../sdk/program" }
 
 [package.metadata.ducktape]
 ships = true

@@ -509,15 +509,7 @@ fn every_link_form_forge_previews_opens_the_screen_it_names() {
         assert!(!cx.has_text("No change/1 on this ref."), "{change}");
     }
     let check = forge::check_path("project", COMMIT, "stable#testflight").join("/");
-    assert!(
-        forge::check_link(&tail(&check)).is_some(),
-        "{check} is a form forge previews"
-    );
     let commit = forge_contract::commit_path("project", COMMIT).join("/");
-    assert!(
-        forge_contract::commit_link(&tail(&commit)).is_some(),
-        "{commit} is a form forge previews"
-    );
     for link in [check, commit] {
         routes.send("project".into());
         cx.run_until_parked();
@@ -546,6 +538,166 @@ fn every_link_form_forge_previews_opens_the_screen_it_names() {
         let open = forge.nav().blob.as_ref().map(|(path, _)| path.clone());
         assert_eq!(open, Some(b"src/lib.rs".to_vec()));
         assert_eq!(forge.marked_lines(b"src/lib.rs"), Some((2, 3)));
+    });
+}
+
+const TAG_IS_GONE: &str = "Tag testflight doesn’t exist; it may have been deleted or not made yet.";
+
+fn a_ref(name: &str) -> String {
+    let name = name.to_owned();
+    forge::Named::Ref { name }.path("project").join("/")
+}
+
+fn holding(cx: &mut TestAppContext, more: &'static str, is_held: bool) {
+    cx.host().handle::<Ask>(move |query| {
+        let mut held = refs("default");
+        held.retain(|info| info.name != more.as_bytes());
+        held.extend(is_held.then(|| forge::RefInfo {
+            name: more.as_bytes().to_vec(),
+            target: TAGGED.into(),
+        }));
+        Ok(match &query {
+            Query::RefsUnder { .. } | Query::RefsNamed { .. } => of_refs(held, &query),
+            _ => answer(&query, "default"),
+        })
+    });
+    cx.host().stand::<forge::Forge>().moved();
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_link_to_a_branch_or_a_tag_opens_its_files() {
+    for (mut cx, view) in [desktop(), phone()] {
+        for (name, target) in [
+            ("refs/tags/j-177", TAGGED),
+            ("refs/heads/feature/src", FEATURE_SRC),
+        ] {
+            follow(&mut cx, &a_ref(name));
+            view.read(|forge| {
+                assert_eq!(forge.nav().rev.as_deref(), Some(name.as_bytes()));
+                assert_eq!(forge.nav().tab, RepoTab::Code);
+            });
+            let files = (target.to_owned(), Vec::new());
+            assert!(trees_at(&cx).contains(&files), "{:?}", trees_at(&cx));
+            assert!(cx.find("forge-gone").is_none(), "{:?}", cx.texts());
+        }
+    }
+}
+
+#[test]
+fn a_link_to_a_ref_that_is_not_there_says_so_and_offers_the_default_branch() {
+    for (mut cx, view) in [desktop(), phone()] {
+        for (name, why) in [
+            ("refs/tags/testflight", TAG_IS_GONE),
+            (
+                "refs/heads/j-9/gone",
+                "Branch j-9/gone doesn’t exist; it may have merged.",
+            ),
+            ("refs/notes/build", "refs/notes/build doesn’t exist."),
+        ] {
+            follow(&mut cx, &a_ref(name));
+            assert!(cx.has_text(why), "{:?}", cx.texts());
+            assert!(!cx.has_text("No commits yet"), "{:?}", cx.texts());
+            let showing = cx.host().requests::<view::methods::HostShowing>().pop();
+            assert_eq!(showing, Some(a_ref(name)));
+            press(&mut cx, "forge-gone-open");
+            assert!(!cx.has_text(why), "{:?}", cx.texts());
+            view.read(|forge| {
+                assert_eq!(forge.nav().rev, None);
+                assert_eq!(forge.nav().tab, RepoTab::Code);
+            });
+        }
+    }
+}
+
+#[test]
+fn a_tag_a_reader_waits_for_shows_its_files_once_it_is_pushed() {
+    let tag = "refs/tags/testflight";
+    for (mut cx, _view) in [desktop(), phone()] {
+        follow(&mut cx, &a_ref(tag));
+        assert!(cx.has_text(TAG_IS_GONE), "{:?}", cx.texts());
+        holding(&mut cx, tag, true);
+        assert!(!cx.has_text(TAG_IS_GONE), "{:?}", cx.texts());
+        assert!(trees_at(&cx).contains(&(TAGGED.into(), Vec::new())));
+    }
+}
+
+#[test]
+fn a_branch_deleted_while_it_is_browsed_says_so_and_not_that_nothing_was_pushed() {
+    for (mut cx, _view) in [desktop(), phone()] {
+        holding(&mut cx, "refs/heads/j-9", true);
+        follow(&mut cx, "project/tree/j-9");
+        assert!(cx.find("forge-gone").is_none(), "{:?}", cx.texts());
+        holding(&mut cx, "refs/heads/j-9", false);
+        let why = "Branch j-9 doesn’t exist; it may have merged.";
+        assert!(cx.has_text(why), "{:?}", cx.texts());
+        assert!(!cx.has_text("No commits yet"), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn every_address_a_ref_that_is_no_branch_and_no_tag_gives_opens_it_again() {
+    let notes = "refs/notes/build";
+    let root = a_ref(notes);
+    let showing = |cx: &TestAppContext| {
+        let shown = cx.host().requests::<view::methods::HostShowing>().pop();
+        shown.expect("a route on screen")
+    };
+    for (mut cx, view) in [desktop(), phone()] {
+        holding(&mut cx, notes, true);
+        follow(&mut cx, &root);
+        assert_eq!(showing(&cx), root);
+        assert!(cx.find("forge-gone").is_none(), "{:?}", cx.texts());
+        cx.update(&view, |forge, _, cx| {
+            forge.open_path(b"empty.txt".to_vec(), None, cx)
+        });
+        cx.run_until_parked();
+        let file = format!("project/blob/{TAGGED}/empty.txt");
+        assert_eq!(showing(&cx), file);
+        view.read(|forge| {
+            assert_eq!(forge.blob_route("src/lib.rs")[..2], ["blob", TAGGED]);
+        });
+        for (address, rev) in [(&file, TAGGED), (&root, notes)] {
+            follow(&mut cx, "project");
+            follow(&mut cx, address);
+            view.read(|forge| assert_eq!(forge.nav().rev.as_deref(), Some(rev.as_bytes())));
+            assert!(cx.find("forge-gone").is_none(), "{:?}", cx.texts());
+        }
+    }
+    let (mut cx, view) = desktop();
+    holding(&mut cx, notes, true);
+    route(&mut cx, &view, "project/ref");
+    let row = format!("forge-ref-row-{notes}-open");
+    assert_eq!(carries(&cx, &row), Some(root));
+}
+
+#[test]
+fn a_link_to_every_branch_or_every_tag_opens_their_list() {
+    for (mut cx, view) in [desktop(), phone()] {
+        for (link, are_tags) in [
+            ("project/ref/refs/tags", true),
+            ("project/ref/refs/heads", false),
+            ("project/ref", false),
+        ] {
+            follow(&mut cx, link);
+            view.read(|forge| {
+                assert_eq!(forge.nav().tab, RepoTab::Refs, "{link}");
+                assert_eq!(forge.refs_tags, are_tags, "{link}");
+            });
+            assert!(cx.find("forge-refs").is_some(), "{:?}", cx.texts());
+        }
+    }
+}
+
+#[test]
+fn a_file_in_a_folder_called_as_a_kind_of_link_is_named_with_its_branch() {
+    let (mut cx, view) = desktop();
+    route(&mut cx, &view, "project/empty.txt");
+    view.read(|forge| {
+        for word in forge::Named::WORDS {
+            let named = forge.blob_route(&format!("{word}/refs/7"));
+            assert_eq!(named, ["blob", "main", word, "refs", "7"]);
+        }
     });
 }
 

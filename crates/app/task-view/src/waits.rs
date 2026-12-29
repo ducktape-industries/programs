@@ -8,7 +8,7 @@ use working_view::asks::{Ask, Asked, AskedHand, Pressed, icon_of};
 use crate::answering::{Answering, QuestionId};
 use crate::list::{List, Picked, Says};
 use crate::read::{Pictured, Question, read_pictures, read_yours};
-use crate::words::{change_named, is_within_the_task, on_one_line};
+use crate::words::{change_named, is_in_a_change, is_within_the_task, on_one_line};
 use crate::{Row, Tasks, Wait, Word};
 use ::task_contract::Recommended;
 
@@ -32,13 +32,16 @@ impl Place {
     }
 
     pub(crate) fn of(link: &str, labels: &Labels) -> Self {
-        let program = ducklink::Link::parse(link).ok().map(|link| link.program);
-        let kind = program.as_deref().and_then(|id| id.rsplit('/').next());
-        let icon = icon_of(program.as_deref().unwrap_or_default());
+        let led = ducklink::Link::parse(link).ok();
+        let program = led.as_ref().map(|led| led.program.as_str());
+        let kind = program.and_then(|id| id.rsplit('/').next());
+        let icon = icon_of(program.unwrap_or_default());
         let (unnamed, is_a_room) = match kind {
             Some("chat" | "conversations") => (say!(conversation).to_owned(), true),
             Some("pages") => (say!(page).to_owned(), false),
-            Some("forge") => (say!(a_code_change).to_owned(), false),
+            Some("forge") if led.as_ref().is_some_and(is_in_a_change) => {
+                (say!(a_code_change).to_owned(), false)
+            }
             Some("task") => (say!(another_task).to_owned(), false),
             Some(_) => (labels.place(link), false),
             None => (say!(something_it_links).to_owned(), false),

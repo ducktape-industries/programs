@@ -321,12 +321,13 @@ view's notifier an older sidebar's `notify.items_of`, by the same function with 
 posts no notice: forge reports each review it asks to the notifications role and words it
 (`crates/app/forge/src/told.rs`), and sidebar's notifier raises it.
 
-`HostRoute` hands the view a link's tail, `duck://<chain>/forge/<route>`:
-`<repo>`, `<repo>/<n>` or `<repo>/change/<n>` (change n, read by `forge_contract::change_link`,
-the same reading forge's link previews make), `<repo>/change/<n>/<seq>` (a message of its
-conversation, read by `forge_contract::change_message_link`, which opens the change at it), `<repo>/commit/<commit>`
-(read by `forge_contract::commit_link`) and `<repo>/commit/<commit>/check/<context>` (the commit a check ran
-on, read by `forge_contract::check_link`), `change:<repo>:<n>[/<seq>]`, or `<repo>:<n>[/<seq>]` from an older app (a change's
+`HostRoute` hands the view a link's tail, `duck://<chain>/forge/<route>`, and `forge_contract::Named` reads
+it, the one reading forge's announcing and its link previews make too; `open_route` opens each kind it knows:
+`<repo>`, `<repo>/<n>` or `<repo>/change/<n>` (change n), `<repo>/change/<n>/<seq>` (a message of its
+conversation, which opens the change at it), `<repo>/commit/<commit>` and
+`<repo>/commit/<commit>/check/<context>` (the commit a check ran on), `<repo>/ref/<full ref name>` (the files of a
+branch, a tag or another ref), `<repo>/ref`, `<repo>/ref/refs/heads` and `<repo>/ref/refs/tags` (the Refs
+tab), `change:<repo>:<n>[/<seq>]`, or `<repo>:<n>[/<seq>]` from an older app (a change's
 conversation: forge's manifest takes `forge/change`, `View::TAKES`, so the app opens a change's
 conversations link, a notice's, here as `manifest::Taken`'s route, read by `Taken::of_taken`, and
 it opens that change), `<repo>/<path>` on the default branch, or
@@ -340,6 +341,13 @@ and with why and a way to ask again where they are refused.
 A ref that names nothing says the branch doesn't exist (it may have merged) and
 offers the same path on the default branch, split where the default branch's
 root holds the path's first name.
+
+A browsed ref the repository does not hold, whether a link named it or someone deleted it meanwhile, is said
+to be gone as a branch, a tag or a ref, and `Open on <default branch>` leaves it. Nothing keeps that:
+it is read off the refs (`Forge::lost_ref`), so a tag a reader waits for shows its files once it is
+pushed. The route on screen names it `<repo>/ref/<full ref name>` meanwhile, which says the same wherever it
+is opened. A file already open stays open beside the notice. The default branch is never one: without it the
+repository has no commits yet.
 
 A link to a message opens the change's conversation and goes to that message once, marked (`landing.rs`).
 Conversations says which line it was said under (`LinkedAt`), the lines are read back as far as that one,
@@ -363,10 +371,13 @@ and all that is shown of it are read (`Forge::settle_card`), so it opens once.
 
 `Browsed::route` names a path at a revision for everything that leads there: the route on screen,
 Copy link, and the address a tree row, a link in a document and a listed ref are carried by. It is
-`<repo>/<path>` on the default branch and `<repo>/blob/<ref>/<path>` on any other, or
+`<repo>/<path>` on the default branch, unless the path begins with one of the words other links do
+(`Named::WORDS`) or is a number, and `<repo>/blob/<ref>/<path>` there and on any other, or
 `<repo>/blob/<commit>/<path>` where the ref and the path would be read as another ref by the rule
 above: a longer name, or the branch of a tag's own name. Those are read once for a revision
-(`Forge::refs_past_browsed`, `Forge::head_query`), and not while no link of it names a ref.
+(`Forge::refs_past_browsed`, `Forge::head_query`), and not while no link of it names a ref. A ref that is
+neither a branch nor a tag is never read by that rule, so its root is `<repo>/ref/<full ref name>` and its
+files are named by the commit too.
 
 A `blob` or `tree` link may end in `L<a>` or `L<a>-L<b>` (`forge_contract::line_range`), a
 segment of its own since a duck link carries no fragment:

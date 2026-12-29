@@ -15,8 +15,8 @@ use conversations_contract::MsgRow;
 use forge_contract::Principal;
 use forge_contract::{
     Bounds, Change, ChangeState, ChangeSummary, CheckState, CommitInfo, CommitStatus, Comparison,
-    FileDiff, MergeStanding, MergeWay, Op, PageRequest, PageResponse, Query, Reply, RepoCard,
-    RepoInfo, Review, Revision, Settings, Side, Tally, Verdict,
+    FileDiff, MergeStanding, MergeWay, Op, PageRequest, PageResponse, Query, RefKind, Reply,
+    RepoCard, RepoInfo, Review, Revision, Settings, Side, Tally, Verdict,
 };
 use identity_contract::Kind;
 use ownership_contract::{Party, Writers};
@@ -26,8 +26,8 @@ use view::faces::{Faces, Wearer};
 use view::methods::KeyState;
 use view::nobody::Nobody;
 
-pub(crate) const BRANCHES: &[u8] = b"refs/heads/";
-pub(crate) const TAGS: &[u8] = b"refs/tags/";
+pub(crate) const BRANCHES: &[u8] = RefKind::Branch.under().as_bytes();
+pub(crate) const TAGS: &[u8] = RefKind::Tag.under().as_bytes();
 
 fn kind(tags: bool) -> &'static [u8] {
     if tags { TAGS } else { BRANCHES }
@@ -594,6 +594,17 @@ impl Forge {
             }
             _ => None,
         }
+    }
+
+    /// The ref the reader browses, where it was read that the repository holds none of that name. The
+    /// default head is never one: with none there the repository holds no commit yet.
+    pub(crate) fn lost_ref(&self) -> Option<Vec<u8>> {
+        let name = self.head_name();
+        let Some(Reply::RefsNamed(held)) = self.ready(&self.head_query()?) else {
+            return None;
+        };
+        let is_held = held.iter().any(|info| info.name == name);
+        (!is_held && name != self.default_head()).then_some(name)
     }
 
     /// The README of the root tree: `README.md` over any other `README*`.

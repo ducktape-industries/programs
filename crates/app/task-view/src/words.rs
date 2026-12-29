@@ -2,6 +2,7 @@
 //! link names.
 use conversations_contract::document::{self, Mentions};
 use conversations_contract::parse_message;
+use forge_contract::Named;
 use view::App;
 use view::accounts::Principal;
 use view::design;
@@ -68,6 +69,15 @@ pub(crate) fn change_named(link: &str) -> Option<String> {
     let is_forges = link.program.rsplit('/').next() == Some("forge");
     let (repo, number) = forge_contract::change_link(&link.tail)?;
     is_forges.then(|| format!("{repo} #{number}"))
+}
+
+/// Whether a link into forge leads to a change or to something said of one.
+pub(crate) fn is_in_a_change(link: &ducklink::Link) -> bool {
+    let named = Named::read(&link.tail);
+    matches!(
+        named,
+        Some((_, Named::Change { .. } | Named::Message { .. }))
+    )
 }
 
 /// One visit to a task, as its place in the window's history names it.
@@ -217,6 +227,17 @@ mod tests {
         for other in ["forge/programs", "task/2783", "chat/qa/9"] {
             assert_eq!(named(other), None, "{other}");
         }
+    }
+
+    #[test]
+    fn a_message_said_of_a_change_is_in_it_and_a_tag_is_not() {
+        let at = "duck://duckpond-725bcad1/@ducktape-industries/forge/programs";
+        let is_in_one = |below: &str| {
+            let link = ducklink::Link::parse(&format!("{at}/{below}")).expect("a link");
+            is_in_a_change(&link)
+        };
+        assert!(is_in_one("change/2783") && is_in_one("change/2783/4"));
+        assert!(!is_in_one("ref/refs/tags/v1") && !is_in_one("src/lib.rs"));
     }
 
     #[test]

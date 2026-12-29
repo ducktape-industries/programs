@@ -13,7 +13,7 @@ use crate::state::{
 use crate::turned::Turned;
 use crate::ui::code::folder_of;
 use crate::words;
-use forge_contract::{Query, RefInfo, Reply};
+use forge_contract::{Named, Query, RefInfo, RefKind, Reply};
 
 type Lines = (usize, usize);
 
@@ -167,39 +167,36 @@ impl Forge {
     }
 
     pub(crate) fn open_route(&mut self, route: &str, cx: &mut Context<Self>) {
-        if let Some((name, n)) = change_of(route) {
-            self.open_repo(name, cx);
-            self.open_change(Some(n), cx);
-            return;
-        }
-        let segments: Vec<String> = route.split('/').map(str::to_owned).collect();
-        let checked = forge_contract::check_link(&segments).map(|check| (check.repo, check.commit));
-        if let Some((repo, commit)) = checked.or_else(|| forge_contract::commit_link(&segments)) {
-            self.open_repo(repo, cx);
-            self.open_tab(RepoTab::Commits, cx);
-            return self.open_commit(Some(commit), cx);
-        }
-        let Some((name, rest)) = forge_contract::repo_in(&segments) else {
+        let Some((repo, named)) = named_by(route) else {
             self.open_repos(cx);
             if !route.is_empty() {
                 self.on_page.lost_link = design::nothing_opened(route);
             }
             return;
         };
-        match rest {
-            [] => self.open_repo(name, cx),
-            [kind, first, rest @ ..] if matches!(kind.as_str(), "blob" | "tree") => {
-                self.open_repo(name, cx);
+        self.open_repo(repo, cx);
+        match named {
+            Named::Repository => {}
+            Named::Change { n } | Named::Message { n, .. } => self.open_change(Some(n), cx),
+            Named::Commit { commit } | Named::Check { commit, .. } => {
+                self.open_tab(RepoTab::Commits, cx);
+                self.open_commit(Some(commit), cx);
+            }
+            Named::Ref { name } => {
                 self.nav.tab = RepoTab::Code;
-                let segments = std::iter::once(first).chain(rest);
-                self.nav.linked = Some(segments.cloned().collect());
+                self.pick_ref(name.into_bytes(), cx);
+            }
+            Named::Refs { of } => {
+                self.refs_tags = of == Some(RefKind::Tag);
+                self.open_tab(RepoTab::Refs, cx);
+            }
+            Named::Code { at, .. } => {
+                self.nav.tab = RepoTab::Code;
+                self.nav.linked = Some(at);
                 cx.notify();
                 self.sync(cx);
             }
-            path => {
-                self.open_repo(name, cx);
-                self.open_path(path.join("/").into_bytes(), None, cx);
-            }
+            Named::Path { path } => self.open_path(path.join("/").into_bytes(), None, cx),
         }
     }
 
@@ -248,11 +245,8 @@ impl Forge {
         }
         let root = self.tree_query(Vec::new());
         match root.and_then(|query| self.ready(&query)) {
-            Some(Reply::Tree { page, .. }) => page.items.iter().any(|entry| {
-                let name = words::path_text(&entry.name);
-                bare_path_reads_otherwise(std::slice::from_ref(&name))
-                    || bare_path_reads_otherwise(&[name, String::new()])
-            }),
+            Some(Reply::Tree { page, .. }) => (page.items.iter())
+                .any(|entry| bare_path_reads_otherwise(&[words::path_text(&entry.name)])),
             _ => false,
         }
     }
@@ -314,12 +308,32 @@ impl Forge {
         self.visits.replaces();
     }
 
+    /// Why nothing stands at the ref the reader was led to, or browses, and whether they were at a path
+    /// there, which the default branch may hold too.
+    pub(crate) fn gone(&self) -> Option<(String, bool)> {
+        if let Some((name, path)) = &self.nav.gone {
+            return Some((words::ref_gone(name), !path.is_empty()));
+        }
+        let name = words::path_text(&self.lost_ref()?);
+        let place = self.nav.place();
+        let is_at_a_path = place.goto.is_some() || place.folder.is_some();
+        Some((words::ref_gone(&name), is_at_a_path))
+    }
+
     pub(crate) fn open_gone(&mut self, cx: &mut Context<Self>) {
-        let Some((_, path)) = self.nav.gone.take() else {
-            return;
-        };
-        self.nav.rev = None;
-        self.land_path(path, None, cx);
+        match self.nav.gone.take() {
+            Some((_, path)) => {
+                self.nav.rev = None;
+                self.land_path(path, None, cx);
+            }
+            None => {
+                self.nav = Nav {
+                    rev: None,
+                    ..self.nav.place()
+                };
+                self.moved(cx);
+            }
+        }
     }
 
     pub(crate) fn blob_route(&self, path: &str) -> Vec<String> {
@@ -356,7 +370,7 @@ impl Forge {
             program: self.program().to_owned(),
             repo: self.repo_name(),
             is_default: rev == self.default_head(),
-            label: words::ref_label(rev),
+            rev: words::path_text(rev),
             commit,
             read_first,
         }
@@ -366,18 +380,22 @@ impl Forge {
         let Some(repo) = &self.nav.repo else {
             return String::new();
         };
-        let path: Vec<String> = match self.nav.change {
-            Some(n) => forge_contract::change_path(repo, n),
-            None => std::iter::once(repo.clone())
-                .chain(self.code_route())
-                .collect(),
+        if let Some(n) = self.nav.change {
+            return forge_contract::change_path(repo, n).join("/");
+        }
+        let Some((kind, path)) = self.code_path() else {
+            return repo.clone();
         };
+        let lost = self.lost_ref().filter(|_| path.is_empty());
+        let below = match lost {
+            Some(name) => {
+                let name = words::path_text(&name);
+                Named::Ref { name }.below_repo()
+            }
+            None => self.browsed().route(kind, path),
+        };
+        let path: Vec<String> = std::iter::once(repo.clone()).chain(below).collect();
         path.join("/")
-    }
-
-    fn code_route(&self) -> Vec<String> {
-        self.code_path()
-            .map_or_else(Vec::new, |(kind, path)| self.browsed().route(kind, path))
     }
 
     fn code_path(&self) -> Option<(&'static str, Vec<String>)> {
@@ -841,13 +859,15 @@ fn oid_hex(hash: abi::HashKind) -> usize {
 
 /// A revision as every link to a path of it names it: the default branch by nothing where the bare
 /// path is read as itself, any other by its label, and by its commit where the label and the path
-/// would be read as one of `read_first`, the refs a reader takes them for before it.
+/// would be read as one of `read_first`, the refs a reader takes them for before it. A ref that is
+/// neither a branch nor a tag has no label a link is read by, so its root is named as the ref it is and
+/// a path there by the commit.
 pub(crate) struct Browsed {
     chain: String,
     program: String,
     repo: String,
     is_default: bool,
-    label: String,
+    rev: String,
     commit: Option<String>,
     read_first: Vec<RefInfo>,
 }
@@ -858,9 +878,15 @@ impl Browsed {
         if is_bare {
             return path;
         }
-        let label = self.label.split('/').map(str::to_owned);
+        let is_of_no_kind = self.rev.starts_with("refs/") && RefKind::of(&self.rev).is_none();
+        if is_of_no_kind && path.is_empty() {
+            let name = self.rev.clone();
+            return Named::Ref { name }.below_repo();
+        }
+        let label = words::ref_label(self.rev.as_bytes());
+        let label = label.split('/').map(str::to_owned);
         let labelled: Vec<String> = label.chain(path.iter().cloned()).collect();
-        let is_another = ref_named(&labelled, &self.read_first).is_some();
+        let is_another = is_of_no_kind || ref_named(&labelled, &self.read_first).is_some();
         let named = match self.commit.as_ref().filter(|_| is_another) {
             Some(commit) => std::iter::once(commit.clone()).chain(path).collect(),
             None => labelled,
@@ -884,61 +910,58 @@ fn parts(path: &[u8]) -> Vec<String> {
     path.split('/').map(str::to_owned).collect()
 }
 
+/// Whether a path, alone after the repository, names or may name something other than a file of the
+/// default branch, so that a link to the file has to say which branch it is on.
 fn bare_path_reads_otherwise(path: &[String]) -> bool {
-    match path {
-        [one] => ducklink::number(one).is_some(),
-        [first, _, ..] => first == "blob" || first == "tree",
-        [] => false,
-    }
+    let begins_as_another = path
+        .first()
+        .is_some_and(|first| Named::WORDS.contains(&first.as_str()));
+    begins_as_another || matches!(Named::below(path), Named::Change { .. })
 }
 
-fn change_of(route: &str) -> Option<(String, u64)> {
-    said_on(route).map(|(talk, _)| (talk.repo, talk.n))
+/// What a route names: a link's path, or a change's conversation as the app hands one it takes.
+fn named_by(route: &str) -> Option<(String, Named)> {
+    let taken = view::wire::manifest::Taken::of_taken(route, forge_contract::CHANGE_KIND);
+    let taken = taken.and_then(|taken| {
+        let (repo, n) = forge_contract::change_named(forge_contract::CHANGE_KIND, &taken.id)?;
+        let named = match taken.seq {
+            Some(seq) => Named::Message { n, seq },
+            None => Named::Change { n },
+        };
+        Some((repo, named))
+    });
+    taken.or_else(|| {
+        let segments: Vec<String> = route.split('/').map(str::to_owned).collect();
+        Named::read(&segments)
+    })
 }
 
 pub(crate) fn message_of(route: &str) -> Option<(Talk, u64)> {
-    let (talk, seq) = said_on(route)?;
-    Some((talk, seq?))
-}
-
-/// The change a route names, with the message of its conversation where it names one.
-fn said_on(route: &str) -> Option<(Talk, Option<u64>)> {
-    let segments: Vec<String> = route.split('/').map(str::to_owned).collect();
-    let taken = view::wire::manifest::Taken::of_taken(route, forge_contract::CHANGE_KIND);
-    let taken = taken.and_then(|taken| {
-        let change = forge_contract::change_named(forge_contract::CHANGE_KIND, &taken.id)?;
-        Some((change, taken.seq))
-    });
-    let named = || Some((forge_contract::change_link(&segments)?, None));
-    let message = || {
-        let (repo, n, seq) = forge_contract::change_message_link(&segments)?;
-        Some(((repo, n), Some(seq)))
-    };
-    let ((repo, n), seq) = taken.or_else(named).or_else(message)?;
-    Some((Talk { repo, n }, seq))
+    match named_by(route)? {
+        (repo, Named::Message { n, seq }) => Some((Talk { repo, n }, seq)),
+        _ => None,
+    }
 }
 
 pub(crate) fn item_of(route: &str) -> String {
-    if let Some((repo, n)) = change_of(route) {
-        return forge_contract::change_path(&repo, n).join("/");
+    match named_by(route) {
+        Some((repo, Named::Change { n } | Named::Message { n, .. })) => {
+            forge_contract::change_path(&repo, n).join("/")
+        }
+        Some((repo, _)) => repo,
+        None => route.to_owned(),
     }
-    let segments: Vec<String> = route.split('/').map(str::to_owned).collect();
-    forge_contract::repo_in(&segments).map_or_else(|| route.to_owned(), |(repo, _)| repo)
 }
 
 #[cfg(test)]
 mod taken_routes {
     #[test]
     fn a_change_conversation_route_opens_the_change() {
-        let change = Some(("app".to_owned(), 851));
-        assert_eq!(super::change_of("app:851/12"), change);
-        assert_eq!(super::change_of("app:851"), change);
+        let change = Some(("app".to_owned(), super::Named::Change { n: 851 }));
+        for route in ["app:851", "app/change/851", "app/851"] {
+            assert_eq!(super::named_by(route), change, "{route}");
+        }
         let marked = format!("{}:app:851/12", forge::CHANGE_KIND);
-        assert_eq!(super::change_of(&marked), change);
-        assert_eq!(super::change_of("app/change/851"), change);
-        assert_eq!(super::change_of("app/851"), change);
-        assert_eq!(super::change_of("app/change/851/12"), change);
-        assert_eq!(super::change_of("app/src/lib.rs"), None);
         let message =
             |route: &str| super::message_of(route).map(|(talk, seq)| (talk.repo, talk.n, seq));
         for route in ["app/change/851/12", "app:851/12", &marked] {

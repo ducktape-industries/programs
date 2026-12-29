@@ -8,7 +8,7 @@
 //! where the form is checked, and both designs show it as it is.
 use forge_contract::{
     ChangeState, ChangeSummary, CheckState, CommitStatus, Comparison, Content, DiffHunk, FileDiff,
-    FileStatus, LineKind, MergeLeft, Mergeability, NameFault, Verdict,
+    FileStatus, LineKind, MergeLeft, Mergeability, NameFault, RefKind, Verdict,
 };
 use view::Words;
 use view::design::placeholder::{PAGE, ROWS};
@@ -217,8 +217,14 @@ pub(crate) fn no_path(path: &[u8]) -> String {
     say!(no_path_on_this_ref, path = path_text(path))
 }
 
+/// `name` as the link has it: a ref's full name, or, before a path, what it calls the branch by.
 pub(crate) fn ref_gone(name: &str) -> String {
-    say!(branch_name_doesnt_exist_it, name)
+    match RefKind::of(name) {
+        Some((RefKind::Tag, name)) => say!(tag_name_doesnt_exist_it, name),
+        Some((RefKind::Branch, name)) => say!(branch_name_doesnt_exist_it, name),
+        None if name.starts_with("refs/") => say!(ref_name_doesnt_exist, name),
+        None => say!(branch_name_doesnt_exist_it, name),
+    }
 }
 
 pub(crate) fn open_on(name: &str) -> String {

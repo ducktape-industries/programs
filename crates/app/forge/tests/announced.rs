@@ -437,6 +437,48 @@ fn end(sandbox: &MemorySandbox, tail: &[&str]) -> Option<WaitEnd> {
     page.items.remove(0).1.map(|end| end.read().unwrap())
 }
 
+fn label(sandbox: &MemorySandbox, tail: &[&str]) -> Option<String> {
+    let asked = store::labels::LinkPreviews {
+        paths: vec![tail.iter().map(|part| (*part).to_owned()).collect()],
+        page: PageRequest::default(),
+    };
+    let answer = ask(sandbox, &Query::LinkPreviews(asked)).unwrap();
+    let Reply::LinkPreviews(mut page) = abi::decode(&answer).unwrap() else {
+        panic!("what {tail:?} is called");
+    };
+    page.items.remove(0).1
+}
+
+#[test]
+fn each_address_an_event_is_announced_at_has_a_name_and_says_what_ends_a_wait_there() {
+    let sandbox = watched();
+    let feature = open_feature(&sandbox);
+    let status = Op::Status {
+        repo: "project".into(),
+        commit: feature.to_hex(),
+        context: "ci.toml#test".into(),
+        state: forge::CheckState::Failed,
+        url: None,
+    };
+    act(&sandbox, OWNER, &status).unwrap();
+    let dispatch = Op::Dispatch {
+        repo: "project".into(),
+        event_type: "nightly".into(),
+        payload: Vec::new(),
+        at: branch("main"),
+    };
+    act(&sandbox, OWNER, &dispatch).unwrap();
+    let said = sandbox.announced();
+    let kinds: Vec<&str> = said.iter().map(|it| it.kind.as_str()).collect();
+    assert_eq!(kinds, ["moved", "moved", "opened", "failed", "dispatched"]);
+    for address in said.iter().flat_map(|it| &it.addresses) {
+        let link = ducklink::Link::parse(&format!("duck://example-0a1b2c3d/{address}")).unwrap();
+        let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
+        assert!(label(&sandbox, &tail).is_some(), "{address}");
+        assert!(end(&sandbox, &tail).is_some(), "{address}");
+    }
+}
+
 #[test]
 fn an_end_is_to_come_at_each_address_forge_announces_at_until_it_was_announced() {
     let sandbox = watched();
@@ -456,6 +498,7 @@ fn an_end_is_to_come_at_each_address_forge_announces_at_until_it_was_announced()
     ];
     for tail in to_come {
         assert_eq!(end(&sandbox, tail), Some(WaitEnd::Comes), "{tail:?}");
+        assert!(label(&sandbox, tail).is_some(), "{tail:?}");
     }
 
     let status = |context: &str, state| {

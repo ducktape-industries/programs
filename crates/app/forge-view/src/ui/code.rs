@@ -32,6 +32,12 @@ pub(crate) fn render(
     ladder: &Ladder,
 ) -> AnyElement {
     let mut columns = div().id(id("forge-code")).flex().flex_1().min_h(px(0.));
+    let nothing_is_shown = forge.lost_ref().is_some() && forge.nav().blob.is_none();
+    if nothing_is_shown {
+        return columns
+            .child(file(forge, cx, theme, ladder))
+            .into_any_element();
+    }
     if !is_narrow(cx) || forge.nav().blob.is_none() {
         columns = columns
             .child(tree(forge, cx, theme, ladder))
@@ -337,11 +343,24 @@ pub(crate) fn unresolved(
         .map(|head| staged(forge, &head, element_id, said, cx, theme, ladder));
     match read {
         Some(Err(state)) => state,
-        _ => no_commits(forge, cx, theme, ladder),
+        _ => without_files(forge, cx, theme, ladder),
     }
 }
 
-pub(crate) fn no_commits(
+/// Why the browsed ref has no files: it is gone, or nothing was pushed to it yet.
+pub(crate) fn without_files(
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    match gone(forge, cx, theme, ladder) {
+        Some(gone) => gone,
+        None => no_commits(forge, cx, theme, ladder),
+    }
+}
+
+fn no_commits(
     forge: &Forge,
     cx: &mut Context<Forge>,
     theme: &Theme,
@@ -382,7 +401,11 @@ pub(crate) fn gone(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let (name, _) = forge.nav().gone.clone()?;
+    let (why, is_at_a_path) = forge.gone()?;
+    let said = match is_at_a_path {
+        true => say!(same_path_may_be_on),
+        false => say!(default_branch_has_the_files),
+    };
     let open = cx.listener(|forge, _: &ClickEvent, _, cx| forge.open_gone(cx));
     let default = words::ref_label(&forge.default_head());
     let button = button(
@@ -392,14 +415,7 @@ pub(crate) fn gone(
         theme,
         open,
     );
-    let state = empty_state(
-        id("forge-gone"),
-        "git-branch",
-        words::ref_gone(&name),
-        say!(same_path_may_be_on),
-        ladder,
-        theme,
-    );
+    let state = empty_state(id("forge-gone"), "git-branch", why, said, ladder, theme);
     Some(
         state
             .child(div().mt(space::SM).child(button.small()))
@@ -408,14 +424,14 @@ pub(crate) fn gone(
 }
 
 fn body(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    if let Some(gone) = gone(forge, cx, theme, ladder) {
-        return div()
-            .id(id("forge-code-gone"))
-            .flex_1()
-            .child(gone)
-            .into_any_element();
-    }
     let Some((path, oid)) = forge.nav().blob.clone() else {
+        if let Some(gone) = gone(forge, cx, theme, ladder) {
+            return div()
+                .id(id("forge-code-gone"))
+                .flex_1()
+                .child(gone)
+                .into_any_element();
+        }
         return div()
             .id(id("forge-code-blank"))
             .flex_1()

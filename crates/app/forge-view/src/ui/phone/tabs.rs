@@ -71,7 +71,7 @@ pub(super) fn unresolved(
         .map(|head| parts::stage(forge, &head, element_id, said, cx, (ladder, theme)));
     Some(match read {
         Some(Err(state)) => state,
-        _ => crate::ui::code::no_commits(forge, cx, theme, ladder),
+        _ => crate::ui::code::without_files(forge, cx, theme, ladder),
     })
 }
 

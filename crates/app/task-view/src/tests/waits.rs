@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use ::task::WaitState;
+use view::methods::{BlobSection, Sectioned};
 
 use super::*;
 
@@ -292,6 +293,64 @@ fn each_waiting_row_says_what_it_waits_on_and_one_that_names_nothing_is_stopped(
                 "Nothing says what it waits for.",
             ],
         );
+    }
+}
+
+#[test]
+fn a_wait_on_a_tag_is_never_called_a_code_change() {
+    const TAG: &str = "duck://example-0a1b2c3d/@ducktape-industries/forge/app/ref/refs/tags/v1";
+    let waits = || {
+        let wait = ::task::Wait {
+            link: TAG.into(),
+            awaited: None,
+            state: WaitState::Waiting,
+            at: at(21, NOW - 6 * HOUR),
+        };
+        vec![(1702, wait)]
+    };
+    let labelled = |cx: &TestAppContext| {
+        cx.host()
+            .handle::<Asked<programs_contract::Contract>>(|query| {
+                let programs_contract::Query::Program(program) = query else {
+                    return Err(Error::new("unavailable", "The node is away."));
+                };
+                Ok(programs_contract::Reply::Program {
+                    height: 1,
+                    entry: Some(programs_contract::Entry {
+                        program,
+                        code: harness::BlobId::Sha256([1; 32]),
+                        params: Vec::new(),
+                    }),
+                })
+            });
+        cx.host().handle::<BlobSection>(|_| {
+            let interface = ::program::schema::interface::<forge::Forge>();
+            Ok(Some(Sectioned {
+                section: Some(abi::encode(&interface)),
+            }))
+        });
+        cx.host().handle::<Asked<forge::Forge>>(|query| {
+            let forge::Query::LinkPreviews(asked) = query else {
+                return Err(Error::new("unavailable", "The node is away."));
+            };
+            let tag = |path| (path, Some("tag v1 in app".to_owned()));
+            let items = asked.paths.into_iter().map(tag);
+            Ok(forge::Reply::LinkPreviews(page(items.collect())))
+        });
+    };
+    for touch in [false, true] {
+        let unread = sees(asking_by(&[], Arc::default(), waits), None, touch);
+        has(&unread, &["After: Forge · app/ref/refs/tags/v1"]);
+        lacks(&unread, &["After: a code change"]);
+
+        let cx = asking_by(&[], Arc::default(), waits);
+        labelled(&cx);
+        let mut cx = sees(cx, None, touch);
+        has(&cx, &["After: tag v1 in app"]);
+        open_task(&mut cx, 1702);
+        has(&cx, &["Waits for tag v1 in app"]);
+        press(&mut cx, "turn-21");
+        assert_eq!(cx.host().visited(LinkPlace::Beside), [TAG]);
     }
 }
 

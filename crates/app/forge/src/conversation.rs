@@ -12,12 +12,13 @@ use resource_trait::before::Linked;
 use resource_trait::{Access, Described, To, What};
 
 use crate::state::{CHANGES, NOTICES, load_change, load_repo, load_review, next};
-use crate::{Change, ChangeState, ReviewDraft, Right, Side, Verdict, Watched};
+use crate::{Change, ChangeState, Named, ReviewDraft, Right, Side, Verdict, Watched};
 
 pub(crate) fn link(tail: &[String]) -> Option<Linked> {
-    let (repo, n, seq) = match crate::change_link(tail) {
-        Some((repo, n)) => (repo, n, None),
-        None => crate::change_message_link(tail).map(|(repo, n, seq)| (repo, n, Some(seq)))?,
+    let (repo, n, seq) = match Named::read(tail)? {
+        (repo, Named::Change { n }) => (repo, n, None),
+        (repo, Named::Message { n, seq }) => (repo, n, Some(seq)),
+        _ => return None,
     };
     Some(Linked {
         kind: CHANGE_KIND.to_owned(),
