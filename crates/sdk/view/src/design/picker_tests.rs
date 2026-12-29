@@ -75,7 +75,10 @@ impl crate::Render for Form {
             move |window, app| opened(&(), window, app),
         );
         let list = self.list(&theme, cx);
-        let anchor = crate::sensor("anchor", div().size_full()).on_bounds(placed);
+        let anchor = crate::sensor("anchor", div().size_full())
+            .absolute()
+            .inset_0()
+            .on_bounds(placed);
         div()
             .id("page")
             .child(Input::new("title", &self.title, "Title"))

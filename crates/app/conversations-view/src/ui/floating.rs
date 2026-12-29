@@ -41,8 +41,8 @@ pub(super) fn beside_the_embedders(
                 chat.tell_the_field(height.round() as u16, cx);
             },
         );
-        let measured = view::sensor("chat-room-field", div().size_full()).on_bounds(stands);
-        div().absolute().inset_0().child(measured)
+        let measured = view::sensor("chat-room-field", div().size_full());
+        measured.absolute().inset_0().on_bounds(stands)
     });
     let field = div().relative().child(field).children(tells);
     div()

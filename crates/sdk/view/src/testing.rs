@@ -693,6 +693,7 @@ mod relay;
 mod replay;
 mod screens;
 mod seen;
+mod sensed;
 mod wheel;
 pub(crate) use alike::assert_rows_alike;
 pub(crate) use beside::assert_widths_stand_in_rows;
@@ -700,6 +701,7 @@ pub(crate) use called::assert_controls_show_their_names;
 pub use context::{TestAppContext, TickReport, VIEWPORT};
 pub use screens::{Screen, export_screens, screens};
 pub(crate) use seen::assert_words_seen;
+pub(crate) use sensed::assert_sensors_have_a_height;
 pub(crate) use wheel::assert_boxes_leave_the_wheel;
 
 /// What a test host answers an `op.submit` it took: [`Submitted::Applied`]

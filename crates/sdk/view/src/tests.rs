@@ -696,6 +696,7 @@ mod resting;
 mod row_width;
 mod scopes;
 mod seen;
+mod sensed;
 pub(crate) mod speech;
 mod style_table;
 mod tells;

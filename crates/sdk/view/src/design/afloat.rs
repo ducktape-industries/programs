@@ -58,16 +58,18 @@ impl Afloat {
             .shadow(self.lift())
     }
 
-    /// The shadow alone, for a round thing whose ground is its own.
+    /// The shadow alone, for a round thing whose ground is its own. It is spent 16 pixels from the
+    /// edge, so a frame that keeps that clear round what floats in it cuts none off.
     pub fn lift(&self) -> Vec<BoxShadow> {
         let (far, near) = match self.over_a_dark_screen {
             true => (0.55, 0.4),
-            false => (0.16, 0.1),
+            false => (0.18, 0.1),
         };
-        vec![cast(10., 28., far), cast(2., 5., near)]
+        vec![cast(4., 5.5, far), cast(1., 2., near)]
     }
 }
 
+/// gpui draws `blur` as the deviation of its bell, which is half of what CSS calls a blur.
 fn cast(down: f32, blur: f32, depth: f32) -> BoxShadow {
     BoxShadow {
         color: hsla(0., 0., 0., depth),

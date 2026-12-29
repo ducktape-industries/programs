@@ -10,7 +10,9 @@ use view::prelude::*;
 use view::{CursorStyle, Div, FrameAsked, FrameStopped, Rems, Stateful, relative};
 
 use super::Unposted;
-use super::place::{BESIDE, DROP, DROP_FOOT, FACE, Held, PEEK_AT_MOST, Screen, Stands, px_of};
+use super::place::{
+    BESIDE, DROP, DROP_FOOT, FACE, Held, PEEK_AT_MOST, Screen, Stands, TALKS_FIELD, px_of,
+};
 use crate::talk::{self, Talk};
 use crate::{Quickchats, words};
 
@@ -19,7 +21,7 @@ const NOT_SENT: &str = "quickchat-circle-not-sent";
 const TALK: &str = "quickchat-circle-talk";
 const GROUND: f32 = 52.;
 const GROUND_ROUND_A_RIM: f32 = 61.;
-const GLOW: (f32, f32) = (22., 3.);
+const GLOW: (f32, f32) = (11., 3.);
 const GLOWS: f32 = 0.45;
 const OWN_AT_MOST: f32 = 0.84;
 const OVER_AND_UNDER: f32 = 9.;
@@ -306,14 +308,14 @@ impl Quickchats {
         let Some(front) = self.circle.front else {
             let sent = self.asking().sending().then(|| self.words_asked());
             return vec![match sent {
-                Some(question) => self.stands_in(Some(question), self.asks_whom(), look),
+                Some(question) => self.stands_in(Some(question), look),
                 None => self.asks(look, cx),
             }];
         };
         let agent = self.circle.front_talk();
         let agent = agent.and_then(|talk| talk.tells(Talk::agent));
         let is_shown = self.circle.shown == Some(front);
-        let stands_in = (!is_shown).then(|| self.stands_in(self.circle.asked.clone(), agent, look));
+        let stands_in = (!is_shown).then(|| self.stands_in(self.circle.asked.clone(), look));
         let frame = self.frame(front, agent, look, cx);
         let tools = self.tools(look, cx);
         (frame.into_iter())
@@ -322,9 +324,9 @@ impl Quickchats {
             .collect()
     }
 
-    fn column(&self, id: &'static str, look: &Look) -> Stateful<Div> {
+    fn column(&self, id: &'static str, field: f32, look: &Look) -> Stateful<Div> {
         let column = div().id(id).occlude().flex().flex_col().gap(space::SM);
-        look.stands.talk(column)
+        look.stands.talk(column, field)
     }
 
     /// Where a question is written, and what is in its way.
@@ -341,7 +343,7 @@ impl Quickchats {
                 view.fold(cx);
             }
         });
-        self.column("quickchat-circle-asks", look)
+        self.column("quickchat-circle-asks", look.stands.asking_field(), look)
             .role(Role::Group)
             .aria_label(say!(quickchat))
             .motion(design::arrives_from(COMES_FROM))
@@ -352,24 +354,16 @@ impl Quickchats {
             .into_any_element()
     }
 
-    /// The talk until its conversation is there: what was asked, and the field as it will stand.
-    fn stands_in(&self, asked: Option<String>, agent: Option<u64>, look: &Look) -> AnyElement {
+    /// The talk until its conversation is there: what was asked, and where its field will stand.
+    fn stands_in(&self, asked: Option<String>, look: &Look) -> AnyElement {
         let asked = asked.map(|asked| {
             let own = Afloat::in_the_other_ink(look.theme);
             let slab = div().px(space::LG).py(px_of(OVER_AND_UNDER)).self_end();
             let slab = own.slab(slab.max_w(relative(OWN_AT_MOST)));
             slab.whitespace_normal().child(asked)
         });
-        let hint = agent.and_then(|agent| self.answers(agent));
-        let hint = hint.map(|name| words::ask(&name)).unwrap_or_default();
-        let field = div()
-            .w_full()
-            .min_h(px_of(look.stands.field_height()))
-            .px(space::LG)
-            .flex()
-            .items_center()
-            .child(div().text_color(look.afloat.theme.muted).child(hint));
-        self.column("quickchat-circle-coming", look)
+        let field = div().w_full().h(px_of(TALKS_FIELD));
+        self.column("quickchat-circle-coming", TALKS_FIELD, look)
             .children(asked)
             .child(look.afloat.slab(field))
             .into_any_element()
@@ -426,7 +420,7 @@ impl Quickchats {
         let talk = view::fitted(talk, move |size, style| {
             style.max_h(px_of(stands.tallest(&Screen::of(size, rem, touch))))
         });
-        let room = view::sensor("quickchat-circle-room", div().size_full()).on_bounds(there);
+        let room = view::sensor("quickchat-circle-room", div().size_full());
         let frame = div()
             .id(TALK)
             .occlude()
@@ -434,7 +428,7 @@ impl Quickchats {
             .aria_label(say!(quickchat))
             .consumes_keys(["escape"])
             .on_key_down(folds)
-            .child(div().absolute().inset_0().child(room))
+            .child(room.absolute().inset_0().on_bounds(there))
             .child(talk);
         Some(stands.frame(frame).into_any_element())
     }
@@ -482,10 +476,7 @@ impl Quickchats {
             .child(whole.told_on_hover().size(side))
             .child(parting(look))
             .child(close.told_on_hover().size(side));
-        let field = self
-            .circle
-            .field
-            .map_or(look.stands.field_height(), f32::from);
+        let field = self.circle.field.map_or(TALKS_FIELD, f32::from);
         let tools = look.stands.tools(afloat.slab(tools), field);
         tools.into_any_element()
     }

@@ -596,6 +596,7 @@ impl TestAppContext {
         if let Some(tree) = tree {
             super::assert_widths_stand_in_rows(tree, styles);
             super::assert_boxes_leave_the_wheel(tree, styles);
+            super::assert_sensors_have_a_height(tree, styles);
             super::assert_words_seen(tree, styles, held_to.faint);
             super::assert_controls_show_their_names(tree, styles);
         }

@@ -261,9 +261,15 @@ fn a_question_goes_on_in_it_as_its_talk() {
     assert_eq!(given.writes_to.as_deref(), Some("tech"));
     assert!(given.write.is_some(), "it is written on at once");
     assert!(cx.has_text(question), "{:?}", cx.texts());
+    let field_to_come = |cx: &TestAppContext| cx.find("quickchat-circle-coming").is_some();
+    assert!(field_to_come(&cx));
     cx.simulate_bounds("quickchat-circle-room", (900., 500.), (412., 160.));
     cx.run_until_parked();
     assert!(!cx.has_text(question), "its talk says it now");
+    assert!(!field_to_come(&cx), "its talk is written in");
+    presses(&mut cx);
+    presses(&mut cx);
+    assert!(field_to_come(&cx), "its talk is drawn anew");
     let showing = cx.host().requests::<HostShowing>();
     assert_eq!(showing.last().map(String::as_str), Some("9"));
 }

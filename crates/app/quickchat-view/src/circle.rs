@@ -325,6 +325,7 @@ impl Quickchats {
 
     pub(crate) fn fold(&mut self, cx: &mut Context<Self>) {
         self.circle.is_open = false;
+        self.circle.shown = None;
         self.picking = None;
         self.look_at_the_talks(cx);
     }

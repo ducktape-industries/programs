@@ -510,7 +510,11 @@ app that refuses the former name too is held old only where it is older than tha
   once for every frame in which the child's bounds differ from the last
   told, so a sensor inside something that scrolls, or in a pane being
   dragged, hears once a frame while it moves; a listener that stores the
-  bounds and does not notify costs an unchanged tick each time. One out of
+  bounds and does not notify costs an unchanged tick each time. A sensor is
+  as large as its child, so one laid over something that is there anyway
+  carries its own size, `sensor(id, div().size_full()).absolute().inset_0()`:
+  with that size on a box round it, it is told a height of nothing. A test's
+  frame with such a sensor fails (`src/testing/sensed.rs`). One out of
   view tells nothing, nor does one that still stands where it was last told,
   so what a view waits for before it draws is outside anything that scrolls,
   and under an id of its own each time the view starts waiting.

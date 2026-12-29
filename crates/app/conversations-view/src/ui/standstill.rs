@@ -22,11 +22,16 @@ pub(crate) fn lines(
         return None;
     }
     let edge = full::edge_or(chat, pane, space::MD);
+    let far_edge = match chat.floats {
+        true => full::far_edge(chat),
+        false => edge,
+    };
     let lines = told.into_iter().map(|told| line(told, cx, theme, ladder));
     let lines: Vec<_> = lines.collect();
     let lines = div()
         .flex_none()
-        .px(edge)
+        .pl(edge)
+        .pr(far_edge)
         .pt(space::SM)
         .flex()
         .flex_col()

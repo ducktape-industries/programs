@@ -216,7 +216,10 @@ pub fn slide_to<V: 'static>(
         .left(left)
         .motion(moves.clone())
         .child(face);
-    let room = sensor(part("room"), div().size_full()).on_bounds(laid);
+    let room = sensor(part("room"), div().size_full())
+        .absolute()
+        .inset_0()
+        .on_bounds(laid);
     let room = div().absolute().inset(INSET).child(room).child(knob);
 
     let points = POINTS.map(|shown| {

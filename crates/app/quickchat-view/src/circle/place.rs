@@ -10,6 +10,8 @@ pub(crate) const DROP: f32 = 56.;
 pub(crate) const DROP_FOOT: f32 = 56.;
 pub(crate) const PEEK_AT_MOST: f32 = 320.;
 pub(crate) const HALF: f32 = FACE / 2.;
+/// How tall the conversation's own field stands with one line in it.
+pub(crate) const TALKS_FIELD: f32 = 46.;
 
 const TITLE_WHERE_NARROW: f32 = 224.;
 const REACH: f32 = 32.;
@@ -184,7 +186,8 @@ impl Stands {
         self.pins(face, self.across - half, self.down + away - half)
     }
 
-    pub(crate) fn field_height(&self) -> f32 {
+    /// How tall the field of a question that opens a talk stands.
+    pub(crate) fn asking_field(&self) -> f32 {
         match self.touch {
             true => FIELD_UNDER_A_FINGER,
             false => FIELD,
@@ -198,11 +201,11 @@ impl Stands {
         }
     }
 
-    /// How far the end of a talk that is level with the circle is from the edge: its field's foot, or
-    /// its top where the circle is in the upper half.
-    fn level(&self) -> f32 {
+    /// How far the end of a talk that is level with the circle is from the edge: the foot of its field,
+    /// this tall, or its top where the circle is in the upper half.
+    fn level(&self, field: f32) -> f32 {
         if !self.at_top {
-            return (self.down - self.field_height() / 2.).max(CLEAR);
+            return (self.down - field / 2.).max(CLEAR);
         }
         match self.is_narrow {
             true => self.down + HALF + BETWEEN_DOCKED,
@@ -210,17 +213,17 @@ impl Stands {
         }
     }
 
-    /// What the view draws of a talk itself: its field, and what stands over that.
-    pub(crate) fn talk<E: Styled>(&self, talk: E) -> E {
+    /// What the view draws of a talk itself: its field, this tall, and what stands over that.
+    pub(crate) fn talk<E: Styled>(&self, talk: E, field: f32) -> E {
         if !self.is_narrow {
             let away = self.across + HALF + FROM_THE_FACE;
-            return self.pins(talk.w(px_of(WIDE)), away, self.level());
+            return self.pins(talk.w(px_of(WIDE)), away, self.level(field));
         }
         let beside = match self.at_top {
             true => CLEAR,
             false => DOCKS + HALF + BETWEEN_DOCKED,
         };
-        let talk = self.pins(talk, beside, self.level());
+        let talk = self.pins(talk, beside, self.level(field));
         match self.at_left {
             true => talk.right(px_of(CLEAR)),
             false => talk.left(px_of(CLEAR)),
@@ -230,27 +233,28 @@ impl Stands {
     /// The conversation's frame, whose words stand where `talk` would draw them: it keeps
     /// `CLEAR_OF_THE_EDGES` round them itself, but over them.
     pub(crate) fn frame<E: Styled>(&self, frame: E) -> E {
-        let level = match self.at_top {
-            true => self.level(),
-            false => self.level() - CLEAR,
-        };
+        let foot = self.frame_foot();
         if !self.is_narrow {
             let away = self.across + HALF + FROM_THE_FACE - CLEAR;
-            return self.pins(frame.w(px_of(WIDE + 2. * CLEAR)), away, level);
+            return self.pins(frame.w(px_of(WIDE + 2. * CLEAR)), away, foot);
         }
-        let frame = self.pins(frame, 0., level);
+        let frame = self.pins(frame, 0., foot);
         match self.at_left {
             true => frame.right(px_of(0.)),
             false => frame.left(px_of(0.)),
         }
     }
 
+    fn frame_foot(&self) -> f32 {
+        let level = self.level(TALKS_FIELD);
+        match self.at_top {
+            true => level,
+            false => level - CLEAR,
+        }
+    }
+
     pub(crate) fn tallest(&self, screen: &Screen) -> f32 {
-        let foot = match self.at_top {
-            true => self.level(),
-            false => self.level() - CLEAR,
-        };
-        (screen.height - foot - CLEAR).clamp(0., TALLEST)
+        (screen.height - self.frame_foot() - CLEAR).clamp(0., TALLEST)
     }
 
     /// Whether the tools stand in a row right over the field, which grows.
@@ -281,7 +285,10 @@ impl Stands {
                 let away = self.across + HALF + BETWEEN_DOCKED;
                 self.pins(tools, away, self.down - edged / 2.)
             }
-            false => self.pins(tools, CLEAR, self.level() + field + UNDER_THE_TOOLS),
+            false => {
+                let foot = self.level(TALKS_FIELD);
+                self.pins(tools, CLEAR, foot + field + UNDER_THE_TOOLS)
+            }
         }
     }
 }
@@ -401,7 +408,7 @@ mod tests {
             height: 400.,
             ..DESK
         };
-        assert_eq!(stands.tallest(&low), 400. - 71. - 16.);
+        assert_eq!(stands.tallest(&low), 400. - 69. - 16.);
     }
 
     #[test]

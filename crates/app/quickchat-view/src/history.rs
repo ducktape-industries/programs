@@ -213,7 +213,7 @@ impl Quickchats {
             .w_full()
             .flex()
             .flex_col()
-            .child(head)
+            .child(clear_of_the_bar(head, ladder))
             .child(self.entries(ladder, theme, cx))
             .children(asks);
         match ladder.touch {
@@ -256,7 +256,7 @@ impl Quickchats {
         let reading = || {
             let rows = design::coming("quickchat-reading", say!(reading), ladder, theme);
             let rows = rows.rows(design::Lead::Face, design::placeholder::PAGE);
-            in_the_middle(rows.build()).into_any_element()
+            clear_of_the_bar(in_the_middle(rows.build()), ladder).into_any_element()
         };
         let Some(entries) = &self.history.entries else {
             let nobody = self.nobody();
@@ -433,6 +433,12 @@ fn height(ladder: &Ladder) -> Rems {
         true => ROW_UNDER_A_FINGER,
         false => ROW,
     }
+}
+
+/// What stands over the rows or in their place, in line with them: a list keeps its bar's room.
+fn clear_of_the_bar(drawn: Div, ladder: &Ladder) -> Div {
+    let room = design::bar_room(ladder.touch);
+    div().flex_none().w_full().pr(room).child(drawn)
 }
 
 /// `line` as wide as the history is, in the middle of the page.
