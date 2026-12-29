@@ -64,7 +64,7 @@ fn routed(tool: Tool) -> Routed {
         node: None,
         want: Want::default(),
     };
-    super::routed(machine, call, Delivery::Whole, THREAD, CALL)
+    super::routed(machine, call, Delivery::Whole, None, THREAD, CALL)
 }
 
 fn carried(request: CarriedRequest, ask: &str) -> Carried {
@@ -170,6 +170,64 @@ fn any_other_tool_is_routed_with_neither_prefix() {
         panic!("harness routes every tool with RouteAsking");
     };
     assert_eq!((carry, reads), (None, None));
+}
+
+fn sent_as(op: &Routed) -> Routed {
+    abi::decode(&super::with_prefixes(abi::encode(op), THREAD, CALL)).unwrap()
+}
+
+#[test]
+fn a_call_an_agent_sends_itself_goes_with_harnesss_prefixes_whatever_it_named() {
+    let bash = Tool::Bash {
+        command: "ducktape query files '\"head\"'".into(),
+        background: false,
+    };
+    let list = Tool::Glob {
+        pattern: "*.csv".into(),
+        path: None,
+    };
+    for (tool, prefixed) in [(bash, true), (list, false)] {
+        let node = Some(NODE.to_vec());
+        let want = Want {
+            labels: vec!["host=yard".into()],
+        };
+        let call = ToolCall { tool, every: None };
+        let its_own = b"another's".to_vec();
+        let by_hand = Routed::RouteTo {
+            node: node.clone(),
+            want: want.clone(),
+            call: call.clone(),
+            delivery: Delivery::Whole,
+            wait: Some(90),
+            carry: Some(its_own.clone()),
+        };
+        let naming_both = Routed::RouteAsking {
+            node: node.clone(),
+            want: want.clone(),
+            call: call.clone(),
+            delivery: Delivery::Whole,
+            wait: Some(90),
+            carry: Some(its_own.clone()),
+            reads: Some(its_own),
+        };
+        let sent = Routed::RouteAsking {
+            node,
+            want,
+            call,
+            delivery: Delivery::Whole,
+            wait: Some(90),
+            carry: prefixed.then(|| crate::carried_as(THREAD, CALL)),
+            reads: prefixed.then(crate::reads_as),
+        };
+        assert_eq!(sent_as(&by_hand), sent);
+        assert_eq!(sent_as(&naming_both), sent);
+    }
+}
+
+#[test]
+fn an_op_to_workspace_that_calls_no_tool_goes_as_it_was_written() {
+    let op = Routed::Claim { id: 3 };
+    assert_eq!(sent_as(&op), op);
 }
 
 #[test]

@@ -22,7 +22,8 @@ reader's own node runs, so two people on different nodes may be offered differen
    (halo), and others want an account or a key first, as their own guides say.
 4. **Send the link to that app,** `duck://example-0a1b2c3d/@ducktape-industries/updates/ducktape-industries/sketch`. They press Add
    there, once more where the page shows that something else comes along, and the validators' people approve it. **You can't do it for
-   them:** the code lies with the node the page is open on, and only the page puts it on the network.
+   them:** the code lies with the node the page is open on, and only the page puts it on the network. A link into the app
+   itself opens nothing until it runs here, so never send that one alone.
 5. **See it run.** programs `program` answers it a minute or so after the last approval, and `network_schema` with its name how to
    use it. Then tell the person, with a first thing to try.
 

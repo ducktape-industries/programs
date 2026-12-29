@@ -36,8 +36,8 @@ which may be a room shared with another network that looks after this one.
 
 ## Word a screen another way
 
-"Call the button Errand here", "call the whole app Errands" and "can it speak Japanese" are all lines put here with
-`Say`: every screen on this network says them from then on, with no build and no update, and no other network does.
+"Call the button Errand here" and "call the whole app Errands" are lines put here with `Say`: every screen on this
+network says them from then on, with no build and no update, and no other network does.
 
 1. **Find the sentence.** programs
    `{"carried_by": {"program": "ducktape-industries/task", "sections": ["ducktape.words"]}}` answers, in hex, one line
@@ -62,16 +62,38 @@ which may be a room shared with another network that looks after this one.
    the code says. An app that is not updated yet may say a program's name its own way in a language it brings, whatever
    stands here.
 
-For a language the screens lack, begin with the crate named after the screen (`task-view`) and put all of it: a reader is
-spoken to in the language as soon as that crate has one line, and what has none stays English. `Worded` shows what
-stands, `Said` the lines of one crate. When an update changes a sentence its line falls silent until it is put for the
-new English, so look after an update.
+`Worded` shows what stands, `Said` the lines of one crate. When an update changes a sentence its line falls silent until
+it is put for the new English, so look after an update.
+
+## Put the screens in another language
+
+"Can it speak Japanese?" It can, in any language: each sentence is a line as above, put for that language. Nobody has to
+finish them all, since a screen is readable once its own lines stand.
+
+1. **Name the language**, with the name its readers have for it. Settings lists it by that:
+
+   ```json
+   {"say": {"language": "ja", "lines": [
+     {"of": "ducktape-app", "name": "this_language", "english": "English", "line": "日本語"}
+   ]}}
+   ```
+
+   Only an owner puts the first line of a network. Where that isn't you, ask one for it through approvals in one request
+   with a second op, which lets you put all the others: ownership's `{"amend_item": {"program":
+   "ducktape-industries/profile", "key": {"utf8": "say"}, "name": "Who words the screens", "add": [{"account": 41}],
+   "remove": [], "like": null}}`.
+2. **Put a whole screen, the one they use most**: every sentence of the crate named after it (`chat-view`), read as above.
+   A screen speaks the language as soon as that crate has one line, and what has none stays English, so part of one reads
+   as a mix. Then the names the sidebar shows (`chat-view/manifest` and the others), the app's own menus
+   (`ducktape-app`), and the next screen.
+3. **Have them choose it**, on their own device: Settings, Appearance, **Language**. A device that is in that language
+   already needs no choice. `{"languages": {"of": "ducktape-app", "name": "this_language"}}` answers what is listed there
+   beside the languages the app brings.
+4. **Ask a reader of it to look.** A sentence that can't be worded, since somebody signs, votes or gives away by it, stays
+   as the app has it.
 
 A language that every network should have goes into the program's own code instead (programs' guide has how to change a
 program).
-
-An owner lets a translator in, on the words alone, with ownership's `AmendItem` on this program's item `say`. That works
-once the first line stands.
 
 ## Links
 
@@ -111,7 +133,7 @@ A line is kept by its language, the crate whose pack has the sentence, the sente
 
 A view asks `Spoken` with its reader's languages and hears it as a standing question. The answer is the language it speaks and, for each crate it says sentences of, the revision that crate's lines were last changed at, so the view reads `Said` only for what moved. The first crate asked is the view's own: a language is spoken once that crate has a line in it, and what the network has no line for is said as the view brings it, else in English. `Spoken` carries the language's plural forms and digits with it (`Numbers`, from CLDR), so a view built before the language was put counts in it rightly.
 
-The app's own sentences, its menus and Settings, are worded the same way, with no update of it. `profile-view`'s headless half (`words.rs`) hears from the app which languages its reader wants, which it brings itself and which of its crates speak (`host.words_wanted`), asks `Languages` for what Settings offers and `Spoken` and `Said` for the lines, and hands both to the app (`host.network_words`). The app draws the programs' names, groups and menu labels too, so it asks for `<view>/manifest` of each view in its rail beside its own crates. In a language the app brings, one line of any of these is enough to be heard; in another `ducktape-app` has to have one. The app checks each itself, and knows nothing of this program. Each sentence of its own that a network may word, in English, by its crate and its name, is in `/app/sentences.json` of a node that serves the web app; one of its crate `ducktape-app` names the language itself (`this_language`), and that crate has a line in each language Settings offers.
+The app's own sentences, its menus and Settings, are worded the same way, with no update of it. `profile-view`'s headless half (`words.rs`) hears from the app which languages its reader wants, which it brings itself and which of its crates speak (`host.words_wanted`), asks `Languages` for what Settings offers, every language any screen has a line in, and `Spoken` and `Said` for the lines, and hands both to the app (`host.network_words`). The app draws the programs' names, groups and menu labels too, so it asks for `<view>/manifest` of each view in its rail beside its own crates. In a language the app brings, one line of any of these is enough to be heard; in another `ducktape-app` has to have one. The app checks each itself, and knows nothing of this program. Each sentence of its own that a network may word, in English, by its crate and its name, is in `/app/sentences.json` of a node that serves the web app; one of its crate `ducktape-app` names the language itself (`this_language`), and Settings shows a language with no line for that by its bare tag.
 
 Who may put lines is ownership's to say, not this program's: one owned row, `say`, stands for them all. A member of the owners group sends the first `Say`, which gives the row to the group. From then on the row's policy judges, and an owner lets an account, a program or a group in with ownership's `AmendItem` on the key `say`.
 

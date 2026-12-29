@@ -235,7 +235,7 @@ fn a_line_that_says_what_stands_moves_nothing_and_a_page_lists_every_crate_with_
 }
 
 #[test]
-fn a_crates_languages_are_listed_each_with_its_line_for_the_sentence_asked() {
+fn each_language_the_network_has_lines_in_is_listed_with_its_line_for_the_sentence_asked() {
     let chain = owned();
     let calls_itself = |line: &str| wording("this_language", "English", line);
     let save = |line: &str| wording("save", "Save", line);
@@ -253,6 +253,7 @@ fn a_crates_languages_are_listed_each_with_its_line_for_the_sentence_asked() {
     };
     let languages = vec![
         ("de".to_owned(), None),
+        ("fr".to_owned(), None),
         ("ja".to_owned(), Some("日本語".to_owned())),
     ];
     let reply: Reply = chain.query(PROGRAM, &asked).unwrap();

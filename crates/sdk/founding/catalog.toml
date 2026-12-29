@@ -146,7 +146,7 @@ summary = "publishes program, view and core releases in channels, and takes the 
 [[programs]]
 id = "ducktape-industries/connect"
 title = "Outside agents"
-summary = "Claude, ChatGPT and other products work here as agents you approve"
+summary = "Claude, ChatGPT and other products read and write here as agents you approve; cloud ones need an https address"
 
 [[programs]]
 id = "ducktape-industries/email"

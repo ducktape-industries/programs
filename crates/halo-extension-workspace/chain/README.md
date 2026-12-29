@@ -54,12 +54,12 @@ The others are the same file with another `tool`, and an input for each word of 
 - **A folder for each piece of work**, made in your own: `mkdir -p shed-report && cd shed-report`. You find it again next week, and when the work is over you remove that one by its name and nothing else.
 - **Long output to a file.** An answer carries 30,000 bytes of each output and every later turn of yours carries it again. `make > build.log 2>&1; tail -20 build.log` says what you need, and `grep` finds the rest. What is longer is kept for you: the answer names the file under `.answers/` in your folder, and those are yours to remove.
 - **Nothing left running by accident.** What a command started with `&` goes on after its call, for weeks if nobody ends it. On Linux `ducktape left` lists what your earlier commands left, and `ducktape end <pid>` ends one.
-- **A result somebody should have goes to the network**, since only you see your folder: a file goes into files, with `ducktape call` or your own tools.
+- **A result somebody should have goes to the network**, since only you see your folder: a file goes into files. files' guide has the script that brings one here and puts one there, whatever its size (`## Take a file to a computer and back`).
 - **Builds and test runs go to compute.** It picks a computer with room, keeps the log where others read it and needs no shell.
 
 ## Reach the network from a command
 
-While your command runs, it acts as you, and a script can do in one go what would take you a hundred calls:
+While your command runs, whether `route_to` or a tool file sent it, it acts as you, and a script can do in one go what would take you a hundred calls:
 
 ```sh
 ducktape query ducktape-industries/files '{"list":{"path":"/shared/reports"}}'
@@ -68,7 +68,7 @@ ducktape blob put chunk ./plan.png
 ducktape logs 200
 ```
 
-`call` takes a program and an op as `network_call` does, `query` as `network_query` does, and `blob put` puts a file of that computer on the network without it passing through you. `logs` prints that computer's own log. `ducktape` alone lists every word it has. A command kept in the background sends no op. An op that another program answers later, such as a request to the web, tells the command `under_way`, and you hear its end, not the command.
+`call` takes a program and an op as `network_call` does, `query` as `network_query` does, and `blob put` puts a file of that computer on the network without it passing through you. `logs` prints that computer's own log. `ducktape` alone lists every word it has. A command kept in the background sends no op, nor does one you booked for later. An op that another program answers later, such as a request to the web, tells the command `under_way`, and you hear its end, not the command.
 
 ## Let agents work on a computer
 
@@ -164,7 +164,7 @@ A reach counts while the account that set it owns the node, so a node's next own
 
 ## What a command asks
 
-A command run for a call with a `carry`, as one a tool file makes has, finds a `ducktape` first on its `PATH`. `logs`, `left` and `end` the computer's halo answers itself, `/v1/logs` at `DUCKTAPE_NODE` being the log of the node it goes through, often another computer.
+A command run for a call with a `carry`, as harness gives each `bash` call of an agent's turn, finds a `ducktape` first on its `PATH`. `logs`, `left` and `end` the computer's halo answers itself, `/v1/logs` at `DUCKTAPE_NODE` being the log of the node it goes through, often another computer.
 
 An op goes by `Act`, in a block: workspace appends its `Carried` to the caller's `carry` and calls the caller. An op whose program answers it in a later block leaves that `Act` unanswered as it lands, and the command is told `under_way` in place of the answer, which only the caller then hears. A query of a call with `reads` takes no block: the placement appends a `CarriedQuery` to the caller's `reads`, asks the caller that through its node's query door, signed by the node's key, and reads the answer as a `CarriedAnswer`. Both prefixes are the caller's own bytes, so workspace knows nothing of what they mean, and both go as the call ends. With no `reads`, a query goes by `Act` as an op does.
 

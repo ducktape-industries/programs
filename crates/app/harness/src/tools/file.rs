@@ -1483,9 +1483,14 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     let request = Streamed::RoutedTo { node, want, call };
                     return Ok(Run::Streamed { request, about });
                 }
-                let delivery = workspace::Delivery::Whole;
-                let machine = crate::carried::Machine { node, want };
-                let op = crate::carried::routed(machine, call, delivery, walk.thread, &walk.call);
+                let op = workspace::Op::RouteTo {
+                    node,
+                    want,
+                    call,
+                    delivery: workspace::Delivery::Whole,
+                    wait: None,
+                    carry: None,
+                };
                 let writes = vec![Write {
                     target: workspace::PROGRAM.into(),
                     payload: abi::encode(&op),

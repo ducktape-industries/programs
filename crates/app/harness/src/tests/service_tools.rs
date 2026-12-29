@@ -960,6 +960,52 @@ fn a_workspace_step_asks_the_nodes_placement_as_the_agent_and_binds_its_answer()
     );
 }
 
+#[test]
+fn a_command_an_agent_sends_by_hand_asks_the_network_as_the_agent() {
+    let mut world = world();
+    world.chain.seat::<programs::Programs>(programs::PROGRAM);
+    let codes = [
+        (egress::PROGRAM, packed::<Egress>()),
+        (files::PROGRAM, packed::<files::Files>()),
+        (workspace::PROGRAM, packed::<workspace_chain::Workspace>()),
+    ];
+    crate::schema::tests::listed(&world.chain, &codes);
+    let world = workspaced(world);
+    let chain = &world.chain;
+    world.opened("m1", "tidy the reports", Some(WINDOW));
+    let head = "\"head\"";
+    let by_hand = json!({ "program": workspace::PROGRAM, "op": { "route_to": {
+        "node": null,
+        "want": { "labels": [WORKSPACE_LABEL] },
+        "call": {
+            "tool": { "bash": {
+                "command": format!("ducktape query files '{head}'"),
+                "background": false,
+            } },
+            "every": null,
+        },
+        "delivery": "whole",
+        "wait": null,
+        "carry": null,
+    } } });
+    turn(chain, 3, &[("c1", "network_call", by_hand)]);
+    chain.at(5, 0);
+    let row = handed_row(chain);
+    chain.at(6, 0);
+    let asked = workspace::Op::Act {
+        id: row.id,
+        program: files::PROGRAM.into(),
+        request: workspace::CarriedRequest::Query(head.into()),
+        ask: "00".into(),
+    };
+    let said = chain.submit(signed(&WORKSPACE_NODE), workspace::PROGRAM, &asked);
+    let said: workspace::CarriedAnswer = abi::decode(&said.unwrap()).unwrap();
+    assert!(
+        matches!(said, workspace::CarriedAnswer::Answered(_)),
+        "{said:?}"
+    );
+}
+
 fn screen_png(width: u32, height: u32) -> Vec<u8> {
     let screen = ::image::RgbImage::from_pixel(width, height, ::image::Rgb([20, 20, 20]));
     let mut bytes = Vec::new();

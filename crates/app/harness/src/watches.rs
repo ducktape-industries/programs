@@ -107,7 +107,7 @@ fn routed_op(
     deliver: Vec<u8>,
 ) -> Vec<u8> {
     let delivery = Delivery::Events { deliver };
-    let op = crate::carried::routed(machine, call.clone(), delivery, row.thread, &row.call);
+    let op = crate::carried::routed(machine, call.clone(), delivery, None, row.thread, &row.call);
     abi::encode(&op)
 }
 

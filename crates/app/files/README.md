@@ -82,6 +82,52 @@ is the one thing the refusal was for.
 
 `changed_since` with the path and the snapshot you read answers whether it still stands, without reading it again.
 
+## Take a file to a computer and back
+
+A command you run on a computer (workspace) reads and writes files as you, so a workbook there is worked on
+and brought back without a byte of it passing through your conversation. This is the whole of it, for Python
+3.8 or newer. Save it there as `carry.py`:
+
+```python
+import json, subprocess, sys, tempfile
+
+FILES, MIB = "ducktape-industries/files", 1 << 20
+
+def ducktape(*words):
+    said = subprocess.run(["ducktape", *words], capture_output=True, text=True)
+    return json.loads(said.stdout) if said.returncode == 0 else sys.exit(said.stderr)
+
+def take(path, to):
+    at, offset, eof = None, 0, False
+    with open(to, "wb") as out:
+        while not eof:
+            read = {"read": {"path": path, "at": at, "offset": offset, "len": MIB}}
+            part = ducktape("query", FILES, json.dumps(read))["reply"]["contents"]
+            offset += out.write(bytes.fromhex(part["bytes"]))
+            at, eof = part["snapshot"], part["eof"]
+    print(at["sha256"])
+
+def put(source, path, message, base=None):
+    size, chunks = 0, []
+    with open(source, "rb") as whole:
+        while part := whole.read(MIB):
+            with tempfile.NamedTemporaryFile() as chunk:
+                chunk.write(part)
+                chunk.flush()
+                chunks.append(ducktape("blob", "put", "chunk", chunk.name)["in_network_call"])
+            size += len(part)
+    file = {"path": path, "exec": False, "meta": [], "content": {"chunks": {"size": size, "chunks": chunks}}}
+    commit = {"base": base and {"sha256": base}, "message": message, "changes": [{"put": file}]}
+    print(ducktape("call", FILES, json.dumps({"commit": commit})))
+
+{"take": take, "put": put}[sys.argv[1]](*sys.argv[2:])
+```
+
+`python3 carry.py take /shared/launch/prices.xlsx prices.xlsx` brings one and prints the snapshot it read.
+`python3 carry.py put prices.xlsx /shared/launch/prices.xlsx "New prices from the December survey" <that snapshot>`
+puts it back, and is refused where somebody changed the file in between. Leave the snapshot out for a file
+that is new. What it puts is a plain file, with no `meta`.
+
 ## Say who may write a folder
 
 It is quickest as the folder is made: `files_write` and `files_set_list` take `write`, with the accounts
@@ -106,15 +152,19 @@ is: it keeps nobody from reading.
 ## Keep something only some people can read
 
 A sealed folder is encrypted on its readers' own devices. An agent has no such device, so it can neither
-make one, read one nor write one, and a person does it. Tell them how:
+make one, read one nor write one, and a person does it. Say first that it is for good: a folder can't be
+unsealed, and what is in it is out of your sight too. Then send the link of the folder it is to stand in, such
+as `duck://example-0a1b2c3d/@ducktape-industries/files/shared/board`, with what to press there:
 
-1. In Files, make a new folder and choose who can edit it. It has to be empty and have its own list, or
-   the next button isn't there.
-2. On the folder's page, press **Seal folder**, and choose who can read it and who can recover it.
+1. **New folder**: its name, and under **Who can edit it** choose **Me and…** with whoever is to open it. It has
+   to be empty and have a list of its own, or the next button isn't there.
+2. On the new folder's page **Seal folder**: that list for who can read it, who can recover it and who sees who
+   opened what, then **Seal for good**.
+3. **Upload files**, from their own device. What stood in the open until then, you take away once theirs is in
+   (`files_remove`). It was on every node, so say that sealing is for what comes next.
 
-It is for good: a folder can't be unsealed. What stood in the open before was on every node already, so
-sealing is for what comes next. The program `ducktape-sealed` does the same in a
-terminal (`ducktape-sealed encrypt-folder`), and `ducktape-sealed list` opens a person's own encrypted folder.
+The program `ducktape-sealed` does the same in a terminal (`ducktape-sealed encrypt-folder`), and
+`ducktape-sealed list` opens a person's own encrypted folder.
 
 Everyone still sees that the folder is there, who wrote in it and when, how large its files are, and the
 message of each commit. When a sealed folder doesn't open on a new device, ask the person for a device, theirs
@@ -150,9 +200,12 @@ large contents off the validators' disks"). `set_file_limit` caps what one new f
 
 ## Draw on a canvas
 
-A file whose name ends in `.grida` is a canvas, a design document people draw and look at in Canvas. An
-agent draws one by writing the file, since it is JSON: `nodes` by id, `scenes` naming the pages, and in
-`__doc_meta__` who holds whom. This one is a white card with a title:
+A file whose name ends in `.grida` is a canvas, a design document people draw and look at in Canvas. That is
+an app a network adds, and a new one has none: where programs' `program` answers null for
+`ducktape-industries/canvas`, nobody sees the drawing until somebody adds it, so send them
+`duck://example-0a1b2c3d/@ducktape-industries/updates/ducktape-industries/canvas` beside the canvas's own
+link. An agent draws one by writing the file, since it is JSON: `nodes` by id, `scenes` naming the pages,
+and in `__doc_meta__` who holds whom. This one is a white card with a title:
 
 ```json
 {"clock": 1, "scenes": ["signup"], "nodes": {
@@ -176,7 +229,7 @@ the person the link of the frame you mean. People may be drawing on it as you wr
 saved to the same file, so read it again and give a `base` like for any other. `image_view` opens no canvas,
 so you can't see how yours came out: keep to the kinds of node above, leave text more room than it seems to
 need, and ask whoever it is for whether it reads as meant. For a quick sketch or a diagram people move around
-together, sketch is the better place.
+together, sketch is the better place, an app to add just the same.
 
 ## Links
 

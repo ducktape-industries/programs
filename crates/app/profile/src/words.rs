@@ -3,7 +3,7 @@
 //! its policy in ownership says who else puts them.
 use std::collections::BTreeSet;
 
-use ::program::{Error, ExecCtx, QueryCtx, invalid};
+use ::program::{Error, ExecCtx, QueryCtx, Range, invalid};
 use language::known;
 use ownership_contract::{Adopted, Party, Rule, adopt};
 use store::Kind as _;
@@ -168,14 +168,18 @@ pub(crate) fn languages(
     of: String,
     name: String,
 ) -> Result<Vec<(String, Option<String>)>, Error> {
-    let worded = WORDED.scan(ctx, WORDED.prefix_of(&of))?;
-    let mut languages = Vec::with_capacity(worded.len());
+    let mut languages = Vec::new();
     let mut place = (String::new(), of, name);
-    for ((_, language), _) in worded {
+    let mut left = Range::prefix(WORDINGS.prefix()).limit(1);
+    while let Some(((language, ..), _)) = WORDINGS.scan(ctx, left.clone())?.pop() {
         place.0 = language;
         let lines = WORDINGS.scan(ctx, WORDINGS.prefix_of(&place))?;
         let line = lines.into_iter().next_back().map(|(_, line)| line);
         languages.push((place.0.clone(), line));
+        let Some(past) = WORDINGS.prefix_of(&place.0).end else {
+            break;
+        };
+        left.start = past;
     }
     Ok(languages)
 }

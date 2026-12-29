@@ -246,6 +246,7 @@ pub(crate) async fn written(
     let waiter = Waiter::call(thread, call, at);
     let mut wrote = Answered::default();
     for write in writes {
+        let write = crate::carried::carrying(ctx, write, thread, call)?;
         relayable(ctx, &write.target, &write.payload, write.rollback)?;
         let request = crate::usage::egress::request(&write.payload);
         let uploads = crate::uploads::puts(ctx, &write.target, &write.payload)?;

@@ -27,8 +27,16 @@ edit.
    model = "claude-haiku-4-5-20251001"
    max_tokens = 32000
    +++
-   You keep the notes of our weekly meeting. Always answer in Korean.
+   You answer the guests of the Harbour Inn, each in their own language, from /shared/inn/guests.md:
+   rooms, breakfast, the garden, dogs.
+   Promise nothing that file doesn't say. What it leaves open, and every complaint, is for Mina
+   (account 14): tell the guest you are asking her, then tag her in the room `front-desk` with the
+   question and the link of the guest's message. Once she answers there, tell the guest.
    ```
+
+   Say what it is for, where it finds what is true, and **whom it calls, and where**, for what it may
+   not answer or decide. Told nothing of that, it makes an answer up, or says that it will ask while
+   nobody hears of it: what is said in its direct room with somebody is shown to those two alone.
 
    Every key is under "The settings file". `files_set_list` says who may change the file: until
    then, any account may.
@@ -36,7 +44,11 @@ edit.
    path, starts it.
 5. `Agent { agent }` says whether harness can run it: `provided` when it can, else what is wrong
    with the file. A person talks to it in a direct room with it, or by tagging it in a chat room
-   both sit in. It answers anyone, unless identity `SetOwnership` narrows whom.
+   both sit in. In a room it hears what tags it or answers it; one that is to answer whatever is said
+   there has to hear all of it ("Change an agent"). It answers anyone, unless identity `SetOwnership`
+   narrows whom.
+6. Try it before you hand it over. Ask it one thing it can answer and one it can't, and see that the
+   second reaches the person you named.
 
 ## An agent that starts light
 
@@ -565,8 +577,9 @@ as = "read"
 
 One call of a computer needs no file: send `ducktape-industries/workspace` its op `RouteTo` with
 `network_call`, `delivery` whole and `node` null for any that takes it, and the answer reads as a
-step's does: `node`, `status` and `body`. Write a file for what you do again, for a screenshot, which
-only a step shows, and for a command whose output you follow as it runs.
+step's does: `node`, `status` and `body`. A command sent so reaches the network as you, as a step's
+does ("Ops sent from a shell"), unless you book the op for later. Write a file for what you do again,
+for a screenshot, which only a step shows, and for a command whose output you follow as it runs.
 
 A step may name the labels it wants of a machine instead: harness sends program `ducktape-industries/workspace` a tool
 call as the agent, and workspace hands it to the only placed node whose workspace
@@ -1419,8 +1432,10 @@ conversation by its number, not through a place.
 ## Ops sent from a shell
 
 A workspace `bash` call is routed (`RouteAsking`) with two prefixes of harness's own, a carry,
-`carried_as(thread, call)`, for its ops and reads, `reads_as()`, for its queries:
-while workspace holds the call open (its command still running on the node it went to, whole
+`carried_as(thread, call)`, for its ops and reads, `reads_as()`, for its queries. They go on the call a
+tool file's step makes and on the `RouteTo` an agent sends itself with `network_call`
+(`carried::carrying`), in place of any it names; one it books runs under no tool call and goes without.
+While workspace holds the call open (its command still running on the node it went to, whole
 or streamed), an op its command sends (`ducktape call`, `ducktape blob put` on the node)
 reaches harness from workspace as `Carried { thread, call, carried }`, never from anyone else,
 and only into a conversation that is the call's agent's.

@@ -25,6 +25,7 @@ pub(crate) fn routed(
     Machine { node, want }: Machine,
     call: workspace::ToolCall,
     delivery: workspace::Delivery,
+    wait: Option<u64>,
     thread: u64,
     at: &str,
 ) -> workspace::Op {
@@ -34,10 +35,53 @@ pub(crate) fn routed(
         want,
         call,
         delivery,
-        wait: None,
+        wait,
         carry: carries.then(|| crate::carried_as(thread, at)),
         reads: carries.then(crate::reads_as),
     }
+}
+
+/// `write` as harness sends it. A call to workspace that is answered whole, written by the agent
+/// itself or by a tool file's step, goes with harness's own prefixes and never with any it named, so
+/// the command of either reaches the network as its agent.
+pub(crate) fn carrying(
+    ctx: &QueryCtx,
+    write: Write,
+    thread: u64,
+    at: &str,
+) -> Result<Write, Error> {
+    if !ctx.same_program(&write.target, workspace::PROGRAM)? {
+        return Ok(write);
+    }
+    let payload = with_prefixes(write.payload, thread, at);
+    Ok(Write { payload, ..write })
+}
+
+fn with_prefixes(payload: Vec<u8>, thread: u64, at: &str) -> Vec<u8> {
+    use workspace::Op;
+    let Ok(
+        Op::RouteTo {
+            node,
+            want,
+            call,
+            delivery,
+            wait,
+            ..
+        }
+        | Op::RouteAsking {
+            node,
+            want,
+            call,
+            delivery,
+            wait,
+            ..
+        },
+    ) = abi::decode(&payload)
+    else {
+        return payload;
+    };
+    let machine = Machine { node, want };
+    abi::encode(&routed(machine, call, delivery, wait, thread, at))
 }
 
 fn runs_a_command(tool: &workspace::Tool) -> bool {
