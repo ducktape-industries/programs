@@ -3,7 +3,11 @@ use figures_trait::Worded;
 use sentence::say;
 
 use crate::sentences::PACK;
-use crate::{Counted, Figure, From, Kind, Named, Of, Takes, Tongue, UNREAD, Unit, Whose};
+use crate::{
+    Counted, Figure, From, Kind, Named, Of, SILENT, STOOD, Takes, Tongue, UNREAD, Unit, Whose,
+};
+
+pub(crate) const OF_THE_ROUNDS: [&str; 3] = [UNREAD, SILENT, STOOD];
 
 macro_rules! words {
     ($($counted:ident $title:ident $means:ident)*) => {
@@ -113,17 +117,28 @@ pub(crate) fn figure(counted: Counted) -> Figure {
     known.figure()
 }
 
-pub(crate) fn unread() -> Figure {
-    let source = kind("source", Named::each(&PACK, || say!(sources)));
+fn of_a_round(name: &'static str, of: Of, said: Worded) -> Figure {
     let known = Known {
-        name: UNREAD,
+        name,
         unit: Unit::Microseconds,
-        of: Of::Things(source),
+        of,
         takes: Takes::Standing,
         from: From::Rounds,
-        said: Tongue::each(&PACK, || (say!(unread_for), say!(unread_for_means))),
+        said,
     };
     known.figure()
+}
+
+pub(crate) fn of_the_rounds() -> [Figure; OF_THE_ROUNDS.len()] {
+    let figures = kind("figure", Named::each(&PACK, || say!(figures)));
+    let unread = Tongue::each(&PACK, || (say!(unread_for), say!(unread_for_means)));
+    let silent = Tongue::each(&PACK, || (say!(silent_for), say!(silent_for_means)));
+    let stood = Tongue::each(&PACK, || (say!(stood_still), say!(stood_still_means)));
+    [
+        of_a_round(UNREAD, Of::Things(figures), unread),
+        of_a_round(SILENT, Of::Computers, silent),
+        of_a_round(STOOD, Of::Network, stood),
+    ]
 }
 
 pub(crate) fn counted(figure: &str) -> Option<Counted> {
@@ -132,5 +147,5 @@ pub(crate) fn counted(figure: &str) -> Option<Counted> {
 }
 
 pub(crate) fn comes_by_itself(figure: &str) -> bool {
-    counted(figure).is_some() | (figure == UNREAD)
+    counted(figure).is_some() | OF_THE_ROUNDS.contains(&figure)
 }

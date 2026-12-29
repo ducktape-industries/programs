@@ -55,6 +55,10 @@
     "What is free on the disk a computer keeps the network's files on.",
     "컴퓨터가 네트워크의 파일을 두는 디스크에 남은 공간입니다."
   ],
+  "figures": [
+    "Figures",
+    "숫자"
+  ],
   "links": [
     "Connections",
     "연결"
@@ -219,9 +223,13 @@
     "How many blocks behind the newest each validator last signed.",
     "검증자마다 마지막으로 서명한 블록이 가장 새 블록보다 몇 개 뒤인지입니다."
   ],
-  "sources": [
-    "Sources",
-    "숫자의 출처"
+  "silent_for": [
+    "Silent for",
+    "말이 없던 시간"
+  ],
+  "silent_for_means": [
+    "How long each computer of the network told nothing of what it counts, while the network ran. Five minutes is as it should be.",
+    "네트워크가 도는 동안 컴퓨터마다 자기가 센 것을 보내지 않은 시간입니다. 5분이면 정상입니다."
   ],
   "state_time": [
     "Time on its rows",
@@ -230,6 +238,14 @@
   "state_time_means": [
     "The part of a program's time in blocks that went into reading and writing its rows.",
     "프로그램이 블록 안에서 쓴 시간 가운데 행을 읽고 쓰는 데 든 시간입니다."
+  ],
+  "stood_still": [
+    "Stood still",
+    "멈춰 있던 시간"
+  ],
+  "stood_still_means": [
+    "How long no block came once a round was due. More than a few seconds says that the network stood: its computers were off, asleep or stuck.",
+    "다음 숫자를 읽을 때가 됐는데도 블록이 나오지 않은 시간입니다. 몇 초를 넘으면 네트워크가 멈춰 있던 것입니다. 컴퓨터가 꺼졌거나, 잠들었거나, 막혔을 때 그렇습니다."
   ],
   "stored": [
     "Kept in rows",
@@ -244,8 +260,8 @@
     "못 읽은 시간"
   ],
   "unread_for_means": [
-    "How long ago each source of these figures was read last, whether a computer or a figure somebody made. About five minutes is as it should be.",
-    "컴퓨터든 누가 만든 숫자든, 출처마다 마지막으로 읽은 지 얼마나 됐는지입니다. 5분쯤이면 정상입니다."
+    "How long each figure read out of a program's answer was not read, while the network ran. Five minutes is as it should be.",
+    "네트워크가 도는 동안, 프로그램의 답에서 읽는 숫자마다 읽지 못한 시간입니다. 5분이면 정상입니다."
   ],
   "work_a_block": [
     "Work on a block",

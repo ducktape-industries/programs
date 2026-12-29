@@ -13,7 +13,7 @@ use crate::state::{MADE, Made, OF, ON, ShelfId, Slot};
 use crate::words::{comes_by_itself, counted};
 use crate::{
     Counted, Definition, EVERY, Figure, FigureId, From, GONE_AFTER, Line, MOVED, OF_A_PROGRAM,
-    POINTS, Query, Reply, Series, Standing, Takes, Tried, UNREAD, moved, words,
+    POINTS, Query, Reply, Series, Standing, Takes, Tried, moved, words,
 };
 
 const PER_WEEK: Slot = 7 * PER_DAY;
@@ -85,8 +85,9 @@ fn named(ctx: &QueryCtx, figure: &str) -> Result<Option<Figure>, Error> {
     if let Some(counted) = counted(figure) {
         return Ok(Some(words::figure(counted)));
     }
-    if figure == UNREAD {
-        return Ok(Some(words::unread()));
+    let mut of_the_rounds = words::of_the_rounds().into_iter();
+    if let Some(known) = of_the_rounds.find(|known| known.figure == figure) {
+        return Ok(Some(known));
     }
     let figure = figure.to_owned();
     let stood = MADE.get(ctx, &figure)?;
@@ -101,7 +102,7 @@ fn figures(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Open<Figur
             return Ok(stood.map(|(figure, stood)| made(figure, stood)));
         }
         let counted = Counted::ALL.iter().map(|counted| words::figure(*counted));
-        let by_itself: Vec<Figure> = std::iter::once(words::unread()).chain(counted).collect();
+        let by_itself: Vec<Figure> = words::of_the_rounds().into_iter().chain(counted).collect();
         let listing = page.listing(ctx, PageRequest::scope_of(&"by itself"))?;
         listing.slice(&by_itself)
     });

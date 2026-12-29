@@ -133,8 +133,8 @@ As many readings in a row as `readings` turn a thing, and one that says otherwis
 reading looked at is kept for each thing, since the computers say theirs at different moments, so no reading
 counts twice. A thing metrics lists no more is gone, and counts as back. `absent` names it, where the trigger does.
 
-So what falls silent crosses nothing by its own figures: metrics' `unread-for` shows it, how long ago each source of
-figures was read last. A trigger can fall silent as well, and the one figure this program says of itself,
+So what falls silent crosses nothing by its own figures: metrics' `unread-for` shows it for a figure made of an
+answer, and `silent-for` for a computer. A trigger can fall silent as well, and the one figure this program says of itself,
 `ducktape-industries.triggers:unjudged-for`, shows how long the one that waited the longest was not judged. A
 trigger on it finds the others: it stays met until each of them is judged again or ended. `longest_unjudged` names
 the next one, and `trigger` says why in `silent`. It is one value of the whole network, for a list of all triggers

@@ -4,7 +4,7 @@
 use ::program::{Error, ExecCtx, Reply};
 use scheduler_contract::{Op as Scheduler, RunRefused, When};
 
-use crate::shelf::{self, slot_at, time_of};
+use crate::shelf::{self, Shelf, slot_at, time_of};
 use crate::state::ROUND;
 use crate::{Op, Work, figures, looked, moved, reading};
 
@@ -29,8 +29,13 @@ pub(crate) fn go_on(ctx: &ExecCtx, work: Work) {
 
 pub(crate) fn begin_a_round(ctx: &ExecCtx) -> Result<(), Error> {
     let now = slot_at(ctx.env().time);
-    if ROUND.get(ctx)?.is_some_and(|begun| begun >= now) {
+    let last = ROUND.get(ctx)?;
+    if last.is_some_and(|begun| begun >= now) {
         return Ok(());
+    }
+    let has_stood = last.is_some_and(|begun| begun + 1 < now);
+    if has_stood {
+        shelf::breaks_off(ctx, Shelf::Alike(""))?;
     }
     ROUND.put(ctx, &now);
     book(ctx, When::Time(time_of(now + 1)), Work::Round);

@@ -40,6 +40,10 @@ pub const READ: &str = "read";
 
 pub const UNREAD: &str = "unread-for";
 
+pub const SILENT: &str = "silent-for";
+
+pub const STOOD: &str = "stood-still";
+
 pub const OF_A_PROGRAM: &str = "program";
 
 pub const MOVED: &str = "moved";

@@ -3,7 +3,7 @@
 use ::program::{Error, ExecCtx};
 
 use crate::state::{ASKED, LAST_ASKED, ROUND, Slot};
-use crate::{FigureId, UNREAD, Work, figures, telling, unread, work};
+use crate::{FigureId, Work, figures, telling, unread, words, work};
 
 fn is_on(ctx: &ExecCtx, round: Slot) -> Result<bool, Error> {
     Ok(ROUND.get(ctx)? == Some(round))
@@ -14,7 +14,7 @@ pub(crate) fn unread(ctx: &ExecCtx, round: Slot) -> Result<(), Error> {
         return Ok(());
     }
     if unread::keep(ctx)? {
-        telling::read(ctx, &[UNREAD.to_owned()])?;
+        telling::read(ctx, &words::OF_THE_ROUNDS.map(str::to_owned))?;
     }
     begin(ctx, round)
 }

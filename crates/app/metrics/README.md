@@ -39,9 +39,10 @@ grows is as many as would have come at that pace. What came before the first rea
 grows has no `day` until it was read for a whole one: until then `hour` and `newest` say how it goes, and
 what was most since stands first all the same.
 
-`unread-for` is the figure to look at where others stand still: how long ago each source was read last,
-whether a computer that tells what it counts or a figure made of an answer. About five minutes is as it
-should be. A figure that is not read says why itself, in `trouble`.
+Three figures say why others stand still. `unread-for` is how long a figure made of an answer was not read,
+and such a figure says why itself, in `trouble`. `silent-for` is how long a computer told nothing. Both count
+the rounds that were held, so five minutes is as it should be also after a night in which the network slept.
+`stood-still` is how long no block came once a round was due.
 
 ## Make a figure
 
@@ -168,14 +169,16 @@ For the network and its computers:
 
 | figure | of | what it says |
 |---|---|---|
-| `blocks-a-minute` | the network | by the clock of one of its computers |
+| `blocks-a-minute` | the network | by the clock of one of its computers, and a gap where the network stood |
 | `signed-behind` | each validator | how many blocks its signature is behind the newest |
 | `work-a-block`, `behind-now` | each computer | how long its node works on a block, and how old its newest one is |
 | `blobs-kept`, `blobs-to-free`, `disk-free` | each computer | what files and code take there, what nobody uses any more, what is left |
 | `asks-open` | each computer | requests its node is answering |
 | `write-time` | each computer | how long what a program there sent took to come back in a block |
 | `links`, `links-relayed`, `links-lost` | each computer | other computers it is linked with, those only over a relay, and links that ended |
-| `unread-for` | each source | how long ago it was read last |
+| `silent-for` | each computer | how long it told nothing of all this, while the network ran |
+| `stood-still` | the network | how long no block came once a round was due |
+| `unread-for` | each figure made of an answer | how long it was not read, while the network ran |
 
 A thing of a program is written with a space: `acme/orders place_order` is the op `place_order` of
 `acme/orders`. A computer is the key it is a member of the network with, in hex: its node's, or its halo's
@@ -241,7 +244,10 @@ A figure is counted where it is known, and metrics only keeps it.
   means is known where it is made. `src/looked.rs` asks each program that `landed` of the programs role names
   since it looked last, one in each run, and every program the first time.
 - **What went silent** (`src/unread.rs`) metrics says itself, first in each round and before anything else is
-  read in it: a source that told in every round stands at one round.
+  read in it: a source that told in every round stands at one round, and one that missed it at a round more than
+  before. A round begins with the first block after it is due, so how late it is says how long the network stood.
+  Where whole rounds were skipped, `Shelf::Alike` of the network counts anew: the blocks since the last round over
+  a time in which none could come would read as slow ones.
 
 Everything a computer tells is a total since it began to count, which it says beside it (`began`). `Whose` in
 the contract says how the totals of several come together: `Its` is each computer's own; `Everyones` are parts

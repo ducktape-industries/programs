@@ -236,19 +236,66 @@ fn a_source_that_went_silent_says_for_how_long() {
     let tell = tells(&[(None, None, Counted::DiskFree, 70)]);
     world.submit(HERE, &tell).unwrap();
     let here = abi::hex(NODE_HERE);
-    let unread = |rounds: u64| Some(rounds * EVERY * 1_000);
+    let missed = |rounds: u64| Some(rounds * EVERY * 1_000);
+    let stand = |unread: u64, silent: u64| {
+        let of_the_figure = [(figure.clone(), missed(unread))];
+        assert_eq!(world.newest(UNREAD), of_the_figure);
+        let of_the_computer = [(here.clone(), missed(silent))];
+        assert_eq!(world.newest(SILENT), of_the_computer);
+    };
     world.rounds(1);
-    let read = [(figure.clone(), unread(1)), (here.clone(), unread(1))];
-    assert_eq!(world.newest(UNREAD), read);
+    stand(1, 1);
     world.installs::<Renamed>();
     world.rounds(1);
     world.submit(HERE, &tell).unwrap();
     world.rounds(2);
-    let silent = [(figure.clone(), unread(3)), (here, unread(2))];
-    assert_eq!(world.newest(UNREAD), silent);
+    stand(3, 2);
     world.submit(MAKER, &end(figure)).unwrap();
     world.rounds(1);
-    assert_eq!(world.newest(UNREAD).len(), 1, "one that ended is no source");
+    assert_eq!(
+        world.newest(UNREAD),
+        Vec::new(),
+        "one that ended is no source"
+    );
+}
+
+#[test]
+fn a_network_that_slept_was_not_slow_and_missed_nothing() {
+    let world = world();
+    let figure = &world.defines(waiting(true));
+    let began = START - DAY;
+    let tells_of = |blocks: u64| {
+        let pace = Count {
+            of: Counted::BlockPace,
+            total: blocks * MINUTE,
+            per: Some(world.now() - began),
+        };
+        let told = vec![Told::itself(vec![pace])];
+        let node = Some(Counts { began, told });
+        world.submit(HERE, &Op::Tell { node, halo: None }).unwrap();
+        world
+            .submit(HERE, &tells(&[(None, None, Counted::DiskFree, 70)]))
+            .unwrap();
+    };
+    let slept = 8 * HOUR;
+    tells_of(9_000);
+    world.rounds(1);
+    tells_of(9_300);
+    world.at_the_time(world.now() + slept);
+    let woke = world.now();
+    let missed = Some(EVERY * 1_000);
+    assert_eq!(world.newest(UNREAD), [(figure.clone(), missed)]);
+    assert_eq!(world.newest(SILENT), [(abi::hex(NODE_HERE), missed)]);
+    let stood = Some((slept - EVERY) * 1_000);
+    assert_eq!(world.newest(STOOD), all(&[("", stood)]));
+    tells_of(9_310);
+    world.rounds(1);
+    tells_of(9_610);
+    let pace = Counted::BlockPace.name();
+    let line = |from, to| world.line(pace, "", from, to, EVERY);
+    assert_eq!(line(START, START + EVERY), [Some(60)]);
+    assert_eq!(line(woke - EVERY, woke + EVERY), [None, Some(60)]);
+    assert_eq!(world.newest(STOOD), all(&[("", Some(0))]));
 }
 
 #[test]

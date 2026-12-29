@@ -169,6 +169,16 @@ fn by_name(places: Vec<Place>, totals: &[u8]) -> LastSaid {
     named.zip(totals).collect()
 }
 
+pub(crate) fn told_last(ctx: &QueryCtx, shelf: Shelf) -> Result<Option<(Slot, LastSaid)>, Error> {
+    let Some(id) = id_of(ctx, shelf)? else {
+        return Ok(None);
+    };
+    let Some(said) = SAID.get(ctx, &(id, Vec::new()))? else {
+        return Ok(None);
+    };
+    Ok(Some((said.slot, by_name(places(ctx, id)?, &said.totals))))
+}
+
 pub(crate) fn said_from_here(
     ctx: &QueryCtx,
     shelf: Shelf,
@@ -253,13 +263,9 @@ pub(crate) fn fell(
     shelf: Shelf,
     readings: &[Reading],
 ) -> Result<Option<Fell>, Error> {
-    let Some(id) = id_of(ctx, shelf)? else {
+    let Some((_, said)) = told_last(ctx, shelf)? else {
         return Ok(None);
     };
-    let Some(said) = SAID.get(ctx, &(id, Vec::new()))? else {
-        return Ok(None);
-    };
-    let said = by_name(places(ctx, id)?, &said.totals);
     let fell = readings.iter().find_map(|reading| {
         let now = match reading.read {
             Read::Standing(_) => return None,
@@ -490,6 +496,13 @@ fn until(
 
 fn newest(ctx: &QueryCtx, id: ShelfId, places: &[Place]) -> Result<Option<(Slot, Row)>, Error> {
     until(ctx, id, NEWEST, places)
+}
+
+pub(crate) fn breaks_off(ctx: &ExecCtx, shelf: Shelf) -> Result<(), Error> {
+    match id_of(ctx, shelf)? {
+        Some(id) => counts_anew(ctx, id),
+        None => Ok(()),
+    }
 }
 
 pub(crate) fn counts_anew(ctx: &ExecCtx, id: ShelfId) -> Result<(), Error> {
