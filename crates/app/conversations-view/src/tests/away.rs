@@ -50,6 +50,11 @@ fn a_room_no_node_was_reached_for_shows_the_game_until_its_rows_are_read() {
             assert!(away.plays(), "{:?}", away.cx.texts());
             assert!(away.cx.has_text(TITLE), "{:?}", away.cx.texts());
             assert!(!away.cx.has_text("connection refused"));
+            assert_eq!(
+                away.cx.style("chat-away-game").margin.right,
+                Some((-view::design::bar_room(touch)).into()),
+                "it runs under the scroller's bar to the pane's side"
+            );
             away.refused.set(None);
             away.head(2);
             assert!(!away.plays());

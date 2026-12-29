@@ -60,7 +60,7 @@ fn drawn(
     }
     if let Some(game) = chat.game(pane) {
         return frame
-            .child(crate::ui::timeline::away(game))
+            .child(crate::ui::timeline::away(game, ladder))
             .into_any_element();
     }
     let thread = pane.root().and_then(|root| room.threads.get(root));

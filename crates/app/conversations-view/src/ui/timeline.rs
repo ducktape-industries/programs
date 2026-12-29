@@ -155,7 +155,7 @@ fn nothing_yet(
         return Some(filtered_nothing(chat, filter, pane, theme, ladder));
     }
     if let Some(game) = chat.game(pane) {
-        return Some(away(game).into_any_element());
+        return Some(away(game, ladder).into_any_element());
     }
     let thread = pane.root().and_then(|root| room.threads.get(root));
     let rows = match pane {
@@ -191,8 +191,10 @@ fn nothing_yet(
     }
 }
 
-/// The game in the middle of the pane, over why the room is not there.
-pub(super) fn away(game: Entity<hurdle_view::Hurdles>) -> Stateful<Div> {
+pub(super) fn away(game: Entity<hurdle_view::Hurdles>, ladder: &Ladder) -> Stateful<Div> {
+    let from_side_to_side = div()
+        .id("chat-away-game")
+        .mr(-design::bar_room(ladder.touch));
     div()
         .id("chat-away")
         .flex_1()
@@ -200,7 +202,7 @@ pub(super) fn away(game: Entity<hurdle_view::Hurdles>) -> Stateful<Div> {
         .flex()
         .flex_col()
         .overflow_y_scroll()
-        .child(div().w_full().flex_none().my_auto().child(game))
+        .child(from_side_to_side.flex_none().my_auto().child(game))
 }
 
 fn older(
