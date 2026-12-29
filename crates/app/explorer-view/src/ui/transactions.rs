@@ -116,7 +116,8 @@ fn recorded(
     ladder: &Ladder,
 ) -> AnyElement {
     let (word, color, soft) = verdict(sent.applied, theme);
-    let status = design::badge("explorer-tx-status", word, ladder, color, soft);
+    let badge = design::badge("explorer-tx-status", word, ladder, color, soft);
+    let status = div().flex().child(badge);
     let route = Route::Tx {
         height: sent.height,
         position: sent.position,
