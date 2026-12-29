@@ -530,6 +530,20 @@ impl<N: Named> Hand<N> {
         opened.unwrap().into_values().map(said).collect()
     }
 
+    fn seals_one_by_the_accounts_leaf_and_at(&self) -> (bool, u32) {
+        let held = self.held();
+        let keys = held.keys(&self.machine);
+        block_on(async {
+            let group = group::<RoomsOf<N>>(&self.machine, &self.room).await?;
+            let now = named(&self.room, &group.ok_or_else(unseated)?);
+            let turn = keys.turn().await?;
+            let unsent = keys.say_unconfirmed(now.clone(), Vec::new()).await;
+            turn.end().await?;
+            Ok::<_, Error>((keys.shared(now).await?, unsent?.generation))
+        })
+        .unwrap()
+    }
+
     fn old_seats(&self) -> usize {
         let asked = conversations::ask::OldSeats {
             program: chat::PROGRAM.into(),
@@ -1212,6 +1226,53 @@ fn a_device_whose_accounts_other_device_is_asleep_starts_a_room_again_and_writes
     let all = [&all[..], &["awake again"]].concat();
     assert_eq!(phone.reads(), all);
     assert_eq!(desk.reads(), all);
+}
+
+#[test]
+fn a_device_that_cannot_enter_by_its_accounts_leaf_yet_goes_on_by_its_own_and_uses_no_key_twice() {
+    let (chain, laptop, desk) = talking();
+    let phone = started_again_on_the_phone_alone(&chain);
+    laptop.open_chat();
+    assert!(phone.open_chat(), "the laptop let it in and opened no room");
+    phone.reads();
+    let (by_the_accounts_leaf, first) = phone.seals_one_by_the_accounts_leaf_and_at();
+    assert!(!by_the_accounts_leaf);
+    phone.say("one").unwrap();
+    phone.say("two").unwrap();
+    phone.reads();
+    let after_two = phone.seals_one_by_the_accounts_leaf_and_at();
+    assert_eq!(after_two, (false, first + 3));
+    let all = ["hello", "hi", "from the phone", "one", "two"];
+    assert_eq!(desk.reads(), all);
+
+    laptop.say("awake").unwrap();
+    let all = [&all[..], &["awake"]].concat();
+    assert_eq!(laptop.reads(), all);
+    assert_eq!(phone.reads(), all);
+    let (by_the_accounts_leaf, _) = phone.seals_one_by_the_accounts_leaf_and_at();
+    assert!(by_the_accounts_leaf, "from what the laptop kept of it");
+    phone.say("by the same leaf").unwrap();
+    let all = [&all[..], &["by the same leaf"]].concat();
+    assert_eq!(desk.reads(), all);
+    assert_eq!(laptop.reads(), all);
+}
+
+#[test]
+fn a_device_that_reads_by_what_a_sibling_kept_on_its_own_leaf_writes_there_too() {
+    let (chain, laptop, desk) = talking();
+    let phone = started_again_on_the_phone_alone(&chain);
+    laptop.open_chat();
+    assert!(phone.open_chat());
+    approve(&chain, LAPTOP, TABLET);
+    let tablet = Hand::new(&chain, ADA, TABLET);
+    tablet.open_chat();
+    phone.open_chat();
+    assert!(tablet.open_chat());
+    let all = ["hello", "hi", "from the phone"];
+    assert_eq!(tablet.reads(), all);
+    tablet.say("from the tablet").unwrap();
+    assert_eq!(desk.reads()[2..], ["from the phone", "from the tablet"]);
+    assert_eq!(phone.reads()[2..], ["from the phone", "from the tablet"]);
 }
 
 #[test]

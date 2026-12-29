@@ -193,6 +193,22 @@ fn two_and_an_offer() -> (Member, Member, Vec<u8>) {
 }
 
 #[test]
+fn what_a_member_sealed_each_time_from_the_start_of_an_epoch_opens_though_one_key_sealed_it_all() {
+    let (mut ada, bo, _) = two_and_an_offer();
+    let entered = ada.snapshot(ROOM).unwrap();
+    let mut past = Past::open(&bo.snapshot(ROOM).unwrap()).unwrap();
+    let texts: [&[u8]; 4] = [b"one", b"two", b"three", b"four"];
+    for (nth, text) in texts.into_iter().enumerate() {
+        if nth < 3 {
+            ada.adopt(ROOM, &entered).unwrap();
+        }
+        let sent = ada.say(ROOM, text).unwrap();
+        let heard = past.hear(&sent);
+        assert!(matches!(&heard, Ok(Heard::Said(said, _)) if said == text));
+    }
+}
+
+#[test]
 fn a_reader_opens_what_is_said_in_its_epoch_and_follows_no_commit() {
     let (mut ada, bo, cy) = two_and_an_offer();
     let reader = bo.reader(ROOM).unwrap();

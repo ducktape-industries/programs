@@ -570,7 +570,7 @@ async fn commit_once<C: Client>(
     let _turn = turn::<C>(host, held, place).await?;
     let accounts = C::readers(host, place).await?.accounts.unwrap_or_default();
     let group = group_now::<C>(host, place).await?;
-    if !read_on::<C>(host, held, place, &group).await? {
+    if !enters_to_speak::<C>(host, held, place, &group).await? {
         return Err(waiting::<C>());
     }
     let named = named(place, &group);
@@ -696,6 +696,19 @@ async fn seats_both<C: Client>(host: &C::Host, place: &str) -> Result<bool, Erro
     Ok(readers.accounts.iter().flatten().all(holds))
 }
 
+async fn enters_to_speak<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    place: &str,
+    group: &Group,
+) -> Result<bool, Error> {
+    if !read_on::<C>(host, held, place, group).await? {
+        return Ok(false);
+    }
+    let stand = mls_view::stand(&held.keys(host), &named(place, group), group).await?;
+    Ok(stand.is_some())
+}
+
 async fn enter_or_start_again<C: Client>(
     host: &C::Host,
     held: &Held<C>,
@@ -704,7 +717,7 @@ async fn enter_or_start_again<C: Client>(
 ) -> Result<Group, Error> {
     let at = |group: &Group| (generation_of(&group.group_id), group.epoch);
     let mut started = false;
-    while !read_on::<C>(host, held, place, &group).await? {
+    while !enters_to_speak::<C>(host, held, place, &group).await? {
         let mut now = group_now::<C>(host, place).await?;
         if at(&now) == at(&group) {
             if started {

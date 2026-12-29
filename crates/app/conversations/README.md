@@ -1063,7 +1063,8 @@ whichever of the two ops lands.
   others once it wakes. In any other case a room only being read waits, since the program cannot tell a
   broken group from a device that is asleep. A person's message does not: a device that sends in a
   room it has not joined reads the group once more and, if it stands where it stood, starts it again
-  and posts there.
+  and posts there. So does one that only reads the room, from a state another device of its account
+  archived on a leaf of that device's own, whose key it does not hold.
 
 identity's device groups had this shape first, with their own generation in the key, and pass
 generation 0 here. files starts another folder beside a lost one instead, or deletes it at a press (`SealFolderBeside`,
@@ -1429,12 +1430,19 @@ devices. Only the device's entry (step 1) goes by the id the program runs under 
    epoch the leaf was added at, then apply `Commits` from there in epoch order, opening the posts of each
    epoch (`MlsSealed`) before the commit that leaves it, and archive each epoch as it is entered. What
    lies before the device joined opens from the account's rows (`Archived`), and what lies before MLS from
-   `Sealed` and `Wraps`. A device that cannot open a Welcome or hear a commit adopts the newest state its
-   account archived at or below the room's epoch, and reads on from it. The leaf in that state is bound to an
-   emulation epoch such a device never registered, so MLS opens it no post there until a commit of its own binds
-   the leaf anew. It opens those posts as it opens what lies before it joined, from the state an epoch was entered
-   with and the emulation epoch's shared state beside it. An epoch it entered itself it opens from the state it keeps,
-   which the network may not have yet.
+   `Sealed` and `Wraps`. Open each post of an archived epoch by itself, from the state as the row holds it
+   where the one that opened others does not: clients before the next rule sealed several under one key.
+   Never take up an earlier state of a group than the one the device is at. Its ratchet would begin again
+   and seal the next post under a key already used, and whoever hears both as they come opens the first
+   alone. So a device on a leaf of its own, beside its account's, goes on by it. Each time the room has
+   moved on it tries the account leaf's Welcome, then an archived epoch it has not reached, and where
+   neither brings it to that leaf it puts back the state it had. A device that is not in the room and
+   cannot open a Welcome, or that cannot hear a commit, adopts the newest state its account archived at or
+   below the room's epoch, and reads on from it. The leaf in that state is bound to an emulation epoch
+   such a device never registered, so MLS opens it no post there until a commit of its own binds the leaf
+   anew. It opens those posts as it opens what lies before it joined, from the state an epoch was entered
+   with and the emulation epoch's shared state beside it. An epoch it entered itself it opens from the
+   state it keeps, which the network may not have yet.
 6. **Post.** Read the room on. Commit first where it is Behind, where a reader who can be added holds no
    leaf, or where the account's leaf stands on an earlier key; `LeafKeys` names the key the room checks
    each account's leaf against. An account's own leaf comes in by a commit of the device's leaf, which

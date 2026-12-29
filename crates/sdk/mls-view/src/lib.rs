@@ -446,6 +446,61 @@ async fn welcomed_by_keys_left<G: Program>(
             .is_ok())
 }
 
+/// Where this device is in a group, on a leaf whose key it holds, so it signs there too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stand {
+    pub leaf: u32,
+    pub epoch: u64,
+}
+
+pub async fn stand<K: Keys>(keys: &K, place: &str, group: &Group) -> Result<Option<Stand>, Error> {
+    let leaf = keys.leaf(place.to_owned()).await?;
+    let Some((leaf, epoch)) = leaf.zip(keys.epoch(place.to_owned()).await?) else {
+        return Ok(None);
+    };
+    let seated = group.leaves.get(leaf as usize).and_then(Option::as_ref);
+    let Some(seat) = seated.filter(|seat| !seat.rejoining && epoch >= seat.added) else {
+        return Ok(None);
+    };
+    let holds_its_key = keys.holds_key(seat.mls_signature_key).await?;
+    Ok(holds_its_key.then_some(Stand { leaf, epoch }))
+}
+
+async fn commit_at<G: Program>(
+    host: &G::Host,
+    place: &str,
+    epoch: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let commits = G::commits(host, place, epoch, 1).await?;
+    let commit = commits.into_iter().find(|(at, _)| *at == epoch);
+    Ok(commit.map(|(_, commit)| commit))
+}
+
+async fn settled<K: Keys>(keys: &K, place: &str, commit: &[u8]) -> Result<bool, Error> {
+    let Some(own) = keys.pending(place.to_owned()).await? else {
+        return Ok(false);
+    };
+    let landed = own == commit;
+    keys.settle(place.to_owned(), landed).await?;
+    Ok(landed)
+}
+
+async fn reaches_or_stays_as_it_stood<K: Keys>(
+    (keys, place, leaf): (&K, &str, u32),
+    stood: Option<&[u8]>,
+    tried: impl Future<Output = Result<bool, Error>>,
+) -> Result<bool, Error> {
+    let entered = tried.await;
+    let Some(stood) = stood else {
+        return entered;
+    };
+    let reached = matches!(entered, Ok(true)) && keys.leaf(place.to_owned()).await? == Some(leaf);
+    if !reached {
+        keys.adopt(place.to_owned(), stood.to_vec()).await?;
+    }
+    entered.map(|_| reached)
+}
+
 pub async fn join<G: Program>(
     host: &G::Host,
     held: &Held<G>,
@@ -454,31 +509,43 @@ pub async fn join<G: Program>(
 ) -> Result<bool, Error> {
     let keys = held.keys(host);
     named(host, held, place, &group.group_id).await?;
+    let on = stand(&keys, place, group).await?;
     let Some((leaf, added, false)) = my_leaf(host, held, group).await? else {
-        keys.forget(place.to_owned()).await?;
-        return Ok(false);
+        if on.is_none() {
+            keys.forget(place.to_owned()).await?;
+        }
+        return Ok(on.is_some());
     };
-    let local = keys.epoch(place.to_owned()).await?;
-    let stale = keys.leaf(place.to_owned()).await? != Some(leaf);
-    let entered_already = local.is_some_and(|epoch| epoch >= added) && !stale;
-    if entered_already {
+    let has_nothing_to_move_to = on.is_some_and(|on| on.leaf == leaf || on.epoch >= group.epoch);
+    if has_nothing_to_move_to {
         return Ok(true);
     }
     let Some(welcome) = G::welcome(host, place, added).await? else {
-        return Ok(false);
+        return Ok(on.is_some());
     };
-    let commits = G::commits(host, place, added, 1).await?;
-    let commit = commits.into_iter().find(|(epoch, _)| *epoch == added);
-    let commit = commit.as_ref().map(|(_, commit)| commit.as_slice());
-    let joined = welcomed(&keys, place, &welcome, commit).await.is_ok();
-    let entered = joined
-        || G::recover(host, held, place, group).await?
-        || welcomed_by_keys_left(host, held, place, &welcome, commit).await?;
-    if !entered {
-        return Ok(false);
+    let commit = commit_at::<G>(host, place, added).await?;
+    let commit = commit.as_deref();
+    let stood = match on {
+        Some(on) => {
+            if let Some(next) = commit_at::<G>(host, place, on.epoch).await? {
+                settled(&keys, place, &next).await?;
+            }
+            Some(keys.snapshot(place.to_owned()).await?)
+        }
+        None => None,
+    };
+    let (to, stood) = ((&keys, place, leaf), stood.as_deref());
+    let by_welcome = async { Ok(welcomed(&keys, place, &welcome, commit).await.is_ok()) };
+    let by_archive = G::recover(host, held, place, group);
+    let by_keys_left = welcomed_by_keys_left(host, held, place, &welcome, commit);
+    let entered = reaches_or_stays_as_it_stood(to, stood, by_welcome).await?
+        || reaches_or_stays_as_it_stood(to, stood, by_archive).await?
+        || reaches_or_stays_as_it_stood(to, stood, by_keys_left).await?;
+    let is_in = entered || stood.is_some();
+    if is_in {
+        G::entered(host, held, place).await?;
     }
-    G::entered(host, held, place).await?;
-    Ok(true)
+    Ok(is_in)
 }
 
 pub async fn apply<G: Program>(
@@ -528,12 +595,8 @@ pub async fn apply<G: Program>(
 }
 
 async fn heard<K: Keys>(keys: &K, place: &str, commit: Vec<u8>) -> Result<Heard, Error> {
-    if let Some(own) = keys.pending(place.to_owned()).await? {
-        let landed = own == commit;
-        keys.settle(place.to_owned(), landed).await?;
-        if landed {
-            return Ok(Heard::Moved);
-        }
+    if settled(keys, place, &commit).await? {
+        return Ok(Heard::Moved);
     }
     keys.hear(place.to_owned(), commit).await
 }

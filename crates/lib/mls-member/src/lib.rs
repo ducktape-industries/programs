@@ -187,26 +187,43 @@ pub enum Binding {
     Missing(Vec<u8>),
 }
 
+/// One epoch as a device kept it: it opens each message of the epoch, several sealed under one key too.
 pub struct Past {
     provider: OpenMlsRustCrypto,
     group: MlsGroup,
+    before_any_was_heard: Option<Rows>,
+}
+
+fn rows_of(provider: &OpenMlsRustCrypto) -> Result<Rows, Refused> {
+    let values = (provider.storage().values.read())
+        .map_err(|_| Refused("MLS storage is poisoned".to_owned()))?;
+    Ok(values.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+}
+
+fn loaded(rows: Rows, id: &GroupId) -> Result<(OpenMlsRustCrypto, MlsGroup), Refused> {
+    let provider = OpenMlsRustCrypto::default();
+    provider
+        .storage()
+        .values
+        .write()
+        .map_err(|_| Refused("MLS storage is poisoned".to_owned()))?
+        .extend(rows);
+    let group = MlsGroup::load(provider.storage(), id)
+        .map_err(refused("MLS group state"))?
+        .ok_or_else(no_group)?;
+    Ok((provider, group))
 }
 
 impl Past {
     pub fn open(snapshot: &[u8]) -> Result<Past, Refused> {
         let snapshot = form::read(snapshot)?;
         let snapshot: Snapshot = borsh::from_slice(snapshot).map_err(refused("snapshot"))?;
-        let provider = OpenMlsRustCrypto::default();
-        provider
-            .storage()
-            .values
-            .write()
-            .map_err(|_| Refused("MLS storage is poisoned".to_owned()))?
-            .extend(snapshot.values);
-        let group = MlsGroup::load(provider.storage(), &GroupId::from_slice(&snapshot.group))
-            .map_err(refused("MLS group state"))?
-            .ok_or_else(no_group)?;
-        Ok(Past { provider, group })
+        let (provider, group) = loaded(snapshot.values, &GroupId::from_slice(&snapshot.group))?;
+        Ok(Past {
+            provider,
+            group,
+            before_any_was_heard: None,
+        })
     }
 
     pub fn epoch(&self) -> u64 {
@@ -227,7 +244,14 @@ impl Past {
     }
 
     pub fn hear(&mut self, sent: &[u8]) -> Result<Heard, Refused> {
-        heard(&self.provider, &mut self.group, sent)
+        let Some(rows) = &self.before_any_was_heard else {
+            self.before_any_was_heard = Some(rows_of(&self.provider)?);
+            return heard(&self.provider, &mut self.group, sent);
+        };
+        heard(&self.provider, &mut self.group, sent).or_else(|refusal| {
+            let (provider, mut group) = loaded(rows.clone(), self.group.group_id())?;
+            heard(&provider, &mut group, sent).map_err(|_| refusal)
+        })
     }
 }
 

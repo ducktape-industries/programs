@@ -36,6 +36,7 @@ struct Fake {
     kept: RefCell<BTreeMap<String, Vec<u8>>>,
     commits: RefCell<Vec<(u64, Vec<u8>)>>,
     group: RefCell<Option<Group>>,
+    welcome: RefCell<Option<Vec<u8>>>,
     keeper_fails_to_hear: Cell<bool>,
     never_answers: bool,
     asked: Cell<usize>,
@@ -165,8 +166,8 @@ impl Program for Devices {
         Ok(host.group.borrow().clone())
     }
 
-    async fn welcome(_host: &Fake, _place: &str, _epoch: u64) -> Result<Option<Vec<u8>>, Error> {
-        Ok(None)
+    async fn welcome(host: &Fake, _place: &str, _epoch: u64) -> Result<Option<Vec<u8>>, Error> {
+        Ok(host.welcome.borrow().clone())
     }
 
     async fn commits(
@@ -369,4 +370,69 @@ fn a_keeper_that_fails_to_answer_a_commit_is_an_error_never_an_unfollowed_group(
         fault.code, "unavailable",
         "a failed call says nothing of the group, so nothing founds on it"
     );
+}
+
+fn beside_an_accounts_leaf_its_own_commit_added_and_no_welcome_opens(
+    host: &Fake,
+) -> (Held<Devices>, Group) {
+    let (held, mut group) = founded_with_a_commit_after(host);
+    let (commit, key) = {
+        let keys = held.keys(host);
+        block_on(async {
+            let turn = keys.turn().await?;
+            let (key, opened) = keys.account_key().await?;
+            keys.hold_account_key(opened).await?;
+            let made = keys.propose(PLACE.to_owned(), Vec::new(), Vec::new()).await;
+            turn.end().await?;
+            Ok::<_, Error>((made?.0, key))
+        })
+        .unwrap()
+    };
+    *host.commits.borrow_mut() = vec![(0, commit)];
+    *host.welcome.borrow_mut() = Some(vec![0xde, 0xad]);
+    group.leaves.push(Some(Leaf {
+        device: vec![9],
+        account: 1,
+        mls_signature_key: key,
+        added: 0,
+        rejoining: false,
+    }));
+    (held, group)
+}
+
+fn seals_one_at(host: &Fake, held: &Held<Devices>) -> u32 {
+    let keys = held.keys(host);
+    block_on(async {
+        let turn = keys.turn().await?;
+        let unsent = keys.say_unconfirmed(PLACE.to_owned(), Vec::new()).await;
+        turn.end().await?;
+        unsent.map(|unsent| unsent.generation)
+    })
+    .unwrap()
+}
+
+#[test]
+fn a_device_goes_on_by_the_leaf_it_holds_where_its_accounts_does_not_open() {
+    let host = Fake::default();
+    let (held, mut group) =
+        beside_an_accounts_leaf_its_own_commit_added_and_no_welcome_opens(&host);
+    let stands_at = |held: &Held<Devices>| {
+        let keys = held.keys(&host);
+        let epoch = block_on(keys.epoch(PLACE.to_owned())).unwrap();
+        (epoch, block_on(keys.leaf(PLACE.to_owned())).unwrap())
+    };
+    let follows = |group: &Group| block_on(follow(&host, &held, PLACE, group)).unwrap();
+    assert!(follows(&group), "its own commit made the epoch");
+    assert_eq!(stands_at(&held), (Some(1), Some(0)));
+    assert_eq!(seals_one_at(&host, &held), 0);
+    assert!(follows(&group));
+    assert_eq!(seals_one_at(&host, &held), 1, "no read begins it again");
+
+    let account = group.leaves[1].as_mut().unwrap();
+    account.rejoining = true;
+    assert!(
+        follows(&group),
+        "the leaf it holds is not the one that asks"
+    );
+    assert_eq!(seals_one_at(&host, &held), 2);
 }
