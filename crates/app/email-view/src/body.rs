@@ -7,7 +7,6 @@ use email_sealed::{Part, Says, formatted};
 use mail::page::Piece;
 use mail::reading::{Read, is_a_picture};
 use prose::Block;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use view::prelude::*;
 use view::wire;
 use writing_view::{Drawn, Format, Rewrite, Writing};
@@ -95,9 +94,6 @@ pub(crate) struct Body {
     caret_in: u32,
     /// The highest number a field was given.
     newest: u32,
-    /// The document its words are kept as while pictures part them. No field shows it, so one that comes
-    /// back with it is none the host takes for what it has.
-    whole: Writing,
 }
 
 fn writing(words: &str) -> Writing {
@@ -106,31 +102,32 @@ fn writing(words: &str) -> Writing {
     writing
 }
 
-/// Its words alone are kept, as one field: its pictures go as the files of a letter do.
-impl Serialize for Body {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match self.under.is_empty() {
-            true => self.first.words.serialize(serializer),
-            false => {
-                let words = self.fields().map(|field| field.words.text());
-                let words: Vec<String> = words.filter(|words| !words.trim().is_empty()).collect();
-                self.whole.saying(words.join("\n\n")).serialize(serializer)
-            }
+impl Body {
+    /// One field with these words in it.
+    pub(crate) fn saying(words: &str) -> Body {
+        Body {
+            first: Field {
+                number: 0,
+                words: writing(words),
+            },
+            ..Body::default()
         }
     }
-}
 
-impl<'de> Deserialize<'de> for Body {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Body, D::Error> {
-        let words = Writing::deserialize(deserializer)?;
-        Ok(Body {
-            first: Field { number: 0, words },
-            ..Body::default()
-        })
+    /// Its words as one text, without the pictures between them.
+    pub(crate) fn words(&self) -> String {
+        if !self.has_pictures() {
+            return self.first.words.text();
+        }
+        let words = self.fields().map(|field| field.words.text());
+        let words: Vec<String> = words.filter(|words| !words.trim().is_empty()).collect();
+        words.join("\n\n")
     }
-}
 
-impl Body {
+    pub(crate) fn pictures(&self) -> impl Iterator<Item = &File> {
+        self.under.iter().map(|(standing, _)| &standing.file)
+    }
+
     pub(crate) fn over(read: &Read) -> Body {
         let mut body = Body::default();
         let mut said: Vec<Block> = Vec::new();
@@ -294,7 +291,6 @@ impl Body {
         let last = fields.last().map_or(number, Field::number);
         let put = pictures.into_iter().zip(fields);
         self.under.splice(place..place, put);
-        self.whole = Writing::default();
         self.caret_in = last;
         Caret { field: last, at: 0 }
     }

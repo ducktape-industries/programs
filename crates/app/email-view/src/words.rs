@@ -126,6 +126,10 @@ pub(crate) fn leave_out_named(file: &str) -> String {
     say!(leave_file_out, file)
 }
 
+pub(crate) fn put_in_again(file: &str) -> String {
+    say!(put_in_again, file)
+}
+
 pub(crate) fn too_large(room: u64) -> String {
     let size = design::byte_size(room);
     say!(there_is_room_for_size, size)

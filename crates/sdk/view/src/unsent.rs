@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::host::{Error, Host};
 use crate::methods::{self, StoreChanges, StoreSet, refusal};
 use crate::{Context, View};
 
@@ -12,11 +13,39 @@ mod slots;
 pub use slots::{Part, Parts, Sends, Slots};
 
 pub trait Writes: View {
+    /// Whether the view's snapshot holds what is written and its records too. Words that lie sealed in
+    /// the store are in no snapshot, and what moves in their records alone draws no frame.
+    const IN_SNAPSHOT: bool = true;
+
     fn records(&mut self) -> &mut Records;
     fn writer(&self) -> Option<u64>;
     fn written(&self) -> BTreeMap<String, Vec<u8>>;
     fn take_up(&mut self, name: &str, words: Option<&[u8]>, cx: &mut Context<Self>);
     fn hand_over(&mut self, _cx: &mut Context<Self>) {}
+
+    /// Whether what stands written under this name is on its way, and has to stand as it went. What the
+    /// store holds of it since is taken up once it is not, and written over by nothing meanwhile.
+    fn is_out(&self, _name: &str) -> bool {
+        false
+    }
+
+    /// Puts words in the store under `label`, sealed first by a view whose words are of a sealed place.
+    fn keep_words(
+        host: Host,
+        label: String,
+        words: Vec<u8>,
+    ) -> impl Future<Output = Result<(), Error>> + 'static {
+        let words = methods::encode(&words);
+        host.ask::<StoreSet>((label, Some(words)))
+    }
+
+    /// What `keep_words` put under `label`, or none where nothing there opens.
+    fn kept_words(
+        host: Host,
+        label: String,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, Error>> + 'static {
+        crate::store::get::<Vec<u8>>(&host, &label)
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -36,6 +65,9 @@ pub struct Records {
     late: BTreeSet<String>,
     #[serde(skip)]
     seen: BTreeMap<String, Vec<u8>>,
+    /// What came from the store of a thing on its way.
+    #[serde(skip)]
+    passed: BTreeMap<String, Words>,
 }
 
 type Marks = (Option<u64>, BTreeSet<String>, bool, BTreeSet<String>);
@@ -105,12 +137,22 @@ impl Records {
         (self.writer, settled, self.answered, by_hand)
     }
 
-    fn settle<V: Writes>(view: &mut V, cx: &mut Context<V>) {
+    /// Looks at what stands written, as [`follow`](Self::follow) does after each update the view
+    /// notified of: a view asks it itself only of a change it draws no frame for.
+    pub fn settle<V: Writes>(view: &mut V, cx: &mut Context<V>) {
         let before = view.records().marks();
         Self::bring_up(view, cx);
-        if view.records().marks() != before {
+        if V::IN_SNAPSHOT & (view.records().marks() != before) {
             cx.notify();
         }
+    }
+
+    /// Lets go of everything it holds, what it asked the store last too, for a view that starts anew.
+    pub fn starts_anew(&mut self) {
+        *self = Self {
+            round: self.round + 1,
+            ..Self::default()
+        };
     }
 
     fn bring_up<V: Writes>(view: &mut V, cx: &mut Context<V>) {
@@ -118,11 +160,8 @@ impl Records {
         let records = view.records();
         let is_handed_over = (records.writer.zip(writer)).is_some_and(|(left, next)| left != next);
         if is_handed_over {
-            *records = Self {
-                writer,
-                round: records.round + 1,
-                ..Self::default()
-            };
+            records.starts_anew();
+            records.writer = writer;
             view.hand_over(cx);
             cx.notify();
         }
@@ -136,7 +175,10 @@ impl Records {
         match view.records().stage {
             Stage::Unread => Self::read(view, writer, cx),
             Stage::Reading => {}
-            Stage::Read => Self::keep(view, writer, cx),
+            Stage::Read => {
+                Self::take_passed(view, cx);
+                Self::keep(view, writer, cx);
+            }
         }
     }
 
@@ -164,11 +206,11 @@ impl Records {
             let under = under(writer);
             let mut kept = BTreeMap::new();
             for label in crate::store::list(&host, &under).await? {
-                let words = crate::store::get::<Vec<u8>>(&host, &label).await?;
-                let name = label.strip_prefix(&under).unwrap_or(&label);
-                kept.extend(words.map(|words| (name.to_owned(), words)));
+                let name = label.strip_prefix(&under).unwrap_or(&label).to_owned();
+                let words = V::kept_words(host.clone(), label).await?;
+                kept.extend(words.map(|words| (name, words)));
             }
-            Ok::<_, crate::host::Error>(kept)
+            Ok::<_, Error>(kept)
         };
         cx.land_after_events(read, move |view, read, cx| {
             if view.records().round != round {
@@ -209,16 +251,39 @@ impl Records {
                 view.records().held.insert(name, Record::of(stored));
                 continue;
             }
-            if stored != ours {
-                view.take_up(&name, stored.as_deref(), cx);
+            if stored == ours || Self::hands(view, &name, stored, cx) {
+                taken.push(name);
             }
-            taken.push(name);
         }
         Self::adopted(view, taken);
         for name in late {
             Self::reread(view, name, cx);
         }
         cx.notify();
+    }
+
+    /// Has the view take up what the store holds of a thing, or keeps it for once the thing is not on
+    /// its way.
+    fn hands<V: Writes>(view: &mut V, name: &str, stored: Words, cx: &mut Context<V>) -> bool {
+        let is_out = view.is_out(name);
+        match is_out {
+            true => drop(view.records().passed.insert(name.to_owned(), stored)),
+            false => view.take_up(name, stored.as_deref(), cx),
+        }
+        !is_out
+    }
+
+    fn take_passed<V: Writes>(view: &mut V, cx: &mut Context<V>) {
+        let mut taken = Vec::new();
+        for (name, stored) in std::mem::take(&mut view.records().passed) {
+            if Self::hands(view, &name, stored, cx) {
+                taken.push(name);
+            }
+        }
+        if !taken.is_empty() {
+            Self::adopted(view, taken);
+            cx.notify();
+        }
     }
 
     fn adopted<V: Writes>(view: &mut V, names: Vec<String>) {
@@ -236,7 +301,7 @@ impl Records {
             return;
         };
         let round = records.round;
-        let read = crate::store::get::<Vec<u8>>(&cx.host(), &format!("{under}{name}"));
+        let read = V::kept_words(cx.host(), format!("{under}{name}"));
         cx.land_after_events(read, move |view, read, cx| {
             if view.records().round != round {
                 return;
@@ -251,14 +316,15 @@ impl Records {
 
     fn heard<V: Writes>(view: &mut V, name: String, stored: Words, cx: &mut Context<V>) {
         let ours = view.written().remove(&name);
-        let record = view.records().held.entry(name.clone()).or_default();
+        let records = view.records();
+        let was_passed = records.passed.remove(&name).is_some();
+        let record = records.held.entry(name.clone()).or_default();
+        let gives_way = was_passed | record.holds(&ours);
         let is_news = stored != ours;
-        if !record.holds(&ours) | !is_news {
-            return;
+        if gives_way && is_news && Self::hands(view, &name, stored, cx) {
+            Self::adopted(view, vec![name]);
+            cx.notify();
         }
-        view.take_up(&name, stored.as_deref(), cx);
-        Self::adopted(view, vec![name]);
-        cx.notify();
     }
 
     fn keep<V: Writes>(view: &mut V, writer: u64, cx: &mut Context<V>) {
@@ -268,6 +334,9 @@ impl Records {
         let mut due = Vec::new();
         for name in names {
             let ours = own.remove(&name);
+            if records.passed.contains_key(&name) {
+                continue;
+            }
             let record = records.held.entry(name.clone()).or_default();
             let is_kept = record.holds(&ours);
             match is_kept & ours.is_some() {
@@ -286,8 +355,13 @@ impl Records {
         let round = records.round;
         for (name, words) in due {
             let label = format!("{}{name}", under(writer));
-            let words = words.as_ref().map(methods::encode);
-            let kept = cx.host().ask::<StoreSet>((label, words));
+            let host = cx.host();
+            let kept = async move {
+                match words {
+                    Some(words) => V::keep_words(host, label, words).await,
+                    None => host.ask::<StoreSet>((label, None)).await,
+                }
+            };
             cx.land(kept, move |view, kept, cx| {
                 let records = view.records();
                 if records.round != round {
@@ -304,7 +378,7 @@ impl Records {
                         cx.log_refused("keeping words not sent", &refused);
                     }
                 }
-                cx.notify();
+                Self::settle(view, cx);
             })
             .detach();
         }
@@ -326,6 +400,8 @@ mod tests {
         by: Option<u64>,
         field: TextField,
         notes: BTreeMap<String, String>,
+        #[serde(skip)]
+        out: BTreeSet<String>,
         records: Records,
     }
 
@@ -382,6 +458,9 @@ mod tests {
         fn hand_over(&mut self, _: &mut Context<Self>) {
             self.field.reset("");
             self.notes.clear();
+        }
+        fn is_out(&self, name: &str) -> bool {
+            self.out.contains(name)
         }
     }
 
@@ -462,6 +541,39 @@ mod tests {
         told(&mut two, ADA, "a");
         assert_eq!(note(&there, "a"), None);
         assert_eq!(stored(&two, ADA, "a"), None);
+    }
+
+    #[test]
+    fn what_another_pane_wrote_of_a_thing_on_its_way_is_taken_up_after_that_and_not_written_over() {
+        for ends_as in [Some("first, refused"), None] {
+            let (mut one, here) = pane_beside(None);
+            let (mut two, there) = pane_beside(Some(&one));
+            write(&mut one, &here, "a", "first");
+            told(&mut two, ADA, "a");
+            one.update(&here, |pad, _, _| {
+                pad.out.insert("a".to_owned());
+            });
+            for more in ["first, and more", "first, and more yet"] {
+                write(&mut two, &there, "a", more);
+                told(&mut one, ADA, "a");
+                assert_eq!(note(&here, "a").as_deref(), Some("first"), "as it went");
+            }
+
+            one.update(&here, |pad, _, cx| {
+                pad.out.clear();
+                pad.notes.remove("a");
+                let ends_as = ends_as.map(|note| ("a".to_owned(), note.to_owned()));
+                pad.notes.extend(ends_as);
+                cx.notify();
+            });
+            one.run_until_parked();
+            assert_eq!(note(&here, "a").as_deref(), Some("first, and more yet"));
+            let kept = stored(&one, ADA, "a");
+            assert_eq!(kept.as_deref(), Some("first, and more yet"));
+
+            sent(&mut one, &here, "a");
+            assert_eq!(stored(&one, ADA, "a"), None, "and it is kept as before");
+        }
     }
 
     #[test]

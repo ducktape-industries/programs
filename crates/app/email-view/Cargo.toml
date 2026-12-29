@@ -43,6 +43,8 @@ prose = { path = "../../lib/prose" }
 # what "Encryption details" shows of a mail
 proof-view = { path = "../../sdk/proof-view" }
 serde.workspace = true
+# a letter not sent yet, as its record on this device holds it
+serde_json.workspace = true
 view = { path = "../../sdk/view" }
 # the field a letter is written in, the one of a message
 writing-view = { path = "../../sdk/writing-view" }
@@ -59,7 +61,6 @@ halo = { path = "../../system/halo" }
 ownership = { path = "../../system/ownership" }
 rig = { path = "../../sdk/rig" }
 scheduler = { path = "../../system/scheduler" }
-serde_json.workspace = true
 # what "Encryption details" says a mail hashes to
 sha2.workspace = true
 valset-contract = { path = "../../system/valset/contract" }

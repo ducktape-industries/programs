@@ -1764,13 +1764,19 @@ them may drop the words or the reason they were refused.
 - **`Records`, for what a press sends**: a form, a review, a prompt. The view says what stands
   written (`Writes::written`), a record a thing, and takes up what the store holds
   (`Writes::take_up`), so every pane shows the same words and none sends them by itself. A pane
-  typed in since, or whose write is still out, does not give way to what the store says. Until the
+  typed in since, or whose write is still out, does not give way to what the store says. A thing on
+  its way to a block stands as it went (`Writes::is_out`), and what another pane wrote of it meanwhile
+  is taken up once the block has answered. Until the
   store has answered a view for its writer, words that show there and were not typed or pressed in
   it are from before the view kept records: they stand where the store has none for the same thing,
   and give way where it has some, which were written since. So `Writes::written` may say more once
   the writer or a room is known, and the old words it then shows are not taken for new ones.
   `Records::follow(cx)` in `attach` keeps them so: it weighs what is written after each update, and
   the store's answer once everything its tick brought is heard, so what is typed in that tick counts.
+  A view whose words are of a sealed place seals them as they go into the store (`Writes::keep_words`,
+  `Writes::kept_words`, with `files_sealed::keep_sealed` and `kept_sealed`), and has neither them nor
+  the records in its snapshot (`Writes::IN_SNAPSHOT`). It calls `Records::settle` at a change it draws
+  no frame for, and `Records::starts_anew` where its session is somebody else's.
 - **`Slots`, for what the view sends by itself**: a page being edited, a drawing. Two panes that
   both held it would both send it, so a thing lies in the slot of the one pane that sends it, whose
   turn (`store.turn`) that pane holds. Once the pane is gone its turn passes, and the pane that gets
@@ -1795,9 +1801,10 @@ one still reads as. One the view cannot read is left where it lies.
 `pages-view` (`crates/app/pages-view/src/records.rs`) and `sketch-view`
 (`crates/app/sketch-view/src/records.rs`) keep pages and boards in `Slots`; `forge-view`
 (`crates/app/forge-view/src/drafts.rs`), `harness-view`, `quickchat-view` and `chat-view` keep their
-forms, prompts and questions in `Records`; `conversations-view`
-(`crates/app/conversations-view/src/kept_drafts.rs`) keeps each draft of a message in a record of
-its own making, since a sealed one is sealed first. A test for it types, sends, types again, leaves,
+forms, prompts and questions in `Records`, and `email-view` (`crates/app/email-view/src/letters.rs`)
+its letters, sealed; `conversations-view` (`crates/app/conversations-view/src/kept_drafts.rs`) keeps
+each draft of a message in a record of its own making, since a post under way goes on in the pane that
+sends it while the others show it. A test for it types, sends, types again, leaves,
 and only then lets the host answer; another opens the view anew over the same store
 (`FakeHost::share_store`, `TestAppContext::close`).
 

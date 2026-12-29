@@ -207,6 +207,9 @@ People ask this before they give an address to customers, so answer it as it is.
   under an earlier one. It keeps the keys of the addresses its person reads and no other: one they were taken off, or
   that got another key, goes the next time Email is open there. A push holds a mail to a few people. The device reads
   a longer one, one to a dozen, from the network, and says the address where that does not answer in time.
+- A letter that is not sent yet lies on the device it is written on, sealed, and is there when Email opens again. Its
+  files are kept by name alone, so after that the letter says which to put in again, and goes out once each is in it
+  or left out.
 - The app shows a mail with its headings, lists, tables and links and the pictures it carries, and none of its other
   looks. It fetches nothing the mail names, says after a link's words which site it opens, opens `https` addresses alone,
   and says where the domain of the sender it shows does not vouch for the mail.

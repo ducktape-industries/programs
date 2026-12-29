@@ -379,6 +379,10 @@
     "No subject",
     "제목 없음"
   ],
+  "nobody_said_it_went": [
+    "This letter was sent, and nobody said whether it went. Look for it among your mail before you send it again.",
+    "보낸 편지인데 갔는지 아직 모릅니다. 다시 보내기 전에 메일에서 찾아보세요."
+  ],
   "not_sent": [
     "Not sent",
     "보내지 못함"
@@ -450,6 +454,10 @@
   "public_keys_of_who_reads": [
     "Public keys of the people who read this address now",
     "지금 이 주소를 읽는 사람들의 공개 키"
+  ],
+  "put_in_again": [
+    "Put in again: {file}",
+    "다시 넣어 주세요: {file}"
   ],
   "reading": [
     "Reading",

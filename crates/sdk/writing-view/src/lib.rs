@@ -71,30 +71,6 @@ impl Writing {
         self.stands();
     }
 
-    /// The same document with this text in it and no field, for what is kept of several writings as one: it changes only
-    /// as they do, where [`holds`](Self::holds) begins another document each time.
-    pub fn saying(&self, text: String) -> Writing {
-        let mut said = Writing {
-            field: self.field.detached(),
-            told: None,
-            boxes_code: self.boxes_code,
-            restyled: 0,
-        };
-        said.field.apply(&wire::TextChange {
-            generation: said.field.generation(),
-            revision: 0,
-            edit: None,
-            cursor: wire::TextRange::caret(text.len()),
-            text,
-            preedit: None,
-            tokens: Vec::new(),
-            marks: None,
-            by: None,
-        });
-        said.stands();
-        said
-    }
-
     pub fn becomes(&mut self, other: &Writing) {
         (self.field).reset_with(other.text(), other.tokens(), other.marks());
         self.stands();

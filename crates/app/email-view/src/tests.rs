@@ -5,11 +5,12 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use crate::Email;
+use crate::route::Route;
 use crate::words;
 use email_contract::{
-    BODY, Carrier, File, Goes, Keyring, LARGEST, Letter, Mail, MailId, Mailbox, Op, Outcome,
-    PROGRAM, Place, Query, Reply, Said, Sender, Signed, Standing, Statement, Taking, Thread, Way,
-    What, file_fits, letter_weighs,
+    BODY, Carrier, Contract, File, Goes, Keyring, LARGEST, Letter, Mail, MailId, Mailbox, Op,
+    Outcome, PROGRAM, Place, Query, Reply, Said, Sender, Signed, Standing, Statement, Taking,
+    Thread, Way, What, file_fits, letter_weighs,
 };
 use mail::page::Piece;
 use mail::sealing::{KEY, Kept, RANDOM, public_of};
@@ -19,8 +20,10 @@ use view::design;
 use view::methods::{
     ChainHeads, ClipboardFiles, ClipboardWrite, FilePick, FileRead, FileRelease, FileSaveBytes,
     Head, HostBefore, HostNavigate, HostRandom, HostRoute, HostSession, HostVisible, HostWidget,
-    KeyState, LinkVisit, Navigation, Pasted, Picked, Session, WatchKey,
+    KeyState, LinkVisit, Navigation, Pasted, Picked, Session, StoreChanges, StoreSet, Submit,
+    Submitted, WatchKey,
 };
+use view::prelude::Error;
 use view::prelude::Query as Asks;
 use view::testing::{StreamSender, TestAppContext, sweep};
 use view::wire::WidgetCommand;
@@ -1104,6 +1107,133 @@ fn a_picked_file_goes_out_with_its_answer_and_one_too_large_is_never_read() {
     desk.sees("invoice.pdf · 3 bytes");
     desk.clicks("email-send");
     assert_eq!(desk.handed(2).files, [pdf()]);
+}
+
+/// What was asked of the device's store for letters not sent, in order.
+fn records_asked(desk: &Desk) -> Vec<Option<Vec<u8>>> {
+    let asked = desk.cx.host().requests::<StoreSet>().into_iter();
+    let letters = asked.filter(|(label, _)| label.starts_with("unsent/"));
+    letters.map(|(_, words)| words).collect()
+}
+
+#[test]
+fn a_letter_not_sent_is_there_when_email_opens_again_and_names_the_files_to_put_in_again() {
+    let mut desk = Desk::with_a_mail_open();
+    let picked = desk.holds_files(vec![pdf()]);
+    let host = desk.cx.host();
+    host.handle::<FilePick>(move |_| Ok(picked.clone()));
+    desk.clicks("email-attach");
+    desk.cx.simulate_input("email-text", "It is attached.");
+    desk.cx.run_until_parked();
+    let says_it = |bytes: &[u8]| bytes.windows(8).any(|part| part == b"attached");
+    let kept = records_asked(&desk);
+    assert!(kept.last().is_some_and(Option::is_some), "{kept:?}");
+    assert!(!kept.iter().flatten().any(|kept| says_it(kept)));
+    assert!(!says_it(&desk.cx.snapshot().unwrap()));
+
+    desk.opens_email();
+    desk.goes("1/1");
+    let text = |desk: &Desk| desk.cx.field_text("email-text");
+    assert_eq!(text(&desk).as_deref(), Some("It is attached."));
+    desk.sees("Put in again: invoice.pdf");
+    desk.cx.simulate_field_key("email-text", "ctrl-enter");
+    desk.cx.run_until_parked();
+    let second = desk.ask(Query::Mail { mail: 2 });
+    assert!(matches!(second, Reply::Mail(None)), "not without its file");
+    desk.clicks("email-attach");
+    desk.sees("invoice.pdf · 3 bytes");
+    assert!(!desk.cx.has_text("Put in again: invoice.pdf"));
+    desk.clicks("email-send");
+    let letter = desk.handed(2);
+    assert_eq!(letter.text, "It is attached.");
+    assert!(letter.files.contains(&pdf()));
+    assert_eq!(records_asked(&desk).last(), Some(&None), "it was sent");
+
+    desk.opens_email();
+    desk.goes("1/1");
+    assert_eq!(text(&desk).as_deref(), Some(""));
+}
+
+#[test]
+fn words_of_another_pane_are_not_written_over_by_one_that_waits_for_a_file_or_a_block() {
+    let mut desk = Desk::with_a_mail_open();
+    let host = desk.cx.host();
+    let name = Route::Thread(1, 1).letter();
+    let label = format!("unsent/{}/{name}", desk.net.me());
+    let kept = || host.kept::<Vec<u8>>(&label);
+    let [signed, countersigned, _] = [", signed", ", countersigned", ""].map(|more| {
+        let words = format!("It is attached{more}.");
+        desk.cx.simulate_input("email-text", &words);
+        desk.cx.run_until_parked();
+        (words, kept().expect("a letter is kept"))
+    });
+    let writes_beside = |desk: &mut Desk, record: &Vec<u8>| {
+        host.keep(&label, record);
+        host.stream::<StoreChanges>().send(label.clone());
+        desk.cx.run_until_parked();
+    };
+    let says = |desk: &Desk| desk.cx.field_text("email-text").unwrap_or_default();
+
+    let picked = desk.holds_files(vec![pdf()]);
+    host.never::<FilePick>();
+    desk.clicks("email-attach");
+    writes_beside(&mut desk, &signed.1);
+    host.handle::<FilePick>(move |_| Ok(picked.clone()));
+    host.answer_held::<FilePick>();
+    desk.cx.run_until_parked();
+    desk.sees("invoice.pdf · 3 bytes");
+    assert_eq!(says(&desk), signed.0);
+
+    host.never::<Submit<Contract>>();
+    desk.clicks("email-send");
+    writes_beside(&mut desk, &countersigned.1);
+    assert_eq!(says(&desk), signed.0, "it stands as it went");
+    host.handle::<Submit<Contract>>(|_| {
+        Ok(Submitted::Refused {
+            frame: [1; 32],
+            until: 9,
+            refusal: Error::new("unavailable", "nobody takes it"),
+        })
+    });
+    host.answer_held::<Submit<Contract>>();
+    desk.cx.run_until_parked();
+    assert_eq!(says(&desk), countersigned.0);
+    assert_eq!(kept(), Some(countersigned.1));
+}
+
+#[test]
+fn a_new_letter_kept_here_goes_on_from_the_address_it_was_to_go_out_from() {
+    let mut desk = desk_of(&["support", "billing"]);
+    desk.goes("2/new");
+    desk.cx.simulate_input("email-to", "mina@example.com");
+    desk.cx.run_until_parked();
+    desk.opens_email();
+    desk.goes("");
+    desk.clicks("email-new");
+    desk.sees("Goes out from billing@example.org");
+    let to = desk.cx.field_text("email-to");
+    assert_eq!(to.as_deref(), Some("mina@example.com"));
+}
+
+#[test]
+fn a_letter_is_kept_as_it_is_typed_and_draws_no_frame_for_that() {
+    let mut desk = Desk::with_a_mail_open();
+    desk.cx.simulate_input("email-text", "It");
+    desk.cx.run_until_parked();
+    let (renders, kept) = (desk.cx.renders(), records_asked(&desk).len());
+    desk.cx.simulate_input("email-text", "It is");
+    desk.cx.run_until_parked();
+    assert_eq!(desk.cx.renders(), renders);
+    assert_eq!(records_asked(&desk).len(), kept + 1);
+}
+
+#[test]
+fn a_letter_of_one_network_is_not_taken_off_by_the_next() {
+    let mut desk = Desk::with_a_mail_open();
+    desk.cx.simulate_input("email-text", "It is attached.");
+    desk.cx.run_until_parked();
+    desk.moves_to("another-1");
+    assert!(records_asked(&desk).iter().all(Option::is_some));
 }
 
 fn page_of(letter: &Letter) -> Vec<Piece> {

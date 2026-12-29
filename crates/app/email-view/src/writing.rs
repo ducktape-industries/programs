@@ -4,6 +4,7 @@ use email_contract::{File, file_fits, file_weighs};
 use file_reads::picked::only_names;
 use view::methods::{ClipboardFiles, FilePick, FileRelease, Pasted, Pick, Picked};
 use view::prelude::*;
+use view::unsent::Records;
 use view::wire::keyboard::{Key, KeyState, Named};
 use view::wire::{Edge, KeyClaim, TextChange};
 use view::{Modifiers, Shortcut};
@@ -105,7 +106,9 @@ impl Email {
         if let Some(finishes) = draft.text.hears(field, change) {
             window.dispatch(finishes);
         }
-        if !draft.stands_as_drawn() {
+        if draft.stands_as_drawn() {
+            Records::settle(self, cx);
+        } else {
             cx.notify();
         }
     }
@@ -216,6 +219,13 @@ impl Email {
     pub(crate) fn leave_file_out(&mut self, at: usize, cx: &mut Context<Self>) {
         if let Some(draft) = self.writes().filter(|draft| at < draft.files.len()) {
             draft.files.remove(at);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn leave_missing_out(&mut self, at: usize, cx: &mut Context<Self>) {
+        if let Some(draft) = self.writes().filter(|draft| at < draft.missing.len()) {
+            draft.missing.remove(at);
         }
         cx.notify();
     }
@@ -358,6 +368,7 @@ impl Email {
                 return;
             }
         };
+        draft.holds(&files);
         let (caret, others) = match put {
             Put::InTheWords => draft.text.takes_in(files),
             Put::UnderThem => (None, files),

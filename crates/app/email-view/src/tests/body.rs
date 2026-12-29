@@ -101,14 +101,11 @@ fn a_letter_weighs_its_pictures_too() {
 }
 
 #[test]
-fn its_words_alone_are_kept_as_one_text() {
+fn its_words_are_one_text_without_its_pictures() {
     let written = pictured();
-    let keeps = || serde_json::to_string(&written).unwrap();
-    let kept = keeps();
-    assert_eq!(kept, keeps(), "what is kept moves only as the words do");
-    let body: Body = serde_json::from_str(&kept).unwrap();
-    assert_eq!(texts(&body), ["Look here:\n\nWhat do you think?"]);
-    let whole = body.first().words.generation();
-    let is_shown = |field: &Field| field.words.generation() == whole;
-    assert!(!written.fields().any(is_shown), "the host takes it as new");
+    assert_eq!(written.words(), "Look here:\n\nWhat do you think?");
+    let names = written.pictures().map(|file| file.name.as_str());
+    assert_eq!(names.collect::<Vec<_>>(), ["chart.gif"]);
+    let again = Body::saying(&written.words());
+    assert_eq!(texts(&again), [written.words()]);
 }

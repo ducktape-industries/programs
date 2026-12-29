@@ -5,16 +5,15 @@ use std::collections::BTreeMap;
 use email_contract::{File, LARGEST, Letter, MailboxId, Op, Person, ThreadId, file_fits};
 use email_sealed::{Says, people, written};
 use mail::reading::Read;
-use serde::{Deserialize, Serialize};
 use view::file_preview::content_type;
 use view::methods::{FileRead, Picked, ReadFile};
 use view::prelude::*;
 
 use crate::body::{self, Body};
+use crate::letters::Written;
 use crate::words;
 
-#[derive(Default, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Default)]
 pub(crate) struct Draft {
     /// The address it goes out from.
     pub(crate) from: Option<MailboxId>,
@@ -28,26 +27,22 @@ pub(crate) struct Draft {
     /// The others on the mail it answers whom its reader has it go to as well.
     also: Vec<String>,
     /// What hangs under its words.
-    #[serde(skip)]
     pub(crate) files: Vec<File>,
-    #[serde(skip)]
+    /// The files it was written with and has no more, since its record holds their names alone.
+    pub(crate) missing: Vec<String>,
     pub(crate) refused: Option<String>,
     /// The files its writer is asked for on this device.
-    #[serde(skip)]
     pub(crate) picking: Option<Task<()>>,
     /// Files on their way into it, by the first of them, which it waits for.
-    #[serde(skip)]
     pub(crate) coming: BTreeMap<u64, Coming>,
-    #[serde(skip)]
     pub(crate) out: Option<Task<()>>,
     /// The letter sent last and its op, while nobody knows whether a block took it.
-    #[serde(skip)]
     pub(crate) in_doubt: Option<(Letter, Op)>,
+    /// Whether it was sent before this view opened, and nobody said whether it went.
+    pub(crate) is_unanswered: bool,
     /// Whether the controls of its formats are out, where they wait behind one.
-    #[serde(skip)]
     pub(crate) shows_formats: bool,
     /// What its box was last drawn as.
-    #[serde(skip)]
     drawn: Option<Shown>,
 }
 
@@ -150,10 +145,72 @@ impl Draft {
         }
     }
 
-    pub(crate) fn is_untouched(&self) -> bool {
+    /// Whether nothing was put in it yet.
+    pub(crate) fn is_blank(&self) -> bool {
         let lines = [&self.to, &self.subject];
         let is_blank = lines.into_iter().all(TextField::is_blank) && self.says_nothing();
-        is_blank && !self.is_busy()
+        is_blank && self.missing.is_empty()
+    }
+
+    pub(crate) fn is_untouched(&self) -> bool {
+        self.is_blank() && !self.is_busy()
+    }
+
+    /// What its record holds of it.
+    pub(crate) fn written(&self) -> Written {
+        let files = self.text.pictures().chain(&self.files);
+        let files = files.map(|file| &file.name).chain(&self.missing);
+        let is_in_doubt = self.out.is_some() || self.in_doubt.is_some();
+        Written {
+            from: self.from,
+            to: self.to.text(),
+            subject: self.subject.text(),
+            text: self.text.words(),
+            thread: self.thread,
+            refers: self.refers.clone(),
+            also: self.also.clone(),
+            files: files.cloned().collect(),
+            is_unanswered: is_in_doubt || self.is_unanswered,
+        }
+    }
+
+    /// The letter a record holds, with the files of this one that are still in it and those on their way
+    /// into it.
+    pub(crate) fn taken_up(self, written: Written) -> Draft {
+        let held = self.text.pictures().cloned().chain(self.files);
+        let mut files: Vec<File> = held.collect();
+        let mut missing = written.files;
+        files.retain(|file| {
+            let at = missing.iter().position(|name| *name == file.name);
+            at.map(|at| missing.remove(at)).is_some()
+        });
+        let refused = written.is_unanswered.then(|| say!(nobody_said_it_went));
+        Draft {
+            from: written.from,
+            to: TextField::new(written.to),
+            subject: TextField::new(written.subject),
+            text: Body::saying(&written.text),
+            thread: written.thread,
+            refers: written.refers,
+            also: written.also,
+            files,
+            missing,
+            refused: refused.map(str::to_owned),
+            picking: self.picking,
+            coming: self.coming,
+            in_doubt: self.in_doubt.filter(|_| written.is_unanswered),
+            is_unanswered: written.is_unanswered,
+            shows_formats: self.shows_formats,
+            ..Draft::default()
+        }
+    }
+
+    /// Has files in it, which are missing no more where they were.
+    pub(crate) fn holds(&mut self, files: &[File]) {
+        for file in files {
+            let at = self.missing.iter().position(|name| *name == file.name);
+            at.map(|at| self.missing.remove(at));
+        }
     }
 
     pub(crate) fn says_nothing(&self) -> bool {
@@ -167,6 +224,12 @@ impl Draft {
 
     pub(crate) fn takes_files_in(&self) -> bool {
         self.picking.is_some() || !self.coming.is_empty()
+    }
+
+    /// Whether it can't go out now: it is going out, a file is on its way into it or has to be put in
+    /// again, or it is too large.
+    pub(crate) fn waits(&self) -> bool {
+        self.is_busy() || !self.missing.is_empty() || self.is_over_by().is_some()
     }
 
     pub(crate) fn letter(&self, from: &str) -> Result<Letter, String> {
@@ -214,6 +277,7 @@ impl Draft {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tests::{chart, pdf};
 
     fn person(name: &str, address: &str) -> Person {
         Person {
@@ -238,6 +302,58 @@ mod tests {
         assert!(draft.goes_to(&[jun.clone(), lee.clone()]));
         draft.turn(&[jun.clone(), lee]);
         assert!(!draft.goes_to(&[jun]));
+    }
+
+    #[test]
+    fn a_letter_taken_up_has_the_files_still_here_and_names_the_others() {
+        let mut held = Draft {
+            text: Body::saying("Look here:"),
+            files: vec![pdf()],
+            ..Draft::default()
+        };
+        held.text.takes_in(vec![chart()]);
+        let written = held.written();
+        assert_eq!(written.files, [chart().name, pdf().name]);
+
+        let elsewhere = Draft::default().taken_up(held.written());
+        assert_eq!(elsewhere.missing, written.files);
+        assert!(elsewhere.waits() && !held.waits());
+        assert_eq!(
+            elsewhere.written(),
+            written,
+            "one that has them not says the same"
+        );
+
+        let shorter = Written {
+            text: "Look:".to_owned(),
+            files: vec![chart().name, "terms.txt".to_owned()],
+            ..Written::default()
+        };
+        let mut heard = held.taken_up(shorter);
+        assert_eq!(heard.text.words(), "Look:");
+        assert_eq!(heard.files, [chart()], "a picture hangs under the words");
+        assert_eq!(heard.missing, ["terms.txt"]);
+        let terms = File {
+            name: "terms.txt".to_owned(),
+            ..pdf()
+        };
+        heard.holds(&[terms]);
+        assert!(!heard.waits());
+    }
+
+    #[test]
+    fn a_letter_nobody_answered_for_says_so_until_it_is_sent_again() {
+        let mut draft = Draft {
+            text: Body::saying("Here it is."),
+            to: TextField::new("mina@example.org"),
+            ..Draft::default()
+        };
+        assert!(!draft.written().is_unanswered);
+        let letter = draft.letter("support@example.com").unwrap();
+        draft.in_doubt = Some((letter, Op::Close { mailbox: 1 }));
+        let opened = Draft::default().taken_up(draft.written());
+        assert!(opened.refused.is_some());
+        assert!(opened.written().is_unanswered, "and once more after that");
     }
 
     #[test]

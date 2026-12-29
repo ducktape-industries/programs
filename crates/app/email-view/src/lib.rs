@@ -13,6 +13,7 @@ mod inbox;
 mod inboxes;
 mod kept;
 mod keys;
+mod letters;
 mod member;
 mod opens;
 mod pane;
@@ -44,6 +45,7 @@ use view::methods::{
 };
 use view::nobody::Nobody;
 use view::prelude::*;
+use view::unsent::Records;
 
 use address::{Asking, Deciding};
 use draft::Draft;
@@ -72,7 +74,10 @@ pub struct Email {
     /// The list that stands beside a page, and under it.
     listed: Listed,
     /// What is written and not sent, by the name its route knows it by.
+    #[serde(skip)]
     drafts: BTreeMap<String, Draft>,
+    #[serde(skip)]
+    records: Records,
     address: TextField,
     reader: Option<Reader>,
     whose: view::Whose,
@@ -220,6 +225,7 @@ impl View for Email {
         .detach();
         cx.observe_self(|view, _, cx| view.look_for_whom(cx))
             .detach();
+        Records::follow(cx);
         let hosted = cx.host().hosted();
         cx.hear(hosted, |view, hosted, cx| {
             view.boxes_code = hosted.as_ref().is_some_and(Hosted::draws_code_blocks);
@@ -246,7 +252,9 @@ impl Email {
             return;
         }
         if somebody_else {
+            self.records.starts_anew();
             *self = Self {
+                records: std::mem::take(&mut self.records),
                 route: std::mem::take(&mut self.route),
                 visits: std::mem::take(&mut self.visits),
                 accounts: std::mem::take(&mut self.accounts),
@@ -918,8 +926,7 @@ impl Email {
         let (Some(draft), Some(opens)) = (self.drafts.get(&name), self.opens(mailbox.id)) else {
             return;
         };
-        let waits = draft.is_busy() || draft.is_over_by().is_some();
-        if waits {
+        if draft.waits() {
             return;
         }
         let written = self.written(draft, &mailbox.address);
@@ -934,6 +941,7 @@ impl Email {
         match written {
             Err(said) => draft.refused = Some(said),
             Ok((thread, letter, in_doubt)) => {
+                draft.is_unanswered = false;
                 let at = (mailbox.id, thread);
                 let leaving = Leaving {
                     mailbox,

@@ -1,7 +1,7 @@
 //! Where a letter is written: under its thread, or on a page of its own with whom it goes to. Its words
 //! and its pictures stand in one box, whom it goes to over them, and under them its files and what is
 //! put in it.
-use view::design;
+use view::design::{self, IconButton};
 use view::methods::Picked;
 use view::prelude::*;
 use view::wire::TextChange;
@@ -89,26 +89,46 @@ fn said(draft: &Draft, room: &Room, look: &Look, cx: Cx) -> Div {
     said
 }
 
+/// A file of the letter, with the control that leaves it out.
+fn chip<F>(at: (&str, usize), said: String, leave_out: IconButton<F>, look: &Look) -> Stateful<Div>
+where
+    F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+{
+    let (kind, at) = at;
+    div()
+        .id(SharedString::from(format!("{kind}-{at}")))
+        .flex()
+        .items_center()
+        .gap(design::space::XS)
+        .pl(design::space::SM)
+        .border_1()
+        .border_color(look.theme.border)
+        .child(said)
+        .child(leave_out)
+}
+
 fn files(draft: &Draft, look: &Look, cx: Cx) -> Option<Div> {
     let is_out = draft.out.is_some();
-    let chips = draft.files.iter().enumerate().map(|(at, file)| {
+    let held = draft.files.iter().enumerate().map(|(at, file)| {
         let leave_out = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
             view.leave_file_out(at, cx);
         });
         let named = words::leave_out_named(&file.name);
+        let leave_out = icon_button("leave-out", "x", named, look, leave_out).enabled(!is_out);
         let size = design::byte_size(file.bytes.len() as u64);
-        div()
-            .id(SharedString::from(format!("put-{at}")))
-            .flex()
-            .items_center()
-            .gap(design::space::XS)
-            .pl(design::space::SM)
-            .border_1()
-            .border_color(look.theme.border)
-            .child(format!("{} · {size}", file.name))
-            .child(icon_button("leave-out", "x", named, look, leave_out).enabled(!is_out))
+        let said = format!("{} · {size}", file.name);
+        chip(("put", at), said, leave_out, look)
     });
-    let chips: Vec<Stateful<Div>> = chips.collect();
+    let missing = draft.missing.iter().enumerate().map(|(at, name)| {
+        let leave_out = cx.listener(move |view: &mut Email, _: &ClickEvent, _, cx| {
+            view.leave_missing_out(at, cx);
+        });
+        let named = words::leave_out_named(name);
+        let leave_out = icon_button("leave-out", "x", named, look, leave_out).enabled(!is_out);
+        let chip = chip(("missing", at), words::put_in_again(name), leave_out, look);
+        chip.text_color(look.theme.danger)
+    });
+    let chips: Vec<Stateful<Div>> = held.chain(missing).collect();
     let row = div().flex().flex_wrap().gap(design::space::XS);
     (!chips.is_empty()).then(|| row.children(chips))
 }
@@ -202,7 +222,7 @@ fn controls(draft: &Draft, look: &Look, cx: Cx) -> Div {
         .enabled(!is_out)
         .opened(draft.shows_formats);
     let send = cx.listener(|view: &mut Email, _: &ClickEvent, _, cx| view.send(cx));
-    let sleeps = draft.says_nothing() | takes_files_in | draft.is_over_by().is_some();
+    let sleeps = draft.says_nothing() | (!is_out & draft.waits());
     let send = design::button("email-send", say!(send), ladder, theme, send)
         .kind(design::Kind::Primary)
         .enabled(!sleeps)
