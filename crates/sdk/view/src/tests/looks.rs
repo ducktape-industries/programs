@@ -25,6 +25,8 @@ impl View for Beside {
     const NAME: &'static str = "Beside";
     const CAPABILITIES: &'static [wire::methods::Capability] = &[
         wire::methods::Capability::Blob,
+        wire::methods::Capability::Chain,
+        wire::methods::Capability::Host,
         wire::methods::Capability::Program,
     ];
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
@@ -37,6 +39,30 @@ impl Render for Beside {
         let worn = self.accounts.faces().stirring(AGENT, self.stirs);
         let face = design::stirring(worn, px(32.), &Theme::default());
         div().id("face").child(face)
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Undeclared {
+    #[serde(skip)]
+    accounts: Accounts,
+}
+
+impl View for Undeclared {
+    const NAME: &'static str = "Undeclared";
+    const CAPABILITIES: &'static [wire::methods::Capability] = &[
+        wire::methods::Capability::Blob,
+        wire::methods::Capability::Program,
+    ];
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+    }
+}
+
+impl Render for Undeclared {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let ada = self.accounts.faces().of(AGENT);
+        div().child(design::face(ada, px(32.), &Theme::default()))
     }
 }
 
@@ -89,6 +115,14 @@ fn shown(cx: &mut TestAppContext, dress: fn(&mut Beside)) -> Vec<u64> {
     cx.open_dressed::<Beside>(dress);
     cx.run_until_parked();
     pictures(cx.node("face"))
+}
+
+#[test]
+#[should_panic(expected = "a view that draws faces declares this")]
+fn a_view_that_leaves_out_what_pictures_are_read_with_is_stopped_as_it_draws_a_face() {
+    let mut cx = answering(None);
+    cx.open::<Undeclared>();
+    cx.run_until_parked();
 }
 
 #[test]

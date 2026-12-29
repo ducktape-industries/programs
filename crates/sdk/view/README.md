@@ -1007,8 +1007,9 @@ that draws faces declares `Capability::Blob`. One no node answered for, while
 the network is out of reach, keeps its plain ground and is asked again once the
 app says it is connected, and at each block after the one that stood: the same
 view declares `Capability::Host` and `Capability::Chain`, which those come
-under. What an account of a linked network is, its `Face` says once that network has sent a card that
-does, which may be never.
+under. Left out, the app refuses them and a pattern stands for each picture, so a test of such a view
+stops as it draws the first account it knows (`Faces::portraits`). What an account of a linked
+network is, its `Face` says once that network has sent a card that does, which may be never.
 
 A picture the network holds as blobs (a file's chunks, in order) is
 `blob_img(ids)`, each id `sha256:<hex>`: the view hands the host the ids,

@@ -160,6 +160,8 @@ impl View for Quickchats {
         Capability::Op,
         Capability::Link,
         Capability::Store,
+        // the picture of the agent it is asked of
+        Capability::Blob,
         // what was refused goes by itself once it was read
         Capability::Clock,
     ];

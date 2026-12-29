@@ -13,7 +13,7 @@ use program::abi::open::Open;
 use crate::design::Stirs;
 use crate::feed::AskAgain;
 use crate::host::unanswered;
-use crate::methods::BlobGet;
+use crate::methods::{BlobGet, Capability};
 use crate::pictures::blob_get_id;
 use crate::{Context, Entity, Image, SharedString, Task};
 
@@ -297,12 +297,18 @@ impl Portraits {
     }
 }
 
+/// What an account's picture is read with, and asked again with where no node answered.
+pub(crate) const READ_WITH: [Capability; 3] =
+    [Capability::Blob, Capability::Chain, Capability::Host];
+
 /// The faces of the accounts a view shows, as its `Accounts` hold them: drawing one not read yet
 /// is what asks for it.
 #[derive(Clone, Default)]
 pub struct Faces {
     pub(crate) names: Names,
     pub(crate) portraits: Option<Entity<Portraits>>,
+    /// Which of `READ_WITH` their view's manifest leaves out, so that the app refuses it.
+    pub(crate) undeclared: Option<Capability>,
 }
 
 impl Faces {
@@ -311,6 +317,8 @@ impl Faces {
     }
 
     pub fn portraits(&self) -> Option<&Entity<Portraits>> {
+        let undeclared = self.undeclared;
+        debug_assert_eq!(undeclared, None, "a view that draws faces declares this");
         self.portraits.as_ref()
     }
 
@@ -335,7 +343,7 @@ impl Faces {
     /// `Faces`; of an account's own record ask [`Faces::of`], since a record says nothing of the
     /// picture the network lends.
     pub fn wearing(&self, shown: &Face) -> Wearer {
-        Card::from(shown).worn(self.portraits.as_ref())
+        Card::from(shown).worn(self.portraits())
     }
 
     /// Account `account`'s face at `stirs`; its first draw reads the pictures it shows for that.

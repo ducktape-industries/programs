@@ -58,7 +58,12 @@ struct Charts {
 
 impl View for Charts {
     const NAME: &'static str = "Charts";
-    const CAPABILITIES: &'static [Capability] = &[Capability::Program];
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Blob,
+        Capability::Chain,
+        Capability::Host,
+        Capability::Program,
+    ];
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = view::accounts::Accounts::follow_then(
             cx,

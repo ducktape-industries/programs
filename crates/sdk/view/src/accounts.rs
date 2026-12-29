@@ -9,7 +9,7 @@ pub use program::Principal;
 use program::abi::BlobId;
 use program::abi::open::Open;
 
-use crate::faces::{Faces, Portraits};
+use crate::faces::{Faces, Portraits, READ_WITH};
 use crate::host::{Error, Host};
 use crate::methods::Capability;
 use crate::standing::answered;
@@ -108,6 +108,8 @@ impl Accounts {
         let shown = Shown { of, then };
         let mut accounts = Accounts::default();
         accounts.faces.portraits = Some(cx.new(Portraits::new));
+        let mut read_with = READ_WITH.into_iter();
+        accounts.faces.undeclared = read_with.find(|needed| !V::CAPABILITIES.contains(needed));
         accounts.meet(last_shown(cx));
         let wanted = accounts.names().wanted();
         accounts.keeps = V::CAPABILITIES.contains(&Capability::Store);

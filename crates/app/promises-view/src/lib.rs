@@ -166,6 +166,8 @@ impl View for Promises {
         Capability::Op,
         // a task, what was counted, and a promise's conversation
         Capability::Link,
+        // the picture of who is on it, or is asked for one
+        Capability::Blob,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
