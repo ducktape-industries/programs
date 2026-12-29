@@ -732,6 +732,16 @@ fn dropped_on_the_cross_it_hides_until_it_is_called() {
 fn the_cross_on_the_closed_circle_hides_it_and_a_finger_has_none() {
     let cross = "quickchat-circle-hide";
     let mut cx = stands(&Talks::two(), TestAppContext::new(), "");
+    let shows_by = cx.interactivity("quickchat-circle-hides");
+    let over = shows_by
+        .group_hover
+        .as_ref()
+        .map(|shown| shown.group.clone());
+    let over = over.expect("it shows as a pointer comes to the picture");
+    assert!(
+        draws(&cx, &over, cross) & !draws(&cx, &over, CIRCLE),
+        "a pointer on the picture's grip is on nothing that holds it"
+    );
     cx.simulate_click(cross);
     cx.run_until_parked();
     assert!(cx.find(CIRCLE).is_none());

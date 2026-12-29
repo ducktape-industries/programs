@@ -25,7 +25,9 @@ const CIRCLE: &str = "quickchat-circle";
 const NOT_SENT: &str = "quickchat-circle-not-sent";
 const OPEN: &str = "quickchat-circle-open";
 const TALK: &str = "quickchat-circle-talk";
-/// What the cross that hides the closed circle shows by, as a pointer comes to the picture.
+/// The layer over the closed picture that the cross which hides it shows by, as a pointer comes there.
+/// It lies over the picture's grip: the app tells nothing beneath a grip of the pointer on it, what
+/// holds the grip included.
 const POINTED_AT: &str = "quickchat-circle-pointed-at";
 const OWN_AT_MOST: f32 = 0.84;
 const COMES_FROM: f32 = 6.;
@@ -163,7 +165,6 @@ impl Quickchats {
         let agents = self.listed_at(Opener::Picture, look, cx);
         let hides = !self.circle.is_open & self.circle.held.is_none() & !look.ladder.touch;
         let picture = div()
-            .group(POINTED_AT)
             .occlude()
             .rounded_full()
             .children(self.anchor(Opener::Picture, cx))
@@ -556,10 +557,12 @@ fn hides_it(look: &Look, cx: &mut Context<Quickchats>) -> Stateful<Div> {
         .group_hover(POINTED_AT, |style| style.visible())
         .hover(|style| style.visible())
         .child(hides);
-    match look.stands.at_left {
+    let place = match look.stands.at_left {
         true => place.left(stands_out),
         false => place.right(stands_out),
-    }
+    };
+    let over = div().id(POINTED_AT).group(POINTED_AT);
+    over.absolute().inset_0().child(place)
 }
 
 fn first_line(answer: &[Block], names: &Names) -> String {
