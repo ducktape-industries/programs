@@ -10,6 +10,11 @@ says so. Then most new versions go in by themselves and nobody has to be asked a
 
 ## Turning updates on
 
+Where `follows` says `auto` false, the people who vote here are asked to approve every batch. Tell them once that updates can
+go in by themselves, with the request below already asked, so that one press is all it takes. Where approvals' `history` shows
+that they said no to it, leave it at that. Either way, go through updates one by one only if somebody asks you to: release holds
+each against what runs here before anybody is asked, and one that needs a person says why.
+
 What a person means by "take updates by themselves" is one vote, whatever is still missing for it: a link to the network that
 publishes, its channel followed with `auto`, and release's right to install. An agent reads what stands and has the
 validators' people asked for the rest, once, with valset `ask`:
@@ -534,6 +539,9 @@ stateDiagram-v2
   in one vote people would decline the good updates for these. Its note opens with what older code can do
   and names each app with the reason (`Asks::note`). Each of the two is judged to fit whether or not the
   other passes.
+- Where the channel is followed by hand and a vote holds an app that an automatic one would have put in, its
+  note ends with that option and where it is turned on (`how_to_be_asked_no_more`): a guide is opened by
+  whoever looks for something, and the request is read by everybody who is asked each time.
 - What a person has to choose is told and not asked for, since one press on a vote would put in code that
   can't read the app's rows, or that somebody took out: a release that was taken back here, breaks the
   live code's interface, takes on an office, or calls a program that runs nowhere here, or that is of

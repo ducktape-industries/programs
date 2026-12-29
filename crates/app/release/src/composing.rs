@@ -4,9 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::schema::judge;
-use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, code, unexpected_reply};
+use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, Roles, code, unexpected_reply};
 use halo_contract::{Capability, Grants};
-use programs_contract::{Change, Standing, Step};
+use programs_contract::{Change, Standing, Step, the_votes_alone};
 use release_protocol::{Code, Platform as Released, What};
 use updating::Update;
 use valset_contract::protocol::{Binary, Platform};
@@ -106,6 +106,17 @@ impl Asks {
         let says = (!says.is_empty()).then(|| says.to_owned());
         let lines: Vec<String> = warns.into_iter().chain(doubts).chain(says).collect();
         self.update.note(&lines.join("\n"))
+    }
+
+    pub(crate) fn holds_what_automatic_puts_in(&self, roles: &Roles) -> bool {
+        let is_known_newer = self.may_be_older.is_empty();
+        let mut steps = self.update.programs.values();
+        is_known_newer
+            && steps.any(|step| match &step.change {
+                Change::Set(entry) => !the_votes_alone(roles, &entry.program),
+                Change::SetView(_) => true,
+                _ => false,
+            })
     }
 }
 

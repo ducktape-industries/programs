@@ -153,7 +153,18 @@ pub(super) fn asked_of_the_validators(host: &MockHost) -> Vec<valset_contract::O
     asked.map(|(_, op)| decoded(&op).unwrap()).collect()
 }
 
+const BEGINS_THE_OFFER: &str = "This vote is for these versions alone.";
+
 fn the_one_ask(host: &MockHost) -> (Motion, String) {
+    let (motion, note) = the_one_request(host);
+    let brings = note
+        .lines()
+        .filter(|line| !line.starts_with(BEGINS_THE_OFFER));
+    let brings: Vec<&str> = brings.collect();
+    (motion, brings.join("\n"))
+}
+
+fn the_one_request(host: &MockHost) -> (Motion, String) {
     match asked_of_the_validators(host).as_slice() {
         [valset_contract::Op::Ask { motion, note }] => (motion.clone(), note.clone()),
         other => panic!("one ask: {other:?}"),
@@ -1283,6 +1294,52 @@ fn an_ask_that_was_refused_says_why_and_is_made_again_with_the_next_word() {
     hears_they_go_together(&host, "Rooms open faster.");
     assert_eq!(the_one_ask(&host).1, "Rooms open faster.");
     assert_eq!(coming(&host).refused, None);
+}
+
+#[test]
+fn a_vote_for_apps_of_a_channel_by_hand_ends_with_how_to_be_asked_no_more() {
+    let host = follows();
+    arrives(&host, 1, chat(NEW, Params::Kept), NEW);
+    arrives(&host, 2, web(WEB_APP), WEB_APP);
+    hears_they_go_together(&host, "Rooms open faster.");
+    let (_, note) = the_one_request(&host);
+    let lines: Vec<&str> = note.lines().collect();
+    let [says, offers] = lines.as_slice() else {
+        panic!("{note}");
+    };
+    assert_eq!(*says, "Rooms open faster.");
+    assert!(offers.starts_with(BEGINS_THE_OFFER), "{offers}");
+    let from = format!("apps from upstream-{LINK} can go in by themselves");
+    assert!(offers.contains(&from), "{offers}");
+}
+
+#[test]
+fn a_vote_that_an_automatic_channel_asks_for_too_offers_no_way_out_of_it() {
+    let takes_a_seat = || (follows(), chat(TAKES_A_SEAT, Params::Kept), TAKES_A_SEAT);
+    let the_web_app = || (follows(), web(WEB_APP), WEB_APP);
+    let not_let_yet = || {
+        let host = automatic();
+        MAY_UPDATE.set(false);
+        (host, board(NEW), NEW)
+    };
+    let each: [&dyn Fn() -> (MockHost, What, BlobId); 3] =
+        [&takes_a_seat, &the_web_app, &not_let_yet];
+    for comes in each {
+        let (host, what, blob) = comes();
+        arrives(&host, 1, what, blob);
+        hears_they_go_together(&host, "Rooms open faster.");
+        assert_eq!(the_one_request(&host).1, "Rooms open faster.");
+    }
+}
+
+#[test]
+fn the_program_only_the_vote_may_change_is_no_reason_to_offer_it() {
+    for (program, offers) in [(CHAT, true), (CROSSPOND, false)] {
+        let mut asks = crate::composing::Asks::default();
+        let one = step(program, NEW, LIVE_OLDER, &[]);
+        asks.update.programs.insert(program.to_owned(), one);
+        assert_eq!(asks.holds_what_automatic_puts_in(&roles()), offers);
+    }
 }
 
 fn the_validators_program_changes(host: &MockHost) {

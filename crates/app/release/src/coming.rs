@@ -15,7 +15,7 @@ use crate::rules::{
     PAGE, arrival, ask_what_it_replaces, came_from, code_under, is_the_votes, move_to, origin_of,
     puts_code_alone, standing_of, where_a_set_lands,
 };
-use crate::state::{ARRIVALS, COMING, FOLLOWS, HELD_FOR, PENDING, Pending, SAID_OF};
+use crate::state::{ARRIVALS, AUTO, COMING, FOLLOWS, HELD_FOR, PENDING, Pending, SAID_OF};
 use crate::{Arrival, Coming, Op, State};
 
 type Channel = (LinkId, String);
@@ -249,10 +249,13 @@ fn ask(
         true => of_the_core.unwrap_or_default(),
         false => &says,
     };
-    let note = asks.note(says);
     let Some(motion) = asks.update.motion() else {
         return Ok(());
     };
+    let offers = how_to_be_asked_no_more(ctx, key, &asks)?;
+    let lines = [asks.note(says), offers.unwrap_or_default()];
+    let lines: Vec<String> = lines.into_iter().filter(|line| !line.is_empty()).collect();
+    let note = lines.join("\n");
     let ask = valset_contract::Op::Ask { motion, note };
     let valset = ctx.env().role(abi::role::VALIDATORS)?.clone();
     let id = ctx.emit(valset, &ask, Wanted::Wanted);
@@ -264,6 +267,23 @@ fn ask(
     };
     PENDING.put(ctx, &id.seq, &pending);
     Ok(())
+}
+
+fn how_to_be_asked_no_more(
+    ctx: &ExecCtx,
+    key: &Channel,
+    asks: &Asks,
+) -> Result<Option<String>, Error> {
+    let is_by_hand = !AUTO.has(ctx, key);
+    let is_an_option = is_by_hand && asks.holds_what_automatic_puts_in(&ctx.env().roles);
+    if !is_an_option {
+        return Ok(None);
+    }
+    let called = crosspond_trait::called(ctx, key.0)?;
+    let from = called.unwrap_or_else(|| "that network".to_owned());
+    Ok(Some(format!(
+        "This vote is for these versions alone. Later versions of apps from {from} can go in by themselves, so that nobody here is asked each time: turn that on in Network settings, under Updates from, or have an agent here ask for it. What could go wrong or gives somebody a power still waits for a yes."
+    )))
 }
 
 /// Asks what the code each release replaces is, where nothing said it yet, and answers whether one
