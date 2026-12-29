@@ -8,6 +8,7 @@ use abi::open::Open;
 
 use crate::brief::{brief, set_brief, write_brief};
 use crate::discussed::{access, label, may_post, set_threads};
+use crate::filed::{made_in, made_under_nothing};
 use crate::heard::{announced, subscribe};
 use crate::rules::{
     Opening, assign, await_on, candidates, counts, finished, finished_between, involved,
@@ -221,7 +222,7 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
                 now,
                 links,
                 brief,
-                parent: None,
+                made: made_under_nothing(ctx)?,
             };
             open(ctx, opening).map(|_| ())
         }
@@ -241,7 +242,7 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
                 now,
                 links,
                 brief,
-                parent: Some(parent),
+                made: made_in(ctx, parent)?,
             };
             open(ctx, opening).map(|_| ())
         }

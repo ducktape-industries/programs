@@ -1,8 +1,8 @@
-//! What task tells the program filling the hierarchy role: each task opened is registered for
-//! everyone, one opened under a parent with that parent, or the resource a message it names was said
-//! in, to be filed under where it may, and one opened under none with who opens it; one that finishes
-//! or is opened again is told of again, and the tasks opened before are, a page at a time, with nobody
-//! as their maker, so that moves none.
+//! What task tells the program filling the hierarchy role: each task opened is registered for everyone,
+//! with the parent it is opened under or the resource a message it names was said in, to be filed there
+//! where it may, else with who opens it, to stand at the top. Work another program has it keep names
+//! neither, so it is Ungrouped, and neither does one that finishes, opens again or is told of by the
+//! walk over the tasks opened before, so that moves none.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid};
 use messaging_trait::Resource;
 use resource_trait::What;
@@ -15,8 +15,6 @@ use crate::{PageRequest, TaskId};
 pub(crate) struct Made {
     pub asked_by: Option<(String, Message)>,
     pub under: Option<String>,
-    /// Who opens it, where they name no parent. One opened under a parent tells no maker, since it
-    /// opens though it may not go there, and a maker's would be refused.
     pub by: Option<AccountNumber>,
 }
 

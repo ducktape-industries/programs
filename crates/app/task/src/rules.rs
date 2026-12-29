@@ -9,7 +9,7 @@ use store::standings::{On, Stage, Standing};
 
 use crate::attributed::report;
 use crate::discussed::{follow, retell, tell, wake};
-use crate::filed::{made_in, made_under_nothing, register_opened, tell_again};
+use crate::filed::{Made, register_opened, tell_again};
 use crate::heard::{
     announce_asked, announce_progress, announce_status, ends, hear_link, hear_links,
     is_asked_of_another, is_its_own_talk, own_address, unhear_link,
@@ -213,7 +213,7 @@ pub(crate) struct Opening {
     pub now: String,
     pub links: Vec<String>,
     pub brief: String,
-    pub parent: Option<String>,
+    pub made: Made,
 }
 
 pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
@@ -223,10 +223,6 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
         .into_iter()
         .map(|link| address(ctx, link))
         .collect::<Result<Vec<_>, Error>>()?;
-    let made = match opening.parent {
-        Some(parent) => made_in(ctx, parent)?,
-        None => made_under_nothing(ctx)?,
-    };
     let at = stamp(ctx)?;
     let id = NEXT.get(ctx)?.unwrap_or(1);
     NEXT.put(ctx, &(id + 1));
@@ -261,7 +257,7 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
         );
         step(ctx, &mut task, at, What::Brief(brief));
     }
-    for (link, message) in linked_as_opened(ctx, links, made.asked_by) {
+    for (link, message) in linked_as_opened(ctx, links, opening.made.asked_by) {
         if LINKS.has(ctx, &(id, link.clone())) {
             continue;
         }
@@ -277,7 +273,7 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
     report(ctx, &task)?;
     kept(ctx, &task, at, &opened)?;
     announce_asked(ctx, &task)?;
-    register_opened(ctx, id, made.under, made.by)?;
+    register_opened(ctx, id, opening.made.under, opening.made.by)?;
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
 }
