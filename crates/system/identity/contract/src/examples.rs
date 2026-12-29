@@ -811,3 +811,10 @@ pub(crate) fn acts_for() -> Query {
 pub(crate) fn node_invite() -> Query {
     Query::NodeInvite { key: key() }
 }
+
+pub(crate) fn last_left() -> Query {
+    Query::LastLeft {
+        program: "ducktape-industries/chat".into(),
+        keys: vec![(21, 0), (15, 3)],
+    }
+}

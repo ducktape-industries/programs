@@ -364,7 +364,8 @@ pub trait Registry {
 
     fn device(ctx: &QueryCtx, key: &[u8]) -> Result<Option<role::Device>, Error>;
     fn acts_as(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error>;
-    fn is_person(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error>;
+    /// Whether an account of this kind may hold the keys of a group kept here.
+    fn holds_keys(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error>;
     fn devices_of(ctx: &QueryCtx, account: AccountNumber) -> Result<Vec<Vec<u8>>, Error>;
     fn account_leaves(
         ctx: &QueryCtx,
@@ -388,7 +389,7 @@ impl Registry for Asked {
         acts_as(ctx, key)
     }
 
-    fn is_person(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
+    fn holds_keys(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
         user(ctx, account)
     }
 
@@ -474,7 +475,7 @@ fn user(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
 }
 
 pub fn person<R: Registry>(ctx: &QueryCtx, account: AccountNumber) -> Result<(), Error> {
-    match R::is_person(ctx, account)? {
+    match R::holds_keys(ctx, account)? {
         true => Ok(()),
         false => Err(unauthorized(format!(
             "account {account} is no person: an MLS group's readers are people, never an agent or a program. The people who are to read it seal it themselves, on their own devices in the app, where no agent is among them"
@@ -489,7 +490,7 @@ pub fn entry<R: Registry>(
     admits: Admits,
 ) -> Result<Option<(AccountNumber, [u8; 32])>, Error> {
     if let Some((of, account)) = account_of(device) {
-        let a_person_of_this_program = &of == program && R::is_person(ctx, account)?;
+        let a_person_of_this_program = &of == program && R::holds_keys(ctx, account)?;
         if !a_person_of_this_program {
             return Ok(None);
         }
@@ -500,7 +501,7 @@ pub fn entry<R: Registry>(
         return Ok(None);
     };
     let kind_admitted = match record.kind {
-        ::identity::DeviceKind::Person => R::is_person(ctx, record.account)?,
+        ::identity::DeviceKind::Person => R::holds_keys(ctx, record.account)?,
         ::identity::DeviceKind::Node => admits == Admits::PeopleAndNodes,
     };
     let acts_for_its_account = kind_admitted && R::acts_as(ctx, device)? == Some(record.account);

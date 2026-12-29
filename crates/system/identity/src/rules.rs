@@ -1199,6 +1199,7 @@ pub(crate) fn add_key(
         account: consent.account,
         expires_at: consent.expires_at,
     };
+    let sealed_to_the_consenting = crate::recovery::sealed_to(ctx, &consent.key)?;
     let consented = ctx.verify(
         consenting_scheme,
         consent.key,
@@ -1212,6 +1213,7 @@ pub(crate) fn add_key(
         ));
     }
     admit_key(ctx, &key, consent.account)?;
+    crate::groups::let_in_by_words(ctx, &key, sealed_to_the_consenting);
     keys.push(Key {
         scheme,
         key,

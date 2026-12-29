@@ -221,7 +221,6 @@ fn answered_on(program: &str) -> Vec<String> {
     match program {
         files::PROGRAM => vec![files::SEARCH_LANE.into()],
         model::PROGRAM => model::lanes(program).to_vec(),
-        secrets::PROGRAM => vec![secrets::lane::LANE.into()],
         connect::PROGRAM => vec![connect::LANE.into()],
         email::PROGRAM => vec![email::LANE.into()],
         crosspond::PROGRAM => vec![crosspond::RELAY_LANE.into()],
@@ -298,7 +297,6 @@ fn what_an_older_network_sent_by_hand_changes_nothing_on_a_new_one() {
             .submit_raw(Origin::Signed(FOUNDER.to_vec()), program, op)
             .unwrap_or_else(|refusal| panic!("{program}: {refusal:?}"));
     };
-    again(secrets::PROGRAM, abi::encode(&secrets::Op::Register));
     again(quickchat::PROGRAM, abi::encode(&quickchat::Op::Register));
     again(files::PROGRAM, abi::encode(&files::Op::OpenLanes));
     again(connect::PROGRAM, abi::encode(&connect::Op::OpenLanes));
@@ -787,16 +785,14 @@ fn the_public_web_is_on_from_the_first_block_where_a_node_runs_egress() {
 }
 
 #[test]
-fn a_model_account_and_a_secret_are_taken_on_a_network_just_founded() {
+fn a_network_just_founded_takes_a_model_account_and_a_secret() {
     let offers = offers();
     let picked: Vec<&Offer> = offers.iter().filter(|offer| offer.founded).collect();
     let chain = founded(&picked);
     let founder = account(&chain);
-    let by_node = Origin::Signed(NODE.to_vec());
     let by_founder = Origin::Signed(FOUNDER.to_vec());
     owns_the_node(&chain, founder);
     hosting(&chain, model::PROGRAM);
-    hosting(&chain, secrets::PROGRAM);
     let add = model::Op::Add {
         node: NODE.to_vec(),
         name: "work".into(),
@@ -822,71 +818,10 @@ fn a_model_account_and_a_secret_are_taken_on_a_network_just_founded() {
         label: "Deploy token".into(),
         access: secrets::Access::default(),
     };
-    chain
-        .submit(by_founder.clone(), secrets::PROGRAM, &create)
-        .unwrap();
-    let secrets::Reply::Vault(Some(vault)) = chain
-        .query(secrets::PROGRAM, &secrets::Query::Vault)
-        .unwrap()
-    else {
-        panic!("a vault runs")
-    };
-    assert_eq!(vault, NODE);
-    let store = secrets::Op::Store {
-        name: "deploy".into(),
-        node: vault,
-        sealed: b"sealed to the vault".to_vec(),
-    };
-    chain.submit(by_founder, secrets::PROGRAM, &store).unwrap();
-    let taken = secrets::Op::HeldValues {
-        values: vec![secrets::ValueRef {
-            owner: founder,
-            name: "deploy".into(),
-            value: 1,
-        }],
-        from: None,
-    };
-    chain.submit(by_node, secrets::PROGRAM, &taken).unwrap();
-    let held = secrets::Query::HeldBy {
-        node: NODE.to_vec(),
-        page: secrets::PageRequest {
-            after: None,
-            limit: None,
-        },
-    };
-    let secrets::Reply::HeldBy(held) = chain.query(secrets::PROGRAM, &held).unwrap() else {
-        panic!("HeldBy answers secrets")
-    };
-    assert_eq!(held.items.len(), 1, "the vault holds the secret");
-}
-
-#[test]
-fn a_computer_whose_owner_runs_secrets_there_is_the_vault_only_once_the_network_opens_it() {
-    const ANOTHER: [u8; 32] = [8; 32];
-    let offers = offers();
-    let picked: Vec<&Offer> = offers.iter().filter(|offer| offer.founded).collect();
-    let chain = founded(&picked);
-    let founder = account(&chain);
-    owns_the_node(&chain, founder);
-    owns(&chain, ANOTHER, founder);
-    let vault = || asked(&chain, secrets::ask::Vault);
-    hosting(&chain, secrets::PROGRAM);
-    assert_eq!(vault(), Some(NODE.to_vec()));
-    lets(&chain, ANOTHER, secrets::PROGRAM);
-    by_its_owner(&chain, &placing(ANOTHER, secrets::PROGRAM));
-    assert_eq!(vault(), Some(NODE.to_vec()));
-    by_its_owner(&chain, &attached(ANOTHER));
-    let its_slot = halo::ask::SlotOf {
-        program: secrets::PROGRAM.into(),
-        node: ANOTHER.to_vec(),
-    };
-    let id = asked(&chain, its_slot).unwrap().id;
-    by_the_vote(
-        &chain,
-        abi::role::HALO,
-        &halo::Op::Terms { id, terms: None },
-    );
-    assert_eq!(vault(), Some(ANOTHER.to_vec()));
+    chain.submit(by_founder, secrets::PROGRAM, &create).unwrap();
+    let accounts = vec![founder];
+    let keys = asked(&chain, secrets::ask::Keys { accounts });
+    assert_eq!(keys, [None], "until a device of theirs opens Secrets");
 }
 
 #[test]

@@ -5,7 +5,6 @@ use crate::procedure::folder;
 
 const EGRESS: &str = egress_contract::PROGRAM;
 const MODEL: &str = model::PROGRAM;
-const SECRETS: &str = crate::procedure::SECRETS;
 
 fn leaving_out(leaves_out: Vec<&'static str>) -> Fake {
     Fake {
@@ -41,7 +40,6 @@ fn each_app_is_asked_about_by_name_with_all_it_would_do_before_any_is_placed() {
                 ""
             ),
             (EGRESS, "Egress: use the internet", ""),
-            (SECRETS, "Secrets: keep keys and sign-ins there sealed", ""),
             (LATER, "None of these yet", ""),
         ]
     );
@@ -53,29 +51,26 @@ fn each_app_is_asked_about_by_name_with_all_it_would_do_before_any_is_placed() {
     let at = |op: &str| sent.iter().position(|sent| sent == op).unwrap();
     assert!(at("halo Claim") < at("halo AllowProgram"));
     assert!(at("halo AllowProgram") < at("valset Vote"));
-    assert_eq!(
-        placed(&fake),
-        ["crosspond", EGRESS, MODEL, SECRETS, WORKSPACE]
-    );
+    assert_eq!(placed(&fake), ["crosspond", EGRESS, MODEL, WORKSPACE]);
 }
 
 #[test]
 fn an_app_left_out_is_not_placed_and_the_network_opens_without_what_it_does() {
     let fake = leaving_out(vec![WORKSPACE]);
     run(&fake, new()).unwrap();
-    assert_eq!(placed(&fake), ["crosspond", EGRESS, MODEL, SECRETS]);
+    assert_eq!(placed(&fake), ["crosspond", EGRESS, MODEL]);
     assert!(!fake.chain.borrow().agents.is_empty(), "the team is made");
 
     let fake = leaving_out(vec![EGRESS]);
     recommending(Some(RECOMMENDED), &fake, new()).unwrap();
-    assert_eq!(placed(&fake), ["crosspond", MODEL, SECRETS, WORKSPACE]);
+    assert_eq!(placed(&fake), ["crosspond", MODEL, WORKSPACE]);
     let chain = fake.chain.borrow();
     assert!(chain.reached.is_empty() & chain.followed.is_empty() & chain.catalog.is_none());
     assert_eq!(fake.shown.borrow()[0].about, "", "no update is promised");
 
     let fake = leaving_out(vec![MODEL]);
     run(&fake, new()).unwrap();
-    assert_eq!(placed(&fake), ["crosspond", EGRESS, SECRETS, WORKSPACE]);
+    assert_eq!(placed(&fake), ["crosspond", EGRESS, WORKSPACE]);
     assert!(fake.asked.borrow().is_empty(), "no AI is asked for");
     let rooms: Vec<&str> = starting_team::rooms().collect();
     assert_eq!(fake.chain.borrow().rooms, rooms);
@@ -102,7 +97,7 @@ fn all_of_them_are_let_in_by_the_one_row_that_says_so() {
             ..Fake::default()
         };
         run(&fake, new()).unwrap();
-        let every = ["crosspond", EGRESS, MODEL, SECRETS, WORKSPACE];
+        let every = ["crosspond", EGRESS, MODEL, WORKSPACE];
         assert_eq!(placed(&fake), every);
     }
 }
@@ -162,12 +157,12 @@ fn a_founding_that_stopped_before_the_answer_asks_as_it_goes_on() {
 fn a_network_of_an_earlier_pack_is_told_the_yes_in_the_one_list_its_halo_keeps() {
     let fake = Fake {
         keeps_one_list: true,
-        ..leaving_out(vec![SECRETS])
+        ..leaving_out(vec![EGRESS])
     };
     run(&fake, new()).unwrap();
     assert_eq!(fake.allows.borrow().len(), 1);
-    assert_eq!(placed(&fake), ["crosspond", EGRESS, MODEL, WORKSPACE]);
+    assert_eq!(placed(&fake), ["crosspond", MODEL, WORKSPACE]);
     let sent = ops(&fake, "halo");
     let allowed = sent.iter().filter(|op| *op == "halo ChangeAllowed");
-    assert_eq!(allowed.count(), 3);
+    assert_eq!(allowed.count(), 2);
 }

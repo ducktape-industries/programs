@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use error::Error;
 use futures::lock::Mutex;
-pub use mls_groups::Group;
+pub use mls_groups::{Group, Leaf};
 use mls_keys::{Ending, Heard, Keys};
 use mls_member::Refused;
 

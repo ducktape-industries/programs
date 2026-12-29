@@ -142,7 +142,7 @@ request and the signer's Approve is refused: ask such an op alone.
 
 A program that needs a person's yes or no on something of its own sends `Ask` with
 `Target::Choice { program, key, approve, decline }` itself, as a message it emits: `key` is its
-own name for the thing (secrets uses an ask's number), and `approve` and `decline` are two of its
+own name for the thing (connect uses its request's number), and `approve` and `decline` are two of its
 own ops. One choice per program and key is open at a time. A signer answers by sending one of the
 two ops to `program` from their own app, and `program`, in the frame where that op applies, sends
 `Settle { key, by, approved }`, which records `by`'s answer as `Approved` or `Declined` and closes

@@ -13,21 +13,15 @@ crate-type = ["cdylib", "rlib"]
 doctest = false
 
 [dependencies]
-view = { path = "../../sdk/view" }
-secrets-contract = { path = "../secrets/contract" }
-# where an ask is answered: the request it is asked in, and the link to it
-approvals-contract = { path = "../approvals/contract" }
 ducklink = { workspace = true }
-# whom a secret is shared with: an agent opens one only with a key of its own, and an account of
-# another network has no device here
+# whom a secret is shared with: who else opens what an agent may, and an account of another network
+# has no device here
 identity-contract = { path = "../../system/identity/contract" }
-# the name of a read policy a secret kept from before
-ownership-contract = { path = "../../system/ownership/contract" }
-# a value sealed to the vault's node, and one delivered to this device opened
-delivery = { workspace = true }
-abi = { workspace = true }
-futures.workspace = true
+secrets-contract = { path = "../secrets/contract" }
+# a value sealed to its readers' devices and opened on this one
+secrets-sealed = { path = "../../sdk/secrets-sealed", features = ["view"] }
 serde.workspace = true
+view = { path = "../../sdk/view" }
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }
@@ -35,9 +29,14 @@ sentences = { path = "../../sdk/sentences" }
 [package.metadata.ducktape]
 ships = true
 rides = "secrets"
+host_random = true
 
 [dev-dependencies]
-secrets = { path = "../secrets" }
+# the programs a secret runs on, over the fake node (`src/tests.rs`)
+halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
-# the vault node's key, made from a seed the test opens the sealed value with
-ed25519-dalek = { workspace = true }
+keyscheme = { workspace = true }
+ownership = { path = "../../system/ownership" }
+rig = { path = "../../sdk/rig" }
+scheduler = { path = "../../system/scheduler" }
+secrets = { path = "../secrets" }

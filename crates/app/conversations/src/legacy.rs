@@ -29,10 +29,10 @@ impl Registry for Legacy {
         Asked::acts_as(ctx, key)
     }
 
-    fn is_person(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
+    fn holds_keys(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
         match crate::foreign::is_foreign(account) {
             true => crate::foreign::is_a_person(ctx, account),
-            false => Asked::is_person(ctx, account),
+            false => Asked::holds_keys(ctx, account),
         }
     }
 

@@ -1,6 +1,7 @@
 # ducktape-sealed
 
-A person's encrypted rooms, folders and mail from a terminal, on the wallet key that `ducktape` keeps for a workspace.
+A person's encrypted rooms, folders, mail and secrets from a terminal, on the wallet key that `ducktape` keeps for a
+workspace.
 It is one more device of the account: `ducktape device join` lets it in, or `ducktape-sealed recover` with the account's
 recovery words, and taking its key off the account ends what it reads. It needs no app and looks for none.
 
@@ -11,19 +12,22 @@ them.
 ## Where each part is
 
 - What a client owes the network, and every byte of it, is the programs' to say: conversations' guide (A sealed
-  room's protocol), files' (A sealed folder, byte by byte), email's (A client of a mailbox) and identity's (Recovery
-  keys).
+  room's protocol), files' (A sealed folder, byte by byte), email's (A client of a mailbox), secrets' (A client of your
+  own) and identity's (Recovery keys).
 - The steps themselves are libraries the views use too: `chat-sealed` and `conversations-sealed` for rooms,
-  `files-sealed` for folders, `email-sealed` over `conversations-sealed` for mail, `mls-view` and `mls-keys` under all
-  of them. Nothing of how a room, a folder or a mail is sealed is written here. A step that only one of the two clients
+  `files-sealed` for folders, `email-sealed` over `conversations-sealed` for mail, `secrets-sealed` for secrets,
+  `devices-sealed` for the account's own devices under rooms, mail and secrets, and `mls-view` and `mls-keys` under all of
+  them. Nothing of how a room, a folder, a mail or a secret is sealed is written here. A step that only one of the two clients
   has belongs in those libraries.
 - `paper.rs` is the account's recovery words: making them, and coming back by them. It sends what identity's guide
   asks of a client there (Making the words, Coming back by the words), since the keys that sign and consent in it are
   the client's own.
 - Here are the four things a client has of its own: what it asks, sends, puts and gets (`net.rs`, over the workspace's node), where
   it keeps its state (`shelf.rs`), how the libraries reach the two (`hand.rs`), and what a person types and
-  reads (`cli.rs`, `cli/mail.rs`, `stop.rs`). `person.rs` is the device on its account; `rooms.rs`, `folders.rs` and
-  `mail.rs` are what the commands do.
+  reads (`cli.rs`, `cli/mail.rs`, `cli/secrets.rs`, `stop.rs`). `person.rs` is the device on its account; `rooms.rs`,
+  `folders.rs`, `mail.rs` and `secrets.rs` are what the commands do.
+- `lent.rs` is for an agent with no signing key of its own, in a shell that the network lent it: it asks and sends by the
+  `ducktape` found there. Such an agent opens nothing, so `secret put` with `--for` is all it can do here.
 
 ## What it keeps
 
@@ -32,9 +36,10 @@ The keys and MLS state of this device lie beside the wallet key's file, in a fol
 each file's name is a hash that tells neither the room nor the folder. Losing the folder loses this device's keys and
 nothing of what the account's other devices read.
 
-The wallet key is a device of its own in each program that seals: one for rooms, one for folders, one for mail. Each has
-its own keys, device group and records here (`Hand::for_mail` names the mail's apart), so a computer let into the rooms has
-still to be let into the mail.
+The wallet key is a device of its own in each program that seals: rooms, folders, mail and secrets. Each has
+its own keys, device group and records here (`Hand::for_mail` and `Hand::for_secrets` name theirs apart), so a computer let
+into the rooms has still to be let into the mail and the secrets. No value of a secret is kept here: each command opens it
+anew.
 
 New recovery words lie there too, from before their key goes on the account until they were printed whole. A run that was
 cut off, or could not print, leaves them, and the next `recovery-words` goes on with the same ones and prints them. Then
@@ -55,11 +60,12 @@ belongs to is sent, so a command cut off at any moment goes on where it was in t
 - **Recovery words are printed last.** Nothing here goes on once the command ended, so it puts them on the account and has
   it answer first, where the app shows them at the press and adds them behind it. Neither asks for them back, and each
   shows them once. They go to stdout alone, so they can go to a printer, and what to do with them to stderr. This
-  computer leaves them what opens the account's messages and mail where it is in the rooms and in the mail already; it takes
-  no place in either for that, and says so where the words do not open all of it yet.
+  computer leaves them what opens the account's messages, mail and secrets where it is in each of them already; it takes
+  no place in any for that, and says so where the words do not open all of it yet.
 - **Only some commands are the person's press.** `post`, `encrypt` and `recover` let this computer into the account's rooms
-  by themselves, and `mail answer`, `mail write`, `mail again`, `mail keys` and `recover` into its mail. `read` does not,
-  nor do `mail list`, `mail read` and `mail file`: started so, a computer's first look would begin a new generation of the
+  by themselves, `mail answer`, `mail write`, `mail again`, `mail keys` and `recover` into its mail, and `secret put`,
+  `secret start-again` and `recover` into its secrets. `read` does not, nor do `mail list`, `mail read`, `mail file` and the
+  other `secret` commands: started so, a computer's first look would begin a new generation of the
   account's device group, and what was said before would open only once each older device came by. They say instead what to
   run on another device, which then lets this one in with everything that came before.
 - **It takes no other client's place.** One wallet key has one place in a room's group. Where another client has it, the
@@ -84,11 +90,18 @@ belongs to is sent, so a command cut off at any moment goes on where it was in t
 - **It names no type for a file it sends** (`post --file`), and whoever shows the file tells it by its name.
   `read` lists a message's files under its words by number, and `fetch` writes one here or prints it. The files are
   put once the conversation is known to take the message, so one that cannot go leaves nothing on the network.
+- **An agent's command shows no value.** An agent with a signing key opens what it may read, but everyone reads what its
+  commands print. So `secret get` in its account names a file to write to or prints nothing, and `secret run` hands the
+  value to one command.
+- **`secret run` hands over the values named and nothing else.** The wallet's password is taken out of what the command
+  inherits. A variable can be read by this computer user's other processes, and `--stdin` can't. What the command does with
+  a value, printing it included, is not watched.
 - It edits no message, which no client does in a sealed room.
 
-What it puts on the network, a message's files, a folder's or a sealed letter, is this account's own to keep until the op
-that names it lands. The command then ends that custody itself (blobs' `Taken`), as the app does, so the bytes go
-with the message, the file or the letter they are of.
+What it puts on the network, a message's files, a folder's, a sealed letter or a secret's copies, is this account's own to
+keep until the op that names it lands. The command then ends that custody itself (blobs' `Taken`), as the app does, so
+the bytes go with the message, the file, the letter or the secret they are of. Where a secret's op is refused, its copies are
+taken off the network again, since one of them may be sealed to a reader who was just taken off.
 
 `encrypt-folder` makes the folder where nothing stands and guards it where it keeps no guard of its own. These and the seal are
 one act, so a refused one leaves the folder and who writes there as they were. `start-again` on a group's folder starts a new
@@ -97,5 +110,5 @@ one in its place. Either folder is on its maker's default policy, so its maker a
 
 ## Tests
 
-`src/tests` runs people at computers with no app, over the real identity, conversations, chat, files, email and ownership
-on one chain, where the test is the mail server outside. Every command opens its folder anew, as the program does.
+`src/tests` runs people at computers with no app, over the real identity, conversations, chat, files, email, secrets and
+ownership on one chain, where the test is the mail server outside. Every command opens its folder anew, as the program does.

@@ -67,6 +67,11 @@ scheduler named/ which rows name each program, asked by nobody since a rename mo
 scheduler named-walk how far the walk that filled named/ had come: cleared by the walk "walk of that index let go"
 secrets o/ the offers of each secret, which let no one read it: cleared by the walk "offers that let no one read let go", since an account the owner lets read stands in r/ and an old offer never becomes a grant
 secrets t/ the same offers by account: cleared by the walk "offers that let no one read let go"
+secrets e/ the asks of each secret: cleared by the walk "what asks were kept by let go"
+secrets open/ the open ones among them: cleared by the walk "what asks were kept by let go"
+secrets open-noted how far listing the open ones had come: cleared by the walk "what asks were kept by let go"
+secrets n the number of the next ask: cleared by the walk "what asks were kept by let go"
+secrets u/ why a vault had not taken the value put in last: cleared by the walk "what asks were kept by let go"
 task ks/ how what a task links had ended, kept to refuse a wait there, which the link's own program now answers (LinkEnds): cleared by the walk "ends task kept of what it links let go"
 task b/ tasks by number in each status, which bn/ holds newest first: cleared by the walk "tasks by number in each status let go"
 task filing how far listing by status had come where the op was sent by hand: cleared by the walk "tasks by number in each status let go"

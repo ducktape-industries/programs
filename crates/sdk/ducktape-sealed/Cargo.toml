@@ -5,13 +5,15 @@ version.workspace = true
 license.workspace = true
 publish = false
 
-# A person's encrypted rooms, folders and mail from a terminal, with no app: one more device of their
-# account, on the workspace's wallet key, which reads and writes by the libraries the views use
-# (chat-sealed, files-sealed, email-sealed). core's release ships it beside `ducktape`.
+# A person's encrypted rooms, folders, mail and secrets from a terminal, with no app: one more device
+# of their account, on the workspace's wallet key, which reads and writes by the libraries the views
+# use (chat-sealed, files-sealed, email-sealed, secrets-sealed). core's release ships it beside
+# `ducktape`.
 [dependencies]
 abi.workspace = true
 blob.workspace = true
 borsh.workspace = true
+borsh-json.workspace = true
 chain-frame.workspace = true
 chat-contract = { path = "../../app/chat/contract" }
 chat-sealed = { path = "../chat-sealed" }
@@ -44,6 +46,9 @@ node-home.workspace = true
 node-wire.workspace = true
 program = { path = "../program" }
 programs-contract = { path = "../../system/programs/contract" }
+secrets-contract = { path = "../../app/secrets/contract" }
+secrets-sealed = { path = "../secrets-sealed" }
+serde_json.workspace = true
 sha2.workspace = true
 store = { path = "../store" }
 tempfile.workspace = true
@@ -62,4 +67,5 @@ halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
 ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }
+secrets = { path = "../../app/secrets" }
 valset = { path = "../../system/valset" }

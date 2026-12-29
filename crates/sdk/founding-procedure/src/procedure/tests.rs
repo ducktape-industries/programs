@@ -235,7 +235,6 @@ fn asks(program: &str) -> Vec<halo::Capability> {
         model::PROGRAM => vec![halo::Capability::Http, halo::Capability::Secrets],
         egress_contract::PROGRAM => vec![halo::Capability::Http],
         WORKSPACE => vec![halo::Capability::Workdir, halo::Capability::Shell],
-        super::SECRETS => vec![halo::Capability::Secrets],
         _ => Vec::new(),
     }
 }
@@ -373,7 +372,6 @@ impl Fake {
                         "crosspond",
                         egress_contract::PROGRAM,
                         model::PROGRAM,
-                        super::SECRETS,
                         WORKSPACE,
                     ];
                     let does = programs.map(|program| {
@@ -763,9 +761,8 @@ impl Fake {
                         chain.let_in.push(program);
                     }
                     halo::Op::ChangeAllowed { add, .. } if self.keeps_one_list => {
-                        let all = [model::PROGRAM, egress_contract::PROGRAM, super::SECRETS];
-                        let let_in = all.into_iter().chain([WORKSPACE]);
-                        let let_in = let_in.filter(|program| asks(program) == add);
+                        let all = [model::PROGRAM, egress_contract::PROGRAM, WORKSPACE];
+                        let let_in = all.into_iter().filter(|program| asks(program) == add);
                         let let_in: Vec<String> = let_in.map(str::to_owned).collect();
                         chain.let_in.extend(let_in);
                     }
@@ -1133,12 +1130,6 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
             .contains(&model::PROGRAM.to_owned())
     );
     assert!(fake.chain.borrow().placed.contains(&"crosspond".to_owned()));
-    assert!(
-        fake.chain
-            .borrow()
-            .placed
-            .contains(&super::SECRETS.to_owned())
-    );
     assert_eq!(fake.chain.borrow().groups, [vec![FOUNDER_ACCOUNT]]);
     assert_eq!(fake.chain.borrow().owners, Some(1));
     assert_eq!(

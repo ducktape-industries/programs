@@ -4,7 +4,7 @@
 
 mod examples;
 
-pub use ::program::AccountNumber;
+pub use ::program::{AccountNumber, BlobId, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use store::{PageRequest, PageResponse, PageRows};
 
@@ -12,6 +12,32 @@ pub const PROGRAM: &str = "ducktape-industries/secrets";
 /// The object kind a notice to an account that was let read a secret is of, and its reason.
 pub const READER: &str = "reader";
 pub const LET_IN: &str = "let in";
+/// The object kind a notice to an owner that a value should be changed is of, and its reasons, the
+/// more pressing after the less.
+pub const VALUE: &str = "value";
+pub const IN_VAULT: &str = "in a vault";
+pub const WAS_IN_VAULT: &str = "was in a vault";
+pub const KEY_LEFT: &str = "a key left";
+/// The object kind a notice to an owner that a reader waits for a copy is of, and its reason.
+pub const COPY: &str = "copy";
+pub const WAITS: &str = "waits";
+/// The blob kind of a sealed copy.
+pub const COPY_KIND: &str = "secret-copy";
+/// How many bytes an X-Wing public key has.
+pub const SEALING_KEY: usize = 1216;
+/// What an account's MLS key signs `key_statement` under.
+pub const KEY_NAMESPACE: &[u8] = b"ducktape/secrets-key/v1";
+
+/// The words an account's MLS key signs to say which key its copies are sealed to: borsh of the
+/// network, the name the account's device group is kept under (`KeptAs`), the account and the key.
+pub fn key_statement(
+    network: &[u8],
+    kept_as: &str,
+    account: AccountNumber,
+    public: &[u8],
+) -> Vec<u8> {
+    ::program::abi::encode(&(network, kept_as, account, public))
+}
 
 /// A signing key's algorithm, as the vault's transit engine makes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -61,6 +87,100 @@ pub struct RefRow {
 pub struct SecretRef {
     pub owner: AccountNumber,
     pub name: String,
+}
+
+/// What an account's copies are sealed to: an X-Wing key that each device of the account makes from
+/// the account's MLS key, which signed it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct SealingKey {
+    pub account_key: [u8; 32],
+    pub public: Vec<u8>,
+    pub signature: Vec<u8>,
+}
+
+/// A value sealed to one of its readers, put on the network as a blob of kind `COPY_KIND`.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct SealedCopy {
+    pub reader: AccountNumber,
+    /// The reader's MLS key whose sealing key it was sealed to.
+    pub account_key: [u8; 32],
+    pub blob: BlobId,
+}
+
+/// A value sealed to one of its readers, as a vault's node carries it in the op.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct MovedCopy {
+    pub reader: AccountNumber,
+    pub account_key: [u8; 32],
+    pub sealed: Vec<u8>,
+}
+
+/// The copy one reader has of a secret's value.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct KeptCopy {
+    pub value: u64,
+    pub account_key: [u8; 32],
+    pub blob: BlobId,
+    pub len: u64,
+}
+
+/// A copy that an account's devices can seal and nobody has: of which secret and value, for whom.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct OwedCopy {
+    pub owner: AccountNumber,
+    pub name: String,
+    pub value: u64,
+    pub reader: AccountNumber,
+}
+
+/// A secret's value as things stand: its number, and when it was put, unless a vault had it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct CurrentValue {
+    pub number: u64,
+    /// When it was put (ms); null for one put into a vault, by an earlier version.
+    pub put: Option<u64>,
+    /// A vault kept it readable on a computer, so whoever controlled that one may have it.
+    pub was_in_vault: bool,
+}
+
+/// How one account stands to a secret's value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum CopyState {
+    /// Its devices open the copy it has.
+    Opens = 0,
+    /// Its copy is sealed under a key that a device which left could have: a device of its own
+    /// opens that one and seals it a new one.
+    UnderEarlierKey = 1,
+    /// It keeps no sealing key yet: its first device to read or put a secret sets one.
+    NoKey = 2,
+    /// It keeps a sealing key and has no copy: a device of the owner's seals it one.
+    NoCopy = 3,
+    /// It was taken off, and had a copy of this value.
+    TakenOff = 4,
+    /// The secret has no value.
+    NoValue = 5,
+}
+
+/// One account that a secret's value was sealed to, or is to be.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ReaderStanding {
+    pub account: AccountNumber,
+    pub state: CopyState,
+    /// A key that could open a copy of this value has left the account since it was sealed.
+    pub key_left: bool,
+}
+
+/// How a secret's value stands. The value should be changed where it is used if a vault had it, or
+/// if any reader was taken off or has `key_left`, on whichever page of readers they come.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Standing {
+    pub value: Option<CurrentValue>,
+    /// The node on which a vault still keeps a value of this secret as a plain file.
+    pub plain_on: Option<Vec<u8>>,
+    pub owner: ReaderStanding,
+    pub readers: PageResponse<ReaderStanding>,
 }
 
 /// A value sealed to the vault's node, waiting for the vault to take it.
@@ -188,94 +308,148 @@ pub struct AskEntry {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Where a person keeps an API key, a token or a password that they alone, and whom they let, can open. Reach for it when somebody wants to keep or share one, asks where one is, or has pasted one in a message. No agent ever sees a person's value: it finds what is there under that person's account (Refs), sends them this program's screen, duck://<network>/@ducktape-industries/secrets, to put a value in or to open it, and has them approve who else may (Offer, through approvals). Never ask for a value in a message, nor write one in an op or a command: everyone reads those. A password an agent makes for somebody is the agent's own secret, sealed as it is made and offered to them. No program is handed a value, and an agent that programs run can open none, so a job that needs a key runs on the computer that has it (workspace), or goes out through egress. The key or login of an AI provider that this network's agents run on is the model program's to keep. The guide has the steps: ## Keep a value for somebody, ## Let somebody else open it, ## Keep a value you made yourself, ## When a program or an agent needs the value."
+    "Where a person keeps an API key, a token or a password that only their own devices, and those of whom they let, can open: no computer of the network can, whoever runs it. Reach for it when somebody wants to keep or share one, asks where one is, or has pasted one in a message. No agent ever sees a person's value: it finds what is there under that person's account (Refs), sends them this program's screen, duck://<network>/@ducktape-industries/secrets, to put a value in or to open it, and has them approve who else may (Offer, through approvals). Never ask for a value in a message, nor write one in an op or a command: everyone reads those. A password an agent makes for somebody is the agent's own secret, sealed as it is made and offered to them. No program is handed a value. An agent that was let open one can hand it to a command without seeing it, on the computer that keeps the agent's signing key; for one that only programs act for, the job runs on the computer that has the key (workspace), or goes out through egress. The key or login of an AI provider that this network's agents run on is the model program's to keep. The guide has the steps: ## Keep a value for somebody, ## Let somebody else open it, ## Keep a value you made yourself, ## When a program or an agent needs the value."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Make a secret of the sender's: a name and what it is (label), with no value yet, which Store brings. Only its maker changes it or puts its value in, so a person makes their own. kind is value. access.read is null, or the id of an ownership policy whose people may ask for it, never an account: to let one person read it, leave it null and Offer them the secret. Nothing signs with a secret or injects one, so a Key kind and a sign or inject policy are refused. A blank name, or one you already hold, is refused.", example = crate::examples::create)]
+    #[tool_op(ends = at_once, description = "Make a secret of the sender's: a name and what it is (label), with no value yet, which Put brings. Only its maker changes it or puts its value in, so a person makes their own. kind is value, and access is null throughout: Offer says who else reads it, so a policy is refused, and so is a Key kind. A blank name, or one you already hold, is refused.", example = crate::examples::create)]
     Create {
         name: String,
         kind: SecretKind,
         label: String,
         access: Access,
     } = 0,
-    #[tool_op(ends = at_once, description = "Set which ownership policy, by its id, lets a team ask for one of your secrets (null: none), beside the accounts you offered it to: you approve each ask of theirs. It is never an account's number: Offer lets one person read it. An ask of an account that may no longer read it goes, answered or not. A sign or inject policy is refused, since nothing uses either. Writes nothing when it is unchanged.", example = crate::examples::set_access)]
+    #[deprecated(note = "no policy lets anyone read a secret: Offer it to each account")]
+    #[tool_op(ends = at_once, description = "Clear the policies that an older version of this program kept with one of your secrets: access is null throughout. Any policy is refused, since a value is sealed to each account that reads it and a policy names none: Offer the secret to those you mean.")]
     SetAccess { name: String, access: Access } = 1,
     #[tool_op(ends = at_once, description = "Rename the label people see for one of your secrets.", example = crate::examples::relabel)]
     Relabel { name: String, label: String } = 2,
-    #[tool_op(ends = at_once, description = "Remove one of your secrets for good: who was let read it, its asks, and its value, which the vault deletes. The name is free again once the last of them is gone, some blocks later. What somebody opened before they still have, so change it where it is used.", example = crate::examples::remove)]
+    #[tool_op(ends = at_once, description = "Remove one of your secrets for good: who was let read it, and every copy of its value. The name is free again once the last of them is gone, some blocks later. What somebody opened before they still have, so change it where it is used.", example = crate::examples::remove)]
     Remove { name: String } = 3,
-    #[tool_op(ends = at_once, description = "Let accounts read one of your secrets, beside whoever its read policy admits. Each is told once, finds it in Shared, and gets the value by an Ask from any device of theirs from then on, with no approval of yours, until you Withdraw. An ask of theirs that waited for you is admitted. You are passed over, since you read it anyway, and so is one let in already; a number no account has is refused.", example = crate::examples::offer)]
+    #[tool_op(ends = at_once, description = "Let accounts read one of your secrets, from now on and with no further yes of yours, until you Withdraw. Each is told once and finds it in Shared. A device of yours then seals each a copy of the value: at once where the Secrets screen or `ducktape-sealed secret share` sent this, and after this op alone the next time Secrets is open on one. An account that keeps no key yet (Keys answers null) gets it once it opened Secrets, and you are told as it does. You are passed over, since you read it anyway, and so is one let in already; a number no account has is refused.", example = crate::examples::offer)]
     Offer {
         name: String,
         accounts: Vec<AccountNumber>,
     } = 4,
-    #[tool_op(ends = at_once, description = "Stop accounts you offered one of your secrets to from reading it, unless its read policy admits them. Every ask of theirs goes, one that waits and one that was answered, a page a block. A value they have seen stays seen: to end that, change it where it is used and Store the new one.", example = crate::examples::withdraw)]
+    #[tool_op(ends = at_once, description = "Stop accounts you offered one of your secrets to from reading it: their copies go from the network at once. A value they have seen stays seen, and Standing names them as taken_off for as long as that value stands: change it where it is used and put the new one.", example = crate::examples::withdraw)]
     Withdraw {
         name: String,
         accounts: Vec<AccountNumber>,
     } = 5,
-    #[tool_op(ends = later, description = "Put a value in one of your secrets, in place of the one it has. Everyone reads what an op carries, so the value is sealed first, on the computer it is on: node is the key the Vault query answers, and sealed what `ducktape seal ducktape-industries/secrets <node> <your account's number>/<name>` prints. The app's screen does both, and the guide's ## What is sealed has the bytes. Refused where another node keeps values by now: ask Vault again and seal it to that one. It ends as the vault holds the value, or cannot take it and why, which Value answers from then on; the value of before stands until then.", example = crate::examples::store)]
+    #[deprecated(
+        note = "a value is sealed to its readers and to no computer: Put brings it, as `ducktape-sealed secret put` and the Secrets screen do"
+    )]
+    #[tool_op(ends = at_once, description = "Refused: no computer keeps values any more. Put brings a value sealed to those who read it, which the Secrets screen and `ducktape-sealed secret put` send.")]
     Store {
         name: String,
         node: Vec<u8>,
         sealed: Vec<u8>,
     } = 7,
-    #[tool_op(ends = at_once, description = "From a vault older than numbered values: HeldValues for a value without one.", example = crate::examples::held)]
+    #[deprecated(note = "no node holds values any more: Moved takes them out of a vault")]
+    #[tool_op(ends = at_once, description = "Refused: no computer takes values any more.")]
     Held {
         secrets: Vec<SecretRef>,
         from: Option<Vec<u8>>,
     } = 8,
-    #[tool_op(ends = at_once, description = "From a vault older than numbered values: LostValues for a value without one.", example = crate::examples::dropped)]
+    #[deprecated(note = "LostValues says which value a vault lost")]
+    #[tool_op(ends = at_once, description = "Refused: LostValues says which value a computer lost.")]
     Dropped { secrets: Vec<SecretRef> } = 9,
-    #[tool_op(ends = later, description = "Ask for a secret's value on a person's device, which signs this with its own key: an account that only programs act for, as most agents are, cannot. to names the key the answer is sealed to (`ducktape wallet recipient` prints a wallet's, and `ducktape open` opens the answer), and why is deliver. An account the owner offered it to is answered at once. Any other ask, the owner's own too, waits for the owner, who approves or declines it on a card in approvals; where the vault holds no value yet, it waits for that first. Refused for a secret nobody made, for an account that may not read it, and where no program fills the approvals role. AsksOf with the signing key lists it with its id. It ends with the value sealed to the device, or with why none comes.", example = crate::examples::ask)]
+    #[deprecated(
+        note = "nobody asks for a value: whoever may read it has a copy of their own, which `ducktape-sealed secret get` and the Secrets screen open"
+    )]
+    #[tool_op(ends = at_once, description = "Refused: whoever may read a secret has a copy of its value, which Copy names and their own device opens. The Secrets screen and `ducktape-sealed secret get` do.")]
     Ask {
         owner: AccountNumber,
         name: String,
         to: To,
         why: For,
     } = 10,
-    #[tool_op(ends = at_once, description = "The secret's owner admits one ask that waits: the op their approvals choice sends, which settles that choice. One approved already stays as it is; one declined is refused, since its asker reads that it was, and so is one whose asker may no longer read the secret.", example = crate::examples::approve)]
+    #[deprecated(note = "asks have ended: Offer lets an account read a secret")]
+    #[tool_op(ends = at_once, description = "Refused: nobody asks for a value any more. Offer lets an account read a secret.")]
     Approve { id: u64 } = 11,
-    #[tool_op(ends = at_once, description = "The secret's owner declines one ask that waits, which settles its approvals choice: its asker then closes it. One declined already stays as it is; one approved is refused, so a late no from another device never undoes a yes. Close takes an approval back.", example = crate::examples::decline)]
+    #[deprecated(note = "asks have ended, so nothing waits to be declined")]
+    #[tool_op(ends = at_once, description = "Refused: nobody asks for a value any more, so nothing waits to be declined.")]
     Decline { id: u64 } = 12,
-    #[tool_op(ends = at_once, description = "From the node holding the value: it answers an admitted ask with the value sealed to the device.", example = crate::examples::answer)]
+    #[deprecated(note = "asks have ended, so no node answers one")]
+    #[tool_op(ends = at_once, description = "Refused: nobody asks for a value any more.")]
     Answer { id: u64, sealed: Vec<u8> } = 13,
-    #[tool_op(ends = at_once, description = "Take an ask away: the key that asked closes its own once it took the answer or stopped asking, and the secret's owner closes any ask for it, such as one of a device that is gone. One closed already stays gone.", example = crate::examples::close)]
+    #[deprecated(note = "asks have ended, and every one was taken away")]
+    #[tool_op(ends = at_once, description = "Refused: nobody asks for a value any more, and every ask was taken away.")]
     Close { id: u64 } = 14,
-    #[tool_op(ends = at_once, description = "Nobody has to send it: it opens the halo lane one vault hands its values to the next on, which secrets does by itself, unless halo lists it already. Any account, or a node an account claimed.", example = crate::examples::register)]
+    #[deprecated(note = "vaults hand each other nothing any more, so they need no lane")]
+    #[tool_op(ends = at_once, description = "Refused: no computer hands values to another any more.")]
     Register = 15,
-    #[tool_op(ends = at_once, description = "Nobody has to send it: secrets lets go by itself (Lost) of the values of a node that halo places no secrets slot on any more, and this does it for a page of the secrets HeldBy or Sealed lists for it. Refused while halo places one there. Any account, or a node an account claimed.", example = crate::examples::unplaced)]
+    #[deprecated(note = "secrets lets go of what a node held by itself, as halo tells it (Lost)")]
+    #[tool_op(ends = at_once, description = "Refused: secrets lets go by itself (Lost) of what a computer held.")]
     Unplaced {
         node: Vec<u8>,
         secrets: Vec<SecretRef>,
     } = 16,
-    #[tool_op(ends = at_once, description = "From a node running a secrets slot: it holds these values, ones sealed to it by Store (from null), or ones handed over by the node that held them (from that node, taken by the vault's node). Each is settled by itself: a value replaced or removed meanwhile changes nothing and is listed for that node to delete.", example = crate::examples::held_values)]
+    #[deprecated(note = "no node takes values any more: Moved takes them out of a vault")]
+    #[tool_op(ends = at_once, description = "Refused: no computer takes values any more. Moved takes them out of one.")]
     HeldValues {
         values: Vec<ValueRef>,
         from: Option<Vec<u8>>,
     } = 18,
-    #[tool_op(ends = at_once, description = "From the node holding these values: they are gone from it; each secret then waits for its owner to put a value in again, and Value answers why until then. One it does not hold is passed over.", example = crate::examples::lost_values)]
+    #[tool_op(ends = at_once, description = "From a node that an older version of this program had keep these values, or take them: it cannot read them. Standing then answers no value until the owner puts one in. One it does not hold is passed over.", example = crate::examples::lost_values)]
     LostValues { values: Vec<ValueRef> } = 19,
-    #[tool_op(ends = at_once, description = "From the node these values are sealed to: it cannot take them, with why, which Value then answers until the owner puts a value in again. One that no longer waits for it is passed over.", example = crate::examples::untaken_values)]
+    #[deprecated(note = "LostValues says which value a vault cannot read")]
+    #[tool_op(ends = at_once, description = "Refused: LostValues says which value a computer cannot read.")]
     UntakenValues { values: Vec<Untaken> } = 20,
-    #[tool_op(ends = at_once, description = "From the node holding the value: it cannot answer an admitted ask, which ends as failed, with why.", example = crate::examples::unanswerable)]
+    #[deprecated(note = "asks have ended, so no node answers one")]
+    #[tool_op(ends = at_once, description = "Refused: nobody asks for a value any more.")]
     Unanswerable { id: u64, why: String } = 21,
-    #[tool_op(ends = at_once, description = "From a node that Deleting listed these values for: they are gone from it. Once halo places no secrets slot there, any account may say so, or a node an account claimed.", example = crate::examples::deleted)]
+    #[tool_op(ends = at_once, description = "From a node that Deleting listed these values for: they are gone from it. Once it has nothing left to move or delete, secrets gives up its slot there. Once halo places no secrets slot there, any account may say so, or a node an account claimed.", example = crate::examples::deleted)]
     Deleted {
         node: Vec<u8>,
         values: Vec<ValueRef>,
     } = 22,
     #[tool_op(
         ends = at_once,
-        description = "Nobody has to send it: the next page of what an upgrade began over older rows, which secrets books by itself. Any account, or a node an account claimed."
+        description = "Nobody has to send it: the next page of what an upgrade began, which secrets books by itself. It writes nothing once all is done. Any account, or a node an account claimed."
     )]
     CarryOn = 23,
-    #[tool_op(ends = at_once, description = "Nobody has to send it: the next page of a secret's asks and readers follow what became of it, which secrets books by itself. Any account, or a node an account claimed.", example = crate::examples::follow)]
+    #[tool_op(ends = at_once, description = "Nobody has to send it: the next page of a secret's copies and readers follow what became of it, a newer value or its removal, which secrets books by itself. Any account, or a node an account claimed.", example = crate::examples::follow)]
     Follow { owner: AccountNumber, name: String } = 24,
-    #[tool_op(ends = at_once, description = "Nobody has to send it: halo has it sent the block after a node runs less of this program. Once halo places no secrets slot on the node, every value it held or was sealed is gone: each reads as untaken, with why, and its open asks wait for its owner to put it in again. A node with a slot, running or idle, changes nothing. Any account, or a node an account claimed.", example = crate::examples::node_lost)]
+    #[tool_op(ends = at_once, description = "Nobody has to send it: halo has it sent the block after a node runs less of this program. Once halo places no secrets slot on the node, every value that an older version kept there is gone, and Standing answers no value for each until its owner puts one in. A node with a slot, running or idle, changes nothing. Any account, or a node an account claimed.", example = crate::examples::node_lost)]
     Lost { node: Vec<u8>, limit: u64 } = 25,
+    #[tool_op(ends = at_once, description = "From a device: say which key the copies of your account are sealed to. The Secrets screen and `ducktape-sealed secret` do it by themselves. account_key is the MLS key of the account's device group for this program (identity's DeviceGroup, under the name KeptAs answers), and refused unless it is the live one. public is the X-Wing key that every device of the account makes from its private half, and signature is account_key's, over what the guide's ## The bytes gives. Whoever seals to you checks it too. Unchanged, it writes nothing. Before you send it, share account_key's private half with the account's devices by identity's ShareSecret, under the SHA-256 of the key: a device that starts the group anew sets another key, and by that name the copies under this one still open. The maker of each secret that you may read and have no copy of is told that you can be sealed one.", example = crate::examples::set_key)]
+    SetKey {
+        account_key: [u8; 32],
+        public: Vec<u8>,
+        signature: Vec<u8>,
+    } = 26,
+    #[tool_op(ends = at_once, description = "Put a value in one of your secrets, in place of the one it has. Everyone reads what an op carries, so the value is sealed first, on the device it is on, once for each reader: the Secrets screen and `ducktape-sealed secret put` do it whole, and the guide's ## A client of your own has the steps. copies names each as a blob of kind `secret-copy`, your own among them, since every later copy is sealed from it: refused without, unless you are an agent with no signing key, which opens none. over is the number of the value it takes the place of, as Standing answers it, or null where there is none: refused if another device of yours put one meanwhile. Refused too for a reader who may not read the secret, for one named twice, and for a key that is not the reader's live one, as Keys answers it. From then on the copies of the value before are answered to nobody. A reader left out gets one by Hand, and Owed lists them. End your own hold on the blobs in the same act (blobs' Taken), or their bytes stay for good.", example = crate::examples::put)]
+    Put {
+        name: String,
+        over: Option<u64>,
+        copies: Vec<SealedCopy>,
+    } = 27,
+    #[tool_op(ends = at_once, description = "Bring copies of the value a secret has now, for readers with none under their live key: its owner for any reader, a reader for itself. value is the number of the value that the copies hold, refused once a newer one was put. One that is there already is passed over. The rest is as Put says, and Owed lists what is left to bring.", example = crate::examples::hand)]
+    Hand {
+        owner: AccountNumber,
+        name: String,
+        value: u64,
+        copies: Vec<SealedCopy>,
+    } = 28,
+    #[tool_op(ends = at_once, description = "From a node on which an older version of this program kept the value, or was to take it: the value sealed to readers who keep a key and have no copy, its bytes in the op. Each opens it from then on. Once its owner is among them, or, where the owner is an agent with no signing key, once each reader who can keep a key has one, Deleting lists the file for the node to delete. One that a newer value took the place of is passed over.", example = crate::examples::moved)]
+    Moved {
+        owner: AccountNumber,
+        name: String,
+        value: u64,
+        copies: Vec<MovedCopy>,
+    } = 29,
+    #[tool_op(
+        ends = at_once,
+        description = "From the subscriptions role alone: an activity it hands on. One of identity's that says a key left an account has the makers of what that account reads told, and any other changes nothing."
+    )]
+    Announced(subscriptions_contract::Announcement) = 30,
+    #[tool_op(ends = at_once, description = "Nobody has to send it: the makers of the secrets that one account reads are told how it stands to them, that it waits for a copy, or that a key which could open its copy left it. secrets books it by itself, a page at a time, and after is where the page before ended. Nobody is told the same twice. Any account, or a node an account claimed.", example = crate::examples::tell_owners)]
+    TellOwners {
+        account: AccountNumber,
+        after: Option<Vec<u8>>,
+    } = 31,
 }
 
 #[derive(
@@ -294,7 +468,7 @@ pub enum Op {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Ref(Option<SecretRow>))]
-    #[tool_query(description = "One secret by owner and name, never its value: its kind, label, access policies and creation time (ms); null for none.", example = crate::examples::secret)]
+    #[tool_query(description = "One secret by owner and name, never its value: its kind, label and creation time (ms); null for none. A policy in access is one that an older version kept, and lets nobody read.", example = crate::examples::secret)]
     Ref { owner: AccountNumber, name: String } = 0,
     #[ask(Reply::Refs(PageResponse<RefRow>))]
     #[tool_query(description = "A page of the secrets an account made, by name: a person's stand under that person's account, not under their agent's.", example = crate::examples::refs)]
@@ -309,84 +483,140 @@ pub enum Query {
         page: PageRequest,
     } = 2,
     #[ask(Reply::OfferedTo(PageResponse<AccountNumber>))]
-    #[tool_query(description = "A page of the accounts its owner let read one secret with Offer. Whoever its read policy admits reads it too and is not listed: Ref names that policy.", example = crate::examples::offered_to)]
+    #[tool_query(description = "A page of the accounts that its owner let read one secret. Standing answers them with how each stands to the value.", example = crate::examples::offered_to)]
     OfferedTo {
         owner: AccountNumber,
         name: String,
         page: PageRequest,
     } = 3,
     #[ask(Reply::Vault(Option<Vec<u8>>))]
-    #[tool_query(description = "The node key of the computer that keeps this network's values, which Store seals to; null while there is none, and then nothing can be stored. It stays the vault while it is off. Which slot in halo counts is in the guide's ## The vault.", example = crate::examples::vault)]
+    #[deprecated(note = "no node keeps values: Keys answers what a value is sealed to")]
+    #[tool_query(
+        description = "Refused: no computer keeps values any more. Keys answers what a value is sealed to."
+    )]
     Vault = 5,
     #[ask(Reply::Holder(Option<Vec<u8>>))]
-    #[tool_query(description = "The node key of the computer that holds one secret's value; null when none does. Value says why.", example = crate::examples::holder)]
+    #[deprecated(note = "no node keeps values: Standing says how a secret's value stands")]
+    #[tool_query(
+        description = "Refused: no computer keeps values any more. Standing says how a secret's value stands."
+    )]
     Holder { owner: AccountNumber, name: String } = 6,
     #[ask(Reply::HeldBy(PageResponse<SecretRef>))]
-    #[tool_query(description = "A page of the secrets one node holds the values of.", example = crate::examples::held_by)]
+    #[deprecated(note = "Values lists what a vault still keeps on one node")]
+    #[tool_query(
+        description = "Refused: Values lists what one node still keeps from an older version."
+    )]
     HeldBy { node: Vec<u8>, page: PageRequest } = 7,
     #[ask(Reply::Stored(PageResponse<StoredRow>))]
     #[deprecated(note = "Sealed lists the values sealed to one node")]
-    #[tool_query(description = "Refused: Sealed lists the values sealed to one node.")]
+    #[tool_query(
+        description = "Refused: Sealed lists the values sealed to one node by an older version."
+    )]
     Stored { node: Vec<u8>, page: PageRequest } = 8,
     #[ask(Reply::Ask(Option<AskRow>))]
-    #[tool_query(description = "One ask by id, and how it stands; null for none, or once it was closed.", example = crate::examples::one_ask)]
+    #[deprecated(note = "asks have ended: Copy answers the copy a reader has")]
+    #[tool_query(
+        description = "Refused: nobody asks for a value any more. Copy answers the copy a reader has."
+    )]
     Ask { id: u64 } = 9,
     #[ask(Reply::Asks(PageResponse<AskEntry>))]
-    #[tool_query(description = "A page of the asks for an owner's secrets, by secret name, ended ones too: OpenAsks leaves those out.", example = crate::examples::asks)]
+    #[deprecated(note = "asks have ended: Standing says how each reader stands")]
+    #[tool_query(
+        description = "Refused: nobody asks for a value any more. Standing says how each reader stands."
+    )]
     Asks {
         owner: AccountNumber,
         page: PageRequest,
     } = 10,
     #[ask(Reply::Asks(PageResponse<AskEntry>))]
-    #[tool_query(description = "A page of the asks one key (a device) made.", example = crate::examples::asks_of)]
+    #[deprecated(note = "asks have ended: Copy answers the copy a reader has")]
+    #[tool_query(
+        description = "Refused: nobody asks for a value any more. Copy answers the copy a reader has."
+    )]
     AsksOf { key: Vec<u8>, page: PageRequest } = 11,
     #[ask(Reply::Unplaced(PageResponse<Vec<u8>>))]
-    #[tool_query(description = "A page of the nodes that by the chain hold, await or must delete values but on which halo places no secrets slot any more: what Unplaced and Deleted are for.", example = crate::examples::unplaced_holders)]
+    #[deprecated(note = "secrets lets go of what a node held by itself, so none is left to list")]
+    #[tool_query(description = "Refused: secrets lets go by itself of what a node held.")]
     Unplaced { page: PageRequest } = 15,
     #[ask(Reply::Waiting(PageResponse<WaitingValue>))]
     #[deprecated(
         note = "a vault that asks this keeps the name in the seal as part of the value: Sealed lists what this did"
     )]
     #[tool_query(
-        description = "Refused: Sealed lists the values sealed to one node, each with its number."
+        description = "Refused: Sealed lists the values sealed to one node by an older version."
     )]
     Waiting { node: Vec<u8>, page: PageRequest } = 16,
     #[ask(Reply::Values(PageResponse<ValueRef>))]
-    #[tool_query(description = "A page of the values one node holds, each with its number.", example = crate::examples::values)]
+    #[tool_query(description = "A page of the values that one node still keeps from an older version of this program, each with its number.", example = crate::examples::values)]
     Values { node: Vec<u8>, page: PageRequest } = 17,
     #[ask(Reply::Values(PageResponse<ValueRef>))]
-    #[tool_query(description = "A page of the values one node must delete: replaced, removed or moved to another node.", example = crate::examples::deleting)]
+    #[tool_query(description = "A page of the values whose files one node must delete: moved to their readers, replaced or removed.", example = crate::examples::deleting)]
     Deleting { node: Vec<u8>, page: PageRequest } = 18,
     #[ask(Reply::Value(ValueStanding))]
-    #[tool_query(description = "Whether a secret has its value, which to ask before saying that it does: held is the node keeping it, waiting the node that has yet to take the one put in last, and untaken why the vault does not have that one. All three are null for a secret no value was ever put in.", example = crate::examples::value)]
+    #[deprecated(note = "Standing says how a secret's value stands, which no node holds")]
+    #[tool_query(description = "Refused: Standing says how a secret's value stands.")]
     Value { owner: AccountNumber, name: String } = 19,
     #[ask(Reply::Asks(PageResponse<AskEntry>))]
-    #[tool_query(description = "A page of the asks for an owner's secrets that are not ended: waiting for the value or the owner, or admitted and not answered yet. By secret name.", example = crate::examples::open_asks)]
+    #[deprecated(note = "asks have ended: Standing says how each reader stands")]
+    #[tool_query(
+        description = "Refused: nobody asks for a value any more. Standing says how each reader stands."
+    )]
     OpenAsks {
         owner: AccountNumber,
         page: PageRequest,
     } = 20,
     #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
-    #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (an account that was let read a secret: whose and which, and the secret it opens, never its value); null where it words none.", example = crate::examples::words)]
+    #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (an account that was let read a secret, an owner whose value should be changed or whose reader waits for a copy: whose and which secret, never its value); null where it words none.", example = crate::examples::words)]
     Words {
         change: Box<notifications_contract::Reported>,
     } = 21,
     #[ask(Reply::Shared(PageRows<RefRow>))]
-    #[tool_query(description = "A page of the secrets other accounts let one account read with Offer, each with its owner, its label and its policies. One it may read by a policy alone is not listed.", example = crate::examples::shared)]
+    #[tool_query(description = "A page of the secrets other accounts let one account read with Offer, each with its owner and its label.", example = crate::examples::shared)]
     Shared {
         account: AccountNumber,
         page: PageRequest,
     } = 22,
     #[ask(Reply::MayRead(bool))]
-    #[tool_query(description = "Whether an account may read a secret as things stand: its owner, an account its owner let read it, or one its read policy admits. False for a secret that is not there.", example = crate::examples::may_read)]
+    #[tool_query(description = "Whether an account may read a secret as things stand: its owner, or an account its owner let read it. False for a secret that is not there. Standing says whether it can open the value yet.", example = crate::examples::may_read)]
     MayRead {
         owner: AccountNumber,
         name: String,
         account: AccountNumber,
     } = 23,
     #[ask(Reply::Waiting(PageResponse<WaitingValue>))]
-    #[tool_query(description = "A page of the values sealed to one node, as Store describes it, that it has not taken yet, each with its number.", example = crate::examples::sealed)]
+    #[tool_query(description = "A page of the values sealed to one node by an older version of this program that it had not taken, each with its number.", example = crate::examples::sealed)]
     Sealed { node: Vec<u8>, page: PageRequest } = 24,
+    #[ask(Reply::Keys(Vec<Option<SealingKey>>))]
+    #[tool_query(description = "What a value is sealed to for each of accounts, in the order given: its sealing key, the MLS key of the account it goes with, and that key's signature, which whoever seals checks (the guide's ## The bytes). Null for an account that keeps none, or whose key has not been set again since a device left the account.", example = crate::examples::keys)]
+    Keys { accounts: Vec<AccountNumber> } = 25,
+    #[ask(Reply::Copy(Option<KeptCopy>))]
+    #[tool_query(description = "The copy that one reader has of a secret's value: the number of the value, the blob, which any node serves by its digest, its length, and the MLS key of the reader's account it opens under, which may be an earlier one. Null where it has none; Standing says why. Only the reader's own devices open it.", example = crate::examples::copy)]
+    Copy {
+        owner: AccountNumber,
+        name: String,
+        reader: AccountNumber,
+    } = 26,
+    #[ask(Reply::Standing(Option<Standing>))]
+    #[tool_query(description = "Whether a secret has its value and who can open it, which to ask before saying that it is kept: value is null while none was put in, owner and readers say how each account stands to it, those taken off since it was put after the rest, and plain_on is a node that still keeps a file of it from an older version. It says too whether the value should be changed where it is used, which the guide's ## When a value should be changed explains. Each page speaks for the readers on it alone. Null for a secret that is not there.", example = crate::examples::standing)]
+    Standing {
+        owner: AccountNumber,
+        name: String,
+        page: PageRequest,
+    } = 27,
+    #[ask(Reply::Owed(PageResponse<OwedCopy>))]
+    #[tool_query(description = "A page of the copies that an account's devices should seal now, and send with Hand: its own of any secret it reads, where the one it has is under an earlier key of the account, and those of readers of its own secrets who keep a key and have none under it. A page may hold none and still have next.", example = crate::examples::owed)]
+    Owed {
+        account: AccountNumber,
+        page: PageRequest,
+    } = 28,
+    #[ask(Reply::KeptAs(ProgramId))]
+    #[tool_query(
+        description = "The name that identity keeps each account's device group for this program under, and that each copy is bound to. It stays when the program is renamed."
+    )]
+    KeptAs = 29,
+    #[ask(Reply::OwedAt(Option<u64>))]
+    #[tool_query(description = "The height at which an account's devices last came to owe a reader of its secrets a copy: one was let in or came to keep a key, or a value was put. Null where that never was. A client that has paid all that Owed answers reads Owed again once this moves, and once its own account's key does.", example = crate::examples::owed_at)]
+    OwedAt { account: AccountNumber } = 30,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -410,6 +640,12 @@ pub enum Reply {
     Words(Option<Box<notifications_contract::Words>>) = 18,
     Shared(PageRows<RefRow>) = 19,
     MayRead(bool) = 20,
+    Keys(Vec<Option<SealingKey>>) = 21,
+    Copy(Option<KeptCopy>) = 22,
+    Standing(Option<Standing>) = 23,
+    Owed(PageResponse<OwedCopy>) = 24,
+    KeptAs(ProgramId) = 25,
+    OwedAt(Option<u64>) = 26,
 }
 
 #[test]
@@ -442,7 +678,13 @@ fn op_variants_only_append() {
             "Deleted",
             "CarryOn",
             "Follow",
-            "Lost"
+            "Lost",
+            "SetKey",
+            "Put",
+            "Hand",
+            "Moved",
+            "Announced",
+            "TellOwners"
         ]
     );
 }
@@ -476,7 +718,13 @@ fn query_and_reply_variants_only_append() {
             "Words",
             "Shared",
             "MayRead",
-            "Sealed"
+            "Sealed",
+            "Keys",
+            "Copy",
+            "Standing",
+            "Owed",
+            "KeptAs",
+            "OwedAt"
         ]
     );
     assert_eq!(
@@ -502,7 +750,13 @@ fn query_and_reply_variants_only_append() {
             "Value",
             "Words",
             "Shared",
-            "MayRead"
+            "MayRead",
+            "Keys",
+            "Copy",
+            "Standing",
+            "Owed",
+            "KeptAs",
+            "OwedAt"
         ]
     );
 }
@@ -527,6 +781,21 @@ fn the_inject_paths_tags_stay_retired() {
     assert!(For::try_from_slice(&[0]).is_err(), "Inject");
     assert_eq!(abi::encode(&For::Deliver), [1]);
     assert_eq!(abi::encode(&To::Device { recipient: [0; 32] })[0], 1);
+}
+
+#[test]
+fn an_accounts_key_signs_the_same_words_for_good() {
+    let words = key_statement(b"net", "secrets", 2, &[9; 3]);
+    let borsh = [
+        &[3, 0, 0, 0][..],
+        b"net",
+        &[7, 0, 0, 0],
+        b"secrets",
+        &2u64.to_le_bytes(),
+        &[3, 0, 0, 0, 9, 9, 9],
+    ];
+    assert_eq!(words, borsh.concat());
+    assert_eq!(KEY_NAMESPACE, b"ducktape/secrets-key/v1");
 }
 
 pub struct Contract;

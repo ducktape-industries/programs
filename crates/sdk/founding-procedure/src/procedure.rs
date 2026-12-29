@@ -35,7 +35,6 @@ const HARNESS: &str = harness_contract::PROGRAM;
 const OWNERSHIP: &str = ownership_contract::PROGRAM;
 const PROGRAMS: &str = "programs";
 const RELEASE: &str = release_contract::PROGRAM;
-const SECRETS: &str = "ducktape-industries/secrets";
 const SUBSCRIPTIONS: &str = "ducktape-industries/subscriptions";
 
 const NETWORK: Range<usize> = 0..1;
@@ -189,7 +188,6 @@ fn updating(recommended: Option<Recommended>) -> String {
 struct Runs {
     model: bool,
     crosspond: bool,
-    secrets: bool,
     ownership: bool,
     rooms: bool,
     team: bool,
@@ -208,7 +206,6 @@ impl Runs {
         let runs = [
             (self.model, MODEL),
             (self.egress.is_some(), EGRESS),
-            (self.secrets, SECRETS),
             (self.crosspond, CROSSPOND),
         ];
         let runs = runs.into_iter().filter(|(runs, _)| *runs);
@@ -220,7 +217,6 @@ impl Runs {
         Self {
             model: self.model && runs(MODEL),
             crosspond: self.crosspond && runs(CROSSPOND),
-            secrets: self.secrets && runs(SECRETS),
             egress: self.egress.filter(|_| runs(EGRESS)),
             ..self
         }
@@ -241,7 +237,6 @@ async fn runs(port: &impl Port) -> Result<Runs, Refused> {
     Ok(Runs {
         model: entry(port, MODEL).await?.is_some(),
         crosspond: entry(port, CROSSPOND).await?.is_some(),
-        secrets: entry(port, SECRETS).await?.is_some(),
         ownership: entry(port, OWNERSHIP).await?.is_some(),
         rooms,
         team: entry(port, HARNESS).await?.is_some(),

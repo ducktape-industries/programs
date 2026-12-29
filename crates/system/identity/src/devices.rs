@@ -5,7 +5,7 @@ use ::program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, not_found, unautho
 use identity_contract::tables::DEVICES;
 use store::{Map, Set};
 
-use crate::groups::{Gone, departed};
+use crate::groups::{Gone, departed, left};
 use crate::rules::{ACCOUNTS, OF_KEY, account};
 use crate::{
     AccountNumber, Acting, Control, DEVICE_ENTRY_PURPOSE, Device, DeviceEntry, DeviceKind, Life,
@@ -167,13 +167,13 @@ pub(crate) fn forget(ctx: &ExecCtx, account: AccountNumber, key: &[u8]) -> Resul
     if !suspended(ctx, account)? {
         stopped(ctx, account, &key)?;
     }
-    crate::recovery::forget(ctx, account, &key)?;
-    let Some(device) = DEVICES.get(ctx, &key)? else {
-        return departed(ctx, account, &key, &Gone::Key);
-    };
-    DEVICES.remove(ctx, &key);
-    DEVICES_OF.remove(ctx, &(device.account, key.clone()));
-    departed(ctx, account, &key, &Gone::Key)
+    let sealed_to_it = crate::recovery::forget(ctx, account, &key)?;
+    if let Some(device) = DEVICES.get(ctx, &key)? {
+        DEVICES.remove(ctx, &key);
+        DEVICES_OF.remove(ctx, &(device.account, key.clone()));
+    }
+    departed(ctx, account, &key, &Gone::Key)?;
+    left(ctx, account, &key, sealed_to_it)
 }
 
 pub(crate) fn device(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Device>, Error> {

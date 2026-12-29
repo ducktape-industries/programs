@@ -1,5 +1,5 @@
-//! People at computers with no app, over the real identity, conversations, chat, files, email and
-//! ownership on one chain founded as a network is. Every command opens its shelf anew, as the program does.
+//! People at computers with no app, over the real identity, conversations, chat, files, email, secrets
+//! and ownership on one chain founded as a network is. Every command opens its shelf anew, as the program does.
 //! No test starts a process: until it runs its program it holds a copy of every file open here, and
 //! with it the lock of a shelf that another test let go of.
 mod folders;
@@ -7,12 +7,15 @@ mod mail;
 mod message_files;
 mod paper;
 mod rooms;
+mod secrets;
 mod shelf;
 mod shown;
 
 use std::rc::Rc;
 use std::sync::Arc;
 
+use ::secrets::Secrets;
+use abi::bulk::Step;
 use error::Error;
 use files::paths::{Owner, Root};
 use files_contract::BlobId;
@@ -24,7 +27,7 @@ use programs_contract as programs;
 use tempfile::TempDir;
 
 use crate::hand::Source;
-use crate::net::{Landed, Net};
+use crate::net::{Landed, Net, as_one};
 use crate::person::Person;
 use crate::rooms::{Asked, Attaching, Line, Said};
 use crate::shelf::Shelf;
@@ -61,6 +64,7 @@ enum Sends {
     Letter,
     AddKey,
     PublishRecoveryKey,
+    Value,
 }
 
 /// What the line to the node loses.
@@ -89,6 +93,17 @@ fn sends(program: &str, op: &[u8]) -> Option<Sends> {
     if program == email::PROGRAM {
         return match abi::decode(op) {
             Ok(email::Op::Send { .. }) => Some(Sends::Letter),
+            _ => None,
+        };
+    }
+    if program == abi::bulk::PROGRAM {
+        let one = abi::decode::<abi::bulk::Bulk>(op).ok()?;
+        let mut steps = one.steps.iter();
+        return steps.find_map(|step| sends(&step.target, &step.payload));
+    }
+    if program == ::secrets::PROGRAM {
+        return match abi::decode(op) {
+            Ok(::secrets::Op::Put { .. }) => Some(Sends::Value),
             _ => None,
         };
     }
@@ -126,8 +141,9 @@ impl Net for Near {
         }
     }
 
-    async fn put(&self, kind: &str, body: Vec<u8>) -> Result<BlobId, Error> {
-        self.chain.put_blob(kind, body)
+    async fn put_all(&self, kind: &str, bodies: Vec<Vec<u8>>) -> Result<Vec<BlobId>, Error> {
+        let put = bodies.into_iter();
+        put.map(|body| self.chain.put_blob(kind, body)).collect()
     }
 
     async fn get(&self, id: BlobId) -> Result<Vec<u8>, Error> {
@@ -141,6 +157,25 @@ impl Net for Near {
             self.chain.end_custody_as_its_putter_does(id);
         }
         Ok(())
+    }
+
+    async fn act(&self, steps: Vec<Step>, names: Vec<BlobId>) -> Landed {
+        let (program, op) = as_one(steps);
+        let landed = self.send(&program, op).await;
+        let is_there = !matches!(
+            (&landed, self.loses),
+            (Landed::Refused(_), _) | (Landed::Unknown(_), Loses::TheOp(_))
+        );
+        if is_there {
+            self.taken(names)
+                .await
+                .expect("custody ends in the same act");
+        }
+        landed
+    }
+
+    async fn takes_back(&self, _kind: &str, blobs: Vec<BlobId>) -> Result<(), Error> {
+        self.taken(blobs).await
     }
 }
 
@@ -171,15 +206,23 @@ impl Computer {
         }
     }
 
-    fn person(&self) -> Result<Person<Near>, Stop> {
-        let seed = self.key.try_into().unwrap();
+    /// The shelf beside the wallet.
+    fn shelf(&self) -> impl FnOnce(u64) -> Result<Shelf, Error> + use<> {
+        let seed: [u8; 32] = self.key.try_into().unwrap();
         let folder = self.home.path().join("ada.sealed");
         let alone = || panic!("{HELD}");
-        let near = self.near(wallet(self.key));
-        let shelf = |account| Shelf::open(folder, NETWORK.into(), account, &seed, alone);
+        move |account| Shelf::open(folder, NETWORK.into(), account, &seed, alone)
+    }
+
+    /// Whether to take the place another app has.
+    fn takes_over(&self) -> Box<dyn Fn() -> bool> {
         let again = self.again;
-        let takes_over = Box::new(move || again);
-        block_on(Person::of(near, shelf, takes_over))
+        Box::new(move || again)
+    }
+
+    fn person(&self) -> Result<Person<Near>, Stop> {
+        let near = self.near(wallet(self.key));
+        block_on(Person::of(near, self.shelf(), self.takes_over()))
     }
 
     fn read(&self, conversation: &str) -> Result<Vec<Said>, Stop> {
@@ -300,7 +343,7 @@ fn roots() -> Vec<Root> {
 enum Founded {
     Whole,
     WithChatRenamedSince,
-    WithoutEmail,
+    WithoutEmailAndSecrets,
 }
 
 fn network() -> Rc<MockChain> {
@@ -308,7 +351,7 @@ fn network() -> Rc<MockChain> {
 }
 
 fn network_founded(how: Founded) -> Rc<MockChain> {
-    let runs_email = how != Founded::WithoutEmail;
+    let runs_email = how != Founded::WithoutEmailAndSecrets;
     let roles = MockHost::roles_with(chat::ROLE, chat::PROGRAM);
     let mut chain = MockChain::founded(roles);
     match runs_email {
@@ -337,18 +380,25 @@ fn network_founded(how: Founded) -> Rc<MockChain> {
     let mut sealing = vec![conversations::PROGRAM, files::PROGRAM];
     if runs_email {
         chain.seat_awaiting::<email::Email>(email::PROGRAM);
-        founded.push(email::PROGRAM);
+        chain.seat::<Secrets>(::secrets::PROGRAM);
+        founded.extend([email::PROGRAM, ::secrets::PROGRAM]);
         sealing.push(email::PROGRAM);
     }
     for program in sealing {
         let host = chain.host(program);
         host.borrow_mut().verifier = Some(Box::new(|_, _, _, _, _| true));
     }
-    let consents = chain.host(identity::PROGRAM);
-    consents.borrow_mut().verifier = Some(Box::new(|scheme, key, namespace, said, proof| {
-        let scheme = KeyScheme::from_scheme(scheme);
-        scheme.is_some_and(|scheme| scheme.verify(key, namespace, said, proof))
-    }));
+    let checking = [
+        Some(identity::PROGRAM),
+        runs_email.then_some(::secrets::PROGRAM),
+    ];
+    for program in checking.into_iter().flatten() {
+        let host = chain.host(program);
+        host.borrow_mut().verifier = Some(Box::new(|scheme, key, namespace, said, proof| {
+            let scheme = KeyScheme::from_scheme(scheme);
+            scheme.is_some_and(|scheme| scheme.verify(key, namespace, said, proof))
+        }));
+    }
     chain.init(identity::PROGRAM, &()).unwrap();
     chain.at(2, NOW);
     if how == Founded::WithChatRenamedSince {
@@ -396,4 +446,38 @@ fn leaves(chain: &MockChain, key: &[u8]) {
         key: wallet(key).public_key(),
     };
     (chain.submit(signed(LAPTOP), identity::PROGRAM, &remove)).unwrap();
+}
+
+/// An agent that Ada manages, on `key` where one is given.
+fn agent(chain: &MockChain, key: Option<&[u8]>) -> u64 {
+    let create = identity::Op::CreateAgent {
+        name: "Helper".into(),
+    };
+    let created = chain.submit(signed(LAPTOP), identity::PROGRAM, &create);
+    let helper: u64 = abi::decode(&created.unwrap()).unwrap();
+    let Some(key) = key else {
+        return helper;
+    };
+    let its_key = wallet(key);
+    let admission = identity::Admission {
+        network: NETWORK.into(),
+        scheme: Scheme::Ed25519,
+        key: its_key.public_key(),
+        generation: 0,
+        account: helper,
+        expires_at: u64::MAX,
+    };
+    let consent = identity::Consent {
+        key: its_key.public_key(),
+        account: helper,
+        expires_at: u64::MAX,
+        proof: its_key.sign(identity::CONSENT_NAMESPACE, &admission.preimage()),
+    };
+    let add = identity::Op::AddKey {
+        scheme: Scheme::Ed25519,
+        label: Some("workshop".into()),
+        consent,
+    };
+    (chain.submit(signed(LAPTOP), identity::PROGRAM, &add)).unwrap();
+    helper
 }

@@ -186,7 +186,7 @@ summary = "writes down what a voice message says"
 [[programs]]
 id = "ducktape-industries/secrets"
 title = "Secrets"
-summary = "vault secrets and who may use them"
+summary = "passwords and keys that only the people you choose can open"
 
 [[programs]]
 id = "ducktape-industries/sessions"

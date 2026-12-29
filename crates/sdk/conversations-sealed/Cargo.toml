@@ -6,15 +6,16 @@ license.workspace = true
 publish = false
 
 [features]
-# a view as the client: its ops sent and seen to land, and how its device stands in its account
-view = ["dep:view", "mls-view/view"]
+# a view as the client: its ops sent and seen to land
+view = ["dep:view", "devices-sealed/view", "mls-view/view"]
 
-# A client's side of conversations' sealed conversations over mls-view and mls-keys: each place's
-# group, the account's device group and the archive its devices keep of each epoch they enter, for
-# any client that signs (chat-view is one).
+# A client's side of conversations' sealed conversations over devices-sealed: each place's group, the
+# account's one seat in it and the archive its devices keep of each epoch they enter, for any client
+# that signs (chat-view is one).
 [dependencies]
 borsh.workspace = true
 conversations-contract = { path = "../../app/conversations/contract" }
+devices-sealed = { path = "../devices-sealed" }
 error = { path = "../error" }
 futures.workspace = true
 identity-contract = { path = "../../system/identity/contract" }

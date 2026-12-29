@@ -72,9 +72,23 @@ fn drop_seals(ctx: &ExecCtx, account: AccountNumber, key: &[u8]) -> Result<(), E
     Ok(())
 }
 
-pub(crate) fn forget(ctx: &ExecCtx, account: AccountNumber, key: &[u8]) -> Result<(), Error> {
+/// Lets go of what a key that leaves was kept as, and answers what was sealed to it.
+pub(crate) fn forget(
+    ctx: &ExecCtx,
+    account: AccountNumber,
+    key: &[u8],
+) -> Result<Vec<(ProgramId, u64)>, Error> {
+    let sealed = sealed_to(ctx, key)?;
     KEYS.remove(ctx, &(account, key.to_vec()));
-    drop_seals(ctx, account, key)
+    drop_seals(ctx, account, key)?;
+    Ok(sealed)
+}
+
+pub(crate) fn sealed_to(ctx: &QueryCtx, key: &[u8]) -> Result<Vec<(ProgramId, u64)>, Error> {
+    let kept = SEALS.scan(ctx, SEALS.prefix_of(&key.to_vec()))?.into_iter();
+    Ok(kept
+        .map(|(_, seal)| (seal.program, seal.generation))
+        .collect())
 }
 
 pub(crate) fn opened(
@@ -83,11 +97,7 @@ pub(crate) fn opened(
 ) -> Result<BTreeSet<(ProgramId, u64)>, Error> {
     let mut opened = BTreeSet::new();
     for ((_, key), _) in KEYS.scan(ctx, KEYS.prefix_of(&account))? {
-        let kept = SEALS.scan(ctx, SEALS.prefix_of(&key))?;
-        opened.extend(
-            kept.into_iter()
-                .map(|(_, seal)| (seal.program, seal.generation)),
-        );
+        opened.extend(sealed_to(ctx, &key)?);
     }
     Ok(opened)
 }

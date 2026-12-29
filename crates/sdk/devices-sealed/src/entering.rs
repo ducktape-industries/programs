@@ -1,0 +1,127 @@
+//! A device's pass into its account's group: its entry in identity, the group founded, joined or
+//! brought up to the account's devices, one window at a time.
+use error::Error;
+use mls_keys::{Keys as _, Store as _};
+
+use crate::{
+    Groups, Held, KEY, Targets, device_group, device_packages, devices_place, found, keep, offer,
+};
+
+const PASS: &str = "account/pass";
+
+/// Publishes this device's entry for the program where it is not there. False where another app on
+/// the same signing key took it and nobody pressed for it back.
+pub async fn enroll<P: Groups>(
+    host: &P::Host,
+    held: &Held<P>,
+    signer: &[u8],
+    pressed: bool,
+) -> Result<bool, Error> {
+    let local = P::shared(&held.local);
+    if !mls_view::enrolled(host, held, signer).await? {
+        let had_entered = local.enrolled.borrow().as_deref() == Some(signer);
+        let another_app_took_the_entry = had_entered && !pressed;
+        if another_app_took_the_entry || !local.may_write() {
+            *local.devices.borrow_mut() = None;
+            return Ok(false);
+        }
+        mls_view::publish_entry(host, held).await?;
+    }
+    *local.enrolled.borrow_mut() = Some(signer.to_vec());
+    Ok(true)
+}
+
+/// Brings this device into its account's group and the group up to the account's devices. False where
+/// another device has to let this one in, or its person's press.
+pub async fn devices<P: Groups>(
+    host: &P::Host,
+    held: &Held<P>,
+    pressed: bool,
+) -> Result<bool, Error> {
+    let kept = P::named(host, held).await?;
+    let kinds = [identity_contract::DeviceKind::Person];
+    let targets = mls_view::targets_of::<P>(host, &[held.account], &kinds).await?;
+    let within = match device_group(host, &kept, held.account).await? {
+        Some(now) => keep::<P>(host, held, &kept, pressed, now, &targets).await?,
+        None => migrate::<P>(host, held, &kept).await?,
+    };
+    if let Err(fault) = offer::<P>(host, held, &kept, &targets).await {
+        host.log(&format!("device group: no KeyPackage offered: {fault:?}"));
+    }
+    Ok(within)
+}
+
+/// What [`devices`] keeps an account's device group by: while it stays as it was read, there is
+/// nothing new to keep.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeptBy {
+    key: [u8; KEY],
+    targets: Targets,
+    group: Option<identity_contract::DeviceGroup>,
+    before_identity: Option<(u64, u64)>,
+    offered: Vec<Vec<u8>>,
+}
+
+pub async fn kept_by<P: Groups>(host: &P::Host, held: &Held<P>) -> Result<KeptBy, Error> {
+    let key = held.keys(host).signature_key().await?;
+    let kept = P::named(host, held).await?;
+    let kinds = [identity_contract::DeviceKind::Person];
+    let targets = mls_view::targets_of::<P>(host, &[held.account], &kinds).await?;
+    let group = device_group(host, &kept, held.account).await?;
+    let before_identity = match &group {
+        Some(_) => None,
+        None => P::group_elsewhere(host, held.account)
+            .await?
+            .map(|(generation, group)| (generation, group.epoch)),
+    };
+    let devices = (targets.values().flatten())
+        .map(|target| target.device.clone())
+        .collect();
+    Ok(KeptBy {
+        key,
+        offered: device_packages(host, &kept, devices).await?,
+        targets,
+        group,
+        before_identity,
+    })
+}
+
+async fn migrate<P: Groups>(host: &P::Host, held: &Held<P>, kept: &str) -> Result<bool, Error> {
+    let Some((generation, group)) = P::group_elsewhere(host, held.account).await? else {
+        return found::<P>(host, held, kept, 0).await;
+    };
+    let place = devices_place(kept, held.account, generation);
+    if let Err(fault) = mls_view::follow(host, held, &place, &group).await {
+        host.log(&format!(
+            "device group: {place} is not followed to its end: {fault:?}"
+        ));
+    }
+    found::<P>(host, held, kept, generation + 1).await
+}
+
+/// One pass at a time: a second one waits here until the first is over.
+pub async fn alone<P: Groups>(held: &Held<P>) -> futures::lock::MutexGuard<'_, ()> {
+    P::shared(&held.local).pass.lock().await
+}
+
+/// Runs a pass that sends nothing where other windows of this device may be at it too, and once more,
+/// sending, in this device's turn where that one found something owed.
+pub async fn turns<P: Groups, T>(
+    host: &P::Host,
+    held: &Held<P>,
+    pass: impl AsyncFn() -> Result<T, Error>,
+) -> Result<T, Error> {
+    let local = P::shared(&held.local);
+    local.writes.set(!host.shares_turns().await);
+    local.owes.set(false);
+    let read = pass().await;
+    if !local.owes.get() {
+        return read;
+    }
+    let turn = host.turn(PASS).await?;
+    local.writes.set(true);
+    local.owes.set(false);
+    let kept = pass().await;
+    drop(turn);
+    kept
+}

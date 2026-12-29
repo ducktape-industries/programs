@@ -1,6 +1,8 @@
 //! What conversations' guide says of a sealed conversation's bytes is what this crate keeps: its labels
 //! stand there as they are, and its worked example comes out here.
 use conversations_contract::{Block, SealedPost};
+use devices_sealed::{ARCHIVE_LABEL, NONCE, chain_label, share_label};
+use mls_member::form;
 
 use super::*;
 

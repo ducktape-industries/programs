@@ -36,6 +36,7 @@ const DESK: &[u8] = &[0xb1; 32];
 const ADA: u64 = 1;
 const BO: u64 = 2;
 const DM: &str = "dm-1-2";
+const PASS: &str = "account/pass";
 const WORDS: [u8; 32] = [0x77; 32];
 
 /// The id chat runs under in the view a device has open.

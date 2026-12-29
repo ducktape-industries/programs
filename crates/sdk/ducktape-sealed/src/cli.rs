@@ -3,10 +3,12 @@ use std::cell::RefCell;
 use std::fs::File;
 use std::io::{self, ErrorKind, IsTerminal as _, Read as _, Write as _};
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 use std::sync::Arc;
 
 use chrono::DateTime;
 use clap::{Args, Parser, Subcommand};
+use error::Error;
 use files_contract::Layout;
 use files_sealed::Stands;
 use keyscheme::Signer;
@@ -15,6 +17,7 @@ use node_home::Workspace;
 
 use crate::folders::{Entry, Policies};
 use crate::hand::Source;
+use crate::lent::Lent;
 use crate::net::{Net, Node};
 use crate::paper::{Paper, joins_by_words};
 use crate::person::Person;
@@ -23,16 +26,21 @@ use crate::shelf::{self, Shelf};
 use crate::stop::{Stop, typed};
 
 pub mod mail;
+pub mod secrets;
+
+use self::secrets::Handing;
 
 #[derive(Parser)]
 #[command(
     name = "ducktape-sealed",
     version,
-    about = "read and write your encrypted conversations, folders and mail from this terminal",
+    about = "read and write your encrypted conversations, folders, mail and secrets from this \
+             terminal",
     long_about = concat!(
-        "ducktape-sealed reads and writes your encrypted conversations, folders and mail with the\n",
-        "wallet key of this computer, one more device of your account. No app has to be here, and\n",
-        "none has to be open. What it keeps to open them lies sealed beside the wallet key.\n\n",
+        "ducktape-sealed reads and writes your encrypted conversations, folders, mail and secrets\n",
+        "with the wallet key of this computer, one more device of your account. No app has to be\n",
+        "here, and none has to be open. What it keeps to open them lies sealed beside the wallet\n",
+        "key.\n\n",
         "The key has to be on your account: `ducktape device join` puts a key of this computer's own\n",
         "there. Taking that key off your account ends what this computer reads from then on.\n\n",
         "Where every device of yours is lost, `ducktape-sealed recover` brings you back with your\n",
@@ -50,12 +58,23 @@ pub mod mail;
         "  ducktape-sealed get plan.md             print one\n",
         "  ducktape-sealed mail addresses          the addresses whose mail you read\n",
         "  ducktape-sealed mail list ADDRESS       what came to one\n",
+        "  ducktape-sealed secret put github       keep a password, a key or a token\n",
+        "  ducktape-sealed secret share github 12  let account 12 read it\n",
         "  ducktape-sealed recovery-words          words on paper that bring you back\n\n",
         "A path with no / before it is in your own encrypted folder.\n",
         "The wallet's password is asked for, or read from $DUCKTAPE_PASSWORD."
     )
 )]
 pub struct Cli {
+    #[command(flatten)]
+    place: Place,
+    #[command(subcommand)]
+    command: Command,
+}
+
+/// The wallet this computer speaks with, and the node it speaks to.
+#[derive(Args)]
+struct Place {
     #[arg(
         long,
         global = true,
@@ -76,8 +95,6 @@ pub struct Cli {
                 what is new"
     )]
     again: bool,
-    #[command(subcommand)]
-    command: Command,
 }
 
 #[derive(Subcommand)]
@@ -86,10 +103,18 @@ enum Command {
     OnAccount(Verb),
     #[command(
         about = "come back with your account's recovery words, where no device of yours is left: put \
-                 this computer on your account, if it is on none, and open the messages and mail \
-                 from before; the words are read from the terminal or stdin, and kept nowhere"
+                 this computer on your account, if it is on none, and open the messages, mail and \
+                 secrets from before; the words are read from the terminal or stdin, and kept \
+                 nowhere"
     )]
     Recover,
+    #[command(
+        about = "keep passwords, keys and tokens that only the devices of the people you choose open"
+    )]
+    Secret {
+        #[command(subcommand)]
+        verb: secrets::Verb,
+    },
 }
 
 #[derive(Subcommand)]
@@ -267,22 +292,42 @@ fn here(what: impl std::fmt::Display, error: impl std::fmt::Display) -> Stop {
     Stop::Here(format!("{what}: {error}"))
 }
 
-pub fn run(cli: Cli) -> Result<(), Stop> {
+pub fn run(cli: Cli) -> Result<ExitCode, Stop> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|error| here("cannot start", error))?;
-    runtime.block_on(async {
-        let desk = Desk::of(&cli).await?;
-        match cli.command {
-            Command::OnAccount(verb) => verb.done(&desk.person().await?).await,
-            Command::Recover => desk.recovers().await,
-        }
-    })
+    let handing = runtime.block_on(done(&cli.place, cli.command))?;
+    handing.map_or(Ok(ExitCode::SUCCESS), Handing::runs)
 }
 
+async fn done(place: &Place, command: Command) -> Result<Option<Handing>, Stop> {
+    let verb = match command {
+        Command::Secret { verb } => verb,
+        Command::OnAccount(verb) => {
+            let desk = Desk::of(place).await?;
+            return verb.done(&desk.person().await?).await.map(|()| None);
+        }
+        Command::Recover => {
+            let desk = Desk::of(place).await?;
+            return desk.recovers().await.map(|()| None);
+        }
+    };
+    let lent = match place.wallet() {
+        Ok(_) => None,
+        Err(_) => Lent::to_this_shell(),
+    };
+    if let Some(lent) = lent {
+        return verb.done_by_the_lent(&lent?).await.map(|()| None);
+    }
+    let desk = Desk::of(place).await?;
+    verb.done(&desk.person_or_agent().await?).await
+}
+
+const PASSWORD: &str = "DUCKTAPE_PASSWORD";
+
 fn password() -> Result<String, Stop> {
-    match std::env::var("DUCKTAPE_PASSWORD") {
+    match std::env::var(PASSWORD) {
         Ok(password) => Ok(password),
         Err(_) => dialoguer::Password::new()
             .with_prompt("wallet password")
@@ -298,6 +343,19 @@ fn address(workspace: &Workspace) -> Result<String, Stop> {
             "the workspace names no node of its own, so name one with --node",
             error,
         )),
+    }
+}
+
+impl Place {
+    /// The workspace, and the file of the wallet key it uses.
+    fn wallet(&self) -> Result<(Workspace, PathBuf), Stop> {
+        let folder = match &self.workspace {
+            Some(folder) => folder.clone(),
+            None => ducktape_home::root().map_err(Stop::Here)?,
+        };
+        let workspace = Workspace::at(folder);
+        let wallet = keystore::wallet::active_user_key(workspace.dir()).map_err(Stop::Here)?;
+        Ok((workspace, wallet))
     }
 }
 
@@ -327,14 +385,9 @@ struct Desk {
 }
 
 impl Desk {
-    async fn of(cli: &Cli) -> Result<Self, Stop> {
-        let folder = match &cli.workspace {
-            Some(folder) => folder.clone(),
-            None => ducktape_home::root().map_err(Stop::Here)?,
-        };
-        let workspace = Workspace::at(folder);
-        let wallet = keystore::wallet::active_user_key(workspace.dir()).map_err(Stop::Here)?;
-        let address = match &cli.node {
+    async fn of(place: &Place) -> Result<Self, Stop> {
+        let (workspace, wallet) = place.wallet()?;
+        let address = match &place.node {
             Some(address) => address.trim_end_matches('/').to_owned(),
             None => address(&workspace)?,
         };
@@ -348,7 +401,7 @@ impl Desk {
             key,
             address,
             chain,
-            again: cli.again,
+            again: place.again,
         })
     }
 
@@ -356,14 +409,24 @@ impl Desk {
         Node::at(self.address.clone(), key.clone())
     }
 
-    async fn person(&self) -> Result<Person<Node>, Stop> {
+    fn shelf(&self) -> impl FnOnce(u64) -> Result<Shelf, Error> + use<'_> {
         let waits =
             || eprintln!("ducktape-sealed: waiting for another one with this wallet to end");
         let (folder, chain) = (shelf::beside(&self.wallet), self.chain.clone());
-        let shelf = |account| Shelf::open(folder, chain, account, &self.seed, waits);
+        move |account| Shelf::open(folder, chain, account, &self.seed, waits)
+    }
+
+    fn takes_over(&self) -> Box<dyn Fn() -> bool> {
         let again = self.again;
-        let takes_over = Box::new(move || again || asks_to_take_over());
-        Person::of(self.node(&self.key), shelf, takes_over).await
+        Box::new(move || again || asks_to_take_over())
+    }
+
+    async fn person(&self) -> Result<Person<Node>, Stop> {
+        Person::of(self.node(&self.key), self.shelf(), self.takes_over()).await
+    }
+
+    async fn person_or_agent(&self) -> Result<Person<Node>, Stop> {
+        Person::or_agent(self.node(&self.key), self.shelf(), self.takes_over()).await
     }
 
     async fn recovers(&self) -> Result<(), Stop> {
@@ -447,13 +510,13 @@ fn print(bytes: &[u8]) -> Result<(), Stop> {
 fn show_words(words: &str, open_all: bool) -> io::Result<()> {
     eprintln!(
         "Write these words down, in order: they are not shown again. Whoever has them gets into \
-         your account and opens its old encrypted messages and its mail."
+         your account and opens its old encrypted messages, its mail and its secrets."
     );
     if !open_all {
         eprintln!(
             "They do not open all of those yet. They do once a device that reads them has opened \
-             the app, and Email in it for mail, or run `ducktape-sealed read` and \
-             `ducktape-sealed mail keys`, after this."
+             the app, with Email and Secrets in it, or run `ducktape-sealed read`, \
+             `ducktape-sealed mail keys` and `ducktape-sealed secret list`, after this."
         );
     }
     printed_whole(format!("{words}\n").as_bytes())

@@ -4,9 +4,8 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-# The vault a node places as secrets: the values owners seal to it kept in its folder, admitted
-# deliveries sealed to their device, and what it holds handed to the next vault on the lane
-# ducktape-industries/secrets/vault.
+# What a node still placed as secrets does: the values a vault of an earlier version kept in its
+# folder are sealed to their readers and their files deleted, until nothing is left there.
 
 [lib]
 doctest = false
@@ -14,11 +13,7 @@ doctest = false
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
-delivery = { workspace = true }
-halo-contract = { path = "../../system/halo/contract" }
 program = { path = "../../sdk/program" }
+secret-copy = { path = "../../lib/secret-copy" }
 secrets = { path = "../../app/secrets" }
 sha2 = { workspace = true }
-
-[dev-dependencies]
-halo = { path = "../../system/halo" }

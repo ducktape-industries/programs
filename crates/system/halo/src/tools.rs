@@ -106,7 +106,7 @@ impl Described for Ops {
             ),
             op(
                 "Unplace",
-                "Switch a program off on a computer, by the id of its slot (Placements lists them): what it was doing there ends and nothing new is handed to it, while what it kept on the computer's disk stays. The computer's owner, its own key, or, on one its owner attached, the program's placers or the validators' vote. One taken away already changes nothing.",
+                "Switch a program off on a computer, by the id of its slot (Placements lists them): what it was doing there ends and nothing new is handed to it, while what it kept on the computer's disk stays. The computer's owner, its own key, the program itself, once it has nothing left to do there, or, on one its owner attached, the program's placers or the validators' vote. One taken away already changes nothing.",
                 Op::Unplace { id: 3 },
             ),
             op(
@@ -456,7 +456,7 @@ impl Described for Queries {
             ),
             query(
                 "OpenSlot",
-                "The newest of one program's slots that take a call from anyone naming no label, or null: the one computer the whole network trusts with something, such as everyone's secrets. The validators' vote or the program's placers make such a slot; one its computer's owner places is not open until they rule it so. It is answered while its computer is off or cannot run the program too: SlotOf, with the slot's node, says whether it runs there.",
+                "The newest of one program's slots that take a call from anyone naming no label, or null: the one computer the whole network trusts with something. The validators' vote or the program's placers make such a slot; one its computer's owner places is not open until they rule it so. It is answered while its computer is off or cannot run the program too: SlotOf, with the slot's node, says whether it runs there.",
                 Query::OpenSlot {
                     program: "ducktape-industries/compute".into(),
                 },

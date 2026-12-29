@@ -1,11 +1,13 @@
-//! What each op writes and each query answers: a secret's row is its owner's, under the owner's
-//! own name, which a removed one holds till its readers and asks are gone.
+//! What each op writes and each query answers of a secret itself: its row is its owner's, under the
+//! owner's own name, which a removed one holds till its readers and copies are gone.
 use ::program::{Error, ExecCtx, QueryCtx, already_exists, invalid, not_found};
 
-use crate::following::{is_removed, readers_changed, removed};
-use crate::state::{Name, SECRETS};
-use crate::vault::release;
-use crate::{Access, AccountNumber, PageRequest, PageResponse, RefRow, SecretKind, SecretRow};
+use crate::following::{is_removed, removed};
+use crate::noticed::value_settled;
+use crate::state::{Name, SECRETS, VALUES};
+use crate::{
+    Access, AccountNumber, PageRequest, PageResponse, RefRow, SecretKind, SecretRow, vault,
+};
 
 pub(crate) fn stored(ctx: &QueryCtx, name: &Name) -> Result<SecretRow, Error> {
     SECRETS.get(ctx, name)?.ok_or_else(|| {
@@ -29,9 +31,11 @@ pub(crate) fn create(
         return Err(invalid("a secret needs a name"));
     }
     if let SecretKind::Key(_) = kind {
-        return Err(unused("a key that only signs"));
+        return Err(invalid(
+            "a secret is a value its readers' devices open: no key of this program only signs",
+        ));
     }
-    delivered_alone(&access)?;
+    no_policy(&access)?;
     if SECRETS.has(ctx, &name) {
         return Err(already_exists(format!(
             "account {} already has a secret named {:?}",
@@ -40,7 +44,7 @@ pub(crate) fn create(
     }
     if is_removed(ctx, &name)? {
         return Err(already_exists(format!(
-            "the asks and readers of the secret {:?} that account {} removed are still being taken away",
+            "the copies and readers of the secret {:?} that account {} removed are still being taken away",
             name.1, name.0
         )));
     }
@@ -54,29 +58,25 @@ pub(crate) fn create(
     Ok(())
 }
 
-fn delivered_alone(access: &Access) -> Result<(), Error> {
-    match (access.sign, access.inject) {
-        (None, None) => Ok(()),
-        (Some(_), _) => Err(unused("a sign policy")),
-        (None, Some(_)) => Err(unused("an inject policy")),
+fn no_policy(access: &Access) -> Result<(), Error> {
+    match *access == Access::default() {
+        true => Ok(()),
+        false => Err(invalid(
+            "a value is sealed to each account that reads it, and a policy names none: leave access null throughout and Offer the secret to each account you mean",
+        )),
     }
 }
 
-fn unused(what: &str) -> Error {
-    invalid(format!(
-        "nothing on this network uses {what}: a secret is a value delivered to a person's device, by its read policy"
-    ))
-}
-
+/// Clears the policies an earlier version kept of a secret.
 pub(crate) fn set_access(ctx: &ExecCtx, name: Name, access: Access) -> Result<(), Error> {
-    delivered_alone(&access)?;
+    no_policy(&access)?;
     let mut row = stored(ctx, &name)?;
     if row.access == access {
         return Ok(());
     }
     row.access = access;
     SECRETS.put(ctx, &name, &row);
-    readers_changed(ctx, &name)
+    Ok(())
 }
 
 pub(crate) fn relabel(ctx: &ExecCtx, name: Name, label: String) -> Result<(), Error> {
@@ -91,8 +91,10 @@ pub(crate) fn relabel(ctx: &ExecCtx, name: Name, label: String) -> Result<(), Er
 
 pub(crate) fn remove(ctx: &ExecCtx, name: Name) -> Result<(), Error> {
     stored(ctx, &name)?;
-    release(ctx, &name)?;
+    vault::removed(ctx, &name)?;
     SECRETS.remove(ctx, &name);
+    VALUES.remove(ctx, &name);
+    value_settled(ctx, &name)?;
     removed(ctx, &name)
 }
 

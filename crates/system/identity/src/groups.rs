@@ -1,17 +1,17 @@
 //! Device groups: the MLS group of one account's devices for one program, its archive key chain,
-//! the account's MLS key and the secrets its devices share by name, and how many keys and entries
-//! stopped acting for each account.
-use std::collections::BTreeSet;
+//! the account's MLS key and the secrets its devices share by name, how many keys and entries
+//! stopped acting for each account, and when what could open a generation last left it.
+use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::crosspond::is_protocol_role;
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, code, invalid, unauthorized, wrong_state};
 use mls_groups::{Admits, Group, Leaf, Offered, Offers, Registry, group_of};
-use store::Map;
+use store::{Map, Set};
 
 use crate::rules::{ACCOUNTS, CROSSINGS, DEPARTED};
 use crate::{
-    AccountLeaf, AccountMlsKey, AccountNumber, Device, DeviceGroup, DeviceLeaf, FOREIGN, Kind,
-    RoleKey, SharedSecret, device_group_id, device_group_key, device_group_of,
+    AccountLeaf, AccountMlsKey, AccountNumber, Device, DeviceGroup, DeviceLeaf, FOREIGN, RoleKey,
+    SharedSecret, device_group_id, device_group_key, device_group_of,
 };
 
 use identity_contract::tables::{
@@ -20,6 +20,8 @@ use identity_contract::tables::{
 };
 pub(crate) const SHARES: Map<(ProgramId, AccountNumber, [u8; 32]), SharedSecret> =
     Map::new("shared-secret/");
+pub(crate) const COULD_OPEN: Set<(Vec<u8>, ProgramId, u64)> = Set::new("could-open/");
+pub(crate) const LEFT: Map<(ProgramId, AccountNumber, u64), u64> = Map::new("device-group-left/");
 
 const PEOPLE: Admits = Admits::People;
 
@@ -40,9 +42,9 @@ impl Registry for Own {
         }
     }
 
-    fn is_person(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
-        let kept = ACCOUNTS.get(ctx, &account)?;
-        Ok(kept.is_some_and(|account| account.kind() == Kind::User))
+    fn holds_keys(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
+        let being = ACCOUNTS.get(ctx, &account)?.and_then(|kept| kept.being());
+        Ok(being.is_some_and(|being| being.has_devices()))
     }
 
     fn devices_of(ctx: &QueryCtx, account: AccountNumber) -> Result<Vec<Vec<u8>>, Error> {
@@ -117,7 +119,11 @@ pub(crate) fn found(
         )));
     }
     let account = ctx.sender_account()?;
-    mls_groups::person::<Own>(ctx, account)?;
+    if !Own::holds_keys(ctx, account)? {
+        return Err(unauthorized(format!(
+            "account {account} is no person's and no agent's: only theirs share keys among their devices"
+        )));
+    }
     let at = (program.clone(), account);
     if let Some(kept) = GENERATIONS.get(ctx, &at)?
         && generation != kept + 1
@@ -134,8 +140,10 @@ pub(crate) fn found(
     })?;
     GENERATIONS.put(ctx, &at, &generation);
     if !chain.is_empty() {
-        CHAINS.put(ctx, &(key, 0), &chain);
+        CHAINS.put(ctx, &(key.clone(), 0), &chain);
     }
+    let founded = group_of(ctx, &key)?;
+    let_in(ctx, &program, generation, &founded);
     Ok(())
 }
 
@@ -152,12 +160,26 @@ pub(crate) fn commit(
         ));
     }
     let account = ctx.sender_account()?;
-    let (_, key) = current(ctx, &program, account)?;
+    let (generation, key) = current(ctx, &program, account)?;
     let readers = || Ok::<_, Error>(BTreeSet::from([account]));
     mls_groups::commit::<Own>(ctx, &key, &program, readers, PEOPLE, commit, welcome)?;
-    let epoch = group_of(ctx, &key)?.epoch;
-    CHAINS.put(ctx, &(key, epoch), &chain);
+    let committed = group_of(ctx, &key)?;
+    CHAINS.put(ctx, &(key, committed.epoch), &chain);
+    let_in(ctx, &program, generation, &committed);
     Ok(())
+}
+
+fn let_in(ctx: &ExecCtx, program: &ProgramId, generation: u64, group: &Group) {
+    for leaf in group.leaves.iter().flatten() {
+        COULD_OPEN.insert(ctx, &(leaf.device.clone(), program.clone(), generation));
+    }
+}
+
+/// A key that recovery words let in was handed by them what stands sealed to them.
+pub(crate) fn let_in_by_words(ctx: &ExecCtx, key: &[u8], sealed: Vec<(ProgramId, u64)>) {
+    for (program, generation) in sealed {
+        COULD_OPEN.insert(ctx, &(key.to_vec(), program, generation));
+    }
 }
 
 pub(crate) fn publish_key_packages(
@@ -285,19 +307,81 @@ pub(crate) fn departed(
     let count = DEPARTED.get(ctx, &account)?.unwrap_or(0);
     DEPARTED.put(ctx, &account, &(count + 1));
     let mut opened = crate::recovery::opened(ctx, account)?;
-    for group in mls_groups::groups_of(ctx, key)? {
-        if let Some((program, holder, generation)) = device_group_of(&group)
-            && holder == account
-        {
-            opened.insert((program, generation));
-        }
-    }
+    opened.extend(held(ctx, account, key)?);
     for (program, generation) in opened {
         if gone.reaches(ctx, &program)? {
             lost(ctx, &(program, account), generation)?;
         }
     }
     Ok(())
+}
+
+fn held(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    key: &[u8],
+) -> Result<BTreeSet<(ProgramId, u64)>, Error> {
+    let groups = mls_groups::groups_of(ctx, key)?.into_iter();
+    let theirs = groups
+        .filter_map(|group| device_group_of(&group))
+        .filter(|(_, holder, _)| *holder == account);
+    Ok(theirs
+        .map(|(program, _, generation)| (program, generation))
+        .collect())
+}
+
+/// Notes that a key left its account, with every generation it could open: those it ever held a
+/// leaf of, those the words that let it in handed it, and those sealed to it, if it was words.
+pub(crate) fn left(
+    ctx: &ExecCtx,
+    account: AccountNumber,
+    key: &[u8],
+    sealed_to_it: Vec<(ProgramId, u64)>,
+) -> Result<(), Error> {
+    let mut could_open = held(ctx, account, key)?;
+    could_open.extend(sealed_to_it);
+    for noted in COULD_OPEN.scan(ctx, COULD_OPEN.prefix_of(&key.to_vec()))? {
+        COULD_OPEN.remove(ctx, &noted);
+        let (_, program, generation) = noted;
+        could_open.insert((program, generation));
+    }
+    let newest: BTreeMap<ProgramId, u64> = could_open.into_iter().collect();
+    for (program, generation) in &newest {
+        note_left(ctx, program, account, *generation)?;
+    }
+    crate::announced::openers_left(ctx, account, newest)
+}
+
+fn note_left(
+    ctx: &ExecCtx,
+    program: &ProgramId,
+    account: AccountNumber,
+    generation: u64,
+) -> Result<(), Error> {
+    let noted = LEFT.scan(ctx, LEFT.prefix_of(&(program.clone(), account)))?;
+    for (at, _) in noted {
+        let says_less_from_now_on = at.2 <= generation;
+        if says_less_from_now_on {
+            LEFT.remove(ctx, &at);
+        }
+    }
+    let at = (program.clone(), account, generation);
+    LEFT.put(ctx, &at, &ctx.env().height);
+    Ok(())
+}
+
+pub(crate) fn last_left(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    keys: Vec<(AccountNumber, u64)>,
+) -> Result<Vec<Option<u64>>, Error> {
+    let answered = keys.into_iter().map(|(account, generation)| {
+        let mut range = LEFT.prefix_of(&(program.clone(), account));
+        range.start = LEFT.key(&(program.clone(), account, generation));
+        let first = LEFT.scan(ctx, range.limit(1))?.pop();
+        Ok(first.map(|(_, height)| height))
+    });
+    answered.collect()
 }
 
 pub(crate) fn lost(

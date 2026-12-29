@@ -1,16 +1,18 @@
 //! What identity announces at the subscriptions role, at the account's own address: that a person's
-//! account was made, that an account was suspended, acts again or was revoked, and that another
-//! account manages one. Each goes in a run of its own in the next block, so whoever hears of it
-//! neither stops nor undoes it.
-use ::program::{Error, ExecCtx};
+//! account was made, that an account was suspended, acts again or was revoked, that another account
+//! manages one, and that something that could open what its devices seal left. Each goes in a run of
+//! its own in the next block, so whoever hears of it neither stops nor undoes it.
+use std::collections::BTreeMap;
+
+use ::program::{Error, ExecCtx, ProgramId};
 use scheduler_contract::run_apart;
 use subscriptions_contract::{Announced, Op, seated};
 
 use crate::finding::called;
 use crate::rules::{shown, standing};
 use crate::{
-    Account, AccountNumber, HANDED_OVER_KIND, HandedOver, Standing, StandingMoved,
-    USER_CREATED_KIND, UserCreated,
+    Account, AccountNumber, HANDED_OVER_KIND, HandedOver, OPENERS_LEFT_KIND, OpenersLeft, Standing,
+    StandingMoved, USER_CREATED_KIND, UserCreated,
 };
 
 pub(crate) fn user_created(ctx: &ExecCtx, account: &Account) {
@@ -87,6 +89,33 @@ pub(crate) fn handed_over(
             false => format!("{} manages {name} now", called(ctx, manager)?),
         },
         event: abi::encode(&moved),
+    };
+    announce(ctx, number, said);
+    Ok(())
+}
+
+/// A key left the account that could open what its devices sealed for some programs, named with the
+/// newest generation of the device group it could open. One that could open nothing is not announced.
+pub(crate) fn openers_left(
+    ctx: &ExecCtx,
+    number: AccountNumber,
+    programs: BTreeMap<ProgramId, u64>,
+) -> Result<(), Error> {
+    if programs.is_empty() {
+        return Ok(());
+    }
+    let name = shown(ctx, number)?.map(|account| called(ctx, &account));
+    let name = name.transpose()?.unwrap_or_default();
+    let left = OpenersLeft {
+        account: number,
+        height: ctx.env().height,
+        programs: programs.into_iter().collect(),
+    };
+    let said = Said {
+        kind: OPENERS_LEFT_KIND,
+        by: ctx.sender_account().ok(),
+        text: format!("A key that could open what {name}'s devices share left the account"),
+        event: abi::encode(&left),
     };
     announce(ctx, number, said);
     Ok(())

@@ -1,0 +1,22 @@
+[package]
+name = "devices-sealed"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# a view as the client: how its device stands in its account
+view = ["dep:view", "mls-view/view"]
+
+# The MLS group identity keeps of an account's devices for one program, and what those devices share
+# by it: the archive key of each epoch, the account's key and the secrets kept by name. Sealed
+# conversations stand on it, and so does a key a value is sealed to.
+[dependencies]
+error = { path = "../error" }
+futures.workspace = true
+identity-contract = { path = "../../system/identity/contract" }
+mls-keys = { path = "../mls-keys" }
+mls-member = { path = "../../lib/mls-member" }
+mls-view = { path = "../mls-view" }
+view = { path = "../view", optional = true }

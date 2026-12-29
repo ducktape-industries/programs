@@ -420,7 +420,8 @@ signed while it acted. The height kept is that of the last stop.
 
 ## Device groups
 
-identity keeps, for each (account, program), the MLS group (RFC 9420) of that account's devices:
+identity keeps, for each (account, program), the MLS group (RFC 9420) of that account's devices, where the
+account is a person's or an agent's (`Kind::being`), and not a computer's, a program's or a resource's:
 its leaves are the devices' keys, each under the MLS key of its entry for the program. It is the
 one place that says which devices are an account's for a program, so a program that seats an
 account as one leaf of its own groups (a room, a folder) reads it here and keeps no device group
@@ -480,6 +481,22 @@ of linked networks, below), and null while the card carries none. `DeviceGroup`,
 group of several accounts' devices keeps the numbers at the group's commit and refuses to go on
 while one differs, so a key that left stops counting in the block it left, with no sweep.
 
+`LastLeft { program, keys }` says whether somebody who is gone could have opened something. For each account and
+generation of its device group it answers the height at which a key last left the account that could open that
+generation, or null. A program that keeps bytes sealed to an account's MLS key keeps the generation of that key and
+the height beside them, and asks this as they are read: a height at or after its own means that whoever has the key
+that left may have the bytes too. It is not what `retired` says, which only tells the account's devices to make a new
+key and comes with any key that leaves an account with recovery words.
+
+- A key could open a generation it ever held a leaf of, and every one before it, since a founding carries those over.
+  It is noted as the leaf is seated, so a device whose leaf was committed out before its key left the account counts.
+- A key that recovery words let in could open each generation sealed to those words as it came, leaf or none: its
+  device is handed them. The words' own key could open what stands sealed to it as it leaves.
+- An entry replaced or retired is no departure here, since its key still acts for the account.
+- It tells generations and keys apart and nothing finer. A device that founded a generation with nothing to carry over
+  could open none of the earlier ones, and one that changed its signing key and stayed leaves its old key behind: both
+  are answered as if they could.
+
 ## Reader keys
 
 `AddReaderKey` gives an account a key that reads as it (`ReadsAs`) and signs nothing for it: a frame
@@ -520,8 +537,8 @@ anything sealed after the commit that follows:
 - A recovery key that leaves the account, or publishes another sealing key, drops its rows, and each
   dropped row marks its group behind and retires the account's MLS key, as a lost leaf does.
 - Any other key that leaves does the same for every row that stands. A device the words let in is
-  left what they opened before it holds a leaf, and identity cannot tell it from one that was not.
-  The cost is one more commit of the group when such a key leaves.
+  left what they opened before it holds a leaf, and it may have kept the words, which go on opening what is sealed
+  to them after it came. The cost is one more commit of the group when any key leaves. `LastLeft`, above, tells the two apart.
 
 ### Making the words
 
@@ -785,6 +802,10 @@ it moves with `SetManager`, so that is announced there too, of kind `handed-over
 (`HANDED_OVER_KIND`) with `HandedOver { account, manager }` as its event and whoever sent the op as its
 cause: whoever listens asks `Profile` again and listens above the new manager. A node's account, which
 halo stops as its node leaves, is not announced.
+
+A key that leaves an account and could open what its devices share (`LastLeft`) is announced there too, of kind
+`openers-left` (`OPENERS_LEFT_KIND`) with `OpenersLeft { account, height, programs }` as its event: each program
+whose device group it could open, with the newest generation. It wakes whoever tells people; `LastLeft` is what says so.
 
 ## Link previews
 

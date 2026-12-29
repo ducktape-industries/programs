@@ -1,7 +1,7 @@
 // Recovery keys: a key publishes itself as one, the devices of the account's group leave it their
 // archive key of each epoch, and whoever leaves the account counts as one that opened them.
 
-use super::groups::{CHAT, Pair, account_key, departed, group, two_devices};
+use super::groups::{CHAT, Pair, account_key, departed, group, last_left, leaves_at, two_devices};
 use super::*;
 use crate::{RecoveryKey, RecoverySeal};
 
@@ -197,6 +197,28 @@ fn a_device_the_words_let_in_counts_as_one_that_opened_what_was_sealed_to_them()
         "it holds no leaf, and the words handed it this epoch's key"
     );
     assert_eq!(seals(&store).len(), 1, "the words stand");
+}
+
+#[test]
+fn words_that_leave_and_a_device_they_let_in_are_noted_and_a_device_that_opened_nothing_is_not() {
+    let Pair { store, alice, .. } = with_words();
+    let as_laptop = signed(&store, ALICE);
+    run(&store, &as_laptop, account_key(1, 7)).unwrap();
+    run(&store, &as_laptop, seal(1, b"first")).unwrap();
+
+    let joins = consented_by(ALICE, alice, SPARE, 0);
+    run(&store, &signed_at(&store, SPARE, 150).unwrap(), joins).unwrap();
+    leaves_at(&store, ALICE, 9, alice, SPARE);
+    assert!(group(&store, alice).unwrap().account_key.unwrap().retired);
+    assert_eq!(last_left(&store, alice), [None; 3]);
+
+    let joins = consented_by(PAPER, alice, TABLET, 0);
+    run(&store, &signed_at(&store, TABLET, 150).unwrap(), joins).unwrap();
+    leaves_at(&store, ALICE, 11, alice, TABLET);
+    assert_eq!(last_left(&store, alice), [Some(11), None, None]);
+
+    leaves_at(&store, ALICE, 13, alice, PAPER);
+    assert_eq!(last_left(&store, alice), [Some(13), None, None]);
 }
 
 #[test]

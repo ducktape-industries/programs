@@ -1,7 +1,7 @@
-//! Secrets: the account's secrets, each one's value as the vault keeps it, who else may open it and
-//! the asks waiting for its owner, who answers them in approvals; those others shared with it; and a
-//! secret asked for and opened on this device. A value typed here leaves it only sealed to the
-//! vault's node.
+//! Secrets: the account's secrets and those others let it read, each value sealed to its readers'
+//! devices and opened on this one, who else may open one, and why a value should be changed. This
+//! device is brought into its account's group as Secrets opens (secrets-sealed), and what the account
+//! owes others is paid by it.
 
 #[macro_use(say)]
 extern crate view as _;
@@ -11,10 +11,10 @@ mod aloud;
 mod mine;
 mod open;
 mod read;
-mod sealing;
 #[cfg(test)]
 mod tests;
 mod ui;
+mod value;
 mod whom;
 mod words;
 
@@ -26,9 +26,16 @@ use view::methods::{HostRoute, KeyState, WatchKey};
 use view::nobody::Nobody;
 use view::prelude::*;
 
+use act::Device;
 use mine::Mine;
-use open::{LET_IN, Open, OpenAsk, OpenSecret, Opener, PUT_NEW, Put};
+use open::{LET_IN, OpenSecret, PUT_NEW, Put};
+use secrets_sealed::{Entering, InApp};
 use whom::Picking;
+
+pub(crate) type Slot = secrets_sealed::Slot<InApp>;
+
+/// A key an earlier version kept on this device, which opens nothing any more.
+const KEY_BEFORE: &str = "secrets.device";
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Route {
@@ -38,7 +45,6 @@ pub(crate) enum Route {
         owner: u64,
         name: String,
     },
-    Ask(u64),
 }
 
 impl Route {
@@ -46,7 +52,6 @@ impl Route {
         match self {
             Route::List => String::new(),
             Route::Secret { owner, name } => format!("secret/{owner}/{name}"),
-            Route::Ask(id) => format!("ask/{id}"),
         }
     }
 
@@ -64,7 +69,6 @@ fn secret_of(address: &str) -> Option<Route> {
 
 pub(crate) fn route_of(route: &str) -> Route {
     let opened = match route.trim_start_matches('/').split_once('/') {
-        Some(("ask", id)) => id.trim_end_matches('/').parse().ok().map(Route::Ask),
         Some(("secret", address)) => secret_of(address),
         _ => None,
     };
@@ -100,7 +104,14 @@ pub struct Secrets {
     #[serde(skip)]
     mine: Option<Entity<Mine>>,
     #[serde(skip)]
-    open: Open,
+    open: Option<Entity<OpenSecret>>,
+    // this device's member of its account's group for secrets
+    #[serde(skip)]
+    slot: Slot,
+    #[serde(skip)]
+    entering: Entering,
+    #[serde(skip)]
+    keeping: Option<Task<()>>,
     #[serde(skip)]
     out: Option<Task<()>>,
     #[serde(skip)]
@@ -119,6 +130,14 @@ pub struct Secrets {
     keys: design::KeysOwed<&'static str>,
 }
 
+async fn forget_the_key_before(host: Host) -> Result<(), Error> {
+    let kept = view::store::secret_get::<[u8; 32]>(&host, KEY_BEFORE).await?;
+    match kept {
+        Some(_) => view::store::secret_set::<[u8; 32]>(&host, KEY_BEFORE, None).await,
+        None => Ok(()),
+    }
+}
+
 impl View for Secrets {
     const NAME: &'static str = crate::sentences::secrets.english();
     const DESCRIPTION: &'static str = crate::sentences::what_it_is.english();
@@ -126,12 +145,17 @@ impl View for Secrets {
     const ICON: &'static str = "icons/lock.svg";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
+        // the network this device's member is of
+        Capability::Chain,
         Capability::Program,
         Capability::Op,
         Capability::Link,
-        // the X25519 key this device opens a delivered value with, kept as a view secret
+        // the copies of a value
+        Capability::Blob,
+        // this device's member of its account's group for secrets
+        Capability::Key,
         Capability::Store,
-        // a delivered value copied
+        // a value copied
         Capability::Clipboard,
         // what was refused goes by itself once it was read
         Capability::Clock,
@@ -169,6 +193,13 @@ impl View for Secrets {
         })
         .detach();
         cx.observe_self(Self::settle).detach();
+        let forgotten = forget_the_key_before(cx.host());
+        cx.land(forgotten, |_, forgotten, cx| {
+            if let Err(refused) = forgotten {
+                cx.log_refused("forgetting the key kept before", &refused);
+            }
+        })
+        .detach();
         self.read(cx);
     }
 }
@@ -203,13 +234,80 @@ impl Secrets {
     }
 
     fn read(&mut self, cx: &mut Context<Self>) {
-        self.mine = self.reader.clone().and_then(|reader| {
-            let account = reader.account?;
-            Some(cx.new(|cx| Mine::of(account, reader.signer, cx)))
-        });
-        if matches!(self.open, Open::Nothing) {
+        let account = self.account();
+        self.mine = account.map(|account| cx.new(|cx| Mine::of(account, cx)));
+        if self.open.is_none() {
             self.open = self.opened(cx);
         }
+        self.entering = Entering::Unread;
+        self.keeping = account.map(|me| self.follow_account(me, cx));
+    }
+
+    /// Keeps this device in its account's group, and pays what the account's devices owe: a copy to
+    /// each reader that has none.
+    fn follow_account(&mut self, me: u64, cx: &mut Context<Self>) -> Task<()> {
+        let slot = self.slot.clone();
+        cx.keep(
+            move |_, reading| {
+                let (host, slot) = (reading.host(), slot.clone());
+                async move { secrets_sealed::kept_by::<InApp>(&host, &slot, me).await }
+            },
+            move |view, by, cx| match by {
+                Ok(_) => view.enter(false, cx),
+                Err(refusal) => view.entered(me, Err(refusal), true, cx),
+            },
+        )
+    }
+
+    fn device(&self, host: Host) -> Option<Device> {
+        let reader = self.reader.as_ref()?;
+        Some(Device {
+            host,
+            slot: self.slot.clone(),
+            me: reader.account?,
+            signer: reader.signer.clone(),
+        })
+    }
+
+    fn enter(&mut self, by_hand: bool, cx: &mut Context<Self>) {
+        let Some(device) = self.device(cx.host().unfelt()) else {
+            return;
+        };
+        let me = device.me;
+        let entering = async move {
+            let Device { host, slot, .. } = &device;
+            secrets_sealed::enter(host, slot, me, &device.signer, by_hand).await
+        };
+        cx.land(entering, move |view, kept, cx| {
+            view.entered(me, kept, by_hand, cx)
+        })
+        .detach();
+    }
+
+    /// A device that waits is let in by the press that opened Secrets, once.
+    fn entered(
+        &mut self,
+        me: u64,
+        kept: Result<bool, Error>,
+        by_hand: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.account() != Some(me) {
+            return;
+        }
+        if let Err(refusal) = &kept {
+            cx.log_refused("this device's place in its account", refusal);
+        }
+        let entering = Entering::of(&kept);
+        let may_press = (entering == Entering::Waiting) & !by_hand;
+        if may_press {
+            return self.enter(true, cx);
+        }
+        self.entering = entering;
+        if let Some(open) = &self.open {
+            open.update(cx, OpenSecret::entered);
+        }
+        cx.notify();
     }
 
     fn account(&self) -> Option<u64> {
@@ -225,19 +323,14 @@ impl Secrets {
         self.account() != Some(account)
     }
 
-    fn opened(&self, cx: &mut Context<Self>) -> Open {
-        let Some(account) = self.account() else {
-            return Open::Nothing;
+    fn opened(&self, cx: &mut Context<Self>) -> Option<Entity<OpenSecret>> {
+        let account = self.account()?;
+        let Route::Secret { owner, name } = self.route.clone() else {
+            return None;
         };
-        match self.route.clone() {
-            Route::Secret { owner, name } => {
-                let open = cx.new(|cx| OpenSecret::open(account, owner, name, cx));
-                cx.observe(&open, |_, _, cx| cx.notify()).detach();
-                Open::Secret(open)
-            }
-            Route::Ask(id) => Open::Ask(cx.new(|cx| OpenAsk::open(id, cx))),
-            Route::List => Open::Nothing,
-        }
+        let open = cx.new(|cx| OpenSecret::open(account, owner, name, cx));
+        cx.observe(&open, |_, _, cx| cx.notify()).detach();
+        Some(open)
     }
 
     fn go(&mut self, route: Route, cx: &mut Context<Self>) {
@@ -274,7 +367,7 @@ impl Secrets {
 
     fn dismiss_refused(&mut self, cx: &mut Context<Self>) {
         self.refused = None;
-        if let Open::Secret(open) = &self.open {
+        if let Some(open) = &self.open {
             open.update(cx, |open, _| open.unopened = None);
         }
         cx.notify();
@@ -297,11 +390,11 @@ impl Secrets {
         self.go(Route::Secret { owner, name }, cx);
     }
 
-    fn act(
+    fn act<T: 'static>(
         &mut self,
         of: String,
-        work: impl Future<Output = act::Done> + 'static,
-        done: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+        work: impl Future<Output = Result<T, String>> + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
         if self.out.is_some() {
@@ -312,7 +405,7 @@ impl Secrets {
         self.out = Some(cx.hear(work, move |view, ended, cx| {
             view.out = None;
             match ended {
-                Ok(()) => done(view, cx),
+                Ok(answer) => done(view, answer, cx),
                 Err(said) => {
                     view.keys.end();
                     view.refused = Some(match view.route == from {
@@ -344,28 +437,13 @@ impl Secrets {
         ducklink::mint(chain, secrets_contract::PROGRAM, &tail)
     }
 
-    fn policy(&self, id: u64) -> Option<String> {
-        let chain = &self.reader.as_ref()?.chain;
-        let tail = ["policy", &id.to_string()];
-        ducklink::mint(chain, identity_contract::PROGRAM, &tail)
-    }
-
-    fn approvals(&self, request: Option<u64>) -> Option<String> {
-        let chain = &self.reader.as_ref()?.chain;
-        let request = request.map(|n| n.to_string());
-        let path: Vec<&str> = request.as_deref().into_iter().collect();
-        ducklink::mint(chain, approvals_contract::PROGRAM, &path)
-    }
-
     fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.look_for_whom(cx);
         let Some(to) = self.keys.to() else {
             return;
         };
-        let has_landed = match &self.open {
-            Open::Secret(open) => self.out.is_none() & open.get().draws(to),
-            Open::Ask(_) | Open::Nothing => false,
-        };
+        let draws = |open: &Entity<OpenSecret>| open.get().draws(to);
+        let has_landed = self.out.is_none() & self.open.as_ref().is_some_and(draws);
         if has_landed {
             self.keys.end();
             window.focus(to);
@@ -373,7 +451,7 @@ impl Secrets {
     }
 
     fn is_open(&self, secret: &Entity<OpenSecret>) -> bool {
-        matches!(&self.open, Open::Secret(open) if open == secret)
+        self.open.as_ref() == Some(secret)
     }
 
     fn make(&mut self, by_keys: bool, cx: &mut Context<Self>) {
@@ -393,7 +471,7 @@ impl Secrets {
         self.act(
             name,
             work,
-            move |view, cx| {
+            move |view, (), cx| {
                 let form = view.form.as_ref();
                 match form.is_some_and(|form| form.name.text().trim() == made) {
                     true => view.select(owner, made, cx),
@@ -405,28 +483,24 @@ impl Secrets {
     }
 
     fn put(&mut self, name: String, put: Entity<Put>, by_keys: bool, cx: &mut Context<Self>) {
-        let Some(owner) = self.account() else {
+        let Some(device) = self.device(cx.host()) else {
             return;
         };
         let value = put.get().typed.text();
         if value.is_empty() {
             return;
         }
-        let is_of_the_page = move |view: &Self, put: &Entity<Put>| match &view.open {
-            Open::Secret(open) => open.get().put == *put,
-            Open::Ask(_) | Open::Nothing => false,
-        };
-        let closes_a_form = put.get().is_open & is_of_the_page(self, &put);
-        if by_keys & closes_a_form & self.out.is_none() {
+        if by_keys & self.out.is_none() {
             self.keys.owe(PUT_NEW);
         }
-        let work = act::put(cx.host(), owner, name.clone(), value);
+        let work = act::put(device, name.clone(), value);
         self.act(
             name,
             work,
-            move |view, cx| {
+            move |view, (), cx| {
                 put.update(cx, Put::close);
-                if !is_of_the_page(view, &put) {
+                let is_of = |open: &Entity<OpenSecret>| open.get().put == put;
+                if !view.open.as_ref().is_some_and(is_of) {
                     view.keys.end();
                 }
             },
@@ -434,31 +508,80 @@ impl Secrets {
         );
     }
 
-    fn let_in(&mut self, open: &Entity<OpenSecret>, account: u64, cx: &mut Context<Self>) {
-        let (name, who) = (open.get().name.clone(), self.named(account));
-        let sent = act::let_in(cx.host(), name.clone(), account);
+    /// Lets a person in at once; before an agent, who else that lets in is asked about.
+    fn picks(&mut self, open: &Entity<OpenSecret>, account: u64, cx: &mut Context<Self>) {
+        let (Some(device), who) = (self.device(cx.host()), self.named(account)) else {
+            return;
+        };
+        let (open, name) = (open.clone(), open.get().name.clone());
+        let let_in = act::let_in(device.clone(), name.clone(), account);
+        let work = async move {
+            let asks = async {
+                let agent = act::whom(device.host, account).await?;
+                if agent.is_none() {
+                    let_in.await?;
+                }
+                Ok(agent)
+            };
+            asks.await
+                .map_err(|why: String| words::not_let_in(&who, &why))
+        };
+        self.act(
+            name,
+            work,
+            move |_, agent, cx| {
+                open.update(cx, |open, cx| open.asks_to_let_in(agent, cx));
+            },
+            cx,
+        );
+    }
+
+    fn let_in(
+        &mut self,
+        open: Entity<OpenSecret>,
+        account: u64,
+        by_keys: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(device), who) = (self.device(cx.host()), self.named(account)) else {
+            return;
+        };
+        if by_keys & self.out.is_none() {
+            self.keys.owe(LET_IN);
+        }
+        let name = open.get().name.clone();
+        let sent = act::let_in(device, name.clone(), account);
         let work = async move { sent.await.map_err(|why| words::not_let_in(&who, &why)) };
-        self.act(name, work, |_, _| {}, cx);
+        self.act(
+            name,
+            work,
+            move |view, (), cx| {
+                open.update(cx, |open, cx| open.asks_to_let_in(None, cx));
+                if !view.is_open(&open) {
+                    view.keys.end();
+                }
+            },
+            cx,
+        );
     }
 
     fn take_off(
         &mut self,
         open: Entity<OpenSecret>,
-        reader: Opener,
+        account: u64,
         by_keys: bool,
         cx: &mut Context<Self>,
     ) {
         if by_keys & self.out.is_none() {
             self.keys.owe(LET_IN);
         }
-        let name = open.get().name.clone();
-        let who = self.reader_named(&open.get(), reader);
-        let sent = act::take_off(cx.host(), name.clone(), reader);
+        let (name, who) = (open.get().name.clone(), self.named(account));
+        let sent = act::take_off(cx.host(), name.clone(), account);
         let work = async move { sent.await.map_err(|why| words::not_taken_off(&who, &why)) };
         self.act(
             name,
             work,
-            move |view, cx| {
+            move |view, (), cx| {
                 open.update(cx, |open, cx| open.asks_to_take_off(None, cx));
                 if !view.is_open(&open) {
                     view.keys.end();
@@ -468,40 +591,24 @@ impl Secrets {
         );
     }
 
-    fn ask_here(&mut self, owner: u64, name: String, cx: &mut Context<Self>) {
-        let work = act::ask_here(cx.host(), owner, name.clone());
-        self.act(name, work, |_, _| {}, cx);
-    }
-
-    fn done(&mut self, id: u64, open: Entity<OpenSecret>, cx: &mut Context<Self>) {
-        let name = open.get().name.clone();
-        let work = act::close(cx.host(), id);
-        self.act(
-            name,
-            work,
-            move |_, cx| open.update(cx, OpenSecret::hide),
-            cx,
-        );
+    /// Opens the value on this device, to show it or to copy it.
+    fn show(&mut self, open: &Entity<OpenSecret>, copy: bool, cx: &mut Context<Self>) {
+        let Some(device) = self.device(cx.host()) else {
+            return;
+        };
+        let from = self.owner_named(&open.get());
+        let opening = act::open(device, open.get().of());
+        open.update(cx, |_, cx| {
+            cx.hear(opening, move |open, opened, cx| {
+                open.opened(opened, copy, from.as_deref(), cx);
+            })
+            .detach();
+        });
     }
 
     fn named(&self, account: u64) -> String {
         let names = self.accounts.names();
         words::account(account, names.name(&Principal::Account(account)))
-    }
-
-    fn reader_named(&self, open: &OpenSecret, reader: Opener) -> String {
-        match reader {
-            Opener::Account(account) => self.named(account),
-            Opener::Policy(id) => {
-                let name = open.policy.ready().and_then(Option::as_deref);
-                words::policy(id, name)
-            }
-        }
-    }
-
-    fn policy_named(&self, open: &OpenSecret) -> Option<String> {
-        let id = open.read_policy_named()?;
-        Some(self.reader_named(open, Opener::Policy(id)))
     }
 
     /// Whom the open secret is from, null of one's own.

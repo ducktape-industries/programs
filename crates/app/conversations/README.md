@@ -903,8 +903,8 @@ ciphertext on chain and in every block: its posts are MLS (RFC 9420) application
 This is all a client needs to read and write a sealed room, whoever wrote it: every step is a frame or
 a query of a program, and what stays on the device is the keys. The app's views and the command
 `ducktape-sealed` (`crates/sdk/ducktape-sealed`) are such clients, over the same libraries
-(`crates/lib/mls-member`, `crates/sdk/mls-view`, `crates/sdk/conversations-sealed`,
-`crates/sdk/chat-sealed`, and `crates/sdk/email-sealed` for a mailbox's), and neither has a way in that
+(`crates/lib/mls-member`, `crates/sdk/mls-view`, `crates/sdk/devices-sealed`,
+`crates/sdk/conversations-sealed`, `crates/sdk/chat-sealed`, and `crates/sdk/email-sealed` for a mailbox's), and neither has a way in that
 another lacks.
 
 conversations is the Delivery Service: it keeps the group's commits, Welcomes, KeyPackages and posts,

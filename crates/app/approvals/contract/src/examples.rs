@@ -5,12 +5,12 @@ use crate::{Called, Op, PageRequest, Query, Target};
 pub(crate) fn ask() -> Op {
     Op::Ask {
         target: Target::Choice {
-            program: "ducktape-industries/secrets".into(),
+            program: "ducktape-industries/connect".into(),
             key: "7".into(),
             approve: vec![0],
             decline: vec![1],
         },
-        why: "tech asks for openai on a device".into(),
+        why: "Claude at claude.ai asks to act on this network as an agent account of yours".into(),
         signers: vec![15],
     }
 }
@@ -211,7 +211,7 @@ pub(crate) fn link_ends() -> Query {
 
 pub(crate) fn choice() -> Query {
     Query::Choice {
-        program: "ducktape-industries/secrets".into(),
+        program: "ducktape-industries/connect".into(),
         key: "7".into(),
     }
 }

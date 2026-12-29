@@ -145,7 +145,8 @@ pub enum Op {
     Register { owner: AccountNumber } = 3,
     /// Unlists the signing key with its slots, a page at a time; then the key's account stops acting.
     Leave = 4,
-    /// Removes a slot: the node's owner, the node itself, or on a chain-placed node its placers or the vote.
+    /// Removes a slot: the node's owner, the node itself, the slot's own program, or on a chain-placed
+    /// node its placers or the vote.
     Unplace { id: PlacementId } = 6,
     /// The account a node's Register asks binds itself as owner; it or the owner gives the key its account.
     /// Where another account owned it, what ran there ends: the new owner said yes to none of it.

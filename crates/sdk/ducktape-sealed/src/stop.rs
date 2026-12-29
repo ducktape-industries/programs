@@ -6,6 +6,8 @@ use email_contract::{MailId, ThreadId};
 use email_sealed::{Unread, Unsealed};
 use error::Error;
 use files_sealed::Stands;
+use secrets_contract::SecretRef;
+use secrets_sealed::Shut;
 
 #[derive(Debug)]
 pub enum Stop {
@@ -77,6 +79,30 @@ pub enum Stop {
     Unsealed(Unsealed),
     /// The letter went out from this address, and no answer says whether it is there.
     LetterMayHaveGone(String),
+    /// The network runs no Secrets.
+    NoSecrets,
+    /// Its Secrets keeps values on a computer, as it did before it sealed them.
+    OlderSecrets,
+    NoSuchSecret(String),
+    NotYourSecret(String),
+    SecretShut {
+        named: String,
+        why: Shut,
+    },
+    /// The account whose secret it is could keep a key in Secrets and has none.
+    MakerHasNoKey(SecretRef),
+    /// Nobody who may read this secret keeps a key.
+    NobodyToSealTo(String),
+    /// This account has no key that anything could be sealed to.
+    NothingToSealTo(u64),
+    /// Who could open what an agent is let read, and nobody agreed to it.
+    AgentNotLetIn(String),
+    /// An agent would print this secret, and everyone reads what an agent's command prints.
+    ReadByEveryone(String),
+    NotForAVariable(String),
+    /// An agent with no key of its own asked for more than to put a value.
+    OnlyPuts,
+    SaysNotWhose(String),
 }
 
 impl From<Error> for Stop {
@@ -239,6 +265,65 @@ impl fmt::Display for Stop {
                  `ducktape-sealed mail list {}` before you send it again",
                 typed(address)
             ),
+            Stop::NoSecrets => f.write_str(
+                "this network does not run Secrets, so it keeps none; whoever looks after the \
+                 network adds it on the Software page of the app",
+            ),
+            Stop::OlderSecrets => f.write_str(
+                "this network's Secrets is an older one, which keeps values on a computer of the \
+                 network and not sealed to the people who read them. This command works once the \
+                 network runs the new one, which the Software page of the app brings",
+            ),
+            Stop::NoSuchSecret(named) => write!(f, "there is no secret {named}"),
+            Stop::NotYourSecret(named) => {
+                write!(
+                    f,
+                    "{named} is somebody else's, and only its maker changes it"
+                )
+            }
+            Stop::SecretShut { named, why } => secret_shut(named, why, f),
+            Stop::MakerHasNoKey(SecretRef { owner, name }) => write!(
+                f,
+                "{name} was not put: account {owner}, whose secret it is, keeps no key in Secrets \
+                 now, and every later copy is sealed from its own. Open Secrets in the app on a \
+                 device of that account, or run `ducktape-sealed secret start-again` on a computer \
+                 that signs as it, and put it again"
+            ),
+            Stop::NobodyToSealTo(named) => write!(
+                f,
+                "{named} was not put: nobody who may read it has opened Secrets yet, so there is no \
+                 one to seal it to. Have them open Secrets in the app once, or run \
+                 `ducktape-sealed secret list`, and put it again"
+            ),
+            Stop::NothingToSealTo(account) => write!(
+                f,
+                "nothing was changed: account {account} signs with no key of its own, so nothing can \
+                 be sealed to it"
+            ),
+            Stop::AgentNotLetIn(warning) => write!(
+                f,
+                "nothing was changed: {warning}. Say --to-agents where that is what you want"
+            ),
+            Stop::ReadByEveryone(named) => write!(
+                f,
+                "nothing was printed: everyone on the network reads what an agent's command prints. \
+                 Hand it to the command that needs it, with `ducktape-sealed secret run --env \
+                 VARIABLE={named} -- COMMAND`, or name a file here for it to be written to",
+            ),
+            Stop::NotForAVariable(named) => write!(
+                f,
+                "{named} is no text, so no environment variable holds it; hand it over with --stdin"
+            ),
+            Stop::OnlyPuts => f.write_str(
+                "this agent has no key of its own, so it opens no secret here. It can put one it \
+                 made, with `ducktape-sealed secret put`, and lets somebody read it with --for; to \
+                 share, unshare and remove one it sends the ops of ducktape-industries/secrets",
+            ),
+            Stop::SaysNotWhose(named) => write!(
+                f,
+                "say whose {named} is, with this agent's own account number before it, like \
+                 35/{named}"
+            ),
         }
     }
 }
@@ -343,5 +428,27 @@ fn unsealed(unsealed: &Unsealed, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         ),
         Unsealed::NotSealed => f.write_str("it could not be sealed"),
         Unsealed::Failed(error) => f.write_str(&error.message),
+    }
+}
+
+fn secret_shut(named: &str, why: &Shut, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match why {
+        Shut::NoSuchSecret => write!(f, "there is no secret {named}"),
+        Shut::NotOffered => write!(
+            f,
+            "you may not read {named}; its maker lets accounts read it"
+        ),
+        Shut::NoValue => write!(f, "{named} has no value yet"),
+        Shut::NoCopy => write!(
+            f,
+            "you have no copy of {named} yet: a device of its maker's seals you one as it opens \
+             Secrets in the app, or runs `ducktape-sealed secret list`"
+        ),
+        Shut::OnAnotherDevice => write!(
+            f,
+            "{named} does not open on this computer yet: open Secrets in the app on another device \
+             of yours, or run `ducktape-sealed secret list` there, and then try again"
+        ),
+        Shut::Failed(error) => f.write_str(&error.message),
     }
 }

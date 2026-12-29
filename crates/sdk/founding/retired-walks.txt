@@ -24,5 +24,7 @@ pages: order by place let go: it cleared tree/, which the walk "pages in the wor
 pages: parents let go: the walk "pages in the workspace" lets each page's parent go as it files the page under it
 pages: spots let go: it cleared spot/, which the walk "pages in the workspace" lets go with tree/
 scheduler: entries by program named: it filled named/, which nobody asks since a rename moves no row: the walk "index of programs named let go" clears named/, however far it was filled
+secrets: asks as choices: it asked each waiting ask as a choice and listed it in c/: the walk "asks taken away" takes every ask away, with its choice or its notice, however far this one came
+secrets: open asks apart: it listed the open asks in open/, which the walk "what asks were kept by let go" clears, however far it was filled
 task: messages linked: the walk "messages linked under names task keeps" begins from the start, runs the same page and takes out the row a link was kept at before
 task: open tasks reported: the walk "open tasks reported, newest first" begins from the start and reports every open task not reported yet

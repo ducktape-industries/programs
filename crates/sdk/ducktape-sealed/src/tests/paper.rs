@@ -1,7 +1,7 @@
 //! An account's recovery words, made and typed at computers with no app.
 use std::io::{self, ErrorKind};
 
-use identity::{Admission, CONSENT_NAMESPACE, Consent, PageRequest, ask};
+use identity::{Admission, PageRequest, ask};
 use mls_view::recovery::LABEL_ON_THE_ACCOUNT;
 use sha2::{Digest as _, Sha256};
 
@@ -82,8 +82,8 @@ fn words_open_everything_where_chat_ran_under_another_name_before() {
 }
 
 #[test]
-fn words_open_everything_on_a_network_that_runs_no_email() {
-    comes_back_on(network_founded(Founded::WithoutEmail));
+fn words_open_everything_on_a_network_that_runs_neither_email_nor_secrets() {
+    comes_back_on(network_founded(Founded::WithoutEmailAndSecrets));
 }
 
 fn comes_back_on(chain: Rc<MockChain>) {
@@ -207,33 +207,7 @@ fn words_an_older_app_made_bring_their_person_back_by_their_ed25519_key() {
 #[test]
 fn an_agent_makes_no_words() {
     let chain = network();
-    let create = identity::Op::CreateAgent {
-        name: "Helper".into(),
-    };
-    let created = chain.submit(signed(LAPTOP), identity::PROGRAM, &create);
-    let helper: u64 = abi::decode(&created.unwrap()).unwrap();
-    let its_key = wallet(TABLET);
-    let admission = Admission {
-        network: NETWORK.into(),
-        scheme: Scheme::Ed25519,
-        key: its_key.public_key(),
-        generation: 0,
-        account: helper,
-        expires_at: u64::MAX,
-    };
-    let consent = Consent {
-        key: its_key.public_key(),
-        account: helper,
-        expires_at: u64::MAX,
-        proof: its_key.sign(CONSENT_NAMESPACE, &admission.preimage()),
-    };
-    let add = identity::Op::AddKey {
-        scheme: Scheme::Ed25519,
-        label: None,
-        consent,
-    };
-    (chain.submit(signed(LAPTOP), identity::PROGRAM, &add)).unwrap();
-
+    let helper = agent(&chain, Some(TABLET));
     let made = makes_words(&Computer::new(&chain, TABLET));
     assert!(matches!(made, Err(Stop::NotAPerson(account)) if account == helper));
 }

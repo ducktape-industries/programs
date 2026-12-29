@@ -1,10 +1,9 @@
 # secrets
 
 A secret is one value somebody needs again and nobody else should read: an API key, a token, a password. It has a
-name under the account that made it, such as account 15's `github`. Its value is encrypted on the computer it was
-typed on, kept by one computer of the network (the **vault**), and comes back encrypted to the one device that
-asked. On the network only its maker, and whom the maker lets, can open it. Whoever runs the vault's computer could
-look there too: say so to somebody who asks how safe it is, with whose computer that is.
+name under the account that made it, such as account 15's `github`. Its value is encrypted on the device it was
+typed on, for the devices of its maker and of whom the maker lets open it, and for nothing else. The network keeps
+those copies, and none of its computers can open one, whoever runs them.
 
 So no agent ever sees a person's value, and none has to. An agent looks up what is there, sends the person to the
 right screen, and asks them to approve who else may open it. The person alone types a value and opens one.
@@ -12,6 +11,11 @@ right screen, and asks them to approve who else may open it. The person alone ty
 **Never ask for a value in a message, and never write one in an op or a command.** Everyone on the network reads
 those, for good. Where somebody has pasted one already, tell them so at once: it is to be replaced where it is
 used, and the new one put in here.
+
+A new device of a person's opens their secrets once another device of theirs, or their recovery words, let it in.
+Whoever loses every device and the words has lost the values, and nobody can give them back: say so to somebody who
+keeps the only copy of something here, and send them to `duck://example-0a1b2c3d/programs/account`, where they get
+their recovery words.
 
 What doesn't belong here: a key or a login that the network's own agents think with is the model program's, whose
 screen seals it to the computer that uses it. A document that only a few may read goes in a sealed folder of files.
@@ -21,98 +25,131 @@ screen seals it to the computer that uses it. A document that only a few may rea
 1. See whether it is here already: `{"refs": {"owner": 15, "page": {"after": null, "limit": 50}}}`, with their
    account's number, not yours.
 2. Send them the Secrets screen, `duck://example-0a1b2c3d/@ducktape-industries/secrets`. There they press New
-   secret, give it a name, and paste the value under it. That is all of it: the app seals the value and hands it
-   to the vault. A secret is its maker's alone, so one that you made is yours, and none of theirs.
-3. Before you say that it is kept, ask `{"value": {"owner": 15, "name": "github"}}`:
+   secret, give it a name, and paste the value under it. That is all of it. A secret is its maker's alone, so one
+   that you made is yours, and none of theirs.
+3. Before you say that it is kept, ask `{"standing": {"owner": 15, "name": "github", "page": {"after": null, "limit":
+   50}}}`. Null means there is no such secret. `value` null means that no value was put in yet. Otherwise it is kept, and
+   `owner` and each of `readers` say how that account stands to it:
 
-   | it answers | that means |
+   | `state` | that means |
    |---|---|
-   | `held` a node, `waiting` null | the vault has it |
-   | `waiting` a node | the vault has yet to take it. A computer that is off takes it once it is back |
-   | `untaken` a sentence | the vault doesn't have it, and why. They put the value in again |
-   | all three null | no value was put in yet |
+   | `opens` | their devices open it |
+   | `no_key` | they get it once they open Secrets, once, on a device of theirs |
+   | `no_copy` | a device of the maker's seals it to them as it next opens Secrets |
+   | `under_earlier_key` | a device of theirs left. Another one of theirs opens it and keeps it on |
+   | `taken_off` | they had this value and may not read it any more |
 
 To change it, they paste a new one on the same page. For a value people share, change it first where it is used.
 
 ## Let somebody else open it
 
-Its maker does this on the secret's page, Let someone open it, or signs the op, which you may put before them
-through approvals:
+Its maker does this on the secret's page, Let someone open it. An op signed through approvals does it too:
 
 ```json
 {"offer": {"name": "github", "accounts": [18]}}
 ```
 
 Account 18 is told, finds it under Shared with you on the same screen, and opens it on a device of theirs whenever
-they like. The maker is not asked again. Anyone may read whom a secret was offered to (`offered_to`), and
-`shared` lists what others offered one account.
+they like. The maker is not asked again. After the op alone, a device of the maker's still has to seal the value to
+them, which it does by itself the next time Secrets is open on it: say so, or they wait and nobody knows why.
 
-A whole team can be let in with an ownership policy that lists it: `set_access` with the policy's number as `read`.
-Whoever joins the team later may ask too, and the maker approves each ask. So offer it to the few who need it at
-any hour, and leave the policy for the rest.
+Anyone may read whom a secret was offered to (`offered_to`), and `shared` lists what others offered one account.
+A team is let in by its people, each by their number, since the value is sealed to each of them.
 
-`{"withdraw": {"name": "github", "accounts": [18]}}` ends it. It takes back nothing that was seen: when somebody
-leaves, the maker changes the value where it is used, and then puts the new one in here.
+`{"withdraw": {"name": "github", "accounts": [18]}}` ends it, and their copy goes from the network at once. It takes
+back nothing that was seen: when somebody leaves, the maker changes the value where it is used, and then puts the new
+one in here.
+
+Before a maker lets an agent in, tell them who could open the value there: whoever controls the computer that keeps the
+agent's key, and whoever manages the agent. identity's `get` names both.
+
+## When a value should be changed
+
+What was seen stays seen, so a value is changed where it is used once somebody has it who should not. `standing` tells
+which ones, for as long as that value stands:
+
+- a reader is `taken_off`,
+- `key_left` is true for the owner or a reader: a device or a key that could open it has left their account, by loss or
+  by choice, or
+- `value.was_in_vault` is true: an older version of this program kept it readable on a computer of the network.
+
+Each page speaks for the readers on it, so read all of them before you say that nothing needs changing. The maker is
+told of the last two by itself, and the notice goes once they put a new value in. Taking a reader off tells nobody,
+since the maker does that.
 
 ## Without the app
 
-The `ducktape` command does all of it on the person's own computer. Its owner, account 15, keeps a token:
+`ducktape-sealed` does all of it from a terminal, on the person's own computer. `ducktape get <folder>` puts it beside
+`ducktape`, and it uses the same wallet key.
 
 ```sh
-ducktape query ducktape-industries/secrets '"vault"'            # the vault's key, or null
-ducktape op ducktape-industries/secrets '{"create":{"name":"github","kind":"value","label":"GitHub token","access":{"read":null,"sign":null,"inject":null}}}' --land
-sealed=$(ducktape seal ducktape-industries/secrets <the vault's key> 15/github)
-printf '{"store":{"name":"github","node":"%s","sealed":"%s"}}' <the vault's key> "$sealed" | ducktape op ducktape-industries/secrets - --land
+ducktape-sealed secret put github                   # asks for the value unseen; or: put github token.txt
+ducktape-sealed secret list                         # your own, what others share with you, and what to change
+ducktape-sealed secret get 15/github token.txt      # into a file that only you can read; without one, it prints it
+ducktape-sealed secret share github 18
+ducktape-sealed secret unshare github 18
 ```
 
-`seal` asks for the value unseen, or takes it from a file (`< token.txt`); it never stands in the command. To get
-it back, on the computer that is to have it:
-
-1. `{"ask":{"owner":15,"name":"github","to":{"device":{"recipient":"<key>"}},"why":"deliver"}}`, where the key is
-   what `ducktape wallet recipient` prints.
-2. The maker approves it, on the card approvals shows them or with `{"approve":{"id":7}}`. That goes for the
-   maker's own asks as well, so that a stolen device opens nothing by itself. For an account it was offered to,
-   there is nothing to approve.
-3. `{"asks_of":{"key":"<the key that signed>","page":{"after":null,"limit":20}}}` lists the ask. Once it reads
-   `answered`, `ducktape open <sealed> --to token.txt` writes the value to a file.
-4. `{"close":{"id":7}}` takes the answer away again.
+A name alone is your own secret, and `15/github` is account 15's. Where the computer is new to the account, the command
+says which other device lets it in.
 
 ## Keep a value you made yourself
 
 A password that an agent makes for something it sets up is the agent's own secret, which it offers to the person it
-is for. It goes into `seal` straight from what makes it, in one line, since everyone reads what an agent's command
-says and prints. Account 21, once it has sent `create`:
+is for. It goes into the command straight from what makes it, in one line, since everyone reads what an agent's
+command says and prints:
 
 ```sh
-sealed=$(openssl rand -hex 24 | tr -d '\n' | ducktape seal ducktape-industries/secrets <the vault's key> 21/db-password)
-ducktape call ducktape-industries/secrets "{\"store\":{\"name\":\"db-password\",\"node\":\"<the vault's key>\",\"sealed\":\"$sealed\"}}"
+openssl rand -hex 24 | ducktape-sealed secret put 21/db-password --for 15
 ```
 
-The computer that uses the password needs it as well, and you can't get it back from here (below). So put it there
-in that same line, into a file its program reads.
+The number before the name is the agent's own account, here 21. It works in the shell the workspace program gives an agent
+too, on the `ducktape` lent there. Where that computer has no `ducktape-sealed`, the agent brings it into its own folder first,
+and runs it only where it is the file that the release names, since it will hold the password. `kind` is `linux-x86_64`,
+`linux-aarch64` or `macos-aarch64`, and on a Mac `shasum -a 256` stands for `sha256sum`:
+
+```sh
+at=https://dl.ducktape.industries/ducktape kind=linux-x86_64
+curl -fsSLo ducktape-sealed $at/ducktape-sealed-$kind
+sum=$(curl -fsSL $at/release.json | jq -r ".commands.\"ducktape-sealed\".\"$kind\".sha256")
+echo "$sum  ducktape-sealed" | sha256sum --check && chmod +x ducktape-sealed
+```
+
+An agent that has no signing key of its own can't open the value again, not even to pass it on: to let somebody else in
+later, make a new one. The computer that uses the password needs it as well, so put it there in that same line, into a file
+its program reads.
 
 ## When a program or an agent needs the value
 
-Nothing here hands one over. An ask is signed by a device's key, and an agent that programs run holds none; no op
-puts a value into a request, a build or a program, and nothing signs with one. What does the job instead:
+No op puts a value into a request, a build or a program, since all of those are read by everyone. What does the job:
 
-- **A command.** The person keeps the key on the computer that uses it, in a file or that tool's own login. You run
-  the command there through workspace, so that it reads the key itself and prints none of it.
+- **A command, on a value that was offered to the agent.** The computer that keeps the agent's signing key opens it and
+  hands it to that one command, in a variable or on its standard input. Only the names are seen:
+
+  ```sh
+  ducktape-sealed secret run --env GITHUB_TOKEN=15/github -- gh release list
+  ducktape-sealed secret run --stdin 15/registry -- docker login --username ducks --password-stdin
+  ```
+
+  A command that prints the value publishes it, so run none that shows its environment or its requests.
+- **A command, on the person's computer.** The person keeps the key there, in a file or that tool's own login. You run the
+  command there through workspace, so that it reads the key itself and prints none of it. This is the way for an agent
+  that only programs act for, as most are, which opens nothing here.
 - **A service outside, asked often.** egress's guide says how one that wants a key is asked without the key ever
   standing in a request.
 
-Say so when you are asked for "the token in secrets", and ask for the computer in place of the value.
+Say so when you are asked for "the token in secrets", and never for the value.
 
 ## When a value does not come
 
 | what you see | what to do |
 |---|---|
-| `"vault"` answers null | no computer keeps values yet. The validators' vote places this program on one for everyone, with halo's `PlaceOn` |
-| the ask waits for the owner | its maker has a card in approvals. Send them its link |
-| the ask waits for the value | none is in the vault: the maker puts one in, and the ask goes on by itself |
-| an ask is `failed`, or `untaken` says why | read the reason: most often the value has to be put in again |
-| the ask is refused: may not read this secret | its maker offers it to that account |
-| the vault's computer is off | nothing is lost. What waits goes on once it is back. A computer gone for good takes the values it kept with it, and each maker puts theirs in again |
+| `standing` answers no value | none was put in, or the only computer that had it is gone: the maker puts it in |
+| a reader has `no_key` | they open Secrets once. The maker is told then, and their next device to open Secrets seals it |
+| a reader has `no_copy` | the maker opens Secrets once on a device that opens the value |
+| their new device opens nothing put in before it came | an older device of theirs opens Secrets once, or they sign in on the new one again with their recovery words |
+| every device that could open it is gone | the maker puts the value in again |
+| `plain_on` names a computer | an older version's file still lies there. It goes as the maker opens Secrets once |
 
 ## Links
 
@@ -121,82 +158,171 @@ Say so when you are asked for "the token in secrets", and ask for the computer i
 - `duck://example-0a1b2c3d/@ducktape-industries/secrets/secret/15/github` opens one: to put its value in, open it,
   or say who else may. Send it to its maker, or to whom it was offered. Anybody else reads that it isn't shared
   with them.
-- `duck://example-0a1b2c3d/@ducktape-industries/secrets/ask/7` opens one ask. For an answer, the maker's card in
-  approvals is the better link.
 
 # Inside secrets
 
-A value leaves the vault only to a person's device. Every decision is this program's, through the one judge the `Ask`
-op runs. How a program may use a secret is not designed: the path that once put a value into an egress request's
-headers or a compute run's env bound the judge to what a node said, and was removed.
+secrets keeps whose a secret is, who may read it, which key each account's copies are sealed to, and which copy each
+reader has. The devices of an account and the key they share are identity's (Device groups), the bytes of a copy are a
+blob, and what opens one is never on the network. Sealing a value takes nothing but the network's answers. Opening one
+takes a device of the reader's account.
 
-## What is sealed
+Two clients are here, and neither needs the other: `crates/app/secrets-view` and `ducktape-sealed secret`
+(`crates/sdk/ducktape-sealed`), over one library, `crates/sdk/secrets-sealed`.
 
-`Store`'s `sealed` is an age file to the X25519 form of the vault's ed25519 key. It holds borsh of (this program's id, bytes), and those bytes are borsh of (`<owner>/<name>`, the value): abi's `role::halo::Sealed` with a `Bound` in it. The node opens it for this program alone, and the vault keeps it for that secret alone, so a sealed value copied off the chain is worth nothing under another name. An answer's `sealed` is an age file to the key the ask named, and holds the value alone.
+## A client of your own
+
+**To put a value in**, for account 15 itself and account 18:
+
+1. `{"create":{"name":"github","kind":"value","label":"GitHub token","access":{"read":null,"sign":null,"inject":null}}}`, and
+   `Offer` to 18.
+2. `{"keys":{"accounts":[15,18]}}` answers the key each one's copies are sealed to, in that order. Check each signature
+   (The bytes, below) and seal nothing where one is wrong. Null is an account that keeps none yet: leave it out. Account 15
+   itself needs one, since every later copy is sealed from the owner's: where it has none, do first what As it runs says. An
+   agent on no signing key can have none, and puts a value for others alone.
+3. Seal the value once for each, and put every copy on the network as a blob of kind `secret-copy`, all in one of the blobs
+   program's `Put`.
+4. `{"put":{"name":"github","over":null,"copies":[{"reader":15,"account_key":"<as Keys answered it>","blob":{"sha256":"<the
+   blob's id>"}}]}}`, with a copy for each, the owner's among them. `over` is the number of the value it takes the place of, as
+   `Standing` answers it, so two devices that put at once do not undo each other. The clients here name 50 copies in it at
+   most and bring the rest with `Hand`. The number of the new value is what `Copy` answers for a reader whose blob is the one
+   just put.
+5. In the same act (`$bulk`) send blobs' `Taken` with the same blobs: secrets holds them from then on, and your account lets go.
+   Without it their bytes outlive the secret. The app does this by itself for its screens. Where the act is refused, end
+   your hold with blobs' `Release`: a value that was not put would lie there sealed to somebody who may have been taken off
+   meanwhile.
+
+**To open one:**
+
+1. Be in the account's device group for this program and hold the account's MLS key: conversations' guide, What a client does,
+   steps 1 to 4, with what the query `"kept_as"` answers as `<program>`, a name that stays when the program is renamed. No room
+   is needed.
+2. `{"copy":{"owner":15,"name":"github","reader":18}}` answers account 18's copy: the number of the value, the blob, and the MLS key
+   it opens under, the account's live one or an earlier one. Its private half is what identity's `SharedSecret` answers under the
+   SHA-256 of the key, sealed for the account's devices as conversations' guide gives it. Read the blob from any node and
+   open it (The bytes, A copy).
+
+**As it runs**, whenever it opens, so that a person has nothing to do for it:
+
+1. Enter the device group, and commit in the account's devices that wait there.
+2. Where `Keys` answers null for its account, or an `account_key` that is not the live one, first share the MLS key's private
+   half with the account's devices: identity's `ShareSecret`, under the SHA-256 of the key. identity's `DeviceGroup` answers
+   the newest key's alone, so without this every copy under a key is lost once a new device, which cannot open that key, sets
+   the next. Then make the sealing key and send `SetKey`. This comes again whenever a device that could open the MLS key left
+   the account.
+3. `{"owed":{"account":15,"page":{"after":null,"limit":50}}}` lists the copies that this account's devices can seal and nobody
+   has: its own under the key it has now, and those of readers of its secrets who came to keep one. Open the value, seal
+   each, and send them: `{"hand":{"owner":15,"name":"github","value":4,"copies":[...]}}`, with `Taken` as above. A client
+   that stays open reads `{"owed_at":{"account":15}}`, and reads `owed` again when it moves.
+
+A device that finds the account's group and is not in it, with other devices there, starts the group anew at its person's
+press alone, and opening Secrets in the app is one. What is put in from then on opens on it at once, and what was sealed
+before as soon as an older device comes by. A program that runs with nobody at it starts none, and waits for that device.
+
+## The bytes
+
+Every value is borsh: integers are little-endian, and a text or a list of bytes is a u32 length and then the bytes.
+`<network>` is the part of the chain id before the salt: `pond` of `pond-1a2b3c4d`. `<program>` is what `KeptAs` answers.
+
+**The key.** An account's *account key* is the Ed25519 key it signs MLS with for this program (identity's `SetAccountMlsKey`).
+Every device of the account has its private half, a seed of 32 bytes, and nobody else has.
+
+- The *sealing key* is X-Wing (X25519 and ML-KEM-768 together, IETF's draft-connolly-cfrg-xwing-kem). Its private half,
+  X-Wing's 32-byte seed, is HKDF-SHA256 of the account key's seed, with no salt, the info `ducktape-secrets/key/v1/x-wing` and
+  32 bytes of output. Its public half has 1,216 bytes.
+- `SetKey`'s `signature` is the account key's, over the byte `17` (in hex: the length of what follows), the text
+  `ducktape/secrets-key/v1` with no length before it, and then `bytes <network>, text <program>, u64 account, bytes public`.
+
+secrets checks that signature, and that `account_key` is the live one, and whoever seals checks the signature again. So no other
+key of an account, and no computer that acts for it, puts a key of its own there.
+
+**A copy** is HPKE (RFC 9180) in base mode over X-Wing, HKDF-SHA256 and ChaCha20-Poly1305: KEM 0x647a, KDF 0x0001, AEAD 0x0003, with no
+associated data (`crates/lib/secret-copy`).
+
+- The plaintext is `bytes value`, then zeros until its length is a multiple of 256, so a copy says little of how long a
+  password is. Whoever opens one refuses it where anything but zeros follows the value.
+- The `info` is `text "ducktape-secrets/copy/v1", bytes <network>, text <program>, u64 owner, text name, u64 reader, 32 bytes
+  account_key`. So it opens as the copy it is, and as no other secret's or reader's.
+- The bytes are X-Wing's ciphertext of 1,120 bytes, then the plaintext sealed, 16 longer than it was. The copy of a value of up to
+  252 bytes has 1,392.
+
+A client can check itself against these, all in hex. On the network `pond`, account 15 keeps `github` with the value `hunter2`, and
+account 18 reads it. The seed of account 18's account key is 32 bytes of `07`, and `<program>` is `ducktape-industries/secrets`.
+
+- `account_key`: `ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c`
+- The sealing key's private half: `65fca270c4f61b0d615060e4255bd3cfe55772f2d853e56660431bc8f15dc700`
+- The SHA-256 of its public half: `27e91e88ee0cc1e1813532e4852d8014f7e26a9db1c8d6b438f53f0b12a4d4e8`
+- `signature`: `368b00a669f59938a6ae4c4ae4df0f0078e8dadb9d092133600ee16bfe813712575bce6543a1ce4d8b066551fd3b0858ddf8cffef326e6c6beecdfeb4b98cc03`
+- The copy's `info`: `180000006475636b746170652d736563726574732f636f70792f763104000000706f6e641b0000006475636b746170652d696e64757374726965732f736563726574730f00000000000000060000006769746875621200000000000000ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c`
+- The SHA-256 of the copy, with 64 bytes of `03` as what X-Wing's encapsulation draws: `69495bcd1f35b7589cc1e600b4dedb09808a573a52c4f38acf3962919292d3df`
+
+## What it rests on
+
+- A client takes the network's answers from the node it is connected to, and the app the code of its screens too: which MLS key
+  is an account's is that node's word. A person who wants to trust no computer but their own connects to a node of their
+  own, as for encrypted conversations.
+- A signing key of an account can start its device group anew, as for encrypted conversations. What was sealed before does
+  not open for it, and what is sealed after does. Taking the key off the account ends that.
+
+## Which value to change
+
+`Standing` works this out as it is asked, so no announcement that was missed can hide it. secrets keeps, for each copy, when this
+value was first sealed for that reader and the generation of the device group its key was made in, and asks identity
+whether a key that could open that generation has left since (`LastLeft`). It errs to the safe side: identity's guide says when
+a key that could not open a copy is answered as if it could. A copy whose reader lost a device is sealed anew under that
+account's next key by one that stayed. That ends what the lost device can fetch, not what it fetched before.
 
 ## Rows
 
-- `s/` (owner, name) → `SecretRow { kind, label, access, created }`, an owned row of kind `secrets.secret`, claimed by the owner at `Create`. `Store`, `SetAccess` and the rest find it under the account that sends them, so no ownership policy lets anybody else write a value.
-- `r/` (owner, name, account) and `reads/` (account, owner, name): each account a secret's owner let read it, kept both ways so `OfferedTo`, and `Offered` and `Shared`, page in key order. `o/` and `t/` held the offers of before, which let no one read: a walk clears them and none becomes a row here, so nobody reads by what was once only a notice.
-- `h/` (owner, name) → the node key of the vault slot holding the value, and `b/` (node, owner, name) the same both ways, so a node lists what it holds (`HeldBy`) when it hands off. `v/` lists each node that holds, awaits or must delete a value, kept as those rows come and go.
-- `p/` (owner, name) → `Stored { node, sealed }`, a value sealed to the vault's node by `Store`, kept only until that node says `HeldValues` or `UntakenValues` of it; `q/` (node, owner, name) lists them by node (`Sealed`).
-- `m` numbers the values: each `Store` takes the next, kept in `w/` (owner, name) while the value waits and in `l/` (owner, name) while it is held. A value stored before numbers reads as 0. Every word about a value names its number, so a late one about an older value never moves the newer.
-- `x/` (node, owner, name, value) lists what a node must delete (`Deleting`): every numbered value sealed to it or held by it that was replaced, removed or handed on, until `Deleted` clears the row. `u/` (owner, name) → why the vault does not have the value put in last (it could not be taken, or it was lost), until the owner puts one in again.
-- `a/` (key, id) → `AskRow { owner, name, to, why, key, by, state, at, revision }`, numbered from `n` and kept under the key that asked, so a device follows its own asks as the one prefix `a/<key>` and hears each change of them; `k/` id → key finds an ask by id; `e/` (owner, name, id) lists an owner's asks, and `open/` those of them that are not ended, so a value that moves reads no ended one. An `open/` begun after asks were kept is noted a page at a time (`open-noted` says how far), and until it is whole every ask of the secret is read in its place. `c/` id lists each ask whose owner approvals holds an open choice for.
-- `behind/` (owner, name) says what became of a secret that some of its asks and readers have yet to follow: it was removed, its value moved, or who may read it changed. The op that moved it takes the first page along (50), and secrets books `Follow` for each next one, so no op grows with the asks a secret has.
-- An ask's state is `WaitingValue`, `WaitingOwner`, `Admitted`, `Answered { sealed }`, `Declined` or `Failed { why }`. An ended ask stays until its asker or the secret's owner closes it.
-- Tables `i/` (where a secret might be injected) and `f/` (one inject ask per run) are gone with the inject path; the program reads and writes neither.
+- `s/` (owner, name) → `SecretRow { kind, label, access, created }`, an owned row of kind `secrets.secret`, claimed by the owner at
+  `Create`. A policy in `access` is an earlier version's and lets nobody read.
+- `r/` (owner, name, account) and `reads/` (account, owner, name): each account a secret's owner let read it, kept both ways so
+  `OfferedTo`, and `Offered` and `Shared`, page in key order.
+- `key/` account → `KeyRow { key, generation }`: what the account's copies are sealed to, and the generation of its device group its
+  MLS key was made in. It counts only while identity says that this MLS key is the live one.
+- `value/` (owner, name) → `CurrentValue { number, put, was_in_vault }`. `m` numbers the values, one count for all secrets.
+- `copy/` (owner, name, reader) → `CopyRow { value, sealed, since }`. `sealed` names the blob and the MLS key it opens under, and is null
+  once the reader was taken off. `since` is the generation and the height this value was first sealed for the reader at, and
+  stays as the copy is sealed anew. A copy counts only while its `value` is the one `value/` names. Its blob is held on the row's
+  own line, with the value's number and the MLS key after the row's key.
+- `behind/` (owner, name): a newer value was put, or the secret was removed, and copies or readers of it are left. The op takes the
+  first page of 50 along and secrets books `Follow` for each next one, so no op grows with readers.
+- `program-name/`: the name `KeptAs` answers.
+- `h/`, `b/`, `v/`, `l/`, `p/`, `q/`, `w/` and `x/` are a vault's (What a vault leaves, below).
 
-## The vault lane
-
-`lane` is the wire between two vaults, on halo lane `ducktape-industries/secrets/vault`, which secrets opens as it starts and as its code changes, or a vault as it loads (`Register`) where halo lists none: once `Vault` answers another node, the vault that holds values opens a stream to it, sends `Hello::Hand` and then frames of `Vec<Handed>`, each with its number and sealed to that node. Frames are a big-endian u32 length and the borsh bytes, at most a block's bytes. `Hello`'s tags 0 (a node's ask for an inject) and 1 (values without numbers) are retired and do not decode.
-
-## The judge
-
-An ask is a delivery: `To::Device { recipient }` names the X25519 key the device opens the answer with, so that key rides in the frame the device's own key signs and no other program holds it, and `For::Deliver` asks for the value itself. It is asked by the device as its own account and refused for an account that may not read the secret: its owner may, each account the owner let read it with `Offer`, and whoever its `read` policy admits. `MayRead` answers the same for anyone who asks. An ask for a secret its owner has not made is refused (`not_found`): no read policy judged it and no owner would answer it. `To`'s tag 0 (a node) and `For`'s tag 0 (an inject) are retired and do not decode.
-
-A pick is the owner's yes to every ask of that account: one made with `Offer` is asked nothing more of its owner. Its ask is `Admitted` as it is made where a node holds the value, and otherwise waits for the value (`WaitingValue`) and is admitted as it comes. Any other ask is one its owner answers: their own, so that a lost device opens nothing until another of theirs says yes, and that of an account only the `read` policy admits, whom the owner may never have seen by name. It waits for its value where no node holds one, or halo places no secrets slot on the holder any more, and then for the owner (`WaitingOwner`), who approves it once or declines it. An `Offer` to an account whose ask waits for the owner admits that ask. A `Withdraw` from one the policy still admits leaves an ask already admitted, and makes one that waits for its value the owner's to answer.
-
-An account that may no longer read is stopped wherever its ask had come. `Withdraw`, and a `SetAccess` that changes who may read, forget every ask whose asker may not any more, ended ones too, since an answer that stayed would open again for an account let in anew. A policy can also change in ownership, of which secrets hears nothing, so `Approve` and `Answer` judge the asker once more, and the vault asks `MayRead` before it seals: an `Answer` the chain refuses still stands in its block with the sealed value in it. What a device was sent while its account might read cannot be taken back: the owner changes the value where it is used and puts the new one in.
-
-## The owner's choice
-
-An ask that waits (`WaitingOwner`, `WaitingValue`) is its owner's to answer unless they picked the account that asks, and the one place they answer it is approvals, the program the `approvals` role names. secrets asks it `Choice { program: secrets, key: <id>, approve: Approve { id }, decline: Decline { id } }` (`choice_key` in the contract, by which a view finds the request with approvals' `Choice`) with the owner as its one signer and why `<asker> asks for <name> on a device`, so it lists in the owner's Waiting and their card sends one of the two ops. `c/` holds the id while that choice is open. In the frame where `Approve` or `Decline` moves the ask out of waiting, secrets sends approvals `Settle { key, by: owner, approved }`, which closes the request; a refused op leaves it open. An ask closed or removed while it waits, or whose account the owner picks, sends `WithdrawChoice { key }`, and one that waits again (its value was lost after an approval) asks a new choice. Where no program fills the role an `Ask` that would be its owner's to answer is refused, since they could not.
-
-Before choices an ask that waited was reported the owner's to the `notifications` role as object `ask`/<id>, reason `Waiting for you`. An upgrade asks a choice for each such ask (the walk "asks as choices") and withdraws that notice at the row's next `revision`; one answered, closed or moved before it is walked withdraws its notice the same way.
+An upgrade clears the tables of asks (`a/`, `k/`, `e/`, `open/`, `open-noted`, `c/`, `n`, `u/`), and `o/` and `t/`, the offers of an
+earlier version that let nobody read. A retired tag, op 6 (`SetInject`) and queries 4 (`Inject`) and 12 (`Judge`), does not decode. An op or
+query that an older client may still send is refused in the words that say what does it now.
 
 ## Who is told
 
-An account its owner lets read a secret is told so: secrets reports object `reader`, whose id is the hex of borsh ((owner, name), account), to that account with the reason `let in` at strength Alert, and answers `Words` for it: who lets them open which secret, its label, and the secret's own link, never a value. Letting the account out, or removing the secret, withdraws the notice.
+`src/noticed.rs` is the one place secrets reports to the notifications role, and answers `Words` for what it reported. No notice
+holds a value.
 
-## The vault
+- An account that is let read a secret (object `reader`, reason `let in`), until it no longer is.
+- An owner whose value should be changed (object `value`): `in a vault`, `was in a vault`, then `a key left`. Only a more pressing one takes
+  the place of one that stands, so nobody is told the same twice. A new value or a removal ends it.
+- An owner whose reader came to keep a key and has no copy (object `copy`, reason `waits`), until one comes.
 
-A vault keeps everyone's values, so a secrets slot counts as one only where halo's terms for it take everyone's calls: a call from anyone, naming no label. halo answers the newest such slot (`OpenSlot`). The validators' vote and the program's placers place such a slot, as a founding does on the founder's node. A slot its node's owner placed takes the owner's calls alone, and so does every slot of a node whose owner turns `Attach` off: it is sealed no value and handed none, whatever its id, until the vote or the placers open it (halo `Terms`). Where no slot takes everyone's calls there is no vault, and `Store` is refused saying so. Which computer keeps the values is the network's choice, so a slot stays the vault while its node is off or cannot run it, and a value stored then waits there.
+secrets hears from identity that a key left an account (`openers-left`, by the subscriptions role) and tells the owners of what that
+account reads, a page a block (`TellOwners`). A missed announcement leaves a notice out, and never a wrong `Standing`.
 
-A slot narrowed after it took values is the vault no more and gets no new one. What it holds stays held there, and it answers admitted asks with it, until there is another vault to hand it to. So narrowing a slot loses nobody's value, and neither does a node that is off or cannot run it for a while; taking the slot away does (halo's `PlacedSlot` answers none).
+## What a vault leaves
 
-The vault is this program's code on the node. It follows the values sealed to its node (`q/<node>`), every ask (`a/`), halo's secrets slots open to everyone (`open_slots_key`, which `Vault` is read from), what it must delete (`x/<node>`) and what it holds (`b/<node>`). It sends each op with halo's `land`, which answers with the chain's verdict, and settles each value and each ask by itself, so one that fails never keeps the next from its answer.
+Until this version one computer, the vault, kept every value in a file. No value goes to one any more. What it still has is moved
+out by the code its slot runs, `crates/halo-extension-secrets/halo`:
 
-- **A value sealed to it.** Whoever puts it in seals it to the node for this program, bound to its secret (What is sealed, above; `bound_to` in the contract). The vault opens it, takes it only where the secret it names is the one it was stored for, keeps it in its folder under the sha256 of (owner, name, number), and says `HeldValues`. One that does not open, or names another secret or none, it says `UntakenValues` of, with why, and `Value` answers that to the owner. One that is the vault no more still takes what was sealed to it, then hands it on.
-- **An admitted ask.** An asker that may no longer read the secret is answered `Unanswerable`, with nothing sealed. Else the value is sealed to the key its device named and `Answer`ed. When it cannot be sealed, or the chain refuses the answer, the vault says `Unanswerable` with why. A value it holds by the chain but not in its folder it says `LostValues` of, so every open ask of it waits for the owner to put it again.
-- **Another vault.** Once `Vault` answers another node, whether by a slot placed, opened, narrowed or taken away, the vault hands what it holds to it on `Hello::Hand`; that one keeps only a value whose number the chain says the handing node holds, and says `HeldValues` from it.
-- **A value to delete.** The vault removes its file and says `Deleted`. The row waits for a vault that was off, so a removed value leaves its disk once it runs again.
-- **A node halo no longer places** can say nothing, and where it was the only vault no other is there to say it, so the program lets go of its values itself. halo tells it by `Lost` when a slot was taken away or its computer left the network, and while `PlacedSlot` answers none there, each value the node held or was yet to take is lost, and what it was to delete is dropped, a page a block. A node that is down but still placed keeps its values until its slot is taken away.
-- **A run that ended refused.** The halo hands it back: `Unfinished` after a load follows everything again, and `Unanswered` carries the rows that run was handed, which the vault takes up as it does new ones.
+- It lists the values on its node (`Values`), and those sealed to it that it had not taken (`Sealed`). For each it seals a copy to
+  every reader who keeps a key and has none, and sends them (`Moved`). It checks no signature on those keys: it reads the state
+  its own node has verified, where secrets checked it.
+- Each reader opens theirs from then on. Once the owner has a copy, whose devices serve the rest, the value is out: `Deleting`
+  lists it, the node removes the file and says `Deleted`. Where the owner is an agent with no signing key, no device of
+  theirs will ever come, so it is out once every reader who can keep a key has a copy. With more than 50 readers such a value
+  stays until its owner puts a new one or removes it.
+- A value it cannot read it says `LostValues` of. halo tells secrets when a node leaves or its slot is taken away (`Lost`), and what it
+  kept is let go of then.
+- With nothing left to move or delete, secrets gives the slot up itself (halo's `Unplace`), so this ends on each network without
+  anybody's act. A halo that lets no program do so refuses, and the slot stands idle.
 
-## Uses nothing makes
-
-`Access { read, sign, inject }` names an ownership policy id for each, or null. `sign` and `inject` name uses nothing
-makes, so `Create` and `SetAccess` refuse either policy and `Create` refuses a `Key`: no secret holds a permission
-that would take effect unasked the day a program learns that use. A row written before the refusal keeps what it
-holds until its access is next set.
-
-## What a node or anyone sends
-
-Every op of a person's acts on the sender's own secret, keyed by `sender_account`. The rest:
-
-- `HeldValues { values, from }`: signed by a node halo places a secrets slot on; `from` null takes values `Store` sealed to that node, `from` a node takes a handoff, by the vault's node alone, of values that node held. `LostValues` comes from the node holding them, `UntakenValues` from the node they are sealed to. A value named by a number that no longer stands is passed over, and one a node says it holds is listed for it to delete.
-- `Unplaced { node, secrets }` passes over a secret the node doesn't hold, so a page sent again changes nothing. `Held` and `Dropped` are `HeldValues` and `LostValues` of number 0, for a vault from before numbers.
-- Each op that moves a held value rewrites every open ask of its secret, a page a block, so the keys that asked hear it: a lost value puts each back to waiting for its value, and a value held again moves each waiting for it on, to admitted for an account the owner picked and to waiting for the owner for any other; an owner-waiting ask keeps its state. An owner's once-approval does not outlive the value it was for: an ask that has not heard yet is not answered.
-- `Follow`, `Lost` and `CarryOn` book their own next page, and any account may send them. `Lost` books one only where the scheduler ran it.
-- Tags that decode no more: op 6 (`SetInject`), queries 4 (`Inject`) and 12 (`Judge`). `Stored` and `Waiting` are refused: a node runs the vault code of before for as long as the new does not load there, that code asks for its values with these, and it would keep the secret's name as part of the value. What waits meanwhile the new code reads from `Sealed` as it is placed.
+An upgrade tells each owner of such a value to open Secrets once, which gives their account its key, and to change the value. What an
+earlier version put on chain stays in old blocks, sealed to that computer's key, so whoever has that key opens it for as long
+as those blocks are kept.

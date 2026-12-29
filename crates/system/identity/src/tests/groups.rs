@@ -1,6 +1,7 @@
 // Device groups: an account's devices found and commit their MLS group here, a key or entry that
 // leaves marks it behind and retires the account's MLS key in the same op, and Departed counts it.
 
+use super::nodes::{NODE, told_by_halo};
 use super::*;
 use crate::{
     AccountLeaf, Crossing, DeviceGroup, DeviceKind, RoleKey, SharedSecret, device_entry_statement,
@@ -503,7 +504,7 @@ fn a_group_is_refounded_as_the_next_generation_once_no_device_of_it_is_live() {
 }
 
 #[test]
-fn only_a_persons_device_with_an_entry_founds_a_group() {
+fn a_device_of_a_person_or_an_agent_with_an_entry_founds_a_group_and_a_computer_none() {
     let store = memory();
     let alice = create(&store, ALICE, "Alice");
     let entryless = refused(&store, &signed(&store, ALICE), found(0, b""));
@@ -511,9 +512,86 @@ fn only_a_persons_device_with_an_entry_founds_a_group() {
     let bot = create_agent(&store, ALICE, "bot");
     add_agent_key(&store, ALICE, bot, BOT).unwrap();
     device(&store, BOT, bot);
-    let agent = refused(&store, &signed(&store, BOT), found(0, b""));
-    assert_eq!(agent.code, code::UNAUTHORIZED);
+    run(&store, &signed(&store, BOT), found(0, b"")).unwrap();
+    assert_eq!(group(&store, bot).map(|group| group.epoch), Some(0));
     assert_eq!(group(&store, alice), None);
+
+    let machine = told_by_halo(&store, &NODE, true).expect("the node's key gets an account");
+    device(&store, &NODE, machine);
+    let computer = refused(&store, &signed(&store, &NODE), found(0, b""));
+    assert_eq!(computer.code, code::UNAUTHORIZED);
+}
+
+pub(super) fn last_left(store: &MockHost, account: u64) -> [Option<u64>; 3] {
+    let asked = Query::LastLeft {
+        program: CHAT.into(),
+        keys: vec![(account, 0), (account, 1), (account, 2)],
+    };
+    match query(store, asked) {
+        Reply::LastLeft(heights) => heights.try_into().unwrap(),
+        other => panic!("{other:?}"),
+    }
+}
+
+pub(super) fn leaves_at(store: &MockHost, by: &[u8], height: u64, account: u64, key: &[u8]) {
+    let removal = Op::RemoveKey {
+        account,
+        key: key.to_vec(),
+    };
+    let env = Env {
+        height,
+        ..signed(store, by)
+    };
+    run(store, &env, removal).unwrap();
+}
+
+#[test]
+fn a_key_that_leaves_is_noted_for_the_generations_it_was_in_and_not_for_the_next() {
+    let Pair { store, alice, .. } = two_devices();
+    run(&store, &signed(&store, ALICE), found(1, b"")).unwrap();
+    assert_eq!(last_left(&store, alice), [None; 3]);
+    leaves_at(&store, ALICE, 9, alice, SECOND);
+    assert_eq!(last_left(&store, alice), [Some(9), None, None]);
+    assert_eq!(last_left(&store, alice + 1), [None; 3]);
+
+    let joins = consented_by(ALICE, alice, SPARE, 0);
+    run(&store, &signed_at(&store, SPARE, 150).unwrap(), joins).unwrap();
+    device(&store, SPARE, alice);
+    run(&store, &signed(&store, SPARE), found(2, b"")).unwrap();
+    leaves_at(&store, ALICE, 12, alice, SPARE);
+    assert_eq!(
+        last_left(&store, alice),
+        [Some(12); 3],
+        "a founding carries the earlier generations over"
+    );
+}
+
+#[test]
+fn a_device_taken_out_of_the_group_before_its_key_leaves_is_noted_as_it_leaves() {
+    let Pair {
+        store,
+        alice,
+        mut laptop,
+        ..
+    } = two_devices();
+    let retire = Op::RetireDeviceEntry {
+        program: CHAT.into(),
+    };
+    run(&store, &signed(&store, SECOND), retire).unwrap();
+    let cut = Op::CommitDeviceGroup {
+        program: CHAT.into(),
+        commit: laptop.remove(&[1]),
+        welcome: None,
+        chain: b"second link".to_vec(),
+    };
+    run(&store, &signed(&store, ALICE), cut).unwrap();
+    assert_eq!(
+        last_left(&store, alice),
+        [None; 3],
+        "its key still acts for the account"
+    );
+    leaves_at(&store, ALICE, 9, alice, SECOND);
+    assert_eq!(last_left(&store, alice), [Some(9), None, None]);
 }
 
 #[test]

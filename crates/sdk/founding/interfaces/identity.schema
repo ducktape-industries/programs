@@ -4300,6 +4300,11 @@
               64,
               "NodeInvite",
               "Query__NodeInvite"
+            ],
+            [
+              65,
+              "LastLeft",
+              "Query__LastLeft"
             ]
           ]
         }
@@ -4922,6 +4927,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LastLeft",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "keys",
+                "Vec<(u64, u64)>"
               ]
             ]
           }
@@ -5875,6 +5899,11 @@
               49,
               "NodeInvite",
               "Reply__NodeInvite"
+            ],
+            [
+              50,
+              "LastLeft",
+              "Reply__LastLeft"
             ]
           ]
         }
@@ -6187,6 +6216,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<(Vec<u8>, Option<Vec<u8>>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LastLeft",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<u64>>"
             ]
           }
         }
@@ -7018,6 +7059,14 @@
               [
                 "shared-secret/",
                 "SharedSecret"
+              ],
+              [
+                "could-open/",
+                "()"
+              ],
+              [
+                "device-group-left/",
+                "u64"
               ],
               [
                 "invites-of/",

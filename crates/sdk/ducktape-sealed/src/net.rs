@@ -2,8 +2,10 @@
 //! blobs it puts and gets. `Node` is one over a node's HTTP API, each question and frame signed by its key.
 use std::sync::Arc;
 
+use abi::bulk::{self, Bulk, Step};
 use abi::chain::Layer;
-use abi::{Outcome, Receipt, Refusal, bulk, role};
+use abi::{Outcome, Receipt, Refusal, role};
+use blob::contract::{Entry, Op, Query, Reply};
 use chain_frame::frame::{Frame, Signing as _};
 use ducklink::ChainId;
 use error::Error;
@@ -31,6 +33,26 @@ impl Landed {
     }
 }
 
+/// An op of a program as a step of one act.
+pub fn step(program: &str, op: Vec<u8>) -> Step {
+    Step {
+        target: program.to_owned(),
+        payload: op,
+        fills: Vec::new(),
+    }
+}
+
+/// Steps as one op, which the network keeps whole or not at all.
+pub fn as_one(mut steps: Vec<Step>) -> (String, Vec<u8>) {
+    match steps.pop() {
+        Some(only) if steps.is_empty() => (only.target, only.payload),
+        last => {
+            steps.extend(last);
+            (bulk::PROGRAM.to_owned(), abi::encode(&Bulk { steps }))
+        }
+    }
+}
+
 pub trait Net: 'static {
     fn signer(&self) -> &dyn Signer;
     fn ask(&self, program: &str, query: Vec<u8>) -> impl Future<Output = Result<Vec<u8>, Error>>;
@@ -45,10 +67,29 @@ pub trait Net: 'static {
         self.send_as(self.signer(), program, op)
     }
 
-    fn put(&self, kind: &str, body: Vec<u8>) -> impl Future<Output = Result<BlobId, Error>>;
+    /// Puts bodies in one op, and names the blobs in their order.
+    fn put_all(
+        &self,
+        kind: &str,
+        bodies: Vec<Vec<u8>>,
+    ) -> impl Future<Output = Result<Vec<BlobId>, Error>>;
+
+    fn put(&self, kind: &str, body: Vec<u8>) -> impl Future<Output = Result<BlobId, Error>> {
+        async move {
+            let put = self.put_all(kind, vec![body]).await?;
+            let only = put.into_iter().next();
+            only.ok_or_else(|| Error::new("wrong_state", "nothing was put"))
+        }
+    }
+
     fn get(&self, id: BlobId) -> impl Future<Output = Result<Vec<u8>, Error>>;
     /// Ends this account's own custody of blobs it put that a program holds by now.
     fn taken(&self, blobs: Vec<BlobId>) -> impl Future<Output = Result<(), Error>>;
+    /// Sends steps as one act, and ends this account's own custody of the blobs they name in it.
+    fn act(&self, steps: Vec<Step>, names: Vec<BlobId>) -> impl Future<Output = Landed>;
+    /// Ends this account's custody of blobs of a kind that one op put and no program holds.
+    fn takes_back(&self, kind: &str, blobs: Vec<BlobId>)
+    -> impl Future<Output = Result<(), Error>>;
 }
 
 pub struct Node {
@@ -159,16 +200,22 @@ impl Net for Node {
         }
     }
 
-    async fn put(&self, kind: &str, body: Vec<u8>) -> Result<BlobId, Error> {
-        let framed = blob::frame(kind, &body).map_err(program::kernel::error_from)?;
-        let entry = blob::contract::Entry::of(&framed)
-            .ok_or_else(|| Error::new("wrong_state", "a framed blob does not read back"))?;
-        let id = entry.id;
+    async fn put_all(&self, kind: &str, bodies: Vec<Vec<u8>>) -> Result<Vec<BlobId>, Error> {
+        let framed = bodies.iter().map(|body| blob::frame(kind, body));
+        let framed: Vec<Vec<u8>> = framed
+            .collect::<Result<_, _>>()
+            .map_err(program::kernel::error_from)?;
+        let entry = |framed: &Vec<u8>| {
+            Entry::of(framed)
+                .ok_or_else(|| Error::new("wrong_state", "a framed blob does not read back"))
+        };
+        let blobs: Vec<Entry> = framed.iter().map(entry).collect::<Result<_, _>>()?;
+        let ids = blobs.iter().map(|entry| entry.id).collect();
         let (status, keeps) = self.blobs().await?;
-        let op = blob::contract::Op::Put { blobs: vec![entry] };
-        let frame = Self::signed(&*self.key, &status, &keeps, abi::encode(&op))?;
-        let landed = self.client.land_framed(&frame, vec![framed]).await;
-        ended(landed).applied().map(|_| id)
+        let op = abi::encode(&Op::Put { blobs });
+        let frame = Self::signed(&*self.key, &status, &keeps, op)?;
+        let landed = self.client.land_framed(&frame, framed).await;
+        ended(landed).applied().map(|_| ids)
     }
 
     async fn get(&self, id: BlobId) -> Result<Vec<u8>, Error> {
@@ -179,7 +226,39 @@ impl Net for Node {
 
     async fn taken(&self, blobs: Vec<BlobId>) -> Result<(), Error> {
         let (_, keeps) = self.blobs().await?;
-        let op = abi::encode(&blob::contract::Op::Taken { blobs });
+        let op = abi::encode(&Op::Taken { blobs });
         self.send(&keeps, op).await.applied().map(drop)
+    }
+
+    async fn act(&self, mut steps: Vec<Step>, names: Vec<BlobId>) -> Landed {
+        if !names.is_empty() {
+            let keeps = match self.blobs().await {
+                Ok((_, keeps)) => keeps,
+                Err(error) => return Landed::Refused(error),
+            };
+            let taken = Op::Taken { blobs: names };
+            steps.push(step(&keeps, abi::encode(&taken)));
+        }
+        let (program, op) = as_one(steps);
+        self.send(&program, op).await
+    }
+
+    async fn takes_back(&self, kind: &str, blobs: Vec<BlobId>) -> Result<(), Error> {
+        let Some(blob) = blobs.first().copied() else {
+            return Ok(());
+        };
+        let (_, keeps) = self.blobs().await?;
+        let held = self.ask(&keeps, abi::encode(&Query::Held { blob })).await?;
+        let held = abi::decode(&held).map_err(program::kernel::error_from)?;
+        let Reply::Held(Some(held)) = held else {
+            return Ok(());
+        };
+        let release = Op::Release {
+            from: held.bundle,
+            to: held.bundle + 1,
+            kind: kind.to_owned(),
+        };
+        let sent = self.send(&keeps, abi::encode(&release));
+        sent.await.applied().map(drop)
     }
 }

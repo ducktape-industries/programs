@@ -1,6 +1,6 @@
 //! An account's recovery words: a key of it whose secret is twelve words on paper. Made here, they
-//! join the account and its devices leave them what opens its messages and mail; typed here, they let
-//! this computer onto it and open what was left them, as identity's guide says ("Recovery keys").
+//! join the account and its devices leave them what opens its messages, mail and secrets; typed here,
+//! they let this computer onto it and open what was left them, as identity's guide says ("Recovery keys").
 use std::collections::BTreeMap;
 use std::io;
 use std::sync::Arc;
@@ -139,10 +139,11 @@ fn words_not_shown_yet_or_new(shelf: &Shelf) -> Result<Zeroizing<String>, Error>
     Ok(words)
 }
 
-/// What the account's devices left the words, of each program whose conversations they seal.
+/// What the account's devices left the words, of each program they seal things in.
 struct Left {
     rooms: Vec<Opened>,
     mail: Vec<Opened>,
+    secrets: Vec<Opened>,
 }
 
 async fn left_of<N: Net>(
@@ -168,7 +169,7 @@ impl<N: Net> Person<N> {
         published.map_err(Stop::WordsUnshown)?;
         let opens_all = self.leaves_all_to(&paper).await;
         let opens_all = opens_all.unwrap_or_else(|fault| {
-            self.hand.log(&fault.message);
+            self.hand.log(&fault.to_string());
             false
         });
         let printed = prints(&words, opens_all);
@@ -206,7 +207,7 @@ impl<N: Net> Person<N> {
         }
     }
 
-    async fn leaves_all_to(&self, paper: &Paper) -> Result<bool, Error> {
+    async fn leaves_all_to(&self, paper: &Paper) -> Result<bool, Stop> {
         let (hand, mail, me) = (&self.hand, &self.mail, self.account);
         let held = ready(hand, &self.rooms, me).await?;
         let is_in_the_rooms = enrolled(hand, &held, &hand.key).await?;
@@ -218,9 +219,24 @@ impl<N: Net> Person<N> {
         if is_in_the_mail {
             email_sealed::enter(mail, &self.mailboxes, me, &mail.key, false).await?;
         }
+        self.goes_on_in_secrets().await?;
         let left = self.left_to(paper).await?;
         let opens_mail = !left.mail.is_empty() || !self.reads_mail().await?;
-        Ok(!left.rooms.is_empty() && opens_mail)
+        let opens_secrets = !left.secrets.is_empty() || !self.keeps_secrets().await?;
+        Ok(!left.rooms.is_empty() && opens_mail && opens_secrets)
+    }
+
+    /// Leaves new words what opens the account's secrets, where this computer is in them already.
+    async fn goes_on_in_secrets(&self) -> Result<(), Stop> {
+        if self.secrets_kept_as().await?.is_none() {
+            return Ok(());
+        }
+        let (hand, me) = (&self.for_secrets, self.account);
+        let held = ready(hand, &self.secrets, me).await?;
+        if enrolled(hand, &held, &hand.key).await? {
+            secrets_sealed::enter(hand, &self.secrets, me, &hand.key, false).await?;
+        }
+        Ok(())
     }
 
     async fn reads_mail(&self) -> Result<bool, Error> {
@@ -233,7 +249,7 @@ impl<N: Net> Person<N> {
         Ok(!addresses.is_empty())
     }
 
-    async fn left_to(&self, paper: &Paper) -> Result<Left, Error> {
+    async fn left_to(&self, paper: &Paper) -> Result<Left, Stop> {
         let key = paper.signer.public_key();
         let mut seals = Vec::new();
         let mut after = None;
@@ -250,7 +266,10 @@ impl<N: Net> Person<N> {
             }
         }
         let mut opened = (paper.opens).open(self.hand.shelf.chain(), self.account, &seals);
+        let of_secrets = self.secrets_kept_as().await?;
+        let of_secrets = of_secrets.and_then(|kept_as| opened.remove(&kept_as));
         Ok(Left {
+            secrets: of_secrets.unwrap_or_default(),
             rooms: left_of(&self.hand, chat_contract::PROGRAM, &mut opened).await?,
             mail: left_of(&self.mail, email_contract::PROGRAM, &mut opened).await?,
         })
@@ -262,12 +281,20 @@ impl<N: Net> Person<N> {
         if of != Some(self.account) {
             return Err(Stop::NotItsWords(self.account));
         }
-        let Left { rooms, mail } = self.left_to(paper).await?;
+        let left = self.left_to(paper).await?;
+        let Left {
+            rooms,
+            mail,
+            secrets,
+        } = left;
         if !rooms.is_empty() {
             self.hand.keep_recovered(&rooms)?;
         }
         if !mail.is_empty() {
             self.mail.keep_recovered(&mail)?;
+        }
+        if !secrets.is_empty() {
+            self.for_secrets.keep_recovered(&secrets)?;
         }
         if !rooms.is_empty() {
             self.enters_its_rooms(true).await?;
@@ -276,7 +303,10 @@ impl<N: Net> Person<N> {
         if !mail.is_empty() {
             self.enters_its_mail(true).await?;
         }
-        match rooms.is_empty() && mail.is_empty() {
+        if !secrets.is_empty() {
+            self.enters_its_secrets(true).await?;
+        }
+        match rooms.is_empty() && mail.is_empty() && secrets.is_empty() {
             true => Err(Stop::WordsOpenNothing),
             false => Ok(()),
         }

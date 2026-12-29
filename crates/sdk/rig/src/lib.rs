@@ -123,6 +123,30 @@ pub fn now_ms() -> u64 {
         .unwrap_or_default()
 }
 
+fn bulk_step(step: methods::BulkStep) -> abi::bulk::Step {
+    let fill = |fill: methods::BulkFill| abi::bulk::Fill {
+        step: fill.step,
+        len: fill.len,
+        at: fill.at,
+    };
+    abi::bulk::Step {
+        target: step.target,
+        payload: step.body,
+        fills: step.fills.into_iter().map(fill).collect(),
+    }
+}
+
+/// Which step of a bulk was refused, as the chain says it before the refusal's own words.
+fn refused_step(refusal: Error) -> (u32, Error) {
+    let said = refusal.message.strip_prefix("step ");
+    let said = said.and_then(|said| said.split_once(": "));
+    let step = said.and_then(|(step, why)| Some((step.parse().ok()?, why.to_owned())));
+    match step {
+        Some((step, why)) => (step, Error::new(refusal.code, why)),
+        None => (0, refusal),
+    }
+}
+
 fn digest(parts: &[&[u8]]) -> [u8; 32] {
     use sha2::Digest as _;
     let mut hasher = sha2::Sha256::new();
@@ -451,9 +475,14 @@ impl Network {
         Ok(id)
     }
 
-    /// The dev account: the one the app signs in as.
+    /// The account the app signs in as: the dev account, or whoever [`sits`](Self::sits) there.
     pub fn me(&self) -> AccountNumber {
         self.0.borrow().me
+    }
+
+    /// Whose app asks from now on, so a test drives one person's screen and then another's.
+    pub fn sits(&self, who: AccountNumber) {
+        self.0.borrow_mut().me = who;
     }
 
     /// The chain's id as the seated programs know it.
@@ -634,6 +663,7 @@ impl Network {
         for kind in [
             "program.query",
             "op.submit",
+            "op.bulk",
             "chain.status",
             "chain.blocks",
             "chain.block",
@@ -728,10 +758,7 @@ impl Network {
                 let call: methods::Call =
                     view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
                 let receipt = self.run(Origin::Signed(signer), call.target, call.body);
-                let state = self.0.borrow();
-                let tx = state.blocks.last().and_then(|block| block.txs.last());
-                let tx = tx.expect("the block just landed holds its tx");
-                let (frame, until) = (tx.hash, tx.anchor.height + ANCHOR_WINDOW);
+                let (frame, until) = self.landed();
                 Ok(view::wire::encode(&match receipt.outcome {
                     methods::Outcome::Applied { output } => methods::Submitted::Applied {
                         frame,
@@ -743,6 +770,32 @@ impl Network {
                         until,
                         refusal,
                     },
+                }))
+            }
+            "op.bulk" => {
+                let steps: Vec<methods::BulkStep> =
+                    view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
+                let bulk = abi::bulk::Bulk {
+                    steps: steps.into_iter().map(bulk_step).collect(),
+                };
+                let target = abi::bulk::PROGRAM.to_owned();
+                let receipt = self.run(Origin::Signed(signer), target, methods::encode(&bulk));
+                let (frame, until) = self.landed();
+                Ok(view::wire::encode(&match receipt.outcome {
+                    methods::Outcome::Applied { output } => methods::Bulked::Applied {
+                        frame,
+                        until,
+                        outputs: methods::decode(&output).expect("each step's output"),
+                    },
+                    methods::Outcome::Rejected(refusal) => {
+                        let (step, refusal) = refused_step(refusal);
+                        methods::Bulked::Refused {
+                            frame,
+                            until,
+                            step,
+                            refusal,
+                        }
+                    }
                 }))
             }
             "chain.status" => Ok(view::wire::encode(&self.status())),
@@ -951,6 +1004,14 @@ impl Network {
                 format!("the fake node does not answer `{other}`"),
             )),
         }
+    }
+
+    /// The frame of the block that just landed, and the last height it could land at.
+    fn landed(&self) -> ([u8; 32], u64) {
+        let state = self.0.borrow();
+        let tx = state.blocks.last().and_then(|block| block.txs.last());
+        let tx = tx.expect("the block just landed holds its tx");
+        (tx.hash, tx.anchor.height + ANCHOR_WINDOW)
     }
 
     /// `chain.status` as the archive stands.

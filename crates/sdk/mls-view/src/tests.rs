@@ -2,7 +2,6 @@ use std::cell::{Cell, RefCell};
 
 use futures::FutureExt;
 use futures::executor::block_on;
-use mls_groups::Leaf;
 
 use super::*;
 

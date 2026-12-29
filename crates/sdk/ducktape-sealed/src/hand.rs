@@ -6,7 +6,6 @@ use std::io::{Read as _, Seek as _, SeekFrom};
 use std::marker::PhantomData;
 use std::rc::Rc;
 
-use abi::bulk::{self, Bulk, Step};
 use chat_sealed::Rooms;
 use conversations_sealed::{Client, Holder, Sealed, Sent, Words};
 use email_sealed::{Mailboxes, Mailer};
@@ -17,8 +16,9 @@ use mls_keys::{Kept, KeptAt, Names, Store};
 use mls_view::recovery::{self, Opened};
 use mls_view::{Device, Program};
 use program::{Ask, Interface};
+use secrets_sealed::Secrets;
 
-use crate::net::{Landed, Net};
+use crate::net::{Landed, Net, as_one, step};
 use crate::shelf::Shelf;
 
 /// One program's hold of this device: a wallet key is a device of its own in each program, so what
@@ -41,22 +41,6 @@ pub async fn asked<A: Ask>(net: &impl Net, ask: A) -> Result<A::Reply, Error> {
     A::answer(reply).ok_or_else(other)
 }
 
-/// Ops of files as one op, which the network keeps whole or not at all.
-fn as_one(ops: &[files_contract::Op]) -> (&'static str, Vec<u8>) {
-    let step = |op: &files_contract::Op| Step {
-        target: files_contract::PROGRAM.to_owned(),
-        payload: abi::encode(op),
-        fills: Vec::new(),
-    };
-    match ops {
-        [only] => (files_contract::PROGRAM, abi::encode(only)),
-        several => {
-            let steps = several.iter().map(step).collect();
-            (bulk::PROGRAM, abi::encode(&Bulk { steps }))
-        }
-    }
-}
-
 impl<N: Net> Hand<N> {
     pub fn of(net: N, shelf: Shelf, key: Vec<u8>) -> Self {
         Self {
@@ -68,14 +52,22 @@ impl<N: Net> Hand<N> {
         }
     }
 
-    pub fn for_mail(&self) -> Self {
+    fn that_keeps_under(&self, keeps_under: &'static str) -> Self {
         Self {
             net: self.net.clone(),
             shelf: self.shelf.clone(),
             key: self.key.clone(),
-            keeps_under: "mail ",
+            keeps_under,
             put: Default::default(),
         }
+    }
+
+    pub fn for_mail(&self) -> Self {
+        self.that_keeps_under("mail ")
+    }
+
+    pub fn for_secrets(&self) -> Self {
+        self.that_keeps_under("secrets ")
     }
 
     fn name(&self, kind: &str, name: &str) -> String {
@@ -88,8 +80,9 @@ impl<N: Net> Hand<N> {
         folder: &str,
         done: impl Fn(&SealedState) -> bool,
     ) -> Result<Option<SealedState>, Error> {
-        let (program, op) = as_one(ops);
-        let sent = self.net.send(program, op);
+        let of_files = |op| step(files_contract::PROGRAM, abi::encode(op));
+        let (program, op) = as_one(ops.iter().map(of_files).collect());
+        let sent = self.net.send(&program, op);
         let shown = async || Ok(files_sealed::state(self, folder).await?.filter(&done));
         seen(sent.await, shown).await
     }
@@ -365,5 +358,58 @@ impl<N: Net> Mailer for ByHand<N, InMail> {
 
     async fn part(host: &Hand<N>, part: &BlobId) -> Result<Vec<u8>, Error> {
         host.net.get(*part).await
+    }
+}
+
+/// This device's member of its account's group for secrets, kept on the shelf.
+pub struct InSecrets<N>(PhantomData<N>);
+
+impl<N: Net> secrets_sealed::Holder for InSecrets<N> {
+    type Host = Hand<N>;
+    type Kept = Kept;
+    type Keys<'a> = KeptAt<'a, Hand<N>>;
+
+    async fn open(host: &Hand<N>, chain: Vec<u8>, account: u64) -> Result<Kept, Error> {
+        let group_id = <Secrets<Self> as Program>::group_id;
+        Kept::open(host, MEMBER, chain, account, group_id).await
+    }
+
+    fn keys<'a>(host: &'a Hand<N>, kept: &'a Kept) -> KeptAt<'a, Hand<N>> {
+        kept.at(host)
+    }
+}
+
+impl<N: Net> secrets_sealed::Client for Hand<N> {
+    async fn network(&self) -> Result<Vec<u8>, Error> {
+        Ok(mls_view::network(self.shelf.chain()).into_bytes())
+    }
+
+    async fn answer<A: Ask + 'static>(&self, ask: A) -> Result<A::Reply, Error> {
+        asked(&*self.net, ask).await
+    }
+
+    async fn put(&self, copies: Vec<Vec<u8>>) -> Result<Vec<BlobId>, Error> {
+        self.net.put_all(secrets_contract::COPY_KIND, copies).await
+    }
+
+    async fn land(&self, ops: Vec<secrets_contract::Op>) -> Result<(), Error> {
+        let copies = secrets_sealed::copies_in(&ops);
+        let of_secrets = |op| step(secrets_contract::PROGRAM, abi::encode(op));
+        let steps = ops.iter().map(of_secrets).collect();
+        let refused = match self.net.act(steps, copies.clone()).await {
+            Landed::Applied(_) => return Ok(()),
+            Landed::Unknown(error) => return Err(error),
+            Landed::Refused(refused) => refused,
+        };
+        let taken_back = self.net.takes_back(secrets_contract::COPY_KIND, copies);
+        if let Err(error) = taken_back.await {
+            let why = error.message;
+            self.log(&format!("copies nobody has stay on the network: {why}"));
+        }
+        Err(refused)
+    }
+
+    async fn blob(&self, copy: &BlobId) -> Result<Vec<u8>, Error> {
+        self.net.get(*copy).await
     }
 }

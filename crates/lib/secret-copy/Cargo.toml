@@ -1,0 +1,15 @@
+[package]
+name = "secret-copy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# A secret's value as one reader keeps it: sealed to the key their account key makes. Used by
+# whoever seals or opens a copy: a client (crates/sdk/secrets-sealed) and the vault that moves the
+# values it still keeps out (crates/halo-extension-secrets).
+
+[dependencies]
+borsh = { workspace = true }
+hkdf = { workspace = true }
+seal = { path = "../seal" }
+sha2 = { workspace = true }

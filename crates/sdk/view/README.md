@@ -1064,13 +1064,11 @@ let keys = store.list("rooms/");
 
 A secret (a sign-in's key, anything that acts as the person somewhere
 else) never goes in that file. `store.secret_get` and `store.secret_set`
-keep it in the network's vault instead, through the gateway the secrets
-program's params name (crates/app/secrets README): the seated
-account owns it, as `view.<program>.<key>` among its secrets, so it follows
-the person to every device they sign in on and shows in the Secrets view
-beside the secrets they keep by hand. A secret an older host kept in the
-OS's key store moves over to the vault on its first read. Both calls
-answer once the vault has:
+keep it in the OS's own store of secrets on this device instead, under the
+network, the seated key and the view's program, so no other view reaches it
+and it goes to no other device. What a person wants on each device of theirs
+is a secret of the secrets program (crates/app/secrets README). Both calls
+answer once the device has it:
 
 ```rust
 store.secret_set("dc/2", Some(&key)).await?;

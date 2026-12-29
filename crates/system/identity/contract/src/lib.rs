@@ -124,6 +124,19 @@ pub struct HandedOver {
     pub manager: AccountNumber,
 }
 
+/// The kind of activity announced at an account as a key leaves it that could open what its devices
+/// share: one of a device that was in a device group, one its recovery words let in, or the words' own.
+pub const OPENERS_LEFT_KIND: &str = "openers-left";
+
+/// The event of an `openers-left` activity: the account, the height, and each program whose device
+/// group the key could open, with the newest generation of it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct OpenersLeft {
+    pub account: AccountNumber,
+    pub height: u64,
+    pub programs: Vec<(ProgramId, u64)>,
+}
+
 /// What an account is, told to whoever meets it on its own network or another. It may gain kinds,
 /// so it stands in an [`Open`], which a reader without the kind still carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -260,6 +273,13 @@ pub enum Being {
     Agent { standing: Standing },
     /// A program's own account.
     Program,
+}
+
+impl Being {
+    /// Whether an account of this kind has devices that share keys among them.
+    pub fn has_devices(&self) -> bool {
+        matches!(self, Self::Person | Self::Agent { .. })
+    }
 }
 
 /// [`Crossing`] as networks built before it read it, its shape never to change.
@@ -878,7 +898,7 @@ pub enum Op {
         account: AccountNumber,
         card: HomeCard,
     },
-    #[tool_op(ends = at_once, description = "From a device: start the device group of your account for program, an MLS group (RFC 9420) whose leaves are the account's devices, each under the MLS key of its entry for program. The key that signs this frame needs a live entry and is its first leaf at epoch 0; the group's id is the borsh of the chain id and devices/<program>/<account>/<generation>. The first group takes the generation you name; a later one is the next, and any live device may start it, inside the current group or out of it. chain is the archive keys of earlier generations it still holds, sealed under this group's first archive key, or empty. A person's account only.", example = examples::found_device_group)]
+    #[tool_op(ends = at_once, description = "From a device: start the device group of your account for program, an MLS group (RFC 9420) whose leaves are the account's devices, each under the MLS key of its entry for program. The key that signs this frame needs a live entry and is its first leaf at epoch 0; the group's id is the borsh of the chain id and devices/<program>/<account>/<generation>. The first group takes the generation you name; a later one is the next, and any live device may start it, inside the current group or out of it. chain is the archive keys of earlier generations it still holds, sealed under this group's first archive key, or empty. A person's or an agent's account only.", example = examples::found_device_group)]
     FoundDeviceGroup {
         program: ProgramId,
         generation: u64,
@@ -1338,6 +1358,12 @@ pub enum Query {
     #[ask(Reply::NodeInvite(Option<Open<NodeInvite>>))]
     #[tool_query(description = "Whose computer an invite made with InviteNode brings in, and whether that owner is asked before it is theirs. Null for a person's invite, once it was used or withdrawn, and while its maker is suspended or revoked.", example = examples::node_invite)]
     NodeInvite { key: Vec<u8> },
+    #[ask(Reply::LastLeft(Vec<Option<u64>>))]
+    #[tool_query(description = "For each of keys, an account and a generation of its device group for program: the height at which a key last left that account that could open that generation, or null. It could if it ever held a leaf of that generation or a later one, if recovery words that opened one let it in, or if it was such words itself. A program that keeps something sealed to an account's MLS key asks it to say whether somebody who is gone could have opened that: yes where the height is at or after the one it was sealed at. An account key that is retired says less, since any key that leaves an account with recovery words retires it.", example = examples::last_left)]
+    LastLeft {
+        program: ProgramId,
+        keys: Vec<(AccountNumber, u64)>,
+    },
 }
 
 /// What somebody pastes on a computer to add it, before the text that says to which network.
@@ -1430,6 +1456,7 @@ pub enum Reply {
     LinksFound(::store::found::Found),
     ActsFor(bool),
     NodeInvite(Option<Open<NodeInvite>>),
+    LastLeft(Vec<Option<u64>>),
 }
 
 /// What the identity role says about an account a program is asked to name.
@@ -1927,6 +1954,7 @@ fn query_and_reply_variants_only_append() {
             "LinksFound",
             "ActsFor",
             "NodeInvite",
+            "LastLeft",
         ]
     );
     assert_eq!(
@@ -1982,6 +2010,7 @@ fn query_and_reply_variants_only_append() {
             "LinksFound",
             "ActsFor",
             "NodeInvite",
+            "LastLeft",
         ]
     );
 }

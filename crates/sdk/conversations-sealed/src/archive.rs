@@ -5,16 +5,14 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
 use conversations_contract::{ArchiveRow, MlsRow, Resource, place_at};
+use devices_sealed::{archive_key, key_at, open, seal};
 use error::Error;
 use mls_keys::{Ending, Keys, Store};
 use mls_member::{Heard, Past, form};
 use mls_view::{Program, fault, refused};
 
 use crate::across::{Kept, kept_as, label};
-use crate::{
-    Client, Held, PAGE, Sealed, Sent, archive_key, key_at, named_generation, open, seal,
-    shared_state, stored,
-};
+use crate::{Client, Held, PAGE, Sealed, Sent, named_generation, shared_state, stored};
 
 const PENDING: &str = "mls/archives";
 const SENDING: &str = "mls/archives/sending";
@@ -119,7 +117,7 @@ async fn send<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(), Error> {
     if pending(host).await?.is_empty() {
         return Ok(());
     }
-    let Some((devices, generation)) = held.local.devices.borrow().clone() else {
+    let Some((devices, generation)) = held.local.shared.standing() else {
         return Ok(());
     };
     let _turn = match host.shares_turns().await {
@@ -201,7 +199,8 @@ async fn opened<C: Client>(
     named: &str,
     row: &ArchiveRow,
 ) -> Result<Option<Vec<u8>>, Error> {
-    let Some(key) = key_at::<C>(host, held, row.generation, row.devices_epoch).await? else {
+    let Some(key) = key_at::<Sealed<C>>(host, held, row.generation, row.devices_epoch).await?
+    else {
         return Ok(None);
     };
     let kept = kept_as::<C>(named);

@@ -1,17 +1,19 @@
 //! Who else may open a secret: the picker its owner finds people and agents in by name, and under it
-//! each one let in, with a cross that asks before it takes them off. Every account a name finds can be
-//! picked; an agent, which opens one only with a key of its own, and one with no device here say so.
+//! each one let in, with a cross that asks before it takes them off. A person picked is let in at once.
+//! Before an agent is, a card says who opens what the agent may.
 use identity_contract::{Category, Kind};
+use secrets_contract::{CopyState, ReaderStanding};
 use view::accounts::{Found, Principal};
 use view::design::{Ladder, PickerList};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, TextField};
 
-use crate::open::{LET_IN, Open, OpenSecret, Opener};
-use crate::ui::{is_by_keys, verb};
+use crate::open::{AgentPicked, LET_IN, OpenSecret};
+use crate::ui::{framed, is_by_keys, verb};
 use crate::{Secrets, words};
 
 const TAKE_OFF: &str = "reader-take-off";
+const LET_IT_IN: &str = "agent-let-in";
 
 /// The list open over the picker, and what is typed in its search.
 #[derive(Default)]
@@ -28,27 +30,11 @@ impl Picking {
     }
 }
 
-/// Why an account may have nothing here to open a value with.
+/// An account that is no person of this network.
 #[derive(Clone, Copy)]
-enum NoDevice {
+enum Other {
     Agent,
     Afar,
-}
-
-impl NoDevice {
-    fn found(self) -> &'static str {
-        match self {
-            NoDevice::Agent => say!(agent_with_a_key_of_its_own),
-            NoDevice::Afar => say!(another_network_has_no_device),
-        }
-    }
-
-    fn reads(self) -> &'static str {
-        match self {
-            NoDevice::Agent => say!(agent_opens_with_a_key_of_its_own),
-            NoDevice::Afar => say!(from_another_network_it_has),
-        }
-    }
 }
 
 impl Secrets {
@@ -77,10 +63,10 @@ impl Secrets {
         cx.notify();
     }
 
-    /// Whoever is picked opens the value at once, which nothing calls back, so an Enter picks the first
+    /// A person picked opens the value at once, which nothing calls back, so an Enter picks the first
     /// one found only for a text typed and answered, and never waits to pick somebody not yet shown.
     fn enter_whom(&mut self, cx: &mut Context<Self>) {
-        let (Some(open), Open::Secret(secret)) = (&self.picking, &self.open) else {
+        let (Some(open), Some(secret)) = (&self.picking, &self.open) else {
             return;
         };
         let (on, typed) = (open.active, open.typed());
@@ -103,7 +89,7 @@ impl Secrets {
             return;
         }
         self.close_whom(cx);
-        self.let_in(open, account, cx);
+        self.picks(open, account, cx);
     }
 
     pub(crate) fn look_for_whom(&mut self, cx: &mut Context<Self>) {
@@ -129,17 +115,17 @@ impl Secrets {
     fn offered(&self, open: &OpenSecret) -> Vec<u64> {
         let found = self.people.faces().iter().map(|face| face.number);
         let others = found.filter(|account| *account != open.owner);
-        others.filter(|account| !open.picked(*account)).collect()
+        others.filter(|account| !open.is_let_in(*account)).collect()
     }
 
-    fn no_device(&self, account: u64) -> Option<NoDevice> {
+    fn other(&self, account: u64) -> Option<Other> {
         let names = self.accounts.names();
         match names.kind(&Principal::Account(account))? {
             Kind::Program {
                 category: Category::Agent,
                 ..
-            } => Some(NoDevice::Agent),
-            Kind::Foreign { .. } => Some(NoDevice::Afar),
+            } => Some(Other::Agent),
+            Kind::Foreign { .. } => Some(Other::Afar),
             Kind::User | Kind::System(_) | Kind::Program { .. } => None,
         }
     }
@@ -186,9 +172,7 @@ fn list(
     cx: &mut Context<Secrets>,
 ) -> Option<PickerList> {
     let open = view.picking.as_ref()?;
-    let Open::Secret(secret) = &view.open else {
-        return None;
-    };
+    let secret = view.open.as_ref()?;
     let over = open.over?;
     let moved =
         cx.processor(|view: &mut Secrets, index: usize, _, cx| view.move_in_whom(index, cx));
@@ -222,44 +206,39 @@ fn list(
         let id = SharedString::from(format!("{LET_IN}-{account}"));
         let pressed = move |window: &mut Window, app: &mut App| pick(&(), window, app);
         let choice = design::picker_choice(id, view.named(account), pressed);
-        list = list.choice(match view.no_device(account) {
-            Some(why) => choice.caption(why.found()),
+        list = list.choice(match view.other(account) {
+            Some(Other::Agent) => choice.caption(say!(agent)),
+            Some(Other::Afar) => choice.caption(say!(another_network_has_no_device)),
             None => choice,
         });
     }
     Some(list)
 }
 
-fn note(view: &Secrets, reader: Opener) -> Option<&'static str> {
-    match reader {
-        Opener::Account(account) => view.no_device(account).map(NoDevice::reads),
-        Opener::Policy(_) => Some(say!(permission_you_made_earlier)),
+fn note(view: &Secrets, reader: &ReaderStanding) -> Option<&'static str> {
+    match (view.other(reader.account), reader.state) {
+        (Some(Other::Afar), _) => Some(say!(from_another_network_it_has)),
+        (_, CopyState::NoKey) => Some(say!(gets_it_after_opening)),
+        (Some(Other::Agent), _) => Some(say!(agent_and_who_else)),
+        (None, _) => None,
     }
 }
 
-fn key(reader: Opener) -> String {
-    match reader {
-        Opener::Account(account) => format!("reader-{account}"),
-        Opener::Policy(id) => format!("reader-policy-{id}"),
-    }
+fn key(account: u64) -> String {
+    format!("reader-{account}")
 }
 
 fn row(
     view: &Secrets,
     secret: &Entity<OpenSecret>,
-    (reader, who): (Opener, &str),
+    (reader, who): (&ReaderStanding, &str),
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Secrets>,
 ) -> Stateful<Div> {
-    let key = key(reader);
-    let (face, address) = match reader {
-        Opener::Account(account) => (view.accounts.faces().of(account), None),
-        Opener::Policy(id) => {
-            let face = view::faces::Wearer::nobody(who.to_owned());
-            (face, view.policy(id))
-        }
-    };
+    let account = reader.account;
+    let key = key(account);
+    let face = view.accounts.faces().of(account);
     let note = note(view, reader).map(|note| design::row_caption(note, ladder, theme));
     let named = div()
         .flex_1()
@@ -268,13 +247,9 @@ fn row(
         .flex_col()
         .child(div().min_w_0().truncate().child(who.to_owned()))
         .children(note);
-    let policy = address.map(|address| {
-        let id = SharedString::from(format!("{key}-open"));
-        design::open_button(id, say!(see_who), address, ladder, theme).kind(design::Kind::Quiet)
-    });
     let secret = secret.clone();
     let asks = cx.listener(move |_: &mut Secrets, pressed: &ClickEvent, window, cx| {
-        secret.update(cx, |open, cx| open.asks_to_take_off(Some(reader), cx));
+        secret.update(cx, |open, cx| open.asks_to_take_off(Some(account), cx));
         if is_by_keys(pressed) {
             window.focus(TAKE_OFF);
         }
@@ -297,58 +272,103 @@ fn row(
         .border_color(theme.border)
         .child(design::face(face, ladder.avatar_inline, theme))
         .child(named)
-        .children(policy)
         .child(cross)
 }
 
-fn question(
+/// A question in place: what a press does, said before it, with the way back.
+struct Question {
+    id: &'static str,
+    asked: String,
+    said: String,
+}
+
+impl Question {
+    fn drawn(
+        self,
+        act: impl IntoElement,
+        leave: impl IntoElement,
+        ladder: &Ladder,
+        theme: &Theme,
+    ) -> Stateful<Div> {
+        let Question { id, asked, said } = self;
+        framed(theme)
+            .id(id)
+            .role(Role::Group)
+            .aria_label(design::heard([asked.clone(), said.clone()]))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(asked))
+            .child(said)
+            .child(verb(ladder).gap(design::space::XS).child(act).child(leave))
+    }
+}
+
+fn taking_off(
     view: &Secrets,
     secret: &Entity<OpenSecret>,
-    (reader, who): (Opener, &str),
+    (account, who): (u64, &str),
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Secrets>,
 ) -> Stateful<Div> {
-    let asked = words::take_off_ask(who);
-    let said = match reader {
-        Opener::Account(_) => {
-            let policy = view.policy_named(&secret.get());
-            words::take_off_said(who, policy.as_deref())
-        }
-        Opener::Policy(_) => words::take_policy_off_said(who),
-    };
     let busy = view.out.is_some();
     let taken = secret.clone();
     let take = cx.listener(move |view: &mut Secrets, pressed: &ClickEvent, _, cx| {
-        view.take_off(taken.clone(), reader, is_by_keys(pressed), cx)
+        view.take_off(taken.clone(), account, is_by_keys(pressed), cx)
     });
     let left = secret.clone();
     let leave = cx.listener(move |_: &mut Secrets, pressed: &ClickEvent, window, cx| {
         left.update(cx, |open, cx| open.asks_to_take_off(None, cx));
         if is_by_keys(pressed) {
-            window.focus(format!("{}-off", key(reader)));
+            window.focus(format!("{}-off", key(account)));
         }
     });
-    let take = design::button(TAKE_OFF, say!(take_off), ladder, theme, take)
-        .kind(design::Kind::Primary)
-        .busy(busy);
-    let leave = design::button("reader-keep", say!(cancel), ladder, theme, leave)
-        .kind(design::Kind::Quiet)
-        .enabled(!busy);
-    div()
-        .id("reader-off")
-        .role(Role::Group)
-        .aria_label(design::heard([asked.clone(), said.clone()]))
-        .flex()
-        .flex_col()
-        .gap(design::space::XS)
-        .p(design::space::SM)
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.surface)
-        .child(div().font_weight(FontWeight::SEMIBOLD).child(asked))
-        .child(said)
-        .child(verb(ladder).gap(design::space::XS).child(take).child(leave))
+    let question = Question {
+        id: "reader-off",
+        asked: words::take_off_ask(who),
+        said: words::take_off_said(who),
+    };
+    let take = design::button(TAKE_OFF, say!(take_off), ladder, theme, take).busy(busy);
+    let leave = design::button("reader-keep", say!(cancel), ladder, theme, leave).enabled(!busy);
+    let (take, leave) = (
+        take.kind(design::Kind::Primary),
+        leave.kind(design::Kind::Quiet),
+    );
+    question.drawn(take, leave, ladder, theme)
+}
+
+fn letting_in(
+    view: &Secrets,
+    secret: &Entity<OpenSecret>,
+    agent: &AgentPicked,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Secrets>,
+) -> Stateful<Div> {
+    let (busy, account) = (view.out.is_some(), agent.account);
+    let (who, manager) = (view.named(account), view.named(agent.manager));
+    let manager = view.is_another(agent.manager).then_some(manager);
+    let picked = secret.clone();
+    let let_in = cx.listener(move |view: &mut Secrets, pressed: &ClickEvent, _, cx| {
+        view.let_in(picked.clone(), account, is_by_keys(pressed), cx)
+    });
+    let left = secret.clone();
+    let leave = cx.listener(move |_: &mut Secrets, pressed: &ClickEvent, window, cx| {
+        left.update(cx, |open, cx| open.asks_to_let_in(None, cx));
+        if is_by_keys(pressed) {
+            window.focus(LET_IN);
+        }
+    });
+    let question = Question {
+        id: "agent-in",
+        asked: words::let_in_ask(&who),
+        said: words::let_in_said(agent, &who, manager.as_deref()),
+    };
+    let let_in = design::button(LET_IT_IN, say!(let_it_in), ladder, theme, let_in).busy(busy);
+    let leave = design::button("agent-leave", say!(cancel), ladder, theme, leave).enabled(!busy);
+    let (let_in, leave) = (
+        let_in.kind(design::Kind::Primary),
+        leave.kind(design::Kind::Quiet),
+    );
+    question.drawn(let_in, leave, ladder, theme)
 }
 
 pub(crate) fn readers(
@@ -362,22 +382,25 @@ pub(crate) fn readers(
         div().flex().flex_col().gap(design::space::XS).child(
             design::section_head("secret-readers", say!(who_can_open_it), ladder, theme).px_0(),
         );
-    match (open.who_opens(), open.readers.failed()) {
-        (Some(readers), _) if readers.is_empty() => {
-            column = column.child(say!(only_you));
-        }
-        (Some(readers), _) => {
+    let stands = open.stands.ready().and_then(Option::as_ref);
+    match (stands, open.stands.failed()) {
+        (Some(stands), _) => {
+            let let_in = |reader: &&ReaderStanding| reader.state != CopyState::TakenOff;
+            let readers: Vec<&ReaderStanding> = stands.readers.iter().filter(let_in).collect();
+            if readers.is_empty() {
+                column = column.child(say!(only_you));
+            }
             for reader in readers {
-                let who = view.reader_named(open, reader);
-                let of = (reader, who.as_str());
-                column = column.child(row(view, secret, of, ladder, theme, cx));
-                if open.taking_off == Some(reader) {
-                    column = column.child(question(view, secret, of, ladder, theme, cx));
+                let who = view.named(reader.account);
+                column = column.child(row(view, secret, (reader, &who), ladder, theme, cx));
+                if open.taking_off == Some(reader.account) {
+                    let of = (reader.account, who.as_str());
+                    column = column.child(taking_off(view, secret, of, ladder, theme, cx));
                 }
             }
         }
         (None, Some(refusal)) => {
-            let retry = crate::ui::asks(secret, OpenSecret::read_readers);
+            let retry = crate::ui::asks(secret, OpenSecret::read_stands);
             let why = words::unread(say!(who_can_open_it_did), &refusal.message);
             let refused = design::refused("readers", why, ladder, theme, retry);
             column = column.child(refused.px_0());
@@ -388,7 +411,10 @@ pub(crate) fn readers(
             column = column.child(readers.build());
         }
     }
+    let picked = open.picked.as_ref();
+    let picked = picked.map(|agent| letting_in(view, secret, agent, ladder, theme, cx));
     column
+        .children(picked)
         .child(control(view, ladder, theme, cx))
         .child(design::quiet(say!(they_find_it_on_this), theme))
 }

@@ -1,11 +1,16 @@
 //! What identity announces: a person's account once, as it is made, with an invite or without, and
 //! no other account, no other key and no account refused; each account that stops or acts again, as
-//! its own standing moves and only then; and each that another account comes to manage.
+//! its own standing moves and only then; each that another account comes to manage; and each key that
+//! leaves an account whose devices' shared keys it could open.
 use subscriptions_contract::Announced;
 
+use super::groups::{CHAT, Pair, two_devices};
 use super::invites::{INVITE, used_by};
 use super::*;
-use crate::{HANDED_OVER_KIND, HandedOver, StandingMoved, USER_CREATED_KIND, UserCreated};
+use crate::{
+    HANDED_OVER_KIND, HandedOver, OPENERS_LEFT_KIND, OpenersLeft, StandingMoved, USER_CREATED_KIND,
+    UserCreated,
+};
 
 const LISTENER: &str = "acme/subscriptions";
 const CROSSPOND: &str = "crosspond";
@@ -223,4 +228,32 @@ fn accounts_revoked_together_are_each_announced_once() {
         .collect();
     let each = agents.map(|agent| (agent, Standing::Revoked, Some(alice)));
     assert_eq!(told, each);
+}
+
+#[test]
+fn a_key_that_could_open_what_the_devices_share_is_announced_as_it_leaves_and_no_other() {
+    let Pair { store, alice, .. } = two_devices();
+    let joins = consented_by(ALICE, alice, SPARE, 0);
+    run(&store, &signed_at(&store, SPARE, 150).unwrap(), joins).unwrap();
+    let removal = |key: &[u8]| Op::RemoveKey {
+        account: alice,
+        key: key.to_vec(),
+    };
+    assert_eq!(heard(&store, signed(&store, ALICE), removal(SPARE)), []);
+
+    let told = heard(&store, signed(&store, ALICE), removal(SECOND));
+    let [told] = told.as_slice() else {
+        panic!("one key left: {told:?}");
+    };
+    assert_eq!(told.addresses, [format!("identity/{alice}")]);
+    assert_eq!(
+        (told.kind.as_str(), told.by),
+        (OPENERS_LEFT_KIND, Some(alice))
+    );
+    let left = OpenersLeft {
+        account: alice,
+        height: 7,
+        programs: vec![(CHAT.into(), 0)],
+    };
+    assert_eq!(abi::decode::<OpenersLeft>(&told.event).unwrap(), left);
 }

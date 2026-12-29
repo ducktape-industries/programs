@@ -1,6 +1,6 @@
 //! A working value of each secrets op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{Access, For, Op, PageRequest, Query, SecretKind, SecretRef, To, Untaken, ValueRef};
+use crate::{Access, BlobId, MovedCopy, Op, PageRequest, Query, SealedCopy, SecretKind, ValueRef};
 
 fn first_page() -> PageRequest {
     PageRequest {
@@ -15,17 +15,6 @@ pub(crate) fn create() -> Op {
         kind: SecretKind::Value,
         label: "Deploy token".into(),
         access: Access::default(),
-    }
-}
-
-pub(crate) fn set_access() -> Op {
-    Op::SetAccess {
-        name: "deploy-token".into(),
-        access: Access {
-            read: Some(121),
-            sign: None,
-            inject: None,
-        },
     }
 }
 
@@ -93,41 +82,6 @@ fn github() -> (u64, String) {
     (15, "github".into())
 }
 
-pub(crate) fn store() -> Op {
-    Op::Store {
-        name: "github".into(),
-        node: node(),
-        sealed: b"age-encryption.org/v1 ...".to_vec(),
-    }
-}
-
-pub(crate) fn held() -> Op {
-    let (owner, name) = github();
-    Op::Held {
-        secrets: vec![SecretRef { owner, name }],
-        from: None,
-    }
-}
-
-pub(crate) fn dropped() -> Op {
-    let (owner, name) = github();
-    Op::Dropped {
-        secrets: vec![SecretRef { owner, name }],
-    }
-}
-
-pub(crate) fn register() -> Op {
-    Op::Register
-}
-
-pub(crate) fn unplaced() -> Op {
-    let (owner, name) = github();
-    Op::Unplaced {
-        node: node(),
-        secrets: vec![SecretRef { owner, name }],
-    }
-}
-
 pub(crate) fn node_lost() -> Op {
     Op::Lost {
         node: node(),
@@ -135,85 +89,9 @@ pub(crate) fn node_lost() -> Op {
     }
 }
 
-pub(crate) fn unplaced_holders() -> Query {
-    Query::Unplaced { page: first_page() }
-}
-
-pub(crate) fn ask() -> Op {
-    let (owner, name) = github();
-    Op::Ask {
-        owner,
-        name,
-        to: To::Device {
-            recipient: [0x2a; 32],
-        },
-        why: For::Deliver,
-    }
-}
-
-pub(crate) fn approve() -> Op {
-    Op::Approve { id: 4 }
-}
-
-pub(crate) fn decline() -> Op {
-    Op::Decline { id: 4 }
-}
-
-pub(crate) fn answer() -> Op {
-    Op::Answer {
-        id: 4,
-        sealed: b"age-encryption.org/v1 ...".to_vec(),
-    }
-}
-
-pub(crate) fn close() -> Op {
-    Op::Close { id: 4 }
-}
-
-pub(crate) fn vault() -> Query {
-    Query::Vault
-}
-
-pub(crate) fn holder() -> Query {
-    let (owner, name) = github();
-    Query::Holder { owner, name }
-}
-
-pub(crate) fn held_by() -> Query {
-    Query::HeldBy {
-        node: node(),
-        page: first_page(),
-    }
-}
-
-pub(crate) fn one_ask() -> Query {
-    Query::Ask { id: 4 }
-}
-
-pub(crate) fn asks() -> Query {
-    Query::Asks {
-        owner: 15,
-        page: first_page(),
-    }
-}
-
 pub(crate) fn follow() -> Op {
     let (owner, name) = github();
     Op::Follow { owner, name }
-}
-
-pub(crate) fn open_asks() -> Query {
-    Query::OpenAsks {
-        owner: 15,
-        page: first_page(),
-    }
-}
-
-pub(crate) fn asks_of() -> Query {
-    Query::AsksOf {
-        key: node(),
-        page: first_page(),
-    }
 }
 
 fn numbered() -> ValueRef {
@@ -225,32 +103,9 @@ fn numbered() -> ValueRef {
     }
 }
 
-pub(crate) fn held_values() -> Op {
-    Op::HeldValues {
-        values: vec![numbered()],
-        from: None,
-    }
-}
-
 pub(crate) fn lost_values() -> Op {
     Op::LostValues {
         values: vec![numbered()],
-    }
-}
-
-pub(crate) fn untaken_values() -> Op {
-    Op::UntakenValues {
-        values: vec![Untaken {
-            value: numbered(),
-            why: "the sealed value does not open".into(),
-        }],
-    }
-}
-
-pub(crate) fn unanswerable() -> Op {
-    Op::Unanswerable {
-        id: 4,
-        why: "the value does not seal to the device's key".into(),
     }
 }
 
@@ -280,11 +135,6 @@ pub(crate) fn deleting() -> Query {
         node: node(),
         page: first_page(),
     }
-}
-
-pub(crate) fn value() -> Query {
-    let (owner, name) = github();
-    Query::Value { owner, name }
 }
 
 /// deploy-token of account 18, let read to account 66: borsh of ((18, "deploy-token"), 66), in hex.
@@ -324,4 +174,96 @@ pub(crate) fn may_read() -> Query {
         name: "deploy-token".into(),
         account: 66,
     }
+}
+
+const ACCOUNT_KEY: [u8; 32] = [0x5b; 32];
+
+pub(crate) fn set_key() -> Op {
+    Op::SetKey {
+        account_key: ACCOUNT_KEY,
+        public: vec![0x2a; 1216],
+        signature: vec![0x3c; 64],
+    }
+}
+
+fn sealed_to(reader: u64) -> SealedCopy {
+    SealedCopy {
+        reader,
+        account_key: ACCOUNT_KEY,
+        blob: BlobId::Sha256([0x11; 32]),
+    }
+}
+
+pub(crate) fn put() -> Op {
+    Op::Put {
+        name: "github".into(),
+        over: Some(3),
+        copies: vec![sealed_to(15), sealed_to(18)],
+    }
+}
+
+pub(crate) fn hand() -> Op {
+    let (owner, name) = github();
+    Op::Hand {
+        owner,
+        name,
+        value: 4,
+        copies: vec![sealed_to(66)],
+    }
+}
+
+pub(crate) fn moved() -> Op {
+    let (owner, name) = github();
+    Op::Moved {
+        owner,
+        name,
+        value: 3,
+        copies: vec![MovedCopy {
+            reader: 15,
+            account_key: ACCOUNT_KEY,
+            sealed: vec![0x4d; 1392],
+        }],
+    }
+}
+
+pub(crate) fn tell_owners() -> Op {
+    Op::TellOwners {
+        account: 66,
+        after: None,
+    }
+}
+
+pub(crate) fn keys() -> Query {
+    Query::Keys {
+        accounts: vec![15, 18, 66],
+    }
+}
+
+pub(crate) fn copy() -> Query {
+    let (owner, name) = github();
+    Query::Copy {
+        owner,
+        name,
+        reader: 18,
+    }
+}
+
+pub(crate) fn standing() -> Query {
+    let (owner, name) = github();
+    Query::Standing {
+        owner,
+        name,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn owed() -> Query {
+    Query::Owed {
+        account: 15,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn owed_at() -> Query {
+    Query::OwedAt { account: 15 }
 }

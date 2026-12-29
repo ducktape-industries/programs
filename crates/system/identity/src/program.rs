@@ -506,6 +506,9 @@ impl Program for Identity {
             Query::NodeInvite { key } => Reply::NodeInvite(
                 crate::invites::node_invite(ctx, &key)?.map(|made| Open::of(&made)),
             ),
+            Query::LastLeft { program, keys } => {
+                Reply::LastLeft(crate::groups::last_left(ctx, &program, keys)?)
+            }
         })
     }
 }

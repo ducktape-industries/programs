@@ -1,21 +1,17 @@
-//! What the seated account has: its secrets and those others shared with it, each a page at a time,
-//! the asks waiting for it, and what this device asked for. Each is read and refused on its own, and all of it goes with the account.
+//! What the seated account has: its secrets and those others let it read, each a page at a time. Each
+//! is read and refused on its own, and both go with the account.
 use view::Paged;
 use view::prelude::*;
 
-use crate::read::{self, AskedHere, Listed, Waiting};
+use crate::read::{self, Listed};
 
 pub(crate) struct Mine {
-    account: u64,
-    signer: Vec<u8>,
     pub(crate) listed: Paged<Listed, Mine>,
     pub(crate) shared: Paged<Listed, Mine>,
-    pub(crate) waiting: Reread<Vec<Waiting>>,
-    pub(crate) here: Reread<Vec<AskedHere>>,
 }
 
 impl Mine {
-    pub(crate) fn of(account: u64, signer: Vec<u8>, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn of(account: u64, cx: &mut Context<Self>) -> Self {
         let listed = Paged::new(
             move |reading, after| read::listed(reading.host(), account, after),
             |mine: &mut Self| Some(&mut mine.listed),
@@ -26,35 +22,7 @@ impl Mine {
             |mine: &mut Self| Some(&mut mine.shared),
             cx,
         );
-        let mut mine = Self {
-            account,
-            signer,
-            listed,
-            shared,
-            waiting: Reread::default(),
-            here: Reread::default(),
-        };
-        mine.read_waiting(cx);
-        mine.read_here(cx);
-        mine
-    }
-
-    pub(crate) fn read_waiting(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |mine| &mut mine.waiting,
-            |mine, reading| read::waiting(reading.host(), mine.account),
-            Self::read_waiting,
-        );
-    }
-
-    pub(crate) fn read_here(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |mine| &mut mine.here,
-            |mine, reading| read::here(reading.host(), mine.account, mine.signer.clone()),
-            Self::read_here,
-        );
+        Self { listed, shared }
     }
 
     pub(crate) fn read_listed(&mut self, cx: &mut Context<Self>) {
@@ -81,10 +49,5 @@ impl Mine {
             let is_read = !secrets.is_loading() & secrets.failed().is_none();
             is_read & secrets.rows().is_empty()
         })
-    }
-
-    pub(crate) fn waits_for(&self, name: &str) -> Vec<Waiting> {
-        let waiting = self.waiting.ready().into_iter().flatten();
-        waiting.filter(|ask| ask.name == name).cloned().collect()
     }
 }

@@ -345,6 +345,21 @@ fn on_an_attached_node_a_programs_placers_or_the_vote_place_and_unplace_and_the_
 }
 
 #[test]
+fn a_program_gives_up_its_own_slot_and_no_other_programs() {
+    let chain = placed();
+    hosted(&chain, 20);
+    place(&chain, DEPLOYER, 20, "egress").unwrap();
+    let unplace = |by: &str| {
+        let by = Origin::Program(by.into());
+        chain.submit(by, PROGRAM, &Op::Unplace { id: 0 }).map(drop)
+    };
+    assert_eq!(unplace("compute").unwrap_err().code, code::UNAUTHORIZED);
+    assert!(placement(&chain, 0).is_some());
+    unplace("egress").unwrap();
+    assert_eq!(placement(&chain, 0), None);
+}
+
+#[test]
 fn a_refused_place_says_why_the_nodes_computer_cannot_until_it_tells_what_it_can_do_again() {
     let chain = placed();
     hosted(&chain, 20);

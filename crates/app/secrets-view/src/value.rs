@@ -1,0 +1,214 @@
+//! The value of the open secret on this device: hidden until a press, or why it doesn't open here and
+//! what brings it; above it, on its owner's page, why it should be changed, and with it the box a new
+//! one is typed in.
+use view::design::{self, Ladder};
+use view::prelude::*;
+use view::{Div, FontWeight, Stateful};
+
+use crate::open::{COPY, Here, OpenSecret, PUT_NEW, Put};
+use crate::ui::{Press, asks, field, framed, is_by_keys, refused, verb};
+use crate::{Secrets, words};
+
+pub(crate) const TYPED: &str = "secret-value";
+const HIDDEN: &str = "•••• •••• •••• ••••";
+
+/// The open secret, and whom it is from where that is somebody else.
+#[derive(Clone, Copy)]
+pub(crate) struct Shown<'a> {
+    pub(crate) open: &'a OpenSecret,
+    pub(crate) entity: &'a Entity<OpenSecret>,
+    pub(crate) label: &'a str,
+    pub(crate) from: Option<&'a str>,
+}
+
+/// Why the owner should change the value, and what to do then; none where nothing says so.
+pub(crate) fn to_change(view: &Secrets, open: &OpenSecret, theme: &Theme) -> Option<Stateful<Div>> {
+    let stands = open.stands.ready()?.as_ref()?;
+    let why = stands.to_change();
+    if why.is_nothing() {
+        return None;
+    }
+    let said = words::to_change(&why, open.owner, |account| view.named(account));
+    let card = card("secret-to-change", say!(change_it_where_used), said, theme);
+    Some(card.border_color(theme.warning))
+}
+
+fn card(id: &'static str, title: &str, said: Vec<String>, theme: &Theme) -> Stateful<Div> {
+    let heard = std::iter::once(title.to_owned()).chain(said.iter().cloned());
+    framed(theme)
+        .id(id)
+        .role(Role::Group)
+        .aria_label(design::heard(heard))
+        .child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title.to_owned()),
+        )
+        .children(said.into_iter().map(|said| div().child(said)))
+}
+
+/// What stands where the value would, in words.
+pub(crate) fn here_said(here: &Here, from: Option<&str>) -> Option<String> {
+    Some(match here {
+        Here::Reading => return None,
+        Here::NoValue => words::no_value(from),
+        Here::OnItsWay => say!(on_its_way_here).to_owned(),
+        Here::NoCopy => words::no_copy(from),
+        Here::Elsewhere => say!(this_device_cant_open_it).to_owned(),
+        Here::OldApp => say!(this_app_cant_open_secrets).to_owned(),
+        Here::Refused(why) => words::unread(say!(this_device_cant_open_it), why),
+        Here::Opens => say!(its_value_opens_here).to_owned(),
+    })
+}
+
+pub(crate) fn drawn(
+    view: &Secrets,
+    secret: &Shown,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Secrets>,
+) -> Div {
+    let column = div().flex().flex_col().gap(design::space::SM);
+    let reading = || design::reading("secret-here-read", say!(reading), theme);
+    let Some(here) = secret.open.here(&view.entering) else {
+        return match secret.open.stands.failed() {
+            Some(refusal) => {
+                let retry = asks(secret.entity, OpenSecret::read_stands);
+                let unread = say!(how_its_value_stands_did);
+                column.child(refused("value", unread, refusal, retry, ladder, theme).px_0())
+            }
+            None => column.child(reading()),
+        };
+    };
+    let said = here_said(&here, secret.from).unwrap_or_default();
+    let opens = here == Here::Opens;
+    let column = match here {
+        Here::Reading => column.child(reading()),
+        Here::NoValue | Here::OnItsWay | Here::NoCopy | Here::OldApp => {
+            column.child(div().id("here-said").child(design::quiet(said, theme)))
+        }
+        Here::Elsewhere => {
+            let ways = words::elsewhere(secret.from).into();
+            column.child(card("here-elsewhere", &said, ways, theme))
+        }
+        Here::Refused(_) => {
+            let again = cx.listener(|view: &mut Secrets, _: &ClickEvent, _, cx| {
+                view.enter(true, cx);
+            });
+            column.child(design::refused("here", said, ladder, theme, again).px_0())
+        }
+        Here::Opens => column.child(value(secret.open, theme)),
+    };
+    let verbs = opens.then(|| verbs(secret, ladder, theme, cx));
+    if secret.from.is_some() {
+        return column.children(verbs);
+    }
+    if secret.open.put.get().is_open {
+        let typed = value_box(view, secret.open, ladder, theme, cx);
+        return column.children(verbs).child(typed);
+    }
+    let puts = starts_to_put(secret.open, ladder, theme, cx);
+    let row = verb(ladder).gap(design::space::XS);
+    column.child(row.children(verbs).child(puts))
+}
+
+fn value(open: &OpenSecret, theme: &Theme) -> Stateful<Div> {
+    let shown = open.shown.as_ref().map(|value| value.text.clone());
+    let named = shown.clone();
+    let named = named.unwrap_or_else(|| say!(value_not_shown).to_owned());
+    let drawn = shown.unwrap_or_else(|| HIDDEN.to_owned());
+    div()
+        .id("here-value")
+        .role(Role::Group)
+        .aria_label(named)
+        .p(design::space::SM)
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.surface)
+        .child(design::mono(drawn).whitespace_normal())
+}
+
+fn verbs(
+    secret: &Shown,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Secrets>,
+) -> Stateful<Div> {
+    let opens = |copy: bool| -> Press {
+        let open = secret.entity.clone();
+        Box::new(
+            cx.listener(move |view: &mut Secrets, _: &ClickEvent, _, cx| {
+                view.show(&open, copy, cx);
+            }),
+        )
+    };
+    let copies = opens(true);
+    let (says, shows): (_, Press) = match secret.open.shown {
+        Some(_) => (say!(hide), Box::new(asks(secret.entity, OpenSecret::hide))),
+        None => (say!(show), opens(false)),
+    };
+    let show = design::button("here-show", says, ladder, theme, shows);
+    let copied = secret.open.answers.of(COPY, cx);
+    let copy =
+        design::button("here-copy", say!(copy), ladder, theme, copies).result(say!(copied), copied);
+    let verbs = [show, copy].map(|verb| verb.kind(design::Kind::Outline));
+    let row = div().id("here-verbs").flex().gap(design::space::XS);
+    row.children(verbs)
+}
+
+fn starts_to_put(
+    open: &OpenSecret,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Secrets>,
+) -> impl IntoElement + use<> {
+    let put = open.put.clone();
+    let start = cx.listener(move |_: &mut Secrets, _: &ClickEvent, window, cx| {
+        put.update(cx, Put::start);
+        window.focus(TYPED);
+    });
+    let stands = open.stands.ready().and_then(Option::as_ref);
+    let puts = match stands.is_some_and(|stands| stands.value.is_some()) {
+        true => words::PUT_NEW.said(),
+        false => say!(put_a_value),
+    };
+    design::button(PUT_NEW, puts, ladder, theme, start).kind(design::Kind::Outline)
+}
+
+fn value_box(
+    view: &Secrets,
+    open: &OpenSecret,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Secrets>,
+) -> Div {
+    let (name, put) = (&open.name, &open.put);
+    let held = put.get();
+    let busy = view.out.is_some();
+    let (named, typed) = (name.clone(), put.clone());
+    let press = cx.listener(move |view: &mut Secrets, pressed: &ClickEvent, _, cx| {
+        let by_keys = is_by_keys(pressed);
+        view.put(named.clone(), typed.clone(), by_keys, cx)
+    });
+    let (named, typed) = (name.clone(), put.clone());
+    let submit = cx.listener(move |view: &mut Secrets, _: &(), _, cx| {
+        view.put(named.clone(), typed.clone(), true, cx)
+    });
+    let left = put.clone();
+    let cancel = cx.listener(move |_: &mut Secrets, pressed: &ClickEvent, window, cx| {
+        left.update(cx, Put::close);
+        if is_by_keys(pressed) {
+            window.focus(PUT_NEW);
+        }
+    });
+    let typed = field(TYPED, &held.typed, say!(paste_value), ladder, theme);
+    let puts = design::button("secret-put", say!(put_value), ladder, theme, press)
+        .kind(design::Kind::Primary)
+        .enabled(!held.typed.text().is_empty())
+        .busy(busy);
+    let leaves = design::button("secret-put-cancel", say!(cancel), ladder, theme, cancel)
+        .kind(design::Kind::Quiet);
+    let typed = typed.secure(true).flex_1().disabled(busy).on_submit(submit);
+    let row = div().flex().gap(design::space::XS);
+    row.child(typed).child(puts).child(leaves)
+}

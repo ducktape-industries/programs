@@ -3,7 +3,7 @@
 use crate::asking::{ASKING, ASKING_ANSWERS, ASKING_AT, NEXT_REQUEST};
 use crate::devices::{DEVICES_OF, STOPPED};
 use crate::finding::{AMONG, BY_NAME, LISTED, NAMED, RUN_BY};
-use crate::groups::SHARES;
+use crate::groups::{COULD_OPEN, LEFT, SHARES};
 use crate::invites::{INVITES_OF, NODE_INVITES};
 use crate::line::LINES_MADE;
 use crate::recovery::{KEYS, SEALS};
@@ -41,6 +41,8 @@ const OWN: &[Table] = &[
     SUSPENDED.table(),
     BLOCKS.table(),
     SHARES.table(),
+    COULD_OPEN.table(),
+    LEFT.table(),
     INVITES_OF.table(),
     ASKING.table(),
     ASKING_AT.table(),

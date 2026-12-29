@@ -1,22 +1,14 @@
-//! What is open: one secret, with its row and the value this device opened, and for its owner where
-//! its value stands, the box a new value is typed in and who may open it; or one ask, with a box of
-//! its own. Opening another drops it whole.
-use secrets_contract::{SecretRow, ValueStanding, ask};
+//! The secret that is open: its row, how its value stands to everyone who may read it, the box a new
+//! value is typed in, and the value itself while it is shown. Opening another drops it whole.
+use secrets_contract::{CopyState, SecretRow, ask};
+use secrets_sealed::{Entering, Shut, Stands};
 use view::prelude::*;
 
-use crate::{act, read, words};
+use crate::words;
 
 pub(crate) const PUT_NEW: &str = "secret-put-new";
 pub(crate) const LET_IN: &str = "secret-let-in";
 pub(crate) const COPY: &str = "copy";
-
-#[derive(Default)]
-pub(crate) enum Open {
-    #[default]
-    Nothing,
-    Secret(Entity<OpenSecret>),
-    Ask(Entity<OpenAsk>),
-}
 
 #[derive(Default)]
 pub(crate) struct Put {
@@ -24,16 +16,38 @@ pub(crate) struct Put {
     pub(crate) is_open: bool,
 }
 
-pub(crate) struct OpenAsk {
-    pub(crate) id: u64,
-    pub(crate) put: Entity<Put>,
+/// An agent picked to open a secret, and whom that lets in beside it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AgentPicked {
+    pub(crate) account: u64,
+    pub(crate) manager: u64,
+    /// The computers its keys are on, as far as they were named.
+    pub(crate) on: Vec<String>,
 }
 
-/// Whom a secret's owner let open it: an account, or whoever a read policy admits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Opener {
-    Account(u64),
-    Policy(u64),
+/// A value as this device opened it.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Value {
+    pub(crate) number: u64,
+    pub(crate) text: String,
+}
+
+/// What stands between this device and the value of a secret.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Here {
+    /// This device is still read into its account.
+    Reading,
+    NoValue,
+    /// An earlier version kept it on a computer, and it is moved to its readers' devices.
+    OnItsWay,
+    /// This account has no copy yet.
+    NoCopy,
+    /// Another device of this account has what opens the copy.
+    Elsewhere,
+    /// The app is older than what secrets are opened with.
+    OldApp,
+    Refused(String),
+    Opens,
 }
 
 pub(crate) struct OpenSecret {
@@ -41,41 +55,15 @@ pub(crate) struct OpenSecret {
     pub(crate) owner: u64,
     pub(crate) name: String,
     pub(crate) row: Reread<Option<SecretRow>>,
-    pub(crate) value: Reread<ValueStanding>,
-    pub(crate) readers: Reread<Vec<u64>>,
-    pub(crate) policy: Reread<Option<String>>,
-    pub(crate) may: Reread<bool>,
-    pub(crate) taking_off: Option<Opener>,
+    pub(crate) stands: Reread<Option<Stands>>,
+    pub(crate) taking_off: Option<u64>,
+    pub(crate) picked: Option<AgentPicked>,
     pub(crate) put: Entity<Put>,
-    pub(crate) shown: Option<(u64, String)>,
+    pub(crate) shown: Option<Value>,
     pub(crate) unopened: Option<String>,
+    is_elsewhere: bool,
     pub(crate) did: Option<(u64, &'static str)>,
     pub(crate) answers: design::Answers,
-}
-
-/// Where a secret's value stands with the vault.
-#[derive(Clone, Copy)]
-pub(crate) enum Kept {
-    Taking,
-    Held,
-    Nowhere,
-}
-
-impl Kept {
-    pub(crate) fn words(self) -> &'static str {
-        match self {
-            Kept::Taking => say!(waiting_for_vault_to_take),
-            Kept::Held => say!(kept_by_vault),
-            Kept::Nowhere => say!(no_value_in_vault),
-        }
-    }
-
-    pub(crate) fn puts(self) -> &'static str {
-        match self {
-            Kept::Taking | Kept::Held => words::PUT_NEW.said(),
-            Kept::Nowhere => say!(put_a_value),
-        }
-    }
 }
 
 impl Put {
@@ -91,13 +79,6 @@ impl Put {
     }
 }
 
-impl OpenAsk {
-    pub(crate) fn open(id: u64, cx: &mut Context<Self>) -> Self {
-        let put = cx.new(|_| Put::default());
-        Self { id, put }
-    }
-}
-
 impl OpenSecret {
     pub(crate) fn open(account: u64, owner: u64, name: String, cx: &mut Context<Self>) -> Self {
         let mut open = Self {
@@ -105,25 +86,18 @@ impl OpenSecret {
             owner,
             name,
             row: Reread::default(),
-            value: Reread::default(),
-            readers: Reread::default(),
-            policy: Reread::default(),
-            may: Reread::default(),
+            stands: Reread::default(),
             taking_off: None,
+            picked: None,
             put: cx.new(|_| Put::default()),
             shown: None,
             unopened: None,
+            is_elsewhere: false,
             did: None,
             answers: design::Answers::default(),
         };
         open.read_row(cx);
-        match open.is_mine() {
-            true => {
-                open.read_value(cx);
-                open.read_readers(cx);
-            }
-            false => open.read_may(cx),
-        }
+        open.read_stands(cx);
         open
     }
 
@@ -131,117 +105,136 @@ impl OpenSecret {
         self.account == self.owner
     }
 
+    pub(crate) fn of(&self) -> secrets_contract::SecretRef {
+        secrets_contract::SecretRef {
+            owner: self.owner,
+            name: self.name.clone(),
+        }
+    }
+
     pub(crate) fn read_row(&mut self, cx: &mut Context<Self>) {
         self.row = Reread::default();
         let (owner, name) = (self.owner, self.name.clone());
         let asked = ask::Ref { owner, name };
-        cx.stand(
+        cx.stand(self, |open| &mut open.row, asked, |row| row, |_, _| {});
+    }
+
+    pub(crate) fn read_stands(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
             self,
-            |open| &mut open.row,
-            asked,
-            |row| row,
-            Self::read_policy,
+            |open| &mut open.stands,
+            |open, reading| {
+                let (host, of) = (reading.host(), open.of());
+                async move { secrets_sealed::stands(&host, &of).await }
+            },
+            Self::read_stands,
+            |open, _| open.moved(),
         );
     }
 
-    fn read_policy(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.read_policy_named().filter(|_| self.is_mine()) else {
-            return;
-        };
-        let asked = ownership_contract::ask::Policy { id };
-        let named = |policy: Option<ownership_contract::Policy>| policy.map(|policy| policy.name);
-        cx.stand(self, |open| &mut open.policy, asked, named, |_, _| {});
+    /// What was shown or refused of a value is of that value, and to whoever may still read it.
+    fn moved(&mut self) {
+        self.is_elsewhere = false;
+        let number = self.standing().and_then(|stands| stands.value.as_ref());
+        let number = number.map(|value| value.number);
+        let may_read = self.is_let_in(self.account);
+        let holds = |shown: &Value| may_read & (Some(shown.number) == number);
+        self.shown = self.shown.take().filter(holds);
     }
 
-    pub(crate) fn read_policy_named(&self) -> Option<u64> {
-        self.row.ready()?.as_ref()?.access.read
+    fn standing(&self) -> Option<&Stands> {
+        self.stands.ready()?.as_ref()
     }
 
-    pub(crate) fn read_may(&mut self, cx: &mut Context<Self>) {
-        self.may = Reread::default();
-        let asked = ask::MayRead {
-            owner: self.owner,
-            name: self.name.clone(),
-            account: self.account,
-        };
-        cx.stand(self, |open| &mut open.may, asked, |may| may, |_, _| {});
+    /// Whether an account may read the secret: its owner, and whom the owner let in.
+    pub(crate) fn is_let_in(&self, account: u64) -> bool {
+        let is_reader = |stands: &Stands| stands.let_in().any(|reader| reader == account);
+        self.standing()
+            .is_some_and(|stands| (account == self.owner) | is_reader(stands))
     }
 
-    pub(crate) fn read_readers(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |open| &mut open.readers,
-            |open, reading| read::readers(reading.host(), open.owner, open.name.clone()),
-            Self::read_readers,
-        );
+    /// Whether this account may open it, as soon as that is read.
+    pub(crate) fn may_read(&self) -> Option<bool> {
+        self.standing().map(|_| self.is_let_in(self.account))
     }
 
-    /// Who may open the secret beside its owner, once both the accounts and the row are read.
-    pub(crate) fn who_opens(&self) -> Option<Vec<Opener>> {
-        let accounts = self.readers.ready()?.iter().copied().map(Opener::Account);
-        self.row.ready()?;
-        let policy = self.read_policy_named().map(Opener::Policy);
-        Some(accounts.chain(policy).collect())
+    fn copy(&self) -> Option<CopyState> {
+        let stands = self.standing()?;
+        let mut everyone = std::iter::once(&stands.owner).chain(&stands.readers);
+        let me = everyone.find(|reader| reader.account == self.account);
+        me.map(|reader| reader.state)
     }
 
-    pub(crate) fn picked(&self, account: u64) -> bool {
-        let is_let_in = |readers: &Vec<u64>| readers.contains(&account);
-        self.readers.ready().is_some_and(is_let_in)
+    /// What stands between this device, `entering` its account, and the value; none until that is read.
+    pub(crate) fn here(&self, entering: &Entering) -> Option<Here> {
+        let stands = self.standing()?;
+        let is_moved = stands.plain_on.is_some();
+        if stands.value.is_none() {
+            return Some(match is_moved {
+                true => Here::OnItsWay,
+                false => Here::NoValue,
+            });
+        }
+        Some(match entering {
+            Entering::Unread => Here::Reading,
+            Entering::Unsupported => Here::OldApp,
+            Entering::Refused(why) => Here::Refused(why.clone()),
+            Entering::Waiting => Here::Elsewhere,
+            Entering::Within if self.is_elsewhere => Here::Elsewhere,
+            Entering::Within => match self.copy() {
+                Some(CopyState::Opens | CopyState::UnderEarlierKey) => Here::Opens,
+                _ if is_moved => Here::OnItsWay,
+                _ => Here::NoCopy,
+            },
+        })
     }
 
-    pub(crate) fn asks_to_take_off(&mut self, reader: Option<Opener>, cx: &mut Context<Self>) {
+    /// This device's pass into its account ended anew, so what it could not open it may now.
+    pub(crate) fn entered(&mut self, cx: &mut Context<Self>) {
+        self.is_elsewhere = false;
+        cx.notify();
+    }
+
+    pub(crate) fn asks_to_take_off(&mut self, reader: Option<u64>, cx: &mut Context<Self>) {
         self.taking_off = reader;
         cx.notify();
     }
 
-    pub(crate) fn read_value(&mut self, cx: &mut Context<Self>) {
-        self.value = Reread::default();
-        let (owner, name) = (self.owner, self.name.clone());
-        let asked = ask::Value { owner, name };
-        cx.stand(self, |open| &mut open.value, asked, |held| held, |_, _| {});
-    }
-
-    pub(crate) fn kept(&self) -> Option<Kept> {
-        let value = self.value.ready()?;
-        Some(match (value.waiting.is_some(), value.held.is_some()) {
-            (true, _) => Kept::Taking,
-            (false, true) => Kept::Held,
-            (false, false) => Kept::Nowhere,
-        })
-    }
-
-    pub(crate) fn is_value_awaited(&self) -> bool {
-        let is_read = self.value.ready().is_some() | self.value.failed().is_some();
-        self.is_mine() & !is_read
+    pub(crate) fn asks_to_let_in(&mut self, agent: Option<AgentPicked>, cx: &mut Context<Self>) {
+        self.picked = agent;
+        cx.notify();
     }
 
     pub(crate) fn draws(&self, button: &str) -> bool {
-        let is_drawn = self.row.ready().is_some_and(Option::is_some) & !self.is_value_awaited();
+        let is_drawn = self.row.ready().is_some_and(Option::is_some) & self.standing().is_some();
         let is_shut = match button {
             PUT_NEW => !self.put.get().is_open,
-            _ => self.taking_off.is_none(),
+            _ => self.taking_off.is_none() & self.picked.is_none(),
         };
         is_drawn & is_shut & self.is_mine()
     }
 
-    pub(crate) fn show(&mut self, id: u64, sealed: Vec<u8>, copy: bool, cx: &mut Context<Self>) {
-        let opening = act::open(cx.host(), sealed);
-        cx.hear(opening, move |open, opened, cx| {
-            open.unopened = None;
-            match opened {
-                Ok(value) if copy => {
-                    design::copies(value, COPY, |open: &mut Self| &mut open.answers, cx);
-                }
-                Ok(value) => {
-                    let times = open.did.map_or(1, |(times, _)| times + 1);
-                    open.shown = Some((id, value));
-                    open.did = Some((times, say!(value_is_shown)));
-                }
-                Err(said) => open.unopened = Some(said),
+    pub(crate) fn opened(
+        &mut self,
+        opened: Result<Value, Shut>,
+        copy: bool,
+        from: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
+        self.unopened = None;
+        match opened {
+            Ok(value) if copy => {
+                design::copies(value.text, COPY, |open: &mut Self| &mut open.answers, cx);
             }
-            cx.notify();
-        })
-        .detach();
+            Ok(value) => {
+                let times = self.did.map_or(1, |(times, _)| times + 1);
+                self.shown = Some(value);
+                self.did = Some((times, say!(value_is_shown)));
+            }
+            Err(Shut::OnAnotherDevice) => self.is_elsewhere = true,
+            Err(why) => self.unopened = Some(words::shut(&why, &self.name, from)),
+        }
+        cx.notify();
     }
 
     pub(crate) fn hide(&mut self, cx: &mut Context<Self>) {

@@ -1,118 +1,70 @@
-//! What is told of the secrets as it happens: the one that opened and how the vault holds it, how
-//! this device's ask of it stands, an ask that came, and why something was refused.
+//! What is told of the secrets as it happens: the one that opened, how its value comes to stand here,
+//! and why something was refused.
 use view::design::{self, Said, Told};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::mine::Mine;
-use crate::open::{Open, OpenSecret};
-use crate::read::{Here, Waiting};
-use crate::{Secrets, words};
+use crate::open::{Here, OpenSecret};
+use crate::{Secrets, value, words};
 
 #[derive(Default)]
 pub(crate) struct Aloud {
     refused: Told,
     opened: Told,
     here: Told,
-    asked: Told,
     did: Told,
 }
 
-fn shared_said(open: &OpenSecret, owner: &str) -> Option<String> {
-    if open.may.failed().is_some() {
-        return Some(say!(whether_you_can_open_this).to_owned());
+fn opened_said(open: &OpenSecret, owner: Option<&str>) -> Option<String> {
+    if let Some(refusal) = open.row.failed() {
+        let why = &refusal.message;
+        return Some(words::unread(say!(this_secret_did_not_read), why));
     }
-    Some(match open.may.ready()? {
+    let row = open.row.ready()?;
+    let Some(owner) = owner else {
+        if row.is_none() {
+            return Some(say!(you_have_no_secret_of).to_owned());
+        }
+        let stands = open.stands.ready()?.as_ref()?;
+        let to_change = !stands.to_change().is_nothing();
+        let to_change = to_change.then(|| say!(change_it_where_used).to_owned());
+        let name = std::iter::once(open.name.clone());
+        return Some(design::heard(name.chain(to_change)));
+    };
+    Some(match row.is_some() & open.may_read()? {
         true => design::heard([open.name.clone(), words::from(owner)]),
         false => words::not_shared(&open.name),
     })
 }
 
-fn opened_said(open: &OpenSecret) -> Option<String> {
-    if let Some(refusal) = open.row.failed() {
-        let why = refusal.message.clone();
-        return Some(design::heard([
-            say!(your_secrets_did_not_read).to_owned(),
-            why,
-        ]));
-    }
-    if open.row.ready()?.is_none() {
-        return Some(say!(you_have_no_secret_of).to_owned());
-    }
-    let unread = open
-        .value
-        .failed()
-        .map(|_| say!(where_its_value_stands_did));
-    let kept = open.kept().map(|kept| kept.words()).or(unread)?;
-    Some(design::heard([open.name.clone(), kept.to_owned()]))
-}
-
-fn ask_said(mine: &Mine, id: u64) -> Option<String> {
-    let waiting = mine.waiting.ready()?;
-    let ask = waiting.iter().find(|waiting| waiting.id == id);
-    let said = ask.map_or_else(|| say!(this_ask_is_answered_or).to_owned(), asked_said);
-    Some(said)
-}
-
-fn asked_said(waiting: &Waiting) -> String {
-    let no_value = waiting
-        .wants_value
-        .then(|| say!(no_value_in_vault).to_owned());
-    let said = std::iter::once(words::asked_for(&waiting.name)).chain(no_value);
-    design::heard(said.chain([say!(approve_or_decline_it_in).to_owned()]))
-}
-
-fn here_said(state: &Here, owner: Option<&str>) -> Said {
-    match state {
-        Here::WaitsForOwner => Said::polite(words::waits_for(owner)),
-        Here::WaitsForValue => Said::polite(words::no_value_yet(owner)),
-        Here::Approved => Said::polite(words::coming(owner)),
-        Here::Answered(_) => Said::polite(say!(its_value_came_to_this)),
-        Here::Declined => Said::polite(say!(declined)),
-        Here::Failed(why) => Said::alert(words::failed_here(why)),
-    }
+fn here_told(here: &Here, owner: Option<&str>) -> Option<Said> {
+    let said = value::here_said(here, owner)?;
+    Some(match here {
+        Here::Refused(_) => Said::alert(said),
+        _ => Said::polite(said),
+    })
 }
 
 impl Secrets {
     pub(crate) fn tells(&self, cx: &App) -> Vec<Stateful<Div>> {
-        let mine = self.mine.as_ref().map(|mine| mine.get());
-        let mine = mine.as_deref();
-        let secret = match &self.open {
-            Open::Secret(open) => Some(open.get()),
-            Open::Ask(_) | Open::Nothing => None,
-        };
+        let secret = self.open.as_ref().map(|open| open.get());
         let secret = secret.as_deref();
         let name = secret.map(|open| open.name.as_str()).unwrap_or_default();
         let owner = secret.and_then(|open| self.owner_named(open));
         let owner = owner.as_deref();
 
-        let untaken = secret.and_then(|open| open.value.ready()?.untaken.as_deref());
         let refused = self.refused.clone();
         let refused = refused.or(secret.and_then(|open| open.unopened.clone()));
-        let refused = refused.or(untaken.map(words::untaken)).map(Said::alert);
-
-        let opened = match &self.open {
-            Open::Secret(_) => secret.and_then(|open| match owner {
-                Some(owner) => shared_said(open, owner),
-                None => opened_said(open),
-            }),
-            Open::Ask(open) => mine.and_then(|mine| ask_said(mine, open.get().id)),
-            Open::Nothing => None,
-        };
+        let refused = refused.map(Said::alert);
+        let opened = secret.and_then(|open| opened_said(open, owner));
         let did = secret.and_then(|open| open.did);
         let did = did.map(|(times, words)| Said::polite(words).numbered(times));
 
-        let here = mine.and_then(|mine| mine.here.ready());
-        let here = here.zip(secret).map(|(asked, open)| {
-            let asked = asked.iter().find(|asked| asked.is_of(open));
-            let said = asked.map(|asked| here_said(&asked.state, owner));
+        let here = secret.and_then(|open| {
+            let may_read = open.may_read()?;
+            let here = open.here(&self.entering).filter(|_| may_read)?;
             let place = format!("secret-here-told-{name}");
-            self.told.here.tells(place, said, cx)
-        });
-        let asked = mine.and_then(|mine| mine.waiting.ready()).map(|waiting| {
-            let newest = waiting.iter().max_by_key(|waiting| waiting.id);
-            let said = newest.map(|ask| Said::polite(asked_said(ask)).numbered(ask.id));
-            self.told.asked.tells("secrets-asked-told", said, cx)
+            Some(self.told.here.tells(place, here_told(&here, owner), cx))
         });
         let told = &self.told;
         let always = [
@@ -120,6 +72,6 @@ impl Secrets {
             (told.opened).tells("secrets-opened-told", opened.map(Said::polite), cx),
             told.did.tells(format!("secret-did-told-{name}"), did, cx),
         ];
-        always.into_iter().chain(here).chain(asked).collect()
+        always.into_iter().chain(here).collect()
     }
 }

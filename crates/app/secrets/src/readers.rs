@@ -1,65 +1,42 @@
-//! Who may read a secret: its owner, each account the owner picked, and whoever its read policy
-//! admits. An ask is judged by it as it is made, approved and answered, and a pick is the owner's yes
-//! to each ask the account makes.
+//! Who may read a secret: its owner and each account the owner picked. A pick lets an account have a
+//! copy of the value, which a device of the owner's seals it; to take one off takes its copy.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, not_found};
 
-use crate::following::{PAGE, readers_changed};
+use crate::copies::taken_off;
+use crate::following::PAGE;
 use crate::noticed;
 use crate::rules::stored;
 use crate::state::{Name, READERS, READS, SECRETS};
-use crate::{AskRow, PageRequest, PageResponse, PageRows, RefRow, SecretRef};
+use crate::{PageRequest, PageResponse, PageRows, RefRow, SecretRef, standing, vault};
 
-fn admits(ctx: &QueryCtx, policy: u64, account: AccountNumber) -> Result<bool, Error> {
-    let asked = ownership_contract::Query::Admits { policy, account };
-    match ctx.query(ownership_contract::PROGRAM, &asked)? {
-        ownership_contract::Reply::Admits(admitted) => Ok(admitted),
-        _ => Err(invalid("ownership answered Admits with another reply")),
-    }
+enum Secrets {
+    Own,
+    Shared,
 }
 
 pub(crate) fn is_picked(ctx: &QueryCtx, name: &Name, account: AccountNumber) -> bool {
     READERS.has(ctx, &(name.0, name.1.clone(), account))
 }
 
-pub(crate) fn asker_is_picked(ctx: &QueryCtx, ask: &AskRow) -> bool {
-    let name = (ask.owner, ask.name.clone());
-    ask.by.is_some_and(|account| is_picked(ctx, &name, account))
-}
-
 pub(crate) fn may_read(ctx: &QueryCtx, name: &Name, account: AccountNumber) -> Result<bool, Error> {
-    let Some(secret) = SECRETS.get(ctx, name)? else {
-        return Ok(false);
-    };
-    match secret.access.read {
-        _ if is_picked(ctx, name, account) | (account == name.0) => Ok(true),
-        Some(policy) => admits(ctx, policy, account),
-        None => Ok(false),
-    }
+    let reads = is_picked(ctx, name, account) | (account == name.0);
+    Ok(SECRETS.has(ctx, name) & reads)
 }
 
-pub(crate) fn asker_may_read(ctx: &QueryCtx, ask: &AskRow) -> Result<bool, Error> {
-    match ask.by {
-        Some(account) => may_read(ctx, &(ask.owner, ask.name.clone()), account),
-        None => Ok(false),
-    }
-}
-
-pub(crate) fn still_reads(ctx: &QueryCtx, ask: &AskRow) -> Result<(), Error> {
-    match asker_may_read(ctx, ask)? {
-        true => Ok(()),
-        false => Err(refused(ask.by)),
-    }
-}
-
-pub(crate) fn refused(account: Option<AccountNumber>) -> Error {
-    match account {
-        Some(account) => invalid(format!(
-            "account {account} may not read this secret: its maker lets an account read it with Offer"
-        )),
-        None => invalid(
-            "a device of no account may not read this secret: sign in with an account its maker let read it",
-        ),
-    }
+/// The secrets an account may read, those it made before those others let it read.
+pub(crate) fn reads_of(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    page: &PageRequest,
+) -> Result<PageResponse<Name>, Error> {
+    let listing = page.listing(ctx, PageRequest::scope_of(&("reads", account)))?;
+    let parts = [(0u8, Secrets::Own), (1, Secrets::Shared)];
+    listing.each(parts, |_, whose, page| match whose {
+        Secrets::Own => Ok(SECRETS.range_of(ctx, &account, page)?.map(|(name, _)| name)),
+        Secrets::Shared => Ok(READS
+            .range_of(ctx, &account, page)?
+            .map(|(_, owner, name)| (owner, name))),
+    })
 }
 
 fn is_an_account(ctx: &QueryCtx, number: AccountNumber) -> Result<(), Error> {
@@ -76,7 +53,6 @@ fn is_an_account(ctx: &QueryCtx, number: AccountNumber) -> Result<(), Error> {
 pub(crate) fn offer(ctx: &ExecCtx, name: Name, accounts: &[AccountNumber]) -> Result<(), Error> {
     stored(ctx, &name)?;
     let (owner, secret) = &name;
-    let mut changed = false;
     for &account in accounts {
         if is_picked(ctx, &name, account) | (account == *owner) {
             continue;
@@ -85,38 +61,32 @@ pub(crate) fn offer(ctx: &ExecCtx, name: Name, accounts: &[AccountNumber]) -> Re
         READERS.insert(ctx, &(*owner, secret.clone(), account));
         READS.insert(ctx, &(account, *owner, secret.clone()));
         noticed::let_in(ctx, &name, account)?;
-        changed = true;
+        standing::owes_now(ctx, *owner);
     }
-    followed(ctx, &name, changed)
+    Ok(())
 }
 
-fn followed(ctx: &ExecCtx, name: &Name, changed: bool) -> Result<(), Error> {
-    match changed {
-        true => readers_changed(ctx, name),
-        false => Ok(()),
-    }
-}
-
-fn let_out(ctx: &ExecCtx, name: &Name, account: AccountNumber) -> Result<bool, Error> {
+fn let_out(ctx: &ExecCtx, name: &Name, account: AccountNumber) -> Result<(), Error> {
     let (owner, secret) = name.clone();
     let reader = (owner, secret.clone(), account);
     if !READERS.has(ctx, &reader) {
-        return Ok(false);
+        return Ok(());
     }
     READERS.remove(ctx, &reader);
     READS.remove(ctx, &(account, owner, secret));
-    noticed::let_out(ctx, name, account)?;
-    Ok(true)
+    taken_off(ctx, name, account)?;
+    noticed::copy_came(ctx, &reader)?;
+    noticed::let_out(ctx, name, account)
 }
 
 pub(crate) fn withdraw(ctx: &ExecCtx, name: Name, accounts: &[AccountNumber]) -> Result<(), Error> {
-    let mut changed = false;
     for &account in accounts {
-        changed |= let_out(ctx, &name, account)?;
+        let_out(ctx, &name, account)?;
     }
-    followed(ctx, &name, changed)
+    vault::let_go_once_out(ctx, &name)
 }
 
+/// Lets the next page of a removed secret's readers out, and says whether there may be more.
 pub(crate) fn let_out_page(ctx: &ExecCtx, name: &Name) -> Result<bool, Error> {
     let readers = READERS.scan(ctx, READERS.prefix_of(name).limit(PAGE))?;
     let left = readers.len() as u64 == PAGE;

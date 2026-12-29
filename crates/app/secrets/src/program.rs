@@ -1,32 +1,23 @@
-//! The program: one match over every op and one over every query, each handed to its rule.
+//! The program: one match over every op and one over every query, each handed to its rule, and what
+//! an op or a query of a vault or an ask is refused with.
 use ::program::requires::{Halo, OnAComputer, Requires};
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
 use abi::role::halo::Capability;
 
-use crate::asks::{
-    answer, approve, ask, ask_row, asks, asks_of, close, decline, open_asks, unanswerable,
-};
+use crate::copies::{copy, hand, put};
 use crate::following::follow;
 use crate::noticed::words;
 use crate::readers::{may_read, offer, offered, offered_to, shared, withdraw};
 use crate::rules::{create, refs, relabel, remove, secret, set_access};
-use crate::vault::{
-    deleted, deleting, dropped, held, held_by, holder, left, store, unplaced, unplaced_holders,
-    untaken, value, values_of, vault, waiting_for,
-};
-use crate::{Op, PROGRAM, Query, Reply, SecretRef, UNNUMBERED, ValueRef};
+use crate::state::{NAMES, OWED_AT};
+use crate::vault::{deleted, deleting, dropped, left, moved, values_of, waiting_for};
+use crate::{Op, PROGRAM, Query, Reply, SealingKey, keys, standing, waiting};
 
-const SEALED_ANSWERS: &str = "a value waits for the vault sealed with the name of its secret: Sealed lists it, for a vault that reads that name";
+const NO_VAULT: &str = "no vault keeps a secret's value any more, and this came from an app or a command made for one: a value is sealed on the device it is put in on, to the devices of its readers, which the newest app's Secrets screen and `ducktape-sealed secret put` do";
+const NO_ASKS: &str = "nobody asks for a secret's value any more, and this came from an app or a command that did: whoever its owner let read it has a copy that their own devices open, with the newest app's Secrets screen or `ducktape-sealed secret get`";
 
 pub struct Secrets;
-
-fn unnumbered(secrets: Vec<SecretRef>) -> Vec<ValueRef> {
-    let value = UNNUMBERED;
-    (secrets.into_iter())
-        .map(|SecretRef { owner, name }| ValueRef { owner, name, value })
-        .collect()
-}
 
 impl Program for Secrets {
     const NAME: &'static str = PROGRAM;
@@ -37,13 +28,10 @@ impl Program for Secrets {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[ownership_contract::PROGRAM],
-        roles: &[
-            notifications_contract::ROLE,
-            ::program::abi::role::APPROVALS,
-        ],
+        programs: &[],
+        roles: &[notifications_contract::ROLE, subscriptions_contract::ROLE],
         halo: Some(Halo {
-            grants: &[Capability::Lane, Capability::Secrets, Capability::Submit],
+            grants: &[Capability::Secrets, Capability::Submit],
             targets: &[],
             optional: &[],
         }),
@@ -51,7 +39,7 @@ impl Program for Secrets {
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Secrets",
-        says: "Keeps the passwords and keys people stored.",
+        says: "Moves the passwords and keys people stored here out to their own devices.",
         has_switch: false,
     });
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
@@ -78,9 +66,14 @@ impl Program for Secrets {
     fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
         let ctx = upgrade.ctx();
         moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
-        crate::upgrade::upgraded(ctx)
+        crate::upgrade::begins(ctx)
     }
 
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        NAMES.follow(ctx, from, to)
+    }
+
+    #[allow(deprecated)]
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         halo_contract::signed_by_an_account_or_node(ctx)?;
         match op {
@@ -99,34 +92,55 @@ impl Program for Secrets {
             Op::Withdraw { name, accounts } => {
                 withdraw(ctx, (ctx.sender_account()?, name), &accounts)
             }
-            Op::Store { name, node, sealed } => {
-                store(ctx, (ctx.sender_account()?, name), node, sealed)
+            Op::SetKey {
+                account_key,
+                public,
+                signature,
+            } => {
+                let key = SealingKey {
+                    account_key,
+                    public,
+                    signature,
+                };
+                keys::set(ctx, key)
             }
-            Op::Held { secrets, from } => held(ctx, unnumbered(secrets), from),
-            Op::Dropped { secrets } => dropped(ctx, unnumbered(secrets)),
-            Op::Ask {
+            Op::Put { name, over, copies } => put(ctx, (ctx.sender_account()?, name), over, copies),
+            Op::Hand {
                 owner,
                 name,
-                to,
-                why,
-            } => ask(ctx, (owner, name), to, why),
-            Op::Approve { id } => approve(ctx, id),
-            Op::Decline { id } => decline(ctx, id),
-            Op::Answer { id, sealed } => answer(ctx, id, sealed),
-            Op::Close { id } => close(ctx, id),
-            Op::Register => crate::upgrade::open_lane(ctx),
-            Op::Unplaced { node, secrets } => unplaced(ctx, node, secrets),
-            Op::CarryOn => crate::upgrade::carry_on(ctx),
-            Op::HeldValues { values, from } => held(ctx, values, from),
-            Op::LostValues { values } => dropped(ctx, values),
-            Op::UntakenValues { values } => untaken(ctx, values),
-            Op::Unanswerable { id, why } => unanswerable(ctx, id, why),
-            Op::Deleted { node, values } => deleted(ctx, node, values),
+                value,
+                copies,
+            } => hand(ctx, (owner, name), value, copies),
             Op::Follow { owner, name } => follow(ctx, &(owner, name)),
+            Op::Announced(activity) => waiting::announced(ctx, &activity),
+            Op::TellOwners { account, after } => waiting::tell_owners(ctx, account, after),
+            Op::Moved {
+                owner,
+                name,
+                value,
+                copies,
+            } => moved(ctx, (owner, name), value, copies),
+            Op::LostValues { values } => dropped(ctx, values),
+            Op::Deleted { node, values } => deleted(ctx, node, values),
             Op::Lost { node, .. } => left(ctx, node),
+            Op::CarryOn => crate::upgrade::carry_on(ctx),
+            Op::Store { .. }
+            | Op::Held { .. }
+            | Op::HeldValues { .. }
+            | Op::Dropped { .. }
+            | Op::UntakenValues { .. }
+            | Op::Unplaced { .. }
+            | Op::Register => Err(invalid(NO_VAULT)),
+            Op::Ask { .. }
+            | Op::Approve { .. }
+            | Op::Decline { .. }
+            | Op::Answer { .. }
+            | Op::Unanswerable { .. }
+            | Op::Close { .. } => Err(invalid(NO_ASKS)),
         }
     }
 
+    #[allow(deprecated)]
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Ok(match query {
             Query::Ref { owner, name } => Reply::Ref(secret(ctx, &(owner, name))?),
@@ -135,27 +149,39 @@ impl Program for Secrets {
             Query::OfferedTo { owner, name, page } => {
                 Reply::OfferedTo(offered_to(ctx, &(owner, name), &page)?)
             }
-            Query::Vault => Reply::Vault(vault(ctx)?),
-            Query::Holder { owner, name } => Reply::Holder(holder(ctx, &(owner, name))?),
-            Query::HeldBy { node, page } => Reply::HeldBy(held_by(ctx, node, &page)?),
-            Query::Ask { id } => Reply::Ask(ask_row(ctx, id)?),
-            Query::Asks { owner, page } => Reply::Asks(asks(ctx, owner, &page)?),
-            Query::OpenAsks { owner, page } => Reply::Asks(open_asks(ctx, owner, &page)?),
-            Query::AsksOf { key, page } => Reply::Asks(asks_of(ctx, key, &page)?),
-            Query::Unplaced { page } => Reply::Unplaced(unplaced_holders(ctx, &page)?),
-            #[allow(deprecated)]
-            Query::Stored { .. } | Query::Waiting { .. } => return Err(invalid(SEALED_ANSWERS)),
-            Query::Sealed { node, page } => Reply::Waiting(waiting_for(ctx, node, &page)?),
-            Query::Values { node, page } => Reply::Values(values_of(ctx, node, &page)?),
-            Query::Deleting { node, page } => Reply::Values(deleting(ctx, node, &page)?),
-            Query::Value { owner, name } => Reply::Value(value(ctx, &(owner, name))?),
-            Query::Words { change } => Reply::Words(words(ctx, &change.0)?.map(Box::new)),
             Query::Shared { account, page } => Reply::Shared(shared(ctx, account, &page)?),
             Query::MayRead {
                 owner,
                 name,
                 account,
             } => Reply::MayRead(may_read(ctx, &(owner, name), account)?),
+            Query::Keys { accounts } => Reply::Keys(keys::answered(ctx, &accounts)?),
+            Query::Copy {
+                owner,
+                name,
+                reader,
+            } => Reply::Copy(copy(ctx, &(owner, name), reader)?),
+            Query::Standing { owner, name, page } => {
+                Reply::Standing(standing::standing(ctx, &(owner, name), &page)?)
+            }
+            Query::Owed { account, page } => Reply::Owed(standing::owed_by(ctx, account, &page)?),
+            Query::OwedAt { account } => Reply::OwedAt(OWED_AT.get(ctx, &account)?),
+            Query::KeptAs => Reply::KeptAs(keys::kept_as(ctx)?),
+            Query::Words { change } => Reply::Words(words(ctx, &change.0)?.map(Box::new)),
+            Query::Sealed { node, page } => Reply::Waiting(waiting_for(ctx, node, &page)?),
+            Query::Values { node, page } => Reply::Values(values_of(ctx, node, &page)?),
+            Query::Deleting { node, page } => Reply::Values(deleting(ctx, node, &page)?),
+            Query::Vault
+            | Query::Holder { .. }
+            | Query::HeldBy { .. }
+            | Query::Stored { .. }
+            | Query::Waiting { .. }
+            | Query::Value { .. }
+            | Query::Unplaced { .. } => return Err(invalid(NO_VAULT)),
+            Query::Ask { .. }
+            | Query::Asks { .. }
+            | Query::OpenAsks { .. }
+            | Query::AsksOf { .. } => return Err(invalid(NO_ASKS)),
         })
     }
 }

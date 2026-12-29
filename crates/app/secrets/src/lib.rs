@@ -1,24 +1,24 @@
-//! The `secrets` program: the refs of secrets, the policies each names, where each value is held,
-//! and the asks a person's device makes for one, which one judge rules. No value lands here in
-//! the clear; the vault, this program's halo code, keeps them (README.md).
+//! The `secrets` program: each owner's secrets, the accounts let read each, and the copies of its
+//! value, one a reader, sealed on the device that put it. No value lands here in the clear and no
+//! node opens a copy (README.md).
 mod asks;
-mod chosen;
+mod copies;
 mod ends;
 mod following;
-pub mod lane;
+mod keys;
 mod noticed;
 mod program;
 mod readers;
 mod rules;
+mod standing;
 mod state;
 #[cfg(test)]
 mod tests;
 mod upgrade;
 mod vault;
-#[cfg(test)]
-mod vault_tests;
+mod waiting;
 
-use crate::state::{ASKS, DELETING, HELD_BY, STORED_FOR};
+use crate::state::{DELETING, HELD_BY, KEYS, READERS, STORED_FOR};
 pub use program::Secrets;
 pub use secrets_contract::*;
 
@@ -29,23 +29,14 @@ pub(crate) fn secret_tail(owner: AccountNumber, name: &str) -> Vec<String> {
     owned.into_iter().chain(parts).collect()
 }
 
-pub(crate) fn secret_path(owner: AccountNumber, name: &str) -> Option<String> {
-    let tail = secret_tail(owner, name);
-    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-    ducklink::path(PROGRAM, &tail)
+/// Where the sealing key an account's copies are sealed to is written.
+pub fn keys_all() -> Vec<u8> {
+    KEYS.prefix().as_bytes().to_vec()
 }
 
-pub fn asks_of(key: &[u8]) -> Vec<u8> {
-    ASKS.key(&key.to_vec())
-}
-
-pub fn ask_written(raw: &[u8]) -> Option<u64> {
-    let written = ASKS.owns(raw).then(|| ASKS.key_of(raw).ok()).flatten();
-    written.map(|(_, id)| id)
-}
-
-pub fn asks_all() -> Vec<u8> {
-    ASKS.prefix().as_bytes().to_vec()
+/// Where who may read which secret is written.
+pub fn readers_all() -> Vec<u8> {
+    READERS.prefix().as_bytes().to_vec()
 }
 
 pub fn stored_for_of(node: &[u8]) -> Vec<u8> {
@@ -63,9 +54,10 @@ pub fn deleting_of(node: &[u8]) -> Vec<u8> {
 /// The number of a value stored before values had numbers.
 pub const UNNUMBERED: u64 = 0;
 
+#[allow(deprecated)]
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
-    let counted = |values: usize| vec![field("values", Value::count(values as u64))];
+    let counted = |what: &str, many: usize| vec![field(what, Value::count(many as u64))];
     let named = |accounts: &[AccountNumber]| {
         let accounts = accounts.iter().copied().map(Value::Account);
         vec![field("accounts", Value::List(accounts.collect()))]
@@ -75,7 +67,7 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Make secret {name}"),
             vec![field("label", Value::text(label.clone()))],
         ),
-        Op::SetAccess { name, .. } => (format!("Set who may use secret {name}"), Vec::new()),
+        Op::SetAccess { name, .. } => (format!("Clear the policies of secret {name}"), Vec::new()),
         Op::Relabel { name, label } => (
             format!("Relabel secret {name}"),
             vec![field("label", Value::text(label.clone()))],
@@ -88,38 +80,48 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Stop accounts opening secret {name}"),
             named(accounts),
         ),
-        Op::Store { name, .. } => (
-            format!("Put the value of secret {name} in the vault"),
+        Op::SetKey { .. } => (
+            "Say which key secrets are sealed to for this account".to_owned(),
             Vec::new(),
         ),
-        Op::Held { secrets, .. } => (
-            "Hold secrets' values".to_owned(),
-            vec![field("secrets", Value::count(secrets.len() as u64))],
+        Op::Put { name, copies, .. } => (
+            format!("Put a value of secret {name}, sealed to its readers"),
+            named(&copies.iter().map(|copy| copy.reader).collect::<Vec<_>>()),
         ),
-        Op::Dropped { secrets } => (
-            "Lost secrets' values".to_owned(),
-            vec![field("secrets", Value::count(secrets.len() as u64))],
+        Op::Hand {
+            owner,
+            name,
+            copies,
+            ..
+        } => (
+            format!("Seal the value of secret {owner}/{name} to more of its readers"),
+            named(&copies.iter().map(|copy| copy.reader).collect::<Vec<_>>()),
         ),
-        Op::Ask { owner, name, .. } => (format!("Ask for secret {owner}/{name}"), Vec::new()),
-        Op::Approve { .. } => (
-            "Give the asking device the secret's value".to_owned(),
-            Vec::new(),
-        ),
-        Op::Decline { .. } => (
-            "Keep the secret's value from the asking device".to_owned(),
-            Vec::new(),
-        ),
-        Op::Answer { id, .. } => (format!("Answer ask {id}"), Vec::new()),
-        Op::Close { id } => (format!("Close ask {id}"), Vec::new()),
         Op::Follow { owner, name } => (
-            format!("Tell the next asks for secret {owner}/{name} what became of it"),
+            format!("Take away the next copies that secret {owner}/{name} has no more"),
             Vec::new(),
         ),
-        Op::Register => ("Open the vaults' lane".to_owned(), Vec::new()),
-        Op::Unplaced { secrets, .. } => (
-            "Lose the values of an unplaced node".to_owned(),
-            vec![field("secrets", Value::count(secrets.len() as u64))],
+        Op::Announced(_) => (
+            "Hear what identity says of an account".to_owned(),
+            Vec::new(),
         ),
+        Op::TellOwners { account, .. } => (
+            "Tell the owners of the secrets an account reads how it stands to them".to_owned(),
+            named(&[*account]),
+        ),
+        Op::Moved {
+            owner,
+            name,
+            copies,
+            ..
+        } => (
+            format!("Move the value of secret {owner}/{name} out of the vault to its readers"),
+            named(&copies.iter().map(|copy| copy.reader).collect::<Vec<_>>()),
+        ),
+        Op::LostValues { values } => ("Lost values".to_owned(), counted("values", values.len())),
+        Op::Deleted { values, .. } => {
+            ("Deleted values".to_owned(), counted("values", values.len()))
+        }
         Op::Lost { node, .. } => (
             "Let go of what a computer that runs no vault any more kept".to_owned(),
             vec![field("computer", Value::text(abi::hex(node)))],
@@ -128,14 +130,25 @@ pub fn describe(op: &Op) -> describe::Description {
             "Move secrets' older rows on by a page".to_owned(),
             Vec::new(),
         ),
-        Op::HeldValues { values, .. } => ("Hold values".to_owned(), counted(values.len())),
-        Op::LostValues { values } => ("Lost values".to_owned(), counted(values.len())),
-        Op::UntakenValues { values } => ("Could not take values".to_owned(), counted(values.len())),
-        Op::Unanswerable { id, why } => (
-            format!("Could not answer ask {id}"),
-            vec![field("why", Value::text(why.clone()))],
+        Op::Store { .. }
+        | Op::Held { .. }
+        | Op::HeldValues { .. }
+        | Op::Dropped { .. }
+        | Op::UntakenValues { .. }
+        | Op::Unplaced { .. }
+        | Op::Register => (
+            "Keep a value in a vault, which no network does any more".to_owned(),
+            Vec::new(),
         ),
-        Op::Deleted { values, .. } => ("Deleted values".to_owned(), counted(values.len())),
+        Op::Ask { .. }
+        | Op::Approve { .. }
+        | Op::Decline { .. }
+        | Op::Answer { .. }
+        | Op::Unanswerable { .. }
+        | Op::Close { .. } => (
+            "Ask for a secret's value, which nobody does any more".to_owned(),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }

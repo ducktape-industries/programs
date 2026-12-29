@@ -1,6 +1,7 @@
 //! A device's MLS member over openmls, for a view whose program keeps MLS groups (mls-groups): its
 //! signature key, its KeyPackages' private keys and each group it holds in one storage, which the
 //! view keeps sealed on the device (`kept`) after each step, its randomness from host.random.
+pub mod account;
 pub mod form;
 pub mod kept;
 pub mod random;

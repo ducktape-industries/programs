@@ -167,10 +167,12 @@ release: those who began to follow meanwhile
 release: how far each release was told let go
 scheduler: index of programs named let go
 scheduler: walk of that index let go
-secrets: open asks apart
-secrets: asks as choices
 secrets: offers that let no one read let go
 secrets: values of computers that left let go
+secrets: asks taken away
+secrets: what asks were kept by let go
+secrets: owners of values in a vault told
+secrets: the lane between vaults closed
 sessions: commits voided one by one
 task: listed by status
 task: old link rows let go

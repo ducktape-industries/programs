@@ -1611,7 +1611,8 @@ pub(crate) fn unplace(ctx: &ExecCtx, id: PlacementId) -> Result<(), Error> {
         };
     };
     let by_its_node = ctx.env().signer().is_ok_and(|key| key == node);
-    if !by_its_node {
+    let gives_it_up = by_its_node || ctx.sent_by_program(&program)?;
+    if !gives_it_up {
         let listed = listed_node(ctx, &node)?;
         let by = admit(ctx, &listed, &program)?.by();
         if listed.owner == Some(by) {
